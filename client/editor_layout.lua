@@ -54,7 +54,7 @@ DyomLayout = {scale=scale}
 local L = DyomLayout
 L.formTop = formTop
 local settingsGeometry = {x=20,menuY=52,menuWidth=326,sliderY=121,previewY=184,waypointsY=242,versionY=438}
-local neonFrame = {x=45,y=41,w=812,h=586,header=66,split=453}
+local neonFrame = {x=45,y=41,w=812,h=586,header=66}
 local neonSettings = {
     x=20, appearanceY=62, menuY=88, menuWidth=350,
     textSizeY=145, sliderY=164, sliderWidth=295,
@@ -178,14 +178,14 @@ local function layoutTabs()
     local x,gap,widthScale = tabX,1,1
     local y,h = tabY,tabHeight
     if theme == "neon" then
-        x,gap = neonFrame.x+2,0
+        x,gap = neonFrame.x+3,0
         y,h = neonFrame.y+neonFrame.header,43
     end
     if theme ~= "native" then
         local totalWidth = 0
         for _,tab in ipairs(tabs) do totalWidth = totalWidth+tab.width end
         if theme == "neon" then
-            widthScale = (neonFrame.w-4)/totalWidth
+            widthScale = (neonFrame.w-6)/totalWidth
         else
             x,gap = dossierTabBar.x,dossierTabBar.gap
             widthScale = math.min(1,(dossierTabBar.right-x-(#tabs-1)*gap)/totalWidth)
@@ -594,13 +594,9 @@ end
 local function drawNeonFrame(title,subtitle)
     local frame = neonFrame
     local x,y,w,h = frame.x,frame.y,frame.w,frame.h
-    local contentY = y+frame.header+43
-    rounded(x-2,y-2,w+4,h+4,14,tocolor(255,31,143,35))
-    rounded(x,y,w,h,12,tocolor(14,12,38))
-    image("client/ui/neon-skyline.png",x,y,w,frame.header)
-    image("client/ui/neon-street.png",frame.split,contentY,x+w-frame.split,y+h-contentY)
-    rect(x+2,y+frame.header,w-4,43,tocolor(39,29,69))
-    rect(x+2,y+frame.header,w-4,1,tocolor(111,83,147))
+    image("client/ui/neon-frame.png",x,y,w,h)
+    rect(x+3,y+frame.header,w-6,43,tocolor(39,29,69))
+    rect(x+3,y+frame.header,w-6,1,tocolor(111,83,147))
     textAt("MISSION EDITOR",75,y+2,720,frame.header,white,2.4,headingFont,"left")
     if selected == L.settings then
         textAt(title:upper(),78,162,352,43,white,2.05,headingFont,"left")
@@ -826,9 +822,6 @@ addEventHandler("onClientRender",root,function()
         else
             textAt("Mission text preview",x,previewY,345,20,colors.ink,DyomTextScale or 1,"default-bold","left")
         end
-    end
-    if theme == "neon" then
-        image("client/ui/neon-border.png",neonFrame.x,neonFrame.y,neonFrame.w,neonFrame.h)
     end
     if hand and mx and not isMTAWindowActive() then
         if not savedCursorAlpha then
