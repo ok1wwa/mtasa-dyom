@@ -53,7 +53,12 @@ local iconAssets = {
 DyomLayout = {scale=scale}
 local L = DyomLayout
 local settingsGeometry = {x=20,menuY=52,menuWidth=326,sliderY=121,previewY=184,waypointsY=242,versionY=438}
-local dossierSettings = {menuY=42,sliderY=94,previewY=142,waypointsY=188}
+local dossierSettings = {
+    appearanceY=18, menuY=46,
+    textSizeY=74, sliderY=102,
+    previewTitleY=130, previewY=158,
+    waypointsY=183, -- Centre the 26-unit checkbox on the 186–206 row.
+}
 L.settingsGeometry = settingsGeometry
 L.window = guiCreateStaticImage(left,top,width*scale,height*scale,clearImage,false)
 local nativeX,nativeY,nativeWidth = 49,72,803
@@ -321,9 +326,9 @@ local function syncSettings()
     local alpha = theme == "neon" and 0 or 1
     local geometry = theme == "dossier" and dossierSettings or settingsGeometry
     for _,field in ipairs(settings.labels) do
-        local element,x,y,_,dossierY = unpack(field)
+        local element,x,y,_,dossierRow = unpack(field)
         guiSetAlpha(element,alpha)
-        guiSetPosition(element,x*scale,((theme == "dossier" and dossierY) or y)*scale,false)
+        guiSetPosition(element,x*scale,((theme == "dossier" and dossierSettings[dossierRow]) or y)*scale,false)
     end
     guiSetPosition(settings.menu,settingsGeometry.x*scale,geometry.menuY*scale,false)
     guiSetPosition(settings.waypoints,settingsGeometry.x*scale,geometry.waypointsY*scale,false)
@@ -711,7 +716,7 @@ addEventHandler("onClientRender",root,function()
             rounded(x+1,previewY+1,343,40,4,tocolor(52,43,86))
             textAt("Mission text preview",x+12,previewY+1,319,40,colors.ink,DyomTextScale or 1,"default-bold","left")
         else
-            textAt("Mission text preview",x,previewY,345,42,colors.ink,DyomTextScale or 1,"default-bold","left")
+            textAt("Mission text preview",x,previewY,345,20,colors.ink,DyomTextScale or 1,"default-bold","left")
             if settings then
                 textAt(waypointGuidesCaption(),x+15,pageY+geometry.waypointsY,340,26,tocolor(0,0,0),1,"default","left")
             end
