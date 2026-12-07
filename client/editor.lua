@@ -278,7 +278,11 @@ local function placeObject()
         local index = insertObjective(objective,editor.placementAnchor)
         if not index then return end
         editor.tool,editor.placement,editor.placementAnchor = nil,nil,nil
-        refresh()
+        if t == "checkpoint" then
+            showEditor()
+        else
+            refresh()
+        end
         guiGridListSetSelectedItem(gui.objectives,index-1,1)
         return
     end
