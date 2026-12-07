@@ -150,7 +150,7 @@ local function legacyMissionPath(key) return "missions/" .. key .. ".json" end
 local function splitMissionFilename(filename)
     if type(filename) ~= "string" or filename:sub(-5):lower() ~= ".json" then return nil end
     local stem = filename:sub(1,-6)
-    local versioned = stem:sub(1,10) == "__dyom_v2_"
+    local versioned = stem:sub(1,10) == "mtasadyom_"
     local key = versioned and stem:sub(11) or stem
     if key == "" or keyOf(key) ~= key then return nil end
     return key,versioned
