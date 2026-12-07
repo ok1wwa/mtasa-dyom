@@ -2410,14 +2410,13 @@ addEventHandler("dyom:stop", resourceRoot, function()
     else stopMission(client,true) end
 end)
 
-addEventHandler("dyom:save", resourceRoot, function(m,useAccountFilename)
+addEventHandler("dyom:save", resourceRoot, function(m)
     local p = client
     if source ~= resourceRoot or not p or busy(p) then return end
     local author = accountOf(p)
     if not author then return msg(p, "Log in to save missions.") end
     local c, err = cleanMission(m)
     if not c then return msg(p, err or "Invalid mission.") end
-    c.author = author
     c.rewardApproved = c.reward > 0 and hasObjectPermissionTo(p,"resource.dyom_mta.reward",false)
     local key = keyOf(c.name)
     local index = refreshLibrary()
@@ -2431,29 +2430,23 @@ addEventHandler("dyom:save", resourceRoot, function(m,useAccountFilename)
             return msg(p, "A mission with that name already belongs to someone else.")
         end
     end
-    local externalPath = info and importedPath(info,key)
-    local path = externalPath or missionPath(key)
-    local filename = externalPath and info.file
+    c.author = info and not info.hiddenLegacy and info.author or author
+    local filename = accountMissionFilename(c.author,c.name)
+    local current = info and not info.hiddenLegacy and libraryMissionPath(info,key)
+    if current and current:lower() == ("missions/" .. filename):lower() then
+        filename = current:sub(#"missions/" + 1)
+    end
+    local path = "missions/" .. filename
     local oldPath
-    if useAccountFilename == true or (info and info.accountFilename) then
-        filename = accountMissionFilename(author,c.name)
-        if externalPath and info.file:lower() == filename:lower() then filename = info.file end
-        path = "missions/" .. filename
-        local current = info and not info.hiddenLegacy and libraryMissionPath(info,key)
-        if current ~= path then
-            if missionFilenameTaken(filename) then
-                return msg(p,"That filename is already in use. Choose a different mission name.")
-            end
-            if current and (fileExists(current) or fileExists(current .. ".bak")) then oldPath = current end
+    if current ~= path then
+        if missionFilenameTaken(filename) then
+            return msg(p,"That filename is already in use. Choose a different mission name.")
         end
+        if current and (fileExists(current) or fileExists(current .. ".bak")) then oldPath = current end
     end
     local previous = readFile(path)
     if not writeLibraryJSON(path,c) then return msg(p,"Could not write mission file.") end
-    index[key] = { name = c.name, author = author, objectives = #c.objectives }
-    if filename then
-        index[key].file,index[key].managed = filename,true
-        index[key].accountFilename = useAccountFilename == true or info.accountFilename
-    end
+    index[key] = {name=c.name,author=c.author,objectives=#c.objectives,file=filename,managed=true}
     if not saveIndex(index) then
         if previous then writeFile(path,previous) else fileDelete(path) end
         return msg(p,"Could not update the mission library.")
@@ -2466,7 +2459,7 @@ addEventHandler("dyom:save", resourceRoot, function(m,useAccountFilename)
             return msg(p,"Could not remove the previous mission file.")
         end
     end
-    outputChatBox(("[Missions] '%s' saved successfully."):format(c.name),p,120,225,140,false)
+    outputChatBox(("[Missions] Saved as %s."):format(filename),p,120,225,140,false)
     if c.reward > 0 and not c.rewardApproved then msg(p,"Reward saved as a draft. An approved account must save to enable payouts.") end
 end)
 
