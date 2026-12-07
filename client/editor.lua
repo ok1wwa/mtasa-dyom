@@ -1431,6 +1431,12 @@ local function buildGui()
     layout.registerTextSlider(textScale,settingsX,sliderY,264,updateTextScale)
     updateTextScale()
     local previewTitle = label(shell.settings,"Text preview",settingsX,previewTitleY,200)
+    local versionLabel = label(shell.settings,"Version: "..tostring(getElementData(resourceRoot,"dyom:version") or "unknown"),settingsX,282,270)
+    addEventHandler("onClientElementDataChange",resourceRoot,function(key)
+        if key == "dyom:version" then
+            guiSetText(versionLabel,"Version: "..tostring(getElementData(resourceRoot,key) or "unknown"))
+        end
+    end,false)
     local waypointGuides = guiCreateCheckBox(settingsX*uiScale,settingsPosition.waypointsY*uiScale,355*uiScale,26*uiScale,
         "Waypoint guides: On",showWaypointGuides,false,shell.settings)
     addEventHandler("onClientGUIClick",waypointGuides,function(button,state)
@@ -1441,6 +1447,7 @@ local function buildGui()
     layout.registerSettingsControls(themeMenu,waypointGuides,{
         {settingsTitle,settingsX,24,270},{scaleTitle,settingsX,scaleTitleY,200},
         {scaleValue,303,sliderY,70},{previewTitle,settingsX,previewTitleY,200},
+        {versionLabel,settingsX,282,270},
     })
 
     label(tActors,"Set initial options, then choose Place actor.",10,8,380)

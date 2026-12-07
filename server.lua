@@ -9,6 +9,8 @@ local guests = {} -- host sessions alone own the objective timers
 local MAX_GUESTS = 3
 local invitations, lobbies = {}, {}
 
+setElementData(resourceRoot,"dyom:version",getResourceInfo(getThisResource(),"version"))
+
 local function sendLobby(host)
     if not isElement(host) then return end
     local rows = {}
