@@ -4,7 +4,8 @@ All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
 ## 0.3.9.0 - Edition 1: lower actor base parameters
-- New actors default to a 20 m attack (sight) radius, down from 45 m, and a 12 m follow radius, down from 20 m.
+- New actor defaults: attack (sight) radius 5 m (was 45), follow radius 5 m (was 20), accuracy 30% (was 50),
+  weapon skill 300 (was 500), guard hold radius 6 m (was 10).
 - Existing missions keep the values saved in them; only actors without a saved value use the new defaults.
 
 ## 0.3.8.4
