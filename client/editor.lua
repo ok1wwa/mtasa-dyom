@@ -11,6 +11,15 @@ DyomLayout.setVisible(false)
 local editor = { active = false, testing = false, tool = nil }
 local gui, listGui, clicks, reverseClicks = {}, {}, {}, {}
 local missionRows = {}
+local invitePrompt
+local setCursor = showCursor
+local function showCursor(visible)
+    if invitePrompt then
+        invitePrompt.restoreCursor = visible
+    else
+        setCursor(visible)
+    end
+end
 local preview = {}
 local waypointRoutes = {}
 local showWaypointGuides = true
@@ -1813,7 +1822,7 @@ local function buildList()
 end
 
 addEventHandler("onClientGUIClick", resourceRoot, function(btn)
-    if (btn ~= "left" and btn ~= "right") or dyomInspectorOpen() then return end
+    if invitePrompt or (btn ~= "left" and btn ~= "right") or dyomInspectorOpen() then return end
     if isElement(listGui.window) and guiGetVisible(listGui.window)
         and getElementParent(source) ~= listGui.window then return end
     local fn = btn == "right" and reverseClicks[source] or (btn == "left" and clicks[source])
@@ -1858,6 +1867,47 @@ addEventHandler("dyom:lobby",resourceRoot,function(rows)
         guiSetText(label,row and (row.name .. (row.joined and "  -  Joined" or "  -  Invited")) or "")
     end
     guiSetText(listGui.lobbyTitle,("Co-op lobby (%d/4)"):format(joined))
+end)
+
+local function closeInvitePrompt()
+    local prompt = invitePrompt
+    if not prompt then return end
+    invitePrompt = nil
+    destroyElement(prompt.window)
+    setCursor(prompt.restoreCursor)
+end
+
+addEvent("dyom:invitePrompt",true)
+addEventHandler("dyom:invitePrompt",resourceRoot,function(id,hostName,missionName)
+    closeInvitePrompt()
+    local width,height = 400,134
+    local window = guiCreateWindow((sw-width)/2,(sh-height)/2,width,height,"Zaproszenie do misji co-op",false)
+    invitePrompt = {id=id,window=window,restoreCursor=isCursorShowing()}
+    guiWindowSetMovable(window,false)
+    guiWindowSetSizable(window,false)
+    guiSetProperty(window,"AlwaysOnTop","True")
+
+    local text = ("%s zaprosił cię do misji pod nazwą „%s”."):format(hostName:gsub("#%x%x%x%x%x%x",""),missionName)
+    local label = guiCreateLabel(16,28,width-32,54,text,false,window)
+    guiLabelSetHorizontalAlign(label,"center",true)
+    guiLabelSetVerticalAlign(label,"center")
+
+    local accept = guiCreateButton(16,90,178,28,"Zaakceptuj",false,window)
+    local decline = guiCreateButton(206,90,178,28,"Odrzuć",false,window)
+    addEventHandler("onClientGUIClick",accept,function(button)
+        if button == "left" then triggerServerEvent("dyom:answerInvite",resourceRoot,id,true) end
+    end,false)
+    addEventHandler("onClientGUIClick",decline,function(button)
+        if button == "left" then triggerServerEvent("dyom:answerInvite",resourceRoot,id,false) end
+    end,false)
+
+    guiBringToFront(window)
+    setCursor(true)
+end)
+
+addEvent("dyom:closeInvitePrompt",true)
+addEventHandler("dyom:closeInvitePrompt",resourceRoot,function(id)
+    if invitePrompt and invitePrompt.id == id then closeInvitePrompt() end
 end)
 
 addEvent("dyom:missionData", true)
@@ -2086,6 +2136,7 @@ local previousInput = guiGetInputMode()
 guiSetInputMode("no_binds_when_editing")
 
 addEventHandler("onClientResourceStop", resourceRoot, function()
+    closeInvitePrompt()
     if isElement(placementVehicle) then destroyElement(placementVehicle) end
     guiSetInputMode(previousInput)
     if editor.active or (isElement(listGui.window) and guiGetVisible(listGui.window)) then showCursor(false) end
