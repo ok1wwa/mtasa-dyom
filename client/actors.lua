@@ -375,7 +375,13 @@ setTimer(function()
                     or getElementInterior(other)~=interior then return end
                 local d = distance(other)
                 local tx,ty,tz = getElementPosition(other)
-                if d < best and d <= attackRadius and (not useTactics or clearPath(ped,x,y,z+0.75,tx,ty,tz+0.45)) then
+                local visible = true
+                if ai.sightMode == "cone" and not getElementData(ped,"dyom:spotted") then
+                    local _,_,rz = getElementRotation(ped)
+                    visible = D.inCone(x,y,rz,tx,ty,ai.coneAngle)
+                        and isLineOfSightClear(x,y,z+0.7,tx,ty,tz+0.7,true,false,false,true,false,false,false,ped)
+                end
+                if visible and d < best and d <= attackRadius and (not useTactics or clearPath(ped,x,y,z+0.75,tx,ty,tz+0.45)) then
                     target,best = other,d
                 end
             end
