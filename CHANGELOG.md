@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.14.1 - Fix: server error `getPedAnimation` (nil value)
+- Phone call: `getPedAnimation` is client-only. The server now tracks movement instead (animation brought back after the
+  player stops walking), so the error spam is gone.
+
 ## 0.3.14.0 - Edition 12: moving objects with route points
 - Placed objects can now travel along a route. Objects tab → select a placed object → **Edit selected** → the
   **Route** fields, then **Place route points** (free-camera waypoint tool: LMB add, Backspace remove last, RMB finish).

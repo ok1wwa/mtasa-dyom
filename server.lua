@@ -1806,12 +1806,15 @@ function beginObjective(s)
                 if not isCurrent(s,o) then return end
                 talk()
                 -- the game drops the animation while the player walks; bring it back when they stand still
+                local dropped = false
                 local watch = setTimer(function()
                     if running[s.player] ~= s or not isCurrent(s,o) then return end
-                    local block,name = getPedAnimation(p)
-                    if name ~= "phone_talk" then
-                        local vx,vy = getElementVelocity(p)
-                        if vx*vx+vy*vy < 0.0004 then talk() end
+                    local vx,vy = getElementVelocity(p)
+                    if vx*vx+vy*vy >= 0.0004 then
+                        dropped = true                    -- walking: the game has dropped the phone animation
+                    elseif dropped then
+                        dropped = false
+                        talk()
                     end
                 end,250,0)
                 s.objTimers[#s.objTimers+1] = watch
