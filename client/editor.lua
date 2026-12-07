@@ -1704,7 +1704,7 @@ local function buildGui()
         local row = visibleTypes[guiComboBoxGetSelected(types)+1]
         if row then addObjective(row[1]) end
     end)
-    label(tObjectives,"Objectives run from top to bottom.",10,109,365)
+    label(tObjectives,"Colours: ~r~ ~g~ ~b~ ~y~ ~p~ ~w~ ~l~  ~s~ normal  ~h~ lighter  ~n~ new line",10,109,375)
     local actions = 180
     button(tObjectives,"Edit",10,actions,56,editObjective)
     button(tObjectives,"Delete",70,actions,60,deleteObjective)

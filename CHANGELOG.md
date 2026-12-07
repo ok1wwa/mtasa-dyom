@@ -3,6 +3,15 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.11.0 - Edition 8: objective text colours like original DYOM
+- Mission text (objective text, waiting text, subtitles, cutscene text) understands the GTA/DYOM colour codes:
+  `~r~` red, `~g~` green, `~b~` blue, `~y~` yellow, `~p~` purple, `~w~` white, `~l~` black,
+  `~s~` back to normal, `~h~` lighten the current colour, `~n~` new line.
+  Example: `Kill ~r~Ballas~s~ and take the ~y~cash`.
+- The black outline stays black; codes never show up as text. Raw `#RRGGBB` codes in mission text are ignored.
+- Editor: the objective Text field shows a hint with the codes.
+- New file `client/textcolors.lua`.
+
 ## 0.3.10.0 - Edition 7b: spinning model preview
 - Objects tab: the selected catalogue model, or the model ID you type, is shown as a spinning 3D preview on the left
   side of the screen (one full turn about every 6 seconds), sized to fit, with its model ID underneath.
