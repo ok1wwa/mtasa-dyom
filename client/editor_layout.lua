@@ -39,6 +39,8 @@ local themes = {dossier="Paper dossier",neon="Neon",native="Default MTA GUI"}
 local theme, colors = "dossier", dossier
 local positions = {}
 local pickupInputs = {}
+local pickupMenu
+local pickupDossier = {inputX=108,firstY=24,rowGap=32,menuY=156,buttonY=194,helpY=232}
 local paperLists = {}
 local nativeLabels = {}
 local nativeMode = false
@@ -121,6 +123,7 @@ local function paintButton(item,mx,my,style)
     local label = item.page and item.label or guiGetText(item.element)
     local fontSize = item.page and tabFontSize
         or math.min(1.02,(w-8)/math.max(1,dxGetTextWidth(label,1,headingFont)))
+    if theme == "dossier" then fontSize = math.min(fontSize,item.page and 0.78 or 0.9) end
     textAt(label,x,y,w,h,palette.text or colors.ink,fontSize,headingFont,"center")
     return hover
 end
@@ -170,7 +173,7 @@ function L.styleButton(element,parent,label,x,y,w,h)
     guiSetAlpha(element,nativeMode and 1 or 0)
     buttons[#buttons+1] = {
         element=element,parent=parent,label=label,x=x+(parent==L.window and 0 or pageX),y=y+(parent==L.window and 0 or pageY),
-        w=w,h=h,style=(label=="Place pick-up" and "green")
+        w=w,h=h,pickupY=parent==L.pickups and y or nil,style=(label=="Place pick-up" and "green")
             or ((label=="Delete" or label=="Delete selected") and "red") or "gold",
     }
 end
@@ -297,11 +300,11 @@ local function icon(kind,x,y)
     end
 end
 
-function L.stylePickupInput(element,x,y,width,showIcon,label,labelX)
+function L.stylePickupInput(element,x,y,width,label,labelX)
     local nativeLabel = guiCreateLabel(labelX*scale,y*scale,(x-labelX)*scale,24*scale,label,false,L.pickups)
     guiSetVisible(nativeLabel,nativeMode)
-    pickupInputs[#pickupInputs+1] = {element=element,x=x+pageX,y=y+pageY,w=width,icon=showIcon,
-        label=label,labelX=labelX+pageX,nativeLabel=nativeLabel}
+    pickupInputs[#pickupInputs+1] = {element=element,x=x,y=y,w=width,
+        label=label,labelX=labelX,nativeLabel=nativeLabel}
     guiSetAlpha(element,nativeMode and 1 or 0)
     addEventHandler("onClientGUIFocus",element,function()
         focusedInput = element
@@ -311,6 +314,38 @@ function L.stylePickupInput(element,x,y,width,showIcon,label,labelX)
         if focusedInput == element then focusedInput = nil end
         guiSetAlpha(element,nativeMode and 1 or 0)
     end,false)
+end
+
+local function pickupInputPosition(input,index)
+    if theme == "dossier" then
+        return pickupDossier.inputX,pickupDossier.firstY+(index-1)*pickupDossier.rowGap
+    end
+    return input.x,input.y
+end
+
+local function syncPickupLayout()
+    local paper = theme == "dossier"
+    for index,input in ipairs(pickupInputs) do
+        local x,y = pickupInputPosition(input,index)
+        guiSetPosition(input.element,x*scale,y*scale,false)
+    end
+    for _,button in ipairs(buttons) do
+        if button.parent == L.pickups then
+            local y = paper and pickupDossier.buttonY or button.pickupY
+            button.y = pageY+y
+            guiSetPosition(button.element,(button.x-pageX)*scale,y*scale,false)
+        end
+    end
+    if pickupMenu then
+        local y = paper and pickupDossier.menuY or pickupMenu.y
+        guiSetPosition(pickupMenu.element,pickupMenu.x*scale,y*scale,false)
+        guiSetAlpha(pickupMenu.element,(not paper or guiComboBoxIsOpen(pickupMenu.element)) and 1 or 0)
+    end
+end
+
+function L.registerPickupMenu(element,x,y,w)
+    pickupMenu = {element=element,x=x,y=y,w=w}
+    syncPickupLayout()
 end
 
 local function restoreCursor()
@@ -417,6 +452,7 @@ function L.setTheme(id)
     if L.statsMemo then guiSetVisible(L.statsMemo,enabled) end
     if textSlider then guiSetVisible(textSlider.element,id ~= "neon") end
     syncSettings()
+    syncPickupLayout()
     for page,inset in pairs(neonInsets) do syncNeonInset(page,inset) end
     syncTabs()
     for _, item in ipairs(buttons) do guiSetAlpha(item.element,enabled and 1 or 0) end
@@ -464,7 +500,7 @@ local function drawPaperList(paper,mx,my)
     local selectedRow = guiGridListGetSelectedItem(paper.grid)
     local offsetX = x+8
     for _,column in ipairs(paper.columns) do
-        textAt(column[1],offsetX,y,column[2]-8,24,colors.ink,0.86,"sans","left")
+        textAt(column[1],offsetX,y,column[2]-8,24,colors.ink,theme == "dossier" and 0.8 or 0.86,"sans","left")
         offsetX = offsetX+column[2]
     end
     rect(x+7,y+23,w-31,1,colors.ink)
@@ -481,13 +517,13 @@ local function drawPaperList(paper,mx,my)
         offsetX = x+8
         for columnIndex,column in ipairs(paper.columns) do
             local value = guiGridListGetItemText(paper.grid,row,columnIndex) or ""
-            textAt(value,offsetX,rowY,column[2]-8,box.rowHeight,colors.ink,0.94,"sans","left")
+            textAt(value,offsetX,rowY,column[2]-8,box.rowHeight,colors.ink,theme == "dossier" and 0.85 or 0.94,"sans","left")
             offsetX = offsetX+column[2]
         end
         local kind = paper.icon and paper.icon(row)
         if kind then icon(kind,x+8+idWidth+stageWidth-28,rowY+2) end
     end
-    if count == 0 then textAt(paper.empty or "No entries",x+14,y+32,w-36,27,colors.accent,0.88,"sans","left") end
+    if count == 0 then textAt(paper.empty or "No entries",x+14,y+32,w-36,27,colors.accent,theme == "dossier" and 0.8 or 0.88,"sans","left") end
     rect(x+w-15,y+25,11,h-48,colors.track)
     rect(x+w-15,y+12,11,12,colors.arrow)
     rect(x+w-15,y+h-22,11,12,colors.arrow)
@@ -564,6 +600,7 @@ addEventHandler("onClientClick",root,function(button,state)
     if not guiGetVisible(L.window) or (L.blocked and L.blocked()) then return end
     local mx,my = cursor()
     if theme == "neon" and selected == L.settings and settings and guiComboBoxIsOpen(settings.menu) then return end
+    if theme == "dossier" and selected == L.pickups and pickupMenu and guiComboBoxIsOpen(pickupMenu.element) then return end
     if theme == "neon" and selected == L.settings and textSlider
         and contains(textSlider.x,textSlider.y,textSlider.w,20,mx,my) then
         dragging = "textSlider"
@@ -661,9 +698,9 @@ addEventHandler("onClientRender",root,function()
     else
         image("client/ui/dossier-clear.png",0,0,width,height)
         textAt("TOP SECRET",262,18,102,24,colors.accent,0.83,"default-bold","center")
-        textAt("MISSION EDITOR",60,73,383,39,colors.ink,1.65,"default-bold","center",1)
-        textAt(pageTitle,478,88,204,45,colors.ink,1.65,"default-bold","left")
-        textAt(subtitle,479,132,197,28,colors.accent,1.15,"default-bold","left")
+        textAt("MISSION EDITOR",60,73,383,39,colors.ink,1.35,"default-bold","center",1)
+        textAt(pageTitle,478,88,204,45,colors.ink,1.35,"default-bold","left")
+        textAt(subtitle,479,132,197,28,colors.accent,0.98,"default-bold","left")
     end
     local hand = windowDrag ~= nil or overTitle(mx,my)
     if not tabFontSize then
@@ -724,18 +761,42 @@ addEventHandler("onClientRender",root,function()
         end
     end
     if selected==L.pickups then
-
-        for _, input in ipairs(pickupInputs) do
-            textAt(input.label,input.labelX,input.y,input.x-input.labelX,24,colors.ink,1.15,"default-bold","left")
-            rounded(input.x,input.y,input.w,24,3,colors.input)
+        local paper = theme == "dossier"
+        for index,input in ipairs(pickupInputs) do
+            local labelX = pageX+input.labelX
+            local x,y = pickupInputPosition(input,index)
+            x,y = pageX+x,pageY+y
+            textAt(input.label,labelX,y,x-labelX-8,24,colors.ink,paper and 0.95 or 1.15,headingFont,"left")
+            rounded(x,y,input.w,24,3,colors.input)
             if focusedInput ~= input.element then
-                textAt("[ "..guiGetText(input.element).." ]",input.x+5,input.y,input.w-10,24,colors.ink,1.12,"sans","left")
+                local value = guiGetText(input.element)
+                if not paper then value = "[ "..value.." ]" end
+                textAt(value,x+6,y,input.w-12,24,colors.ink,paper and 0.95 or 1.12,"sans","left")
             end
-            if input.icon then image(iconAssets.armour,input.x+input.w-20,input.y+2,18,19) end
         end
-        textAt("Weapon 0 places an object.",80,397,350,26,colors.ink,1.02,"sans","left")
-        textAt("Edit a pick-up to change its type.",80,422,350,23,colors.ink,1.02,"sans","left")
-
+        if paper and pickupMenu then
+            local element = pickupMenu.element
+            local open = guiComboBoxIsOpen(element)
+            local alpha = open and 1 or 0
+            if guiGetAlpha(element) ~= alpha then guiSetAlpha(element,alpha) end
+            if not open then
+                local x,y,w = pageX+pickupMenu.x,pageY+pickupDossier.menuY,pickupMenu.w
+                local hover = contains(x,y,w,24,mx,my)
+                local palette = colors.buttons.gold
+                rounded(x,y,w,24,4,palette.line)
+                rounded(x+1,y+1,w-2,22,3,hover and colors.hover or palette.fill)
+                local selectedItem = guiComboBoxGetSelected(element)
+                local label = selectedItem >= 0 and guiComboBoxGetItemText(element,selectedItem) or guiGetText(element)
+                textAt(label,x+8,y,w-35,24,colors.ink,0.9,"sans","left")
+                stroke(x+w-18,y+10,x+w-14,y+14,colors.ink,1)
+                stroke(x+w-14,y+14,x+w-10,y+10,colors.ink,1)
+                hand = hover or hand
+            end
+        end
+        local helpY = paper and pageY+pickupDossier.helpY or 397
+        local helpSize = paper and 0.88 or 1.02
+        textAt("Weapon 0 places an object.",80,helpY,350,24,colors.ink,helpSize,"sans","left")
+        textAt("Edit a pick-up to change its type.",80,helpY+(paper and 20 or 25),350,23,colors.ink,helpSize,"sans","left")
     end
     if hand and mx and not isMTAWindowActive() then
         if not savedCursorAlpha then
