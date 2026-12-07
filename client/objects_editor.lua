@@ -121,7 +121,7 @@ local function fillPlacedList(keepSel)
     for i, obj in ipairs(objects) do
         local row = guiGridListAddRow(placedGrid)
         local stageStr = (obj.hide and obj.hide > 0) and (("%d-%d"):format(obj.spawn or 0, obj.hide)) or tostring(obj.spawn or 0)
-        local brkTag = obj.breakable and " [BRK]" or ""
+        local brkTag = obj.camera and " [CAM]" or (obj.breakable and " [BRK]" or "")
         guiGridListSetItemText(placedGrid, row, 1, tostring(i), false, true)
         guiGridListSetItemText(placedGrid, row, 2, stageStr, false, false)
         guiGridListSetItemText(placedGrid, row, 3, ("%s [%d]%s"):format(obj.name or "Object", obj.model, brkTag), false, false)
@@ -730,10 +730,56 @@ local function buildObjectsTab()
         startMapEditor(clone, idx)
     end)
 
+    btn("Place security camera", 202, 280, 184, 26, function()
+        local sp = clamp(math.floor(tonumber(guiGetText(spawnEdit)) or 0), 0, 100)
+        local hd = clamp(math.floor(tonumber(guiGetText(hideEdit)) or 0), 0, 100)
+        if hd > 0 and hd < sp then return say("Hide objective ID must be 0 or >= Spawn objective ID.") end
+        local spec = O.defaultObject(O.CAMERA_MODEL, 0, 0, 0, 0, 0, 0, getElementInterior(localPlayer))
+        spec.name,spec.spawn,spec.hide = "Security Camera",sp,hd
+        spec.breakable,spec.bar,spec.collisions = false,false,false
+        spec.camera = O.defaultCamera()
+        startMapEditor(spec, nil)
+    end)
+
     btn("Edit selected", 10, 248, 120, 26, function()
         local idx = guiGridListGetSelectedItem(placedGrid) + 1
         local obj = objects[idx]
         if not obj then return say("Select a placed object first.") end
+        if obj.camera then
+            -- security camera: its own property list (camera values are shown as cam_* fields)
+            local fields = {}
+            for _, key in ipairs({"spawn","hide","name","x","y","z","rz"}) do
+                for _, field in ipairs(O.inspectorFields) do if field.key == key then fields[#fields + 1] = field end end
+            end
+            for _, field in ipairs(O.CAMERA_FIELDS) do
+                local copy = {}
+                for k, v in pairs(field) do copy[k] = v end
+                copy.key = "cam_" .. field.key
+                fields[#fields + 1] = copy
+            end
+            local draft = {spawn = obj.spawn, hide = obj.hide, name = obj.name, x = obj.x, y = obj.y, z = obj.z, rz = obj.rz}
+            for key, value in pairs(obj.camera) do draft["cam_" .. key] = value end
+            local before = O.normalize(obj)
+            dyomOpenInspector(("Security camera ID %d"):format(idx), fields, draft,
+                function(result)
+                    if result.hide > 0 and result.hide < result.spawn then
+                        return false, "Hide objective ID must be 0 or >= Spawn ID."
+                    end
+                    for key, value in pairs(result) do
+                        if key:sub(1, 4) == "cam_" then obj.camera[key:sub(5)] = value else obj[key] = value end
+                    end
+                    objects[idx] = O.normalize(obj) or obj
+                    writeObjectsToMission()
+                    fillPlacedList(idx)
+                    rebuildObjectPreviews()
+                end,
+                nil,
+                function()
+                    objects[idx] = before
+                    rebuildObjectPreviews()
+                end)
+            return
+        end
         local orig = O.normalize(obj)
         local previewEntry = previewObjs[idx]
         dyomOpenInspector(("Object ID %d"):format(idx), O.inspectorFields, obj,
@@ -1005,4 +1051,21 @@ addEventHandler("onClientResourceStop", resourceRoot, function()
         mapEd = nil
     end
     clearObjectPreviews()
+end)
+
+-- Security camera cones in the editor (placed cameras and the one being placed)
+addEventHandler("onClientRender", root, function()
+    if not editorOpen or missionTesting or not dyomCameraDrawCone then return end
+    local px, py, pz = getElementPosition(localPlayer)
+    local function draw(obj)
+        if not obj or not obj.camera then return end
+        if getDistanceBetweenPoints3D(px, py, pz, obj.x, obj.y, obj.z) > 200 then return end
+        local def = {x = obj.x, y = obj.y, z = obj.z, rot = obj.rz, range = obj.camera.range, coneAngle = obj.camera.coneAngle,
+            pitch = obj.camera.pitch, sweepAngle = obj.camera.sweepAngle, sweepSeconds = obj.camera.sweepSeconds}
+        dyomCameraDrawCone(def, DyomCameras.yaw(def, getTickCount() / 1000), tocolor(255, 200, 60, 190), 2)
+    end
+    for i, obj in ipairs(objects) do
+        if not (mapEd and mapEd.editIndex == i) then draw(obj) end
+    end
+    if mapEd then draw(mapEd.obj) end
 end)

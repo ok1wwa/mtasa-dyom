@@ -96,7 +96,8 @@ end
 
 local function destroySessionObjects(s)
     clearCurrentObjective(s)
-    for _, entry in pairs(s.objects or {}) do
+    for id, entry in pairs(s.objects or {}) do
+        if entry.camera then DyomCameras.remove(s, id) end
         destroyObjMarker(entry)
         if isElement(entry.el) then destroyElement(entry.el) end
     end
@@ -153,6 +154,12 @@ end, false, "low")
 -- Object spawning, hiding, and breakable damage / destruction
 -------------------------------------------------------------------------------
 local function spawnObjectEntry(s, id, spec)
+    if spec.camera then
+        -- security cameras are drawn and run client-side (client/cameras.lua), no server object
+        s.objects[id] = { id = id, spec = spec, hp = 1, maxHp = 1, broken = false, camera = true }
+        DyomCameras.install(s, id, spec)
+        return s.objects[id]
+    end
     local el = createObject(spec.model, spec.x, spec.y, spec.z, spec.rx, spec.ry, spec.rz)
     if not el then return nil end
     setElementInterior(el, spec.interior or s.defaultInt)
@@ -199,6 +206,7 @@ local function updateObjectStage(s, stageIdx)
         local entry = s.objects[id]
         if spec.hide > 0 and spec.hide < stageIdx then
             if entry then
+                if entry.camera then DyomCameras.remove(s, id) end
                 destroyObjMarker(entry)
                 if isElement(entry.el) then destroyElement(entry.el) end
                 s.objects[id] = nil
@@ -282,16 +290,18 @@ function O.restoreRunState(host,rows,stage)
         else
             local entry = spawnObjectEntry(s,id,spec)
             if not entry then return false end
-            entry.hp = state.hp
-            if state.position then
-                setElementPosition(entry.el,unpack(state.position))
-                setElementRotation(entry.el,unpack(state.rotation))
-            end
-            local data = getElementData(entry.el,"dyom:mapObj")
-            data.hp = state.hp
-            setElementData(entry.el,"dyom:mapObj",data,true,"deny")
-            if spec.breakable and spec.bar then
-                setElementData(entry.el,"dyom:objHealthbar",{spec.name,entry.hp,entry.maxHp},true,"deny")
+            if not entry.camera then
+                entry.hp = state.hp
+                if state.position then
+                    setElementPosition(entry.el,unpack(state.position))
+                    setElementRotation(entry.el,unpack(state.rotation))
+                end
+                local data = getElementData(entry.el,"dyom:mapObj")
+                data.hp = state.hp
+                setElementData(entry.el,"dyom:mapObj",data,true,"deny")
+                if spec.breakable and spec.bar then
+                    setElementData(entry.el,"dyom:objHealthbar",{spec.name,entry.hp,entry.maxHp},true,"deny")
+                end
             end
         end
     end

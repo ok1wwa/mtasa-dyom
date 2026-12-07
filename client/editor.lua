@@ -31,8 +31,6 @@ local approachMarkers = {}
 local placementVehicle, placementRotation, placementModel, placementKind
 local selectedPickupKind
 local M
-function dyomEditorMission() return M end
-function dyomEditorPreviewing() return editor.active and not editor.testing end
 local layout = DyomLayout
 local preferencePath = "@dyom-interface.xml"
 local menuKey = "u"
@@ -63,7 +61,7 @@ local function updateMenuKeyCaption()
 end
 
 local objectiveCategories = {
-    {name="Events",types={checkpoint=true,collect=true,collectSet=true,countdown=true,cutscene=true,message=true,wait=true,changeEnvironment=true,parallel=true,retryPoint=true,missionItemCollect=true,missionItemDeliver=true,securityCamera=true,securityCameraOff=true}},
+    {name="Events",types={checkpoint=true,collect=true,collectSet=true,countdown=true,cutscene=true,message=true,wait=true,changeEnvironment=true,parallel=true,retryPoint=true,missionItemCollect=true,missionItemDeliver=true}},
     {name="Player",types={teleport=true,playerDialogue=true,stripWeapons=true,animation=true}},
     {name="Actors",types={kill=true,stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
     {name="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true,damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true}}

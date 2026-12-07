@@ -133,6 +133,63 @@ local function fromHexStr(h)
     return (h:gsub("%x%x", function(pair) return string.char(tonumber(pair, 16)) end)):gsub("%c", " "):sub(1, 40)
 end
 
+-- Security camera properties (a placed object with a `camera` table is a stealth camera).
+O.CAMERA_MODEL = 1886
+O.CAMERA_ACTIONS = { "fail", "alarm" }
+O.CAMERA_FIELDS = {
+    { key = "range",        label = "Camera: vision range (m)",            default = 25,  min = 5,   max = 80,  float = true, slider = true },
+    { key = "coneAngle",    label = "Camera: cone of vision width (deg)",  default = 60,  min = 10,  max = 170, float = true, slider = true },
+    { key = "pitch",        label = "Camera: tilt down (deg)",             default = 20,  min = 0,   max = 80,  float = true, slider = true },
+    { key = "sweepAngle",   label = "Camera: sweep angle (deg, 0 = fixed)", default = 0,  min = 0,   max = 360, float = true, slider = true },
+    { key = "sweepSeconds", label = "Camera: seconds per sweep",           default = 8,   min = 2,   max = 60,  float = true },
+    { key = "spotSeconds",  label = "Camera: time in view before spotted (s)", default = 1.5, min = 0.2, max = 10, float = true },
+    { key = "onSpotted",    label = "Camera: when spotted",                default = "fail", values = { "fail", "alarm" } },
+    { key = "alarmRadius",  label = "Camera: alarm radius for enemies (m)", default = 60, min = 5,   max = 300 },
+    { key = "alarmSeconds", label = "Camera: alarm duration (s)",          default = 20,  min = 3,   max = 300 },
+}
+
+function O.defaultCamera()
+    local camera = {}
+    for _, field in ipairs(O.CAMERA_FIELDS) do camera[field.key] = field.default end
+    return camera
+end
+
+local function normalizeCamera(raw)
+    if type(raw) ~= "table" then return nil end
+    local camera = {}
+    for _, field in ipairs(O.CAMERA_FIELDS) do
+        local value = raw[field.key]
+        if field.values then
+            camera[field.key] = field.default
+            for _, allowed in ipairs(field.values) do
+                if value == allowed then camera[field.key] = value end
+            end
+        else
+            camera[field.key] = clamp(tonumber(value) or field.default, field.min, field.max)
+        end
+    end
+    return camera
+end
+
+local CAMERA_ORDER = { "range", "coneAngle", "pitch", "sweepAngle", "sweepSeconds", "spotSeconds", "onSpotted", "alarmRadius", "alarmSeconds" }
+
+local function encodeCamera(camera)
+    local parts = {}
+    for i, key in ipairs(CAMERA_ORDER) do parts[i] = tostring(camera[key]) end
+    return table.concat(parts, "~")
+end
+
+local function decodeCamera(text)
+    if type(text) ~= "string" or text == "" then return nil end
+    local raw, i = {}, 0
+    for part in (text .. "~"):gmatch("(.-)~") do
+        i = i + 1
+        local key = CAMERA_ORDER[i]
+        if key then raw[key] = (key == "onSpotted") and part or tonumber(part) end
+    end
+    return normalizeCamera(raw)
+end
+
 function O.defaultObject(model, x, y, z, rx, ry, rz, interior)
     local m = math.floor(tonumber(model) or 1225)
     local preset = O.CATALOG_BY_MODEL[m]
@@ -195,6 +252,7 @@ function O.normalize(raw)
         arrow = raw.arrow == true,
         arrowSize = clamp(tonumber(raw.arrowSize) or 1.0, 0.2, 5.0),
         arrowColor = arrowColor,
+        camera = normalizeCamera(raw.camera),
     }
 end
 
@@ -212,11 +270,13 @@ function O.encode(list)
             if obj.doublesided then flags = flags + O.FLAG_DOUBLESIDED end
             if obj.frozen      then flags = flags + O.FLAG_FROZEN end
             if obj.arrow       then flags = flags + O.FLAG_ARROW end
-            parts[#parts + 1] = ("%d,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.2f,%d,%d,%d,%d,%d,%.2f,%s,%s"):format(
+            local token = ("%d,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.2f,%d,%d,%d,%d,%d,%.2f,%s,%s"):format(
                 obj.model, obj.x, obj.y, obj.z, obj.rx, obj.ry, obj.rz,
                 obj.scale, obj.interior, obj.spawn, obj.hide, flags, obj.hp,
                 obj.arrowSize, obj.arrowColor, toHexStr(obj.name)
             )
+            if obj.camera then token = token .. "," .. encodeCamera(obj.camera) end
+            parts[#parts + 1] = token
         end
     end
     if #parts == 0 then return "" end
@@ -238,9 +298,14 @@ function O.decode(data)
     for token in (body .. ";"):gmatch("(.-);") do
         if token ~= "" then
             if #list >= O.MAX_OBJECTS then return nil, "Too many placed objects (max 80)." end
-            local m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex = token:match(
-                "^([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]*)$"
+            local m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex, cam = token:match(
+                "^([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]*),([^,]*)$"
             )
+            if not m then
+                m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex = token:match(
+                    "^([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]*)$"
+                )
+            end
             m, x, y, z = tonumber(m), tonumber(x), tonumber(y), tonumber(z)
             rx, ry, rz, sc = tonumber(rx), tonumber(ry), tonumber(rz), tonumber(sc)
             intId, sp, hd, fl, hp, asz = tonumber(intId), tonumber(sp), tonumber(hd), tonumber(fl), tonumber(hp), tonumber(asz)
@@ -262,6 +327,7 @@ function O.decode(data)
                 arrow = O.hasFlag(fl, O.FLAG_ARROW),
                 hp = hp, arrowSize = asz, arrowColor = acol,
                 name = fromHexStr(nhex),
+                camera = decodeCamera(cam),
             })
             if not obj then return nil, "Placed object has out-of-range values." end
             list[#list + 1] = obj

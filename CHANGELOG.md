@@ -3,21 +3,20 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
-## 0.3.9.5 - Edition 4: security cameras with a cone of vision
-- New objectives in the Events category: **Install security camera** (placed with X like a teleport, facing = your
-  heading) and **Disable security camera** (by camera number, 1-20). Both are instant and the mission moves on.
-- Camera options: vision range, cone width, downward tilt, sweep angle and seconds per sweep (0 = fixed),
-  time in view before spotted, and what happens when spotted: `fail` (mission fails) or `alarm`.
-- `alarm`: enemies within the alarm radius stop idling, get a wider sight radius for the alarm duration and,
-  in cone mode, stay alerted. The camera pauses for the alarm duration, then can trigger again.
-- The cone is drawn in the world (yellow, turning red while the player is being spotted; grey while paused).
-  The editor previews every camera's cone and sweep.
-- Detection runs on the client with a line-of-sight check (walls and objects block it), so players hidden behind
-  cover are not seen.
-- Cameras are installed when their objective is reached; after a retry from a retry point they are not reinstalled
-  unless the install objective is replayed.
-- New `cameras.lua`, `server_cameras.lua` and `client/cameras.lua`; editor exposes `dyomEditorMission()` and
-  `dyomEditorPreviewing()`.
+## 0.3.9.6 - Edition 4 (reworked): security cameras as special objects
+- Replaces the 0.3.9.5 camera objectives, which are removed.
+- Security cameras are now special map objects, not objectives, so they use no objective slots. They count toward
+  the 80 placed-object limit.
+- Objects tab: **Place security camera** uses the free-camera Map Editor (aim + LMB/Enter to place, mouse wheel
+  rotates the facing). Spawn ID / Hide ID set when the camera is active, like any placed object.
+- **Edit selected** on a camera opens its own properties: vision range, cone width, tilt down, sweep angle and
+  seconds per sweep (0 = fixed), time in view before spotted, and when spotted `fail` (mission fails) or `alarm`.
+- `alarm`: enemies within the alarm radius stop idling, get a wider sight radius for the alarm duration and, in cone
+  mode, stay alerted. The camera pauses for that time, then can trigger again.
+- The cone is drawn in the world (yellow, turning red while the player is being spotted, grey while paused) and in
+  the editor, including the sweep. Walls and objects block detection (line of sight is checked on the client).
+- Retry points restore cameras through the object stage state. Saved missions without cameras are unchanged.
+- New `cameras.lua`, `server_cameras.lua`, `client/cameras.lua`; the object format gets an optional camera field.
 
 ## 0.3.9.4 - Fix: server error `isLineOfSightClear` (nil value)
 - `isLineOfSightClear` only exists on the client, so the cone check on the server errored every 150 ms.
