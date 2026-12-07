@@ -384,6 +384,8 @@ local function cleanMission(m)
     return c
 end
 
+DyomCore = {clean=cleanMission}
+
 local MAX_MISSION_FILE = 1024*1024
 local function decodeMissionFile(path)
     local data,reason = readFile(path,MAX_MISSION_FILE)
@@ -835,6 +837,11 @@ end
 
 local function publishVehicleSegment(vehicle,route)
     local index = route.index
+    if route.robot then
+        -- legacy missions: the vehicle itself is moved along the whole path by its syncer client
+        return setElementData(vehicle,"dyom:vehiclePath",{robot=true,points=route.points,loop=route.loop,
+            limit=route.limit,air=route.air},true,"deny")
+    end
     return setElementData(vehicle,"dyom:vehiclePath",{
         from=route.from,goal=route.points[index],
         nextPoint=route.points[index+1] or (route.loop and route.points[1]),
@@ -871,7 +878,9 @@ local function setVehicleRoute(s,vehicle,data)
         s.routeDrivers[vehicle] = driver
     end
     local route = {points=distinct,index=1,from={x,y,z},loop=data.routeLoop and #distinct>1,limit=data.routeSpeed/3.6,
-        air=D.isAircraft(getElementModel(vehicle)) or nil}
+        air=D.isAircraft(getElementModel(vehicle)) or nil,robot=s.legacy or nil}
+    if route.robot then route.finish = distinct[#distinct] end
+    route.startedAt = getTickCount()
     s.vehicleRoutes[vehicle] = route
     setVehicleEngineState(vehicle,true)
     -- the client that steers the route must be the vehicle's syncer (the driver ped already is)
@@ -885,6 +894,17 @@ local function advanceVehicleRoute(s,vehicle,route)
     if driver and getElementType(driver) == "player" then return stopVehicleRoute(s,vehicle) end
 
     local x,y = getElementPosition(vehicle)
+    if route.robot then
+        if not route.loop then
+            local last = route.points[#route.points]
+            if (x-last[1])^2+(y-last[2])^2 <= 9 and getTickCount()-(route.startedAt or 0) > 1500 then
+                if route.air then setElementFrozen(vehicle,true); setElementData(vehicle,"dyom:airHold",true,false) end
+                stopVehicleRoute(s,vehicle)
+                if DyomLegacy and DyomLegacy.routeEnded then DyomLegacy.routeEnded(s,vehicle) end
+            end
+        end
+        return
+    end
     local changed = false
     for _=1,#route.points do
         local point = route.points[route.index]
@@ -2180,7 +2200,7 @@ function startMission(p,m,pays,members,randomSkins,point)
         stopMission(p,false,true)
     end
     clearLobby(p)
-    local s = {player=p,m=m,dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
+    local s = {legacy=m.legacy,player=p,m=m,dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
         members=participants,guestPrevious=guestPrevious or {},guestSkins=guestSkins or {},hidden={},movementTick={},downed={},
         personalPickups=#participants > 0 or (point and point.personalPickups),pickupPointers={},followBoard={},followPassengers={},
         items={},rescues={},env=point and copyFields(point.env) or {weather=m.weather,hour=m.hour,minute=m.player.minute},
@@ -2525,6 +2545,11 @@ addEventHandler("dyom:requestList", resourceRoot, function(explicit)
 end)
 
 local function loadMission(key)
+    if type(key) == "string" and key:sub(1,7) == "legacy:" then
+        if not DyomLegacy then return nil,"Legacy player unavailable." end
+        local mission,reason = DyomLegacy.load(key:sub(8))
+        return mission,reason,false
+    end
     if not validLibraryKey(key) then return nil end
     local info = loadIndex()[key]
     if type(info) ~= "table" or info.hiddenLegacy then return nil end
