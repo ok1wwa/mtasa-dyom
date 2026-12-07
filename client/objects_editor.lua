@@ -14,6 +14,7 @@ local sw, sh = guiGetScreenSize()
 local liveMission = nil
 local objects = {}           -- live array of placed object specs
 local openObjectInspector
+local routeEdit   -- {idx=, row=, hadPoints=} while route points are being placed
 local lastEncoded = ""       -- tracks undo/redo/load changes on M.player.mapObjects
 local previewObjs = {}       -- [i] = { el = object, blip = blip }
 local editorOpen = false
@@ -605,17 +606,26 @@ addEventHandler("onClientRender", root, function()
         for i, obj in ipairs(objects) do
             local oint = (obj.interior and obj.interior >= 0) and obj.interior or interior
             if oint == interior and getDistanceBetweenPoints3D(px, py, pz, obj.x, obj.y, obj.z) <= 100 then
-                if obj.move then
+                local drawMove = obj.move
+                if routeEdit and routeEdit.idx == i then
+                    -- live preview while placing: read the points straight from the waypoint tool
+                    local live = {}
+                    for _, p in ipairs(DyomOptions.waypoints(routeEdit.row.path or "") or {}) do live[#live + 1] = { p[1], p[2], p[3] - 1 } end
+                    local zoff = (routeEdit.hadPoints and obj.move and obj.move.zOffset)
+                        or (live[1] and (obj.z - live[1][3])) or 0
+                    drawMove = { points = live, zOffset = zoff, mode = obj.move and obj.move.mode or "loop" }
+                end
+                if drawMove then
                     local px0, py0, pz0 = obj.x, obj.y, obj.z
                     local last = { obj.x, obj.y, obj.z }
-                    for n, p in ipairs(obj.move.points) do
-                        local zz = p[3] + obj.move.zOffset
+                    for n, p in ipairs(drawMove.points) do
+                        local zz = p[3] + drawMove.zOffset
                         dxDrawLine3D(last[1], last[2], last[3], p[1], p[2], zz, tocolor(90, 220, 255, 220), 3)
                         local wx, wy = getScreenFromWorldPosition(p[1], p[2], zz + 0.4)
                         if wx then dxDrawText(tostring(n), wx - 10, wy - 8, wx + 10, wy + 8, tocolor(90, 220, 255, 255), 1.0, "default-bold", "center", "center") end
                         last = { p[1], p[2], zz }
                     end
-                    if obj.move.mode == "loop" and #obj.move.points > 0 then
+                    if drawMove.mode == "loop" and #drawMove.points > 0 then
                         dxDrawLine3D(last[1], last[2], last[3], px0, py0, pz0, tocolor(255, 210, 90, 160), 2)
                     end
                 end
@@ -922,7 +932,9 @@ local function buildObjectsTab()
                     local row = { path = routeToPath(points) }
                     return true, nil, function()
                         if not dyomBeginWaypoints then return end
+                        routeEdit = { idx = idx, row = row, hadPoints = hadPoints }
                         dyomBeginWaypoints(row, "path", { interior = current.interior }, function()
+                            routeEdit = nil
                             local placed = DyomOptions.waypoints(row.path or "") or {}
                             local newPoints = {}
                             for _, p in ipairs(placed) do newPoints[#newPoints + 1] = { p[1], p[2], p[3] - 1 } end

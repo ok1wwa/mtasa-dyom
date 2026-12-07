@@ -3,6 +3,9 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.14.2 - Edition 12c: live route preview while placing points
+- Object route points are now drawn (line + numbers) as soon as you click them, not only after finishing with RMB.
+
 ## 0.3.14.1 - Fix: server error `getPedAnimation` (nil value)
 - Phone call: `getPedAnimation` is client-only. The server now tracks movement instead (animation brought back after the
   player stops walking), so the error spam is gone.
