@@ -161,7 +161,26 @@ local function paintButton(item,mx,my,style)
     return hover
 end
 
-local tabX,tabY = 62,124
+local tabX,tabY,tabHeight = 62,124,26
+local dossierTabBar = {x=67,right=439,gap=2,lineY=156}
+
+local function layoutTabs()
+    local x,gap,widthScale = tabX,1,1
+    if theme == "dossier" then
+        local totalWidth = 0
+        for _,tab in ipairs(tabs) do totalWidth = totalWidth+tab.width end
+        x,gap = dossierTabBar.x,dossierTabBar.gap
+        widthScale = math.min(1,(dossierTabBar.right-x-(#tabs-1)*gap)/totalWidth)
+    end
+    for _,tab in ipairs(tabs) do
+        tab.x,tab.w = x,tab.width*widthScale
+        guiSetPosition(tab.element,tab.x*scale,tabY*scale,false)
+        guiSetSize(tab.element,tab.w*scale,tabHeight*scale,false)
+        x = x+tab.w+gap
+    end
+    tabFontSize = nil
+end
+
 local function syncTabs()
     for _, tab in ipairs(tabs) do
         guiSetText(tab.element,nativeMode and tab.label or "")
@@ -173,12 +192,10 @@ function L.registerTab(key,label,w,onSelect)
     L[key] = page
     if not selected then selected = page end
     guiSetVisible(page,page==selected)
-    local x = tabX
-    tabX = tabX+w+1
-    local hit = guiCreateButton(x*scale,tabY*scale,w*scale,26*scale,"",false,L.window)
-    local tab = {x=x,y=tabY,w=w,h=26,label=label,page=page,element=hit,onSelect=onSelect}
+    local hit = guiCreateButton(tabX*scale,tabY*scale,w*scale,tabHeight*scale,"",false,L.window)
+    local tab = {y=tabY,h=tabHeight,width=w,label=label,page=page,element=hit,onSelect=onSelect}
     tabs[#tabs+1] = tab
-    tabFontSize = nil
+    layoutTabs()
     syncTabs()
     addEventHandler("onClientGUIClick",hit,function(button,state)
         if button ~= "left" or (state and state ~= "up") or (L.blocked and L.blocked()) then return end
@@ -453,6 +470,7 @@ function L.setTheme(id)
     if L.statsMemo then guiSetVisible(L.statsMemo,enabled) end
     if textSlider then guiSetVisible(textSlider.element,id ~= "neon") end
     syncSettings()
+    layoutTabs()
     syncTabs()
     for _, item in ipairs(buttons) do guiSetAlpha(item.element,enabled and 1 or 0) end
     for _, label in ipairs(nativeLabels) do recolorLabel(label) end
@@ -673,6 +691,7 @@ addEventHandler("onClientRender",root,function()
         drawNeonFrame(pageTitle,subtitle)
     else
         image("client/ui/dossier-clear.png",0,0,width,height)
+        rect(dossierTabBar.x,dossierTabBar.lineY,dossierTabBar.right-dossierTabBar.x,1,dossier.buttons.gold.line)
         textAt("TOP SECRET",262,18,102,24,colors.accent,0.83,"default-bold","center")
         textAt("MISSION EDITOR",60,73,383,39,colors.ink,1.35,"default-bold","center",1)
         textAt(pageTitle,478,88,204,45,colors.ink,1.35,"default-bold","left")
