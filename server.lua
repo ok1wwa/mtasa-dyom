@@ -813,6 +813,7 @@ local function startActor(s, data)
         attackRadius=data.attackRadius,sightMode=data.sightMode,coneAngle=data.coneAngle,alertSeconds=data.alertSeconds,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,
         home={data.x,data.y,data.z},path=data.behaviour=="PATROL" and D.waypoints(data.patrolPath) or nil},true,"deny")
     setElementData(ped,"dyom:accuracy",data.accuracy,true,"deny")
+    if data.headshot and data.headshot ~= "normal" then setElementData(ped,"dyom:headshot",data.headshot,true,"deny") end
     setElementData(ped,"dyom:vehicleFire",data.vehicleFire,true,"deny")
     setElementData(ped,"dyom:follow",data.follow,true,"deny")
     if data.bar then setElementData(ped,"dyom:healthbar",{data.name,data.health},true,"deny") end
