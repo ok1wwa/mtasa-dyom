@@ -874,6 +874,8 @@ local function setVehicleRoute(s,vehicle,data)
         air=D.isAircraft(getElementModel(vehicle)) or nil}
     s.vehicleRoutes[vehicle] = route
     setVehicleEngineState(vehicle,true)
+    -- the client that steers the route must be the vehicle's syncer (the driver ped already is)
+    if isElement(s.player) then setElementSyncer(vehicle,s.player,true) end
     return publishVehicleSegment(vehicle,route)
 end
 
