@@ -61,8 +61,14 @@ addEventHandler("dyom:coopPedHit", resourceRoot, function(ped, weapon, bodypart,
         return
     end
 
+    -- Actor headshot property: immune actors ignore head hits, "instant" actors die from any firearm headshot
+    local headshotMode = getElementData(ped, "dyom:headshot")
+    local firearmHead = bodypart == 9 and weapon >= FIREARM_HEADSHOT_MIN and weapon <= FIREARM_HEADSHOT_MAX
+    if firearmHead and headshotMode == "immune" then return end
+
     -- Respect GTA headshot lethality for rifles/snipers/heavy firearms
-    local lethalHeadshot = (bodypart == 9)
+    local lethalHeadshot = firearmHead and headshotMode == "instant"
+        or (bodypart == 9)
         and weapon >= FIREARM_HEADSHOT_MIN and weapon <= FIREARM_HEADSHOT_MAX
         and (weapon == 33 or weapon == 34 or weapon == 24 or weapon == 30 or weapon == 31 or loss >= 20)
 
@@ -73,6 +79,22 @@ addEventHandler("dyom:coopPedHit", resourceRoot, function(ped, weapon, bodypart,
     else
         setElementHealth(ped, newHp)
     end
+end)
+
+-- Actor "instant kill" headshot property: the shooter's client reports a head hit by a firearm
+addEvent("dyom:headshotKill", true)
+addEventHandler("dyom:headshotKill", resourceRoot, function(ped, weapon)
+    if source ~= resourceRoot or not client then return end
+    if not isLivingPlayer(client) or not isMissionPed(ped) or isPedDead(ped) then return end
+    if getElementData(ped, "dyom:headshot") ~= "instant" then return end
+    weapon = tonumber(weapon) or 0
+    if weapon < FIREARM_HEADSHOT_MIN or weapon > FIREARM_HEADSHOT_MAX then return end
+    if getElementDimension(client) ~= getElementDimension(ped) then return end
+    local px, py, pz = getElementPosition(client)
+    local tx, ty, tz = getElementPosition(ped)
+    if (px - tx) ^ 2 + (py - ty) ^ 2 + (pz - tz) ^ 2 > 180 * 180 then return end
+    setElementHealth(ped, 0)
+    killPed(ped, client, weapon, 9)
 end)
 
 addEventHandler("onPlayerQuit", root, function()

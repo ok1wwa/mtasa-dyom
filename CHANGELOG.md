@@ -3,6 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.17.0 - Edition 15: actor headshot property
+- New actor property **Headshot**: `normal` (default, unchanged), `instant` (any firearm headshot kills at once, 
+  weapons 22-34) or `immune` (firearm headshots do no damage).
+- Works for the host and for co-op guests (server validates guest hits). Melee, explosions and vehicle hits are not affected.
+- Old missions keep `normal`. New file `client/actor_flags.lua`.
+
 ## 0.3.16.0 - Edition 14: special named actors
 - New actor property **Special character** (Actor inspector): Truth, Maccer, Tenpenny, Pulaski, Hernandez, Dwayne,
   Big Smoke, Sweet, Ryder, Rose, Paul, Cesar, OG Loc, Wu Zi Mu, Mike Toreno, Jizzy B, Madd Dogg, Catalina, Claude,

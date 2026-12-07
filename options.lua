@@ -148,6 +148,7 @@ D.peds = fields(stage(true),position,{
     n("weapon","Weapon",0,0,46),n("ammo","Ammo",500,0,9999),
     b("dropWeapon","Drop weapon on death",false),
     n("accuracy","Accuracy (%)",30,0,100),
+    c("headshot","Headshot (normal / instant kill / immune)","normal",{"normal","instant","immune"}),
     c("group","Group","neutral",D.groups),
     c("behaviour","Behaviour","Legacy",{"Legacy","GUARD","ASSAULT","PATROL","ALLY_HOLD","ALLY_FOLLOW"}),
     b("followVehicle","Follow into vehicle",true),
