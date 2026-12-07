@@ -1383,9 +1383,12 @@ local function buildGui()
                 refresh()
             end,previewRotation,function() previewRotation(start.rot or 0) end)
     end)
+    layout.alignFormTop(tMission,10)
+    layout.alignFormTop(tPlayer,12)
+
     local settingsPosition = layout.settingsGeometry
     local settingsX = settingsPosition.x
-    local settingsTitle = label(shell.settings,"Interface appearance",settingsX,24,270)
+    local settingsTitle = label(shell.settings,"Interface appearance",settingsX,layout.formTop,270)
     local themeIds = {"dossier","neon","native"}
     local themeMenu = guiCreateComboBox(settingsX,settingsPosition.menuY,settingsPosition.menuWidth,105,"",false,shell.settings)
     for _,id in ipairs(themeIds) do guiComboBoxAddItem(themeMenu,layout.themeName(id)) end
@@ -1460,7 +1463,7 @@ local function buildGui()
     addEventHandler("onClientGUIClick",waypointGuides,updateWaypointGuides,false)
     addEventHandler("onClientGUIClick",waypointCaption,updateWaypointGuides,false)
     layout.registerSettingsControls(themeMenu,waypointGuides,waypointCaption,{
-        {settingsTitle,settingsX,24,270,"appearanceY"},{scaleTitle,settingsX,scaleTitleY,200,"textSizeY"},
+        {settingsTitle,settingsX,layout.formTop,270,"appearanceY"},{scaleTitle,settingsX,scaleTitleY,200,"textSizeY"},
         {scaleValue,303,sliderY,70,"sliderY"},{previewTitle,settingsX,previewTitleY,200,"previewTitleY"},
         {versionLabel,settingsX,settingsPosition.versionY,270},
     })
@@ -1485,7 +1488,7 @@ local function buildGui()
         if actor.behaviour ~= "PATROL" then return say("Set Behaviour to Patrol first.") end
         beginWaypoints(actor,"patrolPath",actor)
     end)
-    layout.registerNeonInset(tActors,15)
+    layout.alignFormTop(tActors,8)
     gui.actors = layout.createRightList(tActors)
 
     rowLabel(tVehicles,"Model",10,10,40)
@@ -1554,17 +1557,17 @@ local function buildGui()
         if not D.canDriveRoute(vehicle.model) then return say("Routes require a supported road vehicle.") end
         beginWaypoints(vehicle,"drivePath",vehicle)
     end)
-    layout.registerNeonInset(tVehicles,15)
+    layout.alignFormTop(tVehicles,10)
     gui.vehicles = layout.createRightList(tVehicles)
 
     gui.oModel = edit(tPickups,1274,132,27,84)
     gui.oWeapon = edit(tPickups,0,132,64,84)
     gui.oAmmo = edit(tPickups,500,132,101,84)
     gui.oSpawn = edit(tPickups,0,132,138,84)
-    layout.registerPickupInput(gui.oModel,132,27,"Model",22)
-    layout.registerPickupInput(gui.oWeapon,132,64,"Weapon",22)
-    layout.registerPickupInput(gui.oAmmo,132,101,"Ammo",22)
-    layout.registerPickupInput(gui.oSpawn,132,138,"Spawn ID",22)
+    layout.registerPickupInput(gui.oModel,"Model",22)
+    layout.registerPickupInput(gui.oWeapon,"Weapon",22)
+    layout.registerPickupInput(gui.oAmmo,"Ammo",22)
+    layout.registerPickupInput(gui.oSpawn,"Spawn ID",22)
     local pickupMenu = guiCreateComboBox(22,175,350,164,"Pick-up name",false,tPickups)
     local pickupChoices = {
         {name="Custom model / ID",model=1274,weapon=0},
@@ -1597,7 +1600,7 @@ local function buildGui()
     button(tPickups,"Place pick-up",22,212,110,function() setTool("pickup") end)
     button(tPickups,"Edit selected",142,212,110,function() editEntity("pickups",layout.pickupIndex,"Pick-up") end)
     button(tPickups,"Delete",262,212,110,deletePickup)
-    layout.registerPickupMenu(pickupMenu,22,175,350)
+    layout.registerPickupMenu(pickupMenu,22,350)
 
     local objectiveTextLabel = label(tObjectives,"Text",10,12,35)
     gui.text = edit(tObjectives,"",45,10,340)
@@ -1607,6 +1610,7 @@ local function buildGui()
     local types = guiCreateComboBox(127,75,123,190,"",false,tObjectives)
     local categories = objectiveCategories
     local visibleTypes = {}
+    local addObjectiveButton
     local function showObjectiveInputs()
         local selected = visibleTypes[guiComboBoxGetSelected(types)+1]
         local retryPoint = selected and selected[1] == "retryPoint"
@@ -1618,6 +1622,10 @@ local function buildGui()
         local shift = hasText and 0 or 32
         layout.setFormPosition(tObjectives,limitLabel,10,44-shift)
         layout.setFormPosition(tObjectives,gui.limit,190,42-shift)
+        local menuShift = retryPoint and 65 or 0
+        layout.setFormPosition(tObjectives,category,10,75-menuShift)
+        layout.setFormPosition(tObjectives,types,127,75-menuShift)
+        layout.setFormPosition(tObjectives,addObjectiveButton,259,74-menuShift)
     end
     local function showCategory()
         local selected = categories[guiComboBoxGetSelected(category)+1]
@@ -1635,10 +1643,9 @@ local function buildGui()
     end
     for _, entry in ipairs(categories) do guiComboBoxAddItem(category,entry.name) end
     guiComboBoxSetSelected(category,0)
-    showCategory()
     addEventHandler("onClientGUIComboBoxAccepted",category,showCategory,false)
     addEventHandler("onClientGUIComboBoxAccepted",types,showObjectiveInputs,false)
-    button(tObjectives,"Add objective",259,74,126,function()
+    addObjectiveButton = button(tObjectives,"Add objective",259,74,126,function()
         local row = visibleTypes[guiComboBoxGetSelected(types)+1]
         if row then addObjective(row[1]) end
     end)
@@ -1676,13 +1683,14 @@ local function buildGui()
         triggerServerEvent("dyom:objectiveTeleport",resourceRoot,point.x,point.y,point.z,interior)
     end)
 
-    layout.registerNeonInset(tObjectives,15)
+    layout.alignFormTop(tObjectives,10)
+    showCategory()
     gui.objectives = layout.createRightList(tObjectives)
 
     local bottom = 392
     local statsTab = shell.stats
     gui.stats = layout.createStatsMemo()
-    gui.statsPaper = guiCreateGridList(417,119,363,343,false,statsTab)
+    gui.statsPaper = guiCreateGridList(10,layout.formTop,363,343,false,statsTab)
     guiGridListAddColumn(gui.statsPaper,"Mission statistics",0.9)
     guiGridListSetSortingEnabled(gui.statsPaper,false)
     layout.registerStats(gui.statsPaper)

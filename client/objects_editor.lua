@@ -804,7 +804,7 @@ local function buildObjectsTab()
         say("Deleted Object ID " .. idx .. ".")
     end)
 
-    L.registerNeonInset(objectsPage,15,catalogGrid)
+    L.alignFormTop(objectsPage,5,catalogGrid)
     placedGrid = L.createRightList(objectsPage)
 
     fillCatalog()
@@ -867,7 +867,7 @@ local function integrateObjectivesTab(addBtnX, addBtnY, addBtnW, addBtnH)
     else
         guiSetAlpha(customAddObjBtn, L.isNative() and 1 or 0)
     end
-    L.setFormPosition(L.objectives,customAddObjBtn,bx/sc,by/sc-L.neonInset(L.objectives))
+    L.setFormPosition(L.objectives,customAddObjBtn,bx/sc,by/sc-L.formInset(L.objectives))
     guiSetVisible(customAddObjBtn, false)
 
     local function syncAddButton()
