@@ -7,6 +7,7 @@ local retryTicket = 0
 local running = {}   -- [player] = mission state
 local guests = {} -- host sessions alone own the objective timers
 local MAX_GUESTS = 3
+local INVITE_TIMEOUT_MS = 60000
 local invitations, lobbies = {}, {}
 local inviteId = 0
 
@@ -2543,11 +2544,12 @@ addEventHandler("dyom:invite",resourceRoot,function(key,guest,randomSkins)
         removeInvite(guest)
         msg(host,"Invitation to " .. getPlayerName(guest) .. " expired.")
         msg(guest,"Co-op invitation expired.")
-    end,60000,1)
-    triggerClientEvent(guest,"dyom:invitePrompt",resourceRoot,invite.id,getPlayerName(host),m.name)
+    end,INVITE_TIMEOUT_MS,1)
+    triggerClientEvent(guest,"dyom:invitePrompt",resourceRoot,invite.id,getPlayerName(host),m.name,INVITE_TIMEOUT_MS)
     sendLobby(host)
     msg(host,"Invitation sent to " .. getPlayerName(guest) .. ".")
-    msg(guest,getPlayerName(host) .. " invited you to '" .. m.name .. "'. Use /dyomjoin or /dyomdecline within 60 seconds.")
+    msg(guest,("%s invited you to '%s'. Use /dyomjoin or /dyomdecline within %d seconds.")
+        :format(getPlayerName(host),m.name,INVITE_TIMEOUT_MS/1000))
 end)
 
 local function declineCoop(p)

@@ -1873,14 +1873,16 @@ local function closeInvitePrompt()
     local prompt = invitePrompt
     if not prompt then return end
     invitePrompt = nil
+    killTimer(prompt.countdownTimer)
     destroyElement(prompt.window)
     setCursor(prompt.restoreCursor)
 end
 
 addEvent("dyom:invitePrompt",true)
-addEventHandler("dyom:invitePrompt",resourceRoot,function(id,hostName,missionName)
+addEventHandler("dyom:invitePrompt",resourceRoot,function(id,hostName,missionName,timeoutMs)
+    local receivedAt = getTickCount()
     closeInvitePrompt()
-    local width,height = 400,134
+    local width,height = 400,158
     local window = guiCreateWindow((sw-width)/2,(sh-height)/2,width,height,"Zaproszenie do misji co-op",false)
     invitePrompt = {id=id,window=window,restoreCursor=isCursorShowing()}
     guiWindowSetMovable(window,false)
@@ -1892,8 +1894,18 @@ addEventHandler("dyom:invitePrompt",resourceRoot,function(id,hostName,missionNam
     guiLabelSetHorizontalAlign(label,"center",true)
     guiLabelSetVerticalAlign(label,"center")
 
-    local accept = guiCreateButton(16,90,178,28,"Zaakceptuj",false,window)
-    local decline = guiCreateButton(206,90,178,28,"Odrzuć",false,window)
+    local countdown = guiCreateLabel(16,82,width-32,20,"",false,window)
+    guiLabelSetHorizontalAlign(countdown,"center")
+    local function updateCountdown()
+        local elapsed = (getTickCount()-receivedAt) % 4294967296
+        local secondsLeft = math.max(0,math.ceil((timeoutMs-elapsed)/1000))
+        guiSetText(countdown,("Czas na odpowiedź: %d s"):format(secondsLeft))
+    end
+    updateCountdown()
+    invitePrompt.countdownTimer = setTimer(updateCountdown,200,0)
+
+    local accept = guiCreateButton(16,114,178,28,"Zaakceptuj",false,window)
+    local decline = guiCreateButton(206,114,178,28,"Odrzuć",false,window)
     addEventHandler("onClientGUIClick",accept,function(button)
         if button == "left" then triggerServerEvent("dyom:answerInvite",resourceRoot,id,true) end
     end,false)
