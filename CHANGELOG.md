@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.9.1 - Edition 2: enemies stop animations when they notice the player
+- Enemy actors (enemy groups) that are idling in an animation or running an action sequence now drop it the moment
+  the player or a co-op partner enters their attack (sight) radius, then act normally.
+- Applies once per actor per mission run; objective animations (Animation objective) are not interrupted.
+
 ## 0.3.9.0 - Edition 1: lower actor base parameters
 - New actor defaults: attack (sight) radius 5 m (was 45), follow radius 5 m (was 20), accuracy 30% (was 50),
   weapon skill 300 (was 500), guard hold radius 6 m (was 10).

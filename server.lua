@@ -540,6 +540,26 @@ setTimer(function()
             for actor,state in pairs(mission.actorActions) do updateActorActions(mission,actor,state,now) end
             for id, actor in pairs(mission.peds) do
                 local data = mission.m.peds[id]
+                -- enemies drop idle animations and action sequences the moment someone enters their sight radius
+                if data and D.enemy(data.group) and isElement(actor) and not isPedDead(actor) and not isPedInVehicle(actor)
+                    and not mission.alerted[actor] and mission.animationActor ~= actor
+                    and (mission.actorActions[actor] or data.block ~= "") then
+                    local radius = tonumber(data.attackRadius) or D.attackRadius.default
+                    local x,y,z = getElementPosition(actor)
+                    local function seen(player)
+                        if not isElement(player) or isPedDead(player) or getElementDimension(player)~=getElementDimension(actor)
+                            or getElementInterior(player)~=getElementInterior(actor) then return false end
+                        local px,py,pz = getElementPosition(player)
+                        return getDistanceBetweenPoints3D(x,y,z,px,py,pz) <= radius
+                    end
+                    local noticed = seen(mission.player)
+                    for _,member in ipairs(mission.members or {}) do noticed = noticed or seen(member) end
+                    if noticed then
+                        mission.alerted[actor] = true
+                        stopActorActions(mission,actor)
+                        setPedAnimation(actor)
+                    end
+                end
                 if (data.behaviour == "GUARD" or data.behaviour == "ALLY_HOLD")
                     and isElement(actor) and not isPedDead(actor) and not isPedInVehicle(actor)
                     and not mission.actorActions[actor] then
@@ -2164,7 +2184,7 @@ function startMission(p,m,pays,members,randomSkins,point)
         members=participants,guestPrevious=guestPrevious or {},guestSkins=guestSkins or {},hidden={},movementTick={},downed={},
         personalPickups=#participants > 0 or (point and point.personalPickups),pickupPointers={},followBoard={},followPassengers={},
         items={},rescues={},env=point and copyFields(point.env) or {weather=m.weather,hour=m.hour,minute=m.player.minute},
-        all={},cur={},timers={},objTimers={},peds={},vehs={},pickups={},collected={},routeDrivers={},vehicleRoutes={},actorActions={},
+        all={},cur={},timers={},objTimers={},peds={},vehs={},pickups={},collected={},routeDrivers={},vehicleRoutes={},actorActions={},alerted={},
         marks={peds={},vehicles={},pickups={}}}
     running[p] = s
     local skinPool = {}
