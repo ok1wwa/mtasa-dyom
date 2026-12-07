@@ -227,6 +227,13 @@ function L.styleLabel(label)
     recolorLabel(label)
 end
 
+function L.createFieldLabel(page,text,x,y,w,h)
+    local label = guiCreateLabel(x*scale,y*scale,w*scale,h*scale,text,false,page)
+    guiLabelSetVerticalAlign(label,"center")
+    L.styleLabel(label)
+    return label
+end
+
 function L.isNative() return nativeMode end
 function L.themeName(id) return themes[id or theme] end
 function L.currentTheme() return theme end

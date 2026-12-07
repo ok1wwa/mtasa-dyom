@@ -649,10 +649,9 @@ local function buildObjectsTab()
     objectsPage = L.objects
     L.onTabSelected(objectsPage,fillPlacedList)
 
-    local function lbl(text, x, y, w, h)
-        local el = guiCreateLabel(x * sc, y * sc, w * sc, (h or 20) * sc, text, false, objectsPage)
-        L.styleLabel(el)
-        return el
+    local fieldHeight = 23
+    local function fieldLabel(text,x,y,w)
+        return L.createFieldLabel(objectsPage,text,x,y,w,fieldHeight)
     end
     local function btn(text, x, y, w, h, fn)
         local el = guiCreateButton(x * sc, y * sc, w * sc, (h or 26) * sc, text, false, objectsPage)
@@ -664,18 +663,18 @@ local function buildObjectsTab()
     end
 
     -- Left column (compact: y = 6..328, cleanly ABOVE Test/Save/Missions/Close editor at y >= 380)
-    lbl("Category", 10, 8, 66)
+    fieldLabel("Category", 10, 5, 66)
     catCombo = guiCreateComboBox(78 * sc, 8 * sc, 308 * sc, 145 * sc, "", false, objectsPage)
     for _, cName in ipairs(O.CATEGORIES) do guiComboBoxAddItem(catCombo, cName) end
     guiComboBoxSetSelected(catCombo, 0)
     addEventHandler("onClientGUIComboBoxAccepted", catCombo, fillCatalog, false)
 
-    lbl("Search", 10, 36, 66)
-    searchEdit = guiCreateEdit(78 * sc, 33 * sc, 190 * sc, 23 * sc, "", false, objectsPage)
+    fieldLabel("Search", 10, 33, 66)
+    searchEdit = guiCreateEdit(78 * sc, 33 * sc, 190 * sc, fieldHeight * sc, "", false, objectsPage)
     addEventHandler("onClientGUIChanged", searchEdit, fillCatalog, false)
 
-    lbl("Model", 274, 36, 42)
-    modelEdit = guiCreateEdit(318 * sc, 33 * sc, 68 * sc, 23 * sc, "1225", false, objectsPage)
+    fieldLabel("Model", 274, 33, 42)
+    modelEdit = guiCreateEdit(318 * sc, 33 * sc, 68 * sc, fieldHeight * sc, "1225", false, objectsPage)
     guiEditSetMaxLength(modelEdit, 6)
 
     -- Compact catalog list (h=112) so nothing pushes into the bottom mission buttons
@@ -698,12 +697,12 @@ local function buildObjectsTab()
         x=10,y=62,w=376,h=112,rowHeight=16,select=selectCatalogRow,
     })
 
-    lbl("Spawn ID", 10, 184, 60)
-    spawnEdit = guiCreateEdit(72 * sc, 181 * sc, 48 * sc, 23 * sc, "0", false, objectsPage)
-    lbl("Hide ID", 130, 184, 50)
-    hideEdit = guiCreateEdit(182 * sc, 181 * sc, 48 * sc, 23 * sc, "0", false, objectsPage)
-    brkCheck = guiCreateCheckBox(244 * sc, 181 * sc, 18 * sc, 23 * sc, "", true, false, objectsPage)
-    brkLabel = lbl("Breakable", 266, 184, 110)
+    fieldLabel("Spawn ID", 10, 181, 60)
+    spawnEdit = guiCreateEdit(72 * sc, 181 * sc, 48 * sc, fieldHeight * sc, "0", false, objectsPage)
+    fieldLabel("Hide ID", 130, 181, 50)
+    hideEdit = guiCreateEdit(182 * sc, 181 * sc, 48 * sc, fieldHeight * sc, "0", false, objectsPage)
+    brkCheck = guiCreateCheckBox(244 * sc, 181 * sc, 18 * sc, fieldHeight * sc, "", true, false, objectsPage)
+    brkLabel = fieldLabel("Breakable", 266, 181, 110)
 
     btn("Place object (Map Editor)", 10, 214, 184, 28, function()
         local model = tonumber(guiGetText(modelEdit))
