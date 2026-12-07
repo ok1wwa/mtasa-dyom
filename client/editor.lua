@@ -1218,13 +1218,14 @@ local function label(parent, text, x, y, w)
     return control
 end
 
+local editHeight = 24
+
 local function rowLabel(parent,text,x,y,w)
-    local control = label(parent,text,x,y+3,w)
-    guiLabelSetVerticalAlign(control,"center")
+    return layout.createFieldLabel(parent,text,x,y,w,editHeight)
 end
 
 local function edit(parent, text, x, y, w)
-    return guiCreateEdit(x, y, w, 24, tostring(text), false, parent)
+    return guiCreateEdit(x, y, w, editHeight, tostring(text), false, parent)
 end
 
 local function numberMenu(parent,x,y,w,first,last,namer,initial)
@@ -1309,13 +1310,13 @@ local function buildGui()
     local tMission,tPlayer,tActors,tVehicles,tPickups,tObjectives =
         shell.mission,shell.player,shell.actors,shell.vehicles,shell.pickups,shell.objectives
 
-    label(tMission,"Name",10,12,40); gui.name = edit(tMission,M.name,55,10,200)
-    label(tMission,"Reward $",262,12,55); gui.reward = edit(tMission,M.reward,320,10,65)
-    label(tMission,"Weather",10,44,50); gui.weather = numberMenu(tMission,65,42,150,0,22,
+    rowLabel(tMission,"Name",10,10,40); gui.name = edit(tMission,M.name,55,10,200)
+    rowLabel(tMission,"Reward $",262,10,55); gui.reward = edit(tMission,M.reward,320,10,65)
+    rowLabel(tMission,"Weather",10,42,50); gui.weather = numberMenu(tMission,65,45,150,0,22,
         function(id) return D.weatherNames[id+1] or ("Weather " .. id) end,M.weather)
-    label(tMission,"Hour",225,44,30); gui.hour = edit(tMission,M.hour,260,42,40)
+    rowLabel(tMission,"Hour",225,42,30); gui.hour = edit(tMission,M.hour,260,42,40)
 
-    label(tPlayer,"Skin",10,45,30); gui.pSkin = edit(tPlayer,0,45,43,50)
+    rowLabel(tPlayer,"Skin",10,43,30); gui.pSkin = edit(tPlayer,0,45,43,50)
     addEventHandler("onClientGUIChanged",gui.pSkin,function()
         local skin = fieldNum(gui.pSkin)
         if not validPlayerSkins[skin] or skin == M.player.skin then return end
@@ -1325,12 +1326,12 @@ local function buildGui()
             previewClothes(previewPlayer)
         end
     end,false)
-    label(tPlayer,"Weapon",105,45,45); gui.pWeapon = numberMenu(tPlayer,155,46,123,0,46,weaponName,0)
+    rowLabel(tPlayer,"Weapon",105,43,45); gui.pWeapon = numberMenu(tPlayer,155,46,123,0,46,weaponName,0)
     addEventHandler("onClientGUIComboBoxAccepted",gui.pWeapon,function()
         syncMeta()
         refresh()
     end,false)
-    label(tPlayer,"Ammo",285,45,35); gui.pAmmo = edit(tPlayer,100,325,43,55)
+    rowLabel(tPlayer,"Ammo",285,43,35); gui.pAmmo = edit(tPlayer,100,325,43,55)
     gui.pHealth = cycleButton(tPlayer,"Health: ",{"20","50","100","200"},10,79,181)
     gui.pHealth.set("100")
     button(tPlayer,"Player options",199,79,181,function()
@@ -1466,10 +1467,10 @@ local function buildGui()
         {versionLabel,settingsX,settingsPosition.versionY,270},
     })
 
-    rowLabel(tActors,"Skin",10,36,30); gui.aSkin = edit(tActors,0,45,37,50)
-    rowLabel(tActors,"Weapon",105,36,45); gui.aWeapon = numberMenu(tActors,155,40,123,0,46,weaponName,0)
-    rowLabel(tActors,"Ammo",285,36,35); gui.aAmmo = edit(tActors,500,325,37,55)
-    rowLabel(tActors,"Accuracy",10,68,55); gui.aAcc = edit(tActors,50,68,69,45)
+    rowLabel(tActors,"Skin",10,37,30); gui.aSkin = edit(tActors,0,45,37,50)
+    rowLabel(tActors,"Weapon",105,37,45); gui.aWeapon = numberMenu(tActors,155,40,123,0,46,weaponName,0)
+    rowLabel(tActors,"Ammo",285,37,35); gui.aAmmo = edit(tActors,500,325,37,55)
+    rowLabel(tActors,"Accuracy",10,69,55); gui.aAcc = edit(tActors,50,68,69,45)
     gui.aHealth = cycleButton(tActors,"Health: ",{"20","50","100","200"},125,68,120)
     gui.aHealth.set("100")
     gui.aGroup = cycleButton(tActors,"Group: ",D.groups,252,68,128,D.groupLabels)
@@ -1477,7 +1478,7 @@ local function buildGui()
     button(tActors,"Place actor",10,104,120,function() setTool("actor") end)
     button(tActors,"Edit selected",135,104,120,function() editEntity("peds",selectedIndex(gui.actors),"Actor") end)
     button(tActors,"Delete",260,104,120,deleteActor)
-    rowLabel(tActors,"Spawn at objective ID (0 = start)",10,142,225)
+    rowLabel(tActors,"Spawn at objective ID (0 = start)",10,143,225)
     gui.aSpawn = edit(tActors,0,240,143,70)
     button(tActors,"Place patrol waypoints",10,181,180,function()
         local actor = M.peds[selectedIndex(gui.actors) or 0]
@@ -1489,13 +1490,13 @@ local function buildGui()
     gui.actors = layout.createRightList(tActors)
 
     rowLabel(tVehicles,"Model",10,10,40)
-    gui.vModel = numberMenu(tVehicles,55,14,146,400,611,getVehicleNameFromModel,defaultVehicleModel)
+    gui.vModel = numberMenu(tVehicles,55,13,146,400,611,getVehicleNameFromModel,defaultVehicleModel)
     button(tVehicles,"Place vehicle",205,10,175,function()
         if guiComboBoxGetSelected(gui.vModel) < 0 then return say("No vehicle selected. Change the search.") end
         setTool("vehicle")
     end)
     local vehicleSearch = edit(tVehicles,"",55,79,190)
-    rowLabel(tVehicles,"Search",10,78,40)
+    rowLabel(tVehicles,"Search",10,79,40)
     local function filterVehicles()
         local query = fieldText(vehicleSearch):lower()
         local previous = fieldNum(gui.vModel,defaultVehicleModel)
@@ -1531,7 +1532,7 @@ local function buildGui()
         end)
     end)
     button(tVehicles,"Delete selected",250,44,130,deleteVehicle)
-    rowLabel(tVehicles,"Spawn at objective ID (0 = start)",10,112,225)
+    rowLabel(tVehicles,"Spawn at objective ID (0 = start)",10,113,225)
     gui.vSpawn = edit(tVehicles,0,240,113,70)
     button(tVehicles,"Move vehicle",10,151,181,function()
         local ok,reason = beginVehicleMove(selectedIndex(gui.vehicles))
@@ -1558,13 +1559,13 @@ local function buildGui()
     gui.vehicles = layout.createRightList(tVehicles)
 
     local pickupTop = layout.formTop
-    rowLabel(tPickups,"Model",10,pickupTop-1,70)
+    rowLabel(tPickups,"Model",10,pickupTop,70)
     gui.oModel = edit(tPickups,1274,85,pickupTop,84)
-    rowLabel(tPickups,"Weapon",10,pickupTop+31,70)
+    rowLabel(tPickups,"Weapon",10,pickupTop+32,70)
     gui.oWeapon = edit(tPickups,0,85,pickupTop+32,84)
-    rowLabel(tPickups,"Ammo",10,pickupTop+63,70)
+    rowLabel(tPickups,"Ammo",10,pickupTop+64,70)
     gui.oAmmo = edit(tPickups,500,85,pickupTop+64,84)
-    rowLabel(tPickups,"Spawn ID",10,pickupTop+95,70)
+    rowLabel(tPickups,"Spawn ID",10,pickupTop+96,70)
     gui.oSpawn = edit(tPickups,0,85,pickupTop+96,84)
     local pickupMenu = guiCreateComboBox(10,pickupTop+132,370,164,"Pick-up name",false,tPickups)
     local pickupChoices = {
@@ -1601,9 +1602,9 @@ local function buildGui()
     label(tPickups,"Weapon 0 places an object.",10,pickupTop+202,370)
     label(tPickups,"Edit a pick-up to change its type.",10,pickupTop+222,370)
 
-    local objectiveTextLabel = label(tObjectives,"Text",10,12,35)
+    local objectiveTextLabel = rowLabel(tObjectives,"Text",10,10,35)
     gui.text = edit(tObjectives,"",45,10,340)
-    local limitLabel = label(tObjectives,"Time limit (seconds, 0 = off)",10,44,178)
+    local limitLabel = rowLabel(tObjectives,"Time limit (seconds, 0 = off)",10,42,178)
     gui.limit = edit(tObjectives,0,190,42,50)
     local category = guiCreateComboBox(10,75,112,112,"",false,tObjectives)
     local types = guiCreateComboBox(127,75,123,190,"",false,tObjectives)
@@ -1618,9 +1619,9 @@ local function buildGui()
         guiSetVisible(gui.text,hasText)
         guiSetVisible(limitLabel,not retryPoint)
         guiSetVisible(gui.limit,not retryPoint)
-        local shift = hasText and 0 or 32
-        layout.setFormPosition(tObjectives,limitLabel,10,44-shift)
-        layout.setFormPosition(tObjectives,gui.limit,190,42-shift)
+        local limitY = hasText and 42 or 10
+        layout.setFormPosition(tObjectives,limitLabel,10,limitY)
+        layout.setFormPosition(tObjectives,gui.limit,190,limitY)
         local menuShift = retryPoint and 62 or 0
         layout.setFormPosition(tObjectives,category,10,75-menuShift)
         layout.setFormPosition(tObjectives,types,127,75-menuShift)
