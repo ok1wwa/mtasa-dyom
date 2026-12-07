@@ -3,6 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.10.2 - Edition 7b fix attempt: preview shader (diagnostic build)
+- The preview shader is no longer restricted to one element type and no longer culls back faces; this is a guess at
+  why nothing was drawn in 0.3.10.1.
+- Two diagnostic chat lines are printed the first time a preview is shown (shader applied / matrix set).
+- The "could not be matched" message now lists the unmatched original DYOM objects by number and name.
+
 ## 0.3.10.1 - Edition 7b (reworked): model preview is a screen overlay
 - The Objects tab model preview is now a scaled overlay on the left of the screen that does not interact with the world.
   A small shader (`client/shaders/model_preview.fx`) draws the model at a fixed screen position with its own simple

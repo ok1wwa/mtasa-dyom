@@ -647,7 +647,7 @@ end
 local function previewShader()
     if modelPreview.failed then return nil end
     if not isElement(modelPreview.shader) then
-        modelPreview.shader = dxCreateShader("client/shaders/model_preview.fx", 0, 0, false, "object")
+        modelPreview.shader = dxCreateShader("client/shaders/model_preview.fx", 0, 0, false)
         if not modelPreview.shader then
             modelPreview.failed = true
             outputChatBox("[Objects] The model preview shader could not be created, so the preview is disabled.", 255, 200, 90)
@@ -672,7 +672,11 @@ addEventHandler("onClientRender", root, function()
         end
         setElementCollisionsEnabled(el, false)
         setElementFrozen(el, true)
-        engineApplyShaderToWorldTexture(shader, "*", el)
+        local applied = engineApplyShaderToWorldTexture(shader, "*", el)
+        if not modelPreview.reported then
+            modelPreview.reported = true
+            outputChatBox(("[Objects] Preview shader applied: %s"):format(tostring(applied)), 120, 220, 255)
+        end
         modelPreview.el = el
     end
     local el = modelPreview.el
@@ -706,12 +710,16 @@ addEventHandler("onClientRender", root, function()
     local r1x, r1y, r1z = rotate(0, 1, 0)
     local r2x, r2y, r2z = rotate(0, 0, 1)
     local cx2, cy2, cz2 = rotate(ox, oy, oz)
-    dxSetShaderValue(shader, "gPreview", {
+    local matrixSet = dxSetShaderValue(shader, "gPreview", {
         { kx * r0x, ky * r0z, kz * r0y, 0 },
         { kx * r1x, ky * r1z, kz * r1y, 0 },
         { kx * r2x, ky * r2z, kz * r2y, 0 },
         { centerX - kx * cx2, centerY - ky * cz2, 0.5 - kz * cy2, 1 },
     })
+    if not modelPreview.reportedMatrix then
+        modelPreview.reportedMatrix = true
+        outputChatBox(("[Objects] Preview matrix set: %s, radius %.2f"):format(tostring(matrixSet), radius), 120, 220, 255)
+    end
     dxSetShaderValue(shader, "gRotate0", r0x, r0y, r0z)
     dxSetShaderValue(shader, "gRotate1", r1x, r1y, r1z)
     dxSetShaderValue(shader, "gRotate2", r2x, r2y, r2z)
@@ -730,7 +738,7 @@ local originalItems
 local function getOriginalItems()
     if originalItems then return originalItems end
     originalItems = {}
-    local unresolved = 0
+    local unresolved,missing = 0,{}
     for number, name in ipairs(O.ORIGINAL_NAMES) do
         local model = engineGetModelIDFromName(name) or engineGetModelIDFromName(name:lower())
         if model and model >= 321 and model <= 19999 then
@@ -738,11 +746,12 @@ local function getOriginalItems()
                 cat = O.CATEGORY_ORIGINAL, breakable = false, hp = 100 }
         else
             unresolved = unresolved + 1
+            missing[#missing + 1] = ("%d %s"):format(number, name)
         end
     end
     if unresolved > 0 then
-        outputChatBox(("[Objects] %d of %d original DYOM objects could not be matched to a model and are hidden."):format(
-            unresolved, #O.ORIGINAL_NAMES), 255, 200, 90)
+        outputChatBox(("[Objects] %d of %d original DYOM objects could not be matched to a model and are hidden: %s"):format(
+            unresolved, #O.ORIGINAL_NAMES, table.concat(missing, ", ")), 255, 200, 90)
     end
     return originalItems
 end

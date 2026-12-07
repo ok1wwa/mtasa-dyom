@@ -60,7 +60,7 @@ technique Preview
         AlphaTestEnable = false;
         FogEnable = false;
         Lighting = false;
-        CullMode = 2;
+        CullMode = 1;
         VertexShader = compile vs_2_0 VertexShaderFunction();
         PixelShader = compile ps_2_0 PixelShaderFunction();
     }
