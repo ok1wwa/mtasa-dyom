@@ -2,6 +2,7 @@
 local sw, sh = guiGetScreenSize()
 local win, missions, players, info
 local rows = {}
+local errors = {}
 
 local function selectedKey()
     local row = guiGridListGetSelectedItem(missions)
@@ -44,6 +45,10 @@ local function openWindow()
     refreshPlayers()
     showCursor(true)
     triggerServerEvent("dyom:legacyRequest", resourceRoot)
+    addEventHandler("onClientGUIClick", missions, function()
+        local row = guiGridListGetSelectedItem(missions)
+        if row and row >= 0 and errors[row + 1] then guiSetText(info, errors[row + 1]) end
+    end, false)
     addEventHandler("onClientGUIClick", play, function()
         local key = selectedKey()
         if not key or key == "" then return end
@@ -73,16 +78,17 @@ addEvent("dyom:legacyList", true)
 addEventHandler("dyom:legacyList", resourceRoot, function(list)
     if not isElement(win) then return end
     guiGridListClear(missions)
-    rows = {}
+    rows, errors = {}, {}
     if #list == 0 then
         guiSetText(info, "No .dat files found in the resource's legacy folder (add them to meta.xml as files).")
     end
     for _, entry in ipairs(list) do
         local row = guiGridListAddRow(missions)
         guiGridListSetItemText(missions, row, 1, entry.name .. (entry.error and "  [error]" or ""), false, false)
-        guiGridListSetItemText(missions, row, 2, entry.author or "", false, false)
+        guiGridListSetItemText(missions, row, 2, entry.error or entry.author or "", false, false)
         guiGridListSetItemText(missions, row, 3, tostring(entry.count or 0), false, false)
         rows[row + 1] = entry.key
+        errors[row + 1] = entry.error
         if entry.error then guiGridListSetItemColor(missions, row, 1, 255, 100, 100) end
     end
 end)

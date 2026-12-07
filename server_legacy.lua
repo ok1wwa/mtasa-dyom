@@ -534,7 +534,7 @@ function DyomLegacy.translate(m,fileKey)
         if enterCar then
             extra.actions = {{kind="move",speed="run",timeout=0,loop=false,path=("%.2f,%.2f,%.2f"):format(enterCar.x,enterCar.y,enterCar.z+LEGACY.Z_CAR)}}
         end
-        local row = pedRow({survive=a.mustLive ~= 0 and 1 or 0,mustSurvive=a.mustLive ~= 0,x=round(a.x),y=round(a.y),
+        local row = pedRow({survive=0,mustSurvive=a.mustLive ~= 0,x=round(a.x),y=round(a.y),
             z=round(a.z+LEGACY.Z_PED),rot=round(a.a),interior=a.interior,name="Actor " .. (i-1),model=toSkin(a.model,"Actor " .. (i-1)),
             health=snapHealth(a.health),weapon=a.weapon,ammo=a.ammo > 0 and a.ammo or 500,
             accuracy=math.max(0,math.min(100,a.accuracy)),group=group(a.gang),vehicle=veh,seat=seat,
@@ -555,7 +555,7 @@ function DyomLegacy.translate(m,fileKey)
 
     local vehicles = {}
     for i,c in ipairs(m.cars) do
-        local row = vehRow({survive=c.mustLive ~= 0 and 1 or 0,x=round(c.x),y=round(c.y),z=round(c.z+LEGACY.Z_CAR),
+        local row = vehRow({survive=0,x=round(c.x),y=round(c.y),z=round(c.z+LEGACY.Z_CAR),
             rot=round(c.a),interior=c.interior,name="Car " .. (i-1),model=c.model > 0 and c.model or 411,hp=snapHealth(c.health),
             locked=c.props%2 == 1,proof=math.floor(c.props/2)%2 == 1})
         if not stageOf(row,c.spawnWith,mapHide(c.hideWith)) then row.spawn,row.hide = kept+1,0 end
