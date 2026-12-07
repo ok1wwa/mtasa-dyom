@@ -1,0 +1,363 @@
+-- Cutscenes (client)
+--   * Plays the "Cutscene" objective: static, linear, follow, first/third person shots.
+--   * Free camera used by the editor to set the camera frames of a cutscene.
+-- Public helpers (used by editor.lua):
+--   dyomStartCutscene(objective, actor, {preview=true, onFinish=fn})
+--   dyomStopCutscene()
+--   dyomStartFreeCam(title, frame, onDone)   -- onDone({x,y,z,lookX,lookY,lookZ}) or onDone(nil) when cancelled
+--   dyomCameraBusy()
+
+local sw, sh = guiGetScreenSize()
+local cut, free
+local barsAmount = 0
+local engaged = false
+local savedHud = {}
+local mouseDelay = 0
+dyomCutsceneActive = false
+
+local HUD = { "ammo", "armour", "clock", "health", "money", "weapon", "wanted",
+              "vehicle_name", "area_name", "radar", "breath" }
+
+local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+local function lerp(a, b, t) return a + (b - a) * t end
+
+-------------------------------------------------------------------------------
+-- Player lock-down while the camera is scripted
+-------------------------------------------------------------------------------
+local function engage()
+    if engaged then return end
+    engaged = true
+    savedHud = {}
+    for _, component in ipairs(HUD) do
+        savedHud[component] = isPlayerHudComponentVisible(component)
+        setPlayerHudComponentVisible(component, false)
+    end
+    toggleAllControls(false, true, false)
+end
+
+local function disengage()
+    if not engaged then return end
+    engaged = false
+    for component, visible in pairs(savedHud) do setPlayerHudComponentVisible(component, visible) end
+    savedHud = {}
+    toggleAllControls(true, true, false)
+end
+
+-- The player cannot be hurt while a cutscene or the free camera is active.
+addEventHandler("onClientPlayerDamage", localPlayer, function()
+    if engaged then cancelEvent() end
+end)
+
+-------------------------------------------------------------------------------
+-- Shots
+-------------------------------------------------------------------------------
+local function facing(element)
+    local _, _, rz = getElementRotation(element)
+    local r = math.rad(rz)
+    return -math.sin(r), math.cos(r)
+end
+
+local function chest(element)
+    if not isElement(element) then return nil end
+    local kind = getElementType(element)
+    if (kind == "ped" or kind == "player") and isElementStreamedIn(element) then
+        local x, y, z = getPedBonePosition(element, 3)
+        if x then return x, y, z end
+    end
+    local x, y, z = getElementPosition(element)
+    return x, y, z + 0.8
+end
+
+-- Exponential smoothing for tracked camera positions and look points.
+local function smooth(c, key, x, y, z, rate, dt)
+    local s = c[key]
+    if not s then
+        s = { x, y, z }
+        c[key] = s
+    else
+        local a = 1 - math.exp(-rate * dt)
+        s[1], s[2], s[3] = lerp(s[1], x, a), lerp(s[2], y, a), lerp(s[3], z, a)
+    end
+    return s[1], s[2], s[3]
+end
+
+local function computeShot(c, dt, now)
+    local o, mode = c.o, c.o.mode
+    local t = clamp((now - c.t0) / (o.seconds * 1000), 0, 1)
+
+    if mode == "static" then
+        return o.cx, o.cy, o.cz, o.lx, o.ly, o.lz
+    elseif mode == "linear" then
+        local k = (o.smooth ~= false) and t * t * (3 - 2 * t) or t
+        return lerp(o.cx, o.ex, k), lerp(o.cy, o.ey, k), lerp(o.cz, o.ez, k),
+               lerp(o.lx, o.elx, k), lerp(o.ly, o.ely, k), lerp(o.lz, o.elz, k)
+    end
+
+    local subject = mode:find("player") and c.lead or c.actor
+
+    if mode == "follow actor" or mode == "follow player" then
+        local x, y, z = chest(subject)
+        if x then c.last = { x, y, z } end
+        local l = c.last or { o.lx, o.ly, o.lz }
+        local lx, ly, lz = smooth(c, "lookS", l[1], l[2], l[3], 12, dt)
+        return o.cx, o.cy, o.cz, lx, ly, lz
+    end
+
+    -- first / third person: needs a live subject, otherwise hold the last view
+    if not isElement(subject) then
+        local p = c.pos or { o.cx, o.cy, o.cz }
+        local l = c.look or { o.lx, o.ly, o.lz }
+        return p[1], p[2], p[3], l[1], l[2], l[3]
+    end
+
+    local vehicle = getPedOccupiedVehicle(subject)
+    local ref = vehicle or subject
+    local fx, fy = facing(ref)
+    local px, py, pz, lx, ly, lz
+
+    if mode:find("first person") then
+        local hx, hy, hz
+        if isElementStreamedIn(subject) then hx, hy, hz = getPedBonePosition(subject, 8) end
+        if not hx then
+            hx, hy, hz = getElementPosition(subject)
+            hz = hz + 0.7
+        end
+        px, py, pz = hx + fx * 0.22, hy + fy * 0.22, hz + 0.05
+        lx, ly, lz = px + fx * 12, py + fy * 12, pz
+    else
+        local bx, by, bz = getElementPosition(ref)
+        local distance, height = vehicle and 7.5 or 4.2, vehicle and 2.6 or 1.6
+        px, py, pz = bx - fx * distance, by - fy * distance, bz + height
+        lx, ly, lz = bx + fx * 2, by + fy * 2, bz + (vehicle and 0.8 or 1.0)
+    end
+
+    px, py, pz = smooth(c, "posS", px, py, pz, 10, dt)
+    lx, ly, lz = smooth(c, "lookS", lx, ly, lz, 12, dt)
+    c.pos, c.look = { px, py, pz }, { lx, ly, lz }
+    return px, py, pz, lx, ly, lz
+end
+
+-------------------------------------------------------------------------------
+-- Starting / stopping a cutscene
+-------------------------------------------------------------------------------
+function dyomStartCutscene(o, actor, opts)
+    if free or type(o) ~= "table" then return false end
+    opts = opts or {}
+    cut = { o = o, actor = actor, lead = opts.lead or localPlayer, t0 = getTickCount(), preview = opts.preview, onFinish = opts.onFinish }
+    dyomCutsceneActive = true
+    engage()
+    return true
+end
+
+function dyomStopCutscene()
+    local c = cut
+    if not c then return end
+    cut = nil
+    dyomCutsceneActive = false
+    if not free then
+        setCameraTarget(localPlayer)
+        disengage()
+    end
+    if c.onFinish then c.onFinish() end
+end
+
+function dyomCameraBusy()
+    return cut ~= nil or free ~= nil
+end
+
+function dyomFreeCamActive()
+    return free ~= nil
+end
+
+addEvent("dyom:cutscene", true)
+addEventHandler("dyom:cutscene", resourceRoot, function(o, actor, lead)
+    dyomStartCutscene(o, actor, {lead=lead})
+end)
+
+-- A running (non-preview) cutscene ends when the server moves on, fails or ends the mission.
+-- It deliberately does not end on its own timer, so consecutive cutscenes never flash the player's view.
+for _, name in ipairs({ "dyom:objective", "dyom:ended", "dyom:banner" }) do
+    addEventHandler(name, resourceRoot, function()
+        if cut and not cut.preview then dyomStopCutscene() end
+    end)
+end
+
+-------------------------------------------------------------------------------
+-- Free camera (frame positioning)
+-------------------------------------------------------------------------------
+local function updateFree(dt)
+    local f = free
+    if isCursorShowing() or isMTAWindowActive() then return end
+    local speed = 12
+    if getKeyState("lshift") then speed = speed * 4 elseif getKeyState("lalt") then speed = speed * 0.25 end
+
+    local cp, sp = math.cos(f.pitch), math.sin(f.pitch)
+    local cy, sy = math.cos(f.yaw), math.sin(f.yaw)
+    local fx, fy, fz = sy * cp, cy * cp, sp      -- forward
+    local rx, ry = cy, -sy                       -- right
+    local mx, my, mz = 0, 0, 0
+    if getKeyState("w") then mx, my, mz = mx + fx, my + fy, mz + fz end
+    if getKeyState("s") then mx, my, mz = mx - fx, my - fy, mz - fz end
+    if getKeyState("d") then mx, my = mx + rx, my + ry end
+    if getKeyState("a") then mx, my = mx - rx, my - ry end
+    if getKeyState("space") then mz = mz + 1 end
+    if getKeyState("lctrl") then mz = mz - 1 end
+
+    f.x, f.y, f.z = f.x + mx * speed * dt, f.y + my * speed * dt, f.z + mz * speed * dt
+    f.dir = { fx, fy, fz }
+    setCameraMatrix(f.x, f.y, f.z, f.x + fx * 20, f.y + fy * 20, f.z + fz * 20, 0, f.fov)
+end
+
+function dyomStartFreeCam(title, frame, onDone, fov)
+    if cut or free then return false end
+    local x, y, z, lx, ly, lz
+    if frame then x, y, z, lx, ly, lz = unpack(frame) else x, y, z, lx, ly, lz = getCameraMatrix() end
+    local dx, dy, dz = lx - x, ly - y, lz - z
+    free = {
+        title = title, x = x, y = y, z = z,
+        yaw = math.atan2(dx, dy), pitch = math.atan2(dz, math.sqrt(dx * dx + dy * dy)),
+        dir = { 0, 1, 0 }, onDone = onDone, wasFrozen = isElementFrozen(localPlayer),
+        fov = clamp(tonumber(fov) or 70,20,120),
+    }
+    mouseDelay = 5
+    engage()
+    setElementFrozen(localPlayer, true)
+    return true
+end
+
+local function endFree(frame)
+    local f = free
+    if not f then return end
+    free = nil
+    setElementFrozen(localPlayer, f.wasFrozen)
+    setCameraTarget(localPlayer)
+    if not cut then disengage() end
+    if f.onDone then f.onDone(frame) end
+end
+
+local function confirmFree()
+    local f = free
+    if not f or isCursorShowing() or isMTAWindowActive() then return end
+    local d = f.dir
+    local function r(v) return math.floor(v * 1000 + 0.5) / 1000 end
+    endFree({ r(f.x), r(f.y), r(f.z), r(f.x + d[1] * 20), r(f.y + d[2] * 20), r(f.z + d[3] * 20), fov=f.fov })
+end
+
+addEventHandler("dyom:started",resourceRoot,function()
+    if free then endFree(nil) end
+    if cut then dyomStopCutscene() end
+end,true,"high")
+
+addEventHandler("onClientKey",root,function(key,down)
+    if not free or not down or isCursorShowing() or isMTAWindowActive() then return end
+    if key ~= "mouse_wheel_up" and key ~= "mouse_wheel_down" then return end
+    free.fov = clamp(free.fov + (key == "mouse_wheel_up" and -5 or 5),20,120)
+    cancelEvent()
+end)
+
+local function cancelCamera()
+    if free and not isCursorShowing() and not isMTAWindowActive() then endFree(nil)
+    elseif cut and cut.preview then dyomStopCutscene() end
+end
+
+bindKey("enter", "down", confirmFree)
+bindKey("num_enter", "down", confirmFree)
+bindKey("backspace", "down", cancelCamera)
+bindKey("space","down",function()
+    if not cut or isMTAWindowActive() then return end
+    if cut.preview then dyomStopCutscene()
+    elseif cut.lead == localPlayer and not cut.skipRequested then
+        cut.skipRequested = true
+        triggerServerEvent("dyom:skipCutscene",resourceRoot,cut.o.objective)
+    end
+end)
+bindKey("mouse2","down",function()
+    if free then cancelCamera() end
+end)
+
+bindKey("mouse1","down",function()
+    if not free or isCursorShowing() or isMTAWindowActive() then return end
+    triggerServerEvent("dyom:freecamTeleport",resourceRoot,free.x,free.y,free.z,getElementInterior(localPlayer))
+end)
+
+-- Mouse look: same approach as MTA's freecam resource (cursor hidden, deltas from screen centre).
+addEventHandler("onClientCursorMove", root, function(_, _, aX, aY)
+    if not free then return end
+    if isCursorShowing() or isMTAWindowActive() then mouseDelay = 5; return end
+    if mouseDelay > 0 then mouseDelay = mouseDelay - 1; return end
+    aX, aY = aX - sw / 2, aY - sh / 2
+    free.yaw = free.yaw + aX * 0.0018
+    free.pitch = clamp(free.pitch - aY * 0.0018, -1.5, 1.5)
+end)
+
+-------------------------------------------------------------------------------
+-- Per-frame update and drawing
+-------------------------------------------------------------------------------
+addEventHandler("onClientPreRender", root, function(msec)
+    local dt = (msec or 16) / 1000
+    if cut then
+        local now = getTickCount()
+        local x, y, z, lx, ly, lz = computeShot(cut, dt, now)
+        setCameraMatrix(x, y, z, lx, ly, lz, 0, cut.o.fov or 70)
+        if cut.preview and now - cut.t0 >= cut.o.seconds * 1000 + 400 then dyomStopCutscene() end
+    elseif free then
+        updateFree(dt)
+    end
+    local wanted = cut and cut.o.bars ~= false
+    barsAmount = clamp(barsAmount + (wanted and 1 or -1) * dt * 2.5, 0, 1)
+end)
+
+local function outlined(text, x1, y1, x2, y2, color, scale, font, ax, ay)
+    scale = scale * (DyomTextScale or 1)
+    local black = tocolor(0, 0, 0, 255)
+    for ox = -1, 1 do
+        for oy = -1, 1 do
+            if ox ~= 0 or oy ~= 0 then
+                dxDrawText(text, x1 + ox, y1 + oy, x2 + ox, y2 + oy, black, scale, font, ax, ay, false, true)
+            end
+        end
+    end
+    dxDrawText(text, x1, y1, x2, y2, color, scale, font, ax, ay, false, true)
+end
+
+addEventHandler("onClientRender", root, function()
+    local white = tocolor(255, 255, 255, 255)
+
+    if barsAmount > 0 then
+        local h = sh * 0.11 * barsAmount
+        dxDrawRectangle(0, 0, sw, h, tocolor(0, 0, 0, 255), false)
+        dxDrawRectangle(0, sh - h, sw, h, tocolor(0, 0, 0, 255), false)
+    end
+
+    if cut then
+        local text = cut.o.text
+        if text and text ~= "" then
+            local bottom = sh - sh * 0.11 * barsAmount - 18
+            outlined(text, sw * 0.15, bottom - 110, sw * 0.85, bottom, white, 1.35, "default-bold", "center", "bottom")
+        end
+        if cut.preview then
+            outlined("CUTSCENE PREVIEW  |  Backspace stops", 0, 24, sw, 50, tocolor(255, 215, 80, 255),
+                1.1, "default-bold", "center", "top")
+        end
+    end
+
+    if free then
+        outlined("FREE CAMERA  -  " .. tostring(free.title), 0, 24, sw, 60, tocolor(255, 215, 80, 255),
+            1.4, "default-bold", "center", "top")
+        dxDrawText("+", sw / 2 - 20, sh / 2 - 20, sw / 2 + 20, sh / 2 + 20, white, 1.4, "default-bold",
+            "center", "center")
+        outlined(("FOV: %g°  |  Mouse wheel: adjust\n"):format(free.fov)
+            .. "Mouse: look   |   W A S D: move   |   Space / Ctrl: up / down   |   Shift: fast   |   Alt: slow\n"
+            .. "F7: editor   |   Left click: teleport   |   Enter: confirm   |   Right click / Backspace: exit", 0, sh - 80, sw, sh - 24, white, 1.05,
+            "default-bold", "center", "bottom")
+    end
+end)
+
+addEventHandler("onClientResourceStop", resourceRoot, function()
+    if cut or free then
+        cut, free = nil, nil
+        setCameraTarget(localPlayer)
+        setElementFrozen(localPlayer, false)
+    end
+    disengage()
+end)

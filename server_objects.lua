@@ -1,0 +1,565 @@
+-- Server-side Map Object runtime & Object Objectives runner
+-- Handles:
+--   * Spawning/hiding placed mission objects per objective stage (spawn/hide)
+--   * Breakable object health tracking, co-op damage sync, & destruction FX
+--   * All 4 Object objectives (photoObject, shootObject, destroyObject, touchObject)
+--   * Atomic mission advancement synced with server.lua (solo & co-op)
+
+local O = DyomObjects
+local D = DyomOptions
+
+local rawTriggerClient = O._rawTriggerClientEvent or triggerClientEvent
+
+local sessions = {}          -- [host] = session state
+local missionByHost = {}     -- [host] = last mission validated for this host (retry support)
+local recentValidated = {}   -- { m = mission, objs = list, tick = ms, player = client }
+local pendingAdvance = {}    -- [host] = { obj = o, origType = str, idx = n }
+
+local function clamp(v, lo, hi)
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
+end
+
+local function isLivingPlayer(p)
+    return isElement(p) and getElementType(p) == "player"
+        and not isPedDead(p) and getElementAlpha(p) > 0 and not getElementData(p,"dyom:incapacitated")
+end
+
+local function sessionAudience(s)
+    local list = {}
+    if isElement(s.host) then list[#list + 1] = s.host end
+    for _, g in ipairs(s.members or {}) do
+        if isElement(g) then list[#list + 1] = g end
+    end
+    return list
+end
+
+local function playerSession(p)
+    if sessions[p] then return sessions[p] end
+    for _, s in pairs(sessions) do
+        for _, g in ipairs(s.members or {}) do
+            if g == p then return s end
+        end
+    end
+    return nil
+end
+
+local function setVisibility(el, s)
+    if not isElement(el) then return end
+    setElementVisibleTo(el, root, false)
+    for _, p in ipairs(sessionAudience(s)) do
+        setElementVisibleTo(el, p, true)
+    end
+end
+
+local function createArrowFor(s, el, r, g, b, size, zOffset)
+    if not isElement(el) then return nil end
+    local x, y, z = getElementPosition(el)
+    local arrow = createMarker(x, y, z + zOffset, "arrow", size or 0.7, r, g, b, 230)
+    if not arrow then return nil end
+    setElementInterior(arrow, getElementInterior(el))
+    setElementDimension(arrow, s.dim)
+    setVisibility(arrow, s)
+    attachElements(arrow, el, 0, 0, zOffset)
+    setElementData(arrow, "dyom:arrowOffset", zOffset, true, "deny")
+    return arrow
+end
+
+local function destroyObjMarker(entry)
+    if not entry then return end
+    if isElement(entry.arrow) then destroyElement(entry.arrow) end
+    entry.arrow = nil
+end
+
+local function clearCurrentObjective(s)
+    for _, el in ipairs(s.curElements or {}) do
+        if isElement(el) then destroyElement(el) end
+    end
+    s.curElements = {}
+    s.curObj = nil
+    s.curIdx = nil
+    s.curTargetId = nil
+    s.curHits = 0
+    s.curAdvancing = false
+    if s.touchTimer and isTimer(s.touchTimer) then killTimer(s.touchTimer) end
+    s.touchTimer = nil
+end
+
+local function restorePendingAdvance(host)
+    local p = pendingAdvance[host]
+    if p and p.obj and p.origType then
+        p.obj.type = p.origType
+    end
+    pendingAdvance[host] = nil
+end
+
+local function destroySessionObjects(s)
+    clearCurrentObjective(s)
+    for _, entry in pairs(s.objects or {}) do
+        destroyObjMarker(entry)
+        if isElement(entry.el) then destroyElement(entry.el) end
+    end
+    s.objects = {}
+end
+
+local function cleanupSession(host)
+    restorePendingAdvance(host)
+    local s = sessions[host]
+    if not s then return end
+    sessions[host] = nil
+    destroySessionObjects(s)
+end
+
+-- Request server.lua to advance cleanly via atomic dyom:skipCutscene bounce
+local function completeObjectObjective(s, stageIdx)
+    if not s or s.curAdvancing or s.idx ~= stageIdx then return end
+    local o = s.m and s.m.objectives and s.m.objectives[stageIdx]
+    if not o or not O.OBJECTIVE_TYPES[o.type] then return end
+    if not isElement(s.host) then return end
+
+    s.curAdvancing = true
+    clearCurrentObjective(s)
+
+    pendingAdvance[s.host] = { obj = o, origType = o.type, idx = stageIdx }
+    rawTriggerClient(s.host, "dyom:objAdvance", resourceRoot, stageIdx)
+
+    -- Retry bounce once if packet is delayed
+    setTimer(function()
+        local p = pendingAdvance[s.host]
+        if p and p.idx == stageIdx and isElement(s.host) then
+            rawTriggerClient(s.host, "dyom:objAdvance", resourceRoot, stageIdx)
+        end
+    end, 400, 1)
+end
+
+-- High-priority handler runs right BEFORE server.lua's dyom:skipCutscene handler
+addEvent("dyom:skipCutscene", true)
+addEventHandler("dyom:skipCutscene", resourceRoot, function(index)
+    if source ~= resourceRoot or not client then return end
+    local p = pendingAdvance[client]
+    if p and p.idx == index and p.obj then
+        p.obj.type = "cutscene"
+    end
+end, false, "high")
+
+-- Low-priority handler restores original type in the exact same tick right AFTER server.lua
+addEventHandler("dyom:skipCutscene", resourceRoot, function()
+    if source ~= resourceRoot or not client then return end
+    restorePendingAdvance(client)
+end, false, "low")
+
+-------------------------------------------------------------------------------
+-- Object spawning, hiding, and breakable damage / destruction
+-------------------------------------------------------------------------------
+local function spawnObjectEntry(s, id, spec)
+    local el = createObject(spec.model, spec.x, spec.y, spec.z, spec.rx, spec.ry, spec.rz)
+    if not el then return nil end
+    setElementInterior(el, spec.interior or s.defaultInt)
+    setElementDimension(el, s.dim)
+    setObjectScale(el, spec.scale or 1.0)
+    setElementCollisionsEnabled(el, spec.collisions ~= false)
+    setElementDoubleSided(el, spec.doublesided == true)
+    setElementFrozen(el, spec.frozen ~= false)
+
+    local entry = {
+        id = id,
+        el = el,
+        spec = spec,
+        hp = spec.hp or 100,
+        maxHp = spec.hp or 100,
+        broken = false,
+        arrow = nil,
+    }
+    s.objects[id] = entry
+
+    setElementData(el, "dyom:mapObj", {
+        id = id,
+        name = spec.name,
+        breakable = spec.breakable == true,
+        hp = entry.hp,
+        maxHp = entry.maxHp,
+        explosive = O.EXPLOSIVE_MODELS[spec.model] == true,
+    }, true, "deny")
+
+    if spec.breakable and spec.bar then
+        setElementData(el, "dyom:objHealthbar", { spec.name, entry.hp, entry.maxHp }, true, "deny")
+    end
+
+    if spec.arrow then
+        local color = (D and D.arrowColors and D.arrowColors[spec.arrowColor]) or { 255, 195, 70 }
+        entry.arrow = createArrowFor(s, el, color[1], color[2], color[3], (spec.arrowSize or 1.0) * 0.7, 1.4)
+    end
+    return entry
+end
+
+local function updateObjectStage(s, stageIdx)
+    if not s or not s.objectSpecs then return end
+    for id, spec in ipairs(s.objectSpecs) do
+        local entry = s.objects[id]
+        if spec.hide > 0 and spec.hide < stageIdx then
+            if entry then
+                destroyObjMarker(entry)
+                if isElement(entry.el) then destroyElement(entry.el) end
+                s.objects[id] = nil
+            end
+        elseif spec.spawn == stageIdx and not entry then
+            spawnObjectEntry(s, id, spec)
+        end
+    end
+end
+
+local function breakMissionObject(s, entry, killer)
+    if not entry or entry.broken then return end
+    entry.broken = true
+    entry.hp = 0
+    destroyObjMarker(entry)
+
+    local el = entry.el
+    if isElement(el) then
+        local x, y, z = getElementPosition(el)
+        removeElementData(el, "dyom:objHealthbar")
+        setElementData(el, "dyom:mapObj", {
+            id = entry.id,
+            name = entry.spec.name,
+            breakable = true,
+            hp = 0,
+            maxHp = entry.maxHp,
+            broken = true,
+        }, true, "deny")
+
+        local aud = sessionAudience(s)
+        if #aud > 0 then
+            rawTriggerClient(aud, "dyom:objBroken", resourceRoot, el, x, y, z, entry.spec.model,
+                O.EXPLOSIVE_MODELS[entry.spec.model] == true)
+        end
+
+        -- Keep element alive briefly so clients can play breakObject() / shatter particles, then clean up
+        setElementCollisionsEnabled(el, false)
+        setTimer(function()
+            if isElement(el) then destroyElement(el) end
+        end, 450, 1)
+    end
+
+    if s.curObj and s.curObj.type == "destroyObject" and s.curTargetId == entry.id then
+        completeObjectObjective(s, s.curIdx)
+    end
+end
+
+function O.prepareRun(host,mission)
+    missionByHost[host] = {m=mission,objs=O.getMissionObjects(mission)}
+end
+
+function O.runEntry(host,id)
+    local s = sessions[host]
+    return s and s.objects[id]
+end
+
+function O.captureRunState(host)
+    local result = {}
+    local s = sessions[host]
+    if not s then return result end
+    for id,entry in pairs(s.objects) do
+        local state = {hp=entry.hp,broken=entry.broken}
+        if isElement(entry.el) and not state.broken then
+            state.position = {getElementPosition(entry.el)}
+            state.rotation = {getElementRotation(entry.el)}
+        end
+        result[id] = state
+    end
+    return result
+end
+
+function O.restoreRunState(host,rows,stage)
+    local s = sessions[host]
+    if not s then return false end
+    s.idx = stage
+    destroySessionObjects(s)
+    for id,state in pairs(rows) do
+        local spec = s.objectSpecs[id]
+        if state.broken then
+            s.objects[id] = {id=id,spec=spec,hp=0,maxHp=spec.hp,broken=true}
+        else
+            local entry = spawnObjectEntry(s,id,spec)
+            if not entry then return false end
+            entry.hp = state.hp
+            if state.position then
+                setElementPosition(entry.el,unpack(state.position))
+                setElementRotation(entry.el,unpack(state.rotation))
+            end
+            local data = getElementData(entry.el,"dyom:mapObj")
+            data.hp = state.hp
+            setElementData(entry.el,"dyom:mapObj",data,true,"deny")
+            if spec.breakable and spec.bar then
+                setElementData(entry.el,"dyom:objHealthbar",{spec.name,entry.hp,entry.maxHp},true,"deny")
+            end
+        end
+    end
+    return true
+end
+
+local function beginObjectObjective(s, idx, o)
+    clearCurrentObjective(s)
+    local entry = s.objects[o.target]
+    if not entry then
+        -- If object was somehow not spawned yet, try spawning if valid
+        local spec = s.objectSpecs[o.target]
+        if spec and O.inStage(spec, idx) then
+            entry = spawnObjectEntry(s, o.target, spec)
+        end
+    end
+    if not entry then return end
+
+    if o.type == "destroyObject" and (entry.broken or not isElement(entry.el)) then
+        -- Already destroyed earlier in the mission
+        setTimer(function() completeObjectObjective(s, idx) end, 150, 1)
+        return
+    end
+    if not isElement(entry.el) then return end
+
+    s.curObj = o
+    s.curIdx = idx
+    s.curTargetId = o.target
+    s.curHits = 0
+    s.curAdvancing = false
+
+    local el = entry.el
+    local defaultColors = {
+        photoObject   = { 100, 210, 255 },
+        shootObject   = { 255, 165, 50 },
+        destroyObject = { 255, 55, 55 },
+        touchObject   = { 255, 215, 65 },
+    }
+    local rgb = (D and D.arrowColors and D.arrowColors[o.markerColor]) or defaultColors[o.type] or { 255, 215, 65 }
+
+    local blip = createBlipAttachedTo(el, 0, 2, rgb[1], rgb[2], rgb[3], 255, 0, 99999)
+    if blip then
+        setElementInterior(blip, getElementInterior(el))
+        setElementDimension(blip, s.dim)
+        setVisibility(blip, s)
+        s.curElements[#s.curElements + 1] = blip
+    end
+    local arrow = createArrowFor(s, el, rgb[1], rgb[2], rgb[3], 0.85, 1.8)
+    if arrow then s.curElements[#s.curElements + 1] = arrow end
+
+    local aud = sessionAudience(s)
+    if o.type == "photoObject" then
+        for _, p in ipairs(aud) do
+            if isLivingPlayer(p) and (getPedWeapon(p, 9) ~= 43 or (getPedTotalAmmo(p, 9) or 0) < 1) then
+                giveWeapon(p, 43, 12, false)
+            end
+        end
+        rawTriggerClient(aud, "dyom:objObjective", resourceRoot, "photoObject", el, idx, { maxRange = o.maximum or 35 })
+    elseif o.type == "shootObject" then
+        rawTriggerClient(aud, "dyom:objObjective", resourceRoot, "shootObject", el, idx, { hits = o.hits or 1 })
+    elseif o.type == "destroyObject" then
+        -- Always display healthbar during a Destroy object objective
+        setElementData(el, "dyom:objHealthbar", { entry.spec.name, entry.hp, entry.maxHp }, true, "deny")
+        rawTriggerClient(aud, "dyom:objObjective", resourceRoot, "destroyObject", el, idx, {})
+    elseif o.type == "touchObject" then
+        local radius = clamp(tonumber(o.radius) or 2.0, 0.5, 15.0)
+        rawTriggerClient(aud, "dyom:objObjective", resourceRoot, "touchObject", el, idx, { radius = radius })
+        s.touchTimer = setTimer(function()
+            if not sessions[s.host] or s.curIdx ~= idx or s.curAdvancing or not isElement(el) then return end
+            local ox, oy, oz = getElementPosition(el)
+            local oint = getElementInterior(el)
+            local effRadius = radius + (entry.spec.scale or 1.0) * 0.6
+            for _, p in ipairs(sessionAudience(s)) do
+                if isLivingPlayer(p) and getElementDimension(p) == s.dim and getElementInterior(p) == oint then
+                    local ref = getPedOccupiedVehicle(p) or p
+                    local px, py, pz = getElementPosition(ref)
+                    if getDistanceBetweenPoints3D(px, py, pz, ox, oy, oz) <= effRadius then
+                        completeObjectObjective(s, idx)
+                        return
+                    end
+                end
+            end
+        end, 150, 0)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Client -> Server interaction events (damage, photo, shoot, touch)
+-------------------------------------------------------------------------------
+addEvent("dyom:objHit", true)
+addEventHandler("dyom:objHit", resourceRoot, function(el, damage, weapon)
+    if source ~= resourceRoot or not client or not isElement(el) then return end
+    local s = playerSession(client)
+    if not s or not isLivingPlayer(client) or getElementDimension(client) ~= s.dim then return end
+
+    local foundEntry = nil
+    for _, entry in pairs(s.objects) do
+        if entry.el == el then foundEntry = entry; break end
+    end
+    if not foundEntry or foundEntry.broken then return end
+
+    -- Range check
+    local px, py, pz = getElementPosition(client)
+    local ox, oy, oz = getElementPosition(el)
+    if getDistanceBetweenPoints3D(px, py, pz, ox, oy, oz) > 180 then return end
+
+    -- Progress "Shoot object" objective if active on this object
+    if s.curObj and s.curObj.type == "shootObject" and s.curTargetId == foundEntry.id and not s.curAdvancing then
+        s.curHits = (s.curHits or 0) + 1
+        local needed = s.curObj.hits or 1
+        if s.curHits >= needed then
+            completeObjectObjective(s, s.curIdx)
+        else
+            local aud = sessionAudience(s)
+            rawTriggerClient(aud, "dyom:subtitle", resourceRoot,
+                ("Target hit (%d/%d)"):format(s.curHits, needed), 1800)
+        end
+    end
+
+    -- Apply breakable HP loss if object has Breakable flag
+    if foundEntry.spec.breakable then
+        local dmg = clamp(tonumber(damage) or 15, 1, 500)
+        foundEntry.hp = math.max(0, foundEntry.hp - dmg)
+        if foundEntry.hp <= 0 then
+            breakMissionObject(s, foundEntry, client)
+        elseif foundEntry.spec.bar or (s.curObj and s.curObj.type == "destroyObject" and s.curTargetId == foundEntry.id) then
+            setElementData(el, "dyom:objHealthbar", { foundEntry.spec.name, foundEntry.hp, foundEntry.maxHp }, true, "deny")
+        end
+    end
+end)
+
+addEvent("dyom:objPhotoTaken", true)
+addEventHandler("dyom:objPhotoTaken", resourceRoot, function(el, stageIdx)
+    if source ~= resourceRoot or not client or not isElement(el) then return end
+    local s = playerSession(client)
+    if not s or not isLivingPlayer(client) or s.curAdvancing or s.curIdx ~= stageIdx then return end
+    if not s.curObj or s.curObj.type ~= "photoObject" then return end
+
+    local entry = s.objects[s.curTargetId]
+    if not entry or entry.el ~= el then return end
+    if getPedWeapon(client) ~= 43 or getElementDimension(client) ~= s.dim
+        or getElementInterior(client) ~= getElementInterior(el) then return end
+
+    local px, py, pz = getElementPosition(client)
+    local ox, oy, oz = getElementPosition(el)
+    local maxRange = (s.curObj.maximum or 35) + 3
+    if getDistanceBetweenPoints3D(px, py, pz, ox, oy, oz) <= maxRange then
+        completeObjectObjective(s, stageIdx)
+    end
+end)
+
+addEvent("dyom:objTouched", true)
+addEventHandler("dyom:objTouched", resourceRoot, function(el, stageIdx)
+    if source ~= resourceRoot or not client or not isElement(el) then return end
+    local s = playerSession(client)
+    if not s or not isLivingPlayer(client) or s.curAdvancing or s.curIdx ~= stageIdx then return end
+    if not s.curObj or s.curObj.type ~= "touchObject" then return end
+
+    local entry = s.objects[s.curTargetId]
+    if not entry or entry.el ~= el then return end
+    if getElementDimension(client) ~= s.dim or getElementInterior(client) ~= getElementInterior(el) then return end
+
+    local ref = getPedOccupiedVehicle(client) or client
+    local px, py, pz = getElementPosition(ref)
+    local ox, oy, oz = getElementPosition(el)
+    local radius = (s.curObj.radius or 2.0) + (entry.spec.scale or 1.0) * 1.5 + 2.0
+    if getDistanceBetweenPoints3D(px, py, pz, ox, oy, oz) <= radius then
+        completeObjectObjective(s, stageIdx)
+    end
+end)
+
+-------------------------------------------------------------------------------
+-- Lifecycle hooks from objects.lua (D.checkMission + triggerClientEvent)
+-------------------------------------------------------------------------------
+O._onMissionValidated = function(m, objs)
+    local rec = { m = m, objs = objs, tick = getTickCount() }
+    recentValidated = rec
+    if isElement(client) then
+        missionByHost[client] = rec
+    end
+end
+
+local function extractHost(sendTo)
+    if isElement(sendTo) and getElementType(sendTo) == "player" then return sendTo end
+    if type(sendTo) == "table" and isElement(sendTo[1]) then return sendTo[1] end
+    return nil
+end
+
+O._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
+    if eventName == "dyom:started" then
+        local host = isElement(a1) and a1 or extractHost(sendTo)
+        if not host then return end
+        cleanupSession(host)
+
+        local rec = missionByHost[host]
+        if not rec and recentValidated and (getTickCount() - recentValidated.tick) <= 100 then
+            rec = recentValidated
+        end
+        if not rec then return end
+        missionByHost[host] = rec
+
+        local s = {
+            host = host,
+            members = type(a2) == "table" and a2 or {},
+            dim = nil, -- populated on dyom:env (after spawnParticipant moves host to mission dim)
+            defaultInt = rec.m.start and rec.m.start.int or getElementInterior(host),
+            m = rec.m,
+            objectSpecs = rec.objs or O.getMissionObjects(rec.m),
+            objects = {},
+            curElements = {},
+            idx = 0,
+            stage0Spawned = false,
+        }
+        sessions[host] = s
+
+    elseif eventName == "dyom:env" then
+        local host = extractHost(sendTo)
+        local s = host and sessions[host]
+        if not s then return end
+        local dim = getElementDimension(host)
+        if dim and dim ~= 0 then s.dim = dim end
+        if not s.stage0Spawned and s.dim then
+            s.stage0Spawned = true
+            updateObjectStage(s, 0)
+        end
+
+    elseif eventName == "dyom:objective" then
+        local host = extractHost(sendTo)
+        local s = host and sessions[host]
+        if not s then return end
+        local dim = getElementDimension(host)
+        if dim and dim ~= 0 then s.dim = dim end
+        if not s.stage0Spawned and s.dim then
+            s.stage0Spawned = true
+            updateObjectStage(s, 0)
+        end
+        restorePendingAdvance(host)
+        local idx = tonumber(a3)
+        if not idx then return end
+        s.idx = idx
+        clearCurrentObjective(s)
+        updateObjectStage(s, idx)
+        local o = s.m and s.m.objectives and s.m.objectives[idx]
+        if o and O.OBJECTIVE_TYPES[o.type] then
+            beginObjectObjective(s, idx, o)
+        end
+
+    elseif eventName == "dyom:banner" then
+        local host = extractHost(sendTo)
+        if host then
+            restorePendingAdvance(host)
+            local s = sessions[host]
+            if s then clearCurrentObjective(s) end
+        end
+
+    elseif eventName == "dyom:ended" then
+        local host = extractHost(sendTo)
+        if host then cleanupSession(host) end
+    end
+end
+
+addEventHandler("onPlayerQuit", root, function()
+    cleanupSession(source)
+    missionByHost[source] = nil
+end)
+
+addEventHandler("onResourceStop", resourceRoot, function()
+    for host in pairs(sessions) do
+        cleanupSession(host)
+    end
+end)
