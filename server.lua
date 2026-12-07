@@ -560,7 +560,6 @@ setTimer(function()
                     for _,member in ipairs(mission.members or {}) do noticed = noticed or seen(member) end
                     if noticed then
                         mission.alerted[actor] = true
-                        setElementData(actor,"dyom:spotted",true,true,"deny")
                         stopActorActions(mission,actor)
                         setPedAnimation(actor)
                     end
@@ -806,7 +805,7 @@ local function startActor(s, data)
     if data.dual then setPedStat(ped,D.dualStats[data.weapon],1000) end
     setElementData(ped,"dyom:group",data.group,true,"deny")
     setElementData(ped,"dyom:ai",{behaviour=data.behaviour,fightRivals=data.fightRivals,
-        attackRadius=data.attackRadius,sightMode=data.sightMode,coneAngle=data.coneAngle,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,
+        attackRadius=data.attackRadius,sightMode=data.sightMode,coneAngle=data.coneAngle,alertSeconds=data.alertSeconds,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,
         home={data.x,data.y,data.z},path=data.behaviour=="PATROL" and D.waypoints(data.patrolPath) or nil},true,"deny")
     setElementData(ped,"dyom:accuracy",data.accuracy,true,"deny")
     setElementData(ped,"dyom:vehicleFire",data.vehicleFire,true,"deny")

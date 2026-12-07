@@ -143,6 +143,7 @@ D.peds = fields(stage(true),position,{
     b("showAttackRadius","Show attack radius in editor",true),
     c("sightMode","Sight mode (enemies)","radius",{"radius","cone"}),
     n("coneAngle","Cone of vision width (degrees)",90,10,360),
+    n("alertSeconds","Alert time after losing sight (seconds)",10,1,120),
     b("fightRivals","Fight rival enemy groups",true),
     t("patrolPath","Patrol waypoints","",450),
     b("patrolLoop","Loop patrol",true),

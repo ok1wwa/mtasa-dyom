@@ -11,6 +11,7 @@ local MELEE_RANGE = 2.5
 local D = DyomOptions
 local C = DyomCombat
 local tasks = {}
+local alertUntil = setmetatable({},{__mode="k"})
 local tactical = {}
 local legacy = {}
 local lead,partners = localPlayer,{}
@@ -377,11 +378,16 @@ setTimer(function()
                 local tx,ty,tz = getElementPosition(other)
                 local visible = true
                 if ai.sightMode == "cone" then
-                    -- unnoticed: must be inside the cone; alerted: keeps attacking until a wall or object blocks the view
-                    local spotted = getElementData(ped,"dyom:spotted")
+                    -- unnoticed: must be inside the cone; alerted: attacks in all directions while it has a clear view,
+                    -- and the alert timer counts down while the view is broken
+                    local now = getTickCount()
+                    local alert = alertUntil[ped] and now < alertUntil[ped]
                     local _,_,rz = getElementRotation(ped)
-                    visible = (spotted or D.inCone(x,y,rz,tx,ty,ai.coneAngle))
+                    visible = (alert or D.inCone(x,y,rz,tx,ty,ai.coneAngle))
                         and isLineOfSightClear(x,y,z+0.7,tx,ty,tz+0.7,true,false,false,true,false,false,false,ped)
+                    if visible and d <= attackRadius then
+                        alertUntil[ped] = now+(tonumber(ai.alertSeconds) or 10)*1000
+                    end
                 end
                 if visible and d < best and d <= attackRadius and (not useTactics or clearPath(ped,x,y,z+0.75,tx,ty,tz+0.45)) then
                     target,best = other,d
