@@ -228,7 +228,7 @@ local function placeObject()
         x,y,z = getElementPosition(placementVehicle)
         local point = ("%.2f,%.2f,%.2f"):format(x,y,z+1)
         local updated = path == "" and point or path .. ";" .. point
-        if #updated > 450 then return say("Waypoint limit reached.") end
+        if #updated > D.maxPath then return say("Waypoint limit reached.") end
         row[key] = updated
         refresh()
         return
@@ -1068,7 +1068,7 @@ function refresh()
                 if path and path~="" then
                     local count = #(D.waypoints(path) or {})
                     totalPoints = totalPoints + count
-                    routeLines[#routeLines+1] = ("%s ID %d: %d points · %d / 450 chars"):format(group[1],id,count,#path)
+                    routeLines[#routeLines+1] = ("%s ID %d: %d points · %d / %d chars"):format(group[1],id,count,#path,D.maxPath)
                 end
             end
         end
@@ -1077,14 +1077,14 @@ function refresh()
                 if step.kind=="move" and step.path and step.path~="" then
                     local count = #(D.waypoints(step.path) or {})
                     totalPoints = totalPoints+count
-                    routeLines[#routeLines+1] = ("Actor ID %d step %d: %d points · %d / 450 chars"):format(id,stepIndex,count,#step.path)
+                    routeLines[#routeLines+1] = ("Actor ID %d step %d: %d points · %d / %d chars"):format(id,stepIndex,count,#step.path,D.maxPath)
                 end
             end
         end
         lines[#lines+1] = ("Waypoints in mission: %d"):format(totalPoints)
-        lines[#lines+1] = "Per route: 450 characters (up to 30 placed points)"
+        lines[#lines+1] = ("Per route: %d characters (about %d placed points)"):format(D.maxPath,math.floor(D.maxPath/26))
         lines[#lines+1] = "Up to 120 standalone routes and 12 actions per actor"
-        lines[#lines+1] = "Theoretical mission limit: up to 18,000 placed points"
+        lines[#lines+1] = ("Theoretical mission limit: up to %d placed points"):format(math.floor(D.maxPath/26)*600)
         for _, line in ipairs(routeLines) do lines[#lines+1] = line end
         for _, group in ipairs({{"Actor",M.peds},{"Vehicle",M.vehicles},{"Pick-up",M.pickups}}) do
             for i, row in ipairs(group[2]) do

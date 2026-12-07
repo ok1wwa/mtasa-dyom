@@ -3,6 +3,19 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.9.0 - Legacy DYOM routes
+- Routes can be much longer: waypoint text limit raised from 450 to 1800 characters (DYOM's 64-point routes fit).
+  Applies to actor patrol paths, vehicle routes, actor "move" steps and the "actor task" objective.
+- Vehicle route speed limit raised from 75 to 150 km/h (DYOM drivers use 72 / 108 / 144 km/h).
+- Actor "move" steps have a new **Loop route** option (any group, not only enemy PATROL actors).
+- Vehicle routes now accept BMX bikes, helicopters and planes. Aircraft fly the points in 3D (the point's Z is the
+  altitude), count a point as reached within 6 m horizontally, and hold their position at the end of the route
+  until a player gets in. Flight is simple speed/heading control, not real pilot AI.
+- The mission blueprint converter (`DYOM_Mission_Blueprint_Creator.html`, supplied separately) now converts legacy
+  routes: walking/running/sprinting actors, driven vehicles (style -> speed, loop flag), the nearest-car rule for
+  "sit in car" actors, and special actor models (1000+) that previously made MTA reject the mission.
+- Untested in MTA.
+
 ## 0.3.8.1
 - Editor: placing a checkpoint in the world no longer opens the objective edit window by itself.
   The editor reopens with the new objective selected; use **Edit** to open it.

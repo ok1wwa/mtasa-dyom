@@ -215,6 +215,66 @@ local function driveLegacy(vehicle, route, dt)
     setElementVelocity(vehicle, fx * targetSpeed / 50 + sidewaysX * grip, fy * targetSpeed / 50 + sidewaysY * grip, vz)
 end
 
+-- Helicopters and planes follow route points in 3D (the point's Z is the altitude to fly at).
+-- Like DYOM, a point counts as reached when the aircraft is close to it horizontally; the server advances the
+-- route, so this only has to steer, climb and set the speed.
+local function isAircraft(vehicle)
+    local kind = getVehicleType(vehicle)
+    return kind == "Helicopter" or kind == "Plane"
+end
+
+local function driveAir(vehicle, route, dt)
+    local x, y, z = getElementPosition(vehicle)
+    local vx, vy, vz = getElementVelocity(vehicle)
+    local goal, nextPoint = route.goal, route.nextPoint
+    if not goal then return end
+    local dx, dy, dz = goal[1] - x, goal[2] - y, goal[3] - z
+    local distance = math.sqrt(dx * dx + dy * dy)
+    local heli = getVehicleType(vehicle) == "Helicopter"
+    local desired = route.limit
+
+    if not nextPoint then
+        desired = math.min(desired, heli and (0.8 + math.sqrt(8 * math.max(0, distance - 4))) or 22)
+    elseif route.from then
+        local ix, iy = goal[1] - route.from[1], goal[2] - route.from[2]
+        local ox, oy = nextPoint[1] - goal[1], nextPoint[2] - goal[2]
+        local il, ol = math.sqrt(ix * ix + iy * iy), math.sqrt(ox * ox + oy * oy)
+        if il > 1 and ol > 1 then
+            local dot = clamp((ix * ox + iy * oy) / (il * ol), -1, 1)
+            local bend = math.deg(math.acos(dot))
+            local cornerSpeed = clamp(route.limit * (1 - bend / 200), heli and 6 or 14, route.limit)
+            desired = math.min(desired, math.sqrt(cornerSpeed ^ 2 + 2 * 5 * math.max(0, distance - 8)))
+        end
+    end
+    if not heli then desired = math.max(desired, math.min(route.limit, 22)) end
+
+    local pitch, roll, heading = getElementRotation(vehicle)
+    pitch, roll = (pitch + 180) % 360 - 180, (roll + 180) % 360 - 180
+    local bearing = distance > 1 and -math.deg(math.atan2(dx, dy)) or heading
+    local errorAngle = (bearing - heading + 180) % 360 - 180
+    local turnRate = heli and 70 or 28
+    heading = (heading + clamp(errorAngle * 2.5, -turnRate, turnRate) * dt) % 360
+    setElementRotation(vehicle, pitch * 0.92, roll * 0.92, heading)
+
+    local currentX, currentY = vx * 50, vy * 50
+    local aimX, aimY
+    if heli then
+        local scale = distance > 0.01 and desired / distance or 0
+        aimX, aimY = dx * scale, dy * scale
+    else
+        local radians = math.rad(heading)
+        aimX, aimY = -math.sin(radians) * desired, math.cos(radians) * desired
+    end
+    local accel = (heli and 6 or 9) * dt
+    local newX = currentX + clamp(aimX - currentX, -accel, accel)
+    local newY = currentY + clamp(aimY - currentY, -accel, accel)
+    local climbLimit = heli and 8 or 12
+    local aimZ = clamp(dz * 0.6, -climbLimit, climbLimit)
+    local newZ = vz * 50 + clamp(aimZ - vz * 50, -6 * dt, 6 * dt)
+    setElementVelocity(vehicle, newX / 50, newY / 50, newZ / 50)
+    if heli then setHelicopterRotorSpeed(vehicle, 0.2) end
+end
+
 -------------------------------------------------------------------------------
 -- Main per-frame update (60+ FPS carrec playback + legacy fallback)
 -------------------------------------------------------------------------------
@@ -288,8 +348,9 @@ addEventHandler("onClientPreRender", root, function(ms)
         if not carrecActive[vehicle] and isElement(vehicle) and isElementStreamedIn(vehicle)
             and isElementSyncer(vehicle) and not isVehicleBlown(vehicle) and not isElementFrozen(vehicle) then
             local driver = getVehicleOccupant(vehicle, 0)
-            if (not driver or getElementType(driver) ~= "player") and onWheels(vehicle) then
-                driveLegacy(vehicle, route, dt)
+            if not driver or getElementType(driver) ~= "player" then
+                if route.air or isAircraft(vehicle) then driveAir(vehicle, route, dt)
+                elseif onWheels(vehicle) then driveLegacy(vehicle, route, dt) end
             end
         end
     end
