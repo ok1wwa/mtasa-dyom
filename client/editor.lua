@@ -68,7 +68,7 @@ local objectiveCategories = {
     {name="Original: Actors",label="Actors",types={kill=true}},
     {name="Original: Vehicles",label="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true}},
     {name="Optional: Events",label="Events",types={parallel=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true}},
-    {name="Optional: Player",label="Player",types={playerDialogue=true}},
+    {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true}},
     {name="Optional: Actors",label="Actors",types={stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
     {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true}}
 }

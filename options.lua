@@ -208,7 +208,7 @@ D.types = {
     {"actorTask","Sequence"},{"actorAnimation","Animation"},{"modifyVehicle","Modify vehicle"},{"vehicleRoute","Drive route"},
     {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},
     {"missionItemCollect","Collect mission item"},{"missionItemDeliver","Deliver mission item"},
-    {"retryPoint","Set retry point"},{"missionTimer","Mission timer"},
+    {"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"phoneCall","Phone call"},
 }
 D.names = {collect="Placed pick-up",wait="Timeout"}
 for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
@@ -296,6 +296,7 @@ local extra = {
         c("enemyGroup","Enemy group","all",{"all","enemy1","enemy2","enemy3"})},
     dialogue=fields(targetActor,seconds),
     playerDialogue=seconds,
+    phoneCall=fields({t("caller","Caller name","",30)},seconds,{b("phoneLock","Lock player during call",true)}),
     approach=fields(targetActor,{{key="radius",label="Radius (m)",default=3,min=1,max=20,float=true,slider=true}}),
     actorTask=fields(targetActor,{c("task","Task","move",{"move","patrol","hold","clear"}),
         b("patrolLoop","Loop patrol",true),c("patrolSpeed","Patrol speed","run",patrolSpeeds),

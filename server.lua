@@ -1470,7 +1470,7 @@ function beginObjective(s)
     local text = o.text or ""
     local clock = o.timeLimit
     if kind == "countdown" then clock = o.seconds end
-    triggerClientEvent(audience(s),"dyom:objective",resourceRoot,(kind == "message" or kind == "wait" or kind == "cutscene" or kind == "dialogue" or kind == "playerDialogue") and "" or text,
+    triggerClientEvent(audience(s),"dyom:objective",resourceRoot,(kind == "message" or kind == "wait" or kind == "cutscene" or kind == "dialogue" or kind == "playerDialogue" or kind == "phoneCall") and "" or text,
         clock,s.idx,#m.objectives)
     local function markPickups(ids)
         for _,id in ipairs(ids) do
@@ -1767,6 +1767,28 @@ function beginObjective(s)
             return
         end
         if not o.waitForAnimation then after(s,50,function() advance(p) end,s.objTimers) end
+    elseif kind == "phoneCall" then
+        local who = (o.caller or "") ~= "" and ("~y~"..o.caller.."~s~: ") or ""
+        triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,who..(o.text or ""),(o.seconds+(isPedInVehicle(p) and 0 or 2.8))*1000)
+        if isPedInVehicle(p) then
+            after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
+        else
+            local free = not o.phoneLock
+            setPedAnimation(p,"ped","phone_in",1400,false,false,free,true)
+            s.playerAnimation = o
+            after(s,1400,function()
+                if not isCurrent(s,o) then return end
+                setPedAnimation(p,"ped","phone_talk",o.seconds*1000,true,false,free,false)
+                after(s,o.seconds*1000,function()
+                    if not isCurrent(s,o) then return end
+                    setPedAnimation(p,"ped","phone_out",1400,false,false,free,false)
+                    after(s,1400,function()
+                        if s.playerAnimation == o then setPedAnimation(p); s.playerAnimation = nil end
+                        if isCurrent(s,o) then advance(p) end
+                    end,s.objTimers)
+                end,s.objTimers)
+            end,s.objTimers)
+        end
     elseif kind == "missionTimer" then
         changeClock(s,o.timerAction,o.timerSeconds)
         after(s,150,function() advance(p) end,s.objTimers)
