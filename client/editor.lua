@@ -67,7 +67,7 @@ local objectiveCategories = {
     {name="Original: Player",label="Player",types={teleport=true,stripWeapons=true,animation=true}},
     {name="Original: Actors",label="Actors",types={kill=true}},
     {name="Original: Vehicles",label="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true}},
-    {name="Optional: Events",label="Events",types={parallel=true,retryPoint=true,missionItemCollect=true,missionItemDeliver=true}},
+    {name="Optional: Events",label="Events",types={parallel=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true}},
     {name="Optional: Player",label="Player",types={playerDialogue=true}},
     {name="Optional: Actors",label="Actors",types={stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
     {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true}}
@@ -1049,7 +1049,7 @@ local function addObjective(kind)
     local selected = selectedIndex(gui.objectives)
     local anchor = selected and M.objectives[selected] or nil
     local o = {type=kind,text=fieldText(gui.text),timeLimit=fieldNum(gui.limit,0)}
-    if kind=="changeEnvironment" or kind=="retryPoint" then o.text=nil end
+    if kind=="changeEnvironment" or kind=="retryPoint" or kind=="missionTimer" then o.text=nil end
     D.apply(D.objective(kind),o,o)
     if D.itemObjectives[kind] then
         local used = {}
@@ -1106,6 +1106,10 @@ local function syncMeta()
     M.reward = fieldNum(gui.reward, 0)
     M.weather = fieldNum(gui.weather, 0)
     M.hour = fieldNum(gui.hour, 12)
+    if gui.timerMode then
+        M.timerMode = gui.timerMode.get()
+        M.timerSeconds = math.max(5,math.floor(fieldNum(gui.timerSeconds,600)))
+    end
     M.player.weapon = fieldNum(gui.pWeapon,0)
     M.player.ammo,M.player.health = fieldNum(gui.pAmmo,100),tonumber(gui.pHealth.get()) or 100
 end
@@ -1210,6 +1214,10 @@ local function applyMissionToGui()
     guiSetText(gui.reward, tostring(M.reward or 0))
     selectNumber(gui.weather,M.weather or 0)
     guiSetText(gui.hour, tostring(M.hour or 12))
+    if gui.timerMode then
+        gui.timerMode.set(M.timerMode or "off")
+        guiSetText(gui.timerSeconds,tostring(M.timerSeconds or 600))
+    end
     guiSetText(gui.pSkin, tostring(pl.skin or 0))
     selectNumber(gui.pWeapon,pl.weapon or 0)
     guiSetText(gui.pAmmo, tostring(pl.ammo or 100))
@@ -1511,6 +1519,10 @@ local function buildGui()
         updateMenuKeyCaption()
     end)
     updateMenuKeyCaption()
+    gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsX,372,settingsPosition.menuWidth,
+        {off="Off",countdown="Countdown (fail at 0)",stopwatch="Stopwatch (counts up)"})
+    rowLabel(shell.settings,"Countdown seconds",settingsX,402,170)
+    gui.timerSeconds = edit(shell.settings,M.timerSeconds or 600,settingsX+175,402,80)
     local function openMissions()
         triggerServerEvent("dyom:requestList",resourceRoot)
     end
@@ -1669,7 +1681,7 @@ local function buildGui()
     local function showObjectiveInputs()
         local selected = visibleTypes[guiComboBoxGetSelected(types)+1]
         local retryPoint = selected and selected[1] == "retryPoint"
-        local hasText = not retryPoint and (not selected or selected[1]~="changeEnvironment")
+        local hasText = not retryPoint and (not selected or selected[1]~="changeEnvironment" and selected[1]~="missionTimer")
         guiSetVisible(objectiveTextLabel,hasText)
         guiSetVisible(gui.text,hasText)
         guiSetVisible(limitLabel,not retryPoint)

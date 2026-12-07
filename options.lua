@@ -208,7 +208,7 @@ D.types = {
     {"actorTask","Sequence"},{"actorAnimation","Animation"},{"modifyVehicle","Modify vehicle"},{"vehicleRoute","Drive route"},
     {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},
     {"missionItemCollect","Collect mission item"},{"missionItemDeliver","Deliver mission item"},
-    {"retryPoint","Set retry point"},
+    {"retryPoint","Set retry point"},{"missionTimer","Mission timer"},
 }
 D.names = {collect="Placed pick-up",wait="Timeout"}
 for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
@@ -318,13 +318,14 @@ local extra = {
     board=fields(targetActor,{n("vehicle","Vehicle ID",1,1,50)},passengers,
         {c("entrySpeed","Approach","instant",{"instant","walk","run","sprint"})}),
     countdown=seconds, message=seconds, wait=seconds,
+    missionTimer={c("timerAction","Action","add",{"add","remove","off"}),n("timerSeconds","Seconds (add / remove)",30,1,3600)},
     teleport=fields(interior,{n("rot","Facing (degrees)",0,0,360),n("skin","Player skin ID (-1 = unchanged)",-1,-1,312)}),
     animation=fields(anim,seconds,{b("animationLoop","Loop animation",true),b("waitForAnimation","Wait for animation")}),
     actorAnimation=fields(targetActor,anim,seconds,{b("animationLoop","Loop animation",true)}),
 }
 function D.objective(kind)
     if kind == "cutscene" then return fields(cutsceneSubtitle,cutsceneOptions,cutsceneFrames) end
-    if kind == "changeEnvironment" then return fields({base[2]},extra[kind]) end
+    if kind == "changeEnvironment" or kind == "missionTimer" then return fields({base[2]},extra[kind]) end
     if kind == "retryPoint" then return extra[kind] end
     return fields(base,D.positions[kind] and coords or {},extra[kind] or {},
         objectivesWithMarkers[kind] and markerColours or {})

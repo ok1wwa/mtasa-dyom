@@ -4,7 +4,7 @@ local sw, sh = guiGetScreenSize()
 local hud = { objective = nil, idx = 0, total = 0, limit = 0, t0 = 0, banner = nil, sub = nil }
 local savedEnv
 
-for _, e in ipairs({ "dyom:objective", "dyom:banner", "dyom:subtitle", "dyom:env", "dyom:parallelStatus", "dyom:inventory", "dyom:rescueState" }) do
+for _, e in ipairs({ "dyom:objective", "dyom:banner", "dyom:subtitle", "dyom:env", "dyom:parallelStatus", "dyom:inventory", "dyom:rescueState", "dyom:missionClock" }) do
     addEvent(e, true)
 end
 
@@ -14,6 +14,9 @@ addEventHandler("dyom:objective", resourceRoot, function(text, limit, idx, total
     hud.waiting, hud.parallel = nil,nil
 end)
 
+addEventHandler("dyom:missionClock",resourceRoot,function(mode,ms,off)
+    hud.mclock = not off and {mode=mode,ms=ms,t0=getTickCount()} or nil
+end)
 addEventHandler("dyom:parallelStatus",resourceRoot,function(rows) hud.parallel = rows end)
 addEventHandler("dyom:inventory",resourceRoot,function(rows) hud.inventory = rows end)
 addEventHandler("dyom:rescueState",resourceRoot,function(rows)
@@ -29,6 +32,7 @@ local function clearMissionHud()
     hud.objective, hud.banner, hud.sub = nil,nil,nil
     hud.total, hud.limit = 0,0
     hud.waiting, hud.parallel, hud.inventory, hud.rescues = nil,nil,nil,nil
+    hud.mclock = nil
 end
 
 addEventHandler("dyom:started",resourceRoot,clearMissionHud)
@@ -103,6 +107,16 @@ addEventHandler("onClientRender", root, function()
     end
     if not dyomCutsceneActive and hud.waiting and hud.waiting ~= "" then
         outlined(hud.waiting,sw*0.15,sh-108,sw*0.85,sh-79,white,1.15,"default-bold","center","top")
+    end
+
+    if not dyomCutsceneActive and hud.mclock then
+        local clock = hud.mclock
+        local elapsed = getTickCount()-clock.t0
+        local ms = clock.mode == "countdown" and math.max(0,clock.ms-elapsed) or clock.ms+elapsed
+        local total = math.floor(ms/1000)
+        local color = (clock.mode == "countdown" and total < 30) and tocolor(255,60,60,255) or white
+        outlined(clock.mode == "countdown" and "TIME LEFT" or "TIME",sw*0.35,14,sw*0.65,32,tocolor(255,215,80,255),0.9,"default-bold","center","top")
+        outlined(("%d:%02d"):format(math.floor(total/60),total%60),sw*0.35,30,sw*0.65,70,color,1.8,"default-bold","center","top")
     end
 
     if not dyomCutsceneActive and hud.total > 0 then
