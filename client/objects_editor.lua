@@ -620,17 +620,40 @@ end)
 -------------------------------------------------------------------------------
 -- Build the "Objects" Tab UI & Objectives Tab "Objects" Category on start
 -------------------------------------------------------------------------------
+-- Original DYOM objects, resolved from their model names the first time they are needed.
+local originalItems
+local function getOriginalItems()
+    if originalItems then return originalItems end
+    originalItems = {}
+    local unresolved = 0
+    for number, name in ipairs(O.ORIGINAL_NAMES) do
+        local model = engineGetModelIDFromName(name) or engineGetModelIDFromName(name:lower())
+        if model and model >= 321 and model <= 19999 then
+            originalItems[#originalItems + 1] = { model = model, name = ("%d. %s"):format(number, name:lower()),
+                cat = O.CATEGORY_ORIGINAL, breakable = false, hp = 100 }
+        else
+            unresolved = unresolved + 1
+        end
+    end
+    if unresolved > 0 then
+        outputChatBox(("[Objects] %d of %d original DYOM objects could not be matched to a model and are hidden."):format(
+            unresolved, #O.ORIGINAL_NAMES), 255, 200, 90)
+    end
+    return originalItems
+end
+
 local function fillCatalog()
     if not isElement(catalogGrid) then return end
     guiGridListClear(catalogGrid)
     if resetCatalogScroll then resetCatalogScroll() end
     catalogRows = {}
     local catIdx = guiComboBoxGetSelected(catCombo)
-    local selectedCat = O.CATEGORIES[(catIdx and catIdx >= 0) and (catIdx + 1) or 1] or "All"
+    local selectedCat = O.CATEGORIES[(catIdx and catIdx >= 0) and (catIdx + 1) or 1] or O.CATEGORY_ORIGINAL
     local query = (guiGetText(searchEdit) or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
 
-    for _, item in ipairs(O.CATALOG) do
-        local catOk = (selectedCat == "All") or (item.cat == selectedCat)
+    local source = (selectedCat == O.CATEGORY_ORIGINAL) and getOriginalItems() or O.CATALOG
+    for _, item in ipairs(source) do
+        local catOk = (selectedCat == O.CATEGORY_ORIGINAL) or (selectedCat == O.CATEGORY_ALL) or (item.cat == selectedCat)
         local queryOk = (query == "")
             or item.name:lower():find(query, 1, true)
             or tostring(item.model):find(query, 1, true)
@@ -715,6 +738,10 @@ local function buildObjectsTab()
             return say("Hide objective ID must be 0 or >= Spawn objective ID.")
         end
         local spec = O.defaultObject(model, 0, 0, 0, 0, 0, 0, getElementInterior(localPlayer))
+        local picked = catalogRows[guiGridListGetSelectedItem(catalogGrid) + 1]
+        if picked and picked.model == model and picked.cat == O.CATEGORY_ORIGINAL then
+            spec.name = (picked.name:gsub("^%d+%.%s*", ""))
+        end
         spec.spawn = sp
         spec.hide = hd
         spec.breakable = guiCheckBoxGetSelected(brkCheck)
