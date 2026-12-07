@@ -68,7 +68,7 @@ local objectiveCategories = {
     {name="Original: Actors",label="Actors",types={kill=true}},
     {name="Original: Vehicles",label="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true}},
     {name="Optional: Events",label="Events",types={parallel=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true}},
-    {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true,effect=true}},
+    {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true}},
     {name="Optional: Actors",label="Actors",types={stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
     {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true}}
 }
@@ -505,8 +505,8 @@ function rebuildPreview()
         elseif o.type == "approach" and M.peds[o.target] then
             local actor = M.peds[o.target]
             approachMarkers[i] = add(createMarker(actor.x,actor.y,actor.z-1,"cylinder",o.radius or 3,255,200,0,85),actor.interior)
-        elseif o.type == "checkpoint" or o.type == "deliver" or o.type == "teleport" or o.type == "effect" or D.itemObjectives[o.type] then
-            local style = (o.marker == "invisible" or o.type == "teleport" or o.type == "effect") and "corona" or (o.marker or "cylinder")
+        elseif o.type == "checkpoint" or o.type == "deliver" or o.type == "teleport" or D.itemObjectives[o.type] then
+            local style = (o.marker == "invisible" or o.type == "teleport") and "corona" or (o.marker or "cylinder")
             add(createMarker(o.x,o.y,o.z-(style == "cylinder" and 1 or 0),style,
                 o.size or 2,255,200,0,120),o.interior)
         elseif o.type == "collect" then
@@ -1051,7 +1051,7 @@ local function addObjective(kind)
     local selected = selectedIndex(gui.objectives)
     local anchor = selected and M.objectives[selected] or nil
     local o = {type=kind,text=fieldText(gui.text),timeLimit=fieldNum(gui.limit,0)}
-    if kind=="changeEnvironment" or kind=="retryPoint" or kind=="missionTimer" or kind=="effect" then o.text=nil end
+    if kind=="changeEnvironment" or kind=="retryPoint" or kind=="missionTimer" then o.text=nil end
     D.apply(D.objective(kind),o,o)
     if D.itemObjectives[kind] then
         local used = {}
@@ -1683,7 +1683,7 @@ local function buildGui()
     local function showObjectiveInputs()
         local selected = visibleTypes[guiComboBoxGetSelected(types)+1]
         local retryPoint = selected and selected[1] == "retryPoint"
-        local hasText = not retryPoint and (not selected or selected[1]~="changeEnvironment" and selected[1]~="missionTimer" and selected[1]~="effect")
+        local hasText = not retryPoint and (not selected or selected[1]~="changeEnvironment" and selected[1]~="missionTimer")
         guiSetVisible(objectiveTextLabel,hasText)
         guiSetVisible(gui.text,hasText)
         guiSetVisible(limitLabel,not retryPoint)

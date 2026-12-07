@@ -123,7 +123,7 @@ local function fillPlacedList(keepSel)
     for i, obj in ipairs(objects) do
         local row = guiGridListAddRow(placedGrid)
         local stageStr = (obj.hide and obj.hide > 0) and (("%d-%d"):format(obj.spawn or 0, obj.hide)) or tostring(obj.spawn or 0)
-        local brkTag = obj.camera and " [CAM]" or (obj.breakable and " [BRK]" or "")
+        local brkTag = obj.camera and " [CAM]" or (obj.effect and " [FX]" or (obj.breakable and " [BRK]" or ""))
         guiGridListSetItemText(placedGrid, row, 1, tostring(i), false, true)
         guiGridListSetItemText(placedGrid, row, 2, stageStr, false, false)
         guiGridListSetItemText(placedGrid, row, 3, ("%s [%d]%s"):format(obj.name or "Object", obj.model, brkTag), false, false)
@@ -867,6 +867,17 @@ local function buildObjectsTab()
         startMapEditor(spec, nil)
     end)
 
+    btn("Place effect", 10, 312, 184, 26, function()
+        local sp = clamp(math.floor(tonumber(guiGetText(spawnEdit)) or 0), 0, 100)
+        local hd = clamp(math.floor(tonumber(guiGetText(hideEdit)) or 0), 0, 100)
+        if hd > 0 and hd < sp then return say("Hide objective ID must be 0 or >= Spawn objective ID.") end
+        local spec = O.defaultObject(O.EFFECT_MODEL, 0, 0, 0, 0, 0, 0, getElementInterior(localPlayer))
+        spec.name,spec.spawn,spec.hide = "Effect",sp,hd
+        spec.breakable,spec.bar,spec.collisions = false,false,false
+        spec.effect = O.defaultEffect()
+        startMapEditor(spec, nil)
+    end)
+
     local MOVE_PREFIX = "mv_"
     local function routeToPath(points)
         local entries = {}
@@ -976,6 +987,41 @@ local function buildObjectsTab()
         local idx = guiGridListGetSelectedItem(placedGrid) + 1
         local obj = objects[idx]
         if not obj then return say("Select a placed object first.") end
+        if obj.effect then
+            -- effect object: position, stage and the effect settings (shown as fx_* fields)
+            local fields = {}
+            for _, key in ipairs({"spawn","hide","name","x","y","z"}) do
+                for _, field in ipairs(O.inspectorFields) do if field.key == key then fields[#fields + 1] = field end end
+            end
+            for _, field in ipairs(O.EFFECT_FIELDS) do
+                local copy = {}
+                for k, v in pairs(field) do copy[k] = v end
+                copy.key = "fx_" .. field.key
+                fields[#fields + 1] = copy
+            end
+            local draft = {spawn = obj.spawn, hide = obj.hide, name = obj.name, x = obj.x, y = obj.y, z = obj.z}
+            for key, value in pairs(obj.effect) do draft["fx_" .. key] = value end
+            local before = O.normalize(obj)
+            dyomOpenInspector(("Effect ID %d"):format(idx), fields, draft,
+                function(result)
+                    if result.hide > 0 and result.hide < result.spawn then
+                        return false, "Hide objective ID must be 0 or >= Spawn ID."
+                    end
+                    for key, value in pairs(result) do
+                        if key:sub(1, 3) == "fx_" then obj.effect[key:sub(4)] = value else obj[key] = value end
+                    end
+                    objects[idx] = O.normalize(obj) or obj
+                    writeObjectsToMission()
+                    fillPlacedList(idx)
+                    rebuildObjectPreviews()
+                end,
+                nil,
+                function()
+                    objects[idx] = before
+                    rebuildObjectPreviews()
+                end)
+            return
+        end
         if obj.camera then
             -- security camera: its own property list (camera values are shown as cam_* fields)
             local fields = {}

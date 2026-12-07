@@ -208,7 +208,7 @@ D.types = {
     {"actorTask","Sequence"},{"actorAnimation","Animation"},{"modifyVehicle","Modify vehicle"},{"vehicleRoute","Drive route"},
     {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},
     {"missionItemCollect","Collect mission item"},{"missionItemDeliver","Deliver mission item"},
-    {"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"phoneCall","Phone call"},{"effect","Effect"},
+    {"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"phoneCall","Phone call"},
 }
 D.names = {collect="Placed pick-up",wait="Timeout"}
 for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
@@ -216,7 +216,7 @@ for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
 D.vehicleTargets = {enter=true,destroy=true,deliver=true,warp=true,damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true}
 D.actorTargets = {kill=true,stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}
 D.itemObjectives = {missionItemCollect=true,missionItemDeliver=true}
-D.positions = {effect=true,checkpoint=true,collect=true,deliver=true,teleport=true,missionItemCollect=true,missionItemDeliver=true}
+D.positions = {checkpoint=true,collect=true,deliver=true,teleport=true,missionItemCollect=true,missionItemDeliver=true}
 D.parallelTasks = {
     ["Use object"]={group="objects",action="use"},
     ["Destroy object"]={group="objects",action="destroy"},
@@ -278,10 +278,6 @@ function D.framed(o, ending)
     return dx*dx+dy*dy+dz*dz > 0.0001
 end
 local coords = {n("x","Position X",0,-8000,8000),n("y","Position Y",0,-8000,8000),n("z","Position Z",0,-8000,8000)}
-D.effectKinds = {"explosion","burning_fire","fire","flame","fire_med","fire_large","explosion_small","explosion_medium",
-    "explosion_large","explosion_fuel_car","smoke30lit","smoke30m","smoke50lit","smoke_flare","riot_smoke","teargas","vent",
-    "water_hydrant","water_splash_big","shootlight","heli_dust","extinguisher","blood_heli","insects"}
-D.explosionTypes = {grenade=0,molotov=1,rocket=2,car=4,small=11,tiny=12}
 local extra = {
     checkpoint=fields(size,interior,{c("marker","Marker","cylinder",{"cylinder","corona","checkpoint","invisible"}),
         b("inVehicle","Require driver in a vehicle"), b("saveRetryPoint","Set retry point on completion"),retryName},pickupIds),
@@ -300,11 +296,6 @@ local extra = {
         c("enemyGroup","Enemy group","all",{"all","enemy1","enemy2","enemy3"})},
     dialogue=fields(targetActor,seconds),
     playerDialogue=seconds,
-    effect=fields(interior,{c("effectKind","Effect","explosion",D.effectKinds),
-        c("explosionType","Explosion type (explosion only)","grenade",{"grenade","molotov","rocket","car","small","tiny"}),
-        n("effectSize","Fire size (burning_fire only)",1.8,0.5,5,true),
-        n("effectSeconds","Keep going for (seconds, 0 = once)",0,0,600),
-        n("effectHeight","Height offset (m)",0,-50,50,true)}),
     phoneCall=fields({t("caller","Caller name","",30)},seconds,{b("phoneLock","Lock player during call",false)}),
     approach=fields(targetActor,{{key="radius",label="Radius (m)",default=3,min=1,max=20,float=true,slider=true}}),
     actorTask=fields(targetActor,{c("task","Task","move",{"move","patrol","hold","clear"}),

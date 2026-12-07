@@ -66,6 +66,34 @@ local function createArrowFor(s, el, r, g, b, size, zOffset)
     return arrow
 end
 
+local function removeEffect(s, entry)
+    if entry and entry.effect then
+        if isTimer(entry.timer) then killTimer(entry.timer) end
+        entry.timer = nil
+        rawTriggerClient(sessionAudience(s), "dyom:effectClear", resourceRoot, entry.id)
+    end
+end
+
+local function installEffect(s, id, spec)
+    local fx = spec.effect
+    local entry = { id = id, spec = spec, hp = 1, maxHp = 1, broken = false, effect = true }
+    s.objects[id] = entry
+    if fx.kind == "explosion" then
+        local kind = O.EXPLOSION_TYPES[fx.explosionType] or 0
+        createExplosion(spec.x, spec.y, spec.z, kind)
+        if fx.repeatSeconds > 0 then
+            entry.timer = setTimer(function()
+                if s.objects[id] ~= entry then return end
+                createExplosion(spec.x, spec.y, spec.z, kind)
+            end, math.max(500, fx.repeatSeconds * 1000), 0)
+        end
+    else
+        rawTriggerClient(sessionAudience(s), "dyom:effectSet", resourceRoot, id, fx.kind,
+            spec.x, spec.y, spec.z, fx.fireSize, fx.repeatSeconds)
+    end
+    return entry
+end
+
 local function destroyObjMarker(entry)
     if not entry then return end
     if isElement(entry.arrow) then destroyElement(entry.arrow) end
@@ -98,6 +126,7 @@ local function destroySessionObjects(s)
     clearCurrentObjective(s)
     for id, entry in pairs(s.objects or {}) do
         if entry.camera then DyomCameras.remove(s, id) end
+        removeEffect(s, entry)
         destroyObjMarker(entry)
         if isElement(entry.el) then destroyElement(entry.el) end
     end
@@ -215,6 +244,7 @@ local function startObjectMove(s, entry, resume)
 end
 
 local function spawnObjectEntry(s, id, spec, noMove)
+    if spec.effect then return installEffect(s, id, spec) end
     if spec.camera then
         -- security cameras are drawn and run client-side (client/cameras.lua), no server object
         s.objects[id] = { id = id, spec = spec, hp = 1, maxHp = 1, broken = false, camera = true }
@@ -269,6 +299,7 @@ local function updateObjectStage(s, stageIdx)
         if spec.hide > 0 and spec.hide < stageIdx then
             if entry then
                 if entry.camera then DyomCameras.remove(s, id) end
+                removeEffect(s, entry)
                 destroyObjMarker(entry)
                 if isElement(entry.el) then destroyElement(entry.el) end
                 s.objects[id] = nil
@@ -352,7 +383,7 @@ function O.restoreRunState(host,rows,stage)
         else
             local entry = spawnObjectEntry(s,id,spec,true)
             if not entry then return false end
-            if not entry.camera then
+            if not entry.camera and not entry.effect then
                 entry.hp = state.hp
                 if state.position then
                     setElementPosition(entry.el,unpack(state.position))
