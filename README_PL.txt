@@ -57,10 +57,10 @@ Warsztat pojazdu
   Lista kategorii pokazuje wszystkie sloty części zgłaszane przez MTA
   dla tego pojazdu. Możesz również ustawić własny tekst tablicy.
 - Apply zatwierdza zmiany w edytorze. Zapisz misję, aby trafiły do JSON-a.
-  Cancel lub F7 zamyka podgląd bez zapisywania zmian z warsztatu.
+  Cancel lub U zamyka podgląd bez zapisywania zmian z warsztatu.
 - Move vehicle w Vehicles lub Edit selected pozwala wskazać nowe miejsce
   celownikiem. Lewy przycisk zatwierdza, kółko obraca, a prawy przycisk
-  lub F7 anuluje. Przestawienie pojazdu zmienia jego pozycję startową.
+  lub U anuluje. Przestawienie pojazdu zmienia jego pozycję startową.
   Waypointy i nagrane trasy zachowują swoje współrzędne.
 
 Zmiany w 0.3.4.8
@@ -114,9 +114,13 @@ Instalacja
    W ustawieniach aktora, pojazdu i pick-upu suwak Rotation pokazuje obrót
    na podglądzie. Apply changes zapisuje zmianę, a Cancel ją cofa.
 
+Skróty edytora
+- F7 domylnie włącza lub wyłącza edytor (tak jak /dyom). Skrót zmienisz w Settings.
+- U pokazuje lub chowa menu podczas edycji.
+
 Pierwsza misja
 1. W zakładce Mission wpisz nazwę. W zakładce Player wybierz Starting point.
-   Naceluj na miejsce w świecie, naciśnij X i wróć do menu przez F7.
+   Naceluj na miejsce w świecie, naciśnij X i wróć do menu przez U.
 2. Umieść aktorów, pojazdy i pick-upy w ich zakładkach.
    Zaznacz wiersz i wybierz Edit selected, żeby ustawić szczegóły.
    W Vehicles wpisz nazwę lub ID w Search i wybierz Search albo Enter.
@@ -134,7 +138,7 @@ Pierwsza misja
 Mapa w trybie edycji
 - Zielony punkt oznacza start gracza, czerwony aktora, niebieski pojazd,
   fioletowy pick-up, a złoty cel misji.
-- Oznaczenia są widoczne na radarze i mapie także przy ukrytym panelu (F7).
+- Oznaczenia są widoczne na radarze i mapie także przy ukrytym panelu (U).
 
 Trasy aktorów i pojazdów
 - W Actors ustaw Patrol i wybierz Place patrol waypoints. W Vehicles wybierz
@@ -143,7 +147,7 @@ Trasy aktorów i pojazdów
   wybierz identyfikator celu i użyj Place waypoints. Cel uruchamia trasę
   i przepuszcza misję dalej. Kolejny Drive route z akcją Stop kończy jazdę.
 - Lewy przycisk myszy dodaje punkt, Backspace usuwa ostatni, a prawy
-  przycisk lub F7 kończy edycję. Pętle wymagają co najmniej dwóch punktów.
+  przycisk lub U kończy edycję. Pętle wymagają co najmniej dwóch punktów.
 - Pojazd zwalnia i zaczyna skręcać przed zakrętem. Wysokość pojazdu,
   zawieszenie i kontakt z nawierzchnią wynikają z fizyki gry.
   Prędkość w km/h i pętlę ustawisz przez Edit selected.
@@ -205,7 +209,7 @@ Cutscenki (cel Cutscene)
 - Smooth (Linear) łagodnie rozpędza i wyhamowuje kamerę w trybie Linear.
 - Na początku cutscenki zatrzymywana jest postać na piechotę albo pojazd,
   którym kieruje gracz. Sterowanie wraca po zakończeniu sekwencji.
-- F7 otwiera lub zamyka menu podczas pracy wolnej kamery. Przy zamkniętym
+- U otwiera lub zamyka menu podczas pracy wolnej kamery. Przy zamkniętym
   menu lewy przycisk myszy przenosi postać do aktualnej pozycji kamery.
 - Tryby: static (stała kamera), linear (płynny ruch od klatki początkowej do
   końcowej), follow actor i follow player (stała kamera śledzi cel wzrokiem),

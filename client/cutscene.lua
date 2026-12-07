@@ -348,7 +348,7 @@ addEventHandler("onClientRender", root, function()
             "center", "center")
         outlined(("FOV: %g°  |  Mouse wheel: adjust\n"):format(free.fov)
             .. "Mouse: look   |   W A S D: move   |   Space / Ctrl: up / down   |   Shift: fast   |   Alt: slow\n"
-            .. "F7: editor   |   Left click: teleport   |   Enter: confirm   |   Right click / Backspace: exit", 0, sh - 80, sw, sh - 24, white, 1.05,
+            .. "U: editor   |   Left click: teleport   |   Enter: confirm   |   Right click / Backspace: exit", 0, sh - 80, sw, sh - 24, white, 1.05,
             "default-bold", "center", "bottom")
     end
 end)
