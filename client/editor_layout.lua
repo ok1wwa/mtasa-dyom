@@ -11,16 +11,21 @@ local selected
 local white = tocolor(255,255,255)
 local shadow = tocolor(82,61,44,55)
 local headingFont = "default-bold"
-local dossierFont
-local paperFonts = {regular="default",bold=headingFont,italic=headingFont}
+local paperFonts = {
+    regular="default",bold=headingFont,italic=headingFont,title=headingFont,small=headingFont,
+}
 
 addEventHandler("onClientResourceStart",resourceRoot,function()
-    dossierFont = dxCreateFont("client/ui/BarlowSemiCondensed-SemiBold.ttf",24,false,"cleartype_natural")
-    tabFontSize = nil
-    local styles = {regular="Regular",bold="Bold",italic="BoldItalic"}
+    local styles = {
+        regular={"Regular",12},bold={"Bold",12},italic={"BoldItalic",14},
+        title={"Bold",19},small={"Bold",10},
+    }
     for key,style in pairs(styles) do
-        paperFonts[key] = dxCreateFont("client/ui/LiberationSerif-"..style..".ttf",16) or paperFonts[key]
+        local pixels = math.max(5,math.floor(style[2]*scale+0.5))
+        paperFonts[key] = dxCreateFont("client/ui/LiberationSerif-"..style[1]..".ttf",pixels,false,"antialiased")
+            or paperFonts[key]
     end
+    tabFontSize = nil
 end)
 local dossier = {
     ink=tocolor(61,32,17),accent=tocolor(135,36,23),hover=tocolor(255,245,219),
@@ -121,11 +126,15 @@ local function textAt(text,x,y,w,h,color,size,font,align,outline)
     dxDrawText(text,x,y,x+w,y+h,color,size*scale,font,align,"center",true)
 end
 
-local function fitText(text,w,size,font)
-    if font == headingFont then
-        return math.min(size,w/math.max(1,dxGetTextWidth(text,1,font)))
-    end
-    return math.min(size,(w*scale)/math.max(1,dxGetTextWidth(text,scale,font)))
+local function paperFit(text,w,font,size)
+    return math.min(size,w*scale/math.max(1,dxGetTextWidth(text,1,font)))
+end
+
+local function paperText(text,x,y,w,h,color,font,align,size)
+    size = paperFit(text,w,font,size or 1)
+    local x1,y1 = math.floor(left+x*scale+0.5),math.floor(top+y*scale+0.5)
+    local x2,y2 = math.floor(left+(x+w)*scale+0.5),math.floor(top+(y+h)*scale+0.5)
+    dxDrawText(text,x1,y1,x2,y2,color,size,font,align,"center",true)
 end
 
 local function contains(x,y,w,h,mx,my)
@@ -171,15 +180,19 @@ local function paintControl(x,y,w,h,palette,hover)
     rounded(x+1,y+1,w-2,h-2,3,fill)
 end
 
-local function paintButton(item,mx,my,style,font)
+local function paintButton(item,mx,my,style)
     local x,y,w,h = item.x,item.y,item.w,item.h
     local palette = colors.buttons[style]
     local hover = contains(x,y,w,h,mx,my)
     paintControl(x,y,w,h,palette,hover)
     local label = item.page and item.label or guiGetText(item.element)
-    local maxSize = theme == "dossier" and (dossierFont and 0.64 or 0.9) or 1.02
-    local fontSize = item.page and tabFontSize or fitText(label,w-8,maxSize,font)
-    textAt(label,x,y,w,h,palette.text or colors.ink,fontSize,font,"center")
+    if theme == "dossier" then
+        local font = item.page and paperFonts.small or paperFonts.bold
+        paperText(label,x+3,y,w-6,h,palette.text or colors.ink,font,"center",item.page and tabFontSize)
+    else
+        local size = math.min(1.02,(w-8)/math.max(1,dxGetTextWidth(label,1,headingFont)))
+        textAt(label,x,y,w,h,palette.text or colors.ink,size,headingFont,"center")
+    end
     return hover
 end
 
@@ -709,12 +722,12 @@ local function drawDossierSettings(mx,my)
         settings.menuOpen = open
     end
 
-    textAt("Interface appearance",x,184,w,27,ink,1,bold,"left")
+    paperText("Interface appearance",x,184,w,27,ink,bold,"left")
     if not open then
         local hover = contains(x,y,w,21,mx,my)
         rounded(x,y,w,21,4,hover and dossier.hover or tocolor(239,223,193,245))
         roundedOutline(x,y,w,21,4,ink,1.2)
-        textAt(L.themeName(),x+9,y,w-35,21,ink,1,regular,"left")
+        paperText(L.themeName(),x+9,y,w-35,21,ink,regular,"left")
         for i=0,3 do
             stroke(x+w-16+i,y+8+i,x+w-8-i,y+8+i,ink,1.1)
         end
@@ -723,31 +736,30 @@ local function drawDossierSettings(mx,my)
     local sx,sy,sw = sliderBounds()
     local thumb = sx+sw*guiScrollBarGetScrollPosition(textSlider.element)/100
     local hover = contains(sx-6,sy,sw+12,20,mx,my)
-    textAt("Text size",x,252,w,27,ink,1,bold,"left")
+    paperText("Text size",x,252,w,27,ink,bold,"left")
     stroke(sx,sy+10,sx+sw,sy+10,ink,1.8)
     dxDrawCircle(left+thumb*scale,top+(sy+10)*scale,8*scale,0,360,dossier.hover,dossier.hover,24)
     local color = hover and dossier.accent or ink
     dxDrawCircle(left+thumb*scale,top+(sy+10)*scale,7*scale,0,360,color,color,24)
-    textAt(guiGetText(settings.scaleValue),x+w-44,sy,46,20,ink,1,regular,"right")
+    paperText(guiGetText(settings.scaleValue),x+w-48,sy,48,20,ink,regular,"right")
 
     y = dossierSettings.waypointsY
-    textAt("Gameplay guides",x,326,w,26,ink,1,bold,"left")
+    paperText("Gameplay guides",x,326,w,26,ink,bold,"left")
     roundedOutline(x+2,y+3,15,15,2,ink,1.2)
     if guiCheckBoxGetSelected(settings.waypoints) then
         stroke(x+5,y+10,x+8,y+14,ink,1.8)
         stroke(x+8,y+14,x+14,y+6,ink,1.8)
     end
-    textAt(guiGetText(settings.waypoints),x+27,y,w-27,22,ink,1,regular,"left")
-    textAt(guiGetText(settings.versionLabel),x,589,w,20,ink,0.82,regular,"left")
+    paperText(guiGetText(settings.waypoints),x+27,y,w-27,22,ink,regular,"left")
+    paperText(guiGetText(settings.versionLabel),x,589,w,20,ink,regular,"left")
 
     local textScale = DyomTextScale or 1
-    textAt("TEXT PREVIEW",495,258,335,28,ink,0.95,bold,"left")
-    textAt("A Quiet Arrival",495,283,335,42,ink,1.8*textScale,paperFonts.italic,"left")
-    dxDrawText("Meet your contact near the old garage.",left+495*scale,top+326*scale,
-        left+828*scale,top+375*scale,ink,1.16*textScale*scale,regular,"left","top",true,true)
+    paperText("TEXT PREVIEW",495,258,335,25,ink,bold,"left")
+    paperText("A Quiet Arrival",495,284,333,36,ink,paperFonts.italic,"left",textScale)
+    paperText("Meet your contact near the old garage.",495,326,333,44,ink,regular,"left",textScale)
     stroke(495,376,828,376,dossier.buttons.gold.line,1)
-    textAt("OBJECTIVE",495,381,335,27,ink,0.95,bold,"left")
-    textAt("Reach the marked location.",495,406,335,27,ink,1.12*textScale,regular,"left")
+    paperText("OBJECTIVE",495,381,335,25,ink,bold,"left")
+    paperText("Reach the marked location.",495,407,333,32,ink,regular,"left",textScale)
 
     return hover or contains(x,y,w,26,mx,my)
 end
@@ -862,39 +874,37 @@ addEventHandler("onClientRender",root,function()
     local pageTitle = "Mission notes"
     for _, tab in ipairs(tabs) do if tab.page == selected then pageTitle = tab.label end end
     local subtitle = selected==L.pickups and "Pick-up list" or selected==L.objects and "Placed objects" or "Mission file"
-    local controlFont = theme == "dossier" and dossierFont or headingFont
     if theme == "neon" then
         drawNeonFrame(pageTitle,subtitle)
     else
         image("client/ui/dossier-clear.png",0,0,width,height)
         stroke(dossierTabBar.x,dossierTabBar.lineY,dossierTabBar.right,dossierTabBar.lineY,dossier.buttons.gold.line,1.4)
-        local stampSize = fitText("TOP SECRET",94,dossierFont and 0.76 or 0.83,controlFont)
-        textAt("TOP SECRET",262,16,108,27,colors.accent,stampSize,controlFont,"center")
-        textAt("MISSION EDITOR",71,88,370,36,colors.ink,dossierFont and 1.65 or 1.35,controlFont,"left")
+        paperText("TOP SECRET",268,16,94,27,colors.accent,paperFonts.small,"center")
+        paperText("MISSION EDITOR",71,88,370,36,colors.ink,paperFonts.title,"left")
         if selected == L.settings then
-            textAt("MISSION FILE",486,100,203,36,colors.accent,dossierFont and 1.65 or 1.35,controlFont,"left")
+            paperText("MISSION FILE",486,100,191,36,colors.accent,paperFonts.title,"left")
             stroke(484,140,677,140,colors.accent,1.4)
         else
-            textAt(pageTitle,478,88,204,45,colors.ink,fitText(pageTitle,197,1.35,controlFont),controlFont,"left")
-            textAt(subtitle,479,132,197,28,colors.accent,dossierFont and 0.8 or 0.98,controlFont,"left")
+            paperText(pageTitle,478,88,197,45,colors.ink,paperFonts.title,"left")
+            paperText(subtitle,479,132,197,28,colors.accent,paperFonts.bold,"left")
         end
     end
     local hand = windowDrag ~= nil or overTitle(mx,my)
     if theme == "dossier" and not tabFontSize then
-        tabFontSize = dossierFont and 0.58 or 0.78
+        tabFontSize = 1
         for _,tab in ipairs(tabs) do
-            tabFontSize = fitText(tab.label,tab.w-6,tabFontSize,controlFont)
+            tabFontSize = paperFit(tab.label,tab.w-6,paperFonts.small,tabFontSize)
         end
     end
     for _, tab in ipairs(tabs) do
         if theme == "neon" then
             hand = paintNeonTab(tab,mx,my) or hand
         else
-            hand = paintButton(tab,mx,my,tab.page==selected and "green" or "neutral",controlFont) or hand
+            hand = paintButton(tab,mx,my,tab.page==selected and "green" or "neutral") or hand
         end
     end
     for _, item in ipairs(buttons) do
-        if item.parent==L.window or item.parent==selected then hand = paintButton(item,mx,my,item.style,controlFont) or hand end
+        if item.parent==L.window or item.parent==selected then hand = paintButton(item,mx,my,item.style) or hand end
     end
     for _,paper in ipairs(paperLists[selected] or {}) do drawPaperList(paper,mx,my) end
     if selected==L.settings then
