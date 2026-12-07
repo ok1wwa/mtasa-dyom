@@ -1664,6 +1664,7 @@ function beginObjective(s)
             setElementInterior(p,interior,o.x,o.y,o.z)
             setElementPosition(p,o.x,o.y,o.z)
             setElementRotation(p,0,0,o.rot)
+            if (o.skin or -1) >= 0 and getElementModel(p) ~= o.skin then setElementModel(p,o.skin) end
             for i,guest in ipairs(s.members or {}) do
                 if isPedInVehicle(guest) then removePedFromVehicle(guest) end
                 setElementInterior(guest,interior)

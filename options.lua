@@ -318,7 +318,7 @@ local extra = {
     board=fields(targetActor,{n("vehicle","Vehicle ID",1,1,50)},passengers,
         {c("entrySpeed","Approach","instant",{"instant","walk","run","sprint"})}),
     countdown=seconds, message=seconds, wait=seconds,
-    teleport=fields(interior,{n("rot","Facing (degrees)",0,0,360)}),
+    teleport=fields(interior,{n("rot","Facing (degrees)",0,0,360),n("skin","Player skin ID (-1 = unchanged)",-1,-1,312)}),
     animation=fields(anim,seconds,{b("animationLoop","Loop animation",true),b("waitForAnimation","Wait for animation")}),
     actorAnimation=fields(targetActor,anim,seconds,{b("animationLoop","Loop animation",true)}),
 }
