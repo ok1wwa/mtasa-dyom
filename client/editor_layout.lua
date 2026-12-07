@@ -115,12 +115,44 @@ local function cursor()
     if x then return (x*sw-left)/scale,(y*sh-top)/scale end
 end
 
+local function stroke(x1,y1,x2,y2,color,lineWidth)
+    dxDrawLine(left+x1*scale,top+y1*scale,left+x2*scale,top+y2*scale,color,lineWidth*scale)
+end
+
+local arc = {{1,0},{0.924,0.383},{0.707,0.707},{0.383,0.924},{0,1}}
+local function roundedOutline(x,y,w,h,r,color,lineWidth)
+    stroke(x+r,y,x+w-r,y,color,lineWidth)
+    stroke(x+r,y+h,x+w-r,y+h,color,lineWidth)
+    stroke(x,y+r,x,y+h-r,color,lineWidth)
+    stroke(x+w,y+r,x+w,y+h-r,color,lineWidth)
+    local corners = {{x+r,y+r,-1,-1},{x+w-r,y+r,1,-1},{x+r,y+h-r,-1,1},{x+w-r,y+h-r,1,1}}
+    for _,c in ipairs(corners) do
+        for i=1,#arc-1 do
+            local a,b = arc[i],arc[i+1]
+            stroke(c[1]+a[1]*r*c[3],c[2]+a[2]*r*c[4],
+                c[1]+b[1]*r*c[3],c[2]+b[2]*r*c[4],color,lineWidth)
+        end
+    end
+end
+
+local function paintControl(x,y,w,h,palette,hover)
+    local fill = hover and (palette.hover or colors.hover) or palette.fill
+    if theme == "dossier" then
+        rounded(x,y,w,h,4,fill)
+        local lineWidth = math.max(1/scale,1.1)
+        local inset = lineWidth/2
+        roundedOutline(x+inset,y+inset,w-lineWidth,h-lineWidth,4-inset,palette.line,lineWidth)
+        return
+    end
+    rounded(x,y,w,h,4,palette.line)
+    rounded(x+1,y+1,w-2,h-2,3,fill)
+end
+
 local function paintButton(item,mx,my,style)
     local x,y,w,h = item.x,item.y,item.w,item.h
     local palette = colors.buttons[style]
     local hover = contains(x,y,w,h,mx,my)
-    rounded(x,y,w,h,4,palette.line)
-    rounded(x+1,y+1,w-2,h-2,3,hover and (palette.hover or colors.hover) or palette.fill)
+    paintControl(x,y,w,h,palette,hover)
     if theme == "dossier" and item.page and style == "green" then rect(x+6,y+h-3,w-12,2,colors.accent) end
     local label = item.page and item.label or guiGetText(item.element)
     local fontSize = item.page and tabFontSize
@@ -206,22 +238,31 @@ function L.selectedPage() return selected end
 
 local list = {x=475,y=270,w=363,h=343,rowHeight=28}
 local neonRightList = {x=list.x,y=213,w=list.w,h=list.y+list.h-213,rowHeight=list.rowHeight}
-local nativeRightTop = 10
+local nativeRightTop = formTop
 local nativeRightHeight = list.y+list.h-pageY-nativeRightTop
 local idWidth,stageWidth,detailWidth,lastWidth = 36,68,132,99
 local wideWidth = detailWidth+lastWidth
+local pickupListWidth = 310
 local rightColumns = {
     [L.actors]={{"ID",idWidth},{"Spawn ID",stageWidth},{"Actor",detailWidth},{"Group",lastWidth}},
     [L.vehicles]={{"ID",idWidth},{"Spawn ID",stageWidth},{"Vehicle",wideWidth}},
-    [L.pickups]={{"ID",idWidth},{"Spawn ID",stageWidth},{"Pick-up",wideWidth}},
+    [L.pickups]={{"ID",idWidth},{"Spawn ID",stageWidth},{"Pick-up",pickupListWidth-idWidth-stageWidth-28}},
     [L.objects]={{"ID",idWidth},{"Stage",stageWidth},{"Object",wideWidth}},
     [L.objectives]={{"ID",idWidth},{"Category",stageWidth},{"Objective",detailWidth},{"Text",lastWidth}},
 }
 
+local function rightListBox(page)
+    local box = theme == "neon" and neonRightList or list
+    if page == L.pickups then
+        return {x=box.x,y=box.y,w=pickupListWidth,h=box.h,rowHeight=box.rowHeight}
+    end
+    return box
+end
+
 function L.registerList(page,grid,columns,paperOnly,options)
     options = options or {}
     local box = options.x and {x=pageX+options.x,y=pageY+options.y,
-        w=options.w,h=options.h,rowHeight=options.rowHeight} or (theme == "neon" and neonRightList or list)
+        w=options.w,h=options.h,rowHeight=options.rowHeight} or rightListBox(page)
     local paper = {grid=grid,columns=columns,offset=0,paperOnly=paperOnly,box=box,
         right=not options.x,visibleRows=math.floor((box.h-30)/box.rowHeight),
         select=options.select,icon=options.icon,empty=options.empty}
@@ -232,10 +273,11 @@ function L.registerList(page,grid,columns,paperOnly,options)
 end
 
 function L.createRightList(page,options)
-    local grid = guiCreateGridList((list.x-pageX)*scale,nativeRightTop*scale,
-        list.w*scale,nativeRightHeight*scale,false,page)
+    local box = rightListBox(page)
+    local grid = guiCreateGridList((box.x-pageX)*scale,nativeRightTop*scale,
+        box.w*scale,nativeRightHeight*scale,false,page)
     local columns = rightColumns[page]
-    for _,column in ipairs(columns) do guiGridListAddColumn(grid,column[1],column[2]/list.w) end
+    for _,column in ipairs(columns) do guiGridListAddColumn(grid,column[1],column[2]/box.w) end
     guiGridListSetSortingEnabled(grid,false)
     L.registerList(page,grid,columns,false,options)
     return grid
@@ -311,6 +353,7 @@ end
 function L.registerPickupInput(element,label,labelX)
     local x,y = pickupInputPosition(#pickupInputs+1)
     local nativeLabel = guiCreateLabel(labelX*scale,y*scale,(x-labelX)*scale,24*scale,label,false,L.pickups)
+    guiLabelSetVerticalAlign(nativeLabel,"center")
     guiSetVisible(nativeLabel,nativeMode)
     pickupInputs[#pickupInputs+1] = {element=element,label=label,labelX=labelX,nativeLabel=nativeLabel}
 end
@@ -431,10 +474,10 @@ function L.setTheme(id)
     local enabled = nativeMode
     restoreCursor()
     showNativeWindow(enabled and guiGetVisible(L.window))
-    for _,lists in pairs(paperLists) do
+    for page,lists in pairs(paperLists) do
         for _,paper in ipairs(lists) do
             if paper.right then
-                paper.box = id == "neon" and neonRightList or list
+                paper.box = rightListBox(page)
                 paper.visibleRows = math.floor((paper.box.h-30)/paper.box.rowHeight)
             end
             guiSetVisible(paper.grid,enabled and not paper.paperOnly)
@@ -523,26 +566,6 @@ local function drawPaperList(paper,mx,my)
     textAt("v",x+w-15,y+h-22,11,15,white,0.7,"default-bold","center")
 end
 
-local function stroke(x1,y1,x2,y2,color,lineWidth)
-    dxDrawLine(left+x1*scale,top+y1*scale,left+x2*scale,top+y2*scale,color,lineWidth*scale)
-end
-
-local arc = {{1,0},{0.924,0.383},{0.707,0.707},{0.383,0.924},{0,1}}
-local function neonOutline(x,y,w,h,r,color,lineWidth)
-    stroke(x+r,y,x+w-r,y,color,lineWidth)
-    stroke(x+r,y+h,x+w-r,y+h,color,lineWidth)
-    stroke(x,y+r,x,y+h-r,color,lineWidth)
-    stroke(x+w,y+r,x+w,y+h-r,color,lineWidth)
-    local corners = {{x+r,y+r,-1,-1},{x+w-r,y+r,1,-1},{x+r,y+h-r,-1,1},{x+w-r,y+h-r,1,1}}
-    for _,c in ipairs(corners) do
-        for i=1,#arc-1 do
-            local a,b = arc[i],arc[i+1]
-            stroke(c[1]+a[1]*r*c[3],c[2]+a[2]*r*c[4],
-                c[1]+b[1]*r*c[3],c[2]+b[2]*r*c[4],color,lineWidth)
-        end
-    end
-end
-
 local function citySection(x,y,w,h,u,v,uw,vh,tint)
     dxDrawImageSection(left+x*scale,top+y*scale,w*scale,h*scale,u,v,uw,vh,"client/ui/neon-city.jpg",0,0,0,tint or white)
 end
@@ -557,9 +580,9 @@ local function drawNeonFrame(title,subtitle)
     for band=0,7 do
         rect(469,119+band*18,375,18,tocolor(9,11,30,152-band*19))
     end
-    neonOutline(45,41,812,586,16,tocolor(255,61,163),3.7)
-    neonOutline(53,115,406,505,11,tocolor(255,107,185),2)
-    neonOutline(465,115,383,505,11,tocolor(255,107,185),2)
+    roundedOutline(45,41,812,586,16,tocolor(255,61,163),3.7)
+    roundedOutline(53,115,406,505,11,tocolor(255,107,185),2)
+    roundedOutline(465,115,383,505,11,tocolor(255,107,185),2)
     rect(62,154,385,2,tocolor(255,90,176))
     rect(479,154,353,2,tocolor(255,90,176))
     textAt("MISSION EDITOR",51,48,800,54,white,2.2,"default-bold","center",2.5)
@@ -767,8 +790,7 @@ addEventHandler("onClientRender",root,function()
                 local x,y,w = pageX+pickupMenu.x,pageY+pickupGeometry.menuY,pickupMenu.w
                 local hover = contains(x,y,w,24,mx,my)
                 local palette = colors.buttons.gold
-                rounded(x,y,w,24,4,palette.line)
-                rounded(x+1,y+1,w-2,22,3,hover and colors.hover or palette.fill)
+                paintControl(x,y,w,24,palette,hover)
                 local selectedItem = guiComboBoxGetSelected(element)
                 local label = selectedItem >= 0 and guiComboBoxGetItemText(element,selectedItem) or guiGetText(element)
                 textAt(label,x+8,y,w-35,24,colors.ink,0.9,"sans","left")

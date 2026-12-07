@@ -1315,8 +1315,6 @@ local function buildGui()
         function(id) return D.weatherNames[id+1] or ("Weather " .. id) end,M.weather)
     label(tMission,"Hour",225,44,30); gui.hour = edit(tMission,M.hour,260,42,40)
 
-    local playerTitle = label(tPlayer,"Player character",10,12,200)
-    guiSetFont(playerTitle,"default-bold-small")
     label(tPlayer,"Skin",10,45,30); gui.pSkin = edit(tPlayer,0,45,43,50)
     addEventHandler("onClientGUIChanged",gui.pSkin,function()
         local skin = fieldNum(gui.pSkin)
@@ -1327,7 +1325,7 @@ local function buildGui()
             previewClothes(previewPlayer)
         end
     end,false)
-    label(tPlayer,"Weapon",105,45,45); gui.pWeapon = numberMenu(tPlayer,155,43,123,0,46,weaponName,0)
+    label(tPlayer,"Weapon",105,45,45); gui.pWeapon = numberMenu(tPlayer,155,46,123,0,46,weaponName,0)
     addEventHandler("onClientGUIComboBoxAccepted",gui.pWeapon,function()
         syncMeta()
         refresh()
@@ -1384,7 +1382,7 @@ local function buildGui()
             end,previewRotation,function() previewRotation(start.rot or 0) end)
     end)
     layout.alignFormTop(tMission,10)
-    layout.alignFormTop(tPlayer,12)
+    layout.alignFormTop(tPlayer,43)
 
     local settingsPosition = layout.settingsGeometry
     local settingsX = settingsPosition.x
@@ -1468,7 +1466,6 @@ local function buildGui()
         {versionLabel,settingsX,settingsPosition.versionY,270},
     })
 
-    label(tActors,"Set initial options, then choose Place actor.",10,8,380)
     rowLabel(tActors,"Skin",10,36,30); gui.aSkin = edit(tActors,0,45,37,50)
     rowLabel(tActors,"Weapon",105,36,45); gui.aWeapon = numberMenu(tActors,155,40,123,0,46,weaponName,0)
     rowLabel(tActors,"Ammo",285,36,35); gui.aAmmo = edit(tActors,500,325,37,55)
@@ -1488,7 +1485,7 @@ local function buildGui()
         if actor.behaviour ~= "PATROL" then return say("Set Behaviour to Patrol first.") end
         beginWaypoints(actor,"patrolPath",actor)
     end)
-    layout.alignFormTop(tActors,8)
+    layout.alignFormTop(tActors,37)
     gui.actors = layout.createRightList(tActors)
 
     rowLabel(tVehicles,"Model",10,10,40)
@@ -1622,10 +1619,10 @@ local function buildGui()
         local shift = hasText and 0 or 32
         layout.setFormPosition(tObjectives,limitLabel,10,44-shift)
         layout.setFormPosition(tObjectives,gui.limit,190,42-shift)
-        local menuShift = retryPoint and 65 or 0
+        local menuShift = retryPoint and 62 or 0
         layout.setFormPosition(tObjectives,category,10,75-menuShift)
         layout.setFormPosition(tObjectives,types,127,75-menuShift)
-        layout.setFormPosition(tObjectives,addObjectiveButton,259,74-menuShift)
+        layout.setFormPosition(tObjectives,addObjectiveButton,259,retryPoint and 10 or 74)
     end
     local function showCategory()
         local selected = categories[guiComboBoxGetSelected(category)+1]

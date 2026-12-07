@@ -665,7 +665,7 @@ local function buildObjectsTab()
 
     -- Left column (compact: y = 6..328, cleanly ABOVE Test/Save/Missions/Close editor at y >= 380)
     lbl("Category", 10, 8, 66)
-    catCombo = guiCreateComboBox(78 * sc, 5 * sc, 308 * sc, 145 * sc, "", false, objectsPage)
+    catCombo = guiCreateComboBox(78 * sc, 8 * sc, 308 * sc, 145 * sc, "", false, objectsPage)
     for _, cName in ipairs(O.CATEGORIES) do guiComboBoxAddItem(catCombo, cName) end
     guiComboBoxSetSelected(catCombo, 0)
     addEventHandler("onClientGUIComboBoxAccepted", catCombo, fillCatalog, false)
