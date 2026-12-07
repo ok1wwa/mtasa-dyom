@@ -11,9 +11,12 @@ local selected
 local white = tocolor(255,255,255)
 local shadow = tocolor(82,61,44,55)
 local headingFont = "default-bold"
+local dossierFont
 local paperFonts = {regular="default",bold=headingFont,italic=headingFont}
 
 addEventHandler("onClientResourceStart",resourceRoot,function()
+    dossierFont = dxCreateFont("client/ui/BarlowSemiCondensed-SemiBold.ttf",24,false,"cleartype_natural")
+    tabFontSize = nil
     local styles = {regular="Regular",bold="Bold",italic="BoldItalic"}
     for key,style in pairs(styles) do
         paperFonts[key] = dxCreateFont("client/ui/LiberationSerif-"..style..".ttf",16) or paperFonts[key]
@@ -118,6 +121,13 @@ local function textAt(text,x,y,w,h,color,size,font,align,outline)
     dxDrawText(text,x,y,x+w,y+h,color,size*scale,font,align,"center",true)
 end
 
+local function fitText(text,w,size,font)
+    if font == headingFont then
+        return math.min(size,w/math.max(1,dxGetTextWidth(text,1,font)))
+    end
+    return math.min(size,(w*scale)/math.max(1,dxGetTextWidth(text,scale,font)))
+end
+
 local function contains(x,y,w,h,mx,my)
     return mx and mx>=x and mx<x+w and my>=y and my<y+h
 end
@@ -161,18 +171,14 @@ local function paintControl(x,y,w,h,palette,hover)
     rounded(x+1,y+1,w-2,h-2,3,fill)
 end
 
-local function paintButton(item,mx,my,style)
+local function paintButton(item,mx,my,style,font)
     local x,y,w,h = item.x,item.y,item.w,item.h
     local palette = colors.buttons[style]
     local hover = contains(x,y,w,h,mx,my)
     paintControl(x,y,w,h,palette,hover)
     local label = item.page and item.label or guiGetText(item.element)
-    local fontSize = item.page and tabFontSize
-        or math.min(1.02,(w-8)/math.max(1,dxGetTextWidth(label,1,headingFont)))
-    if theme == "dossier" then
-        fontSize = math.min(fontSize,item.page and 0.78 or 0.9)
-    end
-    local font = theme == "dossier" and item.page and paperFonts.bold or headingFont
+    local maxSize = theme == "dossier" and (dossierFont and 0.64 or 0.9) or 1.02
+    local fontSize = item.page and tabFontSize or fitText(label,w-8,maxSize,font)
     textAt(label,x,y,w,h,palette.text or colors.ink,fontSize,font,"center")
     return hover
 end
@@ -856,39 +862,39 @@ addEventHandler("onClientRender",root,function()
     local pageTitle = "Mission notes"
     for _, tab in ipairs(tabs) do if tab.page == selected then pageTitle = tab.label end end
     local subtitle = selected==L.pickups and "Pick-up list" or selected==L.objects and "Placed objects" or "Mission file"
+    local controlFont = theme == "dossier" and dossierFont or headingFont
     if theme == "neon" then
         drawNeonFrame(pageTitle,subtitle)
     else
         image("client/ui/dossier-clear.png",0,0,width,height)
-        local bold = paperFonts.bold
         stroke(dossierTabBar.x,dossierTabBar.lineY,dossierTabBar.right,dossierTabBar.lineY,dossier.buttons.gold.line,1.4)
-        textAt("TOP SECRET",262,18,102,32,colors.accent,0.98,bold,"center")
-        textAt("MISSION EDITOR",71,88,370,36,colors.ink,1.65,bold,"left")
+        local stampSize = fitText("TOP SECRET",94,dossierFont and 0.76 or 0.83,controlFont)
+        textAt("TOP SECRET",262,16,108,27,colors.accent,stampSize,controlFont,"center")
+        textAt("MISSION EDITOR",71,88,370,36,colors.ink,dossierFont and 1.65 or 1.35,controlFont,"left")
         if selected == L.settings then
-            textAt("MISSION FILE",486,100,203,36,colors.accent,1.65,bold,"left")
+            textAt("MISSION FILE",486,100,203,36,colors.accent,dossierFont and 1.65 or 1.35,controlFont,"left")
             stroke(484,140,677,140,colors.accent,1.4)
         else
-            textAt(pageTitle,478,88,204,45,colors.ink,1.46,bold,"left")
-            textAt(subtitle,479,132,197,28,colors.accent,1,bold,"left")
+            textAt(pageTitle,478,88,204,45,colors.ink,fitText(pageTitle,197,1.35,controlFont),controlFont,"left")
+            textAt(subtitle,479,132,197,28,colors.accent,dossierFont and 0.8 or 0.98,controlFont,"left")
         end
     end
     local hand = windowDrag ~= nil or overTitle(mx,my)
-    if not tabFontSize then
-        tabFontSize = 1.02
-        local font = theme == "dossier" and paperFonts.bold or headingFont
+    if theme == "dossier" and not tabFontSize then
+        tabFontSize = dossierFont and 0.58 or 0.78
         for _,tab in ipairs(tabs) do
-            tabFontSize = math.min(tabFontSize,(tab.w-7)/math.max(1,dxGetTextWidth(tab.label,1,font)))
+            tabFontSize = fitText(tab.label,tab.w-6,tabFontSize,controlFont)
         end
     end
     for _, tab in ipairs(tabs) do
         if theme == "neon" then
             hand = paintNeonTab(tab,mx,my) or hand
         else
-            hand = paintButton(tab,mx,my,tab.page==selected and "green" or "neutral") or hand
+            hand = paintButton(tab,mx,my,tab.page==selected and "green" or "neutral",controlFont) or hand
         end
     end
     for _, item in ipairs(buttons) do
-        if item.parent==L.window or item.parent==selected then hand = paintButton(item,mx,my,item.style) or hand end
+        if item.parent==L.window or item.parent==selected then hand = paintButton(item,mx,my,item.style,controlFont) or hand end
     end
     for _,paper in ipairs(paperLists[selected] or {}) do drawPaperList(paper,mx,my) end
     if selected==L.settings then
