@@ -1437,7 +1437,7 @@ local function buildGui()
     end
     guiScrollBarSetScrollPosition(textScale,(100/3))
     addEventHandler("onClientGUIScroll",textScale,updateTextScale,false)
-    layout.registerTextSlider(textScale,settingsX,sliderY,264,updateTextScale)
+    layout.registerTextSlider(textScale,updateTextScale)
     updateTextScale()
     local previewTitle = label(shell.settings,"Text preview",settingsX,previewTitleY,200)
     local versionLabel = label(shell.settings,"Version: "..tostring(getElementData(resourceRoot,"dyom:version") or "unknown"),
@@ -1462,11 +1462,14 @@ local function buildGui()
     end
     addEventHandler("onClientGUIClick",waypointGuides,updateWaypointGuides,false)
     addEventHandler("onClientGUIClick",waypointCaption,updateWaypointGuides,false)
+    local function openMissions()
+        triggerServerEvent("dyom:requestList",resourceRoot)
+    end
     layout.registerSettingsControls(themeMenu,waypointGuides,waypointCaption,{
         {settingsTitle,settingsX,layout.formTop,270,"appearanceY"},{scaleTitle,settingsX,scaleTitleY,200,"textSizeY"},
         {scaleValue,303,sliderY,70,"sliderY"},{previewTitle,settingsX,previewTitleY,200,"previewTitleY"},
-        {versionLabel,settingsX,settingsPosition.versionY,270},
-    })
+        {versionLabel,settingsX,settingsPosition.versionY,270,"versionY"},
+    },openMissions)
 
     rowLabel(tActors,"Skin",10,37,30); gui.aSkin = edit(tActors,0,45,37,50)
     rowLabel(tActors,"Weapon",105,37,45); gui.aWeapon = numberMenu(tActors,155,40,123,0,46,weaponName,0)
@@ -1699,9 +1702,7 @@ local function buildGui()
     layout.registerStats(gui.statsPaper)
     button(tMission,"Test (F5)",48,bottom,135,testMission)
     button(tMission,"Save (CTRL+S)",193,bottom,135,saveMission)
-    button(tMission,"Missions",48,bottom+34,135,function()
-        triggerServerEvent("dyom:requestList",resourceRoot)
-    end)
+    button(tMission,"Missions",48,bottom+34,135,openMissions)
     button(tMission,"Close editor",193,bottom+34,135,function() executeCommandHandler("dyom") end)
     refresh()
     layout.setVisible(false)

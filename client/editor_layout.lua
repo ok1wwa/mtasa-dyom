@@ -54,6 +54,16 @@ DyomLayout = {scale=scale}
 local L = DyomLayout
 L.formTop = formTop
 local settingsGeometry = {x=20,menuY=52,menuWidth=326,sliderY=121,previewY=184,waypointsY=242,versionY=438}
+local neonFrame = {x=45,y=41,w=812,h=586,header=66,split=453}
+local neonSettings = {
+    x=20, appearanceY=62, menuY=88, menuWidth=350,
+    textSizeY=145, sliderY=164, sliderWidth=295,
+    previewTitleY=215, previewY=239, waypointsY=302, versionY=435,
+    missionX=472, missionY=172, missionWidth=358, missionHeight=36,
+}
+local neonPink = tocolor(255,29,143)
+local neonField = {fill=tocolor(42,33,76),line=tocolor(120,98,165),hover=tocolor(58,44,96)}
+local neonMission = {fill=tocolor(30,26,63),line=tocolor(84,69,123),hover=tocolor(48,34,83)}
 local dossierSettings = {
     appearanceY=formTop, menuY=formTop+28,
     textSizeY=formTop+56, sliderY=formTop+84,
@@ -166,16 +176,25 @@ local dossierTabBar = {x=67,right=439,gap=2,lineY=156}
 
 local function layoutTabs()
     local x,gap,widthScale = tabX,1,1
-    if theme == "dossier" then
+    local y,h = tabY,tabHeight
+    if theme == "neon" then
+        x,gap = neonFrame.x+2,0
+        y,h = neonFrame.y+neonFrame.header,43
+    end
+    if theme ~= "native" then
         local totalWidth = 0
         for _,tab in ipairs(tabs) do totalWidth = totalWidth+tab.width end
-        x,gap = dossierTabBar.x,dossierTabBar.gap
-        widthScale = math.min(1,(dossierTabBar.right-x-(#tabs-1)*gap)/totalWidth)
+        if theme == "neon" then
+            widthScale = (neonFrame.w-4)/totalWidth
+        else
+            x,gap = dossierTabBar.x,dossierTabBar.gap
+            widthScale = math.min(1,(dossierTabBar.right-x-(#tabs-1)*gap)/totalWidth)
+        end
     end
     for _,tab in ipairs(tabs) do
-        tab.x,tab.w = x,tab.width*widthScale
-        guiSetPosition(tab.element,tab.x*scale,tabY*scale,false)
-        guiSetSize(tab.element,tab.w*scale,tabHeight*scale,false)
+        tab.x,tab.y,tab.w,tab.h = x,y,tab.width*widthScale,h
+        guiSetPosition(tab.element,tab.x*scale,y*scale,false)
+        guiSetSize(tab.element,tab.w*scale,h*scale,false)
         x = x+tab.w+gap
     end
     tabFontSize = nil
@@ -374,16 +393,23 @@ local function restoreCursor()
 end
 addEventHandler("onClientResourceStop",resourceRoot,restoreCursor)
 
+local function currentSettingsGeometry()
+    return theme == "neon" and neonSettings or theme == "dossier" and dossierSettings or settingsGeometry
+end
+
 local function syncSettings()
     if not settings then return end
     local alpha = theme == "neon" and 0 or 1
-    local geometry = theme == "dossier" and dossierSettings or settingsGeometry
+    local geometry = currentSettingsGeometry()
     for _,field in ipairs(settings.labels) do
         local element,x,y,_,dossierRow = unpack(field)
         guiSetAlpha(element,alpha)
         guiSetPosition(element,x*scale,((theme == "dossier" and dossierSettings[dossierRow]) or y)*scale,false)
     end
+    guiSetVisible(settings.mission,theme == "neon")
+    guiSetVisible(settings.menuButton,theme == "neon")
     guiSetPosition(settings.menu,settingsGeometry.x*scale,geometry.menuY*scale,false)
+    guiSetSize(settings.menu,(geometry.menuWidth or settingsGeometry.menuWidth)*scale,settings.menuHeight,false)
     guiSetPosition(settings.waypoints,settingsGeometry.x*scale,geometry.waypointsY*scale,false)
     guiSetPosition(settings.waypointCaption,(settingsGeometry.x+15)*scale,geometry.waypointsY*scale,false)
     guiSetVisible(settings.waypointCaption,theme == "dossier")
@@ -448,7 +474,7 @@ function L.setTheme(id)
     if not themes[id] then return false end
     if id ~= theme then
         positions[theme] = {left,top}
-        local position = positions[id] or {defaultLeft,defaultTop}
+        local position = positions[id] or {id == "neon" and (sw-width*scale)/2 or defaultLeft,defaultTop}
         left,top = position[1],position[2]
         guiSetPosition(L.window,left,top,false)
         guiSetPosition(nativeWindow,left+nativeX*scale,top+nativeY*scale,false)
@@ -477,13 +503,31 @@ function L.setTheme(id)
     return true
 end
 
-function L.registerSettingsControls(menu,waypoints,waypointCaption,labels)
-    settings = {menu=menu,waypoints=waypoints,waypointCaption=waypointCaption,labels=labels}
+function L.registerSettingsControls(menu,waypoints,waypointCaption,labels,openMissions)
+    local g = neonSettings
+    local mission = guiCreateButton((g.missionX-pageX)*scale,(g.missionY-pageY)*scale,
+        g.missionWidth*scale,g.missionHeight*scale,"",false,L.settings)
+    guiSetAlpha(mission,0)
+    addEventHandler("onClientGUIClick",mission,function(button,state)
+        if button == "left" and (not state or state == "up") and not (L.blocked and L.blocked()) then
+            openMissions()
+        end
+    end,false)
+    local menuButton = guiCreateButton(g.x*scale,g.menuY*scale,g.menuWidth*scale,31*scale,"",false,L.settings)
+    guiSetAlpha(menuButton,0)
+    addEventHandler("onClientGUIClick",menuButton,function(button,state)
+        if button == "left" and (not state or state == "up") and not (L.blocked and L.blocked()) then
+            guiComboBoxSetOpen(menu,true)
+        end
+    end,false)
+    local _,menuHeight = guiGetSize(menu,false)
+    settings = {menu=menu,menuButton=menuButton,menuHeight=menuHeight,waypoints=waypoints,
+        waypointCaption=waypointCaption,labels=labels,mission=mission}
     syncSettings()
 end
 
-function L.registerTextSlider(element,x,y,w,onChange)
-    textSlider = {element=element,x=pageX+x,y=pageY+y,w=w,change=onChange}
+function L.registerTextSlider(element,onChange)
+    textSlider = {element=element,change=onChange}
     guiSetVisible(element,theme ~= "neon")
 end
 
@@ -547,42 +591,102 @@ local function drawPaperList(paper,mx,my)
     textAt("v",x+w-15,y+h-22,11,15,white,0.7,"default-bold","center")
 end
 
-local function citySection(x,y,w,h,u,v,uw,vh,tint)
-    dxDrawImageSection(left+x*scale,top+y*scale,w*scale,h*scale,u,v,uw,vh,"client/ui/neon-city.jpg",0,0,0,tint or white)
+local function drawNeonFrame(title,subtitle)
+    local frame = neonFrame
+    local x,y,w,h = frame.x,frame.y,frame.w,frame.h
+    local contentY = y+frame.header+43
+    rounded(x-2,y-2,w+4,h+4,14,tocolor(255,31,143,35))
+    rounded(x,y,w,h,12,tocolor(14,12,38))
+    image("client/ui/neon-skyline.png",x,y,w,frame.header)
+    image("client/ui/neon-street.png",frame.split,contentY,x+w-frame.split,y+h-contentY)
+    rect(x+2,y+frame.header,w-4,43,tocolor(39,29,69))
+    rect(x+2,y+frame.header,w-4,1,tocolor(111,83,147))
+    textAt("MISSION EDITOR",75,y+2,720,frame.header,white,2.4,headingFont,"left")
+    if selected == L.settings then
+        textAt(title:upper(),78,162,352,43,white,2.05,headingFont,"left")
+    else
+        textAt(title:upper(),475,153,363,29,white,1.35,headingFont,"left")
+        textAt(subtitle,475,184,363,24,colors.ink,1.05,headingFont,"left")
+    end
 end
 
-local function drawNeonFrame(title,subtitle)
-    rounded(41,37,820,594,19,tocolor(255,54,164,35))
-    rounded(45,41,812,586,16,tocolor(12,14,34))
-    citySection(55,45,792,71,0,5,1448,307)
-    rounded(53,115,406,505,11,tocolor(17,19,43))
-    citySection(66,405,382,213,0,650,680,436,tocolor(127,114,165,94))
-    citySection(469,119,375,495,660,289,788,797)
-    for band=0,7 do
-        rect(469,119+band*18,375,18,tocolor(9,11,30,152-band*19))
+local function paintNeonTab(tab,mx,my)
+    local hover = contains(tab.x,tab.y,tab.w,tab.h,mx,my)
+    local active = tab.page == selected
+    if active or hover then
+        rect(tab.x,tab.y+1,tab.w,tab.h-1,active and tocolor(92,30,89) or tocolor(62,45,95))
     end
-    roundedOutline(45,41,812,586,16,tocolor(255,61,163),3.7)
-    roundedOutline(53,115,406,505,11,tocolor(255,107,185),2)
-    roundedOutline(465,115,383,505,11,tocolor(255,107,185),2)
-    rect(62,154,385,2,tocolor(255,90,176))
-    rect(479,154,353,2,tocolor(255,90,176))
-    textAt("MISSION EDITOR",51,48,800,54,white,2.2,"default-bold","center",2.5)
-    stroke(372,105,530,99,tocolor(255,77,168),4)
-    textAt(title:upper(),480,116,348,36,white,1.66,"default-bold","left",1.3)
-    rounded(479,168,353,33,5,tocolor(206,39,125))
-    textAt(subtitle,492,168,327,33,white,1.19,"default-bold","left")
+    if active then rect(tab.x,tab.y+tab.h-4,tab.w,4,neonPink) end
+    textAt(tab.label,tab.x,tab.y,tab.w,tab.h-3,white,1.08,headingFont,"center")
+    return hover
+end
+
+local function drawNeonSettings(mx,my)
+    if not settings then return false end
+    local g = neonSettings
+    local x = pageX+g.x
+    for _,field in ipairs(settings.labels) do
+        local element,_,originalY,_,row = unpack(field)
+        local y = pageY+(g[row] or originalY)
+        local labelX = row == "sliderY" and x+g.sliderWidth+16 or x
+        local labelSize = row == "versionY" and 1.03 or 1.17
+        local labelWidth = row == "sliderY" and 60 or g.menuWidth
+        textAt(guiGetText(element),labelX,y,labelWidth,24,colors.ink,labelSize,headingFont,"left")
+    end
+
+    local open = guiComboBoxIsOpen(settings.menu)
+    if open ~= settings.menuOpen then
+        guiSetAlpha(settings.menu,open and 1 or 0)
+        guiSetVisible(settings.menuButton,not open)
+        settings.menuOpen = open
+    end
+    local menuY = pageY+g.menuY
+    local overMenu = contains(x,menuY,g.menuWidth,31,mx,my)
+    if not open then
+        paintControl(x,menuY,g.menuWidth,31,neonField,overMenu)
+        textAt(L.themeName(),x+14,menuY,g.menuWidth-48,31,colors.ink,1.13,headingFont,"left")
+        local arrowX = x+g.menuWidth-23
+        stroke(arrowX-5,menuY+13,arrowX,menuY+18,white,2)
+        stroke(arrowX,menuY+18,arrowX+5,menuY+13,white,2)
+    end
+
+    local sliderY = pageY+g.sliderY
+    local fill = g.sliderWidth*guiScrollBarGetScrollPosition(textSlider.element)/100
+    rounded(x,sliderY+9,g.sliderWidth,6,3,tocolor(114,91,168))
+    if fill>=6 then rounded(x,sliderY+9,fill,6,3,tocolor(250,79,176)) end
+    rounded(x+fill-5,sliderY+2,10,20,4,white)
+
+    local previewY = pageY+g.previewY
+    paintControl(x,previewY,g.menuWidth,43,neonField,false)
+    textAt("Mission text preview",x+14,previewY,g.menuWidth-28,43,colors.ink,DyomTextScale or 1,headingFont,"left")
+
+    local switchY = pageY+g.waypointsY
+    local checked = guiCheckBoxGetSelected(settings.waypoints)
+    rounded(x,switchY+2,44,22,11,checked and neonPink or neonField.fill)
+    rounded(x+(checked and 25 or 3),switchY+5,16,16,8,white)
+    textAt(waypointGuidesCaption(),x+58,switchY,292,26,colors.ink,1.15,headingFont,"left")
+
+    local overMission = contains(g.missionX,g.missionY,g.missionWidth,g.missionHeight,mx,my)
+    paintControl(g.missionX,g.missionY,g.missionWidth,g.missionHeight,neonMission,overMission)
+    textAt("Mission file",g.missionX+15,g.missionY,g.missionWidth-48,g.missionHeight,
+        colors.ink,1.26,headingFont,"left")
+    local arrowX,arrowY = g.missionX+g.missionWidth-21,g.missionY+g.missionHeight/2
+    stroke(arrowX,arrowY-6,arrowX+6,arrowY,white,2)
+    stroke(arrowX+6,arrowY,arrowX,arrowY+6,white,2)
+    return not open and (overMenu or overMission or contains(x,sliderY,g.sliderWidth,24,mx,my)
+        or contains(x,switchY,355,26,mx,my))
 end
 
 local dragging, windowDrag
 local function setSliderFromCursor(x)
-    local position = math.max(0,math.min(100,(x-textSlider.x)/textSlider.w*100))
+    local position = math.max(0,math.min(100,(x-pageX-neonSettings.x)/neonSettings.sliderWidth*100))
     guiScrollBarSetScrollPosition(textSlider.element,position)
     textSlider.change()
 end
 
 local function overTitle(mx,my)
     if nativeMode then return contains(nativeX,nativeY,nativeWidth,24,mx,my) end
-    if theme == "neon" then return contains(48,43,806,72,mx,my) end
+    if theme == "neon" then return contains(neonFrame.x,neonFrame.y,neonFrame.w,neonFrame.header,mx,my) end
     return contains(58,73,385,38,mx,my)
 end
 
@@ -596,7 +700,7 @@ addEventHandler("onClientClick",root,function(button,state)
     local mx,my = cursor()
     if theme == "neon" and selected == L.settings and settings and guiComboBoxIsOpen(settings.menu) then return end
     if theme == "neon" and selected == L.settings and textSlider
-        and contains(textSlider.x,textSlider.y,textSlider.w,20,mx,my) then
+        and contains(pageX+neonSettings.x,pageY+neonSettings.sliderY,neonSettings.sliderWidth,24,mx,my) then
         dragging = "textSlider"
         setSliderFromCursor(mx)
         return
@@ -666,7 +770,7 @@ addEventHandler("onClientRender",root,function()
             paper.offset=math.floor(fraction*limit+0.5)
         end
     else dragging=nil end
-    local geometry = theme == "dossier" and dossierSettings or settingsGeometry
+    local geometry = currentSettingsGeometry()
     local previewY = pageY+geometry.previewY
     if nativeMode then
         if not (L.blocked and L.blocked()) then
@@ -705,7 +809,11 @@ addEventHandler("onClientRender",root,function()
         end
     end
     for _, tab in ipairs(tabs) do
-        hand = paintButton(tab,mx,my,tab.page==selected and "green" or "neutral") or hand
+        if theme == "neon" then
+            hand = paintNeonTab(tab,mx,my) or hand
+        else
+            hand = paintButton(tab,mx,my,tab.page==selected and "green" or "neutral") or hand
+        end
     end
     for _, item in ipairs(buttons) do
         if item.parent==L.window or item.parent==selected then hand = paintButton(item,mx,my,item.style) or hand end
@@ -714,46 +822,13 @@ addEventHandler("onClientRender",root,function()
     if selected==L.settings then
         local x = pageX+settingsGeometry.x
         if theme == "neon" then
-            if settings then
-                for _,field in ipairs(settings.labels) do
-                    textAt(guiGetText(field[1]),pageX+field[2],pageY+field[3],field[4],24,colors.ink,1.18,"default-bold","left")
-                end
-                local open = guiComboBoxIsOpen(settings.menu)
-                if open ~= settings.menuOpen then
-                    guiSetAlpha(settings.menu,open and 1 or 0)
-                    settings.menuOpen = open
-                end
-                if not open then
-                    local y,w = pageY+settingsGeometry.menuY,settingsGeometry.menuWidth
-                    rounded(x,y,w,23,5,tocolor(147,127,190))
-                    rounded(x+1,y+1,w-2,21,4,tocolor(55,46,87))
-                    textAt(L.themeName(),x+12,y,w-56,23,colors.ink,1.03,"default-bold","left")
-                    stroke(x+w-20,y+9,x+w-15,y+14,white,2)
-                    stroke(x+w-15,y+14,x+w-10,y+9,white,2)
-                end
-                local checked = guiCheckBoxGetSelected(settings.waypoints)
-                local y = pageY+settingsGeometry.waypointsY
-                rounded(x,y+2,21,21,4,checked and tocolor(225,45,138) or colors.input)
-                if checked then
-                    stroke(x+4,y+12,x+9,y+17,white,2)
-                    stroke(x+9,y+17,x+18,y+7,white,2)
-                end
-                textAt(guiGetText(settings.waypoints),x+31,y,308,26,colors.ink,1.13,"default-bold","left")
-            end
-            if textSlider then
-                local x,y,w = textSlider.x,textSlider.y,textSlider.w
-                local fill = w*guiScrollBarGetScrollPosition(textSlider.element)/100
-                rounded(x,y+7,w,6,3,tocolor(114,96,164))
-                if fill>=6 then rounded(x,y+7,fill,6,3,colors.accent) end
-                rounded(x+fill-4,y+2,8,16,3,white)
-                hand = hand or contains(x,y,w,20,mx,my)
-            end
-            rounded(x,previewY,345,42,5,tocolor(134,111,179))
-            rounded(x+1,previewY+1,343,40,4,tocolor(52,43,86))
-            textAt("Mission text preview",x+12,previewY+1,319,40,colors.ink,DyomTextScale or 1,"default-bold","left")
+            hand = drawNeonSettings(mx,my) or hand
         else
             textAt("Mission text preview",x,previewY,345,20,colors.ink,DyomTextScale or 1,"default-bold","left")
         end
+    end
+    if theme == "neon" then
+        image("client/ui/neon-border.png",neonFrame.x,neonFrame.y,neonFrame.w,neonFrame.h)
     end
     if hand and mx and not isMTAWindowActive() then
         if not savedCursorAlpha then

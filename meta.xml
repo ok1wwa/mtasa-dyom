@@ -21,7 +21,9 @@
  <file src="client/ui/rifle.png" />
  <file src="client/ui/hand.png" />
  <file src="client/ui/dossier-clear.png" />
- <file src="client/ui/neon-city.jpg" />
+ <file src="client/ui/neon-skyline.png" />
+ <file src="client/ui/neon-street.png" />
+ <file src="client/ui/neon-border.png" />
  <script src="client/animations.lua" type="client" />
  <script src="client/vehicle_recorder.lua" type="client" />
  <script src="client/vehicle_colors.lua" type="client" />
