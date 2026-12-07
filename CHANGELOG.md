@@ -14,6 +14,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - The mission blueprint converter (`DYOM_Mission_Blueprint_Creator.html`, supplied separately) now converts legacy
   routes: walking/running/sprinting actors, driven vehicles (style -> speed, loop flag), the nearest-car rule for
   "sit in car" actors, and special actor models (1000+) that previously made MTA reject the mission.
+- Vehicle routes: the mission player is now set as the vehicle's syncer, so the client that steers the route is
+  guaranteed to be the one the server expects.
 - Placed object limit raised from 80 to 100 (DYOM maps up to 100 objects).
 - Untested in MTA.
 
