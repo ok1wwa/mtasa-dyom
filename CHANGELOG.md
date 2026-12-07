@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.11.1 - Edition 9: skin option on Teleport player
+- The **Teleport player** objective (Original: Player) has a new field **Player skin ID** (-1 = unchanged, default).
+  Any other value changes the player's skin when they are teleported. The original skin is restored when the mission ends.
+- Existing missions are unaffected (old teleports count as -1).
+
 ## 0.3.11.0 - Edition 8: objective text colours like original DYOM
 - Mission text (objective text, waiting text, subtitles, cutscene text) understands the GTA/DYOM colour codes:
   `~r~` red, `~g~` green, `~b~` blue, `~y~` yellow, `~p~` purple, `~w~` white, `~l~` black,
