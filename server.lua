@@ -1687,6 +1687,9 @@ function beginObjective(s)
             return
         end
         if not o.waitForAnimation then after(s,50,function() advance(p) end,s.objTimers) end
+    elseif kind == "securityCamera" or kind == "securityCameraOff" then
+        DyomCameras.objective(s,o)
+        after(s,100,function() advance(p) end,s.objTimers)
     elseif kind == "stripWeapons" then
         takeAllWeapons(p)
         after(s,150,function() advance(p) end,s.objTimers)
@@ -2123,6 +2126,7 @@ function stopMission(p, restore, silent)
     for i=#(s.members or {}),1,-1 do leaveGuest(s,s.members[i],true,true) end
     for _, timer in ipairs(s.timers) do if isTimer(timer) then killTimer(timer) end end
     clearCur(s)
+    DyomCameras.stop(s)
     if isElement(p) and (restore or silent and s.prev) then
         if s.playerAnimation then setPedAnimation(p) end
         if isPedInVehicle(p) then removePedFromVehicle(p) end
@@ -2702,3 +2706,6 @@ addEventHandler("dyom:delete", resourceRoot, function(key)
     msg(p, "Deleted '" .. tostring(info.name) .. "'.")
     sendList(p)   -- refresh the list on the client
 end)
+
+-- Hooks for the stealth camera module (server_cameras.lua)
+DyomCore = {running=running,fail=failMission,alert=alertActor,active=activeMember,audience=audience}

@@ -12,6 +12,7 @@ local D = DyomOptions
 local C = DyomCombat
 local tasks = {}
 local alertUntil = setmetatable({},{__mode="k"})
+local alarmState = setmetatable({},{__mode="k"})
 local tactical = {}
 local legacy = {}
 local lead,partners = localPlayer,{}
@@ -295,6 +296,20 @@ setTimer(function()
         local group = getElementData(ped, "dyom:group")
         local ai = getElementData(ped,"dyom:ai") or {}
         local attackRadius = ai.attackRadius or D.attackRadius.default
+        local alarm = getElementData(ped,"dyom:alarm")
+        if type(alarm) == "table" then
+            -- a security camera raised the alarm: wider sight radius and alert state for the alarm duration
+            local state = alarmState[ped]
+            local tick = getTickCount()
+            if not state or state.n ~= alarm.n then
+                state = {n=alarm.n,expires=tick+(tonumber(alarm.seconds) or 20)*1000}
+                alarmState[ped] = state
+            end
+            if tick < state.expires then
+                attackRadius = math.max(attackRadius,tonumber(alarm.radius) or 60)
+                alertUntil[ped] = math.max(alertUntil[ped] or 0,state.expires)
+            end
+        end
         local vehicle = getPedOccupiedVehicle(ped)
         if vehicle and group and isElementSyncer(ped) and not isPedDead(ped) then
             local target,best = nil,math.huge
