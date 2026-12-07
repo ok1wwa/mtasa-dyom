@@ -309,27 +309,22 @@ local nativeRightTop = formTop
 local nativeRightHeight = list.y+list.h-pageY-nativeRightTop
 local idWidth,stageWidth,detailWidth,lastWidth = 36,68,132,99
 local wideWidth = detailWidth+lastWidth
-local pickupListWidth = 310
 local rightColumns = {
     [L.actors]={{"ID",idWidth},{"Spawn ID",stageWidth},{"Actor",detailWidth},{"Group",lastWidth}},
     [L.vehicles]={{"ID",idWidth},{"Spawn ID",stageWidth},{"Vehicle",wideWidth}},
-    [L.pickups]={{"ID",idWidth},{"Spawn ID",stageWidth},{"Pick-up",pickupListWidth-idWidth-stageWidth-28}},
+    [L.pickups]={{"ID",idWidth},{"Spawn ID",stageWidth},{"Pick-up",wideWidth}},
     [L.objects]={{"ID",idWidth},{"Stage",stageWidth},{"Object",wideWidth}},
     [L.objectives]={{"ID",idWidth},{"Category",stageWidth},{"Objective",detailWidth},{"Text",lastWidth}},
 }
 
-local function rightListBox(page)
-    local box = theme == "neon" and neonRightList or list
-    if page == L.pickups then
-        return {x=box.x,y=box.y,w=pickupListWidth,h=box.h,rowHeight=box.rowHeight}
-    end
-    return box
+local function rightListBox()
+    return theme == "neon" and neonRightList or list
 end
 
 function L.registerList(page,grid,columns,paperOnly,options)
     options = options or {}
     local box = options.x and {x=pageX+options.x,y=pageY+options.y,
-        w=options.w,h=options.h,rowHeight=options.rowHeight} or rightListBox(page)
+        w=options.w,h=options.h,rowHeight=options.rowHeight} or rightListBox()
     local paper = {grid=grid,columns=columns,offset=0,paperOnly=paperOnly,box=box,
         right=not options.x,visibleRows=math.floor((box.h-30)/box.rowHeight),
         select=options.select,icon=options.icon,empty=options.empty}
@@ -340,7 +335,7 @@ function L.registerList(page,grid,columns,paperOnly,options)
 end
 
 function L.createRightList(page,options)
-    local box = rightListBox(page)
+    local box = rightListBox()
     local grid = guiCreateGridList((box.x-pageX)*scale,nativeRightTop*scale,
         box.w*scale,nativeRightHeight*scale,false,page)
     local columns = rightColumns[page]
@@ -509,10 +504,10 @@ function L.setTheme(id)
     local enabled = nativeMode
     restoreCursor()
     showNativeWindow(enabled and guiGetVisible(L.window))
-    for page,lists in pairs(paperLists) do
+    for _,lists in pairs(paperLists) do
         for _,paper in ipairs(lists) do
             if paper.right then
-                paper.box = rightListBox(page)
+                paper.box = rightListBox()
                 paper.visibleRows = math.floor((paper.box.h-30)/paper.box.rowHeight)
             end
             guiSetVisible(paper.grid,enabled and not paper.paperOnly)
