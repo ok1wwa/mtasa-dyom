@@ -229,7 +229,9 @@ local function syncTabs()
     for _, tab in ipairs(tabs) do
         guiSetText(tab.element,nativeMode and tab.label or "")
         guiSetAlpha(tab.element,nativeMode and 1 or 0)
-        if theme == "dossier" then guiBringToFront(tab.element) end
+        -- Dossier pages overlap the lower part of the tab bar. Keep the click
+        -- targets above the page even when a field or the page gains focus.
+        guiSetProperty(tab.element,"AlwaysOnTop",theme == "dossier" and "True" or "False")
     end
 end
 function L.registerTab(key,label,w,onSelect)
@@ -246,7 +248,6 @@ function L.registerTab(key,label,w,onSelect)
         if button ~= "left" or (state and state ~= "up") or (L.blocked and L.blocked()) then return end
         selected = page
         for _,tab in ipairs(tabs) do guiSetVisible(tab.page,tab.page==selected) end
-        syncTabs()
         if tab.onSelect then tab.onSelect() end
     end,false)
     return page
