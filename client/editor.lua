@@ -284,7 +284,6 @@ local function placeObject()
             refresh()
         end
         guiGridListSetSelectedItem(gui.objectives,index-1,1)
-        if t == "checkpoint" then editObjective(index) end
         return
     end
     refresh()

@@ -9,8 +9,10 @@
 local FIRE_RANGE = 35
 local MELEE_RANGE = 2.5
 local D = DyomOptions
+local C = DyomCombat
 local tasks = {}
 local tactical = {}
+local legacy = {}
 local lead,partners = localPlayer,{}
 local remoteMovement = {}
 local sentMovement = false
@@ -19,6 +21,7 @@ local function clearMovement(ped)
         setPedControlState(ped,"forwards",false)
         setPedControlState(ped,"walk",false)
         setPedControlState(ped,"sprint",false)
+        setPedControlState(ped,"fire",false)
     end
     remoteMovement[ped] = nil
 end
@@ -53,9 +56,12 @@ addEventHandler("dyom:pedMovement",resourceRoot,function(owner,movement)
             and not isPedDead(ped) and not isPedInVehicle(ped)
             and not getElementData(ped,"dyom:scriptedAnim") then
             remoteMovement[ped] = {owner=owner,expires=getTickCount()+900}
-            setPedControlState(ped,"walk",speed == 1)
-            setPedControlState(ped,"sprint",speed == 3)
+            local gait = speed%10
+            setPedControlState(ped,"walk",gait == 1)
+            setPedControlState(ped,"sprint",gait == 3)
             setPedControlState(ped,"forwards",true)
+            -- fist fights: mirror the swing so co-op partners see the punches (never mirror gunfire)
+            setPedControlState(ped,"fire",speed >= 10 and getPedWeapon(ped) <= 15)
         end
     end
 end)
@@ -84,7 +90,7 @@ local function attack(ped, target)
     local weapon = getPedWeapon(ped)
     local accuracy = getElementData(ped, "dyom:accuracy") or 50
 
-    if weapon > 15 then   -- carries a gun (ids above 15 are not melee weapons)
+    if weapon > 15 and (weapon < 22 or weapon > 34 or getPedTotalAmmo(ped) > 0) then   -- carries a usable gun
         local clear = isLineOfSightClear(x, y, z + 0.7, tx, ty, tz + 0.7,
             true, true, false, true, false, false, false, ped)
         -- lower accuracy = wider aim spread and fewer shots
@@ -96,11 +102,8 @@ local function attack(ped, target)
         setPedControlState(ped, "aim_weapon", true)
         setPedControlState(ped, "fire", clear and d < FIRE_RANGE and math.random(100) <= 40 + accuracy * 0.6)
         setPedControlState(ped, "forwards", false)
-    else                  -- melee: run at the target and punch
-        setPedControlState(ped, "aim_weapon", false)
-        setPedControlState(ped, "forwards", d > MELEE_RANGE)
-        setPedControlState(ped, "sprint", d > 8)
-        setPedControlState(ped, "fire", d <= MELEE_RANGE + 0.5)
+    else                  -- melee: run at the target, then keep swinging while pressed against it
+        C.melee(ped, legacy[ped] or {}, x, y, z, tx, ty, tz)
     end
 end
 
@@ -228,35 +231,32 @@ local function updateTactical(ped,ai,target,task)
         local tx,ty,tz = getElementPosition(target)
         state.target,state.lastSeen,state.lastPosition = target,now,{tx,ty,tz}
         local distance = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
-        local armed = getPedWeapon(ped)>=22 and getPedWeapon(ped)<=34 and getPedTotalAmmo(ped)>0
-        if armed and now >= (state.nextCover or 0) then
-            if not state.cover or not clearPath(ped,x,y,z,state.cover[1],state.cover[2],z) then
-                state.cover = seekCover(ped,home,x,y,z,tx,ty,tz)
-            end
-            state.nextCover = now+2200
-        end
-        if armed and state.cover and getDistanceBetweenPoints2D(x,y,state.cover[1],state.cover[2])>0.8 then
-            move(state.cover[1],state.cover[2],hold,false)
-        elseif not hold and distance>(armed and 16 or MELEE_RANGE)
-            and (mode~="ALLY_FOLLOW" or getDistanceBetweenPoints2D(x,y,tx,ty)<10) then
-            move(tx,ty,false,distance>22)
+        local flat = getDistanceBetweenPoints2D(x,y,tx,ty)
+        local weapon = getPedWeapon(ped)
+        local armed = C.isGun(weapon,getPedTotalAmmo(ped))
+        local accuracy = getElementData(ped,"dyom:accuracy") or 50
+        local canAdvance = not hold and (mode~="ALLY_FOLLOW" or flat<10)
+        if armed then
+            C.gunfight(ped,state,target,{
+                home=home,radius=D.holdRadius-1,hold=hold,
+                approach=canAdvance and distance>16,sprintFrom=22,
+                spread=(100-accuracy)*0.006,range=FIRE_RANGE,accuracy=accuracy,
+                coverChance=hold and 0.45 or 0.3,rush=D.enemy(getElementData(ped,"dyom:group")) and true or false})
         else
-            local firing = (now+state.phase)%1250 < 480
-            crouch(ped,armed and not firing)
-            setElementRotation(ped,0,0,findRotation(x,y,tx,ty),"default",true)
-            if armed then
-                local spread = (100-(getElementData(ped,"dyom:accuracy") or 50))*0.006
-                setPedAimTarget(ped,tx+(math.random()-0.5)*spread,ty+(math.random()-0.5)*spread,tz+0.35)
-                setPedControlState(ped,"aim_weapon",firing)
-                setPedControlState(ped,"fire",firing and distance<=FIRE_RANGE
-                    and safeShot(ped,target,x,y,z+0.55,tx,ty,tz+0.35))
-            elseif distance<=MELEE_RANGE then
-                setPedControlState(ped,"fire",true)
+            idle(ped)
+            -- hold units may step out to hit someone close by, but never leave their post
+            local chase = canAdvance or (hold and distance<=12 and range<D.holdRadius-2)
+            if chase or distance<=C.MELEE_REACH then
+                C.melee(ped,state,x,y,z,tx,ty,tz)
+            else
+                C.crouch(ped,false)
+                setElementRotation(ped,0,0,findRotation(x,y,tx,ty),"default",true)
             end
         end
         return
     end
-    state.cover = nil
+    state.cover,state.coverWanted,state.fire,state.expose,state.rushUntil = nil,nil,nil,nil,nil
+    C.release(ped)
     if state.lastPosition and now-state.lastSeen<3000 then
         local point = state.lastPosition
         if mode=="ASSAULT" and getDistanceBetweenPoints2D(x,y,point[1],point[2])>2 then
@@ -394,10 +394,31 @@ setTimer(function()
                     if d <= attackRadius and d < best and (not useTactics or clearPath(ped,x,y,z+0.75,tx,ty,tz+0.45)) then best,target = d,other end
                 end
             end
+            if not target and legacy[ped] and legacy[ped].fighting then
+                local ls = legacy[ped]
+                ls.fighting,ls.cover,ls.coverWanted,ls.fire,ls.expose,ls.rushUntil = nil,nil,nil,nil,nil,nil
+                C.release(ped)
+                crouch(ped,false)
+            end
             if useTactics then
                 updateTactical(ped,ai,target,task)
             elseif target then
-                attack(ped,target)
+                local st = legacy[ped]
+                if not st then
+                    st = {phase=math.random(0,1249),anchor={x,y}}
+                    legacy[ped] = st
+                end
+                if C.isGun(getPedWeapon(ped),getPedTotalAmmo(ped)) then
+                    -- legacy gunmen hold their ground but now use nearby low cover (within 8 m of their post)
+                    idle(ped)
+                    local accuracy = getElementData(ped,"dyom:accuracy") or 50
+                    C.gunfight(ped,st,target,{home=st.anchor,radius=8,hold=false,approach=false,
+                        spread=(100-accuracy)/100*2.0,range=FIRE_RANGE,accuracy=accuracy,
+                        coverChance=0.3,rush=D.enemy(group) and true or false})
+                    st.fighting = true
+                else
+                    attack(ped,target)
+                end
             elseif type(task) == "table" then
                 idle(ped)
                 if task.mode=="move" or task.mode=="patrol" then
@@ -444,8 +465,9 @@ setTimer(function()
         for _,ped in ipairs(peds) do
             if isElementSyncer(ped) and not isPedInVehicle(ped) and not isPedDead(ped)
                 and getPedControlState(ped,"forwards") then
-                movement[ped] = getPedControlState(ped,"sprint") and 3
-                    or (getPedControlState(ped,"walk") and 1 or 2)
+                movement[ped] = (getPedControlState(ped,"sprint") and 3
+                    or (getPedControlState(ped,"walk") and 1 or 2))
+                    + ((getPedWeapon(ped) <= 15 and getPedControlState(ped,"fire")) and 10 or 0)
             end
         end
         local moving = next(movement) ~= nil
@@ -462,7 +484,7 @@ addEventHandler("onClientElementDataChange",resourceRoot,function(key)
     if key == "dyom:board" and not getElementData(source,"dyom:board") and isElementSyncer(source) then idle(source) end
 end)
 addEventHandler("onClientElementDestroy",resourceRoot,function()
-    tasks[source],tactical[source],driving[source] = nil,nil,nil
+    tasks[source],tactical[source],driving[source],legacy[source] = nil,nil,nil,nil
 end)
 
 addEventHandler("onClientPlayerDamage",localPlayer,function(attacker)
