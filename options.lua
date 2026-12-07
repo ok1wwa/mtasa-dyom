@@ -72,6 +72,16 @@ function D.hostile(group, other, fightRivals)
     return (group == "friend" or group == "follow") and rival ~= nil
 end
 D.holdRadius = 6
+-- Cone of vision: true when the point (tx,ty) lies inside the cone in front of an actor at (ax,ay) facing rotation rz.
+-- MTA heading: rotation 0 faces +Y and increases counter-clockwise, so the facing vector is (-sin, cos).
+function D.inCone(ax,ay,rz,tx,ty,angle)
+    local dx,dy = tx-ax,ty-ay
+    local length = math.sqrt(dx*dx+dy*dy)
+    if length < 0.3 then return true end
+    local r = math.rad(rz or 0)
+    local dot = (dx*-math.sin(r)+dy*math.cos(r))/length
+    return dot >= math.cos(math.rad((tonumber(angle) or 90)/2))
+end
 function D.validActorBehaviour(group, behaviour)
     if not behaviour or behaviour == "Legacy" then return true end
     if D.enemy(group) then return behaviour == "GUARD" or behaviour == "ASSAULT" or behaviour == "PATROL" end
@@ -131,6 +141,8 @@ D.peds = fields(stage(true),position,{
     b("followVehicle","Follow into vehicle",true),
     D.attackRadius,
     b("showAttackRadius","Show attack radius in editor",true),
+    c("sightMode","Sight mode (enemies)","radius",{"radius","cone"}),
+    n("coneAngle","Cone of vision width (degrees)",90,10,360),
     b("fightRivals","Fight rival enemy groups",true),
     t("patrolPath","Patrol waypoints","",450),
     b("patrolLoop","Loop patrol",true),

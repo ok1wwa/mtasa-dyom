@@ -543,19 +543,24 @@ setTimer(function()
                 -- enemies drop idle animations and action sequences the moment someone enters their sight radius
                 if data and D.enemy(data.group) and isElement(actor) and not isPedDead(actor) and not isPedInVehicle(actor)
                     and not mission.alerted[actor] and mission.animationActor ~= actor
-                    and (mission.actorActions[actor] or data.block ~= "") then
+                    and (mission.actorActions[actor] or data.block ~= "" or data.sightMode == "cone") then
                     local radius = tonumber(data.attackRadius) or D.attackRadius.default
                     local x,y,z = getElementPosition(actor)
                     local function seen(player)
                         if not isElement(player) or isPedDead(player) or getElementDimension(player)~=getElementDimension(actor)
                             or getElementInterior(player)~=getElementInterior(actor) then return false end
                         local px,py,pz = getElementPosition(player)
-                        return getDistanceBetweenPoints3D(x,y,z,px,py,pz) <= radius
+                        if getDistanceBetweenPoints3D(x,y,z,px,py,pz) > radius then return false end
+                        if data.sightMode ~= "cone" then return true end
+                        local _,_,rz = getElementRotation(actor)
+                        return D.inCone(x,y,rz,px,py,data.coneAngle)
+                            and isLineOfSightClear(x,y,z+0.7,px,py,pz+0.7,true,false,false,true,false,false,false,actor)
                     end
                     local noticed = seen(mission.player)
                     for _,member in ipairs(mission.members or {}) do noticed = noticed or seen(member) end
                     if noticed then
                         mission.alerted[actor] = true
+                        setElementData(actor,"dyom:spotted",true,true,"deny")
                         stopActorActions(mission,actor)
                         setPedAnimation(actor)
                     end
@@ -801,7 +806,7 @@ local function startActor(s, data)
     if data.dual then setPedStat(ped,D.dualStats[data.weapon],1000) end
     setElementData(ped,"dyom:group",data.group,true,"deny")
     setElementData(ped,"dyom:ai",{behaviour=data.behaviour,fightRivals=data.fightRivals,
-        attackRadius=data.attackRadius,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,
+        attackRadius=data.attackRadius,sightMode=data.sightMode,coneAngle=data.coneAngle,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,
         home={data.x,data.y,data.z},path=data.behaviour=="PATROL" and D.waypoints(data.patrolPath) or nil},true,"deny")
     setElementData(ped,"dyom:accuracy",data.accuracy,true,"deny")
     setElementData(ped,"dyom:vehicleFire",data.vehicleFire,true,"deny")

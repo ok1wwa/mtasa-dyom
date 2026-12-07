@@ -658,14 +658,31 @@ addEventHandler("onClientRender", root, function()
     if not radiusView and guiGetVisible(gui.window) and layout.selectedPage()==layout.actors and not dyomInspectorOpen() then
         local index = selectedIndex(gui.actors)
         local row = index and M.peds[index]
-        if row then radiusView = {index=index,radius=row.attackRadius or D.attackRadius.default,visible=row.showAttackRadius~=false} end
+        if row then radiusView = {index=index,radius=row.attackRadius or D.attackRadius.default,visible=row.showAttackRadius~=false,mode=row.sightMode,angle=row.coneAngle} end
     end
     if radiusView and radiusView.visible then
         local ped = previewElements.peds[radiusView.index]
         if isElement(ped) and getElementInterior(ped)==interior
             and getElementDimension(ped)==getElementDimension(localPlayer) then
             local x,y,z = getElementPosition(ped)
-            drawRadiusOutline(x,y,z-0.8,radiusView.radius,tocolor(235,45,50,235),80)
+            if radiusView.mode == "cone" then
+                local _,_,rz = getElementRotation(ped)
+                local half = math.rad((tonumber(radiusView.angle) or 90)/2)
+                local heading,r,color = math.rad(rz),radiusView.radius,tocolor(235,45,50,235)
+                local steps = 24
+                local function point(a) return x+(-math.sin(heading+a))*r,y+math.cos(heading+a)*r end
+                for i=0,steps-1 do
+                    local ax,ay = point(-half+(2*half)*i/steps)
+                    local bx,by = point(-half+(2*half)*(i+1)/steps)
+                    dxDrawLine3D(ax,ay,z-0.8,bx,by,z-0.8,color,3)
+                end
+                local lx,ly = point(-half)
+                local rx,ry = point(half)
+                dxDrawLine3D(x,y,z-0.8,lx,ly,z-0.8,color,3)
+                dxDrawLine3D(x,y,z-0.8,rx,ry,z-0.8,color,3)
+            else
+                drawRadiusOutline(x,y,z-0.8,radiusView.radius,tocolor(235,45,50,235),80)
+            end
         end
     end
 
@@ -835,11 +852,13 @@ local function editEntity(group,index,title)
         if not attackRadiusPreview then return end
         if key == "attackRadius" then attackRadiusPreview.radius = value end
         if key == "showAttackRadius" then attackRadiusPreview.visible = value end
+        if key == "sightMode" then attackRadiusPreview.mode = value end
+        if key == "coneAngle" then attackRadiusPreview.angle = value end
     end,group=="vehicles" and function(draft,onFinish)
         return beginVehicleMove(index,draft,onFinish)
     end)
     if group == "peds" then
-        attackRadiusPreview = {index=index,radius=row.attackRadius or D.attackRadius.default,visible=row.showAttackRadius~=false}
+        attackRadiusPreview = {index=index,radius=row.attackRadius or D.attackRadius.default,visible=row.showAttackRadius~=false,mode=row.sightMode,angle=row.coneAngle}
     end
 end
 
