@@ -620,6 +620,75 @@ end)
 -------------------------------------------------------------------------------
 -- Build the "Objects" Tab UI & Objectives Tab "Objects" Category on start
 -------------------------------------------------------------------------------
+-- Spinning model preview on the left side of the screen for the selected catalogue model.
+local modelPreview = { model = nil, el = nil }
+local previewTimer
+
+local function destroyModelPreview()
+    if isElement(modelPreview.el) then destroyElement(modelPreview.el) end
+    modelPreview.el = nil
+end
+
+local function setPreviewModel(model)
+    model = tonumber(model)
+    if not model or model % 1 ~= 0 or model < 321 or model > 19999 then model = nil end
+    if model == modelPreview.model then return end
+    modelPreview.model = model
+    destroyModelPreview()
+end
+
+local function previewTabVisible()
+    return editorOpen and not missionTesting and not mapEd and L and isElement(L.window) and guiGetVisible(L.window)
+        and isElement(objectsPage) and L.selectedPage and L.selectedPage() == objectsPage
+end
+
+addEventHandler("onClientRender", root, function()
+    if not modelPreview.model or not previewTabVisible() then
+        destroyModelPreview()
+        return
+    end
+    if not isElement(modelPreview.el) then
+        local el = createObject(modelPreview.model, 0, 0, 0)
+        if not el then
+            modelPreview.model = nil
+            return
+        end
+        setElementCollisionsEnabled(el, false)
+        setElementFrozen(el, true)
+        modelPreview.el = el
+    end
+    local el = modelPreview.el
+    setElementInterior(el, getElementInterior(localPlayer))
+    setElementDimension(el, getElementDimension(localPlayer))
+    local cx, cy, cz, lx, ly, lz, _, fov = getCameraMatrix()
+    local fx, fy, fz = lx - cx, ly - cy, lz - cz
+    local length = math.sqrt(fx * fx + fy * fy + fz * fz)
+    if length < 0.001 then return end
+    fx, fy, fz = fx / length, fy / length, fz / length
+    local rx, ry = fy, -fx
+    local rl = math.sqrt(rx * rx + ry * ry)
+    if rl < 0.001 then return end
+    rx, ry = rx / rl, ry / rl
+    local ux, uy, uz = ry * fz, -rx * fz, rx * fy - ry * fx
+    local radius = math.max(0.3, math.min(60, getElementRadius(el) or 1))
+    local _, _, minZ, _, _, maxZ = getElementBoundingBox(el)
+    local centerZ = (minZ and maxZ) and (minZ + maxZ) / 2 or 0
+    local half = math.tan(math.rad((fov or 70) / 2))
+    local distance = radius * 2 / (0.32 * 2 * half)
+    local sw, sh = guiGetScreenSize()
+    local sideways = -(0.62 * half * distance * (sw / sh))
+    local x = cx + fx * distance + rx * sideways
+    local y = cy + fy * distance + ry * sideways
+    local z = cz + fz * distance + uz * 0.05 * distance - centerZ
+    setElementPosition(el, x, y, z)
+    setElementRotation(el, 0, 0, (getTickCount() * 0.06) % 360)
+    local sx, sy = getScreenFromWorldPosition(x, y, z + centerZ - radius * 1.25)
+    if sx then
+        dxDrawText(("Model %d"):format(modelPreview.model), sx - 80, sy, sx + 80, sy + 20,
+            tocolor(255, 255, 255, 230), 1, "default-bold", "center", "top")
+    end
+end)
+
 -- Original DYOM objects, resolved from their model names the first time they are needed.
 local originalItems
 local function getOriginalItems()
@@ -699,6 +768,10 @@ local function buildObjectsTab()
     fieldLabel("Model", 274, 33, 42)
     modelEdit = guiCreateEdit(318 * sc, 33 * sc, 68 * sc, fieldHeight * sc, "1225", false, objectsPage)
     guiEditSetMaxLength(modelEdit, 6)
+    addEventHandler("onClientGUIChanged", modelEdit, function()
+        if isTimer(previewTimer) then killTimer(previewTimer) end
+        previewTimer = setTimer(function() setPreviewModel(guiGetText(modelEdit)) end, 300, 1)
+    end, false)
 
     -- Compact catalog list (h=112) so nothing pushes into the bottom mission buttons
     catalogGrid = guiCreateGridList(10 * sc, 62 * sc, 376 * sc, 112 * sc, false, objectsPage)
@@ -709,6 +782,7 @@ local function buildObjectsTab()
         local item = catalogRows[row + 1]
         if item then
             guiSetText(modelEdit, tostring(item.model))
+            setPreviewModel(item.model)
             guiCheckBoxSetSelected(brkCheck, item.breakable == true)
         end
     end
