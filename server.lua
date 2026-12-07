@@ -1767,6 +1767,22 @@ function beginObjective(s)
             return
         end
         if not o.waitForAnimation then after(s,50,function() advance(p) end,s.objTimers) end
+    elseif kind == "effect" then
+        local x,y,z = o.x,o.y,o.z-1+(o.effectHeight or 0)
+        if o.effectKind == "explosion" then
+            createExplosion(x,y,z,D.explosionTypes[o.explosionType] or 0)
+            if (o.effectSeconds or 0) > 0 then
+                local timer = setTimer(function()
+                    if running[s.player] == s and not s.failed and not s.done then
+                        createExplosion(x,y,z,D.explosionTypes[o.explosionType] or 0)
+                    end
+                end,2500,math.max(1,math.floor(o.effectSeconds/2.5)))
+                s.timers[#s.timers+1] = timer
+            end
+        else
+            triggerClientEvent(audience(s),"dyom:effect",resourceRoot,o.effectKind,x,y,z,o.effectSize or 1.8,o.effectSeconds or 0)
+        end
+        after(s,150,function() advance(p) end,s.objTimers)
     elseif kind == "phoneCall" then
         local who = (o.caller or "") ~= "" and ("~y~"..o.caller.."~s~: ") or ""
         local nextCall = m.objectives[s.idx+1] and m.objectives[s.idx+1].type == "phoneCall"

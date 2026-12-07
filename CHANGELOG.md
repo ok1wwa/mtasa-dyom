@@ -3,6 +3,20 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.15.0 - Edition 13: Effect objective (fire, explosion and more)
+- New objective **Effect** (Optional: Events). Place it like a Teleport (aim and press X); it fires instantly and the
+  mission moves on to the next objective.
+- **Effect** choices: `explosion` (a real, damaging explosion; pick the **Explosion type**: grenade, molotov, rocket,
+  car, small, tiny), `burning_fire` (a real fire that hurts; **Fire size**), and visual effects: fire, flame, fire_med,
+  fire_large, explosion_small / medium / large, explosion_fuel_car, smoke30lit, smoke30m, smoke50lit, smoke_flare,
+  riot_smoke, teargas, vent, water_hydrant, water_splash_big, shootlight, heli_dust, extinguisher, blood_heli, insects.
+- **Keep going for (seconds)**: 0 plays it once. A value keeps re-creating the effect (explosions repeat every
+  2.5 s, fires every 4 s) and removes visual effects when the time is up.
+- **Height offset** lifts or lowers it (the effect is placed at ground level under the crosshair).
+- Fires and visual effects are created on each player's client (MTA has no server-side version) and are cleared when the
+  mission ends. They are not restored when you resume from a retry point.
+- New file `client/effects.lua`.
+
 ## 0.3.14.2 - Edition 12c: live route preview while placing points
 - Object route points are now drawn (line + numbers) as soon as you click them, not only after finishing with RMB.
 
