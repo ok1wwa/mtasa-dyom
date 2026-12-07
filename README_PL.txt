@@ -240,8 +240,10 @@ Kooperacja dla 2–4 graczy
 1. Gracze muszą być na tym samym serwerze i poza pojazdem. Host otwiera
    /missions, zaznacza zapisaną misję i używa Invite to co-op osobno dla
    każdego z maksymalnie trzech gości.
-2. Goście mają 60 sekund na wpisanie /dyomjoin. Polecenie /dyomdecline
-   odrzuca zaproszenie lub pozwala opuścić lobby. U hosta zamyka całe lobby.
+2. Goście widzą okno z nickiem hosta i nazwą misji. Mają 60 sekund na
+   kliknięcie „Zaakceptuj” lub „Odrzuć”. Nadal działają polecenia /dyomjoin
+   i /dyomdecline. Polecenie /dyomdecline pozwala też opuścić lobby,
+   a u hosta zamyka je dla wszystkich.
    Lista Co-op lobby pokazuje, kto otrzymał zaproszenie i kto dołączył.
 3. Host klika Start co-op lub wpisuje /dyomstart. Misję zaczynają host
    i goście, którzy zaakceptowali zaproszenia. Random guest skins w lobby

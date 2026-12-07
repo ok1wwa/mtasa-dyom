@@ -8,6 +8,7 @@ local running = {}   -- [player] = mission state
 local guests = {} -- host sessions alone own the objective timers
 local MAX_GUESTS = 3
 local invitations, lobbies = {}, {}
+local inviteId = 0
 
 setElementData(resourceRoot,"dyom:version",getResourceInfo(getThisResource(),"version"))
 
@@ -28,6 +29,10 @@ local function busy(p)
     return running[p] or guests[p]
 end
 
+local function closeInvitePrompt(p,invite)
+    if isElement(p) then triggerClientEvent(p,"dyom:closeInvitePrompt",resourceRoot,invite.id) end
+end
+
 local function removeInvite(p)
     local invite = invitations[p]
     if not invite then return end
@@ -35,6 +40,7 @@ local function removeInvite(p)
     invite.lobby.members[p] = nil
     if next(invite.lobby.members) == nil then lobbies[invite.host] = nil end
     if invite.timer and isTimer(invite.timer) then killTimer(invite.timer) end
+    if not invite.accepted then closeInvitePrompt(p,invite) end
     sendLobby(invite.host)
     return invite
 end
@@ -2529,7 +2535,8 @@ addEventHandler("dyom:invite",resourceRoot,function(key,guest,randomSkins)
     lobby = lobby or {key=key,members={}}
     if type(randomSkins) == "boolean" then lobby.randomSkins = randomSkins end
     lobbies[host] = lobby
-    local invite = {host=host,lobby=lobby}
+    inviteId = inviteId + 1
+    local invite = {id=inviteId,host=host,lobby=lobby}
     lobby.members[guest],invitations[guest] = invite,invite
     invite.timer = setTimer(function()
         if invitations[guest] ~= invite then return end
@@ -2537,12 +2544,13 @@ addEventHandler("dyom:invite",resourceRoot,function(key,guest,randomSkins)
         msg(host,"Invitation to " .. getPlayerName(guest) .. " expired.")
         msg(guest,"Co-op invitation expired.")
     end,60000,1)
+    triggerClientEvent(guest,"dyom:invitePrompt",resourceRoot,invite.id,getPlayerName(host),m.name)
     sendLobby(host)
     msg(host,"Invitation sent to " .. getPlayerName(guest) .. ".")
     msg(guest,getPlayerName(host) .. " invited you to '" .. m.name .. "'. Use /dyomjoin or /dyomdecline within 60 seconds.")
 end)
 
-addCommandHandler("dyomdecline",function(p)
+local function declineCoop(p)
     local lobby = lobbies[p]
     if lobby then
         for member in pairs(lobby.members) do msg(member,"The host cancelled the co-op lobby.") end
@@ -2554,18 +2562,29 @@ addCommandHandler("dyomdecline",function(p)
         msg(invite.host,getPlayerName(p) .. " left the co-op lobby.")
         msg(p,"Co-op invitation cancelled.")
     end
-end)
+end
+addCommandHandler("dyomdecline",declineCoop)
 
-addCommandHandler("dyomjoin",function(p)
+local function joinCoop(p)
     local invite = invitations[p]
     if not invite then return msg(p,"No incoming co-op invitation.") end
     if invite.accepted then return msg(p,"Waiting for the host to start the mission.") end
     if not available(p) then return msg(p,"Exit your vehicle before joining.") end
     if invite.timer and isTimer(invite.timer) then killTimer(invite.timer) end
     invite.timer,invite.accepted = nil,true
+    closeInvitePrompt(p,invite)
     sendLobby(invite.host)
     msg(invite.host,getPlayerName(p) .. " joined. Use /dyomstart when ready.")
     msg(p,"You joined the lobby. Waiting for the host to start.")
+end
+addCommandHandler("dyomjoin",joinCoop)
+
+addEvent("dyom:answerInvite",true)
+addEventHandler("dyom:answerInvite",resourceRoot,function(id,accept)
+    if source ~= resourceRoot or not client or type(accept) ~= "boolean" then return end
+    local invite = invitations[client]
+    if not invite or invite.accepted or invite.id ~= id then return end
+    if accept then joinCoop(client) else declineCoop(client) end
 end)
 
 local function startCoop(host)
