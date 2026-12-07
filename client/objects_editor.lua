@@ -389,8 +389,8 @@ local function startMapEditor(spec, editIndex)
     setElementFrozen(localPlayer, true)
 
     say(editIndex
-        and ("Editing Object ID %d (%s). Arrows/PgUp/PgDn move, Wheel rotates, Enter/LMB saves, U cancels."):format(editIndex, obj.name)
-        or ("Map Editor placement (%s). Aim + LMB/Enter to place, [G] toggle surface follow, [F] snap ground, [U] return."):format(obj.name))
+        and ("Editing Object ID %d (%s). Arrows/PgUp/PgDn move, Wheel rotates, Enter/LMB saves, %s cancels."):format(editIndex, obj.name, dyomEditorMenuKey():upper())
+        or ("Map Editor placement (%s). Aim + LMB/Enter to place, [G] toggle surface follow, [F] snap ground, [%s] return."):format(obj.name, dyomEditorMenuKey():upper()))
 end
 
 local function placeCurrentObject()
@@ -413,7 +413,7 @@ local function placeCurrentObject()
     say(("Placed Object ID %d (%s) at %.1f, %.1f, %.1f."):format(#objects, copy.name, copy.x, copy.y, copy.z))
 end
 
--- Hook dyomCameraBusy so editor.lua ignores clicks/U while Map Editor mode is active
+-- Hook dyomCameraBusy so editor.lua ignores clicks/the menu key while Map Editor mode is active
 addEventHandler("onClientResourceStart", resourceRoot, function()
     if type(dyomCameraBusy) == "function" then
         local origBusy = dyomCameraBusy
@@ -456,7 +456,7 @@ addEventHandler("onClientKey", root, function(key, down)
     elseif key == "mouse1" or key == "enter" or key == "num_enter" then
         cancelEvent()
         placeCurrentObject()
-    elseif key == "mouse2" or key == "u" or key == "backspace" then
+    elseif key == "mouse2" or key == dyomEditorMenuKey() or key == "backspace" then
         cancelEvent()
         finishMapEditor(false)
     elseif key == "g" then
@@ -592,7 +592,7 @@ addEventHandler("onClientRender", root, function()
         -- Bottom controls legend
         local hint = "WASD + Mouse: Fly (Space/E up, Q/C down)  |  Arrows / PgUp-PgDn: Move  |  Wheel: Rotate Z  |  Ctrl+Arrows/Wheel: Pitch & Roll\n"
             .. "Shift: Fast  |  Alt: Fine  |  [ / ]: Scale  |  [G] Surface Follow  |  [F] Snap Ground  |  [R] Reset Rot  |  [B] Breakable\n"
-            .. "[LMB / Enter] " .. (s.editIndex and "Save Position" or "Place Object") .. "   |   [RMB / U / Backspace] Return to Editor"
+            .. "[LMB / Enter] " .. (s.editIndex and "Save Position" or "Place Object") .. "   |   [RMB / " .. dyomEditorMenuKey():upper() .. " / Backspace] Return to Editor"
         outlined(hint, 0, sh - 78, sw, sh - 18, tocolor(255, 255, 255, 255), 1.0, "default-bold", "center", "bottom")
         return
     end

@@ -222,7 +222,7 @@ addEventHandler("dyom:recReady", resourceRoot, function(vehicle)
     session.state = "ready"
     session.frames = {}
     session.elapsedMs = 0
-    say("Ready to record " .. session.label .. ". Press [R] to start driving, [Enter] to save, [U] to cancel.")
+    say("Ready to record " .. session.label .. ". Press [R] to start driving, [Enter] to save, [" .. dyomEditorMenuKey():upper() .. "] to cancel.")
 end)
 
 addEvent("dyom:recAborted", true)
@@ -245,7 +245,7 @@ addEventHandler("onClientResourceStop", resourceRoot, function()
 end)
 
 -- Wrap dyomCameraBusy after cutscene.lua loads so editor.lua automatically pauses
--- placement tools, tags, and U menu toggle during route recording.
+-- placement tools, tags, and the menu shortcut during route recording.
 addEventHandler("onClientResourceStart", resourceRoot, function()
     if type(dyomCameraBusy) == "function" then
         local origCameraBusy = dyomCameraBusy
@@ -294,7 +294,7 @@ local function saveRecording()
         end
     end
     if #s.frames < 2 or s.elapsedMs < 200 then
-        say("Drive for a moment first (press [R] to start recording) or press [U] to cancel.")
+        say("Drive for a moment first (press [R] to start recording) or press [" .. dyomEditorMenuKey():upper() .. "] to cancel.")
         return
     end
     local encoded, err = C.encode(s.frames)
@@ -327,7 +327,7 @@ addEventHandler("onClientKey", root, function(key, down)
     elseif key == "backspace" then
         cancelEvent()
         resetRecording()
-    elseif key == "u" then
+    elseif key == dyomEditorMenuKey() then
         cancelEvent()
         say("Recording cancelled.")
         finishSession(nil, true)
@@ -506,7 +506,7 @@ addEventHandler("onClientRender", root, function()
             extra = (" | Distance to loop start: %.1fm"):format(d)
         end
         outlined(
-            "[R] Start / Pause   |   [Enter] Save & Finish   |   [Backspace] Reset to Start   |   [U] Cancel" .. extra,
+            "[R] Start / Pause   |   [Enter] Save & Finish   |   [Backspace] Reset to Start   |   [" .. dyomEditorMenuKey():upper() .. "] Cancel" .. extra,
             0, sh - 66, sw, sh - 22, tocolor(255, 255, 255, 255), 1.1, "default-bold", "center", "bottom"
         )
         return

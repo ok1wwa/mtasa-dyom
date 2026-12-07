@@ -115,8 +115,8 @@ Instalacja
    na podglądzie. Apply changes zapisuje zmianę, a Cancel ją cofa.
 
 Skróty edytora
-- F7 domylnie włącza lub wyłącza edytor (tak jak /dyom). Skrót zmienisz w Settings.
-- U pokazuje lub chowa menu podczas edycji.
+- F7 domylnie włącza lub wyłącza edytor (tak jak /dyom).
+- U domyślnie pokazuje lub chowa menu podczas edycji. Skrót zmienisz w Settings → Open editor.
 
 Pierwsza misja
 1. W zakładce Mission wpisz nazwę. W zakładce Player wybierz Starting point.
