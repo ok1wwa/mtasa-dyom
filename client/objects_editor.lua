@@ -13,6 +13,7 @@ local sw, sh = guiGetScreenSize()
 
 local liveMission = nil
 local objects = {}           -- live array of placed object specs
+local openObjectInspector
 local lastEncoded = ""       -- tracks undo/redo/load changes on M.player.mapObjects
 local previewObjs = {}       -- [i] = { el = object, blip = blip }
 local editorOpen = false
@@ -604,6 +605,20 @@ addEventHandler("onClientRender", root, function()
         for i, obj in ipairs(objects) do
             local oint = (obj.interior and obj.interior >= 0) and obj.interior or interior
             if oint == interior and getDistanceBetweenPoints3D(px, py, pz, obj.x, obj.y, obj.z) <= 100 then
+                if obj.move then
+                    local px0, py0, pz0 = obj.x, obj.y, obj.z
+                    local last = { obj.x, obj.y, obj.z }
+                    for n, p in ipairs(obj.move.points) do
+                        local zz = p[3] + obj.move.zOffset
+                        dxDrawLine3D(last[1], last[2], last[3], p[1], p[2], zz, tocolor(90, 220, 255, 220), 3)
+                        local wx, wy = getScreenFromWorldPosition(p[1], p[2], zz + 0.4)
+                        if wx then dxDrawText(tostring(n), wx - 10, wy - 8, wx + 10, wy + 8, tocolor(90, 220, 255, 255), 1.0, "default-bold", "center", "center") end
+                        last = { p[1], p[2], zz }
+                    end
+                    if obj.move.mode == "loop" and #obj.move.points > 0 then
+                        dxDrawLine3D(last[1], last[2], last[3], px0, py0, pz0, tocolor(255, 210, 90, 160), 2)
+                    end
+                end
                 local sx, sy = getScreenFromWorldPosition(obj.x, obj.y, obj.z + 1.2)
                 if sx then
                     local label = ("Object ID %d%s"):format(i, obj.breakable and " [BRK]" or "")
@@ -842,6 +857,109 @@ local function buildObjectsTab()
         startMapEditor(spec, nil)
     end)
 
+    local MOVE_PREFIX = "mv_"
+    local function routeToPath(points)
+        local entries = {}
+        for _, p in ipairs(points or {}) do entries[#entries + 1] = ("%.2f,%.2f,%.2f"):format(p[1], p[2], p[3] + 1) end
+        return table.concat(entries, ";")
+    end
+    openObjectInspector = function(idx)
+        local obj = objects[idx]
+        if not obj then return end
+        local fields = {}
+        for _, field in ipairs(O.inspectorFields) do fields[#fields + 1] = field end
+        for _, field in ipairs(O.MOVE_FIELDS) do
+            local copy = {}
+            for k, v in pairs(field) do copy[k] = v end
+            copy.key = MOVE_PREFIX .. field.key
+            fields[#fields + 1] = copy
+        end
+        local draft = {}
+        for k, v in pairs(obj) do if type(v) ~= "table" then draft[k] = v end end
+        local move = obj.move or {}
+        for _, field in ipairs(O.MOVE_FIELDS) do
+            local value = move[field.key]
+            if value == nil then value = field.default end
+            draft[MOVE_PREFIX .. field.key] = value
+        end
+        local points = {}
+        for _, p in ipairs(move.points or {}) do points[#points + 1] = { p[1], p[2], p[3] } end
+        local orig = O.normalize(obj)
+        local previewEntry = previewObjs[idx]
+        local function applyResult(result)
+            local mv = { points = points }
+            for k, v in pairs(result) do
+                if k:sub(1, #MOVE_PREFIX) == MOVE_PREFIX then mv[k:sub(#MOVE_PREFIX + 1)] = v else obj[k] = v end
+            end
+            obj.move = mv
+            objects[idx] = O.normalize(obj) or obj
+            obj = objects[idx]
+            writeObjectsToMission()
+            fillPlacedList(idx)
+            rebuildObjectPreviews()
+        end
+        dyomOpenInspector(("Object ID %d"):format(idx), fields, draft,
+            function(result)
+                if result.hide > 0 and result.hide < result.spawn then
+                    return false, "Hide objective ID must be 0 or >= Spawn ID."
+                end
+                applyResult(result)
+            end,
+            nil,
+            function()
+                objects[idx] = orig
+                rebuildObjectPreviews()
+            end,
+            {
+                label = "Place route points",
+                run = function(result)
+                    if result.hide > 0 and result.hide < result.spawn then
+                        return false, "Hide objective ID must be 0 or >= Spawn ID."
+                    end
+                    applyResult(result)
+                    local current = objects[idx]
+                    local hadPoints = #points > 0
+                    local row = { path = routeToPath(points) }
+                    return true, nil, function()
+                        if not dyomBeginWaypoints then return end
+                        dyomBeginWaypoints(row, "path", { interior = current.interior }, function()
+                            local placed = DyomOptions.waypoints(row.path or "") or {}
+                            local newPoints = {}
+                            for _, p in ipairs(placed) do newPoints[#newPoints + 1] = { p[1], p[2], p[3] - 1 } end
+                            local target = objects[idx]
+                            if target then
+                                local mv = target.move
+                                if not mv then
+                                    mv = { points = {} }
+                                    for _, field in ipairs(O.MOVE_FIELDS) do mv[field.key] = field.default end
+                                end
+                                if not hadPoints and #newPoints > 0 then
+                                    mv.zOffset = math.max(-100, math.min(100, target.z - newPoints[1][3]))
+                                end
+                                mv.points = newPoints
+                                target.move = mv
+                                objects[idx] = O.normalize(target) or target
+                                writeObjectsToMission()
+                                fillPlacedList(idx)
+                                rebuildObjectPreviews()
+                            end
+                            openObjectInspector(idx)
+                        end)
+                    end
+                end,
+            },
+            function(key, val)
+                if previewEntry and isElement(previewEntry.el) then
+                    local rx, ry, rz = getElementRotation(previewEntry.el)
+                    if key == "rx" then setElementRotation(previewEntry.el, val, ry, rz)
+                    elseif key == "ry" then setElementRotation(previewEntry.el, rx, val, rz)
+                    elseif key == "rz" then setElementRotation(previewEntry.el, rx, ry, val)
+                    elseif key == "scale" then setObjectScale(previewEntry.el, val) end
+                end
+            end
+        )
+    end
+
     btn("Edit selected", 10, 248, 120, 26, function()
         local idx = guiGridListGetSelectedItem(placedGrid) + 1
         local obj = objects[idx]
@@ -881,35 +999,7 @@ local function buildObjectsTab()
                 end)
             return
         end
-        local orig = O.normalize(obj)
-        local previewEntry = previewObjs[idx]
-        dyomOpenInspector(("Object ID %d"):format(idx), O.inspectorFields, obj,
-            function(result)
-                if result.hide > 0 and result.hide < result.spawn then
-                    return false, "Hide objective ID must be 0 or >= Spawn ID."
-                end
-                for k, v in pairs(result) do obj[k] = v end
-                objects[idx] = O.normalize(obj) or obj
-                writeObjectsToMission()
-                fillPlacedList(idx)
-                rebuildObjectPreviews()
-            end,
-            nil,
-            function()
-                objects[idx] = orig
-                rebuildObjectPreviews()
-            end,
-            nil,
-            function(key, val)
-                if previewEntry and isElement(previewEntry.el) then
-                    local rx, ry, rz = getElementRotation(previewEntry.el)
-                    if key == "rx" then setElementRotation(previewEntry.el, val, ry, rz)
-                    elseif key == "ry" then setElementRotation(previewEntry.el, rx, val, rz)
-                    elseif key == "rz" then setElementRotation(previewEntry.el, rx, ry, val)
-                    elseif key == "scale" then setObjectScale(previewEntry.el, val) end
-                end
-            end
-        )
+        openObjectInspector(idx)
     end)
 
     btn("Duplicate", 138, 248, 120, 26, function()

@@ -3,6 +3,19 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.14.0 - Edition 12: moving objects with route points
+- Placed objects can now travel along a route. Objects tab → select a placed object → **Edit selected** → the
+  **Route** fields, then **Place route points** (free-camera waypoint tool: LMB add, Backspace remove last, RMB finish).
+  Up to 14 points.
+- Route settings: **speed** (m/s), **mode** (once / loop / ping-pong), **face the direction of travel** (turns in place
+  at each corner, then moves) with a **facing offset** for models whose front is not +Y, **spin** (deg/s around Z;
+  with no route points the object just rotates in place), **pause** at each point and a **height offset**
+  (set automatically from the first route point so the object keeps its own height).
+- Movement is server-driven (`moveObject`, linear, constant speed) so everybody in co-op sees the same thing.
+- The editor draws the route as a cyan line with point numbers (yellow closing line for loops).
+- Retry points remember which leg the object was on.
+- Saved in the existing map-object data as an optional extra field; old missions and other objects are unaffected.
+
 ## 0.3.13.1 - Edition 11b: phone call tweaks
 - The player can now **move during a call by default** (Lock player during call is off by default). MTA cannot blend the
   phone animation onto the upper body while walking, so the phone is shown whenever the player stands still and is
