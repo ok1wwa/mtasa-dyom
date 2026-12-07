@@ -367,6 +367,13 @@ addEventHandler("onElementDestroy", resourceRoot, function()
     end
 end)
 
+addEventHandler("onVehicleStartEnter", root, function()
+    if getElementData(source, "dyom:airHold") then
+        removeElementData(source, "dyom:airHold")
+        setElementFrozen(source, false)
+    end
+end)
+
 -- Client notifies server when the driver died, was jacked, or vehicle finished/wrecked
 addEvent("dyom:carrecClientStop", true)
 addEventHandler("dyom:carrecClientStop", resourceRoot, function(vehicle, brake)
@@ -394,6 +401,13 @@ setTimer(function()
                     setElementPosition(vehicle, f[2], f[3], f[4])
                     setElementRotation(vehicle, f[5], f[6], f[7])
                     C.stopPlayback(vehicle, true, true)
+                    -- nobody keeps an aircraft flying once its route ends: hold it until a player gets in
+                    local kind = getVehicleType(vehicle)
+                    if (kind == "Helicopter" or kind == "Plane") and not isVehicleOnGround(vehicle) then
+                        setElementVelocity(vehicle, 0, 0, 0)
+                        setElementFrozen(vehicle, true)
+                        setElementData(vehicle, "dyom:airHold", true, false)
+                    end
                 else
                     local sampleT = pb.loop and (elapsed % dur) or elapsed
 

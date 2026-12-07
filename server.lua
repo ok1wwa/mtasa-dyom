@@ -868,12 +868,14 @@ local function setVehicleRoute(s,vehicle,data)
     local x,y,z = getElementPosition(vehicle)
     if not driver then
         removeRouteDriver(s,vehicle)
-        driver = track(s,s.all,createPed(7,x,y,z+1),getElementInterior(vehicle))
+        driver = track(s,s.all,createPed(tonumber(data.driverSkin) or 7,x,y,z+1),getElementInterior(vehicle))
         if not driver then return false end
         if not warpPedIntoVehicle(driver,vehicle,0) then destroyElement(driver); return false end
+        if data.driverHidden then setElementAlpha(driver,0) end
         s.routeDrivers[vehicle] = driver
     end
-    local route = {points=distinct,index=1,from={x,y,z},loop=data.routeLoop and #distinct>1,limit=data.routeSpeed/3.6}
+    local route = {points=distinct,index=1,from={x,y,z},loop=data.routeLoop and #distinct>1,limit=data.routeSpeed/3.6,
+        driverSkin=tonumber(data.driverSkin) or 7,driverHidden=data.driverHidden and true or false}
     s.vehicleRoutes[vehicle] = route
     setVehicleEngineState(vehicle,true)
     return publishVehicleSegment(vehicle,route)
@@ -1968,7 +1970,8 @@ restoreRetryPoint = function(s,point)
             local driver = getVehicleOccupant(car,0)
             if not driver then
                 local x,y,z = getElementPosition(car)
-                driver = track(s,s.all,createPed(7,x,y,z+1),state.interior)
+                driver = track(s,s.all,createPed(route.driverSkin or 7,x,y,z+1),state.interior)
+                if driver and route.driverHidden then setElementAlpha(driver,0) end
                 if driver and warpPedIntoVehicle(driver,car,0) then s.routeDrivers[car] = driver
                 elseif driver then destroyElement(driver); driver = nil end
             end

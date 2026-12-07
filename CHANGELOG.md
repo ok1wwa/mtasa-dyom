@@ -3,6 +3,13 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.9.0
+- Carrec routes: recording and playback now handle every supported type properly. Planes record and replay their landing gear. Helicopters and planes hold their position at the end of a non-looping route instead of dropping, until a player gets in.
+- Route ghost: a translucent copy of each vehicle with a recorded or waypoint route replays it in the editor, so you can see how it will move. Toggle with the **Ghost preview** button on the Vehicles tab or `/dyomghost`.
+- Actor route ghosts (editor only): translucent copies of actors walk their patrol routes, move steps and Sequence paths.
+- Route driver: the NPC that drives a route now has an editable skin (`Route driver skin`) and can be hidden (`Hide route driver`), on vehicles and on Drive route objectives. The ghost shows the choice.
+- Untested in MTA.
+
 ## 0.3.8.4
 - Editor: place consecutive checkpoints with left click while the editor stays hidden.
   Right click or F7 finishes placement and returns to the editor.
