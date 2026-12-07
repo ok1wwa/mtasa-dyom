@@ -27,7 +27,10 @@ end
 local function track(vehicle)
     if not isElement(vehicle) or getElementType(vehicle) ~= "vehicle" then return end
     local route = getElementData(vehicle, "dyom:vehiclePath")
-    if type(route) == "table" and route.robot and type(route.points) == "table" and #route.points > 0 then
+    if type(route) == "table" and route.robot and route.chase then
+        robots[vehicle] = {route = route, chase = route.chase, speed = 0, heading = select(3, getElementRotation(vehicle)),
+            base = route.air and 0 or (getElementDistanceFromCentreOfMassToBaseOfModel(vehicle) or 0.6)}
+    elseif type(route) == "table" and route.robot and type(route.points) == "table" and #route.points > 0 then
         robots[vehicle] = build(vehicle, route)
     else
         robots[vehicle] = nil
@@ -56,6 +59,103 @@ local function sample(r, s)
     return a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, a[3] + (b[3] - a[3]) * u, b[1] - a[1], b[2] - a[2], b[3] - a[3]
 end
 
+-- First clear heading among a few candidates around the wanted bearing (simple whisker steering).
+local function freeHeading(vehicle, x, y, z, wanted)
+    local offsets = {0, 25, -25, 50, -50, 80, -80}
+    for _, offset in ipairs(offsets) do
+        local h = wanted + offset
+        local rad = math.rad(h)
+        local ex, ey = x - math.sin(rad) * 7, y + math.cos(rad) * 7
+        local hit = processLineOfSight(x, y, z, ex, ey, z, true, false, false, true, false, false, false, false, vehicle)
+        if not hit then return h end
+    end
+end
+
+local function driveChase(vehicle, r, dt)
+    local route = r.route
+    local target = route.target
+    if not isElement(target) then return end
+    local tx, ty, tz = getElementPosition(getPedOccupiedVehicle(target) or target)
+    local x, y, z = getElementPosition(vehicle)
+    local dx, dy = tx - x, ty - y
+    local distance = math.sqrt(dx * dx + dy * dy)
+    local want = route.limit or 20
+    if r.chase == "follow" then
+        want = distance < 14 and 0 or math.min(want, (distance - 14) * 1.2 + 3)
+    else
+        want = distance < 5 and math.min(want, 4) or want
+    end
+    local bearing = -math.deg(math.atan2(dx, dy)) % 360
+    if route.air then
+        want = (r.chase == "follow" and distance < 20) and 0 or want
+    else
+        local free = want > 0 and freeHeading(vehicle, x, y, z + 0.8, bearing)
+        if free then bearing = free % 360 else want = 0 end
+    end
+    local err = (bearing - r.heading + 180) % 360 - 180
+    r.heading = (r.heading + clamp(err * 5, -100, 100) * dt) % 360
+    if math.abs(err) > 40 then want = math.min(want, 4) end
+    r.speed = r.speed + clamp(want - r.speed, -10 * dt, 6 * dt)
+    local rad = math.rad(r.heading)
+    local nx, ny = x - math.sin(rad) * r.speed * dt, y + math.cos(rad) * r.speed * dt
+    local pitch, roll = getElementRotation(vehicle)
+    if route.air then
+        local nz = z + clamp((tz + 25 - z) * 0.8, -8, 8) * dt
+        setElementPosition(vehicle, nx, ny, nz, false)
+        if getVehicleType(vehicle) == "Helicopter" then setVehicleRotorSpeed(vehicle, 0.2) end
+    else
+        local ground = getGroundPosition(nx, ny, z + 3)
+        local gz = (ground and ground ~= 0 and math.abs(ground - z) < 4) and ground or (z - r.base)
+        setElementPosition(vehicle, nx, ny, gz + r.base + 0.05, false)
+    end
+    setElementRotation(vehicle, pitch, roll, r.heading)
+    setElementVelocity(vehicle, -math.sin(rad) * r.speed / 50, math.cos(rad) * r.speed / 50, 0)
+    setElementAngularVelocity(vehicle, 0, 0, 0)
+end
+
+local function driveRoute(vehicle, r, dt)
+    local route = r.route
+    local limit = route.limit or 20
+    -- accelerate, slow down for sharp turns and for the end of an open route
+    local x, y, z, dx, dy, dz = sample(r, r.s)
+    local want = limit
+    local bearing = -math.deg(math.atan2(dx, dy))
+    if math.abs(dx) + math.abs(dy) > 0.001 then
+        local err = (bearing - r.heading + 180) % 360 - 180
+        if math.abs(err) > 25 then want = want * 0.45 end
+        r.heading = (r.heading + clamp(err * 6, -140, 140) * dt) % 360
+    end
+    if not route.loop then
+        local remaining = r.total - r.s
+        want = math.min(want, math.sqrt(2 * 7 * math.max(0, remaining)) + 0.5)
+    end
+    r.speed = r.speed + clamp(want - r.speed, -9 * dt, 6 * dt)
+    r.s = r.s + r.speed * dt
+    if r.s >= r.total then
+        if route.loop then
+            r.s = r.cum[2] + (r.s - r.total) -- jump back to the first route point
+        else
+            r.s = r.total
+            r.speed = 0
+        end
+    end
+    x, y, z = sample(r, r.s)
+    local pitch, roll = getElementRotation(vehicle)
+    if route.air then
+        setElementPosition(vehicle, x, y, z, false)
+        if getVehicleType(vehicle) == "Helicopter" then setVehicleRotorSpeed(vehicle, 0.2) end
+    else
+        -- the route's Z is ground level; use the real ground when it is known and close
+        local ground = getGroundPosition(x, y, z + 3)
+        local gz = (ground and ground ~= 0 and math.abs(ground - z) < 6) and ground or z
+        setElementPosition(vehicle, x, y, gz + r.base + 0.05, false)
+    end
+    setElementRotation(vehicle, pitch, roll, r.heading)
+    local rad = math.rad(r.heading)
+    setElementVelocity(vehicle, -math.sin(rad) * r.speed / 50, math.cos(rad) * r.speed / 50, 0)
+    setElementAngularVelocity(vehicle, 0, 0, 0)
+end
+
 addEventHandler("onClientPreRender", root, function(ms)
     local dt = clamp((ms or 16) / 1000, 0, 0.06)
     for vehicle, r in pairs(robots) do
@@ -65,46 +165,7 @@ addEventHandler("onClientPreRender", root, function(ms)
             and not isElementFrozen(vehicle) then
             local driver = getVehicleOccupant(vehicle, 0)
             if not driver or getElementType(driver) ~= "player" then
-                local route = r.route
-                local limit = route.limit or 20
-                -- accelerate, slow down for sharp turns and for the end of an open route
-                local x, y, z, dx, dy, dz = sample(r, r.s)
-                local want = limit
-                local bearing = -math.deg(math.atan2(dx, dy))
-                if math.abs(dx) + math.abs(dy) > 0.001 then
-                    local err = (bearing - r.heading + 180) % 360 - 180
-                    if math.abs(err) > 25 then want = want * 0.45 end
-                    r.heading = (r.heading + clamp(err * 6, -140, 140) * dt) % 360
-                end
-                if not route.loop then
-                    local remaining = r.total - r.s
-                    want = math.min(want, math.sqrt(2 * 7 * math.max(0, remaining)) + 0.5)
-                end
-                r.speed = r.speed + clamp(want - r.speed, -9 * dt, 6 * dt)
-                r.s = r.s + r.speed * dt
-                if r.s >= r.total then
-                    if route.loop then
-                        r.s = r.cum[2] + (r.s - r.total) -- jump back to the first route point
-                    else
-                        r.s = r.total
-                        r.speed = 0
-                    end
-                end
-                x, y, z = sample(r, r.s)
-                local pitch, roll = getElementRotation(vehicle)
-                if route.air then
-                    setElementPosition(vehicle, x, y, z, false)
-                    if getVehicleType(vehicle) == "Helicopter" then setVehicleRotorSpeed(vehicle, 0.2) end
-                else
-                    -- the route's Z is ground level; use the real ground when it is known and close
-                    local ground = getGroundPosition(x, y, z + 3)
-                    local gz = (ground and ground ~= 0 and math.abs(ground - z) < 6) and ground or z
-                    setElementPosition(vehicle, x, y, gz + r.base + 0.05, false)
-                end
-                setElementRotation(vehicle, pitch, roll, r.heading)
-                local rad = math.rad(r.heading)
-                setElementVelocity(vehicle, -math.sin(rad) * r.speed / 50, math.cos(rad) * r.speed / 50, 0)
-                setElementAngularVelocity(vehicle, 0, 0, 0)
+                if r.chase then driveChase(vehicle, r, dt) else driveRoute(vehicle, r, dt) end
             end
         end
     end

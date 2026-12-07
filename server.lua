@@ -837,6 +837,10 @@ end
 
 local function publishVehicleSegment(vehicle,route)
     local index = route.index
+    if route.robot and route.chase then
+        return setElementData(vehicle,"dyom:vehiclePath",{robot=true,chase=route.chase,target=route.target,
+            limit=route.limit,air=route.air},true,"deny")
+    end
     if route.robot then
         -- legacy missions: the vehicle itself is moved along the whole path by its syncer client
         return setElementData(vehicle,"dyom:vehiclePath",{robot=true,points=route.points,loop=route.loop,
@@ -895,6 +899,11 @@ local function advanceVehicleRoute(s,vehicle,route)
 
     local x,y = getElementPosition(vehicle)
     if route.robot then
+        if route.chase then
+            local pilot = getVehicleOccupant(vehicle,0)
+            if not pilot or isPedDead(pilot) or not isElement(route.target) then stopVehicleRoute(s,vehicle,true) end
+            return
+        end
         if not route.loop then
             local last = route.points[#route.points]
             if (x-last[1])^2+(y-last[2])^2 <= 9 and getTickCount()-(route.startedAt or 0) > 1500 then
@@ -1019,6 +1028,7 @@ local function updateStage(s,index,restored)
             return false,("Cannot start the route for Vehicle ID %d."):format(id)
         end
     end
+    if s.legacy and DyomLegacy and DyomLegacy.stageBuilt then DyomLegacy.stageBuilt(s,index) end
     return true
 end
 
@@ -1752,6 +1762,8 @@ function beginObjective(s)
     elseif kind == "wait" or kind == "message" or kind == "countdown" then
         if kind ~= "countdown" then triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,text,o.seconds*1000) end
         after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
+    elseif s.legacy and DyomLegacy and DyomLegacy.objective[kind] then
+        DyomLegacy.objective[kind](s,o,p)
     end
 
     if o.timeLimit > 0 then
@@ -2689,3 +2701,13 @@ addEventHandler("dyom:delete", resourceRoot, function(key)
     msg(p, "Deleted '" .. tostring(info.name) .. "'.")
     sendList(p)   -- refresh the list on the client
 end)
+
+-- Exports for the legacy player (server_legacy.lua)
+DyomCore.start = startMission
+DyomCore.advance = advance
+DyomCore.running = running
+DyomCore.after = after
+DyomCore.setVehicleRoute = setVehicleRoute
+DyomCore.stopVehicleRoute = stopVehicleRoute
+DyomCore.publishVehicleSegment = publishVehicleSegment
+DyomCore.audience = audience

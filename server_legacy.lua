@@ -241,8 +241,13 @@ end
 -------------------------------------------------------------------------------
 -- Translation to the mission format
 -------------------------------------------------------------------------------
-local MTA_SKIPPED = {[13]="Peds/Cars Behaviour",[14]="Wanted Level",[15]="Time Limit",[16]="Timer On",[18]="Phone Call",
+local MTA_SKIPPED = {[13]="Peds/Cars Behaviour",[15]="Time Limit",[16]="Timer On",[18]="Phone Call",
     [20]="Add Money",[21]="Subtract Money"}
+-- player "animations" that are really movement along a route
+local PLAYER_WALK = {[-2]=1,[-3]=2,[-9]=3}
+-- special player actions mapped to ordinary animations
+local PLAYER_POSE = {[-10]={block="PED",anim="WEAPON_CROUCH",loop=true},[-11]={block="PED",anim="cower",loop=true},
+    [-12]={block="PED",anim="IDLE_armed",loop=true}}
 local MTA_COLORS = {[0]="default","red","green","blue","yellow","white"}
 local HP_STEPS = {20,50,100,200}
 local WALK_SPEED = {[-2]="walk",[-3]="run",[-9]="sprint"}
@@ -376,13 +381,13 @@ local function findActorCar(m,a,objVehicle)
     for i,c in ipairs(m.cars) do
         if not (c.spawnWith > cur) and c.hideWith > cur then
             local d = math.sqrt((a.x-c.x)^2+(a.y-c.y)^2+(a.z-c.z)^2)
-            if d < min then min,best = d,{index=i,model=c.model} end
+            if d < min then min,best = d,{index=i,model=c.model,x=c.x,y=c.y,z=c.z} end
         end
     end
     for i,o in ipairs(m.objectives) do
         if (o.type == 1 or o.type == 9) and i-1 == cur and objVehicle[i] then
             local d = math.sqrt((a.x-o.x)^2+(a.y-o.y)^2+(a.z-o.z)^2)
-            if d < min then min,best = d,{index=objVehicle[i],model=o.model} end
+            if d < min then min,best = d,{index=objVehicle[i],model=o.model,x=o.x,y=o.y,z=o.z} end
         end
     end
     return best
@@ -402,10 +407,15 @@ function DyomLegacy.translate(m,fileKey)
     local function group(g) return (g == 24 or g == 26) and "enemy" or (g == 25 and "friend" or "neutral") end
 
     -- objective numbering: skipped objective types are removed
-    local oldToNew,kept = {},0
+    -- the header's wanted limits become a first objective that sets or disables the wanted level
+    local prefix
+    if m.maxWanted == 0 then prefix = {type="disableWantedLevel",text="",timeLimit=0}
+    elseif m.minWanted > 0 then prefix = {type="setWantedLevel",text="",timeLimit=0,stars=math.min(6,m.minWanted),lockWanted=true} end
+    local oldToNew,kept = {},prefix and 1 or 0
     for i,o in ipairs(m.objectives) do
         if MTA_SKIPPED[o.type] then skip(("Objective %d: %s (type %d) is not implemented"):format(i,MTA_SKIPPED[o.type],o.type))
-        elseif o.type == 22 and not mtaAnim(o.anim) then skip(("Objective %d: player walk/special action has no equivalent, skipped"):format(i))
+        elseif o.type == 22 and not (mtaAnim(o.anim) or PLAYER_WALK[o.anim] or PLAYER_POSE[o.anim]) then
+            skip(("Objective %d: player action %d has no equivalent, skipped"):format(i,o.anim))
         else kept = kept+1; oldToNew[i] = kept end
     end
     -- DYOM current objective j (0-based) is MTA objective j+1.
@@ -443,7 +453,7 @@ function DyomLegacy.translate(m,fileKey)
         end
     end
 
-    local info = {leave={}}
+    local info = {leave={},chase={},routes={},enter={}}
     local carRoutes,actorCar,seatUse = {},{},{}
     for i,a in ipairs(m.actors) do
         local an = a.anim
@@ -463,11 +473,12 @@ function DyomLegacy.translate(m,fileKey)
                 else
                     seatUse[key] = seatUse[key] or {}
                     seatUse[key][#seatUse[key]+1] = {sp=sp,hd=hd or 0}
-                    actorCar[i] = {veh=found.index,seat=seat}
+                    actorCar[i] = {veh=found.index,seat=seat,car=found}
                     if seat == 0 and d < 0 then
                         local head,kmh = driverInfo(d)
                         if d == -4 or d == -5 then
-                            skip(("Actor %d: driver mode '%s player' is not supported, the car stays parked"):format(i-1,d == -4 and "attack" or "follow"))
+                            if NON_ROUTE[found.model] then skip(("Actor %d: vehicle model %d cannot chase"):format(i-1,found.model))
+                            else info.chase[found.index] = {mode = d == -4 and "attack" or "follow",actor=i} end
                         elseif head then
                             if NON_ROUTE[found.model] then skip(("Actor %d: vehicle model %d cannot follow a route"):format(i-1,found.model))
                             else
@@ -489,11 +500,19 @@ function DyomLegacy.translate(m,fileKey)
 
     local peds = {}
     local pedSource = {}
+    local pendingEnter = {}
     for i,a in ipairs(m.actors) do
         local an = a.anim
         local anim = mtaAnim(an)
         local veh,seat = 0,0
-        if (an == -4 or an == -6) and actorCar[i] then veh,seat = actorCar[i].veh,actorCar[i].seat
+        local enterCar
+        if (an == -4 or an == -6) and actorCar[i] then
+            veh,seat = actorCar[i].veh,actorCar[i].seat
+            if an == -4 and a.gang ~= 24 and a.gang ~= 26 then
+                -- "enter car": the actor runs to the car and gets in (done by stageBuilt)
+                local c = actorCar[i].car
+                if c then enterCar = {veh=veh,seat=seat,x=c.x,y=c.y,z=c.z}; veh,seat = 0,0 end
+            end
         elseif an < -1 and not WALK_SPEED[an] and an ~= -5 and an ~= -4 and an ~= -6 then
             skip(("Actor %d: special animation %d is not mapped"):format(i-1,an))
         end
@@ -512,6 +531,9 @@ function DyomLegacy.translate(m,fileKey)
                 else extra.actions = {{kind="move",speed=speed,timeout=0,loop=loop,path=path}} end
             end
         end
+        if enterCar then
+            extra.actions = {{kind="move",speed="run",timeout=0,loop=false,path=("%.2f,%.2f,%.2f"):format(enterCar.x,enterCar.y,enterCar.z+LEGACY.Z_CAR)}}
+        end
         local row = pedRow({survive=a.mustLive ~= 0 and 1 or 0,mustSurvive=a.mustLive ~= 0,x=round(a.x),y=round(a.y),
             z=round(a.z+LEGACY.Z_PED),rot=round(a.a),interior=a.interior,name="Actor " .. (i-1),model=toSkin(a.model,"Actor " .. (i-1)),
             health=snapHealth(a.health),weapon=a.weapon,ammo=a.ammo > 0 and a.ammo or 500,
@@ -521,6 +543,7 @@ function DyomLegacy.translate(m,fileKey)
         if stageOf(row,a.spawnWith,mapHide(a.hideWith)) then
             peds[#peds+1] = row
             pedSource[#peds] = i
+            if enterCar then pendingEnter[#peds] = enterCar end
         else
             skip(("Actor %d: never visible, skipped"):format(i-1))
             -- keep numbering stable for objectives that reference actors
@@ -563,6 +586,7 @@ function DyomLegacy.translate(m,fileKey)
 
     local function modelOr(model,default) return model and model > 0 and model or default end
     local objectives = {}
+    if prefix then objectives[1] = prefix end
     for i,o in ipairs(m.objectives) do
         local t = o.type
         local newNum = oldToNew[i]
@@ -628,6 +652,29 @@ function DyomLegacy.translate(m,fileKey)
                     elseif op == 3 then objectives[#objectives+1] = {type="shootObject",text=text,timeLimit=limit,target=target,hits=1,markerColor=color}
                     else objectives[#objectives+1] = {type="touchObject",text=text,timeLimit=limit,target=target,radius=2.0,markerColor=color} end
                 end
+            elseif t == 14 then
+                -- DYOM: current level = data, minimum = ammo, maximum = model
+                if o.model == 0 and o.data == 0 then
+                    objectives[#objectives+1] = {type="disableWantedLevel",text=text,timeLimit=limit}
+                elseif o.data > 0 then
+                    objectives[#objectives+1] = {type="setWantedLevel",text=text,timeLimit=limit,
+                        stars=math.min(6,o.data),lockWanted=o.ammo > 0}
+                else
+                    objectives[#objectives+1] = {type="clearWantedLevel",text=text,timeLimit=limit}
+                end
+            elseif t == 22 and PLAYER_WALK[o.anim] then
+                local pts,loop = followChain(m.points,o.distInt)
+                if #pts == 0 then
+                    skip(("Objective %d: walk route (point %d) not found"):format(i,o.distInt))
+                    objectives[#objectives+1] = {type="wait",text=text,timeLimit=limit,seconds=1}
+                else
+                    local path = routePath(pts)
+                    objectives[#objectives+1] = {type="legacyWalk",text=text,timeLimit=limit,gait=PLAYER_WALK[o.anim],path=path}
+                end
+            elseif t == 22 and PLAYER_POSE[o.anim] then
+                local pose = PLAYER_POSE[o.anim]
+                objectives[#objectives+1] = {type="animation",text=text,timeLimit=limit,block=pose.block,anim=pose.anim,
+                    seconds=math.max(1,math.floor((o.data > 0 and o.data or 5000)/1000+0.5)),animationLoop=pose.loop,waitForAnimation=false}
             elseif t == 22 then
                 local anim = mtaAnim(o.anim)
                 objectives[#objectives+1] = {type="animation",text=text,timeLimit=limit,block=anim.block,anim=anim.anim,
@@ -636,18 +683,24 @@ function DyomLegacy.translate(m,fileKey)
         end
     end
 
-    for index,route in pairs(carRoutes) do
-        local v = vehicles[index]
-        if v then v.drivePath,v.routeLoop,v.routeSpeed = route.path,route.loop,route.kmh end
-    end
+    info.routes = carRoutes
     for i,p in ipairs(peds) do
         if p.vehicle ~= 0 then
             local v = vehicles[p.vehicle]
             if not v or not (v.spawn <= p.spawn and (v.hide == 0 or p.spawn <= v.hide)) then
                 skip(("Actor %d: vehicle %d is not available when the actor spawns, placed on foot"):format(pedSource[i]-1,p.vehicle))
-                if v and v.drivePath ~= "" then v.drivePath,v.routeLoop = "",false end
+                if v then info.routes[p.vehicle],info.chase[p.vehicle] = nil,nil end
                 p.vehicle,p.seat = 0,0
             end
+        end
+    end
+    for pi,e in pairs(pendingEnter) do
+        local p,v = peds[pi],vehicles[e.veh]
+        if v and v.spawn <= p.spawn and (v.hide == 0 or p.spawn <= v.hide) then info.enter[pi] = {veh=e.veh,seat=e.seat}
+        else
+            p.actions = {}
+            info.routes[e.veh],info.chase[e.veh] = nil,nil
+            skip(("Actor %d: its car is not there when it spawns, stays on foot"):format(pedSource[pi]-1))
         end
     end
     -- actors whose action is "leave car" step out of their car when its route ends
@@ -774,7 +827,7 @@ addEventHandler("dyom:legacyPlay",resourceRoot,function(key)
     if entry and #entry.skipped > 0 then
         outputChatBox(("[Legacy] %d feature(s) of this mission are not supported yet (see the server log)."):format(#entry.skipped),client,255,220,120)
     end
-    startMission(client,mission,false)
+    DyomCore.start(client,mission,false)
 end)
 
 -- Called by the runtime when a robotic route ends: actors with the "leave car" animation step out.
@@ -788,3 +841,128 @@ function DyomLegacy.routeEnded(s,vehicle)
         end
     end
 end
+
+-------------------------------------------------------------------------------
+-- Legacy-only runtime: player walk routes, driver chase modes, actors entering cars
+-------------------------------------------------------------------------------
+-- "legacyWalk" is an objective type that only legacy missions use (it is not in D.types, so
+-- the editor never offers it). The mission validator needs to know its fields.
+if D then
+    D.names.legacyWalk = "Walk route"
+    local walkFields = {
+        {key="text",label="Objective text",default="",length=100},
+        {key="timeLimit",label="Time limit",default=0,min=0,max=3600},
+        {key="gait",label="Gait (1 walk, 2 run, 3 sprint)",default=1,min=1,max=3},
+        {key="path",label="Waypoints",default="",length=1800},
+    }
+    local originalObjective = D.objective
+    D.objective = function(kind)
+        if kind == "legacyWalk" then return walkFields end
+        return originalObjective(kind)
+    end
+    if D.inspector then
+        local originalInspector = D.inspector
+        D.inspector = function(kind)
+            if kind == "legacyWalk" then return walkFields end
+            return originalInspector(kind)
+        end
+    end
+end
+
+DyomLegacy.objective = {}
+local GAIT_SPEED = {1.6,4.5,7}
+
+DyomLegacy.objective.legacyWalk = function(s,o,p)
+    local points = D and D.waypoints(o.path)
+    if not points or #points == 0 or isPedInVehicle(p) then
+        return DyomCore.after(s,150,function() DyomCore.advance(p) end,s.objTimers)
+    end
+    s.legacyWalkId = (s.legacyWalkId or 0)+1
+    local id = s.legacyWalkId
+    local length,px,py = 0,getElementPosition(p)
+    for _,point in ipairs(points) do
+        length = length+math.sqrt((point[1]-px)^2+(point[2]-py)^2)
+        px,py = point[1],point[2]
+    end
+    local timeout = math.floor(length/GAIT_SPEED[o.gait]*2500)+8000
+    triggerClientEvent(p,"dyom:legacyWalk",resourceRoot,points,o.gait,id,timeout)
+    DyomCore.after(s,timeout+1000,function()
+        if s.legacyWalkId == id then s.legacyWalkId = nil; DyomCore.advance(p) end
+    end,s.objTimers)
+end
+
+addEvent("dyom:legacyWalkDone",true)
+addEventHandler("dyom:legacyWalkDone",resourceRoot,function(id)
+    if source ~= resourceRoot or not client then return end
+    local s = DyomCore.running[client]
+    if not s or not s.legacy or s.legacyWalkId ~= id then return end
+    local o = s.m.objectives[s.idx]
+    if not o or o.type ~= "legacyWalk" then return end
+    s.legacyWalkId = nil
+    DyomCore.advance(client)
+end)
+
+local function startMovement(s,vehId)
+    local info = s.m.legacyInfo
+    local vehicle = s.vehs[vehId]
+    if not isElement(vehicle) then return end
+    local route,chase = info.routes[vehId],info.chase[vehId]
+    if route then
+        DyomCore.setVehicleRoute(s,vehicle,{drivePath=route.path,routeLoop=route.loop,routeSpeed=route.kmh})
+    elseif chase then
+        local air = D.isAircraft(getElementModel(vehicle)) or nil
+        local entry = {robot=true,chase=chase.mode,target=s.player,loop=true,points={},index=1,
+            limit=chase.mode == "attack" and 25 or 18,air=air}
+        s.vehicleRoutes[vehicle] = entry
+        setVehicleEngineState(vehicle,true)
+        if isElement(s.player) then setElementSyncer(vehicle,s.player,true) end
+        DyomCore.publishVehicleSegment(vehicle,entry)
+    end
+end
+
+-- called by the runtime after a stage's entities exist
+function DyomLegacy.stageBuilt(s,index)
+    local info = s.m.legacyInfo
+    if not info then return end
+    s.legacyPending = s.legacyPending or {}
+    local waitingDriver = {}
+    for pedId,e in pairs(info.enter) do
+        local row = s.m.peds[pedId]
+        if row and row.spawn == index and isElement(s.peds[pedId]) then
+            s.legacyPending[#s.legacyPending+1] = {ped=s.peds[pedId],veh=e.veh,seat=e.seat,deadline=getTickCount()+30000}
+            if e.seat == 0 then waitingDriver[e.veh] = true end
+        end
+    end
+    for vehId,row in ipairs(s.m.vehicles) do
+        if row.spawn == index and (info.routes[vehId] or info.chase[vehId]) and not waitingDriver[vehId] then
+            local driver = isElement(s.vehs[vehId]) and getVehicleOccupant(s.vehs[vehId],0)
+            if driver and getElementType(driver) == "ped" then startMovement(s,vehId) end
+        end
+    end
+end
+
+setTimer(function()
+    for _,s in pairs(DyomCore.running) do
+        local list = s.legacyPending
+        if s.legacy and list and #list > 0 then
+            local now = getTickCount()
+            for i=#list,1,-1 do
+                local entry = list[i]
+                local vehicle = s.vehs[entry.veh]
+                if not isElement(entry.ped) or isPedDead(entry.ped) or not isElement(vehicle) or isVehicleBlown(vehicle) then
+                    table.remove(list,i)
+                else
+                    local px,py = getElementPosition(entry.ped)
+                    local vx,vy = getElementPosition(vehicle)
+                    if (px-vx)^2+(py-vy)^2 <= 12 or now >= entry.deadline then
+                        table.remove(list,i)
+                        if not getVehicleOccupant(vehicle,entry.seat) and warpPedIntoVehicle(entry.ped,vehicle,entry.seat)
+                            and entry.seat == 0 then
+                            startMovement(s,entry.veh)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end,250,0)
