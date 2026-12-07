@@ -3,6 +3,16 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.13.0 - Edition 11: phone call objective
+- New objective **Phone call** (Optional: Player). The player takes out a phone (ped/phone_in), talks (phone_talk) for
+  the chosen **Duration**, then puts it away (phone_out). The objective advances when the phone is put away.
+- **Objective text** is the line shown as a subtitle during the call; **Caller name** (optional) is shown in front of it in
+  yellow. Colour codes (~r~ etc.) work in the text.
+- **Lock player during call** (default on): the player cannot move while the animation plays. Switch it off to let
+  the player walk away, which cancels the animation.
+- In a vehicle the animation is skipped; the subtitle is shown for the duration and the objective then advances.
+- No phone model and no ring sound yet (needs the Audio point; MTA has no built-in way to attach a model to a hand bone).
+
 ## 0.3.12.0 - Edition 10: whole-mission timer
 - **Settings tab → Mission timer** (saved with the mission): Off / Countdown (fail at 0) / Stopwatch (counts up from 0),
   plus **Countdown seconds** (used by the countdown, default 600).
