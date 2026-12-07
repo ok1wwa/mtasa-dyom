@@ -63,6 +63,7 @@ end
 M = newMission()
 
 local refresh, rebuildPreview, clearPreview
+local showEditor, editObjective
 
 -------------------------------------------------------------------------------
 -- Small helpers
@@ -277,8 +278,13 @@ local function placeObject()
         local index = insertObjective(objective,editor.placementAnchor)
         if not index then return end
         editor.tool,editor.placement,editor.placementAnchor = nil,nil,nil
-        refresh()
+        if t == "checkpoint" then
+            showEditor()
+        else
+            refresh()
+        end
         guiGridListSetSelectedItem(gui.objectives,index-1,1)
+        if t == "checkpoint" then editObjective(index) end
         return
     end
     refresh()
@@ -799,7 +805,7 @@ end
 -------------------------------------------------------------------------------
 -- Cutscene camera: frame positioning (free camera) and preview
 -------------------------------------------------------------------------------
-local function showEditor()
+function showEditor()
     if editor.active and isElement(gui.window) then
         layout.setVisible(true)
         showCursor(true)
@@ -919,7 +925,7 @@ local function previewCutscene()
     if not dyomStartCutscene(row,actor,{preview=true,onFinish=showEditor}) then showEditor() end
 end
 
-local function editObjective(index, draft)
+function editObjective(index, draft)
     local i = index or selectedIndex(gui.objectives)
     local row = i and M.objectives[i]
     if not row then return say("Select an objective first.") end
