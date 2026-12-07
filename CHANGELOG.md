@@ -3,9 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
-## 0.3.9.3 - Edition 3b: alerted cone actors keep attacking
-- After noticing the player, a cone-mode enemy attacks in every direction within its radius and stops only while a wall
-  or object blocks the line of sight; it resumes when the view is clear again.
+## 0.3.9.3 - Edition 3b: alert window for cone actors
+- After noticing the player, a cone-mode enemy attacks in every direction within its radius while it has a clear view.
+- When a wall or object breaks the view, the enemy stays alerted for **Alert time after losing sight** (1-120 s,
+  default 10). If it sees the player again inside that window it attacks at once, from any angle.
+- When the window runs out the enemy must see the player through its cone again.
+- Each time it sees the player inside its radius the timer restarts.
 
 ## 0.3.9.2 - Edition 3: cone of vision
 - New actor option **Sight mode (enemies)**: `radius` (default, unchanged) or `cone`.
