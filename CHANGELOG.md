@@ -8,7 +8,11 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - `.dat` files are parsed natively on the server (`server_legacy.lua`), no converter needed.
 - Spawn/hide follow the DYOM 8.1 script (0-based current objective). If actors appear one objective late/early, change `SPAWN_SHIFT` / `HIDE_SHIFT` at the top of `server_legacy.lua`.
 - Legacy vehicle routes are "robotic": the vehicle is moved along the path by its syncer (`client/legacy_robot.lua`), no wheels or driver AI. Speed styles 72/108/144 km/h, loops, aircraft in 3D. Drivers stay seated; "leave car" actors step out at the route end.
-- Not supported yet: wanted level, timers, money, phone calls, player walk routes, "attack/follow player" drivers, enter-car animations (actors are placed in the car).
+- DYOM wanted-level objectives use the mod's existing wanted objectives (set / clear / disable); the header's wanted limits become a first objective.
+- Player walk/run/sprint routes (a legacy-only objective, not in the editor), crouch/hide/aim poses.
+- Drivers set to attack or follow the player: the car moves toward the player by itself, steering around buildings.
+- Friendly/neutral actors set to enter a car run to it and get in (the driver's route then starts); enemies start seated.
+- Not supported yet: timers, money, phone calls, ped/car behaviour objective.
 - Untested in MTA.
 
 ## 0.3.9.0 - Legacy DYOM routes
