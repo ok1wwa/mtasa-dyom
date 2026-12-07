@@ -323,6 +323,7 @@ local function cleanMission(m)
         local ok, err = D.apply(D.peds,p,row)
         if not ok then return nil,("Actor #%d. %s"):format(i,err) end
         row.model = validPed[model] and model or 0
+        if D.specialSkin[row.special or "None"] and validPed[D.specialSkin[row.special]] then row.model = D.specialSkin[row.special] end
         row.weapon = weaponAllowed(w) and w or 0
         if p.group == nil and p.hostile == true then row.group = "enemy1" end
         row.group = D.enemy(row.group) or row.group
