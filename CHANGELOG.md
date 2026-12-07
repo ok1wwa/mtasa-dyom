@@ -3,6 +3,16 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.9.7 - Edition 5: ORIGINAL and OPTIONAL objective categories
+- The objective category list is split into **Original** (what the original DYOM has) and **Optional** (new in MTA DYOM).
+- Original: Events (checkpoint, collect pick-ups, countdown, cutscene, timeout, wait, time/weather), Player (teleport,
+  remove weapons, animation), Actors (kill), Vehicles (enter, destroy, deliver, place in vehicle), Traffic and Wanted.
+- Optional: Events (parallel, retry point, mission items), Player (dialogue), Actors (follow, approach, board, dialogue,
+  sequence, animation), Vehicles (damage, photograph, follow, modify, drive route) and Objects.
+- The category list is wider (and the type list narrower) so the longer names fit; the objectives table still shows the
+  short category name.
+- Traffic, Wanted and Objects keep their own entries at the end of the list, now labelled Original / Optional.
+
 ## 0.3.9.6 - Edition 4 (reworked): security cameras as special objects
 - Replaces the 0.3.9.5 camera objectives, which are removed.
 - Security cameras are now special map objects, not objectives, so they use no objective slots. They count toward

@@ -98,8 +98,8 @@ local function integrateTrafficCategory()
 
     trafficIntegrated = true
     local cw = guiGetSize(objCatCombo, false)
-    guiSetSize(objCatCombo, cw, 178 * sc, false)
-    TRAFFIC_CAT_INDEX = guiComboBoxAddItem(objCatCombo, "Traffic")
+    guiSetSize(objCatCombo, cw, 260 * sc, false)
+    TRAFFIC_CAT_INDEX = guiComboBoxAddItem(objCatCombo, "Original: Traffic")
 
     local bx, by = guiGetPosition(origAddObjBtn, false)
     local bw, bh = guiGetSize(origAddObjBtn, false)
