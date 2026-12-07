@@ -533,6 +533,13 @@ local function updateActorActions(mission,actor,state,now)
     end
 end
 
+local function alertActor(mission,actor)
+    if mission.alerted[actor] then return end
+    mission.alerted[actor] = true
+    stopActorActions(mission,actor)
+    setPedAnimation(actor)
+end
+
 setTimer(function()
     for _, mission in pairs(running) do
         if not mission.failed and not mission.done then
@@ -543,7 +550,7 @@ setTimer(function()
                 -- enemies drop idle animations and action sequences the moment someone enters their sight radius
                 if data and D.enemy(data.group) and isElement(actor) and not isPedDead(actor) and not isPedInVehicle(actor)
                     and not mission.alerted[actor] and mission.animationActor ~= actor
-                    and (mission.actorActions[actor] or data.block ~= "" or data.sightMode == "cone") then
+                    and data.sightMode ~= "cone" and (mission.actorActions[actor] or data.block ~= "") then
                     local radius = tonumber(data.attackRadius) or D.attackRadius.default
                     local x,y,z = getElementPosition(actor)
                     local function seen(player)
@@ -551,17 +558,12 @@ setTimer(function()
                             or getElementInterior(player)~=getElementInterior(actor) then return false end
                         local px,py,pz = getElementPosition(player)
                         if getDistanceBetweenPoints3D(x,y,z,px,py,pz) > radius then return false end
-                        if data.sightMode ~= "cone" then return true end
-                        local _,_,rz = getElementRotation(actor)
-                        return D.inCone(x,y,rz,px,py,data.coneAngle)
-                            and isLineOfSightClear(x,y,z+0.7,px,py,pz+0.7,true,false,false,true,false,false,false,actor)
+                        return true
                     end
                     local noticed = seen(mission.player)
                     for _,member in ipairs(mission.members or {}) do noticed = noticed or seen(member) end
                     if noticed then
-                        mission.alerted[actor] = true
-                        stopActorActions(mission,actor)
-                        setPedAnimation(actor)
+                        alertActor(mission,actor)
                     end
                 end
                 if (data.behaviour == "GUARD" or data.behaviour == "ALLY_HOLD")
@@ -2396,6 +2398,24 @@ addEventHandler("dyom:skipCutscene",resourceRoot,function(index)
     if not s or s.idx ~= index then return end
     local objective = s.m.objectives[s.idx]
     if objective and objective.type == "cutscene" then advance(client) end
+end)
+
+-- cone-mode enemies are noticed on the client (line of sight is client-side only in MTA)
+addEvent("dyom:actorNoticed",true)
+addEventHandler("dyom:actorNoticed",resourceRoot,function(actor)
+    if source ~= resourceRoot or not client or not isElement(actor) then return end
+    for _,mission in pairs(running) do
+        if (mission.player == client or activeMember(mission,client)) and not mission.failed and not mission.done then
+            for _,ped in pairs(mission.peds) do
+                if ped == actor then
+                    local x,y,z = getElementPosition(actor)
+                    local px,py,pz = getElementPosition(client)
+                    if getDistanceBetweenPoints3D(x,y,z,px,py,pz) <= 130 then alertActor(mission,actor) end
+                    return
+                end
+            end
+        end
+    end
 end)
 
 addEvent("dyom:freecamTeleport",true)

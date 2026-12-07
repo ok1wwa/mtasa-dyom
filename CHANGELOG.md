@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.9.4 - Fix: server error `isLineOfSightClear` (nil value)
+- `isLineOfSightClear` only exists on the client, so the cone check on the server errored every 150 ms.
+- Cone-mode enemies are now noticed by the client that syncs them, which tells the server (`dyom:actorNoticed`);
+  the server then stops the actor's animation or action sequence. Radius-mode enemies are unchanged.
+
 ## 0.3.9.3 - Edition 3b: alert window for cone actors
 - After noticing the player, a cone-mode enemy attacks in every direction within its radius while it has a clear view.
 - When a wall or object breaks the view, the enemy stays alerted for **Alert time after losing sight** (1-120 s,

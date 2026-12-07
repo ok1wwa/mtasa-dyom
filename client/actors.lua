@@ -386,6 +386,7 @@ setTimer(function()
                     visible = (alert or D.inCone(x,y,rz,tx,ty,ai.coneAngle))
                         and isLineOfSightClear(x,y,z+0.7,tx,ty,tz+0.7,true,false,false,true,false,false,false,ped)
                     if visible and d <= attackRadius then
+                        if not alert then triggerServerEvent("dyom:actorNoticed",resourceRoot,ped) end
                         alertUntil[ped] = now+(tonumber(ai.alertSeconds) or 10)*1000
                     end
                 end
