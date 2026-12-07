@@ -111,7 +111,7 @@ function D.equipmentWeapons(value)
     return result
 end
 
-D.attackRadius = {key="attackRadius",label="Attack radius (m)",default=45,min=1,max=100,float=true,slider=true}
+D.attackRadius = {key="attackRadius",label="Attack radius (m)",default=20,min=1,max=100,float=true,slider=true}
 local patrolSpeeds = {"walk","run","sprint"}
 D.maxActorActions = 12
 D.actorActionFields = {
@@ -136,7 +136,7 @@ D.peds = fields(stage(true),position,{
     b("patrolLoop","Loop patrol",true),
     c("patrolSpeed","Patrol speed","walk",patrolSpeeds),
     n("shoot","Weapon skill",500,0,1000),preset("shootPreset","Weapon skill preset"),
-    n("follow","Follow radius (m)",20,3,100),
+    n("follow","Follow radius (m)",12,3,100),
     b("vehicleFire","Shoot from vehicle",true),
     b("dual","Akimbo (22, 26, 28, 32)"),
     n("vehicle","Put in a vehicle (ID, 0 = none)",0,0,50),
