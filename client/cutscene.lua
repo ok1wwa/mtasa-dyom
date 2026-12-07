@@ -308,16 +308,7 @@ addEventHandler("onClientPreRender", root, function(msec)
 end)
 
 local function outlined(text, x1, y1, x2, y2, color, scale, font, ax, ay)
-    scale = scale * (DyomTextScale or 1)
-    local black = tocolor(0, 0, 0, 255)
-    for ox = -1, 1 do
-        for oy = -1, 1 do
-            if ox ~= 0 or oy ~= 0 then
-                dxDrawText(text, x1 + ox, y1 + oy, x2 + ox, y2 + oy, black, scale, font, ax, ay, false, true)
-            end
-        end
-    end
-    dxDrawText(text, x1, y1, x2, y2, color, scale, font, ax, ay, false, true)
+    DyomText.draw(text, x1, y1, x2, y2, color, scale, font, ax, ay)
 end
 
 addEventHandler("onClientRender", root, function()
