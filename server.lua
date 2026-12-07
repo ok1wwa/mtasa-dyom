@@ -149,12 +149,32 @@ local function saveIndex(t) return writeLibraryJSON("mission_library_v2.json",t)
 local function missionPath(key) return "missions/__dyom_v2_" .. key .. ".json" end
 local function legacyMissionPath(key) return "missions/" .. key .. ".json" end
 
+local polishFilenameLetters = {
+    ["ą"]="a",["ć"]="c",["ę"]="e",["ł"]="l",["ń"]="n",["ó"]="o",["ś"]="s",["ź"]="z",["ż"]="z",
+    ["Ą"]="A",["Ć"]="C",["Ę"]="E",["Ł"]="L",["Ń"]="N",["Ó"]="O",["Ś"]="S",["Ź"]="Z",["Ż"]="Z",
+}
+
+local function filenamePart(name)
+    local ascii = str(name,80):gsub("[\194-\244][\128-\191]+",polishFilenameLetters)
+    return keyOf(ascii):gsub("_+","_"):gsub("^_",""):gsub("_$","")
+end
+
+local function accountMissionFilename(author,name)
+    local account = filenamePart(author)
+    local mission = filenamePart(name)
+    return (account ~= "" and account or "account") .. "_" .. (mission ~= "" and mission or "mission") .. ".json"
+end
+
+local function validLibraryKey(key)
+    return type(key) == "string" and #key <= 65 and key:match("^[%w_%-]+$") ~= nil
+end
+
 local function splitMissionFilename(filename)
     if type(filename) ~= "string" or filename:sub(-5):lower() ~= ".json" then return nil end
     local stem = filename:sub(1,-6)
     local versioned = stem:sub(1,10) == "mtasadyom_"
     local key = versioned and stem:sub(11) or stem
-    if key == "" or keyOf(key) ~= key then return nil end
+    if not validLibraryKey(key) then return nil end
     return key,versioned
 end
 
@@ -167,7 +187,29 @@ end
 
 local function importedPath(info,key)
     local fileKey = splitMissionFilename(info.file)
-    if fileKey and fileKey:lower() == key:lower() then return "missions/" .. info.file end
+    if fileKey and (fileKey:lower() == key:lower()
+        or (info.managed and info.file:lower() == accountMissionFilename(info.author,info.name):lower())) then
+        return "missions/" .. info.file
+    end
+end
+
+local function libraryMissionPath(info,key)
+    local imported = importedPath(info,key)
+    if imported then return imported end
+    local path = missionPath(key)
+    if fileExists(path) or fileExists(path .. ".bak") then return path end
+    return legacyMissionPath(key)
+end
+
+local function missionFilenameTaken(filename)
+    local path = "missions/" .. filename
+    if fileExists(path) or fileExists(path .. ".bak") then return true end
+    local folded = filename:lower()
+    for _,file in ipairs(pathListDir("missions") or {}) do
+        local name = file:lower()
+        if name == folded or name == folded .. ".bak" then return true end
+    end
+    return false
 end
 
 local function accountOf(p)
@@ -360,7 +402,7 @@ local function syncLibrary()
         return index,0,0,"For automatic imports, use the unpacked resource with a missions directory."
     end
     local count,skipped,changed = 0,0,false
-    local keys = {}
+    local keys, indexedFiles = {}, {}
     for key,info in pairs(index) do
         if type(key) == "string" and type(info) == "table" then
             local path = importedPath(info,key)
@@ -369,6 +411,7 @@ local function syncLibrary()
                 changed = true
             else
                 keys[key:lower()] = key
+                if path then indexedFiles[info.file:lower()] = true end
             end
         end
     end
@@ -376,7 +419,7 @@ local function syncLibrary()
     local candidates = {}
     for _,filename in ipairs(files) do
         local key,versioned = splitMissionFilename(filename)
-        if key and pathIsFile("missions/" .. filename) then
+        if key and not indexedFiles[filename:lower()] and pathIsFile("missions/" .. filename) then
             local folded = key:lower()
             local candidate = candidates[folded]
             if not candidate or (versioned and not candidate.versioned) then
@@ -2367,7 +2410,7 @@ addEventHandler("dyom:stop", resourceRoot, function()
     else stopMission(client,true) end
 end)
 
-addEventHandler("dyom:save", resourceRoot, function(m)
+addEventHandler("dyom:save", resourceRoot, function(m,useAccountFilename)
     local p = client
     if source ~= resourceRoot or not p or busy(p) then return end
     local author = accountOf(p)
@@ -2390,15 +2433,38 @@ addEventHandler("dyom:save", resourceRoot, function(m)
     end
     local externalPath = info and importedPath(info,key)
     local path = externalPath or missionPath(key)
+    local filename = externalPath and info.file
+    local oldPath
+    if useAccountFilename == true or (info and info.accountFilename) then
+        filename = accountMissionFilename(author,c.name)
+        if externalPath and info.file:lower() == filename:lower() then filename = info.file end
+        path = "missions/" .. filename
+        local current = info and not info.hiddenLegacy and libraryMissionPath(info,key)
+        if current ~= path then
+            if missionFilenameTaken(filename) then
+                return msg(p,"That filename is already in use. Choose a different mission name.")
+            end
+            if current and (fileExists(current) or fileExists(current .. ".bak")) then oldPath = current end
+        end
+    end
     local previous = readFile(path)
     if not writeLibraryJSON(path,c) then return msg(p,"Could not write mission file.") end
     index[key] = { name = c.name, author = author, objectives = #c.objectives }
-    if externalPath then
-        index[key].file,index[key].managed = info.file,true
+    if filename then
+        index[key].file,index[key].managed = filename,true
+        index[key].accountFilename = useAccountFilename == true or info.accountFilename
     end
     if not saveIndex(index) then
         if previous then writeFile(path,previous) else fileDelete(path) end
         return msg(p,"Could not update the mission library.")
+    end
+    if oldPath then
+        local backup = oldPath .. ".bak"
+        if (fileExists(backup) and not fileDelete(backup)) or (fileExists(oldPath) and not fileDelete(oldPath)) then
+            index[key] = info
+            if saveIndex(index) then fileDelete(path) end
+            return msg(p,"Could not remove the previous mission file.")
+        end
     end
     outputChatBox(("[Missions] '%s' saved successfully."):format(c.name),p,120,225,140,false)
     if c.reward > 0 and not c.rewardApproved then msg(p,"Reward saved as a draft. An approved account must save to enable payouts.") end
@@ -2431,14 +2497,10 @@ addEventHandler("dyom:requestList", resourceRoot, function(explicit)
 end)
 
 local function loadMission(key)
-    if type(key) ~= "string" or key == "" or keyOf(key) ~= key then return nil end
+    if not validLibraryKey(key) then return nil end
     local info = loadIndex()[key]
     if type(info) ~= "table" or info.hiddenLegacy then return nil end
-    local path = importedPath(info,key)
-    if not path then
-        path = missionPath(key)
-        if not fileExists(path) and not fileExists(path .. ".bak") then path = legacyMissionPath(key) end
-    end
+    local path = libraryMissionPath(info,key)
     local mission,reason,raw = decodeMissionFile(path)
     return mission,reason,mission and raw.rewardApproved == true and (not info.file or info.managed == true)
 end
@@ -2554,7 +2616,7 @@ end)
 
 addEventHandler("dyom:delete", resourceRoot, function(key)
     local p = client
-    if source ~= resourceRoot or not p or busy(p) or type(key) ~= "string" or key == "" or keyOf(key) ~= key then return end
+    if source ~= resourceRoot or not p or busy(p) or not validLibraryKey(key) then return end
     local index = loadIndex()
     local info = index[key]
     if not info or info.hiddenLegacy then return end
@@ -2562,9 +2624,8 @@ addEventHandler("dyom:delete", resourceRoot, function(key)
     if not (author and info.author == author and (not info.file or info.managed)) and not canManageLibrary(p) then
         return msg(p, "You can only delete your own missions.")
     end
-    local path = importedPath(info,key)
+    local path = libraryMissionPath(info,key)
     local legacy = legacyMissionPath(key)
-    if not path then path = fileExists(missionPath(key)) and missionPath(key) or legacy end
     index[key] = path ~= legacy and fileExists(legacy) and {hiddenLegacy=true} or nil
     if not saveIndex(index) then return msg(p,"Could not update the mission library.") end
     if fileExists(path) and not fileDelete(path) then
