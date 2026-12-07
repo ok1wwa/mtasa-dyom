@@ -60,16 +60,22 @@ local function updateMenuKeyCaption()
     guiSetText(gui.menuKey,choosingMenuKey and "Press a key (Esc to cancel)" or "Open editor: "..menuKey:upper())
 end
 
+-- ORIGINAL = objective kinds the original DYOM has; OPTIONAL = new in MTA DYOM.
+-- `name` is shown in the category list, `label` in the objectives table.
 local objectiveCategories = {
-    {name="Events",types={checkpoint=true,collect=true,collectSet=true,countdown=true,cutscene=true,message=true,wait=true,changeEnvironment=true,parallel=true,retryPoint=true,missionItemCollect=true,missionItemDeliver=true}},
-    {name="Player",types={teleport=true,playerDialogue=true,stripWeapons=true,animation=true}},
-    {name="Actors",types={kill=true,stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
-    {name="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true,damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true}}
+    {name="Original: Events",label="Events",types={checkpoint=true,collect=true,collectSet=true,countdown=true,cutscene=true,message=true,wait=true,changeEnvironment=true}},
+    {name="Original: Player",label="Player",types={teleport=true,stripWeapons=true,animation=true}},
+    {name="Original: Actors",label="Actors",types={kill=true}},
+    {name="Original: Vehicles",label="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true}},
+    {name="Optional: Events",label="Events",types={parallel=true,retryPoint=true,missionItemCollect=true,missionItemDeliver=true}},
+    {name="Optional: Player",label="Player",types={playerDialogue=true}},
+    {name="Optional: Actors",label="Actors",types={stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
+    {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true}}
 }
 
 local function objectiveCategory(kind)
     for _, category in ipairs(objectiveCategories) do
-        if category.types[kind] then return category.name end
+        if category.types[kind] then return category.label or category.name end
     end
     return "Unknown"
 end
@@ -1655,8 +1661,8 @@ local function buildGui()
     gui.text = edit(tObjectives,"",45,10,340)
     local limitLabel = rowLabel(tObjectives,"Time limit (seconds, 0 = off)",10,42,178)
     gui.limit = edit(tObjectives,0,190,42,50)
-    local category = guiCreateComboBox(10,75,112,112,"",false,tObjectives)
-    local types = guiCreateComboBox(127,75,123,190,"",false,tObjectives)
+    local category = guiCreateComboBox(10,75,135,260,"",false,tObjectives)
+    local types = guiCreateComboBox(150,75,105,190,"",false,tObjectives)
     local categories = objectiveCategories
     local visibleTypes = {}
     local addObjectiveButton
@@ -1673,7 +1679,7 @@ local function buildGui()
         layout.setFormPosition(tObjectives,gui.limit,190,limitY)
         local menuShift = retryPoint and 62 or 0
         layout.setFormPosition(tObjectives,category,10,75-menuShift)
-        layout.setFormPosition(tObjectives,types,127,75-menuShift)
+        layout.setFormPosition(tObjectives,types,150,75-menuShift)
         layout.setFormPosition(tObjectives,addObjectiveButton,259,retryPoint and 10 or 74)
     end
     local function showCategory()

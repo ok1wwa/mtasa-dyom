@@ -899,8 +899,8 @@ local function integrateObjectivesTab(addBtnX, addBtnY, addBtnW, addBtnH)
 
     -- Expand category dropdown height slightly so all 5 categories are visible without scroll
     local cw = guiGetSize(objCatCombo, false)
-    guiSetSize(objCatCombo, cw, 134 * sc, false)
-    OBJ_CATEGORY_INDEX = guiComboBoxAddItem(objCatCombo, "Objects")
+    guiSetSize(objCatCombo, cw, 260 * sc, false)
+    OBJ_CATEGORY_INDEX = guiComboBoxAddItem(objCatCombo, "Optional: Objects")
 
     objectivesIntegrated = true
     -- Create swap-in "Add objective" button for when "Objects" category is active

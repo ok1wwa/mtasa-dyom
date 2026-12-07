@@ -549,8 +549,8 @@ local function integratePoliceCategory()
 
     policeIntegrated = true
     local cw = guiGetSize(objCatCombo, false)
-    guiSetSize(objCatCombo, cw, 156 * sc, false)
-    POLICE_CAT_INDEX = guiComboBoxAddItem(objCatCombo, "Police")
+    guiSetSize(objCatCombo, cw, 260 * sc, false)
+    POLICE_CAT_INDEX = guiComboBoxAddItem(objCatCombo, "Original: Wanted")
 
     -- Create click-interceptor overlay WITHOUT registering a duplicate button in L.styleButton
     local bx, by = guiGetPosition(origAddObjBtn, false)
