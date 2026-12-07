@@ -1452,8 +1452,8 @@ local function buildGui()
         layout.updateWaypointGuidesCaption()
     end,false)
     layout.registerSettingsControls(themeMenu,waypointGuides,{
-        {settingsTitle,settingsX,24,270,18},{scaleTitle,settingsX,scaleTitleY,200,70},
-        {scaleValue,303,sliderY,70,94},{previewTitle,settingsX,previewTitleY,200,119},
+        {settingsTitle,settingsX,24,270,"appearanceY"},{scaleTitle,settingsX,scaleTitleY,200,"textSizeY"},
+        {scaleValue,303,sliderY,70,"sliderY"},{previewTitle,settingsX,previewTitleY,200,"previewTitleY"},
         {versionLabel,settingsX,settingsPosition.versionY,270},
     })
 
