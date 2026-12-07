@@ -305,14 +305,14 @@ function L.stylePickupInput(element,x,y,width,label,labelX)
     guiSetVisible(nativeLabel,nativeMode)
     pickupInputs[#pickupInputs+1] = {element=element,x=x,y=y,w=width,
         label=label,labelX=labelX,nativeLabel=nativeLabel}
-    guiSetAlpha(element,nativeMode and 1 or 0)
+    guiSetAlpha(element,theme ~= "neon" and 1 or 0)
     addEventHandler("onClientGUIFocus",element,function()
         focusedInput = element
         guiSetAlpha(element,1)
     end,false)
     addEventHandler("onClientGUIBlur",element,function()
         if focusedInput == element then focusedInput = nil end
-        guiSetAlpha(element,nativeMode and 1 or 0)
+        guiSetAlpha(element,theme ~= "neon" and 1 or 0)
     end,false)
 end
 
@@ -459,7 +459,7 @@ function L.setTheme(id)
     for _, label in ipairs(nativeLabels) do recolorLabel(label) end
     for _, input in ipairs(pickupInputs) do
         guiSetVisible(input.nativeLabel,enabled)
-        guiSetAlpha(input.element,(enabled or focusedInput == input.element) and 1 or 0)
+        guiSetAlpha(input.element,(id ~= "neon" or focusedInput == input.element) and 1 or 0)
     end
     return true
 end
@@ -767,11 +767,12 @@ addEventHandler("onClientRender",root,function()
             local x,y = pickupInputPosition(input,index)
             x,y = pageX+x,pageY+y
             textAt(input.label,labelX,y,x-labelX-8,24,colors.ink,paper and 0.95 or 1.15,headingFont,"left")
-            rounded(x,y,input.w,24,3,colors.input)
-            if focusedInput ~= input.element then
-                local value = guiGetText(input.element)
-                if not paper then value = "[ "..value.." ]" end
-                textAt(value,x+6,y,input.w-12,24,colors.ink,paper and 0.95 or 1.12,"sans","left")
+            if not paper then
+                rounded(x,y,input.w,24,3,colors.input)
+                if focusedInput ~= input.element then
+                    local value = "[ "..guiGetText(input.element).." ]"
+                    textAt(value,x+6,y,input.w-12,24,colors.ink,1.12,"sans","left")
+                end
             end
         end
         if paper and pickupMenu then
