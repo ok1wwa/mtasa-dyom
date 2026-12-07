@@ -33,8 +33,9 @@ local selectedPickupKind
 local M
 local layout = DyomLayout
 local preferencePath = "@dyom-interface.xml"
-local editorKey = "f7"
-local choosingEditorKey = false
+local menuKey = "u"
+function dyomEditorMenuKey() return menuKey end
+local choosingMenuKey = false
 
 local function getPreference(name)
     if not fileExists(preferencePath) then return end
@@ -54,9 +55,9 @@ local function savePreference(name,value)
     return saved
 end
 
-local function updateEditorKeyCaption()
-    if not isElement(gui.editorKey) then return end
-    guiSetText(gui.editorKey,choosingEditorKey and "Press a key (Esc to cancel)" or "Open editor: "..editorKey:upper())
+local function updateMenuKeyCaption()
+    if not isElement(gui.menuKey) then return end
+    guiSetText(gui.menuKey,choosingMenuKey and "Press a key (Esc to cancel)" or "Open editor: "..menuKey:upper())
 end
 
 local objectiveCategories = {
@@ -721,12 +722,12 @@ addEventHandler("onClientRender", root, function()
         dxDrawText("+", sw / 2 - 20, sh / 2 - 20, sw / 2 + 20, sh / 2 + 20, tocolor(255, 255, 255, 255),
             1.6, "default-bold", "center", "center")
         local hint = editor.tool == "patrolWaypoints"
-            and "Waypoints: [LMB] add   [Backspace] remove last   [RMB / U] finish"
-            or editor.tool == "moveVehicle" and "Move vehicle: [LMB] confirm   [Wheel] rotate   [RMB / U] cancel"
-            or editor.tool == "checkpoint" and "Checkpoints: [LMB] add   [RMB / U] finish"
+            and "Waypoints: [LMB] add   [Backspace] remove last   [RMB / " .. menuKey:upper() .. "] finish"
+            or editor.tool == "moveVehicle" and "Move vehicle: [LMB] confirm   [Wheel] rotate   [RMB / " .. menuKey:upper() .. "] cancel"
+            or editor.tool == "checkpoint" and "Checkpoints: [LMB] add   [RMB / " .. menuKey:upper() .. "] finish"
             or (D.itemObjectives[editor.tool] and "Place with LMB\nRMB: editor"
                 or ((editor.tool == "vehicle" or editor.tool == "actor" or editor.tool == "start" or editor.tool == "pickup") and "Place with LMB\nRotate with mouse wheel"
-                or ("Tool: " .. editor.tool .. "   [X] place   [U] menu")))
+                or ("Tool: " .. editor.tool .. "   [X] place   [" .. menuKey:upper() .. "] menu")))
         dxDrawText(hint, 0, sh * 0.55, sw, sh * 0.6,
             tocolor(255, 255, 255, 255), 1.1, "default-bold", "center", "center")
     end
@@ -860,7 +861,7 @@ local function beginWaypoints(row,key,subject,onFinish)
     editor.onWaypointsDone = onFinish
     layout.setVisible(false)
     showCursor(false)
-    say("Left click to place waypoints. Backspace removes the last point. Right click or U finishes.")
+    say("Left click to place waypoints. Backspace removes the last point. Right click or " .. menuKey:upper() .. " finishes.")
 end
 
 openActionQueue = function(index,actor,selection)
@@ -1052,9 +1053,9 @@ local function addObjective(kind)
         editor.placement,editor.tool,editor.placementAnchor = o,kind,anchor
         layout.setVisible(false)
         showCursor(false)
-        say(kind == "checkpoint" and "Left click to place checkpoints. Right click or U finishes."
+        say(kind == "checkpoint" and "Left click to place checkpoints. Right click or " .. menuKey:upper() .. " finishes."
             or mousePlacement[kind] and "Place with LMB. RMB returns to the editor."
-            or "Aim at the world and press X to place. U reopens the editor.")
+            or "Aim at the world and press X to place. " .. menuKey:upper() .. " reopens the editor.")
         return
     end
     local index = insertObjective(o,anchor)
@@ -1342,7 +1343,7 @@ local function setTool(id)
         placementRotation = (rot + (id == "actor" and 180 or 0)) % 360
     end
     say((id == "vehicle" or id == "actor" or id == "start" or id == "pickup") and "Place with LMB. Rotate with mouse wheel. RMB returns to the editor."
-        or ("Tool: " .. id .. ". Aim and press X to place. U reopens the editor."))
+        or ("Tool: " .. id .. ". Aim and press X to place. " .. menuKey:upper() .. " reopens the editor."))
 end
 
 local function buildGui()
@@ -1480,11 +1481,11 @@ local function buildGui()
         layout.updateWaypointGuidesCaption()
     end
     addEventHandler("onClientGUIClick",waypointGuides,updateWaypointGuides,false)
-    gui.editorKey = button(shell.settings,"",settingsX,340,settingsPosition.menuWidth,function()
-        choosingEditorKey = true
-        updateEditorKeyCaption()
+    gui.menuKey = button(shell.settings,"",settingsX,340,settingsPosition.menuWidth,function()
+        choosingMenuKey = true
+        updateMenuKeyCaption()
     end)
-    updateEditorKeyCaption()
+    updateMenuKeyCaption()
     local function openMissions()
         triggerServerEvent("dyom:requestList",resourceRoot)
     end
@@ -1970,7 +1971,7 @@ addCommandHandler("dyom", function()
         layout.setVisible(true)
         showCursor(true)
         rebuildPreview()
-        say("Editor ON. U toggles the menu. X places the selected tool.")
+        say("Editor ON. " .. menuKey:upper() .. " toggles the menu. X places the selected tool.")
     else
         dyomCloseInspector()
         editor.tool,editor.placement = nil,nil
@@ -1981,49 +1982,15 @@ addCommandHandler("dyom", function()
     end
 end)
 
-local reservedEditorKeys = {
-    escape=true, f4=true, f5=true, u=true, f8=true, enter=true, num_enter=true,
-    backspace=true, space=true, x=true, delete=true,
-    lctrl=true, rctrl=true, lalt=true, ralt=true, lshift=true, rshift=true,
-}
-
 local function openEditorWithKey()
-    if choosingEditorKey or editor.testing or isMTAWindowActive() or guiGetInputEnabled()
+    if editor.testing or isMTAWindowActive() or guiGetInputEnabled()
         or layout.blocked() or dyomCutsceneActive or dyomCameraBusy()
         or dyomObjectEditorBusy() or dyomCarrecBusy()
         or getKeyState("lctrl") or getKeyState("rctrl") or getKeyState("lalt") or getKeyState("ralt") then return end
     executeCommandHandler("dyom")
 end
 
-local function setEditorKey(key)
-    if reservedEditorKeys[key] or key:match("^mouse") then return false end
-    if key == editorKey then return true end
-    if not bindKey(key,"down",openEditorWithKey) then return false end
-    unbindKey(editorKey,"down",openEditorWithKey)
-    editorKey = key
-    return true
-end
-
-bindKey(editorKey,"down",openEditorWithKey)
-local savedEditorKey = getPreference("editorKey")
-if savedEditorKey then setEditorKey(savedEditorKey) end
-
-addEventHandler("onClientKey",root,function(key,down)
-    if not choosingEditorKey or not down then return end
-    choosingEditorKey = false
-    if layout.selectedPage() == layout.settings and guiGetVisible(gui.window)
-        and not layout.blocked() and not isMTAWindowActive() and not key:match("^mouse") then
-        cancelEvent()
-        if key ~= "escape" then
-            if not setEditorKey(key) then
-                say("Choose a different keyboard key for the editor.")
-            elseif not savePreference("editorKey",editorKey) then
-                say("The editor key changed, but the setting could not be saved.")
-            end
-        end
-    end
-    updateEditorKeyCaption()
-end,true,"high")
+bindKey("f7","down",openEditorWithKey)
 
 addCommandHandler("missions", function()
     if dyomVehicleWorkshopOpen() or editor.vehicleMove then return end
@@ -2046,8 +2013,8 @@ local function exitWithKey()
 end
 bindKey(exitKey,"down",exitWithKey)
 addCommandHandler("dyomexitkey",function(_,key)
-    if not key or key:lower() == "f8" or key:lower() == "f5" or key:lower() == "f7" or key:lower() == "u" then
-        return say("Usage: /dyomexitkey <key>. F5, F7, F8 and U are reserved.")
+    if not key or key:lower() == "f8" or key:lower() == "f5" or key:lower() == "f7" or key:lower() == menuKey then
+        return say("Usage: /dyomexitkey <key>. F5, F7, F8 and the editor menu key are reserved.")
     end
     if key:lower() == exitKey:lower() then return end
     if bindKey(key,"down",exitWithKey) then
@@ -2065,8 +2032,8 @@ local function finishPlacement()
     showEditor()
 end
 
-bindKey("u", "down", function()
-    if isMTAWindowActive() or guiGetInputEnabled() then return end
+local function toggleEditorMenu()
+    if choosingMenuKey or isMTAWindowActive() or guiGetInputEnabled() then return end
     if not editor.active or editor.testing or dyomVehicleWorkshopOpen() or (dyomCameraBusy() and not dyomFreeCamActive()) then return end
     if editor.vehicleMove then return finishVehicleMove() end
     if dyomInspectorOpen() then dyomCloseInspector(); return end
@@ -2080,7 +2047,46 @@ bindKey("u", "down", function()
     end
     layout.setVisible(show)
     showCursor(show)
-end)
+end
+
+local reservedMenuKeys = {
+    escape=true, f4=true, f5=true, f7=true, f8=true, enter=true, num_enter=true,
+    backspace=true, space=true, x=true, delete=true,
+    b=true, f=true, g=true, r=true, w=true, a=true, s=true, d=true, e=true, q=true, c=true,
+    arrow_u=true, arrow_d=true, arrow_l=true, arrow_r=true, pgup=true, pgdn=true,
+    ["["]=true, ["]"]=true, ["-"]=true, ["="]=true, num_sub=true, num_add=true,
+    lctrl=true, rctrl=true, lalt=true, ralt=true, lshift=true, rshift=true,
+}
+
+local function setMenuKey(key)
+    if reservedMenuKeys[key] or key == exitKey:lower() or key:match("^mouse") then return false end
+    if key == menuKey then return true end
+    if not bindKey(key,"down",toggleEditorMenu) then return false end
+    unbindKey(menuKey,"down",toggleEditorMenu)
+    menuKey = key
+    return true
+end
+
+bindKey(menuKey,"down",toggleEditorMenu)
+local savedMenuKey = getPreference("menuKey")
+if savedMenuKey then setMenuKey(savedMenuKey) end
+
+addEventHandler("onClientKey",root,function(key,down)
+    if not choosingMenuKey or not down then return end
+    choosingMenuKey = false
+    if layout.selectedPage() == layout.settings and guiGetVisible(gui.window)
+        and not layout.blocked() and not isMTAWindowActive() and not key:match("^mouse") then
+        cancelEvent()
+        if key ~= "escape" then
+            if not setMenuKey(key) then
+                say("Choose a different keyboard key for the editor.")
+            elseif not savePreference("menuKey",menuKey) then
+                say("The editor menu key changed, but the setting could not be saved.")
+            end
+        end
+    end
+    updateMenuKeyCaption()
+end,true,"high")
 
 bindKey("backspace","down",function()
     if not editor.active or editor.testing or dyomCameraBusy() or editor.tool ~= "patrolWaypoints"
