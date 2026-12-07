@@ -40,11 +40,11 @@ local theme, colors = "dossier", dossier
 local positions = {}
 local pickupInputs = {}
 local pickupMenu
-local pickupDossier = {inputX=108,firstY=24,rowGap=32,menuY=156,buttonY=194,helpY=232}
+local pickupGeometry = {inputX=108,firstY=24,rowGap=32,menuY=156,buttonY=194,helpY=232}
 local paperLists = {}
 local nativeLabels = {}
 local nativeMode = false
-local focusedInput, savedCursorAlpha
+local savedCursorAlpha
 local textSlider
 local settings
 local neonInsets = {}
@@ -123,7 +123,9 @@ local function paintButton(item,mx,my,style)
     local label = item.page and item.label or guiGetText(item.element)
     local fontSize = item.page and tabFontSize
         or math.min(1.02,(w-8)/math.max(1,dxGetTextWidth(label,1,headingFont)))
-    if theme == "dossier" then fontSize = math.min(fontSize,item.page and 0.78 or 0.9) end
+    if theme == "dossier" or item.parent == L.pickups then
+        fontSize = math.min(fontSize,item.page and 0.78 or 0.9)
+    end
     textAt(label,x,y,w,h,palette.text or colors.ink,fontSize,headingFont,"center")
     return hover
 end
@@ -300,46 +302,36 @@ local function icon(kind,x,y)
     end
 end
 
-function L.stylePickupInput(element,x,y,width,label,labelX)
+function L.registerPickupInput(element,x,y,label,labelX)
     local nativeLabel = guiCreateLabel(labelX*scale,y*scale,(x-labelX)*scale,24*scale,label,false,L.pickups)
     guiSetVisible(nativeLabel,nativeMode)
-    pickupInputs[#pickupInputs+1] = {element=element,x=x,y=y,w=width,
+    pickupInputs[#pickupInputs+1] = {element=element,x=x,y=y,
         label=label,labelX=labelX,nativeLabel=nativeLabel}
-    guiSetAlpha(element,theme ~= "neon" and 1 or 0)
-    addEventHandler("onClientGUIFocus",element,function()
-        focusedInput = element
-        guiSetAlpha(element,1)
-    end,false)
-    addEventHandler("onClientGUIBlur",element,function()
-        if focusedInput == element then focusedInput = nil end
-        guiSetAlpha(element,theme ~= "neon" and 1 or 0)
-    end,false)
 end
 
 local function pickupInputPosition(input,index)
-    if theme == "dossier" then
-        return pickupDossier.inputX,pickupDossier.firstY+(index-1)*pickupDossier.rowGap
+    if not nativeMode then
+        return pickupGeometry.inputX,pickupGeometry.firstY+(index-1)*pickupGeometry.rowGap
     end
     return input.x,input.y
 end
 
 local function syncPickupLayout()
-    local paper = theme == "dossier"
     for index,input in ipairs(pickupInputs) do
         local x,y = pickupInputPosition(input,index)
         guiSetPosition(input.element,x*scale,y*scale,false)
     end
     for _,button in ipairs(buttons) do
         if button.parent == L.pickups then
-            local y = paper and pickupDossier.buttonY or button.pickupY
+            local y = nativeMode and button.pickupY or pickupGeometry.buttonY
             button.y = pageY+y
             guiSetPosition(button.element,(button.x-pageX)*scale,y*scale,false)
         end
     end
     if pickupMenu then
-        local y = paper and pickupDossier.menuY or pickupMenu.y
+        local y = nativeMode and pickupMenu.y or pickupGeometry.menuY
         guiSetPosition(pickupMenu.element,pickupMenu.x*scale,y*scale,false)
-        guiSetAlpha(pickupMenu.element,(not paper or guiComboBoxIsOpen(pickupMenu.element)) and 1 or 0)
+        guiSetAlpha(pickupMenu.element,(nativeMode or guiComboBoxIsOpen(pickupMenu.element)) and 1 or 0)
     end
 end
 
@@ -459,7 +451,6 @@ function L.setTheme(id)
     for _, label in ipairs(nativeLabels) do recolorLabel(label) end
     for _, input in ipairs(pickupInputs) do
         guiSetVisible(input.nativeLabel,enabled)
-        guiSetAlpha(input.element,(id ~= "neon" or focusedInput == input.element) and 1 or 0)
     end
     return true
 end
@@ -600,7 +591,7 @@ addEventHandler("onClientClick",root,function(button,state)
     if not guiGetVisible(L.window) or (L.blocked and L.blocked()) then return end
     local mx,my = cursor()
     if theme == "neon" and selected == L.settings and settings and guiComboBoxIsOpen(settings.menu) then return end
-    if theme == "dossier" and selected == L.pickups and pickupMenu and guiComboBoxIsOpen(pickupMenu.element) then return end
+    if not nativeMode and selected == L.pickups and pickupMenu and guiComboBoxIsOpen(pickupMenu.element) then return end
     if theme == "neon" and selected == L.settings and textSlider
         and contains(textSlider.x,textSlider.y,textSlider.w,20,mx,my) then
         dragging = "textSlider"
@@ -761,27 +752,19 @@ addEventHandler("onClientRender",root,function()
         end
     end
     if selected==L.pickups then
-        local paper = theme == "dossier"
         for index,input in ipairs(pickupInputs) do
             local labelX = pageX+input.labelX
             local x,y = pickupInputPosition(input,index)
             x,y = pageX+x,pageY+y
-            textAt(input.label,labelX,y,x-labelX-8,24,colors.ink,paper and 0.95 or 1.15,headingFont,"left")
-            if not paper then
-                rounded(x,y,input.w,24,3,colors.input)
-                if focusedInput ~= input.element then
-                    local value = "[ "..guiGetText(input.element).." ]"
-                    textAt(value,x+6,y,input.w-12,24,colors.ink,1.12,"sans","left")
-                end
-            end
+            textAt(input.label,labelX,y,x-labelX-8,24,colors.ink,0.95,headingFont,"left")
         end
-        if paper and pickupMenu then
+        if pickupMenu then
             local element = pickupMenu.element
             local open = guiComboBoxIsOpen(element)
             local alpha = open and 1 or 0
             if guiGetAlpha(element) ~= alpha then guiSetAlpha(element,alpha) end
             if not open then
-                local x,y,w = pageX+pickupMenu.x,pageY+pickupDossier.menuY,pickupMenu.w
+                local x,y,w = pageX+pickupMenu.x,pageY+pickupGeometry.menuY,pickupMenu.w
                 local hover = contains(x,y,w,24,mx,my)
                 local palette = colors.buttons.gold
                 rounded(x,y,w,24,4,palette.line)
@@ -794,10 +777,9 @@ addEventHandler("onClientRender",root,function()
                 hand = hover or hand
             end
         end
-        local helpY = paper and pageY+pickupDossier.helpY or 397
-        local helpSize = paper and 0.88 or 1.02
-        textAt("Weapon 0 places an object.",80,helpY,350,24,colors.ink,helpSize,"sans","left")
-        textAt("Edit a pick-up to change its type.",80,helpY+(paper and 20 or 25),350,23,colors.ink,helpSize,"sans","left")
+        local helpY = pageY+pickupGeometry.helpY
+        textAt("Weapon 0 places an object.",80,helpY,350,24,colors.ink,0.88,"sans","left")
+        textAt("Edit a pick-up to change its type.",80,helpY+20,350,23,colors.ink,0.88,"sans","left")
     end
     if hand and mx and not isMTAWindowActive() then
         if not savedCursorAlpha then
