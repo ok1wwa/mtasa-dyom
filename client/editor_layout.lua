@@ -40,26 +40,28 @@ local theme, colors = "dossier", dossier
 local positions = {}
 local pickupInputs = {}
 local pickupMenu
-local pickupGeometry = {inputX=108,firstY=24,rowGap=32,menuY=156,buttonY=194,helpY=232}
+local formTop = 25
+local pickupGeometry = {inputX=108,rowGap=32,menuY=formTop+132,buttonY=formTop+170,helpY=formTop+208}
 local paperLists = {}
 local nativeLabels = {}
 local nativeMode = false
 local savedCursorAlpha
 local textSlider
 local settings
-local neonInsets = {}
+local formInsets = {}
 local iconAssets = {
     armour="client/ui/armour.png", weapon="client/ui/rifle.png", hand="client/ui/hand.png",
 }
 
 DyomLayout = {scale=scale}
 local L = DyomLayout
+L.formTop = formTop
 local settingsGeometry = {x=20,menuY=52,menuWidth=326,sliderY=121,previewY=184,waypointsY=242,versionY=438}
 local dossierSettings = {
-    appearanceY=18, menuY=46,
-    textSizeY=74, sliderY=102,
-    previewTitleY=130, previewY=158,
-    waypointsY=183, -- Centre the 26-unit checkbox on the 186–206 row.
+    appearanceY=formTop, menuY=formTop+28,
+    textSizeY=formTop+56, sliderY=formTop+84,
+    previewTitleY=formTop+112, previewY=formTop+140,
+    waypointsY=formTop+165,
 }
 L.settingsGeometry = settingsGeometry
 L.window = guiCreateStaticImage(left,top,width*scale,height*scale,clearImage,false)
@@ -175,7 +177,7 @@ function L.styleButton(element,parent,label,x,y,w,h)
     guiSetAlpha(element,nativeMode and 1 or 0)
     buttons[#buttons+1] = {
         element=element,parent=parent,label=label,x=x+(parent==L.window and 0 or pageX),y=y+(parent==L.window and 0 or pageY),
-        w=w,h=h,pickupY=parent==L.pickups and y or nil,style=(label=="Place pick-up" and "green")
+        w=w,h=h,style=(label=="Place pick-up" and "green")
             or ((label=="Delete" or label=="Delete selected") and "red") or "gold",
     }
 end
@@ -302,41 +304,38 @@ local function icon(kind,x,y)
     end
 end
 
-function L.registerPickupInput(element,x,y,label,labelX)
-    local nativeLabel = guiCreateLabel(labelX*scale,y*scale,(x-labelX)*scale,24*scale,label,false,L.pickups)
-    guiSetVisible(nativeLabel,nativeMode)
-    pickupInputs[#pickupInputs+1] = {element=element,x=x,y=y,
-        label=label,labelX=labelX,nativeLabel=nativeLabel}
+local function pickupInputPosition(index)
+    return pickupGeometry.inputX,formTop+(index-1)*pickupGeometry.rowGap
 end
 
-local function pickupInputPosition(input,index)
-    if not nativeMode then
-        return pickupGeometry.inputX,pickupGeometry.firstY+(index-1)*pickupGeometry.rowGap
-    end
-    return input.x,input.y
+function L.registerPickupInput(element,label,labelX)
+    local x,y = pickupInputPosition(#pickupInputs+1)
+    local nativeLabel = guiCreateLabel(labelX*scale,y*scale,(x-labelX)*scale,24*scale,label,false,L.pickups)
+    guiSetVisible(nativeLabel,nativeMode)
+    pickupInputs[#pickupInputs+1] = {element=element,label=label,labelX=labelX,nativeLabel=nativeLabel}
 end
 
 local function syncPickupLayout()
     for index,input in ipairs(pickupInputs) do
-        local x,y = pickupInputPosition(input,index)
+        local x,y = pickupInputPosition(index)
         guiSetPosition(input.element,x*scale,y*scale,false)
     end
     for _,button in ipairs(buttons) do
         if button.parent == L.pickups then
-            local y = nativeMode and button.pickupY or pickupGeometry.buttonY
+            local y = pickupGeometry.buttonY
             button.y = pageY+y
             guiSetPosition(button.element,(button.x-pageX)*scale,y*scale,false)
         end
     end
     if pickupMenu then
-        local y = nativeMode and pickupMenu.y or pickupGeometry.menuY
+        local y = pickupGeometry.menuY
         guiSetPosition(pickupMenu.element,pickupMenu.x*scale,y*scale,false)
         guiSetAlpha(pickupMenu.element,(nativeMode or guiComboBoxIsOpen(pickupMenu.element)) and 1 or 0)
     end
 end
 
-function L.registerPickupMenu(element,x,y,w)
-    pickupMenu = {element=element,x=x,y=y,w=w}
+function L.registerPickupMenu(element,x,w)
+    pickupMenu = {element=element,x=x,w=w}
     syncPickupLayout()
 end
 
@@ -378,13 +377,13 @@ function L.updateWaypointGuidesCaption()
     guiSetText(settings.waypointCaption,caption)
 end
 
-function L.neonInset(page)
-    local inset = neonInsets[page]
-    return theme == "neon" and inset and inset.amount or 0
+function L.formInset(page)
+    local inset = formInsets[page]
+    return inset and inset.amount or 0
 end
 
-local function syncNeonInset(page,inset)
-    local offset = L.neonInset(page)
+local function syncFormInset(page,inset)
+    local offset = L.formInset(page)
     for element,position in pairs(inset.positions) do
         guiSetPosition(element,position[1],position[2]+offset*scale,false)
     end
@@ -396,17 +395,17 @@ local function syncNeonInset(page,inset)
 end
 
 function L.setFormPosition(page,element,x,y)
-    local inset = neonInsets[page]
+    local inset = formInsets[page]
     if inset then
         inset.positions[element] = {x*scale,y*scale}
-        syncNeonInset(page,inset)
+        syncFormInset(page,inset)
     else
         guiSetPosition(element,x*scale,y*scale,false)
     end
 end
 
-function L.registerNeonInset(page,amount,catalog)
-    local inset = {positions={},amount=amount}
+function L.alignFormTop(page,firstY,catalog)
+    local inset = {positions={},amount=formTop-firstY}
     for _,element in ipairs(getElementChildren(page)) do inset.positions[element] = {guiGetPosition(element,false)} end
     for _,paper in ipairs(paperLists[page] or {}) do
         if paper.grid == catalog then
@@ -414,8 +413,8 @@ function L.registerNeonInset(page,amount,catalog)
             break
         end
     end
-    neonInsets[page] = inset
-    syncNeonInset(page,inset)
+    formInsets[page] = inset
+    syncFormInset(page,inset)
 end
 
 function L.setTheme(id)
@@ -445,7 +444,6 @@ function L.setTheme(id)
     if textSlider then guiSetVisible(textSlider.element,id ~= "neon") end
     syncSettings()
     syncPickupLayout()
-    for page,inset in pairs(neonInsets) do syncNeonInset(page,inset) end
     syncTabs()
     for _, item in ipairs(buttons) do guiSetAlpha(item.element,enabled and 1 or 0) end
     for _, label in ipairs(nativeLabels) do recolorLabel(label) end
@@ -470,8 +468,8 @@ function L.useNative(enabled)
 end
 
 function L.createStatsMemo()
-    local memo = guiCreateMemo((list.x-pageX)*scale,nativeRightTop*scale,
-        list.w*scale,nativeRightHeight*scale,"",false,L.stats)
+    local memo = guiCreateMemo(10*scale,formTop*scale,
+        list.w*scale,list.h*scale,"",false,L.stats)
     guiMemoSetReadOnly(memo,true)
     L.statsMemo = memo
     guiSetVisible(memo,nativeMode)
@@ -479,7 +477,9 @@ function L.createStatsMemo()
 end
 
 function L.registerStats(grid)
-    L.registerList(L.stats,grid,{{"Mission statistics",335}},true)
+    L.registerList(L.stats,grid,{{"Mission statistics",335}},true,{
+        x=10,y=formTop,w=list.w,h=list.h,rowHeight=list.rowHeight,
+    })
 end
 
 local function drawPaperList(paper,mx,my)
@@ -754,7 +754,7 @@ addEventHandler("onClientRender",root,function()
     if selected==L.pickups then
         for index,input in ipairs(pickupInputs) do
             local labelX = pageX+input.labelX
-            local x,y = pickupInputPosition(input,index)
+            local x,y = pickupInputPosition(index)
             x,y = pageX+x,pageY+y
             textAt(input.label,labelX,y,x-labelX-8,24,colors.ink,0.95,headingFont,"left")
         end
