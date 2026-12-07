@@ -1446,12 +1446,20 @@ local function buildGui()
     end,false)
     local waypointGuides = guiCreateCheckBox(settingsX*uiScale,settingsPosition.waypointsY*uiScale,355*uiScale,26*uiScale,
         "Waypoint guides: On",showWaypointGuides,false,shell.settings)
-    addEventHandler("onClientGUIClick",waypointGuides,function(button,state)
+    local waypointCaption = guiCreateLabel(settingsX+15,settingsPosition.waypointsY,340,26,"",false,shell.settings)
+    guiLabelSetColor(waypointCaption,0,0,0)
+    guiLabelSetVerticalAlign(waypointCaption,"center")
+    local function updateWaypointGuides(button,state)
         if button ~= "left" or (state and state ~= "up") then return end
+        if source == waypointCaption then
+            guiCheckBoxSetSelected(waypointGuides,not guiCheckBoxGetSelected(waypointGuides))
+        end
         showWaypointGuides = guiCheckBoxGetSelected(waypointGuides)
         layout.updateWaypointGuidesCaption()
-    end,false)
-    layout.registerSettingsControls(themeMenu,waypointGuides,{
+    end
+    addEventHandler("onClientGUIClick",waypointGuides,updateWaypointGuides,false)
+    addEventHandler("onClientGUIClick",waypointCaption,updateWaypointGuides,false)
+    layout.registerSettingsControls(themeMenu,waypointGuides,waypointCaption,{
         {settingsTitle,settingsX,24,270,"appearanceY"},{scaleTitle,settingsX,scaleTitleY,200,"textSizeY"},
         {scaleValue,303,sliderY,70,"sliderY"},{previewTitle,settingsX,previewTitleY,200,"previewTitleY"},
         {versionLabel,settingsX,settingsPosition.versionY,270},
