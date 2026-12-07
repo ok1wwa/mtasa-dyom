@@ -3,13 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
-## 0.3.10.1 - Edition 7b (reworked): model preview is a screen overlay
-- The Objects tab model preview is now a scaled overlay on the left of the screen that does not interact with the world.
-  A small shader (`client/shaders/model_preview.fx`) draws the model at a fixed screen position with its own simple
-  lighting and ignores the world camera and depth.
-- It spins once about every 6 seconds with a slight tilt, scaled to fit, with the model ID underneath.
-- Shown only while the Objects tab is open. If the shader cannot be created a chat line says so and the preview is off.
-- The model object itself is kept in front of the camera only so the game draws it; it never appears in the world.
+## 0.3.10.0 - Edition 7b: spinning model preview
+- Objects tab: the selected catalogue model, or the model ID you type, is shown as a spinning 3D preview on the left
+  side of the screen (one full turn about every 6 seconds), sized to fit, with its model ID underneath.
+- It appears only while the Objects tab is open and disappears when you leave the tab, place an object or close the editor.
 
 ## 0.3.9.9 - Edition 7: original DYOM objects separate from all other objects
 - Objects tab: the category list starts with **Original DYOM** (selected by default), which lists the 387 objects of

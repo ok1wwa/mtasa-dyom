@@ -620,10 +620,8 @@ end)
 -------------------------------------------------------------------------------
 -- Build the "Objects" Tab UI & Objectives Tab "Objects" Category on start
 -------------------------------------------------------------------------------
--- Spinning model preview: a screen overlay on the left side. The object is placed in front of the camera only so the
--- game draws it; client/shaders/model_preview.fx moves its vertices to the overlay area and replaces its textures,
--- so nothing of it shows up in the world.
-local modelPreview = { model = nil, el = nil, shader = nil, failed = false }
+-- Spinning model preview on the left side of the screen for the selected catalogue model.
+local modelPreview = { model = nil, el = nil }
 local previewTimer
 
 local function destroyModelPreview()
@@ -644,26 +642,11 @@ local function previewTabVisible()
         and isElement(objectsPage) and L.selectedPage and L.selectedPage() == objectsPage
 end
 
-local function previewShader()
-    if modelPreview.failed then return nil end
-    if not isElement(modelPreview.shader) then
-        modelPreview.shader = dxCreateShader("client/shaders/model_preview.fx", 0, 0, false, "object")
-        if not modelPreview.shader then
-            modelPreview.failed = true
-            outputChatBox("[Objects] The model preview shader could not be created, so the preview is disabled.", 255, 200, 90)
-            return nil
-        end
-    end
-    return modelPreview.shader
-end
-
 addEventHandler("onClientRender", root, function()
     if not modelPreview.model or not previewTabVisible() then
         destroyModelPreview()
         return
     end
-    local shader = previewShader()
-    if not shader then return end
     if not isElement(modelPreview.el) then
         local el = createObject(modelPreview.model, 0, 0, 0)
         if not el then
@@ -672,57 +655,38 @@ addEventHandler("onClientRender", root, function()
         end
         setElementCollisionsEnabled(el, false)
         setElementFrozen(el, true)
-        engineApplyShaderToWorldTexture(shader, "*", el)
         modelPreview.el = el
     end
     local el = modelPreview.el
-    -- keep the object inside the view so it is never culled; the shader moves what is drawn
-    local cx, cy, cz, lx, ly, lz = getCameraMatrix()
+    setElementInterior(el, getElementInterior(localPlayer))
+    setElementDimension(el, getElementDimension(localPlayer))
+    local cx, cy, cz, lx, ly, lz, _, fov = getCameraMatrix()
     local fx, fy, fz = lx - cx, ly - cy, lz - cz
     local length = math.sqrt(fx * fx + fy * fy + fz * fz)
     if length < 0.001 then return end
-    setElementInterior(el, getElementInterior(localPlayer))
-    setElementDimension(el, getElementDimension(localPlayer))
-    setElementPosition(el, cx + fx / length * 6, cy + fy / length * 6, cz + fz / length * 6)
-
-    local minX, minY, minZ, maxX, maxY, maxZ = getElementBoundingBox(el)
-    if not minX then return end
-    local ox, oy, oz = (minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2
-    local radius = math.max(0.2, math.sqrt((maxX - minX) ^ 2 + (maxY - minY) ^ 2 + (maxZ - minZ) ^ 2) / 2)
-    local spin = math.rad((getTickCount() * 0.06) % 360)
-    local tilt = math.rad(-14)
-    local cs, sn, ct, st = math.cos(spin), math.sin(spin), math.cos(tilt), math.sin(tilt)
-    -- rotation of model axes: spin about Z, then tilt about X (row vectors, so F(e_i) are the matrix rows)
-    local function rotate(x, y, z)
-        local x1, y1 = x * cs - y * sn, x * sn + y * cs
-        return x1, y1 * ct - z * st, y1 * st + z * ct
-    end
+    fx, fy, fz = fx / length, fy / length, fz / length
+    local rx, ry = fy, -fx
+    local rl = math.sqrt(rx * rx + ry * ry)
+    if rl < 0.001 then return end
+    rx, ry = rx / rl, ry / rl
+    local ux, uy, uz = ry * fz, -rx * fz, rx * fy - ry * fx
+    local radius = math.max(0.3, math.min(60, getElementRadius(el) or 1))
+    local _, _, minZ, _, _, maxZ = getElementBoundingBox(el)
+    local centerZ = (minZ and maxZ) and (minZ + maxZ) / 2 or 0
+    local half = math.tan(math.rad((fov or 70) / 2))
+    local distance = radius * 2 / (0.32 * 2 * half)
     local sw, sh = guiGetScreenSize()
-    local ky = 0.27 / radius
-    local kx = ky * sh / sw
-    local kz = 0.01 / radius
-    local centerX, centerY = -0.62, 0.05
-    local r0x, r0y, r0z = rotate(1, 0, 0)
-    local r1x, r1y, r1z = rotate(0, 1, 0)
-    local r2x, r2y, r2z = rotate(0, 0, 1)
-    local cx2, cy2, cz2 = rotate(ox, oy, oz)
-    dxSetShaderValue(shader, "gPreview", {
-        { kx * r0x, ky * r0z, kz * r0y, 0 },
-        { kx * r1x, ky * r1z, kz * r1y, 0 },
-        { kx * r2x, ky * r2z, kz * r2y, 0 },
-        { centerX - kx * cx2, centerY - ky * cz2, 0.5 - kz * cy2, 1 },
-    })
-    dxSetShaderValue(shader, "gRotate0", r0x, r0y, r0z)
-    dxSetShaderValue(shader, "gRotate1", r1x, r1y, r1z)
-    dxSetShaderValue(shader, "gRotate2", r2x, r2y, r2z)
-
-    local labelX = (centerX + 1) / 2 * sw
-    dxDrawText(("Model %d"):format(modelPreview.model), labelX - 100, sh * (0.5 - 0.05 / 2) + sh * 0.2, labelX + 100,
-        sh * 0.8, tocolor(255, 255, 255, 230), 1, "default-bold", "center", "top", false, false, true)
-end)
-
-addEventHandler("onClientResourceStop", resourceRoot, function()
-    destroyModelPreview()
+    local sideways = -(0.62 * half * distance * (sw / sh))
+    local x = cx + fx * distance + rx * sideways
+    local y = cy + fy * distance + ry * sideways
+    local z = cz + fz * distance + uz * 0.05 * distance - centerZ
+    setElementPosition(el, x, y, z)
+    setElementRotation(el, 0, 0, (getTickCount() * 0.06) % 360)
+    local sx, sy = getScreenFromWorldPosition(x, y, z + centerZ - radius * 1.25)
+    if sx then
+        dxDrawText(("Model %d"):format(modelPreview.model), sx - 80, sy, sx + 80, sy + 20,
+            tocolor(255, 255, 255, 230), 1, "default-bold", "center", "top")
+    end
 end)
 
 -- Original DYOM objects, resolved from their model names the first time they are needed.
