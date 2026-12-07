@@ -13,12 +13,13 @@ local shadow = tocolor(82,61,44,55)
 local headingFont = "default-bold"
 local paperFonts = {
     regular="default",bold=headingFont,italic=headingFont,title=headingFont,small=headingFont,
+    button=headingFont,tab=headingFont,
 }
 
 addEventHandler("onClientResourceStart",resourceRoot,function()
     local styles = {
         regular={"Regular",12},bold={"Bold",12},italic={"BoldItalic",14},
-        title={"Bold",19},small={"Bold",10},
+        title={"Bold",19},small={"Bold",10},button={"Bold",9},tab={"Bold",8},
     }
     for key,style in pairs(styles) do
         local pixels = math.max(5,math.floor(style[2]*scale+0.5))
@@ -187,7 +188,7 @@ local function paintButton(item,mx,my,style)
     paintControl(x,y,w,h,palette,hover)
     local label = item.page and item.label or guiGetText(item.element)
     if theme == "dossier" then
-        local font = item.page and paperFonts.small or paperFonts.bold
+        local font = item.page and paperFonts.tab or paperFonts.button
         paperText(label,x+3,y,w-6,h,palette.text or colors.ink,font,"center",item.page and tabFontSize)
     else
         local size = math.min(1.02,(w-8)/math.max(1,dxGetTextWidth(label,1,headingFont)))
@@ -894,7 +895,7 @@ addEventHandler("onClientRender",root,function()
     if theme == "dossier" and not tabFontSize then
         tabFontSize = 1
         for _,tab in ipairs(tabs) do
-            tabFontSize = paperFit(tab.label,tab.w-6,paperFonts.small,tabFontSize)
+            tabFontSize = paperFit(tab.label,tab.w-6,paperFonts.tab,tabFontSize)
         end
     end
     for _, tab in ipairs(tabs) do
