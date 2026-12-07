@@ -1557,15 +1557,16 @@ local function buildGui()
     layout.alignFormTop(tVehicles,10)
     gui.vehicles = layout.createRightList(tVehicles)
 
-    gui.oModel = edit(tPickups,1274,132,27,84)
-    gui.oWeapon = edit(tPickups,0,132,64,84)
-    gui.oAmmo = edit(tPickups,500,132,101,84)
-    gui.oSpawn = edit(tPickups,0,132,138,84)
-    layout.registerPickupInput(gui.oModel,"Model",22)
-    layout.registerPickupInput(gui.oWeapon,"Weapon",22)
-    layout.registerPickupInput(gui.oAmmo,"Ammo",22)
-    layout.registerPickupInput(gui.oSpawn,"Spawn ID",22)
-    local pickupMenu = guiCreateComboBox(22,175,350,164,"Pick-up name",false,tPickups)
+    local pickupTop = layout.formTop
+    rowLabel(tPickups,"Model",10,pickupTop-1,70)
+    gui.oModel = edit(tPickups,1274,85,pickupTop,84)
+    rowLabel(tPickups,"Weapon",10,pickupTop+31,70)
+    gui.oWeapon = edit(tPickups,0,85,pickupTop+32,84)
+    rowLabel(tPickups,"Ammo",10,pickupTop+63,70)
+    gui.oAmmo = edit(tPickups,500,85,pickupTop+64,84)
+    rowLabel(tPickups,"Spawn ID",10,pickupTop+95,70)
+    gui.oSpawn = edit(tPickups,0,85,pickupTop+96,84)
+    local pickupMenu = guiCreateComboBox(10,pickupTop+132,370,164,"Pick-up name",false,tPickups)
     local pickupChoices = {
         {name="Custom model / ID",model=1274,weapon=0},
         {name="Health",model=1240,weapon=0,kind="health"},
@@ -1594,10 +1595,11 @@ local function buildGui()
     for _,input in ipairs({gui.oModel,gui.oWeapon}) do
         addEventHandler("onClientGUIChanged",input,function() selectedPickupKind=nil end,false)
     end
-    button(tPickups,"Place pick-up",22,212,110,function() setTool("pickup") end)
-    button(tPickups,"Edit selected",142,212,110,function() editEntity("pickups",layout.pickupIndex,"Pick-up") end)
-    button(tPickups,"Delete",262,212,110,deletePickup)
-    layout.registerPickupMenu(pickupMenu,22,350)
+    button(tPickups,"Place pick-up",10,pickupTop+164,120,function() setTool("pickup") end)
+    button(tPickups,"Edit selected",135,pickupTop+164,120,function() editEntity("pickups",layout.pickupIndex,"Pick-up") end)
+    button(tPickups,"Delete",260,pickupTop+164,120,deletePickup)
+    label(tPickups,"Weapon 0 places an object.",10,pickupTop+202,370)
+    label(tPickups,"Edit a pick-up to change its type.",10,pickupTop+222,370)
 
     local objectiveTextLabel = label(tObjectives,"Text",10,12,35)
     gui.text = edit(tObjectives,"",45,10,340)
