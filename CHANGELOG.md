@@ -3,6 +3,17 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.12.0 - Edition 10: whole-mission timer
+- **Settings tab → Mission timer** (saved with the mission): Off / Countdown (fail at 0) / Stopwatch (counts up from 0),
+  plus **Countdown seconds** (used by the countdown, default 600).
+- On screen: a clock at the top centre ("TIME LEFT" turns red under 30 s, or "TIME" counting up).
+- Countdown reaching zero fails the mission like any other failure (retry from the last retry point is offered).
+  Retry points remember the clock: resuming from one restores the time as it was when the point was set.
+- Stopwatch: the final time is shown on the MISSION PASSED banner.
+- New objective **Mission timer** (Optional: Events): Add time / Remove time / Turn off. It only affects a countdown
+  mission and does nothing in stopwatch or untimed missions. Turning the countdown off is permanent for that run.
+- Per-objective time limits still work as before, alongside the mission timer.
+
 ## 0.3.11.1 - Edition 9: skin option on Teleport player
 - The **Teleport player** objective (Original: Player) has a new field **Player skin ID** (-1 = unchanged, default).
   Any other value changes the player's skin when they are teleported. The original skin is restored when the mission ends.

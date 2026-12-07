@@ -268,6 +268,8 @@ local function cleanMission(m)
         description = description,
         weather = clamp(int(m.weather, 0, 22), 0, 22),
         hour = clamp(int(m.hour, 12, 23), 0, 23),
+        timerMode = (m.timerMode == "countdown" or m.timerMode == "stopwatch") and m.timerMode or "off",
+        timerSeconds = clamp(int(m.timerSeconds, 600, 86400), 5, 86400),
         peds = {}, vehicles = {}, pickups = {}, objectives = {},
     }
     if keyOf(c.name) == "" then return nil, "Give the mission a name." end
@@ -1340,6 +1342,83 @@ local function dropCarriedItems(s,player,position)
     reportInventory(s)
 end
 
+-- Whole-mission timer (set in the editor's Settings tab): countdown fails the mission at 0, stopwatch counts up.
+local function clockElapsed(s)
+    local c = s.clock
+    if not c then return 0 end
+    return (c.frozen or getTickCount()) - c.start
+end
+
+local function clockValue(s)
+    local c = s.clock
+    if c.mode == "countdown" then return math.max(0,c.total-clockElapsed(s)) end
+    return clockElapsed(s)
+end
+
+local function sendClock(s)
+    local c = s.clock
+    if not c then return end
+    triggerClientEvent(audience(s),"dyom:missionClock",resourceRoot,c.mode,clockValue(s),c.off and true or false)
+end
+
+local function armClock(s)
+    local c = s.clock
+    if not c then return end
+    if isTimer(c.timer) then killTimer(c.timer) end
+    c.timer = nil
+    if c.mode ~= "countdown" or c.off or c.frozen then return end
+    local remaining = c.total-clockElapsed(s)
+    if remaining <= 0 then return failMission(s,"The mission time is up.") end
+    c.timer = setTimer(function()
+        if running[s.player] == s then failMission(s,"The mission time is up.") end
+    end,remaining+20,1)
+    s.timers[#s.timers+1] = c.timer
+end
+
+local function initClock(s,saved)
+    local m = s.m
+    if not m.timerMode or m.timerMode == "off" then return end
+    s.clock = {mode=m.timerMode,total=(m.timerSeconds or 600)*1000,off=false,start=getTickCount()}
+    if saved then
+        s.clock.total,s.clock.off = saved.total,saved.off
+        s.clock.start = getTickCount()-saved.elapsed
+    end
+    sendClock(s)
+    armClock(s)
+end
+
+local function freezeClock(s)
+    local c = s.clock
+    if not c or c.frozen then return end
+    c.frozen = getTickCount()
+    if isTimer(c.timer) then killTimer(c.timer) end
+end
+
+local function changeClock(s,action,seconds)
+    local c = s.clock
+    if not c or c.mode ~= "countdown" or c.off then return end      -- only affects a countdown mission
+    if action == "off" then
+        c.off = true
+        if isTimer(c.timer) then killTimer(c.timer) end
+    elseif action == "add" then
+        c.total = c.total+seconds*1000
+    elseif action == "remove" then
+        c.total = c.total-seconds*1000
+    end
+    sendClock(s)
+    armClock(s)
+end
+
+local function clockText(s)
+    local c = s.clock
+    if not c then return nil end
+    local ms = clockValue(s)
+    local total = math.floor(ms/1000)
+    local text = ("%d:%02d"):format(math.floor(total/60),total%60)
+    if c.mode == "stopwatch" then return "Time: "..text end
+    return not c.off and ("Time left: "..text) or nil
+end
+
 function beginObjective(s)
     local p, m = s.player, s.m
     local o = m.objectives[s.idx]
@@ -1688,6 +1767,9 @@ function beginObjective(s)
             return
         end
         if not o.waitForAnimation then after(s,50,function() advance(p) end,s.objTimers) end
+    elseif kind == "missionTimer" then
+        changeClock(s,o.timerAction,o.timerSeconds)
+        after(s,150,function() advance(p) end,s.objTimers)
     elseif kind == "stripWeapons" then
         takeAllWeapons(p)
         after(s,150,function() advance(p) end,s.objTimers)
@@ -1763,18 +1845,22 @@ end
 function finishMission(s)
     local p = s.player
     s.done = true
+    freezeClock(s)
+    local timeText = clockText(s)
     stopVehicleRoutes(s)
     if s.playerAnimation then setPedAnimation(p); s.playerAnimation = nil end
     for actor in pairs(s.actorActions) do stopActorActions(s,actor) end
     if s.pays and s.m.reward > 0 then givePlayerMoney(p, s.m.reward) end
     triggerClientEvent(audience(s), "dyom:banner", resourceRoot, "MISSION PASSED!",
-        s.pays and s.m.reward > 0 and ((s.members and #s.members > 0 and "Host reward: $" or "Reward: $") .. s.m.reward) or "", 6000)
+        table.concat({s.pays and s.m.reward > 0 and ((s.members and #s.members > 0 and "Host reward: $" or "Reward: $") .. s.m.reward) or "",
+            timeText or ""},(timeText and s.pays and s.m.reward > 0) and "   |   " or ""), 6000)
     after(s, 6000, function() stopMission(p, true) end)
 end
 
 function failMission(s, reason)
     if s.failed or s.done then return end
     s.failed = true
+    freezeClock(s)
     for player in pairs(s.rescues) do closeRescue(s,player) end
     stopVehicleRoutes(s)
     revealGuests(s)
@@ -1882,7 +1968,8 @@ end
 captureRetryPoint = function(s,o)
     local point = {name=o.retryName ~= "" and o.retryName or ("Objective %d"):format(s.idx),
         index=s.idx,personalPickups=s.personalPickups,players={},vehicles={},peds={},pickups={},items={},collected={},env=copyFields(s.env),
-        objects=DyomObjects.captureRunState(s.player)}
+        objects=DyomObjects.captureRunState(s.player),
+        clock=s.clock and {elapsed=clockElapsed(s),total=s.clock.total,off=s.clock.off} or nil}
     for id,car in pairs(s.vehs) do
         if isElement(car) then
             local state = entityState(car)
@@ -2223,6 +2310,7 @@ function startMission(p,m,pays,members,randomSkins,point)
     if not ready then return failMission(s,err) end
     after(s,point and 100 or 1200,function()
         if s.failed then return end
+        initClock(s,point and point.clock or nil)
         s.idx = s.idx + 1
         beginObjective(s)
     end)
