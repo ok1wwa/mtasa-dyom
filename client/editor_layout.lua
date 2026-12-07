@@ -332,6 +332,8 @@ local function syncSettings()
     end
     guiSetPosition(settings.menu,settingsGeometry.x*scale,geometry.menuY*scale,false)
     guiSetPosition(settings.waypoints,settingsGeometry.x*scale,geometry.waypointsY*scale,false)
+    guiSetPosition(settings.waypointCaption,(settingsGeometry.x+15)*scale,geometry.waypointsY*scale,false)
+    guiSetVisible(settings.waypointCaption,theme == "dossier")
     guiSetPosition(textSlider.element,settingsGeometry.x*scale,geometry.sliderY*scale,false)
     guiSetAlpha(settings.waypoints,alpha)
     guiSetAlpha(settings.menu,alpha)
@@ -344,7 +346,9 @@ local function waypointGuidesCaption()
 end
 
 function L.updateWaypointGuidesCaption()
-    guiSetText(settings.waypoints,theme == "dossier" and "" or waypointGuidesCaption())
+    local caption = waypointGuidesCaption()
+    guiSetText(settings.waypoints,theme == "dossier" and "" or caption)
+    guiSetText(settings.waypointCaption,caption)
 end
 
 function L.neonInset(page)
@@ -424,8 +428,8 @@ function L.setTheme(id)
     return true
 end
 
-function L.registerSettingsControls(menu,waypoints,labels)
-    settings = {menu=menu,waypoints=waypoints,labels=labels}
+function L.registerSettingsControls(menu,waypoints,waypointCaption,labels)
+    settings = {menu=menu,waypoints=waypoints,waypointCaption=waypointCaption,labels=labels}
     syncSettings()
 end
 
@@ -717,9 +721,6 @@ addEventHandler("onClientRender",root,function()
             textAt("Mission text preview",x+12,previewY+1,319,40,colors.ink,DyomTextScale or 1,"default-bold","left")
         else
             textAt("Mission text preview",x,previewY,345,20,colors.ink,DyomTextScale or 1,"default-bold","left")
-            if settings then
-                textAt(waypointGuidesCaption(),x+15,pageY+geometry.waypointsY,340,26,tocolor(0,0,0),1,"default","left")
-            end
         end
     end
     if selected==L.pickups then
