@@ -3,6 +3,14 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.9.8 - Edition 6: original DYOM animations category
+- The animation block list now starts with **\* Original DYOM animations**, a separate group of the 130 animations
+  from the original DYOM 8.1 (numbered 1-130 as in DYOM, shown as `number. block / clip`).
+- Choosing one fills in the real GTA block and clip, so it works for actors, action sequences and player animations
+  alike; the full catalogue below is unchanged.
+- Animation list taken from the DYOM 8.1 source. One entry (SNM / SPANKINGP) is not in the freeroam catalogue and
+  is passed to the game as is.
+
 ## 0.3.9.7 - Edition 5: ORIGINAL and OPTIONAL objective categories
 - The objective category list is split into **Original** (what the original DYOM has) and **Optional** (new in MTA DYOM).
 - Original: Events (checkpoint, collect pick-ups, countdown, cutscene, timeout, wait, time/weather), Player (teleport,

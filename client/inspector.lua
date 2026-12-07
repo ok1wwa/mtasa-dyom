@@ -195,11 +195,16 @@ function dyomOpenEquipment(player,onApply)
  guiBringToFront(frame)
 end
 
+local ORIGINAL_BLOCK = "* Original DYOM animations"
+
 local function bindAnimationMenus(blockMenu,clipMenu,row)
  local catalogue = DyomAnimations or {}
+ local originals = DyomOriginalAnimations or {}
  local blocks,clips = {},{}
  for block in pairs(catalogue) do blocks[#blocks+1] = block end
  table.sort(blocks,function(a,b) return a:lower()<b:lower() end)
+ -- the original DYOM set sits first, separate from the full catalogue
+ if #originals>0 then table.insert(blocks,1,ORIGINAL_BLOCK) end
  local savedBlock = row.block or ""
  local selected = 0
  guiComboBoxAddItem(blockMenu,"None")
@@ -216,7 +221,12 @@ local function bindAnimationMenus(blockMenu,clipMenu,row)
  clips = {}
  local block = blocks[guiComboBoxGetSelected(blockMenu)]
  local index
- if block then
+ if block == ORIGINAL_BLOCK then
+ for _,entry in ipairs(originals) do
+ local id = guiComboBoxAddItem(clipMenu,("%d. %s / %s"):format(entry[1],entry[2],entry[3]))
+ clips[id] = {block=entry[2],name=entry[3]}
+ end
+ elseif block then
  for _,name in ipairs(catalogue[block] or {}) do
  local id = guiComboBoxAddItem(clipMenu,name)
  clips[id] = name
@@ -235,7 +245,13 @@ local function bindAnimationMenus(blockMenu,clipMenu,row)
  fillClips(row.anim)
  addEventHandler("onClientGUIComboBoxAccepted",blockMenu,function() fillClips() end,false)
  return function()
- return blocks[guiComboBoxGetSelected(blockMenu)] or "",clips[guiComboBoxGetSelected(clipMenu)] or ""
+ local block = blocks[guiComboBoxGetSelected(blockMenu)] or ""
+ local clip = clips[guiComboBoxGetSelected(clipMenu)]
+ if block == ORIGINAL_BLOCK then
+ if type(clip) == "table" then return clip.block,clip.name end
+ return "",""
+ end
+ return block,clip or ""
  end
 end
 
