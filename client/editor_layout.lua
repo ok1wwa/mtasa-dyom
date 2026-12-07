@@ -52,7 +52,8 @@ local iconAssets = {
 
 DyomLayout = {scale=scale}
 local L = DyomLayout
-local settingsGeometry = {x=20,menuY=52,menuWidth=326,sliderY=121,previewY=184,waypointsY=242}
+local settingsGeometry = {x=20,menuY=52,menuWidth=326,sliderY=121,previewY=184,waypointsY=242,versionY=438}
+local dossierSettings = {menuY=42,sliderY=94,previewY=142,waypointsY=188}
 L.settingsGeometry = settingsGeometry
 L.window = guiCreateStaticImage(left,top,width*scale,height*scale,clearImage,false)
 local nativeX,nativeY,nativeWidth = 49,72,803
@@ -318,10 +319,27 @@ addEventHandler("onClientResourceStop",resourceRoot,restoreCursor)
 local function syncSettings()
     if not settings then return end
     local alpha = theme == "neon" and 0 or 1
-    for _,field in ipairs(settings.labels) do guiSetAlpha(field[1],alpha) end
+    local geometry = theme == "dossier" and dossierSettings or settingsGeometry
+    for _,field in ipairs(settings.labels) do
+        local element,x,y,_,dossierY = unpack(field)
+        guiSetAlpha(element,alpha)
+        guiSetPosition(element,x*scale,((theme == "dossier" and dossierY) or y)*scale,false)
+    end
+    guiSetPosition(settings.menu,settingsGeometry.x*scale,geometry.menuY*scale,false)
+    guiSetPosition(settings.waypoints,settingsGeometry.x*scale,geometry.waypointsY*scale,false)
+    guiSetPosition(textSlider.element,settingsGeometry.x*scale,geometry.sliderY*scale,false)
     guiSetAlpha(settings.waypoints,alpha)
     guiSetAlpha(settings.menu,alpha)
     settings.menuOpen = nil
+    L.updateWaypointGuidesCaption()
+end
+
+local function waypointGuidesCaption()
+    return guiCheckBoxGetSelected(settings.waypoints) and "Waypoint guides: On" or "Waypoint guides: Off"
+end
+
+function L.updateWaypointGuidesCaption()
+    guiSetText(settings.waypoints,theme == "dossier" and "" or waypointGuidesCaption())
 end
 
 function L.neonInset(page)
@@ -608,7 +626,8 @@ addEventHandler("onClientRender",root,function()
             paper.offset=math.floor(fraction*limit+0.5)
         end
     else dragging=nil end
-    local previewY = pageY+settingsGeometry.previewY
+    local geometry = theme == "dossier" and dossierSettings or settingsGeometry
+    local previewY = pageY+geometry.previewY
     if nativeMode then
         if not (L.blocked and L.blocked()) then
             for _,tab in ipairs(tabs) do
@@ -693,6 +712,9 @@ addEventHandler("onClientRender",root,function()
             textAt("Mission text preview",x+12,previewY+1,319,40,colors.ink,DyomTextScale or 1,"default-bold","left")
         else
             textAt("Mission text preview",x,previewY,345,42,colors.ink,DyomTextScale or 1,"default-bold","left")
+            if settings then
+                textAt(waypointGuidesCaption(),x+15,pageY+geometry.waypointsY,340,26,tocolor(0,0,0),1,"default","left")
+            end
         end
     end
     if selected==L.pickups then
