@@ -104,21 +104,3 @@ addEventHandler("onClientRender",root,function()
         end
     end
 end)
-
--- Editor preview: shows the cone (and its sweep) of every "securityCamera" objective.
-addEventHandler("onClientRender",root,function()
-    if not (dyomEditorMission and dyomEditorPreviewing) or not dyomEditorPreviewing() then return end
-    local M = dyomEditorMission()
-    if type(M) ~= "table" then return end
-    local interior = getElementInterior(localPlayer)
-    local px,py,pz = getElementPosition(localPlayer)
-    for _,o in ipairs(M.objectives or {}) do
-        if o.type == "securityCamera" and o.x
-            and ((o.interior and o.interior >= 0) and o.interior or (M.start and M.start.int) or 0) == interior
-            and getDistanceBetweenPoints3D(px,py,pz,o.x,o.y,o.z) < 150 then
-            local def = {x=o.x,y=o.y,z=o.z,rot=o.rot or 0,range=o.range or 25,coneAngle=o.coneAngle or 60,
-                pitch=o.pitch or 20,sweepAngle=o.sweepAngle or 0,sweepSeconds=o.sweepSeconds or 8}
-            dyomCameraDrawCone(def,C.yaw(def,getTickCount()/1000),tocolor(255,200,60,190),2)
-        end
-    end
-end)

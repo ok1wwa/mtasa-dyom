@@ -1687,9 +1687,6 @@ function beginObjective(s)
             return
         end
         if not o.waitForAnimation then after(s,50,function() advance(p) end,s.objTimers) end
-    elseif kind == "securityCamera" or kind == "securityCameraOff" then
-        DyomCameras.objective(s,o)
-        after(s,100,function() advance(p) end,s.objTimers)
     elseif kind == "stripWeapons" then
         takeAllWeapons(p)
         after(s,150,function() advance(p) end,s.objTimers)
