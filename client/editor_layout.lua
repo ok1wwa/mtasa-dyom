@@ -474,7 +474,7 @@ function L.setTheme(id)
     if not themes[id] then return false end
     if id ~= theme then
         positions[theme] = {left,top}
-        local position = positions[id] or {id == "neon" and (sw-width*scale)/2 or defaultLeft,defaultTop}
+        local position = positions[id] or {defaultLeft,defaultTop}
         left,top = position[1],position[2]
         guiSetPosition(L.window,left,top,false)
         guiSetPosition(nativeWindow,left+nativeX*scale,top+nativeY*scale,false)
