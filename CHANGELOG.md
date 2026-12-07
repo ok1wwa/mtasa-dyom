@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.8.4
+- Editor: place consecutive checkpoints with left click while the editor stays hidden.
+  Right click or F7 finishes placement and returns to the editor.
+
 ## 0.3.8.3
 - Editor: after placing a checkpoint, the main editor reopens with the new objective
   selected. Click **Edit** to open its properties.

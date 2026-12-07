@@ -273,16 +273,20 @@ local function placeObject()
     elseif editor.placement then
         if #M.objectives >= 100 then return say("Objective limit reached.") end
         local objective = editor.placement
+        if t == "checkpoint" then
+            objective = {}
+            for key,value in pairs(editor.placement) do objective[key] = value end
+        end
         objective.x,objective.y,objective.z,objective.rot,objective.interior = x,y,z+1,rot,interior
         objective.text,objective.timeLimit = text,limit
         local index = insertObjective(objective,editor.placementAnchor)
         if not index then return end
-        editor.tool,editor.placement,editor.placementAnchor = nil,nil,nil
         if t == "checkpoint" then
-            showEditor()
+            editor.placementAnchor = objective
         else
-            refresh()
+            editor.tool,editor.placement,editor.placementAnchor = nil,nil,nil
         end
+        refresh()
         guiGridListSetSelectedItem(gui.objectives,index-1,1)
         return
     end
@@ -683,7 +687,8 @@ addEventHandler("onClientRender", root, function()
         local hint = editor.tool == "patrolWaypoints"
             and "Waypoints: [LMB] add   [Backspace] remove last   [RMB / F7] finish"
             or editor.tool == "moveVehicle" and "Move vehicle: [LMB] confirm   [Wheel] rotate   [RMB / F7] cancel"
-            or ((editor.tool == "checkpoint" or D.itemObjectives[editor.tool]) and "Place with LMB\nRMB: editor"
+            or editor.tool == "checkpoint" and "Checkpoints: [LMB] add   [RMB / F7] finish"
+            or (D.itemObjectives[editor.tool] and "Place with LMB\nRMB: editor"
                 or ((editor.tool == "vehicle" or editor.tool == "actor" or editor.tool == "start" or editor.tool == "pickup") and "Place with LMB\nRotate with mouse wheel"
                 or ("Tool: " .. editor.tool .. "   [X] place   [F7] menu")))
         dxDrawText(hint, 0, sh * 0.55, sw, sh * 0.6,
@@ -1011,7 +1016,8 @@ local function addObjective(kind)
         editor.placement,editor.tool,editor.placementAnchor = o,kind,anchor
         layout.setVisible(false)
         showCursor(false)
-        say(mousePlacement[kind] and "Place with LMB. RMB returns to the editor."
+        say(kind == "checkpoint" and "Left click to place checkpoints. Right click or F7 finishes."
+            or mousePlacement[kind] and "Place with LMB. RMB returns to the editor."
             or "Aim at the world and press X to place. F7 reopens the editor.")
         return
     end
@@ -1929,6 +1935,14 @@ addCommandHandler("dyomexitkey",function(_,key)
     else say("Unknown key.") end
 end)
 
+local function finishPlacement()
+    editor.tool,editor.placement,editor.placementAnchor = nil,nil,nil
+    editor.patrolRow,editor.patrolField = nil,nil
+    if isElement(placementVehicle) then destroyElement(placementVehicle) end
+    placementVehicle = nil
+    showEditor()
+end
+
 bindKey("F7", "down", function()
     if not editor.active or editor.testing or dyomVehicleWorkshopOpen() or (dyomCameraBusy() and not dyomFreeCamActive()) then return end
     if editor.vehicleMove then return finishVehicleMove() end
@@ -1937,6 +1951,9 @@ bindKey("F7", "down", function()
     local show = not guiGetVisible(gui.window)
     if show and editor.tool == "patrolWaypoints" then
         return finishWaypoints()
+    end
+    if show and editor.tool == "checkpoint" then
+        return finishPlacement()
     end
     layout.setVisible(show)
     showCursor(show)
@@ -1993,11 +2010,7 @@ addEventHandler("onClientKey",root,function(key,down)
             cancelEvent()
             return
         end
-        editor.tool,editor.placement = nil,nil
-        editor.patrolRow,editor.patrolField = nil,nil
-        if isElement(placementVehicle) then destroyElement(placementVehicle) end
-        placementVehicle = nil
-        showEditor()
+        finishPlacement()
         cancelEvent()
     elseif key == "mouse1" then
         if isElement(placementVehicle) then placeObject(); cancelEvent() end
