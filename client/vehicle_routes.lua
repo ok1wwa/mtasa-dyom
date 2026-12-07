@@ -272,7 +272,7 @@ local function driveAir(vehicle, route, dt)
     local aimZ = clamp(dz * 0.6, -climbLimit, climbLimit)
     local newZ = vz * 50 + clamp(aimZ - vz * 50, -6 * dt, 6 * dt)
     setElementVelocity(vehicle, newX / 50, newY / 50, newZ / 50)
-    if heli then setHelicopterRotorSpeed(vehicle, 0.2) end
+    if heli then setVehicleRotorSpeed(vehicle, 0.2) end
 end
 
 -------------------------------------------------------------------------------
