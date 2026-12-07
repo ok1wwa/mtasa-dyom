@@ -279,6 +279,9 @@ addEventHandler("onClientPreRender", root, function(ms)
                     setElementVelocity(vehicle, vx * pb.scale, vy * pb.scale, vz * pb.scale)
                     setElementAngularVelocity(vehicle, 0, 0, 0)
                     applyDriverControls(driver, steer, flags)
+                    if getVehicleType(vehicle) == "Plane" then
+                        setVehicleLandingGearDown(vehicle, not C.hasFlag(flags, C.FLAG_GEAR_UP))
+                    end
                 end
             end
         end

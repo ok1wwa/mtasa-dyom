@@ -163,6 +163,9 @@ local function captureFrame(vehicle, elapsedMs)
     if getPedControlState(localPlayer, "brake_reverse") then flags = flags + C.FLAG_BRAKE end
     if getPedControlState(localPlayer, "handbrake") then flags = flags + C.FLAG_HANDBRAKE end
     if getPedControlState(localPlayer, "horn") then flags = flags + C.FLAG_HORN end
+    if getVehicleType(vehicle) == "Plane" and getVehicleLandingGearDown(vehicle) == false then
+        flags = flags + C.FLAG_GEAR_UP
+    end
 
     return { elapsedMs, x, y, z, rx, ry, rz, vx, vy, vz, steer, flags }
 end
@@ -436,6 +439,16 @@ if L then
                     vehicle.drivePath = ""
                     dyomRemoveCarrecPreview(vehicle)
                     say("Vehicle " .. idx .. " route cleared.")
+                end, false)
+
+                -- translucent route replay (see client/carrec_ghost.lua)
+                local ghostBtn = guiCreateButton(x * scale, (y + 32) * scale, (w * 2 + 8) * scale, h * scale,
+                    "Ghost preview: Off", false, parent)
+                origStyleButton(ghostBtn, parent, "Ghost preview: Off", x, y + 32, w * 2 + 8, h)
+                if dyomGhostRegisterButton then dyomGhostRegisterButton(ghostBtn) end
+                addEventHandler("onClientGUIClick", ghostBtn, function(btn, state)
+                    if btn ~= "left" or (state and state ~= "up") then return end
+                    if dyomGhostToggle then dyomGhostToggle() end
                 end, false)
                 return
             end
