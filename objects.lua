@@ -270,6 +270,60 @@ local function decodeMove(text)
     return normalizeMove(raw)
 end
 
+-- Effect objects: an invisible placed point that runs a fire / explosion / smoke effect while it is active
+-- (between its Spawn and Hide objective). No server object; fires and visual effects run on the clients.
+O.EFFECT_MODEL = 1318   -- arrow, only a marker for the editor
+O.EXPLOSION_NAMES = { "grenade", "molotov", "rocket", "car", "small", "tiny" }
+O.EXPLOSION_TYPES = { grenade = 0, molotov = 1, rocket = 2, car = 4, small = 11, tiny = 12 }
+O.EFFECT_KINDS = { "explosion", "burning_fire", "fire", "flame", "fire_med", "fire_large", "explosion_small",
+    "explosion_medium", "explosion_large", "explosion_fuel_car", "smoke30lit", "smoke30m", "smoke50lit", "smoke_flare",
+    "riot_smoke", "teargas", "vent", "water_hydrant", "water_splash_big", "shootlight", "heli_dust", "extinguisher",
+    "blood_heli", "insects" }
+O.EFFECT_FIELDS = {
+    { key = "kind",          label = "Effect: type",                              default = "smoke30m", values = O.EFFECT_KINDS },
+    { key = "explosionType", label = "Effect: explosion type (explosion only)",   default = "grenade",  values = O.EXPLOSION_NAMES },
+    { key = "fireSize",      label = "Effect: fire size (burning_fire only)",     default = 1.8,  min = 0.5, max = 5,   float = true },
+    { key = "repeatSeconds", label = "Effect: repeat every (s, 0 = play once)",   default = 0,    min = 0,   max = 300, float = true },
+}
+
+function O.defaultEffect()
+    local fx = {}
+    for _, field in ipairs(O.EFFECT_FIELDS) do fx[field.key] = field.default end
+    return fx
+end
+
+local function normalizeEffect(raw)
+    if type(raw) ~= "table" then return nil end
+    local fx = {}
+    for _, field in ipairs(O.EFFECT_FIELDS) do
+        local value = raw[field.key]
+        if field.values then
+            fx[field.key] = field.default
+            for _, allowed in ipairs(field.values) do if value == allowed then fx[field.key] = value end end
+        else
+            fx[field.key] = clamp(tonumber(value) or field.default, field.min, field.max)
+        end
+    end
+    return fx
+end
+
+local EFFECT_ORDER = { "kind", "explosionType", "fireSize", "repeatSeconds" }
+local function encodeEffect(fx)
+    local parts = {}
+    for i, key in ipairs(EFFECT_ORDER) do parts[i] = tostring(fx[key]) end
+    return table.concat(parts, "~")
+end
+local function decodeEffect(text)
+    if type(text) ~= "string" or text == "" then return nil end
+    local raw, i = {}, 0
+    for part in (text .. "~"):gmatch("(.-)~") do
+        i = i + 1
+        local key = EFFECT_ORDER[i]
+        if key then raw[key] = (key == "kind" or key == "explosionType") and part or tonumber(part) end
+    end
+    return normalizeEffect(raw)
+end
+
 O.CAMERA_MODEL = 1886
 O.CAMERA_ACTIONS = { "fail", "alarm" }
 O.CAMERA_FIELDS = {
@@ -389,7 +443,8 @@ function O.normalize(raw)
         arrowSize = clamp(tonumber(raw.arrowSize) or 1.0, 0.2, 5.0),
         arrowColor = arrowColor,
         camera = normalizeCamera(raw.camera),
-        move = (not raw.camera) and normalizeMove(raw.move) or nil,
+        effect = normalizeEffect(raw.effect),
+        move = (not raw.camera and not raw.effect) and normalizeMove(raw.move) or nil,
     }
 end
 
@@ -412,7 +467,9 @@ function O.encode(list)
                 obj.scale, obj.interior, obj.spawn, obj.hide, flags, obj.hp,
                 obj.arrowSize, obj.arrowColor, toHexStr(obj.name)
             )
-            if obj.move then
+            if obj.effect then
+                token = token .. ",,," .. encodeEffect(obj.effect)
+            elseif obj.move then
                 token = token .. "," .. (obj.camera and encodeCamera(obj.camera) or "") .. "," .. encodeMove(obj.move)
             elseif obj.camera then
                 token = token .. "," .. encodeCamera(obj.camera)
@@ -440,7 +497,10 @@ function O.decode(data)
         if token ~= "" then
             if #list >= O.MAX_OBJECTS then return nil, "Too many placed objects (max 80)." end
             local base = string.rep("([^,]+),", 15) .. "([^,]*)"
-            local m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex, cam, mv = token:match("^" .. base .. ",([^,]*),([^,]*)$")
+            local m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex, cam, mv, fx = token:match("^" .. base .. ",([^,]*),([^,]*),([^,]*)$")
+            if not m then
+                m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex, cam, mv = token:match("^" .. base .. ",([^,]*),([^,]*)$")
+            end
             if not m then
                 m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex, cam = token:match("^" .. base .. ",([^,]*)$")
             end
@@ -470,6 +530,7 @@ function O.decode(data)
                 name = fromHexStr(nhex),
                 camera = decodeCamera(cam),
                 move = decodeMove(mv),
+                effect = decodeEffect(fx),
             })
             if not obj then return nil, "Placed object has out-of-range values." end
             list[#list + 1] = obj

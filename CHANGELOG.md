@@ -3,19 +3,20 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
-## 0.3.15.0 - Edition 13: Effect objective (fire, explosion and more)
-- New objective **Effect** (Optional: Events). Place it like a Teleport (aim and press X); it fires instantly and the
-  mission moves on to the next objective.
-- **Effect** choices: `explosion` (a real, damaging explosion; pick the **Explosion type**: grenade, molotov, rocket,
-  car, small, tiny), `burning_fire` (a real fire that hurts; **Fire size**), and visual effects: fire, flame, fire_med,
-  fire_large, explosion_small / medium / large, explosion_fuel_car, smoke30lit, smoke30m, smoke50lit, smoke_flare,
-  riot_smoke, teargas, vent, water_hydrant, water_splash_big, shootlight, heli_dust, extinguisher, blood_heli, insects.
-- **Keep going for (seconds)**: 0 plays it once. A value keeps re-creating the effect (explosions repeat every
-  2.5 s, fires every 4 s) and removes visual effects when the time is up.
-- **Height offset** lifts or lowers it (the effect is placed at ground level under the crosshair).
-- Fires and visual effects are created on each player's client (MTA has no server-side version) and are cleared when the
-  mission ends. They are not restored when you resume from a retry point.
-- New file `client/effects.lua`.
+## 0.3.15.1 - Edition 13 (reworked): effects are map objects, not objectives
+- Replaces the 0.3.15.0 Effect objective, which is removed.
+- Effects are now special **map objects** (like security cameras), so they use no objective slots and count toward the
+  80 placed-object limit. Objects tab → **Place effect** (free-camera Map Editor: aim and LMB/Enter to place).
+  Spawn ID / Hide ID decide when the effect runs: it starts when its Spawn objective begins and stops at its Hide objective.
+- **Edit selected** on an effect: type (`explosion` = real damaging explosion, `burning_fire` = real fire that hurts,
+  or visual effects: fire, flame, fire_med, fire_large, explosion_small / medium / large, explosion_fuel_car, smoke30lit,
+  smoke30m, smoke50lit, smoke_flare, riot_smoke, teargas, vent, water_hydrant, water_splash_big, shootlight, heli_dust,
+  extinguisher, blood_heli, insects), explosion type (grenade, molotov, rocket, car, small, tiny), fire size and
+  **repeat every (seconds)**: 0 plays once; a value plays it again at that interval for as long as the object is active.
+- Placed list shows effects as `[FX]`. In the editor an effect is shown as a small arrow marker.
+- Explosions are created by the server; fires and visual effects on each player's client (MTA has no server-side
+  version) and are cleared when the object is hidden or the mission ends. Retry points restore them with the objects.
+- `client/effects.lua` now handles `dyom:effectSet` / `dyom:effectClear`; the object format gets an optional effect field.
 
 ## 0.3.14.2 - Edition 12c: live route preview while placing points
 - Object route points are now drawn (line + numbers) as soon as you click them, not only after finishing with RMB.
