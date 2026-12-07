@@ -207,6 +207,69 @@ local function fromHexStr(h)
 end
 
 -- Security camera properties (a placed object with a `camera` table is a stealth camera).
+-- Route movement: a placed object travels along waypoints (server-driven, synced), optionally facing the way it
+-- travels and/or spinning. Objects with no waypoints but a spin simply rotate in place.
+O.MOVE_MODES = { "once", "loop", "pingpong" }
+O.MAX_ROUTE_POINTS = 14
+O.MOVE_FIELDS = {
+    { key = "speed",     label = "Route: speed (m/s)",                     default = 5,      min = 0.2,  max = 60,  float = true },
+    { key = "mode",      label = "Route: mode",                            default = "loop", values = O.MOVE_MODES },
+    { key = "face",      label = "Route: face the direction of travel",    default = true },
+    { key = "yawOffset", label = "Route: facing offset (deg)",             default = 0,      min = 0,    max = 360, float = true, slider = true },
+    { key = "spin",      label = "Spin around Z (deg/s, 0 = off)",         default = 0,      min = -360, max = 360, float = true },
+    { key = "pause",     label = "Route: pause at each point (s)",         default = 0,      min = 0,    max = 60,  float = true },
+    { key = "zOffset",   label = "Route: height offset (m)",               default = 0,      min = -100, max = 100, float = true },
+}
+
+local function normalizeMove(raw)
+    if type(raw) ~= "table" then return nil end
+    local move = { points = {} }
+    for _, field in ipairs(O.MOVE_FIELDS) do
+        local value = raw[field.key]
+        if field.values then
+            move[field.key] = field.default
+            for _, allowed in ipairs(field.values) do if value == allowed then move[field.key] = value end end
+        elseif type(field.default) == "boolean" then
+            if value == nil then value = field.default end
+            move[field.key] = value == true or value == 1 or value == "1"
+        else
+            move[field.key] = clamp(tonumber(value) or field.default, field.min, field.max)
+        end
+    end
+    for _, p in ipairs(type(raw.points) == "table" and raw.points or {}) do
+        if #move.points >= O.MAX_ROUTE_POINTS then break end
+        local x, y, z = tonumber(p[1]), tonumber(p[2]), tonumber(p[3])
+        if x and y and z and x == x and y == y and z == z and math.abs(x) <= 8000 and math.abs(y) <= 8000
+            and z >= -1000 and z <= 8000 then
+            move.points[#move.points + 1] = { x, y, z }
+        end
+    end
+    if #move.points == 0 and move.spin == 0 then return nil end
+    return move
+end
+O.normalizeMove = normalizeMove
+
+local function encodeMove(move)
+    local pts = {}
+    for i, p in ipairs(move.points) do pts[i] = ("%.2f:%.2f:%.2f"):format(p[1], p[2], p[3]) end
+    return ("%.2f!%s!%d!%.1f!%.1f!%.1f!%.2f!%s"):format(move.speed, move.mode, move.face and 1 or 0,
+        move.yawOffset, move.spin, move.pause, move.zOffset, table.concat(pts, "/"))
+end
+
+local function decodeMove(text)
+    if type(text) ~= "string" or text == "" then return nil end
+    local sp, mode, face, yaw, spin, pause, zoff, pts = text:match(
+        "^([^!]*)!([^!]*)!([^!]*)!([^!]*)!([^!]*)!([^!]*)!([^!]*)!(.*)$")
+    if not sp then return nil end
+    local raw = { speed = tonumber(sp), mode = mode, face = face == "1", yawOffset = tonumber(yaw),
+        spin = tonumber(spin), pause = tonumber(pause), zOffset = tonumber(zoff), points = {} }
+    for part in (pts .. "/"):gmatch("(.-)/") do
+        local x, y, z = part:match("^([%-%d%.]+):([%-%d%.]+):([%-%d%.]+)$")
+        if x then raw.points[#raw.points + 1] = { tonumber(x), tonumber(y), tonumber(z) } end
+    end
+    return normalizeMove(raw)
+end
+
 O.CAMERA_MODEL = 1886
 O.CAMERA_ACTIONS = { "fail", "alarm" }
 O.CAMERA_FIELDS = {
@@ -326,6 +389,7 @@ function O.normalize(raw)
         arrowSize = clamp(tonumber(raw.arrowSize) or 1.0, 0.2, 5.0),
         arrowColor = arrowColor,
         camera = normalizeCamera(raw.camera),
+        move = (not raw.camera) and normalizeMove(raw.move) or nil,
     }
 end
 
@@ -348,7 +412,11 @@ function O.encode(list)
                 obj.scale, obj.interior, obj.spawn, obj.hide, flags, obj.hp,
                 obj.arrowSize, obj.arrowColor, toHexStr(obj.name)
             )
-            if obj.camera then token = token .. "," .. encodeCamera(obj.camera) end
+            if obj.move then
+                token = token .. "," .. (obj.camera and encodeCamera(obj.camera) or "") .. "," .. encodeMove(obj.move)
+            elseif obj.camera then
+                token = token .. "," .. encodeCamera(obj.camera)
+            end
             parts[#parts + 1] = token
         end
     end
@@ -371,13 +439,13 @@ function O.decode(data)
     for token in (body .. ";"):gmatch("(.-);") do
         if token ~= "" then
             if #list >= O.MAX_OBJECTS then return nil, "Too many placed objects (max 80)." end
-            local m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex, cam = token:match(
-                "^([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]*),([^,]*)$"
-            )
+            local base = string.rep("([^,]+),", 15) .. "([^,]*)"
+            local m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex, cam, mv = token:match("^" .. base .. ",([^,]*),([^,]*)$")
             if not m then
-                m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex = token:match(
-                    "^([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]*)$"
-                )
+                m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex, cam = token:match("^" .. base .. ",([^,]*)$")
+            end
+            if not m then
+                m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex = token:match("^" .. base .. "$")
             end
             m, x, y, z = tonumber(m), tonumber(x), tonumber(y), tonumber(z)
             rx, ry, rz, sc = tonumber(rx), tonumber(ry), tonumber(rz), tonumber(sc)
@@ -401,6 +469,7 @@ function O.decode(data)
                 hp = hp, arrowSize = asz, arrowColor = acol,
                 name = fromHexStr(nhex),
                 camera = decodeCamera(cam),
+                move = decodeMove(mv),
             })
             if not obj then return nil, "Placed object has out-of-range values." end
             list[#list + 1] = obj

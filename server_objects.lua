@@ -153,7 +153,68 @@ end, false, "low")
 -------------------------------------------------------------------------------
 -- Object spawning, hiding, and breakable damage / destruction
 -------------------------------------------------------------------------------
-local function spawnObjectEntry(s, id, spec)
+local function startObjectMove(s, entry, resume)
+    local spec, el = entry.spec, entry.el
+    local mv = spec.move
+    if not mv or not isElement(el) then return end
+    local nodes = { { spec.x, spec.y, spec.z } }
+    for _, p in ipairs(mv.points) do nodes[#nodes + 1] = { p[1], p[2], p[3] + mv.zOffset } end
+    local st = { i = resume and resume.i or 2, dir = resume and resume.dir or 1 }
+    entry.moveState = st
+    local function alive() return s.objects[entry.id] == entry and isElement(el) and not entry.broken end
+    local step
+    local function arrive()
+        if not alive() then return end
+        local n = #nodes
+        if mv.mode == "loop" then
+            st.i = st.i % n + 1
+        elseif mv.mode == "pingpong" then
+            local nextI = st.i + st.dir
+            if nextI > n then st.dir, nextI = -1, n - 1 elseif nextI < 1 then st.dir, nextI = 1, 2 end
+            st.i = nextI
+        else
+            if st.i >= n then return end
+            st.i = st.i + 1
+        end
+        if mv.pause > 0 then setTimer(step, mv.pause * 1000, 1) else step() end
+    end
+    step = function()
+        if not alive() then return end
+        if #nodes < 2 then
+            if mv.spin ~= 0 then
+                local x, y, z = getElementPosition(el)
+                moveObject(el, 1000, x, y, z, 0, 0, mv.spin, "Linear")
+                setTimer(step, 1010, 1)
+            end
+            return
+        end
+        local target = nodes[clamp(st.i, 1, #nodes)]
+        local cx, cy, cz = getElementPosition(el)
+        local dx, dy, dz = target[1] - cx, target[2] - cy, target[3] - cz
+        local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+        local function go()
+            if not alive() then return end
+            local time = math.max(50, dist / mv.speed * 1000)
+            moveObject(el, time, target[1], target[2], target[3], 0, 0, mv.spin * time / 1000, "Linear")
+            setTimer(arrive, time + 25, 1)
+        end
+        if mv.face and dx * dx + dy * dy > 0.01 then
+            local want = (-math.deg(math.atan2(dx, dy)) + mv.yawOffset) % 360
+            local _, _, rz = getElementRotation(el)
+            local diff = (want - rz + 180) % 360 - 180
+            if math.abs(diff) > 4 then
+                local turn = clamp(math.abs(diff) / 120 * 1000, 120, 1500)
+                moveObject(el, turn, cx, cy, cz, 0, 0, diff, "InOutQuad")
+                setTimer(go, turn + 25, 1)
+                return
+            end
+        end
+        go()
+    end
+    step()
+end
+
+local function spawnObjectEntry(s, id, spec, noMove)
     if spec.camera then
         -- security cameras are drawn and run client-side (client/cameras.lua), no server object
         s.objects[id] = { id = id, spec = spec, hp = 1, maxHp = 1, broken = false, camera = true }
@@ -197,6 +258,7 @@ local function spawnObjectEntry(s, id, spec)
         local color = (D and D.arrowColors and D.arrowColors[spec.arrowColor]) or { 255, 195, 70 }
         entry.arrow = createArrowFor(s, el, color[1], color[2], color[3], (spec.arrowSize or 1.0) * 0.7, 1.4)
     end
+    if spec.move and not noMove then startObjectMove(s, entry) end
     return entry
 end
 
@@ -268,7 +330,7 @@ function O.captureRunState(host)
     local s = sessions[host]
     if not s then return result end
     for id,entry in pairs(s.objects) do
-        local state = {hp=entry.hp,broken=entry.broken}
+        local state = {hp=entry.hp,broken=entry.broken,move=entry.moveState and {i=entry.moveState.i,dir=entry.moveState.dir} or nil}
         if isElement(entry.el) and not state.broken then
             state.position = {getElementPosition(entry.el)}
             state.rotation = {getElementRotation(entry.el)}
@@ -288,7 +350,7 @@ function O.restoreRunState(host,rows,stage)
         if state.broken then
             s.objects[id] = {id=id,spec=spec,hp=0,maxHp=spec.hp,broken=true}
         else
-            local entry = spawnObjectEntry(s,id,spec)
+            local entry = spawnObjectEntry(s,id,spec,true)
             if not entry then return false end
             if not entry.camera then
                 entry.hp = state.hp
@@ -296,6 +358,7 @@ function O.restoreRunState(host,rows,stage)
                     setElementPosition(entry.el,unpack(state.position))
                     setElementRotation(entry.el,unpack(state.rotation))
                 end
+                if spec.move then startObjectMove(s,entry,state.move) end
                 local data = getElementData(entry.el,"dyom:mapObj")
                 data.hp = state.hp
                 setElementData(entry.el,"dyom:mapObj",data,true,"deny")

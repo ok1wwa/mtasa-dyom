@@ -915,6 +915,8 @@ openActionQueue = function(index,actor,selection)
     end,refresh,function() editEntity("peds",index,"Actor") end,selection)
 end
 
+function dyomBeginWaypoints(row,key,subject,onFinish) return beginWaypoints(row,key,subject,onFinish) end
+
 local function finishWaypoints()
     local onFinish = editor.onWaypointsDone
     editor.tool,editor.patrolRow,editor.patrolField,editor.onWaypointsDone = nil,nil,nil,nil
