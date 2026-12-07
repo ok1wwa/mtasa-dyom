@@ -1254,7 +1254,7 @@ end
 local function saveMission()
     if not editor.active or editor.testing or layout.blocked() or dyomCameraBusy() then return false end
     syncMeta()
-    triggerServerEvent("dyom:save",resourceRoot,M,guiCheckBoxGetSelected(gui.accountFilename))
+    triggerServerEvent("dyom:save",resourceRoot,M)
     return true
 end
 
@@ -1314,9 +1314,6 @@ local function buildGui()
     label(tMission,"Weather",10,44,50); gui.weather = numberMenu(tMission,65,42,150,0,22,
         function(id) return D.weatherNames[id+1] or ("Weather " .. id) end,M.weather)
     label(tMission,"Hour",225,44,30); gui.hour = edit(tMission,M.hour,260,42,40)
-    local scale = layout.scale
-    gui.accountFilename = guiCreateCheckBox(10*scale,118*scale,360*scale,24*scale,
-        "Use account name in filename",false,false,tMission)
 
     local playerTitle = label(tPlayer,"Player character",10,12,200)
     guiSetFont(playerTitle,"default-bold-small")
