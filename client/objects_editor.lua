@@ -401,7 +401,7 @@ local function placeCurrentObject()
         return
     end
     if #objects >= O.MAX_OBJECTS then
-        return say("Object limit reached (80).")
+        return say("Object limit reached (100).")
     end
     local copy = O.normalize(s.obj)
     if not copy then return end
@@ -769,7 +769,7 @@ local function buildObjectsTab()
         local idx = guiGridListGetSelectedItem(placedGrid) + 1
         local obj = objects[idx]
         if not obj then return say("Select a placed object first.") end
-        if #objects >= O.MAX_OBJECTS then return say("Object limit reached (80).") end
+        if #objects >= O.MAX_OBJECTS then return say("Object limit reached (100).") end
         local copy = O.normalize(obj)
         objects[#objects + 1] = copy
         writeObjectsToMission()
