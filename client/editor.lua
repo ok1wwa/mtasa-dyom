@@ -843,6 +843,15 @@ local function editEntity(group,index,title)
         if field.key ~= "patrolPath" and field.key ~= "drivePath" then fields[#fields+1] = field end
     end
     local function apply(values)
+        if group == "peds" and values.special and values.special ~= "None" and values.special ~= (row.special or "None") then
+            -- a new special character: take its skin, use its name (unless a custom one was typed) and show the caption
+            values.model = D.specialSkin[values.special] or values.model
+            local old = row.special or "None"
+            if values.name == nil or values.name == "" or values.name == "Actor" or values.name == old then
+                values.name = values.special
+            end
+            values.bar = true
+        end
         for key,value in pairs(values) do row[key] = value end
         attackRadiusPreview = nil
         refresh()

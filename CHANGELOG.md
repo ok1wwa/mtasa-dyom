@@ -3,6 +3,15 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.16.0 - Edition 14: special named actors
+- New actor property **Special character** (Actor inspector): Truth, Maccer, Tenpenny, Pulaski, Hernandez, Dwayne,
+  Big Smoke, Sweet, Ryder, Rose, Paul, Cesar, OG Loc, Wu Zi Mu, Mike Toreno, Jizzy B, Madd Dogg, Catalina, Claude,
+  Emmet, Andre, Kendl, Jethro, Zero, T-Bone Mendez, Johnny Sindacco.
+- Choosing one sets the actor's skin, fills in the actor name (unless you typed your own) and turns on the name caption
+  (the name + health bar above the actor), which you can still untick afterwards.
+- While a special character is selected the skin follows it; set it back to None to use a free Skin ID.
+- Old missions are unaffected (the property defaults to None).
+
 ## 0.3.15.1 - Edition 13 (reworked): effects are map objects, not objectives
 - Replaces the 0.3.15.0 Effect objective, which is removed.
 - Effects are now special **map objects** (like security cameras), so they use no objective slots and count toward the

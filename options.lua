@@ -129,9 +129,21 @@ D.actorActionFields = {
     move={c("speed","Movement speed","walk",patrolSpeeds),
         n("timeout","Timeout (seconds, 0 = off)",30,0,300)},
 }
+-- Story characters (MTA skin IDs). Picking one sets the actor's skin and name and shows the name caption.
+D.specialActors = {
+    {"Truth",1},{"Maccer",2},{"Tenpenny",265},{"Pulaski",266},{"Hernandez",267},{"Dwayne",268},
+    {"Big Smoke",269},{"Sweet",270},{"Ryder",271},{"Rose",290},{"Paul",291},{"Cesar",292},
+    {"OG Loc",293},{"Wu Zi Mu",294},{"Mike Toreno",295},{"Jizzy B",296},{"Madd Dogg",297},
+    {"Catalina",298},{"Claude",299},{"Emmet",302},{"Andre",303},{"Kendl",304},{"Jethro",305},
+    {"Zero",306},{"T-Bone Mendez",307},{"Johnny Sindacco",308},
+}
+D.specialSkin, D.specialNames = {}, {"None"}
+for _, s in ipairs(D.specialActors) do D.specialSkin[s[1]] = s[2]; D.specialNames[#D.specialNames+1] = s[1] end
+
 D.peds = fields(stage(true),position,{
     b("mustSurvive","Must survive",false),
     t("name","Actor name","Actor"), b("bar","Show actor's name and health"),
+    c("special","Special character (sets skin, name, caption)","None",D.specialNames),
     n("model","Skin ID",0,0,312),n("health","Health",100,1,200),
     n("weapon","Weapon",0,0,46),n("ammo","Ammo",500,0,9999),
     b("dropWeapon","Drop weapon on death",false),
