@@ -497,6 +497,10 @@ local function updateActorActions(mission,actor,state,now)
             state.point = state.point+1
             point = state.points[state.point]
         end
+        if not point and state.current.loop and #state.points>1 then
+            state.point,state.sentPoint = 1,nil
+            point = state.points[1]
+        end
         if not point then
             clearActorStep(actor,state)
         elseif point~=state.sentPoint then
@@ -834,7 +838,7 @@ local function publishVehicleSegment(vehicle,route)
     return setElementData(vehicle,"dyom:vehiclePath",{
         from=route.from,goal=route.points[index],
         nextPoint=route.points[index+1] or (route.loop and route.points[1]),
-        limit=route.limit,
+        limit=route.limit,air=route.air,
     },true,"deny")
 end
 
@@ -866,7 +870,8 @@ local function setVehicleRoute(s,vehicle,data)
         if not warpPedIntoVehicle(driver,vehicle,0) then destroyElement(driver); return false end
         s.routeDrivers[vehicle] = driver
     end
-    local route = {points=distinct,index=1,from={x,y,z},loop=data.routeLoop and #distinct>1,limit=data.routeSpeed/3.6}
+    local route = {points=distinct,index=1,from={x,y,z},loop=data.routeLoop and #distinct>1,limit=data.routeSpeed/3.6,
+        air=D.isAircraft(getElementModel(vehicle)) or nil}
     s.vehicleRoutes[vehicle] = route
     setVehicleEngineState(vehicle,true)
     return publishVehicleSegment(vehicle,route)
@@ -887,7 +892,15 @@ local function advanceVehicleRoute(s,vehicle,route)
         if nextIndex>#route.points then nextIndex=route.loop and 1 or nil end
         if not nextIndex then
             local vx,vy = getElementVelocity(vehicle)
-            if distance <= 2.2 and vx*vx+vy*vy <= (0.8/50)^2 then stopVehicleRoute(s,vehicle) end
+            if route.air then
+                -- nobody keeps flying it once the route ends: hold it in place until a player gets in
+                if distance <= 6 then
+                    setElementVelocity(vehicle,0,0,0)
+                    setElementFrozen(vehicle,true)
+                    setElementData(vehicle,"dyom:airHold",true,false)
+                    stopVehicleRoute(s,vehicle)
+                end
+            elseif distance <= 2.2 and vx*vx+vy*vy <= (0.8/50)^2 then stopVehicleRoute(s,vehicle) end
             break
         end
 
@@ -897,11 +910,23 @@ local function advanceVehicleRoute(s,vehicle,route)
         local outgoing = math.sqrt((nextPoint[1]-point[1])^2+(nextPoint[2]-point[2])^2)
         local arrivalRadius = clamp(math.min(length,outgoing)*0.45,0.65,3.8)
         local crossed = length > 0.2 and dx*sx+dy*sy >= 0 and math.abs(dx*sy-dy*sx) <= length*4.5
-        if distance > arrivalRadius and not (crossed and distance < 8) then break end
+        if route.air then
+            -- aircraft: DYOM counts a point as reached within 5 m horizontally; altitude is flown by the client
+            arrivalRadius = 6
+            crossed = length > 0.2 and dx*sx+dy*sy >= 0 and math.abs(dx*sy-dy*sx) <= length*1.5
+        end
+        if distance > arrivalRadius and not (crossed and distance < (route.air and 18 or 8)) then break end
         route.from,route.index,changed = point,nextIndex,true
     end
     if changed and s.vehicleRoutes[vehicle] == route then publishVehicleSegment(vehicle,route) end
 end
+
+addEventHandler("onVehicleStartEnter",root,function()
+    if getElementData(source,"dyom:airHold") then
+        removeElementData(source,"dyom:airHold")
+        setElementFrozen(source,false)
+    end
+end)
 
 setTimer(function()
     for _,s in pairs(running) do
