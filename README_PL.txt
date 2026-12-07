@@ -275,3 +275,38 @@ Ruch uliczny i piesi (0.3.6.0)
 - Stary plik client/vehiclenodes.lua (3,4 MB) nie jest już potrzebny i został usunięty.
 - Dostroić można: CROSS_PENALTY (traffic_paths.lua) oraz ACCEL_BRAKE, ROUTE_SEGS,
   mnożnik prędkości w traffic_ai.lua.
+
+Walka i AI aktorów / policji (0.3.7.0)
+- Nowy moduł client/combat_tactics.lua (wspólny dla aktorów i policji).
+- Osłony: aktorzy z bronią palną (GUARD, ALLY_HOLD, ASSAULT, ALLY_FOLLOW, a także Legacy,
+  w promieniu 8 m od swojego posterunku) szukają niskiej osłony w trzech pierścieniach
+  (2,5 / 4,5 / 7 m), kucają za nią i wychylają się na serię strzałów. Zajęte miejsca są
+  rezerwowane, więc aktorzy nie tłoczą się w jednym punkcie. Po trafieniu szukają osłony od razu.
+- Walka wręcz: aktor biegnie do celu, a potem dalej naciska do przodu i wyprowadza
+  ciosy impulsami (poprzednio bił tylko w ruchu). Dotyczy aktorów, Legacy i policji (pałka).
+  Aktorzy bez amunicji przechodzą na pięści.
+- Policja: piesi funkcjonariusze z bronią używają osłon i strzelają seriami, a nie stoją w otwartym
+  polu; policjanci wysiadają z auta po jego zatrzymaniu (jedno naciśnięcie, bez przełączania
+  wsiąść/wysiąść); w trakcie cutscenki policja nie działa.
+- Co-op: syncer prowadzi walkę, a pozostali gracze widzą ciosy (ruch + uderzenia są
+  przekazywane także dla jednostek policji).
+- 0.3.7.1: osłony pełne (mury, rogi, auta) - aktor chowa się za nimi i wychyla na bok tylko na czas
+  serii; szersze wyszukiwanie osłon (pierścienie 2 / 3,5 / 5,5 / 8 m, 16 kierunków).
+- 0.3.7.2: obiekty ustawione w edytorze DYOM są traktowane jako osłony: aktor i policjant
+  stają po przeciwnej stronie obiektu względem celu (pomijane są obiekty bez kolizji, zniszczone,
+  wybuchowe oraz niższe niż 0,8 m). Wolno z nich korzystać w promieniu 14 m.
+- 0.3.7.3: osłona jest "zobowiązaniem" - sprawdzana rzadziej (co 4-5 s), porzucana dopiero gdy
+  jest bezużyteczna dwa razy z rzędu, a szukanie nowej po trafieniach dopiero po 3 trafieniach
+  w 5 s. Wychylanie zza pełnej osłony trwa dłużej (ok. 4 s w otwartym, 2 s schowany).
+
+0.3.8.0 - naturalniejsze strzelanie, rzadsze osłony, szarże, policja
+- Strzelanie: serie z pauzami (automaty trzymają ogień 0,5-1,3 s, reszta broni strzela w równych
+  odstępach zależnych od typu), krótkie "złożenie się" przed serią; celniejsi strzelcy robią krótsze
+  pauzy. Zamiast losowania co 200 ms.
+- Osłony: aktor chce osłony tylko czasem (ok. 30% szans co 9 s, 45% dla GUARD/ALLY_HOLD) albo po
+  dwóch trafieniach w 5 s; potem trzyma ją aż do końca walki. Parametr: coverChance w actors.lua.
+- Szarża: wrogowie bardzo rzadko (ok. raz na kilkadziesiąt sekund, częściej gdy gracz chowa się za
+  osłoną w odległości do 16 m) rzucają się na gracza na 3,5-5,5 s, po czym wracają do walki.
+- Policja: nie szuka osłon; strzela rzadziej (dłuższe pauzy); pałką uderza co ok. 1,7 s.
+- 0.3.8.1: po postawieniu checkpointu w świecie edytor otwiera się z zaznaczonym celem, ale
+  okno edycji celu nie otwiera się już samo (Edit otwiera je ręcznie).

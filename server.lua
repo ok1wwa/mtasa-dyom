@@ -2233,12 +2233,20 @@ addEventHandler("dyom:pedMovement",resourceRoot,function(movement)
     if s.movementTick[client] and now-s.movementTick[client] < 100 then return end
     s.movementTick[client] = now
     local verified = {}
-    for _,ped in pairs(s.peds) do
-        local speed = movement[ped]
-        if (speed == 1 or speed == 2 or speed == 3) and isElement(ped)
-            and not isPedDead(ped) and not isPedInVehicle(ped)
-            and getElementSyncer(ped) == client then
-            verified[ped] = speed
+    local own = {}
+    for _,ped in pairs(s.peds) do own[ped] = true end
+    local count = 0
+    -- value = gait (1 walk, 2 run, 3 sprint) + 10 while swinging fists; police units are mirrored too
+    for ped,value in pairs(movement) do
+        if count < 64 and type(value) == "number" and value >= 1 and value <= 13
+            and isElement(ped) and getElementType(ped) == "ped"
+            and (own[ped] or (getElementData(ped,"dyom:police") and getElementDimension(ped) == s.dim)) then
+            local gait = value % 10
+            if (gait == 1 or gait == 2 or gait == 3) and not isPedDead(ped) and not isPedInVehicle(ped)
+                and getElementSyncer(ped) == client then
+                verified[ped] = value
+                count = count + 1
+            end
         end
     end
     local recipients = {}

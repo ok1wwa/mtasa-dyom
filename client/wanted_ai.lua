@@ -4,6 +4,7 @@
 local W = DyomWanted
 local D = DyomOptions
 local L = DyomLayout
+local C = DyomCombat
 local sw, sh = guiGetScreenSize()
 
 local missionActive = false
@@ -12,6 +13,8 @@ local lastShootReport = 0
 local lastSpotReport = 0
 local stuckTimers = {}   -- [vehicle] = tick when speed was near zero
 local reverseUntil = {}  -- [vehicle] = { untilTick, steerDir }
+local copState = setmetatable({}, { __mode = "k" })   -- [ped] = tactical state (cover, burst phase)
+local lastExit = setmetatable({}, { __mode = "k" }) -- [ped] = tick of the last exit-vehicle press
 
 local function clamp(v, lo, hi)
     if v < lo then return lo end
@@ -338,7 +341,7 @@ local function flyPoliceHeli(veh, target)
 end
 
 setTimer(function()
-    if not missionActive or wantedState.stars <= 0 then return end
+    if not missionActive or wantedState.stars <= 0 or dyomCutsceneActive then return end
     local dim = getElementDimension(localPlayer)
     local intId = getElementInterior(localPlayer)
     if dim == 0 then return end
@@ -375,41 +378,47 @@ setTimer(function()
                             or isVehicleBlown(veh)
                             or getElementHealth(veh) < 320
                         if shouldExit then
-                            setPedControlState(ped, "enter_exit", true)
-                            setTimer(function()
-                                if isElement(ped) and isElementSyncer(ped) then
-                                    setPedControlState(ped, "enter_exit", false)
-                                end
-                            end, 120, 1)
+                            -- stop the car first, then press exit once (repeated presses can re-enter)
+                            if getVehicleOccupant(veh, 0) == ped then
+                                setPedAnalogControlState(ped, "accelerate", 0)
+                                setPedAnalogControlState(ped, "vehicle_left", 0)
+                                setPedAnalogControlState(ped, "vehicle_right", 0)
+                                setPedControlState(ped, "handbrake", true)
+                            end
+                            local tickNow = getTickCount()
+                            if tickNow - (lastExit[ped] or 0) > 1500 then
+                                lastExit[ped] = tickNow
+                                setPedControlState(ped, "enter_exit", true)
+                                setTimer(function()
+                                    if isElement(ped) and isElementSyncer(ped) then
+                                        setPedControlState(ped, "enter_exit", false)
+                                    end
+                                end, 120, 1)
+                            end
                         elseif getVehicleOccupant(veh, 0) == ped then
                             drivePoliceVehicle(ped, veh, target, dist)
                         end
                     end
                 else
-                    -- On-foot police combat (nightstick at 1★, low-accuracy shooting at 2★+)
+                    -- On-foot police combat: gunmen use cover and fire in bursts, others close in and strike
                     clearCopControls(ped)
-                    setElementRotation(ped, 0, 0, findRotation(x, y, tx, ty), "default", true)
-                    local wep = getPedWeapon(ped)
+                    local st = copState[ped]
+                    if not st then
+                        st = { phase = math.random(0, 1249) }
+                        copState[ped] = st
+                    end
                     local acc = info.accuracy or 25
-                    if wep > 15 then
-                        if dist > 26 or not clear then
-                            setPedControlState(ped, "forwards", true)
-                            setPedControlState(ped, "sprint", dist > 14)
-                        else
-                            -- Wide spread at low accuracy (2★ = ~2.7m scatter, tightens at 4-6★)
-                            local spread = ((100 - acc) / 100) * 3.6
-                            setPedAimTarget(ped,
-                                tx + (math.random() - 0.5) * 2 * spread,
-                                ty + (math.random() - 0.5) * 2 * spread,
-                                tz + 0.35 + (math.random() - 0.5) * spread)
-                            setPedControlState(ped, "aim_weapon", true)
-                            setPedControlState(ped, "fire", clear and math.random(100) <= 12 + acc * 0.48)
-                        end
+                    if C.isGun(getPedWeapon(ped), getPedTotalAmmo(ped)) then
+                        C.gunfight(ped, st, target, {
+                            approach = (dist > 26 or not clear), sprintFrom = 14,
+                            hold = false, noCover = true, rush = false,
+                            -- wide spread at low accuracy (2 stars is about 2.7 m scatter, tighter at 4-6 stars)
+                            spread = ((100 - acc) / 100) * 3.6, range = 40,
+                            accuracy = acc, pauseScale = 1.3,
+                        })
                     else
-                        -- Melee (nightstick): sprint right up to player and swing
-                        setPedControlState(ped, "forwards", dist > 2.0)
-                        setPedControlState(ped, "sprint", dist > 4.5)
-                        setPedControlState(ped, "fire", dist <= 2.6)
+                        -- nightstick: sprint up, then swing only now and then (works standing still as well)
+                        C.melee(ped, st, x, y, z, tx, ty, tz, { interval = 1700 })
                     end
                 end
             end
