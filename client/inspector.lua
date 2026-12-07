@@ -1,0 +1,669 @@
+-- CEGUI form used by the existing editor's "Edit selected" and player buttons.
+local D = DyomOptions
+local C = DyomCarrec
+local active
+local cancelActive
+
+function dyomCloseInspector()
+ if not active then return end
+ local frame,onCancel = active,cancelActive
+ active,cancelActive = nil,nil
+ destroyElement(frame)
+ if onCancel then onCancel() end
+end
+
+function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,selection)
+ dyomCloseInspector()
+ local sw,sh = guiGetScreenSize()
+ local w,h = math.min(464,sw-12),math.min(362,sh-12)
+ local frame = guiCreateWindow((sw-w)/2,(sh-h)/2,w,h,("Actor ID %d – Action queue"):format(actorId),false)
+ active = frame
+ guiWindowSetSizable(frame,false)
+ local grid = guiCreateGridList(12,34,w-24,h-126,false,frame)
+ guiGridListSetSortingEnabled(grid,false)
+ guiGridListAddColumn(grid,"Step",0.12)
+ guiGridListAddColumn(grid,"Action",0.51)
+ guiGridListAddColumn(grid,"End condition",0.29)
+ local function fill(index)
+ guiGridListClear(grid)
+ for i,step in ipairs(queue) do
+ local row = guiGridListAddRow(grid)
+ local pointCount = #(D.waypoints(step.path or "") or {})
+ local label,finish
+ if step.kind=="animation" then
+ label,finish = step.anim,("%g s"):format(step.seconds)
+ else
+ label = ("%s · %d waypoints"):format(step.speed:gsub("^%l",string.upper),pointCount)
+ finish = step.timeout>0 and ("Arrival or %d s"):format(step.timeout) or "Arrival"
+ end
+ guiGridListSetItemText(grid,row,1,tostring(i),false,true)
+ guiGridListSetItemText(grid,row,2,label,false,false)
+ guiGridListSetItemText(grid,row,3,finish,false,false)
+ end
+ if index and queue[index] then guiGridListSetSelectedItem(grid,index-1,1) end
+ end
+ local status = guiCreateLabel(12,h-88,w-24,20,"",false,frame)
+ local function button(text,x,y,width,fn)
+ local control = guiCreateButton(x,y,width,24,text,false,frame)
+ addEventHandler("onClientGUIClick",control,fn,false)
+ end
+ local function selectStep(fn)
+ return function()
+ local index = guiGridListGetSelectedItem(grid)+1
+ if queue[index] then fn(index) else guiSetText(status,"Select a step first.") end
+ end
+ end
+ local function add(kind)
+ if #queue>=D.maxActorActions then return guiSetText(status,"Action queue limit reached.") end
+ editStep(nil,kind)
+ end
+ local function move(index,offset)
+ local target = index+offset
+ if not queue[target] then return end
+ queue[index],queue[target] = queue[target],queue[index]
+ changed()
+ fill(target)
+ end
+ button("Add animation",12,h-66,102,function() add("animation") end)
+ button("Add move",120,h-66,81,function() add("move") end)
+ button("Edit",207,h-66,61,selectStep(editStep))
+ button("Place waypoints",274,h-66,117,selectStep(function(index)
+ if queue[index].kind~="move" then return guiSetText(status,"Select a movement step.") end
+ placeStep(index)
+ end))
+ button("Up",12,h-37,62,selectStep(function(i) move(i,-1) end))
+ button("Down",80,h-37,62,selectStep(function(i) move(i,1) end))
+ button("Delete",148,h-37,73,selectStep(function(i)
+ table.remove(queue,i)
+ changed()
+ fill(math.min(i,#queue))
+ end))
+ button("Back",w-94,h-37,82,onBack)
+ fill(selection)
+ guiBringToFront(frame)
+end
+
+function dyomInspectorOpen()
+ return isElement(active)
+end
+
+function dyomOpenEquipment(player,onApply)
+ dyomCloseInspector()
+ local sw,sh = guiGetScreenSize()
+ local w,h = math.min(454,sw-12),math.min(510,sh-12)
+ local frame = guiCreateWindow(math.max(5,(sw-w)/2),math.max(5,(sh-h)/2),w,h,"Player equipment",false)
+ active = frame
+ guiWindowSetSizable(frame,false)
+ local entries = D.equipmentWeapons(player.weapons or "") or {}
+ local armorValues = {}
+ local armor = guiCreateComboBox(115,38,120,164,"",false,frame)
+ for value=0,100,5 do armorValues[#armorValues+1]=value end
+ local currentArmor = tonumber(player.armour) or 0
+ if currentArmor%5 ~= 0 then armorValues[#armorValues+1]=currentArmor; table.sort(armorValues) end
+ for _,value in ipairs(armorValues) do
+ local index=guiComboBoxAddItem(armor,tostring(value))
+ if value==currentArmor then guiComboBoxSetSelected(armor,index) end
+ end
+ guiCreateLabel(15,42,90,20,"Armour",false,frame)
+ guiCreateLabel(15,78,90,20,"Weapon",false,frame)
+ local weapons,weaponIds = guiCreateComboBox(115,74,w-135,164,"",false,frame),{}
+ for id=1,46 do
+ if id<19 or id>21 then
+ local name=getWeaponNameFromID(id)
+ if name then
+ local index=guiComboBoxAddItem(weapons,name)
+ weaponIds[index]=id
+ if index==0 then guiComboBoxSetSelected(weapons,index) end
+ end
+ end
+ end
+ guiCreateLabel(15,115,90,20,"Ammo",false,frame)
+ local ammo=guiCreateEdit(115,111,120,25,"100",false,frame)
+ guiEditSetMaxLength(ammo,5)
+ local add=guiCreateButton(245,111,w-265,25,"Add weapon",false,frame)
+ guiCreateLabel(15,149,w-30,20,"Current equipment",false,frame)
+ local grid=guiCreateGridList(15,172,w-30,h-265,false,frame)
+ guiGridListAddColumn(grid,"Item",0.6)
+ guiGridListAddColumn(grid,"Ammo",0.25)
+ guiGridListSetSortingEnabled(grid,false)
+ local status=guiCreateLabel(15,h-82,w-30,20,"",false,frame)
+ guiLabelSetColor(status,255,190,110)
+ local remove=guiCreateButton(15,h-57,120,25,"Remove selected",false,frame)
+ local save=guiCreateButton(w-225,h-37,105,25,"Apply changes",false,frame)
+ local cancel=guiCreateButton(w-115,h-37,100,25,"Cancel",false,frame)
+ local function fill()
+ guiGridListClear(grid)
+ local row=guiGridListAddRow(grid)
+ local value=armorValues[guiComboBoxGetSelected(armor)+1] or 0
+ guiGridListSetItemText(grid,row,1,"Armour: "..value,false,false)
+ local primary=tonumber(player.weapon) or 0
+ if primary>0 then
+ row=guiGridListAddRow(grid)
+ guiGridListSetItemText(grid,row,1,(getWeaponNameFromID(primary) or tostring(primary)).." (main)",false,false)
+ guiGridListSetItemText(grid,row,2,tostring(player.ammo or 0),false,false)
+ end
+ for _,entry in ipairs(entries) do
+ row=guiGridListAddRow(grid)
+ guiGridListSetItemText(grid,row,1,getWeaponNameFromID(entry[1]) or tostring(entry[1]),false,false)
+ guiGridListSetItemText(grid,row,2,tostring(entry[2]),false,false)
+ end
+ end
+ addEventHandler("onClientGUIComboBoxAccepted",armor,fill,false)
+ addEventHandler("onClientGUIClick",add,function()
+ local id=weaponIds[guiComboBoxGetSelected(weapons)]
+ local count=tonumber(guiGetText(ammo))
+ if not id or not count or count%1~=0 or count<1 or count>99999 then
+ guiSetText(status,"Choose a weapon and ammo from 1 to 99999.")
+ return
+ end
+ local slot=getSlotFromWeapon(id)
+ if (player.weapon or 0)>0 and getSlotFromWeapon(player.weapon)==slot then
+ guiSetText(status,"That slot is occupied by the main weapon.")
+ return
+ end
+ for _,entry in ipairs(entries) do
+ if getSlotFromWeapon(entry[1])==slot then
+ guiSetText(status,"A weapon already occupies that slot.")
+ return
+ end
+ end
+ entries[#entries+1]={id,count}
+ guiSetText(status,"")
+ fill()
+ end,false)
+ addEventHandler("onClientGUIClick",remove,function()
+ local selected=guiGridListGetSelectedItem(grid)
+ local index=selected-((player.weapon or 0)>0 and 1 or 0)
+ if index<1 or not entries[index] then
+ guiSetText(status,"Select an added weapon to remove.")
+ return
+ end
+ table.remove(entries,index)
+ guiSetText(status,"")
+ fill()
+ end,false)
+ addEventHandler("onClientGUIClick",save,function()
+ local value=armorValues[guiComboBoxGetSelected(armor)+1]
+ if value==nil then return end
+ local parts={}
+ for _,entry in ipairs(entries) do parts[#parts+1]=entry[1]..","..entry[2] end
+ onApply({armour=value,weapons=table.concat(parts,";")})
+ dyomCloseInspector()
+ end,false)
+ addEventHandler("onClientGUIClick",cancel,dyomCloseInspector,false)
+ fill()
+ guiBringToFront(frame)
+end
+
+local function bindAnimationMenus(blockMenu,clipMenu,row)
+ local catalogue = DyomAnimations or {}
+ local blocks,clips = {},{}
+ for block in pairs(catalogue) do blocks[#blocks+1] = block end
+ table.sort(blocks,function(a,b) return a:lower()<b:lower() end)
+ local savedBlock = row.block or ""
+ local selected = 0
+ guiComboBoxAddItem(blockMenu,"None")
+ for _,block in ipairs(blocks) do
+ local index = guiComboBoxAddItem(blockMenu,block)
+ if block:lower()==savedBlock:lower() then selected = index end
+ end
+ if savedBlock~="" and selected==0 then
+ blocks[#blocks+1] = savedBlock
+ selected = guiComboBoxAddItem(blockMenu,savedBlock)
+ end
+ local function fillClips(saved)
+ guiComboBoxClear(clipMenu)
+ clips = {}
+ local block = blocks[guiComboBoxGetSelected(blockMenu)]
+ local index
+ if block then
+ for _,name in ipairs(catalogue[block] or {}) do
+ local id = guiComboBoxAddItem(clipMenu,name)
+ clips[id] = name
+ if saved and name:lower()==saved:lower() then index=id end
+ end
+ if not index and saved and saved~="" then
+ index = guiComboBoxAddItem(clipMenu,saved)
+ clips[index] = saved
+ end
+ else
+ guiComboBoxAddItem(clipMenu,"None")
+ end
+ guiComboBoxSetSelected(clipMenu,index or 0)
+ end
+ guiComboBoxSetSelected(blockMenu,selected)
+ fillClips(row.anim)
+ addEventHandler("onClientGUIComboBoxAccepted",blockMenu,function() fillClips() end,false)
+ return function()
+ return blocks[guiComboBoxGetSelected(blockMenu)] or "",clips[guiComboBoxGetSelected(clipMenu)] or ""
+ end
+end
+
+local function bindClothingMenus(category,item,current)
+ local outfit,choices = {},{}
+ for _,piece in ipairs(D.clothing(current) or {}) do outfit[piece[1]] = piece end
+ for slot=0,17 do guiComboBoxAddItem(category,getClothesTypeName(slot) or ("Slot "..slot)) end
+ local function fillItems()
+ local slot = guiComboBoxGetSelected(category)
+ guiComboBoxClear(item)
+ guiComboBoxAddItem(item,"Default / remove")
+ choices = {}
+ local saved = outfit[slot]
+ local selected = 0
+ if slot>=0 then
+ local index = 0
+ while true do
+ local texture,model = getClothesByTypeIndex(slot,index)
+ if not texture or not model then break end
+ local id = guiComboBoxAddItem(item,texture.." ["..model.."]")
+ choices[id] = {slot,texture,model}
+ if saved and saved[2]==texture and saved[3]==model then selected=id end
+ index = index + 1
+ end
+ if saved and selected==0 then
+ selected = guiComboBoxAddItem(item,saved[2].." ["..saved[3].."]")
+ choices[selected] = saved
+ end
+ end
+ guiComboBoxSetSelected(item,selected)
+ end
+ guiComboBoxSetSelected(category,0)
+ fillItems()
+ addEventHandler("onClientGUIComboBoxAccepted",category,fillItems,false)
+ addEventHandler("onClientGUIComboBoxAccepted",item,function()
+ local slot = guiComboBoxGetSelected(category)
+ if slot>=0 then outfit[slot] = choices[guiComboBoxGetSelected(item)] end
+ end,false)
+ return function()
+ local entries = {}
+ for slot=0,17 do
+ if outfit[slot] then entries[#entries+1] = table.concat(outfit[slot],",") end
+ end
+ return table.concat(entries,";")
+ end
+end
+
+function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAction,onFieldChange,onMoveVehicle)
+ dyomCloseInspector()
+ local hasCarrec,isVehicleRow,isRouteObj = false,false,false
+ for _,field in ipairs(fields) do
+  if field.key == "routeRec" then hasCarrec = true end
+  if field.key == "model" then isVehicleRow = true end
+  if field.key == "routeAction" then isRouteObj = true end
+ end
+ local hasRecData = C and type(row.routeRec) == "string" and row.routeRec ~= ""
+ local visibleFields = {}
+ for _,field in ipairs(fields) do
+  if not field.hidden and not (hasRecData and field.key == "drivePath") then
+   visibleFields[#visibleFields+1] = field
+  end
+ end
+ fields = visibleFields
+
+ local sw,sh = guiGetScreenSize()
+ local w,h = math.min(454,sw-12),math.min(510,sh-12)
+ local frame = guiCreateWindow(math.max(5,(sw-w)/2),math.max(5,(sh-h)/2),w,h,title,false)
+ active = frame
+ cancelActive = onCancel
+ guiWindowSetSizable(frame,false)
+ local pane = guiCreateScrollPane(12,30,w-24,h-(onMoveVehicle and 138 or 105),false,frame)
+ local controls,weaponRows,manualValues = {},{},{}
+ local animationMenus,readClothes = {},nil
+ local inputX = math.floor(w*0.57)
+ for i, field in ipairs(fields) do
+ local y = 8+(i-1)*32
+ local value = row[field.key]
+ if value == nil then value = field.default end
+ local label = guiCreateLabel(3,y+3,field.multiline and w-40 or inputX-6,29,field.label,false,pane)
+ guiLabelSetVerticalAlign(label,"center")
+ guiLabelSetHorizontalAlign(label,"left",true)
+ local control
+ if field.multiline then
+ control = guiCreateMemo(3,y+35,w-34,h-152,value,false,pane)
+ elseif field.key == "block" or field.key == "anim" then
+ control = guiCreateComboBox(inputX,y,w-inputX-48,146,"",false,pane)
+ animationMenus[field.key] = control
+ elseif field.key == "clothes" then
+ control = guiCreateComboBox(inputX,y,w-inputX-48,146,"",false,pane)
+ local item = guiCreateComboBox(inputX,y+32,w-inputX-48,146,"",false,pane)
+ guiCreateLabel(3,y+37,inputX-6,29,"Clothing item",false,pane)
+ readClothes = bindClothingMenus(control,item,value)
+ elseif field.slider or (field.key == "rot" and onRotation) then
+ local width = w-inputX-48
+ control = guiCreateScrollBar(inputX,y,width-62,24,true,false,pane)
+ local amount = tonumber(value) or field.default
+ local entry = guiCreateEdit(inputX+width-57,y,57,24,tostring(amount),false,pane)
+ guiEditSetMaxLength(entry,12)
+ manualValues[i] = entry
+ local span = field.max-field.min
+ local updating = false
+ local function previewAmount(number)
+ if field.key == "rot" and onRotation then onRotation(number) end
+ if onFieldChange then onFieldChange(field.key,number) end
+ end
+ guiScrollBarSetScrollPosition(control,(amount-field.min)*100/span)
+ addEventHandler("onClientGUIScroll",control,function()
+ if updating then return end
+ local number = math.floor((field.min+span*guiScrollBarGetScrollPosition(control)/100)*10+0.5)/10
+ updating = true
+ guiSetText(entry,tostring(number))
+ updating = false
+ previewAmount(number)
+ end,false)
+ addEventHandler("onClientGUIChanged",entry,function()
+ if updating then return end
+ local number = D.read(field,guiGetText(entry))
+ if not number then return end
+ updating = true
+ guiScrollBarSetScrollPosition(control,(number-field.min)*100/span)
+ updating = false
+ previewAmount(number)
+ end,false)
+ elseif field.key == "walk" then
+ control = guiCreateComboBox(inputX,y,w-inputX-48,144,"",false,pane)
+ weaponRows[i] = {}
+ local names = {[0]="DEFAULT",[54]="PLAYER",[55]="PLAYER_FAT",[56]="PLAYER_MUSCULAR",
+ [57]="ROCKET",[58]="ROCKET_FAT",[59]="ROCKET_MUSCULAR",[60]="ARMED",[61]="ARMED_FAT",
+ [62]="ARMED_MUSCULAR",[63]="BASEBALLBAT",[64]="BASEBALLBAT_FAT",[65]="BASEBALLBAT_MUSCULAR",
+ [66]="CHAINSAW",[67]="CHAINSAW_FAT",[68]="CHAINSAW_MUSCULAR",[69]="SNEAK",[70]="JETPACK",
+ [118]="MAN",[119]="SHUFFLE",[120]="OLDMAN",[121]="GANG1",[122]="GANG2",[123]="OLDFATMAN",
+ [124]="FATMAN",[125]="JOGGER",[126]="DRUNKMAN",[127]="BLINDMAN",[128]="SWAT",
+ [129]="WOMAN",[130]="SHOPPING",[131]="BUSYWOMAN",[132]="SEXYWOMAN",[133]="PRO",
+ [134]="OLDWOMAN",[135]="FATWOMAN",[136]="JOGWOMAN",[137]="OLDFATWOMAN",[138]="SKATE"}
+ for id=0,138 do
+ if D.walks[id] then
+ local index = guiComboBoxAddItem(control,("MOVE_%s (%d)"):format(names[id],id))
+ weaponRows[i][index] = id
+ if id == value then guiComboBoxSetSelected(control,index) end
+ end
+ end
+ elseif field.key == "seat" then
+ control = guiCreateComboBox(inputX,y,w-inputX-48,144,"",false,pane)
+ for id=0,8 do
+ local label = id == 0 and "Driver" or ("Passenger " .. id)
+ local index = guiComboBoxAddItem(control,label)
+ if id == value then guiComboBoxSetSelected(control,index) end
+ end
+ elseif field.key == "weapon" then
+ control = guiCreateComboBox(inputX,y,w-inputX-48,124,"",false,pane)
+ weaponRows[i] = {}
+ for id=field.min or 0,46 do
+ local name = id == 0 and "Unarmed" or getWeaponNameFromID(id)
+ if name and (id < 19 or id > 21) then
+ local index = guiComboBoxAddItem(control,name)
+ weaponRows[i][index] = id
+ if id == value then guiComboBoxSetSelected(control,index) end
+ end
+ end
+ elseif field.values then
+ local visibleCount = math.min(5,#field.values)
+ control = guiCreateComboBox(inputX,y,w-inputX-48,24+visibleCount*20,"",false,pane)
+ for _, item in ipairs(field.values) do
+ local label = tostring(item)
+ if field.key == "entrySpeed" then
+ label = item == "instant" and "Teleport to vehicle" or item:gsub("^%l",string.upper)
+ elseif field.key == "drivePreset" or field.key == "shootPreset" then
+ label = ({manual="Manual",rookie="Poor",trained="Gangster",expert="Hitman"})[item] or item
+ elseif field.key == "mode" or field.key == "patrolSpeed" or field.key == "routeAction" then
+ label = item:gsub("^%l",string.upper)
+ elseif field.key == "group" or field.key == "enemyGroup" then
+ label = D.groupLabels[item] or label
+ elseif field.key == "behaviour" then
+ label = D.behaviourLabels[item] or label
+ elseif field.key == "weather" then
+ label = D.weatherNames[item+1] or "Unchanged"
+ end
+ local index = guiComboBoxAddItem(control,label)
+ if item == value then guiComboBoxSetSelected(control,index) end
+ end
+ if onFieldChange then
+ addEventHandler("onClientGUIComboBoxAccepted",control,function()
+  local chosen = field.values[guiComboBoxGetSelected(control)+1]
+  if chosen ~= nil then onFieldChange(field.key,chosen) end
+ end,false)
+ end
+ elseif type(field.default) == "boolean" then
+ control = guiCreateCheckBox(inputX,y,95,24,"Enabled",value,false,pane)
+ if onFieldChange then
+ addEventHandler("onClientGUIClick",control,function(button,state)
+ if button == "left" and (not state or state == "up") then
+ onFieldChange(field.key,guiCheckBoxGetSelected(control))
+ end
+ end,false)
+ end
+ else
+ control = guiCreateEdit(inputX,y,w-inputX-48,25,tostring(value),false,pane)
+ guiEditSetMaxLength(control,field.length or 16)
+ if onFieldChange and field.key == "target" then
+ addEventHandler("onClientGUIChanged",control,function()
+ onFieldChange(field.key,tonumber(guiGetText(control)))
+ end,false)
+ end
+ end
+ controls[i] = control
+ end
+ local readAnimation
+ if animationMenus.block and animationMenus.anim then
+ readAnimation = bindAnimationMenus(animationMenus.block,animationMenus.anim,row)
+ end
+ local status = guiCreateLabel(15,h-70,w-30,26,"",false,frame)
+ guiLabelSetColor(status,255,190,110)
+ guiLabelSetHorizontalAlign(status,"left",true)
+ if hasCarrec and C then
+  local info = C.info(row.routeRec)
+  if info then
+   guiLabelSetColor(status,110,240,180)
+   guiSetText(status,("Recorded route: %.1fs (%d frames, %.0fm)"):format(info.duration,info.frames,info.distance))
+  else
+   guiSetText(status,"No recorded route. Click Record route to drive & capture a path.")
+  end
+ end
+ local save = guiCreateButton(13,h-37,125,25,"Apply changes",false,frame)
+ local cancel = guiCreateButton(w-118,h-37,104,25,"Cancel",false,frame)
+ addEventHandler("onClientGUIClick",cancel,dyomCloseInspector,false)
+ local function readValues(ignorePosition)
+ local result = {}
+ local block,clip
+ if readAnimation then block,clip = readAnimation() end
+ for i, field in ipairs(fields) do
+ if not (ignorePosition and (field.key=="x" or field.key=="y" or field.key=="z" or field.key=="interior")) then
+ local element = controls[i]
+ local raw
+ if field.key=="block" and readAnimation then raw=block
+ elseif field.key=="anim" and readAnimation then raw=clip
+ elseif field.key=="clothes" and readClothes then raw=readClothes()
+ elseif manualValues[i] then
+ raw = guiGetText(manualValues[i])
+ elseif field.key == "seat" then
+ local selected = guiComboBoxGetSelected(element)
+ if selected >= 0 then raw = selected end
+ elseif weaponRows[i] then
+ raw = weaponRows[i][guiComboBoxGetSelected(element)]
+ elseif field.values then
+ raw = field.values[guiComboBoxGetSelected(element)+1]
+ elseif type(field.default) == "boolean" then raw = guiCheckBoxGetSelected(element)
+ elseif field.multiline then raw = guiGetText(element):gsub("[\r\n]+$","")
+ else raw = guiGetText(element) end
+ local value = D.read(field,raw)
+ if value == nil then
+ guiLabelSetColor(status,255,190,110)
+ guiSetText(status,field.multiline and ("Use plain text, up to %d characters."):format(field.length)
+ or ("Check " .. field.label .. "."))
+ return
+ end
+ result[field.key] = value
+ end
+ end
+ return result
+ end
+ addEventHandler("onClientGUIClick",save,function()
+ local result = readValues()
+ if not result then return end
+ local ok, err, onClose = onApply(result)
+ if ok == false then
+  guiLabelSetColor(status,255,190,110)
+  guiSetText(status,err or "Check the selected options.")
+  return
+ end
+ cancelActive = nil
+ dyomCloseInspector()
+ if onClose then onClose() end
+ end,false)
+ if onMoveVehicle then
+ local move = guiCreateButton(13,h-105,w-26,26,"Move vehicle",false,frame)
+ addEventHandler("onClientGUIClick",move,function()
+  local result = readValues(true)
+  if not result then return end
+  local draft = {}
+  for key,value in pairs(row) do draft[key] = value end
+  for key,value in pairs(result) do draft[key] = value end
+  local ok,reason = onMoveVehicle(draft,function(position)
+   if not isElement(frame) then return end
+   if position then
+    for key,value in pairs(position) do result[key] = value end
+    local saved,err,onClose = onApply(result)
+    if saved ~= false then
+     cancelActive = nil
+     dyomCloseInspector()
+     if onClose then onClose() end
+     return
+    end
+    guiSetText(status,err or "Could not move the vehicle.")
+   end
+   guiSetVisible(frame,true)
+   guiBringToFront(frame)
+  end)
+  if ok then guiSetVisible(frame,false)
+  else guiSetText(status,reason or "Could not move the vehicle.") end
+ end,false)
+ end
+ if extraAction then
+ local camera = guiCreateButton(144,h-37,w-270,25,extraAction.label,false,frame)
+ addEventHandler("onClientGUIClick",camera,function()
+ local result = readValues()
+ if not result then return end
+ local ok, err, onClose = extraAction.run(result)
+ if ok == false then
+  guiLabelSetColor(status,255,190,110)
+  guiSetText(status,err)
+ end
+ if onClose then
+ cancelActive = nil
+ dyomCloseInspector()
+ onClose()
+ end
+ end,false)
+ elseif hasCarrec and C and dyomStartVehicleRecord then
+ local midW = w-270
+ local recW,clrW,colBtn
+ if isVehicleRow and dyomOpenVehicleWorkshop then
+  local colW = math.floor(midW*0.32)
+  recW = math.floor(midW*0.44)
+  clrW = midW-recW-colW-8
+  colBtn = guiCreateButton(144+recW+clrW+8,h-37,colW,25,"Workshop",false,frame)
+ else
+  recW = math.floor(midW*0.64)
+  clrW = midW-recW-4
+ end
+ local recBtn = guiCreateButton(144,h-37,recW,25,"Record route",false,frame)
+ local clrBtn = guiCreateButton(144+recW+4,h-37,clrW,25,"Clear",false,frame)
+ if colBtn then
+  addEventHandler("onClientGUIClick",colBtn,function()
+   local result = readValues()
+   if not result then return end
+   local draft = {}
+   for key,value in pairs(row) do draft[key] = value end
+   for key,value in pairs(result) do draft[key] = value end
+   if draft.model ~= row.model then draft.upgrades,draft.rims = {},0 end
+   local onFinish
+   if dyomOpenVehicleWorkshop(draft,nil,function(changes)
+    for key,value in pairs(changes) do result[key] = value end
+    local ok,reason,callback = onApply(result)
+    if ok == false then return false,reason end
+    onFinish = callback
+    return true
+   end,function(applied)
+    if applied then
+     cancelActive = nil
+     dyomCloseInspector()
+     if onFinish then onFinish() end
+    elseif isElement(frame) then
+     guiSetVisible(frame,true)
+     guiBringToFront(frame)
+    end
+   end) then guiSetVisible(frame,false) end
+  end,false)
+ end
+ addEventHandler("onClientGUIClick",recBtn,function()
+  local result = readValues()
+  if not result then return end
+  local spec
+  if isRouteObj then
+   if result.routeAction == "stop" then
+    guiLabelSetColor(status,255,190,110)
+    guiSetText(status,"Set Action to Drive before recording a route.")
+    return
+   end
+   local car = dyomGetTrackedVehicle and dyomGetTrackedVehicle(result.target)
+   if not car then
+    guiLabelSetColor(status,255,190,110)
+    guiSetText(status,"Place Vehicle ID " .. tostring(result.target) .. " first.")
+    return
+   end
+   spec = {
+    model=car.model, x=car.x, y=car.y, z=car.z, rot=car.rot,
+    interior=car.interior, paintPrimary=car.paintPrimary,
+    paintSecondary=car.paintSecondary, paintjob=car.paintjob, rims=car.rims,
+    paintPrimaryHex=car.paintPrimaryHex,paintSecondaryHex=car.paintSecondaryHex,
+    headlightHex=car.headlightHex,upgrades=car.upgrades,plateText=car.plateText,
+   }
+   local prevInfo = C.info(car.routeRec)
+   if prevInfo and prevInfo.finish then
+    spec.x,spec.y,spec.z,spec.rot = prevInfo.finish[2],prevInfo.finish[3],prevInfo.finish[4],prevInfo.finish[7]
+   end
+  else
+   spec = {
+    model=result.model or row.model, x=result.x or row.x, y=result.y or row.y,
+    z=result.z or row.z, rot=result.rot or row.rot, interior=row.interior,
+    paintPrimary=result.paintPrimary or row.paintPrimary,
+    paintSecondary=result.paintSecondary or row.paintSecondary,
+    paintjob=result.paintjob ~= nil and result.paintjob or row.paintjob,
+    rims=result.rims or row.rims,
+    paintPrimaryHex=row.paintPrimaryHex,paintSecondaryHex=row.paintSecondaryHex,
+    headlightHex=row.headlightHex,upgrades=row.upgrades,plateText=row.plateText,
+   }
+  end
+  if not C.canRecordModel(spec.model) then
+   guiLabelSetColor(status,255,190,110)
+   guiSetText(status,"This vehicle model does not support route recording.")
+   return
+  end
+  cancelActive = nil
+  dyomCloseInspector()
+  if DyomLayout then DyomLayout.setVisible(false) end
+  showCursor(false)
+  dyomStartVehicleRecord(spec,{label=title,loop=result.routeLoop},function(encoded)
+   if encoded then
+    row.routeRec = encoded
+    row.drivePath = C.summaryWaypoints(encoded)
+    result.routeRec = encoded
+    result.drivePath = row.drivePath
+    onApply(result)
+    if dyomAddCarrecPreview then
+     dyomAddCarrecPreview(row,encoded,spec.interior,title,result.routeLoop)
+    end
+   end
+   if DyomLayout then DyomLayout.setVisible(true) end
+   showCursor(true)
+  end)
+ end,false)
+ addEventHandler("onClientGUIClick",clrBtn,function()
+  row.routeRec = ""
+  row.drivePath = ""
+  if dyomRemoveCarrecPreview then dyomRemoveCarrecPreview(row) end
+  guiLabelSetColor(status,255,210,110)
+  guiSetText(status,"Recorded route cleared.")
+ end,false)
+ end
+ guiBringToFront(frame)
+end

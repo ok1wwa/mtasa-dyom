@@ -1,0 +1,472 @@
+-- Actor AI (client)
+-- Ped control states are driven from the client that syncs the ped. In a mission
+-- the server assigns the host as the preferred syncer for mission actors.
+--   enemy   -> attacks the player
+--   friend  -> attacks the nearest enemy in range
+--   follow  -> keeps near the host within its author-defined radius
+--   neutral -> stands still
+
+local FIRE_RANGE = 35
+local MELEE_RANGE = 2.5
+local D = DyomOptions
+local tasks = {}
+local tactical = {}
+local lead,partners = localPlayer,{}
+local remoteMovement = {}
+local sentMovement = false
+local function clearMovement(ped)
+    if isElement(ped) and not isElementSyncer(ped) then
+        setPedControlState(ped,"forwards",false)
+        setPedControlState(ped,"walk",false)
+        setPedControlState(ped,"sprint",false)
+    end
+    remoteMovement[ped] = nil
+end
+local function resetMovement()
+    for ped in pairs(remoteMovement) do clearMovement(ped) end
+    sentMovement = false
+end
+addEventHandler("dyom:started",resourceRoot,function(host,guests)
+    resetMovement()
+    lead,partners = host or localPlayer,guests or {}
+end)
+addEventHandler("dyom:ended",resourceRoot,function()
+    resetMovement()
+    lead,partners = localPlayer,{}
+end)
+addEvent("dyom:partnerLeft",true)
+addEventHandler("dyom:partnerLeft",resourceRoot,function(player)
+    for ped,state in pairs(remoteMovement) do
+        if state.owner == player then clearMovement(ped) end
+    end
+    for i,partner in ipairs(partners) do
+        if partner == player then table.remove(partners,i); return end
+    end
+end)
+addEvent("dyom:pedMovement",true)
+addEventHandler("dyom:pedMovement",resourceRoot,function(owner,movement)
+    for ped,state in pairs(remoteMovement) do
+        if state.owner == owner and not movement[ped] then clearMovement(ped) end
+    end
+    for ped,speed in pairs(movement) do
+        if isElement(ped) and isElementStreamedIn(ped) and not isElementSyncer(ped)
+            and not isPedDead(ped) and not isPedInVehicle(ped)
+            and not getElementData(ped,"dyom:scriptedAnim") then
+            remoteMovement[ped] = {owner=owner,expires=getTickCount()+900}
+            setPedControlState(ped,"walk",speed == 1)
+            setPedControlState(ped,"sprint",speed == 3)
+            setPedControlState(ped,"forwards",true)
+        end
+    end
+end)
+
+local function findRotation(x1, y1, x2, y2)
+    local t = -math.deg(math.atan2(x2 - x1, y2 - y1))
+    return t < 0 and t + 360 or t
+end
+
+local function idle(ped)
+    setPedControlState(ped, "aim_weapon", false)
+    setPedControlState(ped, "fire", false)
+    setPedControlState(ped, "vehicle_fire", false)
+    setPedControlState(ped, "vehicle_look_left", false)
+    setPedControlState(ped, "vehicle_look_right", false)
+    setPedControlState(ped, "forwards", false)
+    setPedControlState(ped, "sprint", false)
+    setPedControlState(ped, "walk", false)
+end
+
+local function attack(ped, target)
+    local x, y, z = getElementPosition(ped)
+    local tx, ty, tz = getElementPosition(target)
+    local d = getDistanceBetweenPoints3D(x, y, z, tx, ty, tz)
+    setPedRotation(ped, findRotation(x, y, tx, ty))
+    local weapon = getPedWeapon(ped)
+    local accuracy = getElementData(ped, "dyom:accuracy") or 50
+
+    if weapon > 15 then   -- carries a gun (ids above 15 are not melee weapons)
+        local clear = isLineOfSightClear(x, y, z + 0.7, tx, ty, tz + 0.7,
+            true, true, false, true, false, false, false, ped)
+        -- lower accuracy = wider aim spread and fewer shots
+        local spread = (100 - accuracy) / 100 * 2.0
+        setPedAimTarget(ped,
+            tx + (math.random() - 0.5) * 2 * spread,
+            ty + (math.random() - 0.5) * 2 * spread,
+            tz + 0.3 + (math.random() - 0.5) * spread)
+        setPedControlState(ped, "aim_weapon", true)
+        setPedControlState(ped, "fire", clear and d < FIRE_RANGE and math.random(100) <= 40 + accuracy * 0.6)
+        setPedControlState(ped, "forwards", false)
+    else                  -- melee: run at the target and punch
+        setPedControlState(ped, "aim_weapon", false)
+        setPedControlState(ped, "forwards", d > MELEE_RANGE)
+        setPedControlState(ped, "sprint", d > 8)
+        setPedControlState(ped, "fire", d <= MELEE_RANGE + 0.5)
+    end
+end
+
+local driving = {}
+local function driveControl(ped,accelerator,brake,handbrake,left,right)
+    setPedAnalogControlState(ped,"accelerate",accelerator)
+    setPedAnalogControlState(ped,"brake_reverse",brake)
+    setPedControlState(ped,"handbrake",handbrake)
+    setPedAnalogControlState(ped,"vehicle_left",left)
+    setPedAnalogControlState(ped,"vehicle_right",right)
+end
+
+local function driveToward(ped,vehicle,x,y,tx,ty,distance)
+    if distance < 5 then
+        driveControl(ped,0,0,true,0,0)
+        return
+    end
+    local vx,vy,vz = getElementVelocity(vehicle)
+    local speed = (vx*vx+vy*vy+vz*vz)^0.5*180
+    local _,_,heading = getElementRotation(vehicle)
+    local steering = (findRotation(x,y,tx,ty)-heading+180)%360-180
+    local scale = math.min(0.65,math.abs(steering)/50)
+    local cap = distance < 13 and 13 or 31
+    driveControl(ped,speed < cap and 0.55 or 0,speed > cap+8 and 0.35 or 0,false,
+        steering > 0 and scale or 0,steering < 0 and scale or 0)
+end
+
+local function followRoute(ped,route)
+    if not isPedInVehicle(ped) then idle(ped) end
+    if route[3] then
+        local vehicle = getPedOccupiedVehicle(ped)
+        if not isElement(vehicle) or getVehicleOccupant(vehicle,0) ~= ped then return end
+        local x,y = getElementPosition(vehicle)
+        local distance = getDistanceBetweenPoints2D(x,y,route[1],route[2])
+        driveToward(ped,vehicle,x,y,route[1],route[2],distance)
+        driving[ped] = true
+    elseif not isPedInVehicle(ped) then
+        local x,y = getElementPosition(ped)
+        if getDistanceBetweenPoints2D(x,y,route[1],route[2]) > 1.5 then
+            setPedRotation(ped,findRotation(x,y,route[1],route[2]))
+            setPedControlState(ped,"forwards",true)
+            setPedControlState(ped,"walk",true)
+        end
+        driving[ped] = false
+    end
+end
+
+local function crouch(ped, enabled)
+    if isPedDucked(ped) ~= enabled then
+        setPedControlState(ped,"crouch",true)
+        setTimer(function()
+            if isElement(ped) and isElementSyncer(ped) then setPedControlState(ped,"crouch",false) end
+        end,50,1)
+    end
+end
+
+local function clearPath(ped,x,y,z,tx,ty,tz)
+    return isLineOfSightClear(x,y,z,tx,ty,tz,true,true,false,true,false,false,false,ped)
+end
+
+local function safeShot(ped,target,x,y,z,tx,ty,tz)
+    local hit,_,_,_,element = processLineOfSight(x,y,z,tx,ty,tz,
+        true,true,true,true,false,false,false,false,ped)
+    return not hit or element == target or (isPedInVehicle(target) and element == getPedOccupiedVehicle(target))
+end
+
+local function seekCover(ped,home,x,y,z,tx,ty,tz)
+    for i=0,7 do
+        local angle = i*math.pi/4
+        local cx,cy = x+math.cos(angle)*3, y+math.sin(angle)*3
+        if not home or getDistanceBetweenPoints2D(cx,cy,home[1],home[2]) <= D.holdRadius-1 then
+            local ground = getGroundPosition(cx,cy,z+1.5)
+            if ground and math.abs(ground-(z-1)) < 0.65
+                and clearPath(ped,x,y,z,cx,cy,ground+1)
+                and not clearPath(ped,cx,cy,ground+0.65,tx,ty,tz+0.4)
+                and clearPath(ped,cx,cy,ground+1.55,tx,ty,tz+0.4) then
+                return {cx,cy}
+            end
+        end
+    end
+end
+
+local function followWaypoints(ped,path,index,loop,speed,x,y,z)
+    if not path or not path[index] then return index end
+    for _=1,#path do
+        local point = path[index]
+        local horizontal = getDistanceBetweenPoints2D(x,y,point[1],point[2])
+        if horizontal > 1.1 or math.abs(z-point[3]) > 2.5 then
+            setElementRotation(ped,0,0,findRotation(x,y,point[1],point[2]),"default",true)
+            setPedControlState(ped,"walk",speed=="walk" or horizontal<=2.5)
+            setPedControlState(ped,"sprint",speed=="sprint" and horizontal>2.5)
+            setPedControlState(ped,"forwards",true)
+            return index
+        end
+        index = index + 1
+        if index > #path then
+            if not loop then return index end
+            index = 1
+        end
+    end
+    return index
+end
+
+local function updateTactical(ped,ai,target,task)
+    local state = tactical[ped]
+    local mode,now = ai.behaviour,getTickCount()
+    local hold = mode == "GUARD" or mode == "ALLY_HOLD"
+    local home = hold and ai.home
+    local x,y,z = getElementPosition(ped)
+    local range = home and getDistanceBetweenPoints2D(x,y,home[1],home[2])
+    idle(ped)
+    local function move(tx,ty,walk,sprint)
+        crouch(ped,false)
+        setElementRotation(ped,0,0,findRotation(x,y,tx,ty),"default",true)
+        setPedControlState(ped,"walk",walk)
+        setPedControlState(ped,"sprint",sprint)
+        setPedControlState(ped,"forwards",true)
+    end
+    if home and range >= D.holdRadius-1 then
+        state.cover = nil
+        move(home[1],home[2],true,false)
+        return
+    end
+    if target then
+        local tx,ty,tz = getElementPosition(target)
+        state.target,state.lastSeen,state.lastPosition = target,now,{tx,ty,tz}
+        local distance = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
+        local armed = getPedWeapon(ped)>=22 and getPedWeapon(ped)<=34 and getPedTotalAmmo(ped)>0
+        if armed and now >= (state.nextCover or 0) then
+            if not state.cover or not clearPath(ped,x,y,z,state.cover[1],state.cover[2],z) then
+                state.cover = seekCover(ped,home,x,y,z,tx,ty,tz)
+            end
+            state.nextCover = now+2200
+        end
+        if armed and state.cover and getDistanceBetweenPoints2D(x,y,state.cover[1],state.cover[2])>0.8 then
+            move(state.cover[1],state.cover[2],hold,false)
+        elseif not hold and distance>(armed and 16 or MELEE_RANGE)
+            and (mode~="ALLY_FOLLOW" or getDistanceBetweenPoints2D(x,y,tx,ty)<10) then
+            move(tx,ty,false,distance>22)
+        else
+            local firing = (now+state.phase)%1250 < 480
+            crouch(ped,armed and not firing)
+            setElementRotation(ped,0,0,findRotation(x,y,tx,ty),"default",true)
+            if armed then
+                local spread = (100-(getElementData(ped,"dyom:accuracy") or 50))*0.006
+                setPedAimTarget(ped,tx+(math.random()-0.5)*spread,ty+(math.random()-0.5)*spread,tz+0.35)
+                setPedControlState(ped,"aim_weapon",firing)
+                setPedControlState(ped,"fire",firing and distance<=FIRE_RANGE
+                    and safeShot(ped,target,x,y,z+0.55,tx,ty,tz+0.35))
+            elseif distance<=MELEE_RANGE then
+                setPedControlState(ped,"fire",true)
+            end
+        end
+        return
+    end
+    state.cover = nil
+    if state.lastPosition and now-state.lastSeen<3000 then
+        local point = state.lastPosition
+        if mode=="ASSAULT" and getDistanceBetweenPoints2D(x,y,point[1],point[2])>2 then
+            move(point[1],point[2],false,false)
+        else
+            crouch(ped,true)
+        end
+        return
+    end
+    state.target = nil
+    crouch(ped,false)
+    if hold then
+        if range>1 then move(home[1],home[2],true,false) end
+        return
+    end
+    if type(task)=="table" then
+        if task.mode=="move" or task.mode=="patrol" then
+            state.waypoint = followWaypoints(ped,task.path,state.waypoint,task.mode=="patrol" and task.loop~=false,
+                task.mode=="patrol" and task.speed or "walk",x,y,z)
+        end
+    elseif mode=="PATROL" then
+        state.waypoint = followWaypoints(ped,ai.path,state.waypoint,ai.patrolLoop~=false,ai.patrolSpeed or "walk",x,y,z)
+    elseif mode=="ALLY_FOLLOW" and not isPedDead(lead) then
+        local tx,ty,tz = getElementPosition(lead)
+        local distance = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
+        if distance>5 and math.abs(tz-z)<3 then move(tx,ty,distance<8,distance>18) end
+    end
+end
+
+setTimer(function()
+    local peds = getElementsByType("ped",resourceRoot,true)
+    local interior,dimension = getElementInterior(localPlayer),getElementDimension(localPlayer)
+    local activeDrivers = {}
+    for _, ped in ipairs(peds) do
+        local group = getElementData(ped, "dyom:group")
+        local ai = getElementData(ped,"dyom:ai") or {}
+        local attackRadius = ai.attackRadius or D.attackRadius.default
+        local vehicle = getPedOccupiedVehicle(ped)
+        if vehicle and group and isElementSyncer(ped) and not isPedDead(ped) then
+            local target,best = nil,math.huge
+            local x,y,z = getElementPosition(ped)
+            if getElementData(ped,"dyom:vehicleFire") and getPedWeapon(ped)>15 then
+                local function consider(other)
+                    if not isElement(other) or isPedDead(other) or getPedOccupiedVehicle(other)==vehicle
+                        or getElementDimension(other)~=dimension or getElementInterior(other)~=interior then return end
+                    local tx,ty,tz = getElementPosition(other)
+                    local distance = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
+                    if distance<=attackRadius and distance<best then target,best=other,distance end
+                end
+                if D.enemy(group) then
+                    consider(lead)
+                    if not dyomCutsceneActive then
+                        for _,partner in ipairs(partners) do consider(partner) end
+                    end
+                end
+                for _,other in ipairs(peds) do
+                    if other~=ped and D.hostile(group,getElementData(other,"dyom:group"),ai.fightRivals) then consider(other) end
+                end
+            end
+            setPedDoingGangDriveby(ped,target~=nil)
+            if target then
+                local tx,ty,tz=getElementPosition(target)
+                local clear=isLineOfSightClear(x,y,z+0.7,tx,ty,tz+0.7,true,true,false,true,false,false,false,vehicle)
+                local matrix=getElementMatrix(vehicle)
+                local side=matrix and ((tx-x)*matrix[1][1]+(ty-y)*matrix[1][2]) or 0
+                setPedAimTarget(ped,tx,ty,tz+0.3)
+                setPedControlState(ped,"aim_weapon",true)
+                setPedControlState(ped,"vehicle_look_left",side<0)
+                setPedControlState(ped,"vehicle_look_right",side>=0)
+                setPedControlState(ped,"vehicle_fire",clear)
+            else
+                setPedControlState(ped,"aim_weapon",false)
+                setPedControlState(ped,"vehicle_fire",false)
+                setPedControlState(ped,"vehicle_look_left",false)
+                setPedControlState(ped,"vehicle_look_right",false)
+            end
+        end
+        local route = getElementData(ped,"dyom:route")
+        local task = getElementData(ped,"dyom:task")
+        local board = getElementData(ped,"dyom:board") or getElementData(ped,"dyom:followBoard")
+        local action = getElementData(ped,"dyom:actionStep")
+        if type(action)=="table" and not vehicle and not isPedDead(ped) and isElementSyncer(ped) then
+            idle(ped)
+            if action.kind=="move" then
+                local x,y,z = getElementPosition(ped)
+                followWaypoints(ped,action.path,1,false,action.speed,x,y,z)
+            end
+        elseif getElementData(ped,"dyom:scriptedAnim") and not vehicle and isElementSyncer(ped) then
+            idle(ped)
+        elseif type(board) == "table" and isElement(board.vehicle) and isElementSyncer(ped)
+            and not isPedDead(ped) and not isPedInVehicle(ped) then
+            idle(ped)
+            local x,y = getElementPosition(ped)
+            local vx,vy = getElementPosition(board.vehicle)
+            setPedRotation(ped,findRotation(x,y,vx,vy))
+            setPedControlState(ped,"forwards",true)
+            setPedControlState(ped,"walk",board.speed == "walk")
+            setPedControlState(ped,"sprint",board.speed == "sprint")
+        elseif type(route) == "table" and isElementSyncer(ped) and not isPedDead(ped)
+            and (vehicle or (ai.behaviour~="GUARD" and ai.behaviour~="ALLY_HOLD")) then
+            followRoute(ped,route)
+            activeDrivers[ped] = true
+        elseif group and isElementSyncer(ped)
+            and not isPedDead(ped) and not isPedInVehicle(ped)
+            and getElementInterior(ped) == interior and getElementDimension(ped) == dimension then
+            local x,y,z = getElementPosition(ped)
+            local useTactics = ai.behaviour and ai.behaviour~="Legacy"
+            if useTactics and not tactical[ped] then tactical[ped]={waypoint=1,phase=math.random(0,1249)} end
+            local function distance(other)
+                local ox,oy,oz = getElementPosition(other)
+                return getDistanceBetweenPoints3D(x,y,z,ox,oy,oz)
+            end
+            local target,best = nil,math.huge
+            local function considerPlayer(other)
+                if not isElement(other) or isPedDead(other) or getElementDimension(other)~=dimension
+                    or getElementInterior(other)~=interior then return end
+                local d = distance(other)
+                local tx,ty,tz = getElementPosition(other)
+                if d < best and d <= attackRadius and (not useTactics or clearPath(ped,x,y,z+0.75,tx,ty,tz+0.45)) then
+                    target,best = other,d
+                end
+            end
+            if D.enemy(group) then
+                considerPlayer(lead)
+                if not dyomCutsceneActive then
+                    for _,partner in ipairs(partners) do considerPlayer(partner) end
+                end
+            end
+            for _, other in ipairs(peds) do
+                if other ~= ped and D.hostile(group,getElementData(other,"dyom:group"),ai.fightRivals)
+                    and not isPedDead(other) and getElementInterior(other) == interior
+                    and getElementDimension(other) == dimension then
+                    local d = distance(other)
+                    local tx,ty,tz = getElementPosition(other)
+                    if d <= attackRadius and d < best and (not useTactics or clearPath(ped,x,y,z+0.75,tx,ty,tz+0.45)) then best,target = d,other end
+                end
+            end
+            if useTactics then
+                updateTactical(ped,ai,target,task)
+            elseif target then
+                attack(ped,target)
+            elseif type(task) == "table" then
+                idle(ped)
+                if task.mode=="move" or task.mode=="patrol" then
+                    tasks[ped] = followWaypoints(ped,task.path,tasks[ped] or 1,task.mode=="patrol" and task.loop~=false,
+                        task.mode=="patrol" and task.speed or "run",x,y,z)
+                end
+            elseif group == "follow" then
+                idle(ped)
+                local tx,ty,tz = getElementPosition(lead)
+                local d = distance(lead)
+                local radius = tonumber(getElementData(ped,"dyom:follow")) or 20
+                if d > 2.8 and d <= radius and not isPedDead(lead) then
+                    setPedRotation(ped,findRotation(x,y,tx,ty))
+                    setPedControlState(ped,"forwards",true)
+                    setPedControlState(ped,"sprint",d > 10)
+                end
+            else idle(ped) end
+        end
+    end
+    for ped,vehicle in pairs(driving) do
+        if not isElement(ped) then
+            driving[ped] = nil
+        elseif not activeDrivers[ped] then
+            if isElementSyncer(ped) then
+                if vehicle then driveControl(ped,0,0,false,0,0)
+                else
+                    setPedControlState(ped,"walk",false)
+                    setPedControlState(ped,"forwards",false)
+                end
+            end
+            driving[ped] = nil
+        end
+    end
+    local now = getTickCount()
+    for ped,state in pairs(remoteMovement) do
+        if now >= state.expires or not isElement(ped) or not isElementStreamedIn(ped)
+            or isElementSyncer(ped) or isPedDead(ped) or isPedInVehicle(ped)
+            or getElementData(ped,"dyom:scriptedAnim") then
+            clearMovement(ped)
+        end
+    end
+    if #partners > 0 then
+        local movement = {}
+        for _,ped in ipairs(peds) do
+            if isElementSyncer(ped) and not isPedInVehicle(ped) and not isPedDead(ped)
+                and getPedControlState(ped,"forwards") then
+                movement[ped] = getPedControlState(ped,"sprint") and 3
+                    or (getPedControlState(ped,"walk") and 1 or 2)
+            end
+        end
+        local moving = next(movement) ~= nil
+        if moving or sentMovement then triggerServerEvent("dyom:pedMovement",resourceRoot,movement) end
+        sentMovement = moving
+    end
+end, 200, 0)
+
+addEventHandler("onClientElementDataChange",resourceRoot,function(key)
+    if key == "dyom:task" then
+        tasks[source] = nil
+        if tactical[source] then tactical[source].waypoint=1 end
+    end
+    if key == "dyom:board" and not getElementData(source,"dyom:board") and isElementSyncer(source) then idle(source) end
+end)
+addEventHandler("onClientElementDestroy",resourceRoot,function()
+    tasks[source],tactical[source],driving[source] = nil,nil,nil
+end)
+
+addEventHandler("onClientPlayerDamage",localPlayer,function(attacker)
+    if not isElement(attacker) or getElementType(attacker)~="ped" then return end
+    local group=getElementData(attacker,"dyom:group")
+    if group=="friend" or group=="follow" then cancelEvent() end
+end)

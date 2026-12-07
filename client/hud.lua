@@ -1,0 +1,189 @@
+-- Mission HUD (client): objective text, timer, subtitles, pass/fail banners, weather/time
+
+local sw, sh = guiGetScreenSize()
+local hud = { objective = nil, idx = 0, total = 0, limit = 0, t0 = 0, banner = nil, sub = nil }
+local savedEnv
+
+for _, e in ipairs({ "dyom:objective", "dyom:banner", "dyom:subtitle", "dyom:env", "dyom:parallelStatus", "dyom:inventory", "dyom:rescueState" }) do
+    addEvent(e, true)
+end
+
+addEventHandler("dyom:objective", resourceRoot, function(text, limit, idx, total)
+    hud.objective, hud.limit, hud.idx, hud.total = text, limit or 0, idx, total
+    hud.t0 = getTickCount()
+    hud.waiting, hud.parallel = nil,nil
+end)
+
+addEventHandler("dyom:parallelStatus",resourceRoot,function(rows) hud.parallel = rows end)
+addEventHandler("dyom:inventory",resourceRoot,function(rows) hud.inventory = rows end)
+addEventHandler("dyom:rescueState",resourceRoot,function(rows)
+    local now = getTickCount()
+    for _,row in ipairs(rows) do row.deadline = now + row.remaining end
+    hud.rescues = rows
+end)
+
+addEvent("dyom:teamWaiting",true)
+addEventHandler("dyom:teamWaiting",resourceRoot,function(text) hud.waiting = text end)
+
+local function clearMissionHud()
+    hud.objective, hud.banner, hud.sub = nil,nil,nil
+    hud.total, hud.limit = 0,0
+    hud.waiting, hud.parallel, hud.inventory, hud.rescues = nil,nil,nil,nil
+end
+
+addEventHandler("dyom:started",resourceRoot,clearMissionHud)
+
+addEventHandler("dyom:banner", resourceRoot, function(title, subtitle, duration, host, ticket, retryName)
+    clearMissionHud()
+    hud.banner = {title=title,sub=subtitle,t0=getTickCount(),dur=duration or 4000,host=host,ticket=ticket,retryName=retryName}
+end)
+
+addEventHandler("onClientKey",root,function(key,down)
+    local banner = hud.banner
+    if not down or isMTAWindowActive() or guiGetInputEnabled() then return end
+    if key == "e" and hud.total > 0 and not dyomCutsceneActive and not isPedDead(localPlayer)
+        and not isCursorShowing()
+        and not getElementData(localPlayer,"dyom:incapacitated")
+        and (hud.parallel or (hud.rescues and #hud.rescues > 0) or (hud.inventory and #hud.inventory > 0)) then
+        triggerServerEvent("dyom:interactMission",resourceRoot)
+        return
+    end
+    if not banner or not banner.ticket or banner.host ~= localPlayer then return end
+    if key ~= "r" and key ~= "n" and (key ~= "t" or not banner.retryName) then return end
+    cancelEvent()
+    if banner.sent then return end
+    banner.sent = true
+    triggerServerEvent("dyom:retryDecision",resourceRoot,banner.ticket,key ~= "n",key == "t")
+end)
+
+addEventHandler("onClientPlayerDamage",localPlayer,function()
+    if (hud.banner and hud.banner.ticket) or getElementData(localPlayer,"dyom:incapacitated") then cancelEvent() end
+end)
+
+addEventHandler("dyom:subtitle", resourceRoot, function(text, ms)
+    hud.sub = { text = text, t0 = getTickCount(), dur = ms or 3000 }
+end)
+
+addEventHandler("dyom:env", resourceRoot, function(weather, hour, minute)
+    if not savedEnv then
+        local h, m = getTime()
+        savedEnv = { weather = getWeather(), h = h, m = m, md = getMinuteDuration() }
+    end
+    if weather >= 0 then setWeather(weather) end
+    if hour >= 0 then setTime(hour, minute or 0) end
+    setMinuteDuration(1000000)   -- effectively freezes the clock
+end)
+
+local function restoreEnv()
+    if not savedEnv then return end
+    setWeather(savedEnv.weather)
+    setTime(savedEnv.h, savedEnv.m)
+    setMinuteDuration(savedEnv.md)
+    savedEnv = nil
+end
+
+addEvent("dyom:ended", true)
+addEventHandler("dyom:ended", resourceRoot, function()
+    clearMissionHud()
+    restoreEnv()
+end)
+
+addEventHandler("onClientResourceStop", resourceRoot, restoreEnv)
+
+local function outlined(text, x1, y1, x2, y2, color, scale, font, ax, ay)
+    scale = scale * (DyomTextScale or 1)
+    local black = tocolor(0, 0, 0, 255)
+    for ox = -1, 1 do
+        for oy = -1, 1 do
+            if ox ~= 0 or oy ~= 0 then
+                dxDrawText(text, x1 + ox, y1 + oy, x2 + ox, y2 + oy, black, scale, font, ax, ay, false, true)
+            end
+        end
+    end
+    dxDrawText(text, x1, y1, x2, y2, color, scale, font, ax, ay, false, true)
+end
+
+addEventHandler("onClientRender", root, function()
+    local now = getTickCount()
+    local white = tocolor(255, 255, 255, 255)
+
+    if not dyomCutsceneActive and hud.objective and hud.objective ~= "" then
+        outlined(hud.objective, sw * 0.2, sh - 160, sw * 0.8, sh - 110, white, 1.5, "default-bold", "center", "bottom")
+    end
+    if not dyomCutsceneActive and hud.waiting and hud.waiting ~= "" then
+        outlined(hud.waiting,sw*0.15,sh-108,sw*0.85,sh-79,white,1.15,"default-bold","center","top")
+    end
+
+    if not dyomCutsceneActive and hud.total > 0 then
+        outlined(("Objective %d/%d   (/exitmission to quit)"):format(hud.idx, hud.total),
+            sw - 360, 20, sw - 20, 45, white, 1.0, "default-bold", "right", "top")
+    end
+
+    if not dyomCutsceneActive and hud.limit > 0 then
+        local left = math.max(0, hud.limit - (now - hud.t0) / 1000)
+        local color = left < 10 and tocolor(255, 60, 60, 255) or white
+        outlined(("%d:%02d"):format(math.floor(left / 60), math.floor(left % 60)),
+            sw - 260, 48, sw - 20, 90, color, 2, "default-bold", "right", "top")
+    end
+
+    if not dyomCutsceneActive and hud.total > 0 then
+        local y = hud.limit > 0 and 95 or 52
+        local function line(text,color)
+            local scale = math.max(1,DyomTextScale or 1)
+            outlined(text,sw*0.52,y,sw-20,y+19*scale,color or white,1,"default-bold","right","top")
+            y = y+19*scale
+        end
+        for _,text in ipairs(hud.parallel or {}) do line(text) end
+        if hud.inventory and #hud.inventory > 0 then
+            line("Mission items",tocolor(140,224,255))
+            for i=1,math.min(4,#hud.inventory) do
+                local row = hud.inventory[i]
+                local carrier = row.carrier == false and "Dropped (E to recover)" or row.carrier
+                line(row.name .. "  |  " .. carrier)
+            end
+            if #hud.inventory > 4 then line(("+%d more"):format(#hud.inventory-4)) end
+        end
+        for _,row in ipairs(hud.rescues or {}) do
+            local seconds = math.max(0,math.ceil((row.deadline-now)/1000))
+            if seconds > 0 then
+                local label = row.player == localPlayer and "Waiting for a teammate" or row.name.." is down  (E nearby)"
+                line(("%s  [%ds]"):format(label,seconds),tocolor(255,135,125))
+            end
+        end
+    end
+    if hud.sub then
+        if now - hud.sub.t0 > hud.sub.dur then
+            hud.sub = nil
+        else
+            outlined(hud.sub.text, sw * 0.2, sh - 105, sw * 0.8, sh - 60, tocolor(255, 240, 150, 255),
+                1.3, "default-bold", "center", "bottom")
+        end
+    end
+
+    if hud.banner then
+        local age = now - hud.banner.t0
+        if not hud.banner.ticket and age > hud.banner.dur then
+            hud.banner = nil
+        else
+            local a = 255
+            if age < 300 then a = 255 * age / 300
+            elseif not hud.banner.ticket and age > hud.banner.dur - 500 then a = 255 * (hud.banner.dur - age) / 500 end
+            local good = hud.banner.title:find("PASSED") ~= nil
+            local color = good and tocolor(255, 215, 80, a) or tocolor(255, 70, 70, a)
+            outlined(hud.banner.title, 0, sh * 0.30, sw, sh * 0.42, color, 4, "bankgothic", "center", "center")
+            if hud.banner.sub and hud.banner.sub ~= "" then
+                outlined(hud.banner.sub, 0, sh * 0.43, sw, sh * 0.50, tocolor(255, 255, 255, a), 1.6,
+                    "default-bold", "center", "top")
+            end
+            if hud.banner.ticket then
+                local prompt = "Waiting for the host to decide..."
+                if hud.banner.host == localPlayer then
+                    prompt = hud.banner.sent and "Applying your choice..."
+                        or (hud.banner.retryName and ("[R] Resume at "..hud.banner.retryName.."   [T] Restart   [N] End")
+                            or "Retry mission?   [R] Retry   [N] End mission")
+                end
+                outlined(prompt,0,sh*0.52,sw,sh*0.59,white,1.3,"default-bold","center","center")
+            end
+        end
+    end
+end)

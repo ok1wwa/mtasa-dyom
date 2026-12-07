@@ -1,0 +1,2575 @@
+-- Mission Creator (DYOM-style) for MTA:SA  |  SERVER
+-- Stores missions as JSON in the resource folder and runs them in a private
+-- dimension per session, so many people can play/test at the same time.
+
+local MAX_PEDS, MAX_VEHS, MAX_OBJS = 100, 50, 100
+local retryTicket = 0
+local running = {}   -- [player] = mission state
+local guests = {} -- host sessions alone own the objective timers
+local MAX_GUESTS = 3
+local invitations, lobbies = {}, {}
+
+local function sendLobby(host)
+    if not isElement(host) then return end
+    local rows = {}
+    local lobby = lobbies[host]
+    if lobby then
+        for player,invite in pairs(lobby.members) do
+            rows[#rows+1] = {name=getPlayerName(player),joined=invite.accepted == true}
+        end
+        table.sort(rows,function(a,b) return a.name:lower() < b.name:lower() end)
+    end
+    triggerClientEvent(host,"dyom:lobby",resourceRoot,rows)
+end
+
+local function busy(p)
+    return running[p] or guests[p]
+end
+
+local function removeInvite(p)
+    local invite = invitations[p]
+    if not invite then return end
+    invitations[p] = nil
+    invite.lobby.members[p] = nil
+    if next(invite.lobby.members) == nil then lobbies[invite.host] = nil end
+    if invite.timer and isTimer(invite.timer) then killTimer(invite.timer) end
+    sendLobby(invite.host)
+    return invite
+end
+
+local function clearLobby(p)
+    local lobby = lobbies[p]
+    if lobby then
+        for member in pairs(lobby.members) do removeInvite(member) end
+    end
+    return removeInvite(p)
+end
+
+local function audience(s)
+    local players = {s.player}
+    for _,guest in ipairs(s.members or {}) do players[#players+1] = guest end
+    return #players == 1 and s.player or players
+end
+
+local function shareMarker(s,el,visible)
+    for _,guest in ipairs(s.members or {}) do setElementVisibleTo(el,guest,visible) end
+end
+
+local editors = {}   -- [player] = original jetpack state, for approved editors
+local editorSessions = {}
+local D = DyomOptions
+
+local captureRetryPoint, restoreRetryPoint, refreshRescue, closeRescue
+local function activeMember(s, player)
+    return isElement(player) and busy(player) == s and not s.downed[player]
+        and not isPedDead(player) and getElementDimension(player) == s.dim
+end
+
+local pedModels = getValidPedModels()
+local validPed = {}
+for _, id in ipairs(pedModels) do validPed[id] = true end
+
+local MAX_PICKUPS = 20
+
+-------------------------------------------------------------------------------
+-- Helpers
+-------------------------------------------------------------------------------
+local function msg(p, text) outputChatBox("[Missions] " .. text, p, 255, 220, 120) end
+
+local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+
+local function num(v, default, limit)
+    v = tonumber(v)
+    if not v or v ~= v or math.abs(v) > (limit or 8000) then return default end
+    return v
+end
+
+local function int(v, default, limit) return math.floor(num(v, default, limit)) end
+
+local function str(v, maxLen)
+    local s = (type(v) == "string" and v or ""):gsub("%c", " ")
+    return s:sub(1, maxLen or 80)
+end
+
+local function keyOf(name)
+    local k = str(name, 32):gsub("[^%w_%-]", "_")
+    return k
+end
+
+local function readFile(path,maxBytes)
+    if not fileExists(path) and fileExists(path .. ".bak") then path = path .. ".bak" end
+    if not fileExists(path) then return nil end
+    local f = fileOpen(path, true)
+    if not f then return nil end
+    local size = fileGetSize(f)
+    if maxBytes and size > maxBytes then
+        fileClose(f)
+        return nil,"File is too large."
+    end
+    local data = fileRead(f,size)
+    fileClose(f)
+    return data
+end
+
+local function writeFile(path, content)
+    if type(content) ~= "string" then return false end
+    local temporary, backup = path .. ".tmp",path .. ".bak"
+    if fileExists(temporary) then fileDelete(temporary) end
+    local f = fileCreate(temporary)
+    if not f then return false end
+    local bytes = fileWrite(f, content)
+    fileClose(f)
+    if bytes ~= #content then fileDelete(temporary); return false end
+    local replacing = fileExists(path)
+    if fileExists(backup) then fileDelete(backup) end
+    if replacing and not fileRename(path,backup) then fileDelete(temporary); return false end
+    if not fileRename(temporary,path) then
+        if replacing then fileRename(backup,path) end
+        fileDelete(temporary)
+        return false
+    end
+    if replacing then fileDelete(backup) end
+    return true
+end
+
+local function loadIndex()
+    local data = readFile("mission_library_v2.json") or readFile("index.json")
+    local t = data and fromJSON(data)
+    return type(t) == "table" and t or {}
+end
+
+local function writeLibraryJSON(path,data)
+    return writeFile(path,toJSON(data,false,"spaces"))
+end
+
+local function saveIndex(t) return writeLibraryJSON("mission_library_v2.json",t) end
+
+local function missionPath(key) return "missions/__dyom_v2_" .. key .. ".json" end
+local function legacyMissionPath(key) return "missions/" .. key .. ".json" end
+
+local function splitMissionFilename(filename)
+    if type(filename) ~= "string" or filename:sub(-5):lower() ~= ".json" then return nil end
+    local stem = filename:sub(1,-6)
+    local versioned = stem:sub(1,10) == "__dyom_v2_"
+    local key = versioned and stem:sub(11) or stem
+    if key == "" or keyOf(key) ~= key then return nil end
+    return key,versioned
+end
+
+local function findLibraryKey(index,key)
+    local folded = key:lower()
+    for existing in pairs(index) do
+        if type(existing) == "string" and existing:lower() == folded then return existing end
+    end
+end
+
+local function importedPath(info,key)
+    local fileKey = splitMissionFilename(info.file)
+    if fileKey and fileKey:lower() == key:lower() then return "missions/" .. info.file end
+end
+
+local function accountOf(p)
+    local acc = getPlayerAccount(p)
+    if not acc or isGuestAccount(acc) then return nil end
+    return getAccountName(acc)
+end
+
+local function canManageLibrary(p)
+    local author,admin = accountOf(p),aclGetGroup("Admin")
+    return author and admin and isObjectInACLGroup("user." .. author,admin)
+end
+
+local function weaponAllowed(id)
+    return (id >= 1 and id <= 18) or (id >= 22 and id <= 46)
+end
+
+-------------------------------------------------------------------------------
+-- Validation: never trust the client. Rebuild the mission from whitelisted
+-- fields with clamped values.
+-------------------------------------------------------------------------------
+local compatibleUpgrades = {}
+local function readVehicleUpgrades(model,raw)
+    if raw == nil or (type(raw) == "table" and next(raw) == nil) then return {} end
+    if type(raw) ~= "table" then return nil end
+    if not compatibleUpgrades[model] then
+        local vehicle = createVehicle(model,0,0,-1000)
+        if not vehicle then return nil end
+        local _,slotByID = D.vehicleUpgradeCatalog(vehicle)
+        destroyElement(vehicle)
+        compatibleUpgrades[model] = slotByID
+    end
+    return D.readVehicleUpgrades(raw,compatibleUpgrades[model])
+end
+
+local function cleanMission(m)
+    if type(m) ~= "table" or type(m.start) ~= "table" then
+        return nil, "Place a start position first."
+    end
+    for key, limit in pairs({peds=MAX_PEDS,vehicles=MAX_VEHS,pickups=MAX_PICKUPS,objectives=MAX_OBJS}) do
+        local list = m[key]
+        if type(list) == "table" and #list > limit then return nil,"Too many " .. key .. "." end
+    end
+    local description = D.read(D.description,m.description)
+    if description == nil then return nil,"Invalid mission description." end
+    local c = {
+        name = str(m.name, 32),
+        reward = clamp(int(m.reward, 0, 1000000), 0, 1000000),
+        description = description,
+        weather = clamp(int(m.weather, 0, 22), 0, 22),
+        hour = clamp(int(m.hour, 12, 23), 0, 23),
+        peds = {}, vehicles = {}, pickups = {}, objectives = {},
+    }
+    if keyOf(c.name) == "" then return nil, "Give the mission a name." end
+
+    local s = m.start
+    c.start = {
+        x = num(s.x, 0), y = num(s.y, 0), z = num(s.z, 0),
+        rot = num(s.rot, 0, 360), int = clamp(int(s.int, 0, 255), 0, 255),
+    }
+    local pl = type(m.player) == "table" and m.player or {}
+    local skin = int(pl.skin ~= nil and pl.skin or s.skin, 0, 400)      -- s.* = older saves
+    local pw = int(pl.weapon ~= nil and pl.weapon or s.weapon, 0, 46)
+    c.player = {
+        skin = validPed[skin] and skin or 0,
+        weapon = weaponAllowed(pw) and pw or 0,
+        ammo = clamp(int(pl.ammo, 100, 99999), 0, 99999),
+        health = clamp(int(pl.health, 100, 200), 1, 200),
+    }
+    local ok, err = D.apply(D.player,pl,c.player)
+    if not ok then return nil,err end
+    ok, err = D.apply(D.equipment,pl,c.player)
+    if not ok then return nil,err end
+    local equipment = D.equipmentWeapons(c.player.weapons)
+    if not equipment then return nil,"Invalid equipment. Use weapon ID,ammo separated by semicolons." end
+    local usedSlots = {}
+    if c.player.weapon > 0 then usedSlots[getSlotFromWeapon(c.player.weapon)] = true end
+    for _,weapon in ipairs(equipment) do
+        local slot=getSlotFromWeapon(weapon[1])
+        if not slot or usedSlots[slot] then return nil,"Choose at most one weapon for each weapon slot." end
+        usedSlots[slot]=true
+    end
+    c.player.minute = math.floor(c.player.minute)
+    local clothes = D.clothing(c.player.clothes)
+    if not clothes then
+        return nil,"Invalid CJ outfit."
+    end
+    if not D.walks[c.player.walk] then return nil,"Walking style must be 0, 54–70 or 118–138." end
+
+    for i, p in ipairs(type(m.peds) == "table" and m.peds or {}) do
+        if i > MAX_PEDS then break end
+        if type(p) ~= "table" then p = {} end
+        local model = int(p.model, 0, 400)
+        local w = int(p.weapon, 0, 46)
+        local row = {x=num(p.x,0),y=num(p.y,0),z=num(p.z,0),rot=num(p.rot,0,360),
+            interior=clamp(int(p.interior,c.start.int,255),0,255)}
+        if p.group == "enemy" then p.group = "enemy1" end
+        if p.group == "follow" then
+            p.group = "friend"
+            if not p.behaviour or p.behaviour == "Legacy" then p.behaviour = "ALLY_FOLLOW" end
+        end
+        local ok, err = D.apply(D.peds,p,row)
+        if not ok then return nil,("Actor #%d. %s"):format(i,err) end
+        row.model = validPed[model] and model or 0
+        row.weapon = weaponAllowed(w) and w or 0
+        if p.group == nil and p.hostile == true then row.group = "enemy1" end
+        row.group = D.enemy(row.group) or row.group
+        if row.dual and not D.dualStats[row.weapon] then return nil,"Akimbo needs weapon 22, 26, 28 or 32." end
+        if (row.block == "") ~= (row.anim == "") then return nil,"Enter both actor animation fields." end
+        row.actions,err = D.readActorActions(p.actions)
+        if not row.actions then return nil,("Actor #%d. %s"):format(i,err) end
+        c.peds[i] = row
+    end
+
+    for i, v in ipairs(type(m.vehicles) == "table" and m.vehicles or {}) do
+        if i > MAX_VEHS then break end
+        if type(v) ~= "table" then v = {} end
+        local model = int(v.model, 400, 700)
+        local row = {x=num(v.x,0),y=num(v.y,0),z=num(v.z,0),rot=num(v.rot,0,360),
+            interior=clamp(int(v.interior,c.start.int,255),0,255)}
+        local ok, err = D.apply(D.vehicles,v,row)
+        if not ok then return nil,("Vehicle #%d. %s"):format(i,err) end
+        row.model = getVehicleNameFromModel(model) and model or (v.model == nil and 411 or nil)
+        if not row.model then return nil,("Vehicle #%d has an unknown model."):format(i) end
+        row.upgrades = readVehicleUpgrades(row.model,v.upgrades)
+        if not row.upgrades then return nil,("Vehicle #%d has incompatible or duplicate upgrades."):format(i) end
+        if v.plateText ~= nil and (type(v.plateText) ~= "string" or #v.plateText > 8
+            or v.plateText:find("[^A-Za-z0-9 %-]")) then
+            return nil,("Vehicle #%d has an invalid plate. Use up to 8 letters, digits, spaces or hyphens."):format(i)
+        end
+        row.plateText = v.plateText or ""
+        c.vehicles[i] = row
+    end
+
+    for i, pk in ipairs(type(m.pickups) == "table" and m.pickups or {}) do
+        if i > MAX_PICKUPS then break end
+        if type(pk) ~= "table" then return nil,"Invalid pick-up." end
+        local row = {x=num(pk.x,0),y=num(pk.y,0),z=num(pk.z,0),
+            interior=clamp(int(pk.interior,c.start.int,255),0,255)}
+        local ok, err = D.apply(D.pickups,pk,row)
+        if not ok then return nil,("Pick-up #%d. %s"):format(i,err) end
+        if row.kind == "weapon" and not weaponAllowed(row.weapon) then return nil,"Invalid pick-up weapon." end
+        c.pickups[i] = row
+    end
+
+    for i, o in ipairs(type(m.objectives) == "table" and m.objectives or {}) do
+        if i > MAX_OBJS then break end
+        if type(o) ~= "table" or type(o.type) ~= "string" or not D.names[o.type] then
+            return nil,("Unknown objective #%d."):format(i)
+        end
+        if o.type == "cutscene" and o.cx == nil and o.cy == nil and o.cz == nil
+            and o.x ~= nil and o.y ~= nil and o.z ~= nil and o.lx ~= nil and o.ly ~= nil and o.lz ~= nil then
+            local legacy = {}
+            for key,value in pairs(o) do legacy[key] = value end
+            legacy.cx,legacy.cy,legacy.cz = o.x,o.y,o.z
+            legacy.cameraInterior = o.cameraInterior or o.interior
+            o = legacy
+        end
+        local row = {type=o.type}
+        local ok, err = D.apply(D.objective(o.type),o,row)
+        if not ok then return nil,("Objective #%d. %s"):format(i,err) end
+        row.timeLimit = row.timeLimit or 0
+        if row.interior == -1 then row.interior = c.start.int end
+        if o.type == "collect" and row.weapon > 0 and not weaponAllowed(row.weapon) then
+            return nil,("Objective #%d has an invalid weapon."):format(i)
+        end
+        c.objectives[i] = row
+    end
+    if #c.objectives == 0 then return nil, "Add at least one objective." end
+    local valid, reason = D.checkMission(c)
+    if not valid then return nil, reason end
+    return c
+end
+
+local MAX_MISSION_FILE = 1024*1024
+local function decodeMissionFile(path)
+    local data,reason = readFile(path,MAX_MISSION_FILE)
+    if not data or data == "" then return nil,reason or "The mission file could not be read." end
+    local raw = fromJSON((data:gsub("^\239\187\191","")))
+    if type(raw) ~= "table" then return nil,"Invalid mission JSON." end
+    local mission,err = cleanMission(raw)
+    return mission,err,raw
+end
+
+local reportedImports = {}
+local function syncLibrary()
+    local index = loadIndex()
+    local files = pathListDir("missions")
+    if type(files) ~= "table" then
+        return index,0,0,"For automatic imports, use the unpacked resource with a missions directory."
+    end
+    local count,skipped,changed = 0,0,false
+    local keys = {}
+    for key,info in pairs(index) do
+        if type(key) == "string" and type(info) == "table" then
+            local path = importedPath(info,key)
+            if path and not fileExists(path) and not fileExists(path .. ".bak") then
+                index[key] = nil
+                changed = true
+            else
+                keys[key:lower()] = key
+            end
+        end
+    end
+    table.sort(files)
+    local candidates = {}
+    for _,filename in ipairs(files) do
+        local key,versioned = splitMissionFilename(filename)
+        if key and pathIsFile("missions/" .. filename) then
+            local folded = key:lower()
+            local candidate = candidates[folded]
+            if not candidate or (versioned and not candidate.versioned) then
+                candidates[folded] = {key=key,file=filename,versioned=versioned}
+            end
+        end
+    end
+    for folded,candidate in pairs(candidates) do
+        local key = keys[folded] or candidate.key
+        local entry = index[key]
+        if not entry or (entry.hiddenLegacy and candidate.versioned) then
+            local mission,reason,raw = decodeMissionFile("missions/" .. candidate.file)
+            if mission then
+                local author = str(raw.author,40)
+                index[key] = {name=mission.name,author=author ~= "" and author or "External",
+                    objectives=#mission.objectives,file=candidate.file}
+                count,changed = count+1,true
+                reportedImports[candidate.file] = nil
+            else
+                skipped = skipped+1
+                if reportedImports[candidate.file] ~= reason then
+                    outputServerLog(("[DYOM] Skipped mission '%s'. %s"):format(candidate.file,reason))
+                    reportedImports[candidate.file] = reason
+                end
+            end
+        end
+    end
+    if changed and not saveIndex(index) then
+        return loadIndex(),0,skipped,"Could not update the mission library."
+    end
+    return index,count,skipped
+end
+
+local lastLibraryScan
+local function refreshLibrary()
+    local now = getTickCount()
+    if lastLibraryScan and now-lastLibraryScan < 750 then return loadIndex(),0,0 end
+    lastLibraryScan = now
+    return syncLibrary()
+end
+
+addEventHandler("onResourceStart",resourceRoot,function()
+    local _,_,_,reason = refreshLibrary()
+    if reason then outputServerLog("[DYOM] " .. reason) end
+end)
+setTimer(refreshLibrary,10000,0)
+
+-------------------------------------------------------------------------------
+-- Mission runtime
+-------------------------------------------------------------------------------
+local startMission, stopMission, advance, beginObjective, failMission, finishMission
+
+local function clearActorStep(actor,state)
+    if not state.current then return end
+    if state.current.kind=="animation" then setPedAnimation(actor) end
+    removeElementData(actor,"dyom:actionStep")
+    state.current,state.points,state.point,state.deadline = nil,nil,nil,nil
+end
+
+local function stopActorActions(mission,actor)
+    local state = mission.actorActions[actor]
+    if not state then return end
+    if isElement(actor) then clearActorStep(actor,state) end
+    mission.actorActions[actor] = nil
+end
+
+local function updateActorActions(mission,actor,state,now)
+    if not isElement(actor) or isPedDead(actor) then return stopActorActions(mission,actor) end
+    if isPedInVehicle(actor) then return end
+    if state.deadline and now>=state.deadline then clearActorStep(actor,state) end
+    if state.points then
+        local x,y,z = getElementPosition(actor)
+        local point = state.points[state.point]
+        while point and getDistanceBetweenPoints2D(x,y,point[1],point[2])<=1.1 and math.abs(z-point[3])<=2.5 do
+            state.point = state.point+1
+            point = state.points[state.point]
+        end
+        if not point then
+            clearActorStep(actor,state)
+        elseif point~=state.sentPoint then
+            setElementData(actor,"dyom:actionStep",{kind="move",path={point},speed=state.current.speed},true,"deny")
+            state.sentPoint = point
+        end
+    end
+    if state.current then return end
+    state.index = state.index+1
+    local step = state.steps[state.index]
+    if not step then return stopActorActions(mission,actor) end
+    state.current,state.sentPoint = step,nil
+    if step.kind=="animation" then
+        local duration = math.floor(step.seconds*1000+0.5)
+        if setPedAnimation(actor,step.block,step.anim,duration,step.loop,false,false,false) then
+            setElementData(actor,"dyom:actionStep",{kind="animation"},true,"deny")
+            state.deadline = now+duration
+        else
+            msg(mission.player,("Could not play animation %s / %s. Skipping action %d."):format(step.block,step.anim,state.index))
+            clearActorStep(actor,state)
+        end
+    else
+        state.points,state.point = D.waypoints(step.path),1
+        if step.timeout>0 then state.deadline = now+step.timeout*1000 end
+        setElementData(actor,"dyom:actionStep",{kind="move",path={state.points[1]},speed=step.speed},true,"deny")
+        state.sentPoint = state.points[1]
+    end
+end
+
+setTimer(function()
+    for _, mission in pairs(running) do
+        if not mission.failed and not mission.done then
+            local now = getTickCount()
+            for actor,state in pairs(mission.actorActions) do updateActorActions(mission,actor,state,now) end
+            for id, actor in pairs(mission.peds) do
+                local data = mission.m.peds[id]
+                if (data.behaviour == "GUARD" or data.behaviour == "ALLY_HOLD")
+                    and isElement(actor) and not isPedDead(actor) and not isPedInVehicle(actor)
+                    and not mission.actorActions[actor] then
+                    local x,y,z = getElementPosition(actor)
+                    local dx,dy = x-data.x,y-data.y
+                    local distance = math.sqrt(dx*dx+dy*dy)
+                    if distance > D.holdRadius then
+                        local scale = (D.holdRadius-0.5)/distance
+                        setElementPosition(actor,data.x+dx*scale,data.y+dy*scale,z)
+                        setElementVelocity(actor,0,0,0)
+                    end
+                end
+            end
+        end
+    end
+end,150,0)
+
+local function nextDim()
+    local used = {}
+    for _, s in pairs(running) do used[s.dim] = true end
+    for _, player in ipairs(getElementsByType("player")) do used[getElementDimension(player)] = true end
+    local d = 100
+    while used[d] do d = d + 1 end
+    return d
+end
+
+local function after(s, ms, fn, list)
+    local t = setTimer(function()
+        if running[s.player] == s then fn() end
+    end, ms, 1)
+    list = list or s.timers
+    list[#list + 1] = t
+end
+
+local function clearCur(s)
+    s.pickupPointers, s.objectiveInteract = {}, nil
+    if isElement(s.animationActor) then
+        setPedAnimation(s.animationActor)
+        removeElementData(s.animationActor,"dyom:scriptedAnim")
+    end
+    s.animationActor = nil
+    if isElement(s.routeActor) then removeElementData(s.routeActor,"dyom:route") end
+    s.routeActor = nil
+    if isElement(s.boardActor) then removeElementData(s.boardActor,"dyom:board") end
+    s.boardActor = nil
+    for _, el in ipairs(s.cur) do if isElement(el) then destroyElement(el) end end
+    for _, t in ipairs(s.objTimers) do if isTimer(t) then killTimer(t) end end
+    s.cur, s.objTimers = {}, {}
+end
+
+local function track(s, list, el, interior)
+    if not isElement(el) then return nil end
+    if s.members and #s.members > 0 then
+        local kind = getElementType(el)
+        if kind == "marker" or kind == "blip" then shareMarker(s,el,true) end
+    end
+    list[#list+1] = el
+    setElementDimension(el,s.dim)
+    setElementInterior(el,interior)
+    return el
+end
+
+local function arrow(s, list, el, offset, r, g, b, size)
+    if not isElement(el) then return nil end
+    local x,y,z = getElementPosition(el)
+    local marker = track(s,list,createMarker(x,y,z+offset,"arrow",size or 1,r,g,b,210,s.player),getElementInterior(el))
+    if marker and getElementType(el) ~= "colshape" then
+        attachElements(marker,el,0,0,offset)
+        setElementData(marker,"dyom:arrowOffset",offset,true,"deny")
+    end
+    return marker
+end
+
+local function eachParticipant(s,fn)
+    fn(s.player)
+    for _,guest in ipairs(s.members or {}) do fn(guest) end
+end
+
+local function personalPickup(s,list,data,onCollect)
+    local shape = track(s,list,createColSphere(data.x,data.y,data.z,1.35),data.interior)
+    if not shape then return nil end
+    local kind = ({health=0,armour=1,weapon=2,object=3})[data.kind]
+    local amount = kind == 3 and data.model or (kind == 2 and data.weapon or data.amount)
+    local claimed = {}
+    local function visuals(player,visible)
+        triggerClientEvent(player,"dyom:personalPickup",resourceRoot,shape,visible,kind,amount,data.rot)
+        local mark = s.marks.pickups[data.index]
+        if isElement(mark) then setElementVisibleTo(mark,player,visible) end
+        if not visible then
+            for _,pointer in ipairs(s.pickupPointers[shape] or {}) do
+                if isElement(pointer) then setElementVisibleTo(pointer,player,false) end
+            end
+        end
+    end
+    local function collect(player)
+        if claimed[player] or not activeMember(s,player) or s.failed or s.done
+            or isPedInVehicle(player)
+            or getElementInterior(player) ~= data.interior then return end
+        if kind == 2 then giveWeapon(player,amount,data.ammo,true)
+        elseif kind == 1 then setPedArmor(player,math.min(100,getPedArmor(player)+amount))
+        elseif kind == 0 then
+            local maxHealth = 100+math.max(0,(getPedStat(player,24)-569)/4.31)
+            setElementHealth(player,math.max(getElementHealth(player),math.min(maxHealth,getElementHealth(player)+amount)))
+        end
+        claimed[player] = true
+        visuals(player,false)
+        if onCollect then onCollect(player) end
+        if data.respawn and data.respawn > 0 then
+            after(s,data.respawn*1000,function()
+                if isElement(shape) and busy(player) == s and not s.failed and not s.done then
+                    claimed[player] = nil
+                    visuals(player,true)
+                    if isElementWithinColShape(player,shape) then collect(player) end
+                end
+            end,list == s.cur and s.objTimers or nil)
+        end
+    end
+    addEventHandler("onColShapeHit",shape,function(player,matching)
+        if matching and getElementType(player) == "player" then collect(player) end
+    end)
+    eachParticipant(s,function(player)
+        local restored = s.restoring and data.index and s.collected[data.index]
+        claimed[player] = data.respawn == 0 and restored and restored[player] or nil
+        visuals(player,not claimed[player])
+    end)
+    after(s,100,function()
+        if not isElement(shape) then return end
+        eachParticipant(s,function(player)
+            if isElementWithinColShape(player,shape) then collect(player) end
+        end)
+    end,list == s.cur and s.objTimers or nil)
+    return shape
+end
+
+local function startPickup(s, data, index)
+    if s.personalPickups then
+        local row = {x=data.x,y=data.y,z=data.z,interior=data.interior,kind=data.kind,model=data.model,
+            weapon=data.weapon,amount=data.amount,ammo=data.ammo,rot=data.rot,respawn=data.respawn,index=index}
+        return personalPickup(s,s.all,row,function(player)
+            s.collected[index] = s.collected[index] or {}
+            s.collected[index][player] = true
+        end)
+    end
+    local kind = ({object=3,weapon=2,health=0,armour=1})[data.kind]
+    local amount = kind == 3 and data.model or (kind == 2 and data.weapon or data.amount)
+    local pk = track(s,s.all,createPickup(data.x,data.y,data.z,kind,amount,
+        data.respawn > 0 and data.respawn * 1000 or 3600000,data.ammo),data.interior)
+    if not pk then return nil end
+    setElementRotation(pk,0,0,data.rot or 0)
+    local shape = getElementColShape(pk)
+    if shape then
+        setElementInterior(shape,data.interior)
+        setElementDimension(shape,s.dim)
+    end
+    addEventHandler("onPickupHit",pk,function(player)
+        if not activeMember(s,player) or (data.respawn == 0 and s.collected[index]) or s.failed or s.done
+            or getElementInterior(player) ~= data.interior or isPedInVehicle(player) then
+            cancelEvent()
+            return
+        end
+        s.collected[index] = true
+        for _,pointer in ipairs(s.pickupPointers[pk] or {}) do
+            if isElement(pointer) then destroyElement(pointer) end
+        end
+        s.pickupPointers[pk] = nil
+        local mark = s.marks.pickups[index]
+        if isElement(mark) then
+                setElementVisibleTo(mark,player,false)
+                shareMarker(s,mark,false)
+            end
+        if data.respawn == 0 then
+            after(s,100,function() if isElement(pk) then destroyElement(pk) end end)
+        end
+    end)
+    if data.respawn > 0 then
+        addEventHandler("onPickupSpawn",pk,function()
+            local mark = s.marks.pickups[index]
+            if isElement(mark) then
+                setElementVisibleTo(mark,s.player,true)
+                shareMarker(s,mark,true)
+            end
+        end)
+    end
+    return pk
+end
+
+local function setStartHealth(ped, amount)
+    setPedStat(ped,24,math.floor(569 + math.max(0,amount - 100)*4.31))
+    setElementHealth(ped,amount)
+end
+
+local function dropActorWeapon(s,ped,row)
+    if running[s.player] ~= s or s.failed or s.done then return end
+    local weapon = getPedWeapon(ped)
+    if not weaponAllowed(weapon or 0) and row.ammo > 0 then weapon = row.weapon end
+    if not weaponAllowed(weapon or 0) then return end
+    local x,y,z = getElementPosition(ped)
+    local interior = getElementInterior(ped)
+    local ammo = math.max(1,getPedTotalAmmo(ped,getSlotFromWeapon(weapon)) or 0)
+    if s.personalPickups then
+        personalPickup(s,s.all,{x=x,y=y,z=z,interior=interior,kind="weapon",weapon=weapon,ammo=ammo})
+        return
+    end
+    local pickup = track(s,s.all,createPickup(x,y,z,2,weapon,3600000,ammo),interior)
+    if not pickup then return end
+    local shape = getElementColShape(pickup)
+    if shape then
+        setElementInterior(shape,interior)
+        setElementDimension(shape,s.dim)
+    end
+    local claimed = false
+    addEventHandler("onPickupHit",pickup,function(player)
+        if claimed or busy(player) ~= s or s.failed or s.done or isPedInVehicle(player)
+            or getElementDimension(player) ~= s.dim or getElementInterior(player) ~= interior then
+            cancelEvent()
+            return
+        end
+        claimed = true
+        after(s,100,function() if isElement(pickup) then destroyElement(pickup) end end)
+    end)
+end
+
+local function removeRouteDriver(s, vehicle)
+    local driver = s.routeDrivers[vehicle]
+    s.routeDrivers[vehicle] = nil
+    if isElement(driver) then destroyElement(driver) end
+end
+
+local function startActor(s, data)
+    local ped = track(s,s.all,createPed(data.model,data.x,data.y,data.z,data.rot),data.interior)
+    if not ped then return nil end
+    setElementSyncer(ped,s.player,true)
+    setStartHealth(ped,data.health)
+    if data.weapon > 0 and data.ammo > 0 then
+        giveWeapon(ped,data.weapon,data.ammo,true)
+        setPedWeaponSlot(ped,getSlotFromWeapon(data.weapon))
+    end
+    for _, stat in ipairs(D.statSkills) do setPedStat(ped,stat,D.skillPresets[data.shootPreset] or data.shoot) end
+    if data.dual then setPedStat(ped,D.dualStats[data.weapon],1000) end
+    setElementData(ped,"dyom:group",data.group,true,"deny")
+    setElementData(ped,"dyom:ai",{behaviour=data.behaviour,fightRivals=data.fightRivals,
+        attackRadius=data.attackRadius,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,
+        home={data.x,data.y,data.z},path=data.behaviour=="PATROL" and D.waypoints(data.patrolPath) or nil},true,"deny")
+    setElementData(ped,"dyom:accuracy",data.accuracy,true,"deny")
+    setElementData(ped,"dyom:vehicleFire",data.vehicleFire,true,"deny")
+    setElementData(ped,"dyom:follow",data.follow,true,"deny")
+    if data.bar then setElementData(ped,"dyom:healthbar",{data.name,data.health},true,"deny") end
+    if data.actions and #data.actions>0 then
+        s.actorActions[ped] = {steps=data.actions,index=0}
+    elseif data.block ~= "" and not setPedAnimation(ped,data.block,data.anim,-1,true,false,false) then return nil end
+    if data.vehicle > 0 then
+        local vehicle = s.vehs[data.vehicle]
+        if not isElement(vehicle) or isVehicleBlown(vehicle) then return nil end
+        if data.seat == 0 then removeRouteDriver(s,vehicle) end
+        setElementInterior(ped,getElementInterior(vehicle))
+        if not warpPedIntoVehicle(ped,vehicle,data.seat) then return nil end
+    end
+    return ped
+end
+
+local function startVehicle(s, data)
+    local vehicle = track(s,s.all,createVehicle(data.model,data.x,data.y,data.z,0,0,data.rot),data.interior)
+    if not vehicle then return nil end
+    setElementHealth(vehicle,D.vehicleHealth(data.hp))
+    if data.bar then setElementData(vehicle,"dyom:healthbar",{data.name,D.vehicleHealth(data.hp)},true,"deny") end
+    setVehicleLocked(vehicle,data.locked)
+    setVehicleDamageProof(vehicle,data.proof)
+    if data.explosions then setVehicleFuelTankExplodable(vehicle,false) end
+    if data.bullets or data.explosions or data.tyres or data.proof then
+        setElementData(vehicle,"dyom:protection",{data.bullets,data.explosions,data.tyres,data.proof},true,"deny")
+    end
+    D.applyVehiclePaint(vehicle,data)
+    D.applyVehicleParts(vehicle,data)
+    return vehicle
+end
+
+
+local function stopVehicleRoute(s,vehicle,brake)
+    local route = s.vehicleRoutes and s.vehicleRoutes[vehicle]
+    if route then
+        s.vehicleRoutes[vehicle] = nil
+        if isElement(vehicle) then
+            removeElementData(vehicle,"dyom:vehiclePath")
+            if brake and not isVehicleBlown(vehicle) then
+                local _,_,vertical = getElementVelocity(vehicle)
+                setElementVelocity(vehicle,0,0,vertical)
+            end
+        end
+    end
+    removeRouteDriver(s,vehicle)
+end
+
+local function stopVehicleRoutes(s)
+    for vehicle in pairs(s.vehicleRoutes or {}) do stopVehicleRoute(s,vehicle,true) end
+end
+
+local function publishVehicleSegment(vehicle,route)
+    local index = route.index
+    return setElementData(vehicle,"dyom:vehiclePath",{
+        from=route.from,goal=route.points[index],
+        nextPoint=route.points[index+1] or (route.loop and route.points[1]),
+        limit=route.limit,
+    },true,"deny")
+end
+
+local function setVehicleRoute(s,vehicle,data)
+    if not data then
+        stopVehicleRoute(s,vehicle,true)
+        return true
+    end
+    local points = D.waypoints(data.drivePath)
+    if not points or #points == 0 then return false end
+    local distinct = {}
+    for _,point in ipairs(points) do
+        local previous = distinct[#distinct]
+        if not previous or (point[1]-previous[1])^2+(point[2]-previous[2])^2 > 0.04 then
+            distinct[#distinct+1] = point
+        end
+    end
+    if data.routeLoop and #distinct > 1 then
+        local first,last = distinct[1],distinct[#distinct]
+        if (first[1]-last[1])^2+(first[2]-last[2])^2 <= 0.04 then table.remove(distinct) end
+    end
+    local driver = getVehicleOccupant(vehicle,0)
+    if driver and getElementType(driver) ~= "ped" then return false end
+    local x,y,z = getElementPosition(vehicle)
+    if not driver then
+        removeRouteDriver(s,vehicle)
+        driver = track(s,s.all,createPed(7,x,y,z+1),getElementInterior(vehicle))
+        if not driver then return false end
+        if not warpPedIntoVehicle(driver,vehicle,0) then destroyElement(driver); return false end
+        s.routeDrivers[vehicle] = driver
+    end
+    local route = {points=distinct,index=1,from={x,y,z},loop=data.routeLoop and #distinct>1,limit=data.routeSpeed/3.6}
+    s.vehicleRoutes[vehicle] = route
+    setVehicleEngineState(vehicle,true)
+    return publishVehicleSegment(vehicle,route)
+end
+
+local function advanceVehicleRoute(s,vehicle,route)
+    if not isElement(vehicle) or isVehicleBlown(vehicle) then return stopVehicleRoute(s,vehicle) end
+    local driver = getVehicleOccupant(vehicle,0)
+    if driver and getElementType(driver) == "player" then return stopVehicleRoute(s,vehicle) end
+
+    local x,y = getElementPosition(vehicle)
+    local changed = false
+    for _=1,#route.points do
+        local point = route.points[route.index]
+        local dx,dy = x-point[1],y-point[2]
+        local distance = math.sqrt(dx*dx+dy*dy)
+        local nextIndex = route.index+1
+        if nextIndex>#route.points then nextIndex=route.loop and 1 or nil end
+        if not nextIndex then
+            local vx,vy = getElementVelocity(vehicle)
+            if distance <= 2.2 and vx*vx+vy*vy <= (0.8/50)^2 then stopVehicleRoute(s,vehicle) end
+            break
+        end
+
+        local sx,sy = point[1]-route.from[1],point[2]-route.from[2]
+        local length = math.sqrt(sx*sx+sy*sy)
+        local nextPoint = route.points[nextIndex]
+        local outgoing = math.sqrt((nextPoint[1]-point[1])^2+(nextPoint[2]-point[2])^2)
+        local arrivalRadius = clamp(math.min(length,outgoing)*0.45,0.65,3.8)
+        local crossed = length > 0.2 and dx*sx+dy*sy >= 0 and math.abs(dx*sy-dy*sx) <= length*4.5
+        if distance > arrivalRadius and not (crossed and distance < 8) then break end
+        route.from,route.index,changed = point,nextIndex,true
+    end
+    if changed and s.vehicleRoutes[vehicle] == route then publishVehicleSegment(vehicle,route) end
+end
+
+setTimer(function()
+    for _,s in pairs(running) do
+        for vehicle,route in pairs(s.vehicleRoutes or {}) do
+            advanceVehicleRoute(s,vehicle,route)
+        end
+    end
+end,100,0)
+
+local function updateStage(s,index,restored)
+    local groups = {
+        {"vehicles",s.vehs,startVehicle,2.5,{110,210,255}},
+        {"peds",s.peds,startActor,2.4,{255,100,80}},
+        {"pickups",s.pickups,startPickup,1.2,{255,220,100}},
+    }
+    for _, group in ipairs(groups) do
+        local key, elements, constructor, height, rgb = unpack(group)
+        for id, row in ipairs(s.m[key]) do
+            local element = elements[id]
+            if row.hide > 0 and row.hide < index then
+                if key == "vehicles" and isElement(element) and getPedOccupiedVehicle(s.player) == element then
+                    setPedDoingGangDriveby(s.player,false)
+                    removePedFromVehicle(s.player)
+                end
+                if key == "vehicles" and isElement(element) then stopVehicleRoute(s,element) end
+                if isElement(element) then destroyElement(element) end
+                if isElement(s.marks[key][id]) then destroyElement(s.marks[key][id]) end
+            elseif (restored and restored[key][id]) or (not restored and row.spawn == index) then
+                local spec = row
+                if restored and key == "peds" then
+                    spec = {}
+                    for k,v in pairs(row) do spec[k] = v end
+                    spec.vehicle = 0
+                end
+                element = constructor(s,spec,id)
+                if not element then return false, ("Cannot create %s #%d."):format(key,id) end
+                elements[id] = element
+                if row.arrow then
+                    local color = D.arrowColors[row.arrowColor] or rgb
+                    local marker = arrow(s,s.all,element,height,color[1],color[2],color[3],row.arrowSize)
+                    s.marks[key][id] = marker
+                    local collected = restored and key == "pickups" and row.respawn == 0 and s.collected[id]
+                    if s.personalPickups and collected and isElement(marker) then
+                        for player in pairs(collected) do if isElement(player) then setElementVisibleTo(marker,player,false) end end
+                    end
+                end
+                if key == "peds" then
+                    addEventHandler("onPedWasted",element,function()
+                        if isElement(s.marks.peds[id]) then destroyElement(s.marks.peds[id]) end
+                        if s.restoring then return end
+                        if row.mustSurvive or (row.survive > 0 and s.idx <= row.survive) then
+                            failMission(s,"Actor has been killed")
+                        elseif row.dropWeapon then
+                            dropActorWeapon(s,element,row)
+                        end
+                    end)
+                elseif key == "vehicles" and row.survive > 0 then
+                    addEventHandler("onVehicleExplode",element,function()
+                        if not s.restoring and s.idx <= row.survive then failMission(s,row.name .. " was destroyed.") end
+                    end)
+                end
+            end
+        end
+    end
+    if restored then return true end
+    for id,row in ipairs(s.m.vehicles) do
+        if row.spawn==index and row.drivePath and row.drivePath~="" and not setVehicleRoute(s,s.vehs[id],row) then
+            return false,("Cannot start the route for Vehicle ID %d."):format(id)
+        end
+    end
+    return true
+end
+
+local function isCurrent(s, o)
+    return running[s.player] == s and not s.failed and not s.done and s.m.objectives[s.idx] == o
+end
+
+local function targetsDead(s, o)
+    for _, id in ipairs(s.targets) do
+        local ped = s.peds[id]
+        if isElement(ped) and not isPedDead(ped) then return false end
+    end
+    return true
+end
+
+local function hasPickups(s, ids, player)
+    for _, id in ipairs(ids) do
+        local collected = s.collected[id]
+        if not collected or (s.personalPickups and not collected[player]) then return false end
+    end
+    return true
+end
+
+local function distanceTo(a,b)
+    local x,y,z = getElementPosition(a)
+    local tx,ty,tz = getElementPosition(b)
+    return getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
+end
+
+local function updateFollowerVehicles(s)
+    local vehicle = not s.failed and not s.done and getPedOccupiedVehicle(s.player)
+    if vehicle and (isVehicleBlown(vehicle) or getElementDimension(vehicle) ~= s.dim) then vehicle = nil end
+    for id,ped in pairs(s.peds) do
+        local row = s.m.peds[id]
+        if isElement(ped) and not isPedDead(ped) and row.group == "friend"
+            and row.behaviour == "ALLY_FOLLOW" and row.followVehicle ~= false then
+            local occupied = getPedOccupiedVehicle(ped)
+            local carried = s.followPassengers[ped]
+            local target
+            if carried and (carried ~= occupied or carried ~= vehicle) then
+                s.followPassengers[ped] = nil
+                if carried == occupied and not s.failed and not s.done then removePedFromVehicle(ped) end
+            end
+            if vehicle and not occupied and s.boardActor ~= ped and s.animationActor ~= ped
+                and not s.actorActions[ped] and not getElementData(ped,"dyom:task")
+                and getElementInterior(ped) == getElementInterior(vehicle) then
+                local distance = distanceTo(ped,vehicle)
+                if distance <= 24 then
+                    for seat=1,(getVehicleMaxPassengers(vehicle) or 0) do
+                        if not getVehicleOccupant(vehicle,seat) then
+                            target = vehicle
+                            local vx,vy,vz = getElementVelocity(vehicle)
+                            if distance <= 4 and vx*vx+vy*vy+vz*vz <= 0.045^2
+                                and warpPedIntoVehicle(ped,vehicle,seat) then
+                                s.followPassengers[ped],target = vehicle,nil
+                            end
+                            break
+                        end
+                    end
+                end
+            end
+            if target ~= s.followBoard[ped] then
+                s.followBoard[ped] = target
+                if target then setElementData(ped,"dyom:followBoard",{vehicle=target,speed="run"},true,"deny")
+                else removeElementData(ped,"dyom:followBoard") end
+            end
+        end
+    end
+end
+
+setTimer(function()
+    for _,s in pairs(running) do
+        if s.followBoard then updateFollowerVehicles(s) end
+    end
+end,350,0)
+
+local function atDestination(s, element, o)
+    if getElementDimension(element) ~= s.dim or getElementInterior(element) ~= o.interior then return false end
+    local x,y,z = getElementPosition(element)
+    return getDistanceBetweenPoints3D(x,y,z,o.x,o.y,o.z) <= o.size
+end
+
+local function monitor(s,o,action,ms)
+    local timer = setTimer(function()
+        if isCurrent(s,o) and action() and isCurrent(s,o) then advance(s.player) end
+    end,ms or 150,0)
+    s.objTimers[#s.objTimers+1] = timer
+end
+
+local function clearVehicleRules(s)
+    if s.drivebyVehicle and isElement(s.vehiclePlayer) then setPedDoingGangDriveby(s.vehiclePlayer,false) end
+    s.stayVehicle,s.drivebyVehicle,s.vehicleRulesUntil,s.vehiclePlayer = nil,nil,nil,nil
+end
+
+local function watchVehicle(s,o,vehicle,carry,driver)
+    if not o.stay and not o.driveby then return end
+    if s.vehiclePlayer and s.vehiclePlayer ~= driver then clearVehicleRules(s) end
+    s.vehiclePlayer = driver
+    if o.stay then s.stayVehicle = vehicle end
+    if o.driveby then
+        setPedDoingGangDriveby(driver,true)
+        s.drivebyVehicle = vehicle
+    end
+    if carry and (o.stay or o.driveby) then s.vehicleRulesUntil = s.idx + 1 end
+end
+
+local function startTailRoute(s,target,vehicle,distance)
+    if distance == 0 then return true end
+    if vehicle and s.vehicleRoutes and s.vehicleRoutes[target] then return true end
+    local driver = target
+    local x,y,z = getElementPosition(target)
+    local _,_,heading = getElementRotation(target)
+    if vehicle then
+        driver = getVehicleOccupant(target,0)
+        if not driver then
+            driver = track(s,s.cur,createPed(7,x,y,z+1,heading),getElementInterior(target))
+            if not driver or not warpPedIntoVehicle(driver,target,0) then return false end
+            setElementSyncer(driver,s.player,true)
+        end
+        if getElementType(driver) ~= "ped" then return false end
+        setVehicleEngineState(target,true)
+    elseif isPedInVehicle(driver) then
+        return false
+    end
+    local radians = math.rad(heading)
+    local goal = {x-math.sin(radians)*distance,y+math.cos(radians)*distance,vehicle}
+    s.routeActor = driver
+    setElementData(driver,"dyom:route",goal,true,"deny")
+    return true
+end
+
+local function revealGuest(s,guest)
+    local hidden = s.hidden[guest]
+    if not hidden then return end
+    if isElement(guest) then
+        setElementAlpha(guest,hidden.alpha)
+        setPlayerNametagShowing(guest,hidden.nametag)
+        setPedWeaponSlot(guest,hidden.slot)
+    end
+    if isElement(hidden.body) then setElementFrozen(hidden.body,hidden.frozen) end
+    s.hidden[guest] = nil
+end
+
+local function revealGuests(s)
+    for guest in pairs(s.hidden or {}) do revealGuest(s,guest) end
+end
+
+local function hideGuests(s)
+    for _,guest in ipairs(s.members or {}) do
+        if not s.hidden[guest] then
+            local vehicle = getPedOccupiedVehicle(guest)
+            local body = not vehicle and guest or nil
+            if vehicle and getVehicleController(vehicle) == guest then body = vehicle end
+            s.hidden[guest] = {alpha=getElementAlpha(guest),nametag=isPlayerNametagShowing(guest),
+                body=body,frozen=body and isElementFrozen(body),slot=getPedWeaponSlot(guest)}
+            setPedWeaponSlot(guest,0)
+            setElementAlpha(guest,0)
+            setPlayerNametagShowing(guest,false)
+            if body then setElementFrozen(body,true) end
+        end
+    end
+end
+
+local function releaseCutsceneMotion(s)
+    if isElement(s.cutsceneElement) then
+        setElementFrozen(s.cutsceneElement,s.cutsceneWasFrozen)
+    end
+    s.cutsceneElement,s.cutsceneWasFrozen,s.cutsceneBraking = nil,nil,nil
+end
+
+local function stopCutsceneMotion(s)
+    local vehicle = getPedOccupiedVehicle(s.player)
+    local element = s.player
+    if vehicle then
+        if getVehicleController(vehicle) ~= s.player then return end
+        element = vehicle
+    end
+    if element == s.cutsceneElement then
+        if s.cutsceneBraking then
+            setElementVelocity(element,0,0,0)
+            setElementAngularVelocity(element,0,0,0)
+            setElementFrozen(element,true)
+            s.cutsceneBraking = nil
+        end
+        return
+    end
+    releaseCutsceneMotion(s)
+    s.cutsceneElement,s.cutsceneWasFrozen = element,isElementFrozen(element)
+    if vehicle and not s.cutsceneWasFrozen then
+        local vx,vy,vz = getElementVelocity(vehicle)
+        local ax,ay,az = getElementAngularVelocity(vehicle)
+        local step = 0
+        s.cutsceneBraking = true
+        local timer = setTimer(function()
+            if running[s.player] ~= s or s.cutsceneElement ~= vehicle or not isElement(vehicle) then return end
+            step = step + 1
+            local factor = math.max(0,1-step/4)
+            setElementVelocity(vehicle,vx*factor,vy*factor,vz*factor)
+            setElementAngularVelocity(vehicle,ax*factor,ay*factor,az*factor)
+            if step == 4 then
+                setElementFrozen(vehicle,true)
+                s.cutsceneBraking = nil
+            end
+        end,50,4)
+        s.objTimers[#s.objTimers+1] = timer
+        return
+    end
+    setElementVelocity(element,0,0,0)
+    setElementFrozen(element,true)
+end
+
+local function failForActor(s,actor)
+    if isElement(actor) then
+        failMission(s,"Actor has been killed")
+    else
+        failMission(s,"Actor unavailable.")
+    end
+end
+
+local function playPlayerAnimation(s,o)
+    if not setPedAnimation(s.player,o.block,o.anim,o.seconds*1000,o.animationLoop,false,false,false) then
+        failMission(s,"Animation name or block is invalid.")
+        return false
+    end
+    s.playerAnimation = o
+    after(s,o.seconds*1000,function()
+        if s.playerAnimation ~= o then return end
+        setPedAnimation(s.player)
+        s.playerAnimation = nil
+        if o.waitForAnimation and isCurrent(s,o) then advance(s.player) end
+    end)
+    return true
+end
+
+local function startParallel(s,o,mark)
+    local tasks = {}
+    local function report()
+        local lines = {}
+        for i,task in ipairs(tasks) do
+            lines[i] = ("%s  %s"):format(task.done and "[Done]" or "[  ]",task.label)
+        end
+        triggerClientEvent(audience(s),"dyom:parallelStatus",resourceRoot,lines)
+    end
+    for _,suffix in ipairs({"A","B"}) do
+        local name, id = o["task"..suffix],o["ref"..suffix]
+        local spec = D.parallelTasks[name]
+        local object = spec.group == "objects" and DyomObjects.runEntry(s.player,id)
+        local element = spec.group == "objects" and object and object.el or
+            (spec.group == "peds" and s.peds[id] or spec.group == "vehicles" and s.vehs[id])
+        local task = {spec=spec,object=object,element=element,label=("%s ID %d%s"):format(name,id,
+            spec.action == "use" and " (E)" or "")}
+        task.blip,task.arrow = mark(element,255,190,80,2.1,0.65)
+        tasks[#tasks+1] = task
+    end
+    local function complete(task)
+        task.done = true
+        for _,marker in pairs({task.blip,task.arrow}) do if isElement(marker) then destroyElement(marker) end end
+        report()
+    end
+    local function nearby(player,element)
+        return isElement(element) and getElementInterior(player) == getElementInterior(element)
+            and distanceTo(player,element) <= o.size
+    end
+    s.objectiveInteract = function(player)
+        for _,task in ipairs(tasks) do
+            if not task.done and task.spec.action == "use" and not isPedInVehicle(player) and nearby(player,task.element) then
+                complete(task)
+                return true
+            end
+        end
+    end
+    report()
+    monitor(s,o,function()
+        local count = 0
+        for _,task in ipairs(tasks) do
+            local action,element = task.spec.action,task.element
+            if not task.done then
+                if action == "destroy" and ((task.object and task.object.broken)
+                    or (isElement(element) and task.spec.group == "peds" and isPedDead(element))) then
+                    complete(task)
+                elseif not isElement(element) or (task.object and task.object.broken)
+                    or (action == "reach" and isPedDead(element)) or (action == "enter" and isVehicleBlown(element)) then
+                    failMission(s,"Parallel task target is unavailable: "..task.label)
+                    return false
+                elseif action == "reach" or action == "enter" then
+                    eachParticipant(s,function(player)
+                        if not task.done and activeMember(s,player)
+                            and (action == "enter" and getPedOccupiedVehicle(player) == element
+                                or action == "reach" and nearby(player,element)) then complete(task) end
+                    end)
+                end
+            end
+            if task.done then count = count+1 end
+        end
+        return count == #tasks
+    end)
+end
+
+local function reportInventory(s)
+    local lines = {}
+    for id,item in pairs(s.items) do
+        lines[#lines+1] = {id=id,name=item.name,carrier=isElement(item.carrier) and getPlayerName(item.carrier) or false}
+    end
+    table.sort(lines,function(a,b) return a.id < b.id end)
+    triggerClientEvent(audience(s),"dyom:inventory",resourceRoot,lines)
+end
+
+local function clearItemDrop(item)
+    for _,el in ipairs(item.drop or {}) do if isElement(el) then destroyElement(el) end end
+    item.drop = nil
+end
+
+local function placeItemDrop(s,item)
+    local pos = item.position
+    local object = track(s,s.all,createObject(item.model,pos.x,pos.y,pos.z),pos.interior)
+    local blip = track(s,s.all,createBlip(pos.x,pos.y,pos.z,0,2,70,220,255,255,0,99999,s.player),pos.interior)
+    if isElement(object) then
+        setElementFrozen(object,true)
+        setElementCollisionsEnabled(object,false)
+    end
+    item.drop = {}
+    if object then item.drop[#item.drop+1] = object end
+    if blip then item.drop[#item.drop+1] = blip end
+end
+
+local function dropCarriedItems(s,player,position)
+    for _,item in pairs(s.items) do
+        if item.carrier == player then
+            item.carrier, item.position = nil, position
+            placeItemDrop(s,item)
+        end
+    end
+    reportInventory(s)
+end
+
+function beginObjective(s)
+    local p, m = s.player, s.m
+    local o = m.objectives[s.idx]
+    if not o or o.type ~= "cutscene" then
+        releaseCutsceneMotion(s)
+        revealGuests(s)
+    end
+    local ok, reason = updateStage(s,s.idx)
+    if not ok then return failMission(s,reason) end
+    if not o then return finishMission(s) end
+    local kind = o.type
+    local interior = o.interior or m.start.int
+    local car = s.vehs[D.vehicleTargets[kind] and o.target or o.vehicle]
+    local actor = s.peds[D.actorTargets[kind] and o.target or nil]
+    if isElement(actor) and (kind=="actorTask" or kind=="actorAnimation" or kind=="board"
+        or (kind=="stalkActor" and o.route>0)) then stopActorActions(s,actor) end
+
+    local function cur(el, int)
+        return track(s,s.cur,el,int or interior)
+    end
+    local function mark(el,r,g,b,height,size)
+        if not isElement(el) then return end
+        local color = D.arrowColors[o.markerColor]
+        if color then r,g,b = unpack(color) end
+        local blip
+        if getElementType(el) == "colshape" then
+            local x,y,z = getElementPosition(el)
+            blip = createBlip(x,y,z,0,2,r,g,b,255,0,99999,p)
+        else
+            blip = createBlipAttachedTo(el,0,2,r,g,b,255,0,99999,p)
+        end
+        blip = cur(blip,getElementInterior(el))
+        return blip,arrow(s,s.cur,el,height,r,g,b,size)
+    end
+    local function destination()
+        if o.marker == "invisible" then return end
+        local marker = o.marker or "cylinder"
+        local z = o.z - (marker == "cylinder" and 1 or 0)
+        local color = D.arrowColors[o.markerColor] or {255,200,0}
+        cur(createMarker(o.x,o.y,z,marker,o.size,color[1],color[2],color[3],145,p))
+        cur(createBlip(o.x,o.y,o.z,0,2,color[1],color[2],color[3],255,0,99999,p))
+    end
+    local function liveVehicle()
+        if isElement(car) and not isVehicleBlown(car) then return true end
+        failMission(s,"The required vehicle was destroyed.")
+        return false
+    end
+
+    local text = o.text or ""
+    local clock = o.timeLimit
+    if kind == "countdown" then clock = o.seconds end
+    triggerClientEvent(audience(s),"dyom:objective",resourceRoot,(kind == "message" or kind == "wait" or kind == "cutscene" or kind == "dialogue" or kind == "playerDialogue") and "" or text,
+        clock,s.idx,#m.objectives)
+    local function markPickups(ids)
+        for _,id in ipairs(ids) do
+            local pickup = s.pickups[id]
+            if isElement(pickup) and (s.personalPickups or not s.collected[id]) then
+                local blip,pointer = mark(pickup,0,200,255,0.9,0.35)
+                local pointers = {}
+                if blip then pointers[#pointers+1] = blip end
+                if pointer then pointers[#pointers+1] = pointer end
+                s.pickupPointers[pickup] = pointers
+                if s.personalPickups then
+                    eachParticipant(s,function(player)
+                        if hasPickups(s,{id},player) then
+                            for _,element in ipairs(pointers) do setElementVisibleTo(element,player,false) end
+                        end
+                    end)
+                end
+            end
+        end
+    end
+    local lastWaiting
+    local function teamReady(ready)
+        local waiting,arrived = {},0
+        eachParticipant(s,function(player)
+            if s.downed and s.downed[player] then return end
+            if ready(player) then arrived=arrived+1
+            else waiting[#waiting+1] = getPlayerName(player) end
+        end)
+        if #waiting == 0 then return arrived > 0 end
+        local text = arrived > 0 and ("Waiting for: " .. table.concat(waiting,", ")) or ""
+        if text ~= lastWaiting and (lastWaiting or text ~= "") then
+            triggerClientEvent(audience(s),"dyom:teamWaiting",resourceRoot,text)
+        end
+        lastWaiting = text
+        return false
+    end
+    if kind == "retryPoint" then
+        captureRetryPoint(s,o)
+        after(s,100,function() advance(p) end,s.objTimers)
+    elseif kind == "parallel" then
+        startParallel(s,o,mark)
+    elseif kind == "missionItemCollect" then
+        local object = cur(createObject(o.itemModel,o.x,o.y,o.z))
+        if not object then return failMission(s,"Could not create the mission item.") end
+        setElementFrozen(object,true)
+        setElementCollisionsEnabled(object,false)
+        mark(object,70,220,255,0.65,0.3)
+        monitor(s,o,function()
+            eachParticipant(s,function(player)
+                if not s.items[o.itemId] and activeMember(s,player) and not isPedInVehicle(player)
+                    and atDestination(s,player,o) then
+                    s.items[o.itemId] = {name=o.itemName,model=o.itemModel,carrier=player}
+                    reportInventory(s)
+                end
+            end)
+            return s.items[o.itemId] ~= nil
+        end)
+    elseif kind == "missionItemDeliver" then
+        destination()
+        monitor(s,o,function()
+            local item = s.items[o.itemId]
+            if not item then failMission(s,"The required mission item is missing."); return false end
+            local carrier = item.carrier
+            if not activeMember(s,carrier) or not atDestination(s,carrier,o) then return false end
+            if o.consumeItem then s.items[o.itemId] = nil end
+            reportInventory(s)
+            return true
+        end)
+    elseif kind == "checkpoint" then
+        destination()
+        local ids = D.ids(o.pickups,MAX_PICKUPS)
+        markPickups(ids)
+        local arrived = {}
+        monitor(s,o,function()
+            local function reached(player)
+                if arrived[player] then return true end
+                if not hasPickups(s,ids,player) then return false end
+                local subject = getPedOccupiedVehicle(player)
+                if o.inVehicle then
+                    local driver = subject and getVehicleController(subject)
+                    if not driver or busy(driver) ~= s then return false end
+                end
+                arrived[player] = atDestination(s,subject or player,o)
+                return arrived[player]
+            end
+            if not teamReady(reached) then return false end
+            if o.saveRetryPoint then captureRetryPoint(s,o) end
+            return true
+        end)
+    elseif kind == "collectSet" then
+        local ids = D.ids(o.pickups,MAX_PICKUPS)
+        markPickups(ids)
+        monitor(s,o,function() return teamReady(function(player) return hasPickups(s,ids,player) end) end)
+    elseif kind == "collect" and s.personalPickups then
+        local collected = {}
+        local shape = personalPickup(s,s.cur,{x=o.x,y=o.y,z=o.z,interior=interior,
+            kind=o.weapon > 0 and "weapon" or "object",model=o.model,weapon=o.weapon,ammo=o.ammo},
+            function(player) collected[player] = true end)
+        if not shape then return failMission(s,"Could not create the objective pick-up.") end
+        local blip,pointer = mark(shape,0,200,255,0.9,0.35)
+        s.pickupPointers[shape] = {}
+        if blip then table.insert(s.pickupPointers[shape],blip) end
+        if pointer then table.insert(s.pickupPointers[shape],pointer) end
+        monitor(s,o,function() return teamReady(function(player) return collected[player] end) end)
+    elseif kind == "collect" then
+        local pk
+        if o.weapon > 0 then
+            pk = cur(createPickup(o.x,o.y,o.z,2,o.weapon,3600000,o.ammo))
+        else
+            pk = cur(createPickup(o.x,o.y,o.z,3,o.model,3600000))
+        end
+        if not pk then return failMission(s,"Invalid pick-up model.") end
+        local shape = getElementColShape(pk)
+        if shape then setElementInterior(shape,interior); setElementDimension(shape,s.dim) end
+        mark(pk,0,200,255,0.9,0.35)
+        local claimed = false
+        addEventHandler("onPickupHit",pk,function(player)
+            if not claimed and activeMember(s,player) and isCurrent(s,o) and not isPedInVehicle(player)
+                and getElementDimension(player) == s.dim and getElementInterior(player) == interior then
+                claimed = true
+                after(s,100,function() if isCurrent(s,o) then advance(p) end end,s.objTimers)
+            else
+                cancelEvent()
+            end
+        end)
+    elseif kind == "approach" then
+        if not isElement(actor) or isPedDead(actor) then return failForActor(s,actor) end
+        mark(actor,255,200,0,2.4)
+        monitor(s,o,function()
+            if not isElement(actor) or isPedDead(actor) then
+                failForActor(s,actor)
+                return false
+            end
+            if not activeMember(s,p) then return false end
+            local ax,ay,az = getElementPosition(actor)
+            if getElementInterior(p) ~= getElementInterior(actor) or getElementDimension(p) ~= getElementDimension(actor) then return false end
+            local px,py,pz = getElementPosition(p)
+            return getDistanceBetweenPoints3D(px,py,pz,ax,ay,az) <= o.radius
+        end)
+    elseif kind == "kill" then
+        s.targets = D.ids(o.actors,MAX_PEDS)
+        if #s.targets == 0 then
+            if o.target > 0 then
+                s.targets[1] = o.target
+            else
+                for i, ped in ipairs(m.peds) do
+                    if D.enemyMatch(ped.group,o.enemyGroup) and D.inStage(ped,s.idx) then s.targets[#s.targets+1] = i end
+                end
+            end
+        end
+        for _, id in ipairs(s.targets) do
+            local ped = s.peds[id]
+            if isElement(ped) and not isPedDead(ped) then
+                local blip, pointer = mark(ped,255,40,40,2.4)
+                addEventHandler("onPedWasted",ped,function()
+                    if isElement(blip) then destroyElement(blip) end
+                    if isElement(pointer) then destroyElement(pointer) end
+                end)
+            end
+        end
+        monitor(s,o,function() return targetsDead(s,o) end)
+    elseif kind == "enter" or kind == "deliver" then
+        if not liveVehicle() then return end
+        mark(car,100,255,120,2.4)
+        if kind == "deliver" then destination() end
+        monitor(s,o,function()
+            if not liveVehicle() then return false end
+            local driver = getVehicleController(car)
+            if not activeMember(s,driver) then return false end
+            watchVehicle(s,o,car,kind == "enter",driver)
+            return kind == "enter" or atDestination(s,car,o)
+        end)
+    elseif kind == "destroy" or kind == "damage" then
+        if not isElement(car) then return failMission(s,"Vehicle unavailable.") end
+        mark(car,255,40,40,2.5)
+        monitor(s,o,function()
+            if not isElement(car) then return false end
+            if kind == "destroy" then return isVehicleBlown(car) end
+            return isVehicleBlown(car) or getElementHealth(car) <= D.vehicleHealth(o.threshold)
+        end)
+    elseif kind == "photo" then
+        if not liveVehicle() then return end
+        if getPedWeapon(p,9) ~= 43 or (getPedTotalAmmo(p,9) or 0) < 1 then giveWeapon(p,43,12,false) end
+        mark(car,100,210,255,2.5)
+        triggerClientEvent(p,"dyom:photoTarget",resourceRoot,car,s.idx)
+        monitor(s,o,function() return liveVehicle() and s.photoTaken == s.idx end)
+    elseif kind == "stalkVehicle" or kind == "stalkActor" then
+        local target = kind == "stalkVehicle" and car or actor
+        local function targetGone()
+            if kind == "stalkActor" then
+                if isElement(target) and not isPedDead(target) then return false end
+                failForActor(s,target)
+            else
+                if isElement(target) and not isVehicleBlown(target) then return false end
+                failMission(s,"The target is gone.")
+            end
+            return true
+        end
+        if targetGone() then return end
+        if not startTailRoute(s,target,kind == "stalkVehicle",o.route) then
+            return failMission(s,"Moving tail targets need a free driver's seat or a pedestrian on foot.")
+        end
+        mark(target,255,190,70,kind == "stalkVehicle" and 2.5 or 2.4)
+        local suspicion, followed, last = 0,0,getTickCount()
+        monitor(s,o,function()
+            if targetGone() then return false end
+            local now = getTickCount()
+            local dt = math.min(1000,now-last)
+            last = now
+            if not activeMember(s,p) then return false end
+            local distance = getElementInterior(p) == getElementInterior(target) and distanceTo(p,target) or math.huge
+            if distance < o.minimum then suspicion = suspicion + dt / 45
+            elseif distance > o.maximum then suspicion = suspicion + dt / 65
+            else
+                followed = followed + dt
+                suspicion = math.max(0,suspicion - dt / 70)
+            end
+            triggerClientEvent(audience(s),"dyom:tail",resourceRoot,math.min(100,suspicion),math.min(1,followed/(o.seconds*1000)),
+                distance < o.minimum and "Too close - risk of detection" or (distance > o.maximum and "Too far - risk of losing target" or "Keep this distance"))
+            if suspicion >= 100 then failMission(s,"You lost the target or got spotted."); return false end
+            return followed >= o.seconds * 1000
+        end,250)
+    elseif kind == "warp" or kind == "board" then
+        if not liveVehicle() then return end
+        local subject = kind == "board" and actor or p
+        local function subjectUnavailable()
+            if isElement(subject) and not isPedDead(subject) then return false end
+            if kind == "board" then failForActor(s,subject)
+            else failMission(s,"Wasted") end
+            return true
+        end
+        if kind == "board" and subjectUnavailable() then return end
+        local function enterVehicle()
+            if not isCurrent(s,o) then return end
+            if not liveVehicle() then return end
+            if kind == "warp" and not activeMember(s,p) then return end
+            if subjectUnavailable() then return end
+            if getPedOccupiedVehicle(subject) ~= car or getPedOccupiedVehicleSeat(subject) ~= o.seat then
+                if getVehicleOccupant(car,o.seat) then failMission(s,"The selected seat is occupied."); return end
+                if isPedInVehicle(subject) then removePedFromVehicle(subject) end
+                setElementInterior(subject,getElementInterior(car))
+                if not warpPedIntoVehicle(subject,car,o.seat) then failMission(s,"Cannot enter this vehicle."); return end
+            end
+            if subject == p then watchVehicle(s,o,car,true,p) end
+            advance(p)
+        end
+        if kind == "board" and o.entrySpeed ~= "instant" and getPedOccupiedVehicle(subject) ~= car then
+            if isPedInVehicle(subject) then return failMission(s,"Actor must leave their vehicle first.") end
+            if getElementInterior(subject) ~= getElementInterior(car) then return failMission(s,"Actor and vehicle are in different interiors.") end
+            if getVehicleOccupant(car,o.seat) then return failMission(s,"The selected seat is occupied.") end
+            s.boardActor = subject
+            setElementData(subject,"dyom:board",{vehicle=car,speed=o.entrySpeed},true,"deny")
+            monitor(s,o,function()
+                if not liveVehicle() then return false end
+                if subjectUnavailable() then return false end
+                local x,y,z = getElementPosition(subject)
+                local vx,vy,vz = getElementPosition(car)
+                if getDistanceBetweenPoints3D(x,y,z,vx,vy,vz) <= 4 then enterVehicle() end
+                return false
+            end)
+        elseif kind == "warp" then
+            monitor(s,o,function() enterVehicle(); return false end)
+        else
+            after(s,100,enterVehicle,s.objTimers)
+        end
+    elseif kind == "teleport" then
+        after(s,150,function()
+            if not isCurrent(s,o) then return end
+            if isPedInVehicle(p) then removePedFromVehicle(p) end
+            setElementInterior(p,interior,o.x,o.y,o.z)
+            setElementPosition(p,o.x,o.y,o.z)
+            setElementRotation(p,0,0,o.rot)
+            for i,guest in ipairs(s.members or {}) do
+                if isPedInVehicle(guest) then removePedFromVehicle(guest) end
+                setElementInterior(guest,interior)
+                setElementPosition(guest,o.x+1.5*i,o.y,o.z)
+            end
+            advance(p)
+        end,s.objTimers)
+    elseif kind == "actorAnimation" then
+        if not isElement(actor) or isPedDead(actor) then return failForActor(s,actor) end
+        if not setPedAnimation(actor,o.block,o.anim,o.seconds*1000,o.animationLoop,false,false,o.animationLoop) then
+            return failMission(s,"Animation name or block is invalid.")
+        end
+        setElementData(actor,"dyom:scriptedAnim",true,true,"deny")
+        s.animationActor = actor
+        after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
+    elseif kind == "animation" then
+        local nextObjective = m.objectives[s.idx+1]
+        if not o.waitForAnimation and nextObjective and nextObjective.type == "cutscene" then
+            s.cinematicAnimation = o
+        elseif not playPlayerAnimation(s,o) then
+            return
+        end
+        if not o.waitForAnimation then after(s,50,function() advance(p) end,s.objTimers) end
+    elseif kind == "stripWeapons" then
+        takeAllWeapons(p)
+        after(s,150,function() advance(p) end,s.objTimers)
+    elseif kind == "playerDialogue" then
+        triggerClientEvent(audience(s),"dyom:actorDialogue",resourceRoot,p,o.text,o.seconds)
+        after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
+    elseif kind == "dialogue" or kind == "actorTask" then
+        if not isElement(actor) or isPedDead(actor) then return failForActor(s,actor) end
+        if kind == "dialogue" then
+            triggerClientEvent(audience(s),"dyom:actorDialogue",resourceRoot,actor,o.text,o.seconds)
+        else
+            if o.task == "clear" then removeElementData(actor,"dyom:task")
+            else setElementData(actor,"dyom:task",{mode=o.task,path=D.waypoints(o.path),objective=s.idx,
+                loop=o.patrolLoop,speed=o.patrolSpeed},true,"deny") end
+        end
+        after(s,kind == "dialogue" and o.seconds*1000 or 150,function() advance(p) end,s.objTimers)
+    elseif kind == "vehicleRoute" then
+        if not liveVehicle() then return end
+        local route = o.routeAction == "drive" and o or nil
+        if not setVehicleRoute(s,car,route) then return failMission(s,"Could not start the vehicle route.") end
+        after(s,150,function() advance(p) end,s.objTimers)
+    elseif kind == "changeEnvironment" then
+        if o.weather >= 0 then s.env.weather = o.weather end
+        if o.hour >= 0 then s.env.hour,s.env.minute = o.hour,o.minute end
+        triggerClientEvent(audience(s),"dyom:env",resourceRoot,o.weather,o.hour,o.minute)
+        after(s,150,function() advance(p) end,s.objTimers)
+    elseif kind == "modifyVehicle" then
+        if not liveVehicle() then return end
+        if o.integrity >= 0 then setElementHealth(car,D.vehicleHealth(o.integrity)) end
+        if o.newPaintjob >= 0 then setVehiclePaintjob(car,o.newPaintjob) end
+        if o.lockState ~= "unchanged" then setVehicleLocked(car,o.lockState == "locked") end
+        if o.engine ~= "unchanged" then setVehicleEngineState(car,o.engine == "on") end
+        after(s,150,function() advance(p) end,s.objTimers)
+    elseif kind == "cutscene" then
+        stopCutsceneMotion(s)
+        hideGuests(s)
+        local subject = D.cameraActorModes[o.mode] and s.peds[o.target] or nil
+        triggerClientEvent(audience(s),"dyom:cutscene",resourceRoot,{
+            mode=o.mode,seconds=o.seconds,fov=o.fov,smooth=o.smooth,bars=o.bars,text=o.text,objective=s.idx,
+            cx=o.cx,cy=o.cy,cz=o.cz,lx=o.lx,ly=o.ly,lz=o.lz,
+            ex=o.ex,ey=o.ey,ez=o.ez,elx=o.elx,ely=o.ely,elz=o.elz,
+        },subject or false,p)
+        if s.cinematicAnimation then
+            local animation = s.cinematicAnimation
+            s.cinematicAnimation = nil
+            if not playPlayerAnimation(s,animation) then return end
+        end
+        after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
+    elseif kind == "wait" or kind == "message" or kind == "countdown" then
+        if kind ~= "countdown" then triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,text,o.seconds*1000) end
+        after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
+    end
+
+    if o.timeLimit > 0 then
+        after(s,o.timeLimit*1000,function()
+            if isCurrent(s,o) then failMission(s,"You ran out of time.") end
+        end,s.objTimers)
+    end
+end
+
+
+function advance(p)
+    local s = running[p]
+    if not s or s.failed or s.done then return end
+    clearCur(s)
+    if not s.vehicleRulesUntil or s.idx >= s.vehicleRulesUntil then
+        clearVehicleRules(s)
+    end
+    s.idx = s.idx + 1
+    beginObjective(s)
+end
+
+function finishMission(s)
+    local p = s.player
+    s.done = true
+    stopVehicleRoutes(s)
+    if s.playerAnimation then setPedAnimation(p); s.playerAnimation = nil end
+    for actor in pairs(s.actorActions) do stopActorActions(s,actor) end
+    if s.pays and s.m.reward > 0 then givePlayerMoney(p, s.m.reward) end
+    triggerClientEvent(audience(s), "dyom:banner", resourceRoot, "MISSION PASSED!",
+        s.pays and s.m.reward > 0 and ((s.members and #s.members > 0 and "Host reward: $" or "Reward: $") .. s.m.reward) or "", 6000)
+    after(s, 6000, function() stopMission(p, true) end)
+end
+
+function failMission(s, reason)
+    if s.failed or s.done then return end
+    s.failed = true
+    for player in pairs(s.rescues) do closeRescue(s,player) end
+    stopVehicleRoutes(s)
+    revealGuests(s)
+    for actor in pairs(s.actorActions) do stopActorActions(s,actor) end
+    releaseCutsceneMotion(s)
+    clearCur(s)
+    clearVehicleRules(s)
+    if s.playerAnimation then setPedAnimation(s.player); s.playerAnimation = nil end
+    local p = s.player
+    retryTicket = retryTicket+1
+    s.retryTicket = retryTicket
+    triggerClientEvent(audience(s),"dyom:banner",resourceRoot,"MISSION FAILED",reason or "",3500,p,s.retryTicket,s.retryPoint and s.retryPoint.name or false)
+end
+
+local affectedStats = {21,22,23,24}
+for _, group in ipairs({D.statSkills,D.statDriving}) do
+    for _, stat in ipairs(group) do affectedStats[#affectedStats+1] = stat end
+end
+
+local function snapshot(p)
+    local x,y,z = getElementPosition(p)
+    local prev = {x=x,y=y,z=z,rot=getPedRotation(p),int=getElementInterior(p),dim=getElementDimension(p),
+        skin=getElementModel(p),team=getPlayerTeam(p) or nil,health=getElementHealth(p),armour=getPedArmor(p),walk=getPedWalkingStyle(p),
+        frozen=isElementFrozen(p),jetpack=isPedWearingJetpack(p),target=getCameraTarget(p),
+        camera={getCameraMatrix(p)},slot=getPedWeaponSlot(p),weapons={},stats={},clothes={}}
+    for _, id in ipairs(affectedStats) do prev.stats[id] = getPedStat(p,id) end
+    for slot=0,12 do
+        local weapon, ammo = getPedWeapon(p,slot),getPedTotalAmmo(p,slot)
+        if weapon and weapon > 0 then prev.weapons[#prev.weapons+1] = {weapon,math.max(ammo or 0,1)} end
+    end
+    if prev.skin == 0 then
+        for slot=0,17 do
+            local texture, model = getPedClothes(p,slot)
+            if texture and model then prev.clothes[slot] = {texture,model} end
+        end
+    end
+    return prev
+end
+
+local function restorePlayer(p,v)
+    if isPedInVehicle(p) then removePedFromVehicle(p) end
+    if isPedDead(p) then
+        spawnPlayer(p,v.x,v.y,v.z,v.rot,v.skin,v.int,v.dim,v.team)
+    else
+        setElementDimension(p,v.dim)
+        setElementInterior(p,v.int,v.x,v.y,v.z)
+        setElementPosition(p,v.x,v.y,v.z)
+        setElementRotation(p,0,0,v.rot)
+        setElementModel(p,v.skin)
+    end
+    for id, value in pairs(v.stats) do setPedStat(p,id,value) end
+    if v.skin == 0 then
+        for slot=0,17 do
+            local saved = v.clothes[slot]
+            local current = getPedClothes(p,slot)
+            if saved then addPedClothes(p,saved[1],saved[2],slot)
+            elseif current then removePedClothes(p,slot) end
+        end
+    end
+    setElementHealth(p,math.max(1,v.health))
+    setPedArmor(p,v.armour)
+    setPedWalkingStyle(p,v.walk)
+    setElementFrozen(p,v.frozen)
+    setPedWearingJetpack(p,v.jetpack)
+    takeAllWeapons(p)
+    for _, weapon in ipairs(v.weapons) do giveWeapon(p,weapon[1],weapon[2],false) end
+    setPedWeaponSlot(p,v.slot)
+    fadeCamera(p,true)
+    if isElement(v.target) then setCameraTarget(p,v.target)
+    elseif #v.camera >= 6 then setCameraMatrix(p,unpack(v.camera))
+    else setCameraTarget(p,p) end
+end
+
+local function copyFields(row)
+    local copy = {}
+    for key,value in pairs(row) do copy[key] = value end
+    return copy
+end
+
+local function entityState(element)
+    local x,y,z = getElementPosition(element)
+    return {x=x,y=y,z=z,interior=getElementInterior(element),health=getElementHealth(element),
+        rotation={getElementRotation(element)},frozen=isElementFrozen(element)}
+end
+
+local function restoreEntity(element,state)
+    setElementInterior(element,state.interior,state.x,state.y,state.z)
+    setElementPosition(element,state.x,state.y,state.z)
+    setElementRotation(element,unpack(state.rotation))
+    if state.health > 0 then setElementHealth(element,state.health) end
+    setElementFrozen(element,state.frozen)
+end
+
+local function occupiedSeat(s,ped,state)
+    local vehicle = getPedOccupiedVehicle(ped)
+    if not vehicle then return end
+    for id,existing in pairs(s.vehs) do
+        if existing == vehicle then
+            state.vehicle,state.seat = id,getPedOccupiedVehicleSeat(ped)
+            return
+        end
+    end
+end
+
+captureRetryPoint = function(s,o)
+    local point = {name=o.retryName ~= "" and o.retryName or ("Objective %d"):format(s.idx),
+        index=s.idx,personalPickups=s.personalPickups,players={},vehicles={},peds={},pickups={},items={},collected={},env=copyFields(s.env),
+        objects=DyomObjects.captureRunState(s.player)}
+    for id,car in pairs(s.vehs) do
+        if isElement(car) then
+            local state = entityState(car)
+            state.blown,state.engine,state.locked = isVehicleBlown(car),getVehicleEngineState(car),isVehicleLocked(car)
+            state.paintjob = getVehiclePaintjob(car)
+            state.colors = {getVehicleColor(car,true)}
+            state.panels,state.doors,state.wheels = {},{}, {getVehicleWheelStates(car)}
+            for panel=0,6 do state.panels[panel] = getVehiclePanelState(car,panel) end
+            for door=0,5 do state.doors[door] = getVehicleDoorState(car,door) end
+            local route = s.vehicleRoutes[car]
+            if route then state.route = copyFields(route) end
+            point.vehicles[id] = state
+        end
+    end
+    for id,ped in pairs(s.peds) do
+        if isElement(ped) then
+            local state = entityState(ped)
+            state.dead,state.armour = isPedDead(ped),getPedArmor(ped)
+            state.task = getElementData(ped,"dyom:task")
+            state.actions = s.actorActions[ped] and copyFields(s.actorActions[ped])
+            state.weapon,state.ammo = getPedWeapon(ped),getPedTotalAmmo(ped)
+            occupiedSeat(s,ped,state)
+            point.peds[id] = state
+        end
+    end
+    for id,pickup in pairs(s.pickups) do
+        if isElement(pickup) and (s.personalPickups or not s.collected[id] or s.m.pickups[id].respawn > 0) then
+            point.pickups[id] = true
+        end
+    end
+    for id,item in pairs(s.items) do
+        point.items[id] = {name=item.name,model=item.model,carrier=item.carrier,
+            position=item.position or entityState(item.carrier)}
+    end
+    for id,collected in pairs(s.collected) do
+        point.collected[id] = type(collected)=="table" and copyFields(collected) or collected
+    end
+    eachParticipant(s,function(player)
+        local rescue = s.rescues[player]
+        local state = rescue and copyFields(rescue.state) or snapshot(player)
+        if s.downed[player] then
+            state.health,state.frozen = 50,false
+        else
+            occupiedSeat(s,player,state)
+        end
+        point.players[player] = state
+    end)
+    s.retryPoint = point
+    msg(audience(s),"Retry point set – "..point.name..".")
+end
+
+restoreRetryPoint = function(s,point)
+    s.idx,s.retryPoint,s.restoring = point.index,point,true
+    for id,collected in pairs(point.collected) do
+        s.collected[id] = type(collected)=="table" and copyFields(collected) or collected
+    end
+    local ok,reason = updateStage(s,s.idx,point)
+    if not ok then s.restoring = nil; return false,reason end
+    local function restoreSeat(ped,state)
+        local vehicle = s.vehs[state.vehicle]
+        if isElement(vehicle) and not isVehicleBlown(vehicle) and not getVehicleOccupant(vehicle,state.seat) then
+            setElementInterior(ped,getElementInterior(vehicle))
+            warpPedIntoVehicle(ped,vehicle,state.seat)
+        end
+    end
+    for id,state in pairs(point.vehicles) do
+        local car = s.vehs[id]
+        restoreEntity(car,state)
+        setVehicleColor(car,unpack(state.colors))
+        setVehiclePaintjob(car,state.paintjob)
+        setVehicleLocked(car,state.locked)
+        for panel,value in pairs(state.panels) do setVehiclePanelState(car,panel,value) end
+        for door,value in pairs(state.doors) do setVehicleDoorState(car,door,value) end
+        setVehicleWheelStates(car,unpack(state.wheels))
+        if state.blown then blowVehicle(car,false) else setVehicleEngineState(car,state.engine) end
+    end
+    for id,state in pairs(point.peds) do
+        local ped = s.peds[id]
+        restoreEntity(ped,state)
+        if state.dead then
+            killPed(ped)
+            if isElement(s.marks.peds[id]) then destroyElement(s.marks.peds[id]) end
+            stopActorActions(s,ped)
+        else
+            setPedArmor(ped,state.armour)
+            takeAllWeapons(ped)
+            if state.weapon > 0 and state.ammo > 0 then giveWeapon(ped,state.weapon,state.ammo,true) end
+            if type(state.task) == "table" then setElementData(ped,"dyom:task",state.task,true,"deny") end
+            if state.actions then
+                local actions = state.actions
+                s.actorActions[ped] = {steps=actions.steps,index=actions.current and actions.index-1 or actions.index}
+            else
+                s.actorActions[ped] = nil
+            end
+            restoreSeat(ped,state)
+        end
+    end
+    eachParticipant(s,function(player)
+        local saved = point.players[player]
+        if not saved then return end
+        local state = copyFields(saved)
+        state.dim,state.target,state.frozen = s.dim,player,false
+        restorePlayer(player,state)
+        restoreSeat(player,state)
+    end)
+    for id,state in pairs(point.vehicles) do
+        if state.route and not state.blown then
+            local car = s.vehs[id]
+            local route = copyFields(state.route)
+            local driver = getVehicleOccupant(car,0)
+            if not driver then
+                local x,y,z = getElementPosition(car)
+                driver = track(s,s.all,createPed(7,x,y,z+1),state.interior)
+                if driver and warpPedIntoVehicle(driver,car,0) then s.routeDrivers[car] = driver
+                elseif driver then destroyElement(driver); driver = nil end
+            end
+            if driver and getElementType(driver) == "ped" then
+                s.vehicleRoutes[car] = route
+                publishVehicleSegment(car,route)
+            end
+        end
+    end
+    for id,state in pairs(point.items) do
+        local item = copyFields(state)
+        if not activeMember(s,item.carrier) then
+            item.carrier = nil
+            placeItemDrop(s,item)
+        end
+        s.items[id] = item
+    end
+    if not DyomObjects.restoreRunState(s.player,point.objects,s.idx) then
+        s.restoring = nil
+        return false,"Could not restore the mission objects."
+    end
+    reportInventory(s)
+    s.restoring = nil
+    return true
+end
+
+refreshRescue = function(s)
+    local rows, now = {},getTickCount()
+    for player,rescue in pairs(s.rescues) do
+        if rescue.deadline and isElement(player) then
+            rows[#rows+1] = {player=player,name=getPlayerName(player),remaining=math.max(0,rescue.deadline-now)}
+        end
+    end
+    triggerClientEvent(audience(s),"dyom:rescueState",resourceRoot,rows)
+end
+
+closeRescue = function(s,player)
+    local rescue = s.rescues[player]
+    if not rescue then return end
+    if isElement(rescue.blip) then destroyElement(rescue.blip) end
+    if isTimer(rescue.timer) then killTimer(rescue.timer) end
+    rescue.deadline = nil
+end
+
+local function availableTeammate(s,except)
+    local teammate
+    eachParticipant(s,function(p)
+        if p ~= except and not teammate and activeMember(s,p) then teammate = p end
+    end)
+    return teammate
+end
+
+local function spectate(s,player)
+    local teammate = availableTeammate(s,player)
+    if teammate then setCameraTarget(player,teammate) end
+    fadeCamera(player,true)
+end
+
+local function tryRescue(s,helper)
+    local closest,dist
+    for player,rescue in pairs(s.rescues) do
+        if rescue.deadline and getTickCount() < rescue.deadline then
+            local position = rescue.state
+            local x,y,z = getElementPosition(helper)
+            local distance = getDistanceBetweenPoints3D(x,y,z,position.x,position.y,position.z)
+            if getElementInterior(helper) == position.int and distance <= 3 and (not dist or distance < dist) then
+                closest,dist = player,distance
+            end
+        end
+    end
+    if not closest then return false end
+    local rescue = s.rescues[closest]
+    closeRescue(s,closest)
+    s.rescues[closest],s.downed[closest] = nil,nil
+    removeElementData(closest,"dyom:incapacitated")
+    rescue.state.health,rescue.state.armour,rescue.state.frozen,rescue.state.target = 50,0,false,closest
+    restorePlayer(closest,rescue.state)
+    refreshRescue(s)
+    msg(audience(s),getPlayerName(helper).." revived "..getPlayerName(closest)..".")
+    return true
+end
+
+local function leaveGuest(s,p,restore,notify)
+    revealGuest(s,p)
+    if not s.failed and not s.done and isElement(p) then
+        local position = s.rescues[p] and s.rescues[p].state
+        position = position and {x=position.x,y=position.y,z=position.z,interior=position.int} or entityState(p)
+        dropCarriedItems(s,p,position)
+    end
+    closeRescue(s,p)
+    s.downed[p],s.rescues[p] = nil,nil
+    if isElement(p) then removeElementData(p,"dyom:incapacitated") end
+    if s.vehiclePlayer == p then clearVehicleRules(s) end
+    guests[p] = nil
+    for i,guest in ipairs(s.members) do
+        if guest == p then table.remove(s.members,i); break end
+    end
+    if isElement(p) then
+        for _,list in ipairs({s.cur,s.all}) do
+            for _,el in ipairs(list) do
+                if isElement(el) then
+                    local kind = getElementType(el)
+                    if kind=="marker" or kind=="blip" then setElementVisibleTo(el,p,false) end
+                end
+            end
+        end
+        if restore then restorePlayer(p,s.guestPrevious[p]) end
+        if notify then triggerClientEvent(p,"dyom:ended",resourceRoot) end
+    end
+    if running[s.player] == s then triggerClientEvent(audience(s),"dyom:partnerLeft",resourceRoot,p) end
+    s.guestPrevious[p] = nil
+    if running[s.player] == s then
+        refreshRescue(s)
+        if not s.failed and not s.done and not availableTeammate(s) then failMission(s,"No squad members are standing.") end
+    end
+end
+
+function stopMission(p, restore, silent)
+    local s = running[p]
+    if not s then return end
+    running[p] = nil
+    if isElement(p) then removeElementData(p,"dyom:incapacitated") end
+    releaseCutsceneMotion(s)
+    stopVehicleRoutes(s)
+    clearVehicleRules(s)
+    for i=#(s.members or {}),1,-1 do leaveGuest(s,s.members[i],true,true) end
+    for _, timer in ipairs(s.timers) do if isTimer(timer) then killTimer(timer) end end
+    clearCur(s)
+    if isElement(p) and (restore or silent and s.prev) then
+        if s.playerAnimation then setPedAnimation(p) end
+        if isPedInVehicle(p) then removePedFromVehicle(p) end
+    end
+    for _, element in ipairs(s.all) do if isElement(element) then destroyElement(element) end end
+    if not isElement(p) then return end
+    if restore then restorePlayer(p,s.prev) end
+    if not silent then triggerClientEvent(p,"dyom:ended",resourceRoot) end
+end
+
+local function spawnParticipant(s,p,offset)
+    local m = s.m
+    local st, pl = m.start,m.player
+    local angle = math.rad(st.rot)
+    local x,y = st.x + offset*math.cos(angle), st.y + offset*math.sin(angle)
+    local skin = s.guestSkins[p] or pl.skin
+    if not spawnPlayer(p,x,y,st.z,st.rot,skin,st.int,s.dim,getPlayerTeam(p) or nil) then
+        return false,"Could not spawn a mission player."
+    end
+    setElementFrozen(p,false)
+    setPedWearingJetpack(p,false)
+    setPedArmor(p,pl.armour)
+    takeAllWeapons(p)
+    fadeCamera(p,true)
+    setCameraTarget(p,p)
+    setStartHealth(p,pl.health)
+    setPedStat(p,21,pl.fat)
+    setPedStat(p,22,pl.stamina)
+    setPedStat(p,23,pl.muscle)
+    for _, id in ipairs(D.statDriving) do setPedStat(p,id,D.skillPresets[pl.drivePreset] or pl.drive) end
+    for _, id in ipairs(D.statSkills) do setPedStat(p,id,D.skillPresets[pl.shootPreset] or pl.shoot) end
+    setPedWalkingStyle(p,pl.walk)
+    if skin == 0 then
+        for slot=0,17 do if getPedClothes(p,slot) then removePedClothes(p,slot) end end
+        for _, item in ipairs(D.clothing(pl.clothes)) do
+            if not addPedClothes(p,item[2],item[3],item[1]) then
+                return false,"Unknown CJ clothing texture or model."
+            end
+        end
+    end
+    if pl.weapon > 0 and pl.ammo > 0 then giveWeapon(p,pl.weapon,pl.ammo,true) end
+    for _,weapon in ipairs(D.equipmentWeapons(pl.weapons)) do giveWeapon(p,weapon[1],weapon[2],false) end
+    return true
+end
+
+function startMission(p,m,pays,members,randomSkins,point)
+    local participants = {}
+    for _,member in ipairs(members or {}) do
+        if isElement(member) then participants[#participants+1] = member end
+    end
+    local prev,guestPrevious,guestSkins
+    if running[p] then
+        local old = running[p]
+        prev,guestPrevious,guestSkins = old.prev,old.guestPrevious,old.guestSkins
+        revealGuests(old)
+        for _,guest in ipairs(old.members) do
+            guests[guest] = nil
+            removeElementData(guest,"dyom:incapacitated")
+        end
+        old.members = {}
+        stopMission(p,false,true)
+    end
+    clearLobby(p)
+    local s = {player=p,m=m,dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
+        members=participants,guestPrevious=guestPrevious or {},guestSkins=guestSkins or {},hidden={},movementTick={},downed={},
+        personalPickups=#participants > 0 or (point and point.personalPickups),pickupPointers={},followBoard={},followPassengers={},
+        items={},rescues={},env=point and copyFields(point.env) or {weather=m.weather,hour=m.hour,minute=m.player.minute},
+        all={},cur={},timers={},objTimers={},peds={},vehs={},pickups={},collected={},routeDrivers={},vehicleRoutes={},actorActions={},
+        marks={peds={},vehicles={},pickups={}}}
+    running[p] = s
+    local skinPool = {}
+    if randomSkins then
+        for _,skin in ipairs(pedModels) do
+            if skin ~= 0 and skin ~= m.player.skin then skinPool[#skinPool+1] = skin end
+        end
+    end
+    for _,guest in ipairs(s.members) do
+        if #skinPool > 0 then s.guestSkins[guest] = table.remove(skinPool,math.random(#skinPool)) end
+        removeInvite(guest)
+        s.guestPrevious[guest] = s.guestPrevious[guest] or snapshot(guest)
+        guests[guest] = s
+    end
+    DyomObjects.prepareRun(p,m)
+    triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members)
+    local ok,reason = spawnParticipant(s,p,0)
+    for i,guest in ipairs(s.members) do
+        if not ok then break end
+        local offset = (i%2 == 1 and 1 or -1)*math.ceil(i/2)*1.5
+        ok,reason = spawnParticipant(s,guest,offset)
+    end
+    if not ok then return failMission(s,reason) end
+    triggerClientEvent(audience(s),"dyom:env",resourceRoot,s.env.weather,s.env.hour,s.env.minute)
+    local ready, err
+    if point then ready,err = restoreRetryPoint(s,point)
+    else ready,err = updateStage(s,0) end
+    if not ready then return failMission(s,err) end
+    after(s,point and 100 or 1200,function()
+        if s.failed then return end
+        s.idx = s.idx + 1
+        beginObjective(s)
+    end)
+end
+
+addEventHandler("onVehicleStartExit",root,function(player)
+    local s = busy(player)
+    if s and s.vehiclePlayer == player and not s.failed and s.stayVehicle == source and not isVehicleBlown(source) then
+        cancelEvent()
+        if not s.exitWarning or getTickCount()-s.exitWarning >= 1600 then
+            s.exitWarning = getTickCount()
+            msg(player,"Stay in the mission vehicle.")
+        end
+    end
+end)
+
+addEventHandler("onVehicleExit",root,function(player)
+    local s = busy(player)
+    if s and s.vehiclePlayer == player and s.drivebyVehicle == source then
+        setPedDoingGangDriveby(player,false)
+        s.drivebyVehicle = nil
+    end
+end)
+
+addEvent("dyom:photographed",true)
+addEventHandler("dyom:photographed",resourceRoot,function(vehicle,stage)
+    if source ~= resourceRoot or not client then return end
+    local s = running[client]
+    local o = s and s.m.objectives[s.idx]
+    if not o or s.failed or s.done or o.type ~= "photo" or stage ~= s.idx
+        or not isElement(vehicle) or vehicle ~= s.vehs[o.target]
+        or getPedWeapon(client) ~= 43 or getElementDimension(client) ~= s.dim
+        or getElementInterior(client) ~= getElementInterior(vehicle) then return end
+    if distanceTo(client,vehicle) <= o.maximum then s.photoTaken = s.idx end
+end)
+
+addEvent("dyom:pedMovement",true)
+addEventHandler("dyom:pedMovement",resourceRoot,function(movement)
+    if source ~= resourceRoot or not client or type(movement) ~= "table" then return end
+    local s = busy(client)
+    if not s or #s.members == 0 then return end
+    local now = getTickCount()
+    if s.movementTick[client] and now-s.movementTick[client] < 100 then return end
+    s.movementTick[client] = now
+    local verified = {}
+    for _,ped in pairs(s.peds) do
+        local speed = movement[ped]
+        if (speed == 1 or speed == 2 or speed == 3) and isElement(ped)
+            and not isPedDead(ped) and not isPedInVehicle(ped)
+            and getElementSyncer(ped) == client then
+            verified[ped] = speed
+        end
+    end
+    local recipients = {}
+    for _,player in ipairs(audience(s)) do
+        if player ~= client then recipients[#recipients+1] = player end
+    end
+    triggerClientEvent(recipients,"dyom:pedMovement",resourceRoot,client,verified)
+end)
+
+
+addEventHandler("onPlayerWasted", root, function()
+    local player = source
+    local s = busy(player)
+    if not s or s.failed or s.done or s.downed[player] then return end
+    if #s.members == 0 then return failMission(s,"Wasted") end
+    s.downed[player] = true
+    local state = snapshot(player)
+    state.health = 50
+    local pos = {x=state.x,y=state.y,z=state.z,interior=state.int}
+    dropCarriedItems(s,player,pos)
+    if s.vehiclePlayer == player then clearVehicleRules(s) end
+    if not availableTeammate(s,player) then return failMission(s,"No squad members are standing.") end
+    setElementData(player,"dyom:incapacitated",true,true,"deny")
+    local rescue = {state=state,deadline=getTickCount()+25000}
+    s.rescues[player] = rescue
+    rescue.blip = track(s,s.all,createBlip(pos.x,pos.y,pos.z,0,2,255,90,90,255,0,99999,s.player),pos.interior)
+    spectate(s,player)
+    rescue.timer = setTimer(function()
+        if busy(player) ~= s or s.failed or s.done or s.rescues[player] ~= rescue then return end
+        closeRescue(s,player)
+        refreshRescue(s)
+        if player == s.player then failMission(s,"The host could not be revived in time.")
+        else msg(audience(s),getPlayerName(player).." will rejoin on retry.") end
+    end,25000,1)
+    s.timers[#s.timers+1] = rescue.timer
+    refreshRescue(s)
+end)
+
+addEventHandler("onPlayerSpawn",root,function()
+    local s = busy(source)
+    if not s or s.failed or s.done or not s.downed[source] then return end
+    local player = source
+    after(s,50,function()
+        local rescue = s.rescues[player]
+        if not rescue or not s.downed[player] or not isElement(player) then return end
+        local state = rescue.state
+        setElementDimension(player,s.dim)
+        setElementInterior(player,state.int,state.x,state.y,state.z)
+        setElementPosition(player,state.x,state.y,state.z)
+        setElementFrozen(player,true)
+        takeAllWeapons(player)
+        spectate(s,player)
+    end)
+end)
+
+addEventHandler("onPlayerQuit", root, function()
+    clearLobby(source)
+    if guests[source] then
+        local s = guests[source]
+        leaveGuest(s,source,false,false)
+        msg(s.player,"Your partner disconnected. You can continue the mission.")
+    end
+    stopMission(source, false, true)
+    editors[source] = nil
+    editorSessions[source] = nil
+end)
+
+addEventHandler("onResourceStop", resourceRoot, function()
+    for p in pairs(running) do stopMission(p, true) end
+    for p,state in pairs(editors) do
+        if isElement(p) then setPedWearingJetpack(p,state) end
+    end
+end)
+
+-------------------------------------------------------------------------------
+-- Client -> server events
+-------------------------------------------------------------------------------
+for _, e in ipairs({ "dyom:editor", "dyom:test", "dyom:stop", "dyom:save", "dyom:requestList",
+                     "dyom:load", "dyom:playSaved", "dyom:delete", "dyom:skipCutscene", "dyom:retryDecision", "dyom:interactMission" }) do
+    addEvent(e, true)
+end
+
+addEventHandler("dyom:interactMission",resourceRoot,function()
+    if source ~= resourceRoot or not client then return end
+    local s = busy(client)
+    local current = s and s.m.objectives[s.idx]
+    if not current or current.type == "cutscene" or s.failed or s.done
+        or not activeMember(s,client) or isPedInVehicle(client) then return end
+    if tryRescue(s,client) then return end
+    for _,item in pairs(s.items) do
+        local position = item.position
+        local x,y,z = getElementPosition(client)
+        if not item.carrier and position and position.interior == getElementInterior(client)
+            and getDistanceBetweenPoints3D(x,y,z,position.x,position.y,position.z) <= 3 then
+            clearItemDrop(item)
+            item.carrier,item.position = client,nil
+            reportInventory(s)
+            return
+        end
+    end
+    if s.objectiveInteract then s.objectiveInteract(client) end
+end)
+
+addEventHandler("dyom:retryDecision",resourceRoot,function(ticket,retry,restart)
+    if source ~= resourceRoot or not client or type(retry) ~= "boolean" then return end
+    local s = running[client]
+    if not s or not s.retryTicket or ticket ~= s.retryTicket then return end
+    s.retryTicket = nil
+    if retry then startMission(client,s.m,s.pays,s.members,false,not restart and s.retryPoint or nil)
+    else stopMission(client,true) end
+end)
+
+addEventHandler("dyom:skipCutscene",resourceRoot,function(index)
+    if source ~= resourceRoot or not client then return end
+    local s = running[client]
+    if not s or s.idx ~= index then return end
+    local objective = s.m.objectives[s.idx]
+    if objective and objective.type == "cutscene" then advance(client) end
+end)
+
+addEvent("dyom:freecamTeleport",true)
+addEventHandler("dyom:freecamTeleport",resourceRoot,function(x,y,z,interior)
+    if source ~= resourceRoot or not client or busy(client) or isPedDead(client) or isPedInVehicle(client) then return end
+    if type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number"
+        or x ~= x or y ~= y or z ~= z or math.abs(x) > 8000 or math.abs(y) > 8000
+        or z < -1000 or z > 8000 or interior ~= getElementInterior(client) then return end
+    setElementPosition(client,x,y,z)
+end)
+
+addEvent("dyom:objectiveTeleport",true)
+addEventHandler("dyom:objectiveTeleport",resourceRoot,function(x,y,z,interior)
+    if source ~= resourceRoot or not client or not editorSessions[client] or busy(client) or isPedDead(client) then return end
+    if isPedInVehicle(client) then return msg(client,"Exit your vehicle before jumping to an objective.") end
+    if type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number"
+        or x ~= x or y ~= y or z ~= z or math.abs(x)>8000 or math.abs(y)>8000 or z< -1000 or z>8000
+        or type(interior) ~= "number" or interior%1 ~= 0 or interior<0 or interior>255 then return end
+    if getElementInterior(client) ~= interior then setElementInterior(client,interior) end
+    setElementPosition(client,x,y,z+1)
+end)
+
+addEventHandler("dyom:editor", resourceRoot, function(state)
+    if source ~= resourceRoot or not client or type(state) ~= "boolean" or busy(client) then return end
+    editorSessions[client] = state or nil
+    if state then
+        if editors[client] == nil and hasObjectPermissionTo(client,"resource.dyom_mta.editorJetpack",false) then
+            editors[client] = isPedWearingJetpack(client) == true
+            setPedWearingJetpack(client,true)
+        end
+    elseif editors[client] ~= nil then
+        setPedWearingJetpack(client,editors[client])
+        editors[client] = nil
+    end
+end)
+
+addEventHandler("dyom:test", resourceRoot, function(m)
+    if source ~= resourceRoot or not client or busy(client) then return end
+    if isPedInVehicle(client) then return msg(client,"Exit your vehicle before starting a mission.") end
+    local c, err = cleanMission(m)
+    if not c then return msg(client, err or "Invalid mission.") end
+    startMission(client,c,false)
+end)
+
+addEventHandler("dyom:stop", resourceRoot, function()
+    if source ~= resourceRoot or not client then return end
+    if guests[client] then
+        local s = guests[client]
+        leaveGuest(s,client,true,true)
+        msg(s.player,"Your partner left. You can continue the mission.")
+    else stopMission(client,true) end
+end)
+
+addEventHandler("dyom:save", resourceRoot, function(m)
+    local p = client
+    if source ~= resourceRoot or not p or busy(p) then return end
+    local author = accountOf(p)
+    if not author then return msg(p, "Log in to save missions.") end
+    local c, err = cleanMission(m)
+    if not c then return msg(p, err or "Invalid mission.") end
+    c.author = author
+    c.rewardApproved = c.reward > 0 and hasObjectPermissionTo(p,"resource.dyom_mta.reward",false)
+    local key = keyOf(c.name)
+    local index = refreshLibrary()
+    key = findLibraryKey(index,key) or key
+    local info = index[key]
+    if info and not info.hiddenLegacy then
+        if info.file and not info.managed and not canManageLibrary(p) then
+            return msg(p,"An imported mission already uses that name. Save a copy with a different name.")
+        end
+        if info.author ~= author and not (info.file and canManageLibrary(p)) then
+            return msg(p, "A mission with that name already belongs to someone else.")
+        end
+    end
+    local externalPath = info and importedPath(info,key)
+    local path = externalPath or missionPath(key)
+    local previous = readFile(path)
+    if not writeLibraryJSON(path,c) then return msg(p,"Could not write mission file.") end
+    index[key] = { name = c.name, author = author, objectives = #c.objectives }
+    if externalPath then
+        index[key].file,index[key].managed = info.file,true
+    end
+    if not saveIndex(index) then
+        if previous then writeFile(path,previous) else fileDelete(path) end
+        return msg(p,"Could not update the mission library.")
+    end
+    outputChatBox(("[Missions] '%s' saved successfully."):format(c.name),p,120,225,140,false)
+    if c.reward > 0 and not c.rewardApproved then msg(p,"Reward saved as a draft. An approved account must save to enable payouts.") end
+end)
+
+local function sendList(p,index)
+    local out = {}
+    for key, info in pairs(index or loadIndex()) do
+        if type(info) == "table" and not info.hiddenLegacy then
+            out[#out + 1] = { key = key, name = info.name, author = info.author, count = info.objectives }
+        end
+    end
+    table.sort(out, function(a, b) return tostring(a.name):lower() < tostring(b.name):lower() end)
+    triggerClientEvent(p, "dyom:list", resourceRoot, out)
+    sendLobby(p)
+end
+
+local lastListRequest = setmetatable({},{__mode="k"})
+addEventHandler("dyom:requestList", resourceRoot, function(explicit)
+    if source ~= resourceRoot or not client or busy(client) then return end
+    local now = getTickCount()
+    if lastListRequest[client] and now-lastListRequest[client] < 350 then return end
+    lastListRequest[client] = now
+    local index,count,skipped,reason = refreshLibrary()
+    sendList(client,index)
+    if explicit == true then
+        if reason then return msg(client,reason) end
+        msg(client,("Library refreshed. Imported: %d. Skipped: %d."):format(count,skipped))
+    end
+end)
+
+local function loadMission(key)
+    if type(key) ~= "string" or key == "" or keyOf(key) ~= key then return nil end
+    local info = loadIndex()[key]
+    if type(info) ~= "table" or info.hiddenLegacy then return nil end
+    local path = importedPath(info,key)
+    if not path then
+        path = missionPath(key)
+        if not fileExists(path) and not fileExists(path .. ".bak") then path = legacyMissionPath(key) end
+    end
+    local mission,reason,raw = decodeMissionFile(path)
+    return mission,reason,mission and raw.rewardApproved == true and (not info.file or info.managed == true)
+end
+
+local function available(p)
+    return isElement(p) and getElementType(p) == "player" and not busy(p)
+        and not isPedDead(p) and not isPedInVehicle(p)
+end
+
+addEvent("dyom:invite",true)
+addEventHandler("dyom:invite",resourceRoot,function(key,guest,randomSkins)
+    local host = client
+    if source ~= resourceRoot or not host or host == guest then return end
+    if not available(host) or not available(guest) then return msg(host,"Both players must be available and on foot.") end
+    if invitations[host] or invitations[guest] or lobbies[guest] then
+        return msg(host,"A player already belongs to a co-op lobby.")
+    end
+    local lobby = lobbies[host]
+    if lobby and lobby.key ~= key then return msg(host,"Use /dyomdecline to cancel the current lobby first.") end
+    local count = 0
+    if lobby then for _ in pairs(lobby.members) do count = count+1 end end
+    if count >= MAX_GUESTS then return msg(host,"The lobby has reached the four-player limit.") end
+    local m,reason = loadMission(key)
+    if not m then return msg(host,reason or "Mission not found.") end
+    lobby = lobby or {key=key,members={}}
+    if type(randomSkins) == "boolean" then lobby.randomSkins = randomSkins end
+    lobbies[host] = lobby
+    local invite = {host=host,lobby=lobby}
+    lobby.members[guest],invitations[guest] = invite,invite
+    invite.timer = setTimer(function()
+        if invitations[guest] ~= invite then return end
+        removeInvite(guest)
+        msg(host,"Invitation to " .. getPlayerName(guest) .. " expired.")
+        msg(guest,"Co-op invitation expired.")
+    end,60000,1)
+    sendLobby(host)
+    msg(host,"Invitation sent to " .. getPlayerName(guest) .. ".")
+    msg(guest,getPlayerName(host) .. " invited you to '" .. m.name .. "'. Use /dyomjoin or /dyomdecline within 60 seconds.")
+end)
+
+addCommandHandler("dyomdecline",function(p)
+    local lobby = lobbies[p]
+    if lobby then
+        for member in pairs(lobby.members) do msg(member,"The host cancelled the co-op lobby.") end
+        clearLobby(p)
+        return msg(p,"Co-op lobby cancelled.")
+    end
+    local invite = removeInvite(p)
+    if invite then
+        msg(invite.host,getPlayerName(p) .. " left the co-op lobby.")
+        msg(p,"Co-op invitation cancelled.")
+    end
+end)
+
+addCommandHandler("dyomjoin",function(p)
+    local invite = invitations[p]
+    if not invite then return msg(p,"No incoming co-op invitation.") end
+    if invite.accepted then return msg(p,"Waiting for the host to start the mission.") end
+    if not available(p) then return msg(p,"Exit your vehicle before joining.") end
+    if invite.timer and isTimer(invite.timer) then killTimer(invite.timer) end
+    invite.timer,invite.accepted = nil,true
+    sendLobby(invite.host)
+    msg(invite.host,getPlayerName(p) .. " joined. Use /dyomstart when ready.")
+    msg(p,"You joined the lobby. Waiting for the host to start.")
+end)
+
+local function startCoop(host)
+    local lobby = lobbies[host]
+    if not lobby then return msg(host,"Open /missions and invite a co-op partner first.") end
+    if not available(host) then return msg(host,"You must be available and on foot.") end
+    local members = {}
+    for member,invite in pairs(lobby.members) do
+        if invite.accepted then
+            if not available(member) then return msg(host,getPlayerName(member) .. " must be available and on foot.") end
+            members[#members+1] = member
+        end
+    end
+    if #members == 0 then return msg(host,"Wait for at least one player to accept.") end
+    local m,reason,pays = loadMission(lobby.key)
+    if not m then return msg(host,reason or "Mission not found.") end
+    for member,invite in pairs(lobby.members) do
+        if not invite.accepted then msg(member,"The host already started the mission.") end
+    end
+    startMission(host,m,pays,members,lobby.randomSkins)
+end
+addCommandHandler("dyomstart",startCoop)
+addEvent("dyom:startCoop",true)
+addEventHandler("dyom:startCoop",resourceRoot,function()
+    if source == resourceRoot and client then startCoop(client) end
+end)
+
+addEvent("dyom:randomGuestSkins",true)
+addEventHandler("dyom:randomGuestSkins",resourceRoot,function(enabled)
+    if source ~= resourceRoot or not client or type(enabled) ~= "boolean" then return end
+    local lobby = lobbies[client]
+    if lobby then lobby.randomSkins = enabled end
+end)
+
+addEventHandler("dyom:playSaved", resourceRoot, function(key)
+    if source ~= resourceRoot or not client or busy(client) then return end
+    if isPedInVehicle(client) then return msg(client,"Exit your vehicle before starting a mission.") end
+    local m, reason, pays = loadMission(key)
+    if not m then return msg(client,reason or "Mission not found.") end
+    startMission(client,m,pays)
+end)
+
+addEventHandler("dyom:load", resourceRoot, function(key)
+    if source ~= resourceRoot or not client or busy(client) then return end
+    local m, reason = loadMission(key)
+    if not m then return msg(client,reason or "Mission not found.") end
+    triggerClientEvent(client, "dyom:missionData", resourceRoot, m)
+end)
+
+addEventHandler("dyom:delete", resourceRoot, function(key)
+    local p = client
+    if source ~= resourceRoot or not p or busy(p) or type(key) ~= "string" or key == "" or keyOf(key) ~= key then return end
+    local index = loadIndex()
+    local info = index[key]
+    if not info or info.hiddenLegacy then return end
+    local author = accountOf(p)
+    if not (author and info.author == author and (not info.file or info.managed)) and not canManageLibrary(p) then
+        return msg(p, "You can only delete your own missions.")
+    end
+    local path = importedPath(info,key)
+    local legacy = legacyMissionPath(key)
+    if not path then path = fileExists(missionPath(key)) and missionPath(key) or legacy end
+    index[key] = path ~= legacy and fileExists(legacy) and {hiddenLegacy=true} or nil
+    if not saveIndex(index) then return msg(p,"Could not update the mission library.") end
+    if fileExists(path) and not fileDelete(path) then
+        index[key] = info
+        saveIndex(index)
+        return msg(p,"Could not delete the mission file.")
+    end
+    msg(p, "Deleted '" .. tostring(info.name) .. "'.")
+    sendList(p)   -- refresh the list on the client
+end)

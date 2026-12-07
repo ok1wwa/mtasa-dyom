@@ -1,0 +1,580 @@
+-- Shared field definitions for the inspector and server-side validation.
+DyomOptions = {}
+local D = DyomOptions
+local function n(key, label, default, min, max, float)
+    return {key=key,label=label,default=default,min=min,max=max,float=float}
+end
+local function f(key, label, default, min, max)
+    return n(key,label,default,min,max,true)
+end
+local function t(key, label, default, length)
+    return {key=key,label=label,default=default or "",length=length or 64}
+end
+D.description = {key="description",label="Description",default="",length=2000,multiline=true}
+local function b(key, label, default)
+    return {key=key,label=label,default=default or false}
+end
+local function c(key, label, default, values)
+    return {key=key,label=label,default=default,values=values}
+end
+local function fields(...)
+    local result = {}
+    for _, list in ipairs({...}) do
+        for _, field in ipairs(list) do result[#result+1] = field end
+    end
+    return result
+end
+
+local function stage(survive)
+    local list = {
+        n("spawn","Spawn at objective (0 = start)",0,0,100),
+        n("hide","Hide after objective (0 = never)",0,0,100),
+        b("arrow","Show a mission arrow"),
+        f("arrowSize","Arrow size",1,0.2,5),
+        c("arrowColor","Arrow colour","default",{"default","red","green","blue","yellow","orange","purple","white","cyan","pink"}),
+    }
+    if survive then list[#list+1] = n("survive","Protect through objective (0 = off)",0,0,100) end
+    return list
+end
+
+ D.arrowColors = {
+    red={255,50,50}, green={70,230,90}, blue={60,130,255}, yellow={255,220,60},
+    orange={255,145,35}, purple={180,90,255}, white={255,255,255},
+    cyan={60,220,255}, pink={255,110,190}
+}
+
+local anim = {t("block","Animation block"),t("anim","Animation name")}
+D.statSkills = {69,70,71,72,73,74,75,76,77,78,79}
+D.statDriving = {160,223,229,230}
+D.weatherNames = {"Extra sunny LS","Sunny LS","Extra sunny / smog LS","Sunny / smog LS","Cloudy LS",
+    "Sunny SF","Extra sunny SF","Cloudy SF","Rainy SF","Foggy SF","Sunny LV","Extra sunny LV","Cloudy LV",
+    "Extra sunny countryside","Sunny countryside","Cloudy countryside","Rainy countryside",
+    "Extra sunny desert","Sunny desert","Sandstorm","Underwater","Extra colours 1","Extra colours 2"}
+local weatherChoices = {-1}
+for i=1,#D.weatherNames do weatherChoices[#weatherChoices+1] = i-1 end
+D.skillPresets = {manual=false,rookie=0,trained=500,expert=1000}
+D.groups = {"enemy1","enemy2","enemy3","friend","neutral"}
+D.groupLabels = {enemy1="Enemy1",enemy2="Enemy2",enemy3="Enemy3",friend="Friend",neutral="Neutral",all="All",
+    enemy="Enemy1",follow="Friend"}
+D.behaviourLabels = {Legacy="Legacy",GUARD="Guard",ASSAULT="Assault",PATROL="Patrol",
+    ALLY_HOLD="Ally Hold",ALLY_FOLLOW="Ally Follow"}
+function D.enemy(group)
+    if group == "enemy" then return "enemy1" end
+    if group == "enemy1" or group == "enemy2" or group == "enemy3" then return group end
+end
+function D.enemyMatch(group, filter)
+    local enemy = D.enemy(group)
+    return enemy and (filter == "all" or filter == enemy)
+end
+function D.hostile(group, other, fightRivals)
+    local enemy, rival = D.enemy(group),D.enemy(other)
+    if enemy then return other == "friend" or other == "follow" or (fightRivals ~= false and rival and enemy ~= rival) end
+    return (group == "friend" or group == "follow") and rival ~= nil
+end
+D.holdRadius = 10
+function D.validActorBehaviour(group, behaviour)
+    if not behaviour or behaviour == "Legacy" then return true end
+    if D.enemy(group) then return behaviour == "GUARD" or behaviour == "ASSAULT" or behaviour == "PATROL" end
+    return (group == "friend" or group == "follow") and (behaviour == "ALLY_HOLD" or behaviour == "ALLY_FOLLOW")
+end
+local function preset(key,label)
+    return c(key,label,"manual",{"manual","rookie","trained","expert"})
+end
+local position = {f("x","Position X",0,-8000,8000),f("y","Position Y",0,-8000,8000),
+    f("z","Position Z",0,-8000,8000),f("rot","Rotation (degrees)",0,0,360)}
+D.dualStats = {[22]=69,[26]=73,[28]=75,[32]=75}
+D.walks = {[0]=true}
+for i=54,70 do D.walks[i]=true end
+for i=118,138 do D.walks[i]=true end
+
+D.player = {
+    n("minute","Starting minute",0,0,59), n("fat","CJ fat",0,0,1000),
+    n("muscle","CJ muscle",0,0,1000),n("stamina","Stamina",500,0,1000),
+    n("drive","Driving skill",500,0,1000),n("shoot","Weapon skill",500,0,1000),
+    preset("drivePreset","Driving skill"),preset("shootPreset","Weapon skill"),
+    n("walk","Walking style",0,0,138),
+    t("clothes","Clothing category","",1000),
+}
+D.equipment = {n("armour","Armour",0,0,100),t("weapons","Weapons: ID,ammo; ID,ammo","",300)}
+
+function D.equipmentWeapons(value)
+    if value == "" then return {} end
+    local result,seen = {},{}
+    for entry in (value .. ";"):gmatch("(.-);") do
+        local id,ammo = entry:match("^%s*(%d+)%s*,%s*(%d+)%s*$")
+        id,ammo = tonumber(id),tonumber(ammo)
+        if not id or not ammo or ammo<1 or ammo>99999 or seen[id]
+            or not ((id>=1 and id<=18) or (id>=22 and id<=46)) then return nil end
+        seen[id]=true
+        result[#result+1]={id,ammo}
+    end
+    return result
+end
+
+D.attackRadius = {key="attackRadius",label="Attack radius (m)",default=45,min=1,max=100,float=true,slider=true}
+local patrolSpeeds = {"walk","run","sprint"}
+D.maxActorActions = 12
+D.actorActionFields = {
+    animation=fields(anim,{f("seconds","Duration (seconds)",4,0.2,300),b("loop","Loop animation")}),
+    move={c("speed","Movement speed","walk",patrolSpeeds),
+        n("timeout","Timeout (seconds, 0 = off)",30,0,300)},
+}
+D.peds = fields(stage(true),position,{
+    b("mustSurvive","Must survive",false),
+    t("name","Actor name","Actor"), b("bar","Show actor's name and health"),
+    n("model","Skin ID",0,0,312),n("health","Health",100,1,200),
+    n("weapon","Weapon",0,0,46),n("ammo","Ammo",500,0,9999),
+    b("dropWeapon","Drop weapon on death",false),
+    n("accuracy","Accuracy (%)",50,0,100),
+    c("group","Group","neutral",D.groups),
+    c("behaviour","Behaviour","Legacy",{"Legacy","GUARD","ASSAULT","PATROL","ALLY_HOLD","ALLY_FOLLOW"}),
+    b("followVehicle","Follow into vehicle",true),
+    D.attackRadius,
+    b("showAttackRadius","Show attack radius in editor",true),
+    b("fightRivals","Fight rival enemy groups",true),
+    t("patrolPath","Patrol waypoints","",450),
+    b("patrolLoop","Loop patrol",true),
+    c("patrolSpeed","Patrol speed","walk",patrolSpeeds),
+    n("shoot","Weapon skill",500,0,1000),preset("shootPreset","Weapon skill preset"),
+    n("follow","Follow radius (m)",20,3,100),
+    b("vehicleFire","Shoot from vehicle",true),
+    b("dual","Akimbo (22, 26, 28, 32)"),
+    n("vehicle","Put in a vehicle (ID, 0 = none)",0,0,50),
+    n("seat","Seat",0,0,8),
+}, anim)
+
+local vehicleRouteSettings = {b("routeLoop","Loop route"),n("routeSpeed","Route speed (km/h)",30,10,75)}
+local vehiclePath = t("drivePath","Route waypoints","",450)
+D.vehiclePaint = {Black={16,16,16},White={242,242,242},Silver={170,175,181},Grey={92,96,102},
+    Red={180,33,40},Orange={217,104,31},Yellow={234,192,42},Green={42,117,63},Blue={36,81,161},
+    Navy={30,39,73},Purple={113,62,136},Pink={204,102,144},Brown={109,69,46},Beige={199,177,142}}
+local paintChoices = {"Default","Black","White","Silver","Grey","Red","Orange","Yellow","Green","Blue","Navy",
+    "Purple","Pink","Brown","Beige"}
+function D.applyVehiclePaint(vehicle,data)
+    local primary,secondary = D.vehiclePaint[data.paintPrimary],D.vehiclePaint[data.paintSecondary]
+    if not primary and not secondary then return end
+    local colors = {getVehicleColor(vehicle,true)}
+    for i=1,3 do
+        if primary then colors[i] = primary[i] end
+        if secondary then colors[i+3] = secondary[i] end
+    end
+    setVehicleColor(vehicle,unpack(colors))
+end
+function D.canDriveRoute(vehicle)
+    local kind = getVehicleType(vehicle)
+    return kind=="Automobile" or kind=="Bike" or kind=="Monster Truck" or kind=="Quad"
+end
+
+D.vehicles = fields(stage(true),position,{
+    t("name","Vehicle name","Vehicle"),n("model","Vehicle model ID",411,400,611),
+    b("bar","Show vehicle health"),
+    c("hp","Starting integrity (%)",100,{20,50,100,200}),
+    b("locked","Locked"),b("proof","Invulnerable"),b("bullets","Bulletproof"),
+    b("explosions","Explosion resistant"),b("tyres","Tyres cannot burst"),
+    n("paintjob","Paintjob (-1 = default)",-1,-1,3),
+    n("rims","Rim upgrade ID (0 = default)",0,0,1193),
+    c("paintPrimary","Primary colour","Default",paintChoices),
+    c("paintSecondary","Secondary colour","Default",paintChoices),
+},vehicleRouteSettings,{vehiclePath})
+
+D.pickups = fields(stage(false),position,{
+    t("name","Pick-up name","Pick-up"),
+    c("kind","Pick-up type","object",{"object","weapon","health","armour"}),
+    n("model","Object model ID",1274,321,19999),n("weapon","Weapon ID",28,1,46),
+    n("ammo","Ammo",100,1,9999),n("amount","Health / armour amount",50,1,100),
+    c("respawn","Respawn seconds (0 = never)",0,{0,10,30,60}),
+})
+
+D.types = {
+    {"checkpoint","Checkpoint"},{"cutscene","Cutscene"},{"message","Timeout"},{"collectSet","Collect pick-ups"},{"kill","Kill"},
+    {"enter","Enter vehicle"},{"destroy","Destroy vehicle"},{"deliver","Deliver vehicle"},
+    {"warp","Place player in vehicle"},{"damage","Damage vehicle"},{"photo","Photograph vehicle"},
+    {"stalkVehicle","Follow vehicle discreetly"},{"stalkActor","Follow actor discreetly"},{"approach","Approach"},{"board","Enter vehicle"},
+    {"countdown","Countdown"},{"teleport","Teleport player"},{"animation","Player animation"},
+    {"stripWeapons","Remove weapons"},{"dialogue","Dialogue"},{"playerDialogue","Dialogue"},
+    {"actorTask","Sequence"},{"actorAnimation","Animation"},{"modifyVehicle","Modify vehicle"},{"vehicleRoute","Drive route"},
+    {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},
+    {"missionItemCollect","Collect mission item"},{"missionItemDeliver","Deliver mission item"},
+    {"retryPoint","Set retry point"},
+}
+D.names = {collect="Placed pick-up",wait="Timeout"}
+for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
+
+D.vehicleTargets = {enter=true,destroy=true,deliver=true,warp=true,damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true}
+D.actorTargets = {kill=true,stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}
+D.itemObjectives = {missionItemCollect=true,missionItemDeliver=true}
+D.positions = {checkpoint=true,collect=true,deliver=true,teleport=true,missionItemCollect=true,missionItemDeliver=true}
+D.parallelTasks = {
+    ["Use object"]={group="objects",action="use"},
+    ["Destroy object"]={group="objects",action="destroy"},
+    ["Approach actor"]={group="peds",action="reach"},
+    ["Defeat actor"]={group="peds",action="destroy"},
+    ["Enter vehicle"]={group="vehicles",action="enter"},
+}
+local taskChoices = {"Use object","Destroy object","Approach actor","Defeat actor","Enter vehicle"}
+local targetCar = {n("target","Vehicle ID",1,1,50)}
+local targetActor = {n("target","Actor ID",1,1,100)}
+local passengers = {n("seat","Seat",0,0,8)}
+local stay = {b("stay","Warn and block exit"),b("driveby","Allow drive-by")}
+local size = {n("size","Radius (m)",3,1,20)}
+local seconds = {n("seconds","Duration (seconds)",5,1,300)}
+local pickupIds = {t("pickups","Pick-up numbers (e.g. 1,2)","",120)}
+local interior = {n("interior","Interior ID",-1,-1,255)}
+local tail = {n("minimum","Minimum distance (m)",7,1,100),n("maximum","Maximum distance (m)",35,2,150),
+    n("route","Move forward (m, 0 = stationary)",0,0,350)}
+local base = {t("text","Objective text","",100),n("timeLimit","Time limit (seconds, 0 = off)",0,0,3600)}
+local markerColours = {c("markerColor","Marker colour","default",
+    {"default","red","green","blue","yellow","orange","purple","white","cyan","pink"})}
+local objectivesWithMarkers = {checkpoint=true,collect=true,collectSet=true,approach=true,kill=true,
+    enter=true,deliver=true,destroy=true,damage=true,photo=true,stalkVehicle=true,stalkActor=true,missionItemCollect=true,missionItemDeliver=true}
+local retryName = t("retryName","Retry point name","",40)
+
+-- Cutscenes: camera modes and frames. A frame is a camera position plus the point it looks at.
+D.cutsceneModes = {"static","linear","follow actor","actor first person","actor third person",
+    "follow player","player first person","player third person"}
+D.cameraActorModes = {["follow actor"]=true,["actor first person"]=true,["actor third person"]=true}
+D.cameraFrameModes = {static=true,linear=true,["follow actor"]=true,["follow player"]=true}
+local cutsceneSubtitle = {t("text","Text","",160)}
+local cutsceneOptions = {
+    c("mode","Camera mode","static",D.cutsceneModes),
+    n("target","Actor ID (actor modes)",1,1,100),
+    n("seconds","Duration (seconds)",4,1,120),
+    f("fov","Field of view",70,20,120),
+    b("smooth","Smooth (Linear)",true),
+    b("bars","Cinematic bars",true),
+}
+local cutsceneFrames = {
+    n("cameraInterior","Camera interior",-1,-1,255),n("endCameraInterior","End camera interior",-1,-1,255),
+    f("cx","Start camera X",0,-8100,8100),f("cy","Start camera Y",0,-8100,8100),f("cz","Start camera Z",0,-8100,8100),
+    f("lx","Start look X",0,-8100,8100),f("ly","Start look Y",0,-8100,8100),f("lz","Start look Z",0,-8100,8100),
+    f("ex","End camera X",0,-8100,8100),f("ey","End camera Y",0,-8100,8100),f("ez","End camera Z",0,-8100,8100),
+    f("elx","End look X",0,-8100,8100),f("ely","End look Y",0,-8100,8100),f("elz","End look Z",0,-8100,8100),
+}
+
+-- True when the actor# in o.target is used by the objective (kill, tail, board, actor camera modes).
+function D.refsActor(o)
+    return D.actorTargets[o.type] or (o.type == "cutscene" and D.cameraActorModes[o.mode]) or false
+end
+
+-- True when the start (or end) camera frame has been set: position and look point must differ.
+function D.framed(o, ending)
+    local x,y,z,lx,ly,lz = o.cx,o.cy,o.cz,o.lx,o.ly,o.lz
+    if ending then x,y,z,lx,ly,lz = o.ex,o.ey,o.ez,o.elx,o.ely,o.elz end
+    if not (x and y and z and lx and ly and lz) then return false end
+    local dx,dy,dz = lx-x,ly-y,lz-z
+    return dx*dx+dy*dy+dz*dz > 0.0001
+end
+local coords = {n("x","Position X",0,-8000,8000),n("y","Position Y",0,-8000,8000),n("z","Position Z",0,-8000,8000)}
+local extra = {
+    checkpoint=fields(size,interior,{c("marker","Marker","cylinder",{"cylinder","corona","checkpoint","invisible"}),
+        b("inVehicle","Require driver in a vehicle"), b("saveRetryPoint","Set retry point on completion"),retryName},pickupIds),
+    collect=fields({n("model","Object model ID",1274,300,19999),n("weapon","Weapon (0 = object)",0,0,46),
+        n("ammo","Ammo",500,1,9999)},interior),
+    parallel={c("taskA","Task A","Use object",taskChoices),n("refA","Target ID A",1,1,100),
+        c("taskB","Task B","Use object",taskChoices),n("refB","Target ID B",2,1,100),
+        n("size","Interaction radius (m)",3,1,20)},
+    missionItemCollect=fields(size,interior,{n("itemId","Mission item ID",1,1,100),
+        t("itemName","Item name","Keycard",40),n("itemModel","Object model ID",1581,300,19999)}),
+    missionItemDeliver=fields(size,interior,{n("itemId","Mission item ID",1,1,100),
+        b("consumeItem","Remove item from inventory",true)}),
+    retryPoint={retryName},
+    collectSet=pickupIds,
+    kill={n("target","Actor ID (0 = enemy group)",0,0,100),t("actors","Or actor list (e.g. 1,3)","",120),
+        c("enemyGroup","Enemy group","all",{"all","enemy1","enemy2","enemy3"})},
+    dialogue=fields(targetActor,seconds),
+    playerDialogue=seconds,
+    approach=fields(targetActor,{{key="radius",label="Radius (m)",default=3,min=1,max=20,float=true,slider=true}}),
+    actorTask=fields(targetActor,{c("task","Task","move",{"move","patrol","hold","clear"}),
+        b("patrolLoop","Loop patrol",true),c("patrolSpeed","Patrol speed","run",patrolSpeeds),
+        t("path","Waypoints X,Y,Z separated by ;","",450)}),
+    vehicleRoute=fields(targetCar,{c("routeAction","Action","drive",{"drive","stop"})},vehicleRouteSettings,{vehiclePath}),
+    changeEnvironment={c("weather","Weather",-1,weatherChoices),n("hour","Hour (-1 = unchanged)",-1,-1,23),
+        n("minute","Minute",0,0,59)},
+    modifyVehicle=fields(targetCar,{n("integrity","Integrity % (-1 = unchanged)",-1,-1,200),
+        n("newPaintjob","Paintjob (-1 = unchanged)",-1,-1,3),
+        c("lockState","Locks","unchanged",{"unchanged","locked","unlocked"}),
+        c("engine","Engine","unchanged",{"unchanged","on","off"})}),
+    enter=fields(targetCar,stay),
+    destroy=targetCar,
+    deliver=fields(targetCar,size,interior,stay),
+    warp=fields(targetCar,passengers,stay),
+    damage=fields(targetCar,{n("threshold","Integrity at or below (%)",50,1,199)}),
+    photo=fields(targetCar,{n("maximum","Camera range (m)",35,3,100)}),
+    stalkVehicle=fields(targetCar,tail,seconds),
+    stalkActor=fields(targetActor,tail,seconds),
+    board=fields(targetActor,{n("vehicle","Vehicle ID",1,1,50)},passengers,
+        {c("entrySpeed","Approach","instant",{"instant","walk","run","sprint"})}),
+    countdown=seconds, message=seconds, wait=seconds,
+    teleport=fields(interior,{n("rot","Facing (degrees)",0,0,360)}),
+    animation=fields(anim,seconds,{b("animationLoop","Loop animation",true),b("waitForAnimation","Wait for animation")}),
+    actorAnimation=fields(targetActor,anim,seconds,{b("animationLoop","Loop animation",true)}),
+}
+function D.objective(kind)
+    if kind == "cutscene" then return fields(cutsceneSubtitle,cutsceneOptions,cutsceneFrames) end
+    if kind == "changeEnvironment" then return fields({base[2]},extra[kind]) end
+    if kind == "retryPoint" then return extra[kind] end
+    return fields(base,D.positions[kind] and coords or {},extra[kind] or {},
+        objectivesWithMarkers[kind] and markerColours or {})
+end
+
+-- Fields shown in the inspector. Cutscene frames are set with the free camera instead.
+function D.inspector(kind)
+    if kind == "cutscene" then return fields(cutsceneSubtitle,cutsceneOptions) end
+    if kind == "actorTask" or kind == "vehicleRoute" then
+        local options = D.objective(kind)
+        options[#options] = nil
+        return options
+    end
+    return D.objective(kind)
+end
+
+function D.read(field, value)
+    if value == nil then return field.default end
+    if field.values then
+        for _, option in ipairs(field.values) do if value == option then return value end end
+    elseif type(field.default) == "boolean" then
+        if type(value) == "boolean" then return value end
+    elseif field.min then
+        local number = tonumber(value)
+        local position = field.key == "x" or field.key == "y" or field.key == "z" or field.key == "rot"
+        if number and number == number and number >= field.min and number <= field.max
+            and (position or field.float or number % 1 == 0) then return number end
+    elseif type(value) == "string" then
+        if field.multiline then
+            value = value:gsub("\r\n","\n"):gsub("\r","\n")
+            local length = utf8.len(value)
+            if length and length <= field.length and not value:find("[%z\1-\9\11-\31\127]") then
+                return value
+            end
+        elseif #value <= field.length and not value:find("%c") then
+            return value
+        end
+    end
+    return nil
+end
+
+function D.apply(list, input, output)
+    for _, field in ipairs(list) do
+        local value = D.read(field, input[field.key])
+        if value == nil then return false, "Invalid " .. field.label .. "." end
+        output[field.key] = value
+    end
+    return true
+end
+
+function D.ids(value, limit)
+    local ids, seen = {}, {}
+    if value == "" then return ids end
+    for part in (value .. ","):gmatch("(.-),") do
+        local id = tonumber(part:match("^%s*(%d+)%s*$"))
+        if not id or id < 1 or id > limit or seen[id] then return nil end
+        ids[#ids+1], seen[id] = id, true
+    end
+    return ids
+end
+
+function D.clothing(value)
+    local list, seen = {}, {}
+    if value == "" then return list end
+    for part in (value .. ";"):gmatch("(.-);") do
+        local kind, texture, model = part:match("^%s*(%d+)%s*,%s*([%w_]+)%s*,%s*([%w_]+)%s*$")
+        kind = tonumber(kind)
+        if not kind or kind > 17 or seen[kind] then return nil end
+        list[#list+1], seen[kind] = {kind,texture,model}, true
+    end
+    return list
+end
+
+function D.inStage(row, index)
+    return row and row.spawn <= index and (row.hide == 0 or index <= row.hide)
+end
+
+function D.waypoints(path)
+    local result = {}
+    for point in (path .. ";"):gmatch("(.-);") do
+        local x,y,z = point:match("^%s*([%d%.%-]+)%s*,%s*([%d%.%-]+)%s*,%s*([%d%.%-]+)%s*$")
+        x,y,z = tonumber(x),tonumber(y),tonumber(z)
+        if not x or not y or not z or math.max(math.abs(x),math.abs(y),math.abs(z)) > 8000 then return nil end
+        result[#result+1] = {x,y,z}
+    end
+    return result
+end
+
+function D.readActorActions(actions)
+    if actions == nil then return {} end
+    if type(actions)~="table" or #actions>D.maxActorActions then return nil,"Invalid action queue size." end
+    local result = {}
+    for index,step in ipairs(actions) do
+        local choices = type(step)=="table" and D.actorActionFields[step.kind]
+        if not choices then return nil,("Step %d has an unknown action."):format(index) end
+        local row = {kind=step.kind}
+        local ok,reason = D.apply(choices,step,row)
+        if not ok then return nil,("Step %d. %s"):format(index,reason) end
+        if step.kind=="move" then
+            local path = step.path
+            local points = type(path)=="string" and #path<=450 and D.waypoints(path)
+            if not points or #points==0 then return nil,("Place waypoints for step %d."):format(index) end
+            row.path = path
+        elseif row.block=="" or row.anim=="" then
+            return nil,("Choose an animation for step %d."):format(index)
+        end
+        result[index] = row
+    end
+    return result
+end
+
+function D.vehicleHealth(percent)
+    return 250 + percent * 7.5
+end
+
+function D.checkMission(m)
+    local function stageOkay(row)
+        local count = #m.objectives
+        local survival = row.survive or 0
+        return row.spawn <= count and row.hide <= count and survival <= count
+            and (row.hide == 0 or row.hide >= math.max(row.spawn,survival))
+            and (survival == 0 or survival >= row.spawn)
+    end
+    for _, rows in ipairs({m.peds,m.vehicles,m.pickups}) do
+        for i, row in ipairs(rows) do
+            if not stageOkay(row) then return false, ("Invalid spawn/hide/protect stage on %s #%d."):format(row.name,i) end
+        end
+    end
+    local function seatExists(vehicle, seat)
+        local cap = getVehicleMaxPassengers(vehicle.model)
+        return cap ~= false and seat <= cap
+    end
+    for index, vehicle in ipairs(m.vehicles) do
+        if vehicle.drivePath and vehicle.drivePath~="" then
+            local path = D.waypoints(vehicle.drivePath)
+            if not D.canDriveRoute(vehicle.model) or not path or #path < (vehicle.routeLoop and 2 or 1) then
+                return false,("Vehicle ID %d needs a supported road vehicle and valid waypoints."):format(index)
+            end
+        end
+    end
+    local occupied = {}
+    for index, ped in ipairs(m.peds) do
+        if not D.validActorBehaviour(ped.group,ped.behaviour) then
+            return false,("Actor ID %d has a behaviour that does not match its group."):format(index)
+        end
+        if ped.behaviour == "PATROL" then
+            local path = D.waypoints(ped.patrolPath or "")
+            if not path or #path < 2 then return false,("Actor ID %d needs at least two patrol waypoints."):format(index) end
+        end
+        if ped.vehicle > 0 then
+            local vehicle = m.vehicles[ped.vehicle]
+            local key = ped.vehicle .. ":" .. ped.seat
+            if not D.inStage(vehicle,ped.spawn) or not seatExists(vehicle,ped.seat) then
+                return false,"An actor's starting vehicle or seat is unavailable."
+            end
+            for _, other in ipairs(occupied[key] or {}) do
+                if (ped.hide == 0 or other.spawn <= ped.hide) and (other.hide == 0 or ped.spawn <= other.hide) then
+                    return false,"Two actors share the same starting seat."
+                end
+            end
+            occupied[key] = occupied[key] or {}
+            occupied[key][#occupied[key]+1] = ped
+        end
+    end
+    local missionItems, mayHaveCollected = {}, {}
+    for i, o in ipairs(m.objectives) do
+        local function invalid(reason) return false, ("Objective #%d. %s"):format(i,reason) end
+        if o.type == "missionItemCollect" then
+            if missionItems[o.itemId] ~= nil then return invalid("Mission item IDs must be unique.") end
+            if not o.itemName:find("%S") then return invalid("Enter a mission item name.") end
+            missionItems[o.itemId] = true
+        elseif o.type == "missionItemDeliver" then
+            if not missionItems[o.itemId] then return invalid("Place its collection objective before delivery.") end
+            if o.consumeItem then missionItems[o.itemId] = false end
+        elseif o.type == "parallel" then
+            if o.taskA == o.taskB and o.refA == o.refB then return invalid("Choose two different tasks.") end
+            for _, suffix in ipairs({"A","B"}) do
+                local spec = D.parallelTasks[o["task"..suffix]]
+                local id = o["ref"..suffix]
+                if spec.group ~= "objects" then
+                    local row = m[spec.group][id]
+                    if not D.inStage(row,i) then return invalid("Task "..suffix.." target is unavailable at this stage.") end
+                    if spec.action == "destroy" and (row.mustSurvive or row.survive >= i) then
+                        return invalid("Task "..suffix.." actor must survive this stage.")
+                    end
+                    if spec.action == "enter" and row.locked then return invalid("Task "..suffix.." vehicle is locked.") end
+                end
+            end
+        end
+        local car = m.vehicles[D.vehicleTargets[o.type] and o.target or o.vehicle]
+        if D.vehicleTargets[o.type] or o.type == "board" then
+            if not D.inStage(car,i) then return invalid("Vehicle is unavailable on this stage.") end
+            if o.seat and not seatExists(car,o.seat) then return invalid("Vehicle has no such seat.") end
+            if o.type == "enter" and car.locked then return invalid("Vehicle is locked.") end
+            if (o.type == "destroy" or o.type == "damage") and car.proof then return invalid("Vehicle is invulnerable.") end
+            if o.type == "destroy" and car.survive >= i then return invalid("The vehicle must survive this stage.") end
+            if o.stay and (o.type == "enter" or o.type == "warp") and car.hide == i then
+                return invalid("A vehicle that must be kept cannot disappear at this stage.")
+            end
+        end
+        if o.type == "kill" then
+            local targets = D.ids(o.actors,100)
+            if not targets then return invalid("Use actor numbers separated by commas.") end
+            if #targets == 0 then
+                if o.target > 0 then
+                    targets[1] = o.target
+                else
+                    for j, ped in ipairs(m.peds) do
+                        if D.enemyMatch(ped.group,o.enemyGroup) and D.inStage(ped,i) then
+                            targets[#targets+1] = j
+                        end
+                    end
+                end
+            end
+            if #targets == 0 then return invalid("No enemies on this stage.") end
+            for _, id in ipairs(targets) do
+                local ped = m.peds[id]
+                if not D.inStage(ped,i) or ped.mustSurvive or ped.survive >= i then
+                    return invalid("An actor is unavailable or must survive.")
+                end
+            end
+        elseif D.actorTargets[o.type] and not D.inStage(m.peds[o.target],i) then
+            return invalid("Actor is unavailable on this stage.")
+        end
+        if o.type == "actorTask" and (o.task == "move" or o.task == "patrol") then
+            local path = D.waypoints(o.path)
+            if not path or #path < (o.task == "patrol" and 2 or 1) then return invalid("Enter valid waypoints for this task.") end
+        end
+        if o.type == "vehicleRoute" and o.routeAction == "drive" then
+            local path = D.waypoints(o.drivePath)
+            if not D.canDriveRoute(car.model) or not path or #path < (o.routeLoop and 2 or 1) then
+                return invalid("Select a supported road vehicle and place waypoints (two for a loop).")
+            end
+        end
+        if o.type == "changeEnvironment" and o.weather==-1 and o.hour==-1 then
+            return invalid("Select a weather or set the hour.")
+        end
+        if o.type == "cutscene" then
+            if D.cameraActorModes[o.mode] and not D.inStage(m.peds[o.target],i) then
+                return invalid("Actor is unavailable on this stage.")
+            end
+            if D.cameraFrameModes[o.mode] and not D.framed(o,false) then
+                return invalid("Set the camera frame (Camera button) for this cutscene.")
+            end
+            if o.mode == "linear" and not D.framed(o,true) then
+                return invalid("Set the end frame for the linear camera.")
+            end
+        end
+        if o.pickups then
+            local ids = D.ids(o.pickups,20)
+            if not ids or (#ids == 0 and o.type == "collectSet") then return invalid("Enter pick-up numbers separated by commas.") end
+            for _, id in ipairs(ids) do
+                if not mayHaveCollected[id] and not D.inStage(m.pickups[id],i) then
+                    return invalid("A pick-up is unavailable and was not required on an earlier stage.")
+                end
+                mayHaveCollected[id] = true
+            end
+        end
+        if o.minimum and o.maximum <= o.minimum then return invalid("Maximum distance must exceed minimum distance.") end
+        if (o.type == "animation" or o.type == "actorAnimation") and (o.block == "" or o.anim == "") then
+            return invalid("Select an animation block and name.")
+        end
+    end
+    return true
+end
+

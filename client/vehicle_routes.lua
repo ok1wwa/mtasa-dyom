@@ -1,0 +1,296 @@
+-- Client-side vehicle route playback engine.
+-- Primary: GTA:SA carrec-style pre-recorded path playback (60+ FPS Hermite spline,
+--          3D pitch/roll/yaw, velocity sync, live ped steering/brake/gas/horn controls).
+-- Fallback: Fixed legacy waypoint steering for older saved missions using drivePath.
+
+local C = DyomCarrec
+
+local carrecActive = {} -- [vehicle] = playback state
+local legacyRoutes = {} -- [vehicle] = legacy dyom:vehiclePath table
+
+local BLEND_IN_MS = 350
+local LOOP_BLEND_MS = 400
+local BLEND_MAX_DIST = 15
+
+local function clamp(value, min, max)
+    return math.max(min, math.min(max, value))
+end
+
+local function clearDriverControls(vehicle)
+    if not isElement(vehicle) then return end
+    local driver = getVehicleOccupant(vehicle, 0)
+    if not driver or getElementType(driver) ~= "ped" then return end
+    setPedAnalogControlState(driver, "vehicle_left", 0)
+    setPedAnalogControlState(driver, "vehicle_right", 0)
+    setPedControlState(driver, "accelerate", false)
+    setPedControlState(driver, "brake_reverse", false)
+    setPedControlState(driver, "handbrake", false)
+    setPedControlState(driver, "horn", false)
+end
+
+local function applyDriverControls(driver, steer, flags)
+    if not isElement(driver) or getElementType(driver) ~= "ped" then return end
+    if steer < -0.04 then
+        setPedAnalogControlState(driver, "vehicle_left", clamp(-steer, 0, 1))
+        setPedAnalogControlState(driver, "vehicle_right", 0)
+    elseif steer > 0.04 then
+        setPedAnalogControlState(driver, "vehicle_right", clamp(steer, 0, 1))
+        setPedAnalogControlState(driver, "vehicle_left", 0)
+    else
+        setPedAnalogControlState(driver, "vehicle_left", 0)
+        setPedAnalogControlState(driver, "vehicle_right", 0)
+    end
+    setPedControlState(driver, "accelerate", C.hasFlag(flags, C.FLAG_ACCEL))
+    setPedControlState(driver, "brake_reverse", C.hasFlag(flags, C.FLAG_BRAKE))
+    setPedControlState(driver, "handbrake", C.hasFlag(flags, C.FLAG_HANDBRAKE))
+    setPedControlState(driver, "horn", C.hasFlag(flags, C.FLAG_HORN))
+end
+
+local function stopCarrecLocal(vehicle, brake, notifyServer)
+    local pb = carrecActive[vehicle]
+    if not pb then return end
+    carrecActive[vehicle] = nil
+    clearDriverControls(vehicle)
+    if brake and isElement(vehicle) and not isVehicleBlown(vehicle) then
+        local _, _, vz = getElementVelocity(vehicle)
+        setElementVelocity(vehicle, 0, 0, vz)
+    end
+    if notifyServer and isElement(vehicle) and isElementSyncer(vehicle) then
+        triggerServerEvent("dyom:carrecClientStop", resourceRoot, vehicle, brake == true)
+    end
+end
+
+addEvent("dyom:carrecStart", true)
+addEventHandler("dyom:carrecStart", resourceRoot, function(vehicle, rawRec, opts)
+    if not isElement(vehicle) then return end
+    local decoded = C.decode(rawRec)
+    if not decoded then return end
+    opts = opts or {}
+    local scale = clamp(tonumber(opts.scale) or 1, 0.25, 2.0)
+    local startElapsed = tonumber(opts.elapsed) or 0
+    local now = getTickCount()
+
+    local blend = nil
+    if isElementStreamedIn(vehicle) and startElapsed < 50 then
+        local vx, vy, vz = getElementPosition(vehicle)
+        local f0 = decoded.frames[1]
+        local dx, dy, dz = f0[2] - vx, f0[3] - vy, f0[4] - vz
+        local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if dist > 0.25 and dist <= BLEND_MAX_DIST then
+            local rx, ry, rz = getElementRotation(vehicle)
+            blend = {
+                x = vx, y = vy, z = vz,
+                rx = rx, ry = ry, rz = rz,
+                dur = BLEND_IN_MS,
+            }
+        end
+    end
+
+    legacyRoutes[vehicle] = nil
+    carrecActive[vehicle] = {
+        decoded = decoded,
+        loop = opts.loop == true,
+        scale = scale,
+        startedAt = now - (startElapsed / scale),
+        cursor = 1,
+        blend = blend,
+    }
+end)
+
+addEvent("dyom:carrecStop", true)
+addEventHandler("dyom:carrecStop", resourceRoot, function(vehicle, brake)
+    stopCarrecLocal(vehicle, brake, false)
+end)
+
+addEventHandler("dyom:ended", resourceRoot, function()
+    for vehicle in pairs(carrecActive) do
+        stopCarrecLocal(vehicle, false, false)
+    end
+    legacyRoutes = {}
+end)
+
+-------------------------------------------------------------------------------
+-- Legacy waypoint fallback (backwards compatibility for older saved missions)
+-------------------------------------------------------------------------------
+local function isCarrecSentinel(route)
+    return type(route) == "table" and type(route.goal) == "table"
+        and route.goal[1] == C.SENTINEL_X and route.goal[2] == C.SENTINEL_Y
+end
+
+local function refreshLegacyRoute(vehicle)
+    local route = getElementData(vehicle, "dyom:vehiclePath")
+    if type(route) == "table" and not isCarrecSentinel(route) then
+        legacyRoutes[vehicle] = route
+    else
+        legacyRoutes[vehicle] = nil
+    end
+end
+
+addEventHandler("onClientElementDataChange", resourceRoot, function(key)
+    if key == "dyom:vehiclePath" and getElementType(source) == "vehicle" then
+        refreshLegacyRoute(source)
+    end
+end)
+
+addEventHandler("onClientElementStreamIn", resourceRoot, function()
+    if getElementType(source) == "vehicle" then
+        refreshLegacyRoute(source)
+    end
+end)
+
+for _, name in ipairs({ "onClientElementStreamOut", "onClientElementDestroy" }) do
+    addEventHandler(name, resourceRoot, function()
+        legacyRoutes[source] = nil
+        if name == "onClientElementDestroy" then
+            carrecActive[source] = nil
+        end
+    end)
+end
+
+local function onWheels(vehicle)
+    for wheel = 0, 3 do
+        if isVehicleWheelOnGround(vehicle, wheel) then return true end
+    end
+    return false
+end
+
+local function driveLegacy(vehicle, route, dt)
+    local x, y = getElementPosition(vehicle)
+    local vx, vy, vz = getElementVelocity(vehicle)
+    local speed = math.sqrt(vx * vx + vy * vy) * 50
+    local goal, nextPoint = route.goal, route.nextPoint
+    local dx, dy = goal[1] - x, goal[2] - y
+    local distance = math.sqrt(dx * dx + dy * dy)
+    local sx, sy = goal[1] - route.from[1], goal[2] - route.from[2]
+    local length = math.sqrt(sx * sx + sy * sy)
+    local look = clamp(2.5 + speed * 0.55, 2.5, 9)
+    local targetX, targetY = goal[1], goal[2]
+    local desired = route.limit
+
+    if nextPoint and length > 0.1 then
+        local nx, ny = nextPoint[1] - goal[1], nextPoint[2] - goal[2]
+        local outgoing = math.sqrt(nx * nx + ny * ny)
+        if outgoing > 0.1 then
+            local projection = ((x - route.from[1]) * sx + (y - route.from[2]) * sy) / length
+            local ahead = clamp(projection, 0, length) + look
+            local dot = clamp((sx * nx + sy * ny) / (length * outgoing), -1, 1)
+            local bend = math.deg(math.acos(dot))
+            local cornerSpeed = math.min(desired, clamp(9 - bend * 0.055, 2.3, 9))
+            local remaining = math.max(0, length - projection - look * 0.5)
+            desired = math.min(desired, math.sqrt(cornerSpeed ^ 2 + 2 * 3.5 * remaining))
+            if ahead < length then
+                targetX, targetY = route.from[1] + sx * ahead / length, route.from[2] + sy * ahead / length
+            elseif dot > -0.75 then
+                local fraction = math.min(1, (ahead - length) / outgoing)
+                targetX, targetY = goal[1] + nx * fraction, goal[2] + ny * fraction
+            end
+        end
+    elseif not nextPoint then
+        desired = math.min(desired, math.sqrt(2 * 3.5 * math.max(0, distance - 1.6)))
+    end
+
+    local pitch, roll, heading = getElementRotation(vehicle)
+    local errorAngle = 0
+    if desired > 0.1 then
+        local bearing = -math.deg(math.atan2(targetX - x, targetY - y))
+        errorAngle = (bearing - heading + 180) % 360 - 180
+        if math.abs(errorAngle) > 42 then desired = math.min(desired, 2.7) end
+    end
+
+    if desired > 0.1 then
+        local turnRate = math.min(95, 32 + speed * 16)
+        local step = clamp(errorAngle * 4, -turnRate, turnRate) * dt
+        if math.abs(step) > 0.001 then
+            heading = (heading + step) % 360
+            setElementRotation(vehicle, pitch, roll, heading)
+        end
+    end
+
+    local radians = math.rad(heading)
+    local fx, fy = -math.sin(radians), math.cos(radians)
+    local forward = (vx * fx + vy * fy) * 50
+    local targetSpeed = forward + clamp(desired - forward, -5 * dt, 3.5 * dt)
+    local sidewaysX, sidewaysY = vx - forward * fx / 50, vy - forward * fy / 50
+    local grip = math.exp(-7 * dt)
+    setElementVelocity(vehicle, fx * targetSpeed / 50 + sidewaysX * grip, fy * targetSpeed / 50 + sidewaysY * grip, vz)
+end
+
+-------------------------------------------------------------------------------
+-- Main per-frame update (60+ FPS carrec playback + legacy fallback)
+-------------------------------------------------------------------------------
+addEventHandler("onClientPreRender", root, function(ms)
+    local now = getTickCount()
+    local dt = clamp((ms or 16) / 1000, 0, 0.06)
+
+    for vehicle, pb in pairs(carrecActive) do
+        if not isElement(vehicle) then
+            carrecActive[vehicle] = nil
+        elseif isVehicleBlown(vehicle) then
+            stopCarrecLocal(vehicle, false, true)
+        elseif not isElementFrozen(vehicle) then
+            local driver = getVehicleOccupant(vehicle, 0)
+            if not driver or getElementType(driver) == "player" or isPedDead(driver) then
+                stopCarrecLocal(vehicle, false, true)
+            else
+                local rawElapsed = (now - pb.startedAt) * pb.scale
+                local dur = pb.decoded.duration
+
+                if not pb.loop and rawElapsed >= dur then
+                    if isElementStreamedIn(vehicle) then
+                        local f = pb.decoded.frames[#pb.decoded.frames]
+                        setElementPosition(vehicle, f[2], f[3], f[4], false)
+                        setElementRotation(vehicle, f[5], f[6], f[7])
+                    end
+                    stopCarrecLocal(vehicle, true, true)
+                elseif isElementStreamedIn(vehicle) then
+                    local sampleT = pb.loop and (rawElapsed % dur) or rawElapsed
+                    local x, y, z, rx, ry, rz, vx, vy, vz, steer, flags, nextCursor =
+                        C.sample(pb.decoded, sampleT, pb.cursor)
+                    pb.cursor = nextCursor
+
+                    if pb.blend then
+                        local u = clamp(rawElapsed / pb.blend.dur, 0, 1)
+                        local s = u * u * (3 - 2 * u)
+                        x = C.lerp(pb.blend.x, x, s)
+                        y = C.lerp(pb.blend.y, y, s)
+                        z = C.lerp(pb.blend.z, z, s)
+                        rx = C.lerpAngle(pb.blend.rx, rx, s)
+                        ry = C.lerpAngle(pb.blend.ry, ry, s)
+                        rz = C.lerpAngle(pb.blend.rz, rz, s)
+                        if u >= 1 then pb.blend = nil end
+                    elseif pb.loop and dur > LOOP_BLEND_MS * 2 and sampleT < LOOP_BLEND_MS and rawElapsed >= dur then
+                        local fEnd = pb.decoded.frames[#pb.decoded.frames]
+                        local fStart = pb.decoded.frames[1]
+                        local seamDistSq = (fEnd[2] - fStart[2]) ^ 2 + (fEnd[3] - fStart[3]) ^ 2 + (fEnd[4] - fStart[4]) ^ 2
+                        if seamDistSq > 0.25 and seamDistSq <= BLEND_MAX_DIST * BLEND_MAX_DIST then
+                            local u = clamp(sampleT / LOOP_BLEND_MS, 0, 1)
+                            local s = u * u * (3 - 2 * u)
+                            x = C.lerp(fEnd[2], x, s)
+                            y = C.lerp(fEnd[3], y, s)
+                            z = C.lerp(fEnd[4], z, s)
+                            rx = C.lerpAngle(fEnd[5], rx, s)
+                            ry = C.lerpAngle(fEnd[6], ry, s)
+                            rz = C.lerpAngle(fEnd[7], rz, s)
+                        end
+                    end
+
+                    setElementPosition(vehicle, x, y, z, false)
+                    setElementRotation(vehicle, rx, ry, rz)
+                    setElementVelocity(vehicle, vx * pb.scale, vy * pb.scale, vz * pb.scale)
+                    setElementAngularVelocity(vehicle, 0, 0, 0)
+                    applyDriverControls(driver, steer, flags)
+                end
+            end
+        end
+    end
+
+    for vehicle, route in pairs(legacyRoutes) do
+        if not carrecActive[vehicle] and isElement(vehicle) and isElementStreamedIn(vehicle)
+            and isElementSyncer(vehicle) and not isVehicleBlown(vehicle) and not isElementFrozen(vehicle) then
+            local driver = getVehicleOccupant(vehicle, 0)
+            if (not driver or getElementType(driver) ~= "player") and onWheels(vehicle) then
+                driveLegacy(vehicle, route, dt)
+            end
+        end
+    end
+end)

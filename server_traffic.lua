@@ -1,0 +1,404 @@
+-- Server-side Traffic Controller for DYOM MTA
+-- Bridges with CrystalMV's npchlc_traffic (when running) AND manages
+-- dimension-isolated server-side traffic in private mission dimensions (100+)
+-- using client-validated open-ground/road spawns + built-in traffic AI.
+
+local T = DyomTraffic
+local rawTriggerClient = T._rawTriggerClientEvent or triggerClientEvent
+
+local sessions = {}        -- [host] = traffic session state
+local missionByHost = {}   -- [host] = last validated mission
+local recentValidated = nil
+local pendingAdvance = {}  -- [host] = { obj = o, origType = str, idx = n }
+local savedGlobalDensity = nil
+local spawnReqId = 0
+local pendingSpawns = {}   -- [reqId] = { host, kind, expires }
+
+local function clamp(v, lo, hi)
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
+end
+
+local function isLivingPlayer(p)
+    return isElement(p) and getElementType(p) == "player"
+        and not isPedDead(p) and getElementAlpha(p) > 0
+end
+
+local function randomChoice(list)
+    return list[math.random(1, #list)]
+end
+
+-------------------------------------------------------------------------------
+-- Bridge to CrystalMV's npchlc_traffic resource (if running on server)
+-------------------------------------------------------------------------------
+local function getTrafficResource()
+    local res = getResourceFromName("npchlc_traffic")
+    if res and getResourceState(res) == "running" then return res end
+    return nil
+end
+
+local function syncExternalTrafficResource()
+    local res = getTrafficResource()
+    if not res then return end
+
+    local anyEnabled = false
+    local maxCar, maxPed = 0, 0
+    for _, s in pairs(sessions) do
+        if s.enabled then
+            anyEnabled = true
+            if s.carDensity > maxCar then maxCar = s.carDensity end
+            if s.pedDensity > maxPed then maxPed = s.pedDensity end
+        end
+    end
+
+    if anyEnabled then
+        if not savedGlobalDensity then
+            local okC, curC = pcall(call, res, "getTrafficDensity", "cars")
+            local okP, curP = pcall(call, res, "getTrafficDensity", "peds")
+            savedGlobalDensity = {
+                cars = okC and tonumber(curC) or 1.0,
+                peds = okP and tonumber(curP) or 1.0,
+            }
+        end
+        pcall(call, res, "setTrafficDensity", "cars", maxCar)
+        pcall(call, res, "setTrafficDensity", "peds", maxPed)
+    elseif next(sessions) ~= nil then
+        if not savedGlobalDensity then
+            local okC, curC = pcall(call, res, "getTrafficDensity", "cars")
+            local okP, curP = pcall(call, res, "getTrafficDensity", "peds")
+            savedGlobalDensity = {
+                cars = okC and tonumber(curC) or 1.0,
+                peds = okP and tonumber(curP) or 1.0,
+            }
+        end
+        pcall(call, res, "setTrafficDensity", "cars", 0)
+        pcall(call, res, "setTrafficDensity", "peds", 0)
+    elseif savedGlobalDensity then
+        pcall(call, res, "setTrafficDensity", "cars", savedGlobalDensity.cars)
+        pcall(call, res, "setTrafficDensity", "peds", savedGlobalDensity.peds)
+        savedGlobalDensity = nil
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Dimension-isolated server-side traffic (works in private DYOM dimensions 100+)
+-------------------------------------------------------------------------------
+local function destroyTrafficUnit(unit)
+    if not unit then return end
+    if isElement(unit.ped) then destroyElement(unit.ped) end
+    if isElement(unit.vehicle) then destroyElement(unit.vehicle) end
+end
+
+local function clearSessionTraffic(s)
+    for i = #s.vehicles, 1, -1 do
+        destroyTrafficUnit(s.vehicles[i])
+        s.vehicles[i] = nil
+    end
+    for i = #s.peds, 1, -1 do
+        destroyTrafficUnit(s.peds[i])
+        s.peds[i] = nil
+    end
+end
+
+local function spawnTrafficCarAt(s, target, sx, sy, sz, rot, curNode, nextNode, lane)
+    if not isElement(target) or not s.dim or getElementInterior(target) ~= 0 then return nil end
+
+    local veh = createVehicle(randomChoice(T.CAR_MODELS), sx, sy, sz + 0.65, 0, 0, rot)
+    if not veh then return nil end
+    setElementInterior(veh, 0)
+    setElementDimension(veh, s.dim)
+    setVehicleEngineState(veh, true)
+    setElementSyncer(veh, target, true)
+
+    local ped = createPed(randomChoice(T.PED_SKINS), sx, sy, sz + 1.4, rot)
+    if not ped then
+        destroyElement(veh)
+        return nil
+    end
+    setElementInterior(ped, 0)
+    setElementDimension(ped, s.dim)
+    setElementSyncer(ped, target, true)
+    warpPedIntoVehicle(ped, veh, 0)
+
+    local cruiseSpeed = math.random(36, 52)
+    setElementData(ped, "dyom:traffic", { kind = "driver", speed = cruiseSpeed, heading = rot, curNode = curNode, nextNode = nextNode, lane = lane }, true, "deny")
+    -- roll off at a gentle pace along the lane instead of starting from a dead stop
+    local hr = math.rad(rot)
+    setElementVelocity(veh, -math.sin(hr) * 0.08, math.cos(hr) * 0.08, 0)
+    setElementData(veh, "dyom:traffic", true, true, "deny")
+
+    return { vehicle = veh, ped = ped }
+end
+
+local function spawnTrafficPedAt(s, target, sx, sy, sz, rot, curNode, nextNode)
+    if not isElement(target) or not s.dim or getElementInterior(target) ~= 0 then return nil end
+
+    local ped = createPed(randomChoice(T.PED_SKINS), sx, sy, sz + 1.0, rot)
+    if not ped then return nil end
+    setElementInterior(ped, 0)
+    setElementDimension(ped, s.dim)
+    setElementSyncer(ped, target, true)
+    setElementData(ped, "dyom:traffic", { kind = "ped", heading = rot, curNode = curNode, nextNode = nextNode }, true, "deny")
+
+    return { ped = ped }
+end
+
+local function requestClientSpawn(s, kind)
+    if not isElement(s.host) or not s.dim or getElementInterior(s.host) ~= 0 then return end
+    spawnReqId = spawnReqId + 1
+    pendingSpawns[spawnReqId] = {
+        host = s.host,
+        kind = kind,
+        expires = getTickCount() + 3000,
+    }
+    rawTriggerClient(s.host, "dyom:trafficFindSpawn", resourceRoot, spawnReqId, kind)
+end
+
+addEvent("dyom:trafficSpawnPoint", true)
+addEventHandler("dyom:trafficSpawnPoint", resourceRoot, function(reqId, sx, sy, sz, rot, curNode, nextNode, lane)
+    if source ~= resourceRoot or not client then return end
+    local req = pendingSpawns[reqId]
+    if not req or req.host ~= client then return end
+    pendingSpawns[reqId] = nil
+
+    local s = sessions[client]
+    if not s or not s.enabled or not s.dim then return end
+    sx, sy, sz, rot = tonumber(sx), tonumber(sy), tonumber(sz), tonumber(rot) or 0
+    if not (sx and sy and sz) then return end
+
+    if req.kind == "vehicle" then
+        local maxCars = math.floor(clamp(s.carDensity, 0, 2.0) * 8 + 0.5)
+        if #s.vehicles < maxCars then
+            local u = spawnTrafficCarAt(s, client, sx, sy, sz, rot, tonumber(curNode), tonumber(nextNode), tonumber(lane) or 0)
+            if u then s.vehicles[#s.vehicles + 1] = u end
+        end
+    elseif req.kind == "ped" then
+        local maxPeds = math.floor(clamp(s.pedDensity, 0, 2.0) * 10 + 0.5)
+        if #s.peds < maxPeds then
+            local u = spawnTrafficPedAt(s, client, sx, sy, sz, rot, tonumber(curNode), tonumber(nextNode))
+            if u then s.peds[#s.peds + 1] = u end
+        end
+    end
+end)
+
+-- the syncing client gives up on a wedged / flipped / lost traffic car
+addEvent("dyom:trafficGone", true)
+addEventHandler("dyom:trafficGone", resourceRoot, function(ped, veh)
+    if source ~= resourceRoot or not client then return end
+    local s = sessions[client]
+    if not s then return end
+    for i = #s.vehicles, 1, -1 do
+        local u = s.vehicles[i]
+        if u.ped == ped and u.vehicle == veh then
+            destroyTrafficUnit(u)
+            table.remove(s.vehicles, i)
+            return
+        end
+    end
+end)
+
+setTimer(function()
+    local now = getTickCount()
+    for id, req in pairs(pendingSpawns) do
+        if now > req.expires then pendingSpawns[id] = nil end
+    end
+
+    for host, s in pairs(sessions) do
+        if not isElement(host) then
+            clearSessionTraffic(s)
+            sessions[host] = nil
+            syncExternalTrafficResource()
+        elseif s.enabled and s.dim then
+            local target = isLivingPlayer(host) and host or nil
+            if target and getElementInterior(target) == 0 then
+                local tx, ty, tz = getElementPosition(target)
+
+                -- Prune far-away or destroyed traffic vehicles
+                for i = #s.vehicles, 1, -1 do
+                    local u = s.vehicles[i]
+                    local alive = isElement(u.vehicle) and not isVehicleBlown(u.vehicle)
+                    local tooFar = false
+                    if alive then
+                        local vx, vy, vz = getElementPosition(u.vehicle)
+                        tooFar = getDistanceBetweenPoints3D(tx, ty, tz, vx, vy, vz) > 175
+                    end
+                    if not alive or tooFar then
+                        destroyTrafficUnit(u)
+                        table.remove(s.vehicles, i)
+                    end
+                end
+
+                -- Prune far-away or dead traffic peds
+                for i = #s.peds, 1, -1 do
+                    local u = s.peds[i]
+                    local alive = isElement(u.ped) and not isPedDead(u.ped)
+                    local tooFar = false
+                    if alive then
+                        local fx, fy, fz = getElementPosition(u.ped)
+                        tooFar = getDistanceBetweenPoints3D(tx, ty, tz, fx, fy, fz) > 120
+                    end
+                    if not alive or tooFar then
+                        destroyTrafficUnit(u)
+                        table.remove(s.peds, i)
+                    end
+                end
+
+                local maxCars = math.floor(clamp(s.carDensity, 0, 2.0) * 8 + 0.5)
+                local maxPeds = math.floor(clamp(s.pedDensity, 0, 2.0) * 10 + 0.5)
+
+                if #s.vehicles < maxCars and (now - (s.lastCarAt or 0)) >= 900 then
+                    s.lastCarAt = now
+                    requestClientSpawn(s, "vehicle")
+                end
+
+                if #s.peds < maxPeds and (now - (s.lastPedAt or 0)) >= 800 then
+                    s.lastPedAt = now
+                    requestClientSpawn(s, "ped")
+                end
+            end
+        end
+    end
+end, 900, 0)
+
+-------------------------------------------------------------------------------
+-- Atomic mission objective advancement (chains with server.lua dyom:skipCutscene)
+-------------------------------------------------------------------------------
+local function restorePendingAdvance(host)
+    local p = pendingAdvance[host]
+    if p and p.obj and p.origType then
+        p.obj.type = p.origType
+    end
+    pendingAdvance[host] = nil
+end
+
+local function advanceTrafficObjective(s, stageIdx)
+    if not s or not isElement(s.host) then return end
+    local o = s.m and s.m.objectives and s.m.objectives[stageIdx]
+    if not o or not T.OBJECTIVE_TYPES[o.type] then return end
+
+    pendingAdvance[s.host] = { obj = o, origType = o.type, idx = stageIdx }
+    rawTriggerClient(s.host, "dyom:trafficAdvance", resourceRoot, stageIdx)
+    setTimer(function()
+        local p = pendingAdvance[s.host]
+        if p and p.idx == stageIdx and isElement(s.host) then
+            rawTriggerClient(s.host, "dyom:trafficAdvance", resourceRoot, stageIdx)
+        end
+    end, 400, 1)
+end
+
+addEvent("dyom:skipCutscene", true)
+addEventHandler("dyom:skipCutscene", resourceRoot, function(index)
+    if source ~= resourceRoot or not client then return end
+    local p = pendingAdvance[client]
+    if p and p.idx == index and p.obj then
+        p.obj.type = "cutscene"
+    end
+end, false, "high")
+
+addEventHandler("dyom:skipCutscene", resourceRoot, function()
+    if source ~= resourceRoot or not client then return end
+    restorePendingAdvance(client)
+end, false, "low")
+
+-------------------------------------------------------------------------------
+-- Mission lifecycle hooks (from traffic.lua)
+-------------------------------------------------------------------------------
+T._onMissionValidated = function(m)
+    local rec = { m = m, tick = getTickCount() }
+    recentValidated = rec
+    if isElement(client) then
+        missionByHost[client] = rec
+    end
+end
+
+local function extractHost(sendTo)
+    if isElement(sendTo) and getElementType(sendTo) == "player" then return sendTo end
+    if type(sendTo) == "table" and isElement(sendTo[1]) then return sendTo[1] end
+    return nil
+end
+
+local function cleanupSession(host)
+    restorePendingAdvance(host)
+    local s = sessions[host]
+    if not s then return end
+    sessions[host] = nil
+    clearSessionTraffic(s)
+    syncExternalTrafficResource()
+end
+
+T._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
+    if eventName == "dyom:started" then
+        local host = isElement(a1) and a1 or extractHost(sendTo)
+        if not host then return end
+        cleanupSession(host)
+
+        local rec = (recentValidated and (getTickCount() - recentValidated.tick) <= 100) and recentValidated
+            or missionByHost[host]
+        if not rec then return end
+        missionByHost[host] = rec
+
+        sessions[host] = {
+            host = host,
+            members = type(a2) == "table" and a2 or {},
+            dim = nil,
+            m = rec.m,
+            enabled = false,
+            carDensity = 1.0,
+            pedDensity = 0.5,
+            vehicles = {},
+            peds = {},
+        }
+        syncExternalTrafficResource()
+
+    elseif eventName == "dyom:env" then
+        local host = extractHost(sendTo)
+        local s = host and sessions[host]
+        if not s then return end
+        local dim = getElementDimension(host)
+        if dim and dim ~= 0 then s.dim = dim end
+
+    elseif eventName == "dyom:objective" then
+        local host = extractHost(sendTo)
+        local s = host and sessions[host]
+        if not s then return end
+        local dim = getElementDimension(host)
+        if dim and dim ~= 0 then s.dim = dim end
+        restorePendingAdvance(host)
+
+        local idx = tonumber(a3)
+        local o = idx and s.m and s.m.objectives and s.m.objectives[idx]
+        if not o or not T.OBJECTIVE_TYPES[o.type] then return end
+
+        if o.type == "setTraffic" then
+            s.enabled = (o.trafficEnabled ~= false)
+            s.carDensity = clamp(tonumber(o.carDensity) or 1.0, 0.0, 2.0)
+            s.pedDensity = clamp(tonumber(o.pedDensity) or 0.5, 0.0, 2.0)
+            if not s.enabled then
+                clearSessionTraffic(s)
+            end
+            syncExternalTrafficResource()
+        end
+
+        setTimer(function()
+            if sessions[host] == s then
+                advanceTrafficObjective(s, idx)
+            end
+        end, 150, 1)
+
+    elseif eventName == "dyom:ended" then
+        local host = extractHost(sendTo)
+        if host then cleanupSession(host) end
+    end
+end
+
+addEventHandler("onPlayerQuit", root, function()
+    cleanupSession(source)
+    missionByHost[source] = nil
+end)
+
+addEventHandler("onResourceStop", resourceRoot, function()
+    for host in pairs(sessions) do
+        cleanupSession(host)
+    end
+end)

@@ -1,0 +1,277 @@
+DYOM MTA 0.3.5.18
+Rozbudowa dołączonego resource’u dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+W Settings wybierz motyw z listy pod Interface appearance.
+Ustawienie zapisuje się lokalnie.
+Suwak Text size od razu aktualizuje podgląd tekstu. W motywie Neon
+edytor otwiera się domyślnie po prawej stronie. Prawe listy w trzech
+motywach mają wspólną wysokość i wyrównane kolumny. Napisy na pasku
+zakładek są wyśrodkowane i mają jednolity rozmiar.
+W Actors i Vehicles etykiety, pola i przyciski są wyrównane w rzędach.
+Motyw Neon ma dodatkowy odstęp między paskiem zakładek a formularzami
+w Actors, Vehicles, Objects i Objectives.
+W Neon wszystkie prawe listy, także Stats, zaczynają się tuż pod nagłówkiem sekcji.
+W Default MTA GUI prawe listy i Stats zaczynają się na wysokości górnego rzędu formularza.
+
+W zakładce Pick-ups pole Spawn ID znajduje się pod Ammo, nad listą typów.
+Przyciski Place pick-up, Edit selected i Delete są w jednym rzędzie.
+W zakładce Player przyciski są wyrównane, a pozycję startową ustawia przycisk Starting point.
+
+W zakładce Vehicles przyciski Move vehicle i Vehicle workshop są obok siebie.
+Nagrywanie i czyszczenie trasy są niżej w sekcji Vehicle route.
+
+Nowe cele i kooperacja
+- W Objectives > Events wybierz Parallel objectives. Ustaw dwa zadania,
+  ich typy i identyfikatory elementów. Misja przejdzie dalej po ukończeniu
+  obu zadań w dowolnej kolejności. Użycie obiektu wymaga E w jego pobliżu.
+- Collect mission item umieszcza przedmiot na mapie. Deliver mission item
+  wskazuje punkt dostawy dla tego samego ID. Tylko nosiciel może dostarczyć
+  przedmiot. Upuszczony przedmiot odzyskuje się klawiszem E. Aby otworzyć
+  bramę po dostawie, ustaw jej Hide ID na numer celu dostawy.
+- W kooperacji podejdź do powalonego gracza i naciśnij E w ciągu 25 sekund.
+  Jeśli nikt nie może podnieść drużyny albo minie czas na ratowanie hosta,
+  misja kończy się porażką.
+- Set retry point zapamiętuje stan misji przed kolejnym celem. Można to
+  również włączyć dla zwykłego Checkpointa. Po porażce host naciska R, aby
+  wznowić od ostatniego punktu, T, aby zacząć od początku, lub N, aby wyjść.
+  Bez punktu wznowienia R uruchamia misję od początku.
+
+Obiekty
+- Motyw Neon ma większy odstęp między paskiem zakładek a polem Category.
+- W motywie Paper dossier katalog modeli i lista umieszczonych obiektów
+  mają papierowe wiersze z osobnym przewijaniem.
+- Zakładka Objects pozwala umieszczać obiekty na mapie. Cele kategorii
+  Objects można łączyć w jednej misji z pojazdami z warsztatu.
+- Objects jest w górnym pasku zakładek. Przełączenie zakładki chowa
+  poprzednią kartę w układzie Paper Dossier i w natywnym GUI.
+
+Warsztat pojazdu
+- W Vehicles zaznacz pojazd i kliknij Vehicle workshop. W oknie Edit
+  selected dostępny jest też przycisk Workshop.
+- Przeciągnij myszą, aby obrócić model. Kółko przybliża i oddala widok.
+  Możesz też włączyć Auto rotate. Punkty na modelu wybierają kategorię
+  lub otwierają maskę, bagażnik lub drzwi w podglądzie.
+- Body paint, Accent paint i Headlights pokazują próbki kolorów.
+  Custom RGB pozwala podać własny kolor. Paintjobs zawiera malowania
+  dostępne dla danego modelu.
+  Lista kategorii pokazuje wszystkie sloty części zgłaszane przez MTA
+  dla tego pojazdu. Możesz również ustawić własny tekst tablicy.
+- Apply zatwierdza zmiany w edytorze. Zapisz misję, aby trafiły do JSON-a.
+  Cancel lub F7 zamyka podgląd bez zapisywania zmian z warsztatu.
+- Move vehicle w Vehicles lub Edit selected pozwala wskazać nowe miejsce
+  celownikiem. Lewy przycisk zatwierdza, kółko obraca, a prawy przycisk
+  lub F7 anuluje. Przestawienie pojazdu zmienia jego pozycję startową.
+  Waypointy i nagrane trasy zachowują swoje współrzędne.
+
+Zmiany w 0.3.4.8
+- Gość, który zginie, pozostaje w drużynie jako obserwator do ponowienia
+  przez hosta. Pozostali mogą dalej zaliczać cele drużynowe.
+- Friendly z Behaviour ustawionym na Ally Follow ma opcję Follow into
+  vehicle. Aktor podbiega do pojazdu hosta i zajmuje wolne miejsce
+  pasażera, gdy pojazd stoi lub porusza się powoli.
+- Player animation domyślnie przepuszcza misję dalej. Gdy następnym
+  celem jest Cutscene, animacja zaczyna się wraz z nią. Wait for animation
+  wstrzymuje przejście do następnego celu do końca animacji.
+- Collect pick-ups usuwa oznaczenia zebranych przedmiotów osobno dla
+  każdego uczestnika.
+
+Numeracja poprawek
+Każda kolejna poprawka zwiększa ostatni człon wersji o 1. Po 0.3.4.1
+następują 0.3.4.2, 0.3.4.3 itd. Numer aktualizujemy w meta.xml i w nazwie
+katalogu wydania zawierającego paczkę dyom_mta.zip.
+
+Import zapisanych misji
+- Skopiuj plik JSON misji DYOM MTA do katalogu missions w rozpakowanym
+  resource dyom_mta na serwerze. Obsługiwane są nazwy klucz.json oraz
+  __dyom_v2_klucz.json. Klucz może mieć do 32 znaków i zawierać litery
+  ASCII, cyfry, podkreślenia lub myślniki.
+- Serwer sprawdza katalog przy starcie i co 10 sekund. Przycisk Refresh
+  w Saved missions odświeża listę i zgłasza liczbę wykrytych importów.
+  Poprawne pliki otrzymują wpis w mission_library_v2.json. W bibliotece
+  pojawiają się pod nazwą zapisaną wewnątrz JSON-a.
+- Błędy importu są wypisywane w dzienniku serwera. Import akceptuje starszy
+  zapis pozycji kamery cutscenek w polach x, y oraz z.
+- Zaimportowane misje można uruchomić i otworzyć w edytorze. Zapis pliku
+  z aktywną nagrodą wymaga konta z odpowiednim uprawnieniem.
+- Pliki misji i indeks biblioteki są zapisywane jako wielowierszowy JSON
+  z wcięciami. Starsze pliki przyjmują ten układ przy kolejnym zapisie.
+
+Instalacja
+1. Wgraj dyom_mta.zip do mods/deathmatch/resources. Możesz też rozpakować go do
+   folderu resources/dyom_mta, tak żeby meta.xml znajdował się bezpośrednio w nim.
+   Wybierz jeden z tych wariantów. Przy aktualizacji istniejącego resource’u
+   zrób kopię mission_library_v2.json, index.json i katalogu missions,
+   a potem podmień skrypty oraz meta.xml.
+2. W konsoli serwera wykonaj refresh, a następnie start dyom_mta.
+   Przy podmianie działającego resource’u użyj restart dyom_mta.
+3. W grze wpisz /dyom. Zapis misji wymaga zalogowania na konto MTA.
+   /missions otwiera bibliotekę, a /exitmission przerywa bieżącą misję.
+   F4 przełącza sterowanie postacią i kursor przy otwartym edytorze.
+   Przeciągnij tytuł Mission Editor, aby przesunąć teczkę.
+   Zakładka Player obok Mission zawiera ustawienia postaci, w tym Health
+   i Rotate player. Obrót ustawia kierunek postaci przy celu 0.
+   W Settings przełączysz wygląd między Paper dossier i Default MTA GUI.
+   W ustawieniach aktora, pojazdu i pick-upu suwak Rotation pokazuje obrót
+   na podglądzie. Apply changes zapisuje zmianę, a Cancel ją cofa.
+
+Pierwsza misja
+1. W zakładce Mission wpisz nazwę. W zakładce Player wybierz Starting point.
+   Naceluj na miejsce w świecie, naciśnij X i wróć do menu przez F7.
+2. Umieść aktorów, pojazdy i pick-upy w ich zakładkach.
+   Zaznacz wiersz i wybierz Edit selected, żeby ustawić szczegóły.
+   W Vehicles wpisz nazwę lub ID w Search i wybierz Search albo Enter.
+   Opcja Arrow colour wybiera kolor strzałki. Włącz Show a mission arrow,
+   aby ją pokazać. Default przywraca domyślny kolor danego typu elementu.
+3. W Objectives wybierz typ z listy i wybierz Add objective.
+   Go to objective przenosi do celu albo w pobliże powiązanego elementu.
+   Cel bez własnego miejsca korzysta z ostatniego miejsca na liście celów
+   lub z pozycji startowej.
+   Cele przestrzenne ustawiasz w świecie przez X. Otwórz Edit selected,
+   żeby zmienić warunki lub współrzędne. Up i Down zmieniają kolejność.
+4. Test od razu uruchamia szkic. Save zapisuje misję w bibliotece pod jej nazwą.
+   Wczytanie cudzej misji do edytora pozwala zapisać ją pod inną nazwą.
+
+Mapa w trybie edycji
+- Zielony punkt oznacza start gracza, czerwony aktora, niebieski pojazd,
+  fioletowy pick-up, a złoty cel misji.
+- Oznaczenia są widoczne na radarze i mapie także przy ukrytym panelu (F7).
+
+Trasy aktorów i pojazdów
+- W Actors ustaw Patrol i wybierz Place patrol waypoints. W Vehicles wybierz
+  Place route waypoints, aby pojazd ruszył po pojawieniu się w misji.
+- W Objectives dodaj Sequence dla aktora albo Drive route dla pojazdu,
+  wybierz identyfikator celu i użyj Place waypoints. Cel uruchamia trasę
+  i przepuszcza misję dalej. Kolejny Drive route z akcją Stop kończy jazdę.
+- Lewy przycisk myszy dodaje punkt, Backspace usuwa ostatni, a prawy
+  przycisk lub F7 kończy edycję. Pętle wymagają co najmniej dwóch punktów.
+- Pojazd zwalnia i zaczyna skręcać przed zakrętem. Wysokość pojazdu,
+  zawieszenie i kontakt z nawierzchnią wynikają z fizyki gry.
+  Prędkość w km/h i pętlę ustawisz przez Edit selected.
+- Stawiaj waypointy na przejezdnej nawierzchni. Trasa może zaokrąglać
+  zakręty, więc w ciasnych miejscach zostaw odstęp od ścian i przeszkód.
+- Zakładka Stats pokazuje sumę punktów i wykorzystanie limitu każdej trasy.
+
+Animacje i wygląd
+- Początkową animację ustawisz przez Actors → Edit selected. W Objectives
+  wybierz Actors → Animation albo Player → Player animation, aby odtworzyć
+  animację w określonym momencie i ustawić czas trwania.
+- Actors → Edit selected → Action queue uruchamia maksymalnie 12 akcji
+  po spawnie aktora na piechotę. Dodaj animacje i ruch w dowolnej kolejności.
+  Animacja przechodzi dalej po ustawionym czasie. Ruch kończy się po dojściu
+  do ostatniego waypointa lub po opcjonalnym limicie czasu.
+  Wybierz Place waypoints w kolejce, aby ustawić trasę konkretnego kroku.
+  Po zakończeniu kolejki wraca zwykłe AI. Cel przypisujący aktorowi nowe
+  zadanie lub ruch może zakończyć kolejkę wcześniej.
+- Dla skina 0 Player options zawiera kategorię ubrania i listę elementów.
+  W Vehicles → Edit selected można wybrać podstawowy i dodatkowy kolor.
+- Change time / weather w kategorii Events zmienia pogodę, godzinę albo oba
+  ustawienia. Wybierz Unchanged dla pogody lub wpisz -1 w polu godziny,
+  jeśli dane ustawienie ma pozostać bez zmian.
+
+Etapy i cele
+- Spawn on objective = 0 umieszcza element przed pierwszym celem. Wyższy
+  numer pojawia się na początku wskazanego celu, licząc od 1.
+- Hide after objective i Protect through objective odnoszą się do końca
+  wskazanego celu. 0 wyłącza warunek. Przy przestawieniu celów numery etapów
+  w ustawieniach elementów dalej oznaczają te same miejsca na liście.
+- Cele odwołują się do numerów widocznych w zakładkach aktorów, pojazdów
+  i pick-upów. Wpisz np. 1,3, żeby wymagać dwóch pick-upów.
+- Przedmiot z odnowieniem nadal liczy się do celu po pierwszym podniesieniu.
+  Checkpoint z opcją Require driver wymaga, żeby gracz prowadził pojazd.
+- W celach Enter i Warp opcje pozostania w pojeździe i drive-by obowiązują
+  przez kolejny cel. W Deliver obowiązują od zajęcia miejsca kierowcy do
+  dostarczenia pojazdu. Actor boards vehicle umieszcza aktora w wybranym
+  fotelu od razu.
+- Photograph vehicle dodaje aparat, jeśli potrzeba. Wyceluj w oznaczony
+  pojazd i zrób zdjęcie. W celach Follow discreetly utrzymuj się między
+  ustawionymi odległościami.
+  Move forward ustala prosty odcinek ruchu od pozycji i kierunku celu.
+  Dla pojazdu wyznacz go na przejezdnym odcinku drogi. Dystans 0 zostawia
+  ruch celu jego bieżącemu zachowaniu.
+- Ubrania wymagają skina CJ (0). Przykładowy wpis w Player options to
+  16,moto,moto. Więcej elementów garderoby rozdziel średnikiem.
+
+Cutscenki (cel Cutscene)
+- Dodaj cel Cutscene w zakładce Objectives i ustaw tryb kamery, czas trwania
+  i napisy. Set camera position otwiera wolną kamerę dla trybów z kadrem.
+  Po ustawieniu kadru wrócisz do okna edycji. Apply changes zapisuje zmiany.
+  Przycisk Camera na liście celów służy do szybkiej zmiany kadru. Preview
+  odtwarza ujęcie, a Backspace przerywa podgląd.
+- Wolna kamera: mysz obraca widok, W A S D poruszają, Spacja i LCtrl zmieniają
+  wysokość, LShift przyspiesza, LAlt zwalnia. Enter zatwierdza klatkę,
+  Backspace albo prawy przycisk myszy anuluje przy zamkniętym menu.
+  Tryb linear prosi najpierw o klatkę początkową,
+  a potem o końcową.
+- Smooth (Linear) łagodnie rozpędza i wyhamowuje kamerę w trybie Linear.
+- Na początku cutscenki zatrzymywana jest postać na piechotę albo pojazd,
+  którym kieruje gracz. Sterowanie wraca po zakończeniu sekwencji.
+- F7 otwiera lub zamyka menu podczas pracy wolnej kamery. Przy zamkniętym
+  menu lewy przycisk myszy przenosi postać do aktualnej pozycji kamery.
+- Tryby: static (stała kamera), linear (płynny ruch od klatki początkowej do
+  końcowej), follow actor i follow player (stała kamera śledzi cel wzrokiem),
+  actor first person, actor third person, player first person
+  i player third person (widok z oczu lub zza pleców).
+- Tryby aktora używają pola Actor ID. Aktor musi istnieć na etapie cutscenki.
+- W edytorze fioletowe znaczniki pokazują położenie kamery, a w trybie
+  linear także koniec ujęcia. Przy perspektywie pierwszej i trzeciej osoby
+  znacznik pojawia się przy pozycji wybranego aktora lub starcie gracza.
+- Po upływie Duration następuje kolejny cel. Napisy pojawiają się na dole
+  ekranu przez całe ujęcie.
+- Podczas cutscenki gracz nie steruje postacią, nie traci zdrowia, a HUD jest
+  ukryty. Kamera powinna znajdować się blisko akcji, bo daleko od gracza świat
+  może się nie wczytać.
+
+GUI Editor 3.1.3
+Układ jest w client/editor_layout.lua. Przy uruchomionym guieditor użyj
+/guied → menu kontekstowe → Load Code → Paste Code, wklej zawartość pliku
+i wybierz Load this code. Żeby dostosować działające kontrolki wraz z ich
+rozmieszczeniem, otwórz /dyom i w menu GUI Editora użyj Load GUI, po czym
+wskaż okno Mission Editor. GUI Editor służy do projektowania panelu.
+Do uruchomienia misji wystarczy dyom_mta.
+
+Uprawnienia serwera
+- Prawo ACL resource.dyom_mta.editorJetpack pozwala korzystać z jetpacka
+  w edytorze. Rozstawianie przez celownik działa także bez tego prawa.
+- Prawo ACL resource.dyom_mta.reward zatwierdza wypłaty w trakcie zapisu
+  misji przez jej autora. Uruchomienie szkicu przez Test nie wypłaca nagrody.
+- Każda sesja ma własny wymiar i jeden wspólny zestaw aktorów, pojazdów i celów.
+
+Kooperacja dla 2–4 graczy
+1. Gracze muszą być na tym samym serwerze i poza pojazdem. Host otwiera
+   /missions, zaznacza zapisaną misję i używa Invite to co-op osobno dla
+   każdego z maksymalnie trzech gości.
+2. Goście mają 60 sekund na wpisanie /dyomjoin. Polecenie /dyomdecline
+   odrzuca zaproszenie lub pozwala opuścić lobby. U hosta zamyka całe lobby.
+   Lista Co-op lobby pokazuje, kto otrzymał zaproszenie i kto dołączył.
+3. Host klika Start co-op lub wpisuje /dyomstart. Misję zaczynają host
+   i goście, którzy zaakceptowali zaproszenia. Random guest skins w lobby
+   losuje różne skiny dla gości. Host zachowuje skin ustawiony w misji.
+4. Każdy ma własne pick-upy. Jeśli cel wymaga zebrania pick-upów, każdy
+   uczestnik musi zebrać własną kopię. Każdy musi odwiedzić checkpoint
+   przynajmniej raz. Komunikat Waiting for pokazuje, na kogo czeka
+   drużyna. Przy wymaganym pojeździe liczą się też pasażerowie,
+   jeśli prowadzi uczestnik misji.
+5. Wszyscy widzą te same cele i cutscenki. Kamera gracza śledzi hosta.
+   Postacie, broń i standardowe nicki gości są ukryte podczas ujęcia.
+   Spacja u hosta pomija ujęcie dla wszystkich.
+6. /exitmission u hosta kończy sesję. Jeśli gość wyjdzie, rozłączy się
+   lub zginie podczas gry, pozostali mogą grać dalej.
+7. Po porażce host naciska R, aby rozpocząć misję od początku dla drużyny,
+   albo N, aby zakończyć sesję. Te skróty działają też w trybie solo.
+   Zatwierdzoną nagrodę otrzymuje host.
+
+
+
+Ruch uliczny i piesi (0.3.6.0)
+- Cel Set traffic włącza lub wyłącza ruch otoczenia. Sterowanie robi host sesji;
+  pojazdy i piesi powstają na serwerze w wymiarze misji, a AI działa u hosta.
+- Auta jeżdżą po prawdziwych pasach z mapy ścieżek GTA:SA (client/paths/san_andreas,
+  czytane przez client/traffic_paths.lua). Planują prędkość przed zakrętami,
+  skrzyżowaniami i czerwonym światłem, trzymają dystans do aut i pieszych,
+  a zakleszczone, wywrócone albo zagubione auta są usuwane.
+- Piesi chodzą po grafie chodników. Jezdnię przekraczają tylko na przejściach:
+  czekają na światło dla pieszych albo aż nadjeżdżający pojazd przejedzie.
+  Postrzeleni lub potrąceni uciekają przez kilka sekund.
+- Stary plik client/vehiclenodes.lua (3,4 MB) nie jest już potrzebny i został usunięty.
+- Dostroić można: CROSS_PENALTY (traffic_paths.lua) oraz ACCEL_BRAKE, ROUTE_SEGS,
+  mnożnik prędkości w traffic_ai.lua.
