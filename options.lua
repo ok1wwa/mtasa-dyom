@@ -71,7 +71,7 @@ function D.hostile(group, other, fightRivals)
     if enemy then return other == "friend" or other == "follow" or (fightRivals ~= false and rival and enemy ~= rival) end
     return (group == "friend" or group == "follow") and rival ~= nil
 end
-D.holdRadius = 10
+D.holdRadius = 6
 function D.validActorBehaviour(group, behaviour)
     if not behaviour or behaviour == "Legacy" then return true end
     if D.enemy(group) then return behaviour == "GUARD" or behaviour == "ASSAULT" or behaviour == "PATROL" end
@@ -111,7 +111,7 @@ function D.equipmentWeapons(value)
     return result
 end
 
-D.attackRadius = {key="attackRadius",label="Attack radius (m)",default=20,min=1,max=100,float=true,slider=true}
+D.attackRadius = {key="attackRadius",label="Attack radius (m)",default=5,min=1,max=100,float=true,slider=true}
 local patrolSpeeds = {"walk","run","sprint"}
 D.maxActorActions = 12
 D.actorActionFields = {
@@ -125,7 +125,7 @@ D.peds = fields(stage(true),position,{
     n("model","Skin ID",0,0,312),n("health","Health",100,1,200),
     n("weapon","Weapon",0,0,46),n("ammo","Ammo",500,0,9999),
     b("dropWeapon","Drop weapon on death",false),
-    n("accuracy","Accuracy (%)",50,0,100),
+    n("accuracy","Accuracy (%)",30,0,100),
     c("group","Group","neutral",D.groups),
     c("behaviour","Behaviour","Legacy",{"Legacy","GUARD","ASSAULT","PATROL","ALLY_HOLD","ALLY_FOLLOW"}),
     b("followVehicle","Follow into vehicle",true),
@@ -135,8 +135,8 @@ D.peds = fields(stage(true),position,{
     t("patrolPath","Patrol waypoints","",450),
     b("patrolLoop","Loop patrol",true),
     c("patrolSpeed","Patrol speed","walk",patrolSpeeds),
-    n("shoot","Weapon skill",500,0,1000),preset("shootPreset","Weapon skill preset"),
-    n("follow","Follow radius (m)",12,3,100),
+    n("shoot","Weapon skill",300,0,1000),preset("shootPreset","Weapon skill preset"),
+    n("follow","Follow radius (m)",5,3,100),
     b("vehicleFire","Shoot from vehicle",true),
     b("dual","Akimbo (22, 26, 28, 32)"),
     n("vehicle","Put in a vehicle (ID, 0 = none)",0,0,50),
