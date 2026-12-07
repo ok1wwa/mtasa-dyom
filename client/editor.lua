@@ -23,6 +23,33 @@ local placementVehicle, placementRotation, placementModel, placementKind
 local selectedPickupKind
 local M
 local layout = DyomLayout
+local preferencePath = "@dyom-interface.xml"
+local editorKey = "u"
+local choosingEditorKey = false
+
+local function getPreference(name)
+    if not fileExists(preferencePath) then return end
+    local preferences = xmlLoadFile(preferencePath,true)
+    if not preferences then return end
+    local value = xmlNodeGetAttribute(preferences,name)
+    xmlUnloadFile(preferences)
+    return value
+end
+
+local function savePreference(name,value)
+    local preferences = (fileExists(preferencePath) and xmlLoadFile(preferencePath))
+        or xmlCreateFile(preferencePath,"interface")
+    if not preferences then return false end
+    local saved = xmlNodeSetAttribute(preferences,name,value) and xmlSaveFile(preferences)
+    xmlUnloadFile(preferences)
+    return saved
+end
+
+local function updateEditorKeyCaption()
+    if not isElement(gui.editorKey) then return end
+    guiSetText(gui.editorKey,choosingEditorKey and "Press a key (Esc to cancel)" or "Open editor: "..editorKey:upper())
+end
+
 local objectiveCategories = {
     {name="Events",types={checkpoint=true,collect=true,collectSet=true,countdown=true,cutscene=true,message=true,wait=true,changeEnvironment=true,parallel=true,retryPoint=true,missionItemCollect=true,missionItemDeliver=true}},
     {name="Player",types={teleport=true,playerDialogue=true,stripWeapons=true,animation=true}},
@@ -1397,7 +1424,6 @@ local function buildGui()
     local themeMenu = guiCreateComboBox(settingsX,settingsPosition.menuY,settingsPosition.menuWidth,105,"",false,shell.settings)
     for _,id in ipairs(themeIds) do guiComboBoxAddItem(themeMenu,layout.themeName(id)) end
     local changingTheme
-    local preferencePath = "@dyom-interface.xml"
     local function chooseTheme(id,save)
         if not layout.setTheme(id) then return end
         changingTheme = true
@@ -1405,28 +1431,13 @@ local function buildGui()
             if themeId == id then guiComboBoxSetSelected(themeMenu,i-1); break end
         end
         changingTheme = false
-        if save then
-            local preferences = (fileExists(preferencePath) and xmlLoadFile(preferencePath))
-                or xmlCreateFile(preferencePath,"interface")
-            if preferences then
-                xmlNodeSetAttribute(preferences,"theme",id)
-                xmlSaveFile(preferences)
-                xmlUnloadFile(preferences)
-            end
-        end
+        if save then savePreference("theme",id) end
     end
     addEventHandler("onClientGUIComboBoxAccepted",themeMenu,function()
         if not changingTheme then chooseTheme(themeIds[guiComboBoxGetSelected(themeMenu)+1],true) end
     end,false)
-    local savedTheme
-    if fileExists(preferencePath) then
-        local preferences = xmlLoadFile(preferencePath,true)
-        if preferences then
-            savedTheme = xmlNodeGetAttribute(preferences,"theme")
-            xmlUnloadFile(preferences)
-        end
-    end
-    chooseTheme(layout.themeName(savedTheme) and (savedTheme or "dossier") or "dossier")
+    local savedTheme = getPreference("theme")
+    chooseTheme(savedTheme and layout.themeName(savedTheme) and savedTheme or "dossier")
 
     local scaleTitleY,previewTitleY = 94,158
     local scaleTitle = label(shell.settings,"Text size",settingsX,scaleTitleY,200)
@@ -1460,6 +1471,11 @@ local function buildGui()
         layout.updateWaypointGuidesCaption()
     end
     addEventHandler("onClientGUIClick",waypointGuides,updateWaypointGuides,false)
+    gui.editorKey = button(shell.settings,"",settingsX,340,settingsPosition.menuWidth,function()
+        choosingEditorKey = true
+        updateEditorKeyCaption()
+    end)
+    updateEditorKeyCaption()
     local function openMissions()
         triggerServerEvent("dyom:requestList",resourceRoot)
     end
@@ -1902,6 +1918,50 @@ addCommandHandler("dyom", function()
         say("Editor OFF.")
     end
 end)
+
+local reservedEditorKeys = {
+    escape=true, f4=true, f5=true, f7=true, f8=true, enter=true, num_enter=true,
+    backspace=true, space=true, x=true, delete=true,
+    lctrl=true, rctrl=true, lalt=true, ralt=true, lshift=true, rshift=true,
+}
+
+local function openEditorWithKey()
+    if choosingEditorKey or editor.testing or isMTAWindowActive() or guiGetInputEnabled()
+        or layout.blocked() or dyomCutsceneActive or dyomCameraBusy()
+        or dyomObjectEditorBusy() or dyomCarrecBusy()
+        or getKeyState("lctrl") or getKeyState("rctrl") or getKeyState("lalt") or getKeyState("ralt") then return end
+    executeCommandHandler("dyom")
+end
+
+local function setEditorKey(key)
+    if reservedEditorKeys[key] or key:match("^mouse") then return false end
+    if key == editorKey then return true end
+    if not bindKey(key,"down",openEditorWithKey) then return false end
+    unbindKey(editorKey,"down",openEditorWithKey)
+    editorKey = key
+    return true
+end
+
+bindKey(editorKey,"down",openEditorWithKey)
+local savedEditorKey = getPreference("editorKey")
+if savedEditorKey then setEditorKey(savedEditorKey) end
+
+addEventHandler("onClientKey",root,function(key,down)
+    if not choosingEditorKey or not down then return end
+    choosingEditorKey = false
+    if layout.selectedPage() == layout.settings and guiGetVisible(gui.window)
+        and not layout.blocked() and not isMTAWindowActive() and not key:match("^mouse") then
+        cancelEvent()
+        if key ~= "escape" then
+            if not setEditorKey(key) then
+                say("Choose a different keyboard key for the editor.")
+            elseif not savePreference("editorKey",editorKey) then
+                say("The editor key changed, but the setting could not be saved.")
+            end
+        end
+    end
+    updateEditorKeyCaption()
+end,true,"high")
 
 addCommandHandler("missions", function()
     if dyomVehicleWorkshopOpen() or editor.vehicleMove then return end
