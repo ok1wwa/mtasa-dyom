@@ -1427,8 +1427,9 @@ local function buildGui()
     local scaleTitle = label(shell.settings,"Text size",settingsX,scaleTitleY,200)
     local uiScale = layout.scale
     local sliderY = settingsPosition.sliderY
-    local textScale = guiCreateScrollBar(settingsX*uiScale,sliderY*uiScale,264*uiScale,20*uiScale,true,false,shell.settings)
-    local scaleValue = label(shell.settings,"",303,sliderY,70)
+    local sliderHeight = 20
+    local textScale = guiCreateScrollBar(settingsX*uiScale,sliderY*uiScale,264*uiScale,sliderHeight*uiScale,true,false,shell.settings)
+    local scaleValue = layout.createFieldLabel(shell.settings,"",303,sliderY,70,sliderHeight)
     local function updateTextScale()
         local percent = math.floor(80+0.6*guiScrollBarGetScrollPosition(textScale)+0.5)
         DyomTextScale = percent/100
@@ -1559,14 +1560,16 @@ local function buildGui()
     gui.vehicles = layout.createRightList(tVehicles)
 
     local pickupTop = layout.formTop
-    rowLabel(tPickups,"Model",10,pickupTop,70)
-    gui.oModel = edit(tPickups,1274,85,pickupTop,84)
-    rowLabel(tPickups,"Weapon",10,pickupTop+32,70)
-    gui.oWeapon = edit(tPickups,0,85,pickupTop+32,84)
-    rowLabel(tPickups,"Ammo",10,pickupTop+64,70)
-    gui.oAmmo = edit(tPickups,500,85,pickupTop+64,84)
-    rowLabel(tPickups,"Spawn ID",10,pickupTop+96,70)
-    gui.oSpawn = edit(tPickups,0,85,pickupTop+96,84)
+    local pickupInputX = 65
+    local pickupLabelWidth = pickupInputX-10
+    rowLabel(tPickups,"Model",10,pickupTop,pickupLabelWidth)
+    gui.oModel = edit(tPickups,1274,pickupInputX,pickupTop,84)
+    rowLabel(tPickups,"Weapon",10,pickupTop+32,pickupLabelWidth)
+    gui.oWeapon = edit(tPickups,0,pickupInputX,pickupTop+32,84)
+    rowLabel(tPickups,"Ammo",10,pickupTop+64,pickupLabelWidth)
+    gui.oAmmo = edit(tPickups,500,pickupInputX,pickupTop+64,84)
+    rowLabel(tPickups,"Spawn ID",10,pickupTop+96,pickupLabelWidth)
+    gui.oSpawn = edit(tPickups,0,pickupInputX,pickupTop+96,84)
     local pickupMenu = guiCreateComboBox(10,pickupTop+132,370,164,"Pick-up name",false,tPickups)
     local pickupChoices = {
         {name="Custom model / ID",model=1274,weapon=0},
