@@ -18,6 +18,7 @@
  <script src="legacy_data.lua" type="server" />
  <script src="server_legacy.lua" type="server" />
  <file src="legacy/DYOM1.dat" download="false" />
+ <file src="legacy/DYOM2.dat" download="false" />
  <script src="client/editor_layout.lua" type="client" />
  <file src="client/ui/clear.png" />
  <file src="client/ui/armour.png" />
