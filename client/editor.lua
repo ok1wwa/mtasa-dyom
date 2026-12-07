@@ -1448,27 +1448,20 @@ local function buildGui()
     end,false)
     local waypointGuides = guiCreateCheckBox(settingsX*uiScale,settingsPosition.waypointsY*uiScale,355*uiScale,26*uiScale,
         "Waypoint guides: On",showWaypointGuides,false,shell.settings)
-    local waypointCaption = guiCreateLabel(settingsX+15,settingsPosition.waypointsY,340,26,"",false,shell.settings)
-    guiLabelSetColor(waypointCaption,0,0,0)
-    guiLabelSetVerticalAlign(waypointCaption,"center")
     local function updateWaypointGuides(button,state)
         if button ~= "left" or (state and state ~= "up") then return end
-        if source == waypointCaption then
-            guiCheckBoxSetSelected(waypointGuides,not guiCheckBoxGetSelected(waypointGuides))
-        end
         showWaypointGuides = guiCheckBoxGetSelected(waypointGuides)
         layout.updateWaypointGuidesCaption()
     end
     addEventHandler("onClientGUIClick",waypointGuides,updateWaypointGuides,false)
-    addEventHandler("onClientGUIClick",waypointCaption,updateWaypointGuides,false)
     local function openMissions()
         triggerServerEvent("dyom:requestList",resourceRoot)
     end
-    layout.registerSettingsControls(themeMenu,waypointGuides,waypointCaption,{
+    layout.registerSettingsControls(themeMenu,waypointGuides,{
         {settingsTitle,settingsX,layout.formTop,270,"appearanceY"},{scaleTitle,settingsX,scaleTitleY,200,"textSizeY"},
         {scaleValue,303,sliderY,70,"sliderY"},{previewTitle,settingsX,previewTitleY,200,"previewTitleY"},
         {versionLabel,settingsX,settingsPosition.versionY,270,"versionY"},
-    },openMissions)
+    },scaleValue,versionLabel,openMissions)
 
     rowLabel(tActors,"Skin",10,37,30); gui.aSkin = edit(tActors,0,45,37,50)
     rowLabel(tActors,"Weapon",105,37,45); gui.aWeapon = numberMenu(tActors,155,40,123,0,46,weaponName,0)

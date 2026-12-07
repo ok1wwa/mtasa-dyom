@@ -11,8 +11,16 @@ local selected
 local white = tocolor(255,255,255)
 local shadow = tocolor(82,61,44,55)
 local headingFont = "default-bold"
+local paperFonts = {regular="default",bold=headingFont,italic=headingFont}
+
+addEventHandler("onClientResourceStart",resourceRoot,function()
+    local styles = {regular="Regular",bold="Bold",italic="BoldItalic"}
+    for key,style in pairs(styles) do
+        paperFonts[key] = dxCreateFont("client/ui/LiberationSerif-"..style..".ttf",16) or paperFonts[key]
+    end
+end)
 local dossier = {
-    ink=tocolor(34,27,24),accent=tocolor(124,49,38),hover=tocolor(255,245,219),
+    ink=tocolor(61,32,17),accent=tocolor(135,36,23),hover=tocolor(255,245,219),
     selection=tocolor(152,74,46,39),rowHover=tocolor(148,102,65,25),
     track=tocolor(118,84,55,64),arrow=tocolor(127,97,68),thumb=tocolor(161,120,87),
     input=tocolor(152,116,76,45),
@@ -65,10 +73,8 @@ local neonPink = tocolor(255,29,143)
 local neonField = {fill=tocolor(42,33,76),line=tocolor(120,98,165),hover=tocolor(58,44,96)}
 local neonMission = {fill=tocolor(30,26,63),line=tocolor(84,69,123),hover=tocolor(48,34,83)}
 local dossierSettings = {
-    appearanceY=formTop, menuY=formTop+28,
-    textSizeY=formTop+56, sliderY=formTop+84,
-    previewTitleY=formTop+112, previewY=formTop+140,
-    waypointsY=formTop+165,
+    x=79, menuY=219, menuWidth=339, sliderY=284, sliderWidth=282,
+    waypointsY=357,
 }
 L.settingsGeometry = settingsGeometry
 L.window = guiCreateStaticImage(left,top,width*scale,height*scale,clearImage,false)
@@ -160,19 +166,19 @@ local function paintButton(item,mx,my,style)
     local palette = colors.buttons[style]
     local hover = contains(x,y,w,h,mx,my)
     paintControl(x,y,w,h,palette,hover)
-    if theme == "dossier" and item.page and style == "green" then rect(x+6,y+h-3,w-12,2,colors.accent) end
     local label = item.page and item.label or guiGetText(item.element)
     local fontSize = item.page and tabFontSize
         or math.min(1.02,(w-8)/math.max(1,dxGetTextWidth(label,1,headingFont)))
     if theme == "dossier" then
         fontSize = math.min(fontSize,item.page and 0.78 or 0.9)
     end
-    textAt(label,x,y,w,h,palette.text or colors.ink,fontSize,headingFont,"center")
+    local font = theme == "dossier" and item.page and paperFonts.bold or headingFont
+    textAt(label,x,y,w,h,palette.text or colors.ink,fontSize,font,"center")
     return hover
 end
 
 local tabX,tabY,tabHeight = 62,124,26
-local dossierTabBar = {x=67,right=439,gap=2,lineY=156}
+local dossierTabBar = {x=69,right=441,y=143,h=23,gap=2,lineY=128}
 
 local function layoutTabs()
     local x,gap,widthScale = tabX,1,1
@@ -187,7 +193,7 @@ local function layoutTabs()
         if theme == "neon" then
             widthScale = (neonFrame.w-6)/totalWidth
         else
-            x,gap = dossierTabBar.x,dossierTabBar.gap
+            x,y,h,gap = dossierTabBar.x,dossierTabBar.y,dossierTabBar.h,dossierTabBar.gap
             widthScale = math.min(1,(dossierTabBar.right-x-(#tabs-1)*gap)/totalWidth)
         end
     end
@@ -204,6 +210,7 @@ local function syncTabs()
     for _, tab in ipairs(tabs) do
         guiSetText(tab.element,nativeMode and tab.label or "")
         guiSetAlpha(tab.element,nativeMode and 1 or 0)
+        if theme == "dossier" then guiBringToFront(tab.element) end
     end
 end
 function L.registerTab(key,label,w,onSelect)
@@ -399,23 +406,21 @@ end
 
 local function syncSettings()
     if not settings then return end
-    local alpha = theme == "neon" and 0 or 1
+    local paper = theme == "dossier"
     local geometry = currentSettingsGeometry()
-    for _,field in ipairs(settings.labels) do
-        local element,x,y,_,dossierRow = unpack(field)
-        guiSetAlpha(element,alpha)
-        guiSetPosition(element,x*scale,((theme == "dossier" and dossierSettings[dossierRow]) or y)*scale,false)
-    end
+    local x = paper and geometry.x-pageX or geometry.x
+    local menuY = paper and geometry.menuY-pageY or geometry.menuY
+    local waypointsY = paper and geometry.waypointsY-pageY or geometry.waypointsY
+    for _,field in ipairs(settings.labels) do guiSetAlpha(field[1],nativeMode and 1 or 0) end
     guiSetVisible(settings.mission,theme == "neon")
-    guiSetVisible(settings.menuButton,theme == "neon")
-    guiSetPosition(settings.menu,settingsGeometry.x*scale,geometry.menuY*scale,false)
-    guiSetSize(settings.menu,(geometry.menuWidth or settingsGeometry.menuWidth)*scale,settings.menuHeight,false)
-    guiSetPosition(settings.waypoints,settingsGeometry.x*scale,geometry.waypointsY*scale,false)
-    guiSetPosition(settings.waypointCaption,(settingsGeometry.x+15)*scale,geometry.waypointsY*scale,false)
-    guiSetVisible(settings.waypointCaption,theme == "dossier")
-    guiSetPosition(textSlider.element,settingsGeometry.x*scale,geometry.sliderY*scale,false)
-    guiSetAlpha(settings.waypoints,alpha)
-    guiSetAlpha(settings.menu,alpha)
+    guiSetVisible(settings.menuButton,not nativeMode)
+    guiSetPosition(settings.menuButton,x*scale,menuY*scale,false)
+    guiSetSize(settings.menuButton,geometry.menuWidth*scale,(paper and 21 or 31)*scale,false)
+    guiSetPosition(settings.menu,x*scale,menuY*scale,false)
+    guiSetSize(settings.menu,geometry.menuWidth*scale,settings.menuHeight,false)
+    guiSetPosition(settings.waypoints,x*scale,waypointsY*scale,false)
+    guiSetAlpha(settings.waypoints,nativeMode and 1 or 0)
+    guiSetAlpha(settings.menu,nativeMode and 1 or 0)
     settings.menuOpen = nil
     L.updateWaypointGuidesCaption()
 end
@@ -426,8 +431,7 @@ end
 
 function L.updateWaypointGuidesCaption()
     local caption = waypointGuidesCaption()
-    guiSetText(settings.waypoints,theme == "dossier" and "" or caption)
-    guiSetText(settings.waypointCaption,caption)
+    guiSetText(settings.waypoints,theme == "dossier" and "Waypoint guides" or caption)
 end
 
 function L.formInset(page)
@@ -494,7 +498,7 @@ function L.setTheme(id)
         end
     end
     if L.statsMemo then guiSetVisible(L.statsMemo,enabled) end
-    if textSlider then guiSetVisible(textSlider.element,id ~= "neon") end
+    if textSlider then guiSetVisible(textSlider.element,nativeMode) end
     syncSettings()
     layoutTabs()
     syncTabs()
@@ -503,7 +507,7 @@ function L.setTheme(id)
     return true
 end
 
-function L.registerSettingsControls(menu,waypoints,waypointCaption,labels,openMissions)
+function L.registerSettingsControls(menu,waypoints,labels,scaleValue,versionLabel,openMissions)
     local g = neonSettings
     local mission = guiCreateButton((g.missionX-pageX)*scale,(g.missionY-pageY)*scale,
         g.missionWidth*scale,g.missionHeight*scale,"",false,L.settings)
@@ -522,13 +526,13 @@ function L.registerSettingsControls(menu,waypoints,waypointCaption,labels,openMi
     end,false)
     local _,menuHeight = guiGetSize(menu,false)
     settings = {menu=menu,menuButton=menuButton,menuHeight=menuHeight,waypoints=waypoints,
-        waypointCaption=waypointCaption,labels=labels,mission=mission}
+        labels=labels,mission=mission,scaleValue=scaleValue,versionLabel=versionLabel}
     syncSettings()
 end
 
 function L.registerTextSlider(element,onChange)
     textSlider = {element=element,change=onChange}
-    guiSetVisible(element,theme ~= "neon")
+    guiSetVisible(element,nativeMode)
 end
 
 function L.useNative(enabled)
@@ -674,16 +678,78 @@ local function drawNeonSettings(mx,my)
 end
 
 local dragging, windowDrag
-local function setSliderFromCursor(x)
-    local position = math.max(0,math.min(100,(x-pageX-neonSettings.x)/neonSettings.sliderWidth*100))
+local function sliderBounds()
+    if theme == "dossier" then
+        return dossierSettings.x+7,dossierSettings.sliderY,dossierSettings.sliderWidth
+    end
+    return pageX+neonSettings.x,pageY+neonSettings.sliderY,neonSettings.sliderWidth
+end
+
+local function setSliderFromCursor(mx)
+    local x,_,w = sliderBounds()
+    local position = math.max(0,math.min(100,(mx-x)/w*100))
     guiScrollBarSetScrollPosition(textSlider.element,position)
     textSlider.change()
+end
+
+local function drawDossierSettings(mx,my)
+    local x,y,w = dossierSettings.x,dossierSettings.menuY,dossierSettings.menuWidth
+    local regular,bold = paperFonts.regular,paperFonts.bold
+    local ink = dossier.ink
+    local open = guiComboBoxIsOpen(settings.menu)
+    if open ~= settings.menuOpen then
+        guiSetAlpha(settings.menu,open and 1 or 0)
+        guiSetVisible(settings.menuButton,not open)
+        settings.menuOpen = open
+    end
+
+    textAt("Interface appearance",x,184,w,27,ink,1,bold,"left")
+    if not open then
+        local hover = contains(x,y,w,21,mx,my)
+        rounded(x,y,w,21,4,hover and dossier.hover or tocolor(239,223,193,245))
+        roundedOutline(x,y,w,21,4,ink,1.2)
+        textAt(L.themeName(),x+9,y,w-35,21,ink,1,regular,"left")
+        for i=0,3 do
+            stroke(x+w-16+i,y+8+i,x+w-8-i,y+8+i,ink,1.1)
+        end
+    end
+
+    local sx,sy,sw = sliderBounds()
+    local thumb = sx+sw*guiScrollBarGetScrollPosition(textSlider.element)/100
+    local hover = contains(sx-6,sy,sw+12,20,mx,my)
+    textAt("Text size",x,252,w,27,ink,1,bold,"left")
+    stroke(sx,sy+10,sx+sw,sy+10,ink,1.8)
+    dxDrawCircle(left+thumb*scale,top+(sy+10)*scale,8*scale,0,360,dossier.hover,dossier.hover,24)
+    local color = hover and dossier.accent or ink
+    dxDrawCircle(left+thumb*scale,top+(sy+10)*scale,7*scale,0,360,color,color,24)
+    textAt(guiGetText(settings.scaleValue),x+w-44,sy,46,20,ink,1,regular,"right")
+
+    y = dossierSettings.waypointsY
+    textAt("Gameplay guides",x,326,w,26,ink,1,bold,"left")
+    roundedOutline(x+2,y+3,15,15,2,ink,1.2)
+    if guiCheckBoxGetSelected(settings.waypoints) then
+        stroke(x+5,y+10,x+8,y+14,ink,1.8)
+        stroke(x+8,y+14,x+14,y+6,ink,1.8)
+    end
+    textAt(guiGetText(settings.waypoints),x+27,y,w-27,22,ink,1,regular,"left")
+    textAt(guiGetText(settings.versionLabel),x,589,w,20,ink,0.82,regular,"left")
+
+    local textScale = DyomTextScale or 1
+    textAt("TEXT PREVIEW",495,258,335,28,ink,0.95,bold,"left")
+    textAt("A Quiet Arrival",495,283,335,42,ink,1.8*textScale,paperFonts.italic,"left")
+    dxDrawText("Meet your contact near the old garage.",left+495*scale,top+326*scale,
+        left+828*scale,top+375*scale,ink,1.16*textScale*scale,regular,"left","top",true,true)
+    stroke(495,376,828,376,dossier.buttons.gold.line,1)
+    textAt("OBJECTIVE",495,381,335,27,ink,0.95,bold,"left")
+    textAt("Reach the marked location.",495,406,335,27,ink,1.12*textScale,regular,"left")
+
+    return hover or contains(x,y,w,26,mx,my)
 end
 
 local function overTitle(mx,my)
     if nativeMode then return contains(nativeX,nativeY,nativeWidth,24,mx,my) end
     if theme == "neon" then return contains(neonFrame.x,neonFrame.y,neonFrame.w,neonFrame.header,mx,my) end
-    return contains(58,73,385,38,mx,my)
+    return contains(69,88,372,40,mx,my)
 end
 
 addEventHandler("onClientClick",root,function(button,state)
@@ -694,12 +760,16 @@ addEventHandler("onClientClick",root,function(button,state)
     end
     if not guiGetVisible(L.window) or (L.blocked and L.blocked()) then return end
     local mx,my = cursor()
-    if theme == "neon" and selected == L.settings and settings and guiComboBoxIsOpen(settings.menu) then return end
-    if theme == "neon" and selected == L.settings and textSlider
-        and contains(pageX+neonSettings.x,pageY+neonSettings.sliderY,neonSettings.sliderWidth,24,mx,my) then
-        dragging = "textSlider"
-        setSliderFromCursor(mx)
-        return
+    if not nativeMode and selected == L.settings then
+        if settings and guiComboBoxIsOpen(settings.menu) then return end
+        local x,y,w = sliderBounds()
+        local hit = theme == "dossier" and contains(x-6,y,w+12,20,mx,my)
+            or theme == "neon" and contains(x,y,w,24,mx,my)
+        if textSlider and hit then
+            dragging = "textSlider"
+            setSliderFromCursor(mx)
+            return
+        end
     end
     if overTitle(mx,my) then
         windowDrag = {x=mx*scale,y=my*scale}
@@ -756,7 +826,7 @@ addEventHandler("onClientRender",root,function()
         guiSetPosition(nativeWindow,left+nativeX*scale,top+nativeY*scale,false)
         mx,my = cursor()
     else windowDrag = nil end
-    if dragging == "textSlider" and theme == "neon" and selected == L.settings and mx and getKeyState("mouse1") then
+    if dragging == "textSlider" and not nativeMode and selected == L.settings and mx and getKeyState("mouse1") then
         setSliderFromCursor(mx)
     elseif not nativeMode and type(dragging)=="table" and my and selected==dragging.page and getKeyState("mouse1") then
         local paper=dragging.paper
@@ -766,8 +836,7 @@ addEventHandler("onClientRender",root,function()
             paper.offset=math.floor(fraction*limit+0.5)
         end
     else dragging=nil end
-    local geometry = currentSettingsGeometry()
-    local previewY = pageY+geometry.previewY
+    local previewY = pageY+settingsGeometry.previewY
     if nativeMode then
         if not (L.blocked and L.blocked()) then
             for _,tab in ipairs(tabs) do
@@ -791,17 +860,24 @@ addEventHandler("onClientRender",root,function()
         drawNeonFrame(pageTitle,subtitle)
     else
         image("client/ui/dossier-clear.png",0,0,width,height)
-        rect(dossierTabBar.x,dossierTabBar.lineY,dossierTabBar.right-dossierTabBar.x,1,dossier.buttons.gold.line)
-        textAt("TOP SECRET",262,18,102,24,colors.accent,0.83,"default-bold","center")
-        textAt("MISSION EDITOR",60,73,383,39,colors.ink,1.35,"default-bold","center",1)
-        textAt(pageTitle,478,88,204,45,colors.ink,1.35,"default-bold","left")
-        textAt(subtitle,479,132,197,28,colors.accent,0.98,"default-bold","left")
+        local bold = paperFonts.bold
+        stroke(dossierTabBar.x,dossierTabBar.lineY,dossierTabBar.right,dossierTabBar.lineY,dossier.buttons.gold.line,1.4)
+        textAt("TOP SECRET",262,18,102,32,colors.accent,0.98,bold,"center")
+        textAt("MISSION EDITOR",71,88,370,36,colors.ink,1.65,bold,"left")
+        if selected == L.settings then
+            textAt("MISSION FILE",486,100,203,36,colors.accent,1.65,bold,"left")
+            stroke(484,140,677,140,colors.accent,1.4)
+        else
+            textAt(pageTitle,478,88,204,45,colors.ink,1.46,bold,"left")
+            textAt(subtitle,479,132,197,28,colors.accent,1,bold,"left")
+        end
     end
     local hand = windowDrag ~= nil or overTitle(mx,my)
     if not tabFontSize then
         tabFontSize = 1.02
+        local font = theme == "dossier" and paperFonts.bold or headingFont
         for _,tab in ipairs(tabs) do
-            tabFontSize = math.min(tabFontSize,(tab.w-8)/math.max(1,dxGetTextWidth(tab.label,1,headingFont)))
+            tabFontSize = math.min(tabFontSize,(tab.w-7)/math.max(1,dxGetTextWidth(tab.label,1,font)))
         end
     end
     for _, tab in ipairs(tabs) do
@@ -816,11 +892,10 @@ addEventHandler("onClientRender",root,function()
     end
     for _,paper in ipairs(paperLists[selected] or {}) do drawPaperList(paper,mx,my) end
     if selected==L.settings then
-        local x = pageX+settingsGeometry.x
         if theme == "neon" then
             hand = drawNeonSettings(mx,my) or hand
-        else
-            textAt("Mission text preview",x,previewY,345,20,colors.ink,DyomTextScale or 1,"default-bold","left")
+        elseif settings then
+            hand = drawDossierSettings(mx,my) or hand
         end
     end
     if hand and mx and not isMTAWindowActive() then
