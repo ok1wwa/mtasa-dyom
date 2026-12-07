@@ -1769,24 +1769,53 @@ function beginObjective(s)
         if not o.waitForAnimation then after(s,50,function() advance(p) end,s.objTimers) end
     elseif kind == "phoneCall" then
         local who = (o.caller or "") ~= "" and ("~y~"..o.caller.."~s~: ") or ""
-        triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,who..(o.text or ""),(o.seconds+(isPedInVehicle(p) and 0 or 2.8))*1000)
-        if isPedInVehicle(p) then
-            after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
-        else
-            local free = not o.phoneLock
-            setPedAnimation(p,"ped","phone_in",1400,false,false,free,true)
-            s.playerAnimation = o
-            after(s,1400,function()
-                if not isCurrent(s,o) then return end
-                setPedAnimation(p,"ped","phone_talk",o.seconds*1000,true,false,free,false)
-                after(s,o.seconds*1000,function()
-                    if not isCurrent(s,o) then return end
-                    setPedAnimation(p,"ped","phone_out",1400,false,false,free,false)
-                    after(s,1400,function()
-                        if s.playerAnimation == o then setPedAnimation(p); s.playerAnimation = nil end
-                        if isCurrent(s,o) then advance(p) end
-                    end,s.objTimers)
+        local nextCall = m.objectives[s.idx+1] and m.objectives[s.idx+1].type == "phoneCall"
+        local free = not o.phoneLock
+        local function talk()
+            if isPedInVehicle(p) or not isPedOnGround(p) then return end
+            setPedAnimation(p,"ped","phone_talk",-1,true,false,free,false)
+        end
+        local function finish()
+            if not isCurrent(s,o) then return end
+            if nextCall then
+                -- consecutive phone calls: keep the phone up
+                advance(p)
+            else
+                s.phoneUp = nil
+                if isPedInVehicle(p) then
+                    s.playerAnimation = nil
+                    return advance(p)
+                end
+                setPedAnimation(p,"ped","phone_out",1400,false,false,free,false)
+                after(s,1400,function()
+                    if s.playerAnimation == o then setPedAnimation(p); s.playerAnimation = nil end
+                    if isCurrent(s,o) then advance(p) end
                 end,s.objTimers)
+            end
+        end
+        if isPedInVehicle(p) then
+            triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,who..(o.text or ""),o.seconds*1000)
+            after(s,o.seconds*1000,function() if isCurrent(s,o) then advance(p) end end,s.objTimers)
+        else
+            local lead = s.phoneUp and 0 or 1400
+            triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,who..(o.text or ""),(o.seconds+lead/1000)*1000)
+            s.playerAnimation = o
+            s.phoneUp = true
+            if lead > 0 then setPedAnimation(p,"ped","phone_in",lead,false,false,free,true) end
+            after(s,lead,function()
+                if not isCurrent(s,o) then return end
+                talk()
+                -- the game drops the animation while the player walks; bring it back when they stand still
+                local watch = setTimer(function()
+                    if running[s.player] ~= s or not isCurrent(s,o) then return end
+                    local block,name = getPedAnimation(p)
+                    if name ~= "phone_talk" then
+                        local vx,vy = getElementVelocity(p)
+                        if vx*vx+vy*vy < 0.0004 then talk() end
+                    end
+                end,250,0)
+                s.objTimers[#s.objTimers+1] = watch
+                after(s,o.seconds*1000,finish,s.objTimers)
             end,s.objTimers)
         end
     elseif kind == "missionTimer" then

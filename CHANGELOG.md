@@ -3,6 +3,13 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.13.1 - Edition 11b: phone call tweaks
+- The player can now **move during a call by default** (Lock player during call is off by default). MTA cannot blend the
+  phone animation onto the upper body while walking, so the phone is shown whenever the player stands still and is
+  brought back as soon as they stop; while walking the game plays the normal walk animation.
+- **Consecutive Phone call objectives** keep the phone up: the take-out animation plays only for the first call and the
+  put-away animation only after the last one.
+
 ## 0.3.13.0 - Edition 11: phone call objective
 - New objective **Phone call** (Optional: Player). The player takes out a phone (ped/phone_in), talks (phone_talk) for
   the chosen **Duration**, then puts it away (phone_out). The objective advances when the phone is put away.
