@@ -1,5 +1,5 @@
 -- Mission editor (client)
--- /dyom = toggle editor | F7 = show/hide menu | X = place selected tool at crosshair
+-- /dyom or F7 (default) = toggle editor | U = show/hide menu | X = place selected tool at crosshair
 -- /missions = browse saved missions | /exitmission = quit a running mission
 
 local sw, sh = guiGetScreenSize()
@@ -33,7 +33,7 @@ local selectedPickupKind
 local M
 local layout = DyomLayout
 local preferencePath = "@dyom-interface.xml"
-local editorKey = "u"
+local editorKey = "f7"
 local choosingEditorKey = false
 
 local function getPreference(name)
@@ -721,12 +721,12 @@ addEventHandler("onClientRender", root, function()
         dxDrawText("+", sw / 2 - 20, sh / 2 - 20, sw / 2 + 20, sh / 2 + 20, tocolor(255, 255, 255, 255),
             1.6, "default-bold", "center", "center")
         local hint = editor.tool == "patrolWaypoints"
-            and "Waypoints: [LMB] add   [Backspace] remove last   [RMB / F7] finish"
-            or editor.tool == "moveVehicle" and "Move vehicle: [LMB] confirm   [Wheel] rotate   [RMB / F7] cancel"
-            or editor.tool == "checkpoint" and "Checkpoints: [LMB] add   [RMB / F7] finish"
+            and "Waypoints: [LMB] add   [Backspace] remove last   [RMB / U] finish"
+            or editor.tool == "moveVehicle" and "Move vehicle: [LMB] confirm   [Wheel] rotate   [RMB / U] cancel"
+            or editor.tool == "checkpoint" and "Checkpoints: [LMB] add   [RMB / U] finish"
             or (D.itemObjectives[editor.tool] and "Place with LMB\nRMB: editor"
                 or ((editor.tool == "vehicle" or editor.tool == "actor" or editor.tool == "start" or editor.tool == "pickup") and "Place with LMB\nRotate with mouse wheel"
-                or ("Tool: " .. editor.tool .. "   [X] place   [F7] menu")))
+                or ("Tool: " .. editor.tool .. "   [X] place   [U] menu")))
         dxDrawText(hint, 0, sh * 0.55, sw, sh * 0.6,
             tocolor(255, 255, 255, 255), 1.1, "default-bold", "center", "center")
     end
@@ -860,7 +860,7 @@ local function beginWaypoints(row,key,subject,onFinish)
     editor.onWaypointsDone = onFinish
     layout.setVisible(false)
     showCursor(false)
-    say("Left click to place waypoints. Backspace removes the last point. Right click or F7 finishes.")
+    say("Left click to place waypoints. Backspace removes the last point. Right click or U finishes.")
 end
 
 openActionQueue = function(index,actor,selection)
@@ -1052,9 +1052,9 @@ local function addObjective(kind)
         editor.placement,editor.tool,editor.placementAnchor = o,kind,anchor
         layout.setVisible(false)
         showCursor(false)
-        say(kind == "checkpoint" and "Left click to place checkpoints. Right click or F7 finishes."
+        say(kind == "checkpoint" and "Left click to place checkpoints. Right click or U finishes."
             or mousePlacement[kind] and "Place with LMB. RMB returns to the editor."
-            or "Aim at the world and press X to place. F7 reopens the editor.")
+            or "Aim at the world and press X to place. U reopens the editor.")
         return
     end
     local index = insertObjective(o,anchor)
@@ -1342,7 +1342,7 @@ local function setTool(id)
         placementRotation = (rot + (id == "actor" and 180 or 0)) % 360
     end
     say((id == "vehicle" or id == "actor" or id == "start" or id == "pickup") and "Place with LMB. Rotate with mouse wheel. RMB returns to the editor."
-        or ("Tool: " .. id .. ". Aim and press X to place. F7 reopens the editor."))
+        or ("Tool: " .. id .. ". Aim and press X to place. U reopens the editor."))
 end
 
 local function buildGui()
@@ -1970,7 +1970,7 @@ addCommandHandler("dyom", function()
         layout.setVisible(true)
         showCursor(true)
         rebuildPreview()
-        say("Editor ON. F7 toggles the menu. X places the selected tool.")
+        say("Editor ON. U toggles the menu. X places the selected tool.")
     else
         dyomCloseInspector()
         editor.tool,editor.placement = nil,nil
@@ -1982,7 +1982,7 @@ addCommandHandler("dyom", function()
 end)
 
 local reservedEditorKeys = {
-    escape=true, f4=true, f5=true, f7=true, f8=true, enter=true, num_enter=true,
+    escape=true, f4=true, f5=true, u=true, f8=true, enter=true, num_enter=true,
     backspace=true, space=true, x=true, delete=true,
     lctrl=true, rctrl=true, lalt=true, ralt=true, lshift=true, rshift=true,
 }
@@ -2046,8 +2046,8 @@ local function exitWithKey()
 end
 bindKey(exitKey,"down",exitWithKey)
 addCommandHandler("dyomexitkey",function(_,key)
-    if not key or key:lower() == "f8" or key:lower() == "f5" or key:lower() == "f7" then
-        return say("Usage: /dyomexitkey <key>. F5, F7 and F8 are reserved.")
+    if not key or key:lower() == "f8" or key:lower() == "f5" or key:lower() == "f7" or key:lower() == "u" then
+        return say("Usage: /dyomexitkey <key>. F5, F7, F8 and U are reserved.")
     end
     if key:lower() == exitKey:lower() then return end
     if bindKey(key,"down",exitWithKey) then
@@ -2065,7 +2065,8 @@ local function finishPlacement()
     showEditor()
 end
 
-bindKey("F7", "down", function()
+bindKey("u", "down", function()
+    if isMTAWindowActive() or guiGetInputEnabled() then return end
     if not editor.active or editor.testing or dyomVehicleWorkshopOpen() or (dyomCameraBusy() and not dyomFreeCamActive()) then return end
     if editor.vehicleMove then return finishVehicleMove() end
     if dyomInspectorOpen() then dyomCloseInspector(); return end
