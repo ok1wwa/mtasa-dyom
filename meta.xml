@@ -46,5 +46,6 @@
  <script src="client/mission_effects.lua" type="client" />
  <script src="client/cutscene.lua" type="client" />
  <script src="client/legacy_robot.lua" type="client" />
+ <script src="client/legacy_player.lua" type="client" />
  <script src="client/legacy_ui.lua" type="client" />
 </meta>
