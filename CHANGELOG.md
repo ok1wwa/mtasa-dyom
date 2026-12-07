@@ -3,6 +3,14 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.0.0 - Legacy DYOM player (experimental)
+- New `/dyomlegacy` command: a separate play-only player for original DYOM 8.1 `.dat` missions. Put `.dat` files in the resource's `legacy` folder (and list them as `<file>` in meta.xml). Solo play and co-op (invite, `/dyomjoin`, `/dyomstart`) work through the normal mission runtime. No editing.
+- `.dat` files are parsed natively on the server (`server_legacy.lua`), no converter needed.
+- Spawn/hide follow the DYOM 8.1 script (0-based current objective). If actors appear one objective late/early, change `SPAWN_SHIFT` / `HIDE_SHIFT` at the top of `server_legacy.lua`.
+- Legacy vehicle routes are "robotic": the vehicle is moved along the path by its syncer (`client/legacy_robot.lua`), no wheels or driver AI. Speed styles 72/108/144 km/h, loops, aircraft in 3D. Drivers stay seated; "leave car" actors step out at the route end.
+- Not supported yet: wanted level, timers, money, phone calls, player walk routes, "attack/follow player" drivers, enter-car animations (actors are placed in the car).
+- Untested in MTA.
+
 ## 0.3.9.0 - Legacy DYOM routes
 - Routes can be much longer: waypoint text limit raised from 450 to 1800 characters (DYOM's 64-point routes fit).
   Applies to actor patrol paths, vehicle routes, actor "move" steps and the "actor task" objective.

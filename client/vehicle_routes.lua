@@ -345,7 +345,7 @@ addEventHandler("onClientPreRender", root, function(ms)
     end
 
     for vehicle, route in pairs(legacyRoutes) do
-        if not carrecActive[vehicle] and isElement(vehicle) and isElementStreamedIn(vehicle)
+        if not route.robot and not carrecActive[vehicle] and isElement(vehicle) and isElementStreamedIn(vehicle)
             and isElementSyncer(vehicle) and not isVehicleBlown(vehicle) and not isElementFrozen(vehicle) then
             local driver = getVehicleOccupant(vehicle, 0)
             if not driver or getElementType(driver) ~= "player" then
