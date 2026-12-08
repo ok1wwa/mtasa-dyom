@@ -165,7 +165,10 @@ local function describe(o)
     local t, d = o.type, D.names[o.type] or o.type
     if O.OBJECTIVE_TYPES[t] then d = ("%s (ID %s)"):format(d,tostring(o.target or "-"))
     elseif t == "setWantedLevel" then
-        d = ("Set wanted: %d★%s"):format(o.stars or 2,o.lockWanted and " (Locked)" or "")
+        local stars,minStars,maxStars = DyomWanted.starRange(o)
+        d = ("Set wanted: %d★"):format(stars)
+        if minStars > 0 or maxStars < 6 then d = d .. (" (min %d, max %d)"):format(minStars,maxStars) end
+        if o.lockWanted then d = d .. " (Locked)" end
     elseif t == "disableWantedLevel" then d = "Turn off wanted level"
     elseif t == "setTraffic" then
         d = o.trafficEnabled ~= false

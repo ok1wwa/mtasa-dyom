@@ -3,6 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.4 - Wanted level minimum and maximum stars
+- Set wanted level now has Minimum stars (the level never drops below it, so police keep chasing until a Clear wanted level objective) and Maximum stars (crimes cannot raise the level above it). Both can change from one Set wanted level objective to the next. Clear wanted level and Turn off wanted level reset them.
+- Lock for whole mission still works and acts as a minimum equal to the set level. The objective list shows the range, e.g. "Set wanted: 2★ (min 1, max 4)".
+- Out-of-sight decay stops at the minimum and the HUD evade bar updates on each lost star. Heat from crimes is capped at the maximum so it cannot build up beyond it.
+- Untested in MTA.
+
 ## 0.4.3 - Route ghost preview (merged from carrec-upgrades)
 - Carrec routes: recording and playback now handle every supported type properly. Planes record and replay their landing gear. Helicopters and planes hold their position at the end of a non-looping route instead of dropping, until a player gets in.
 - Route ghost: a translucent copy of each vehicle with a recorded or waypoint route replays it in the editor, so you can see how it will move. Toggle with the **Ghost preview** button on the Vehicles tab or `/dyomghost`.
