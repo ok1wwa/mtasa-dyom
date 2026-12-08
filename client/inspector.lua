@@ -6,6 +6,8 @@ local cancelActive
 
 function dyomCloseInspector()
  if not active then return end
+ if DyomAnimationBrowser then DyomAnimationBrowser.close() end
+ if DyomPlayerPreview then DyomPlayerPreview.stopAnimation() end
  local frame,onCancel = active,cancelActive
  active,cancelActive = nil,nil
  destroyElement(frame)
@@ -535,47 +537,40 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  guiSetText(animationLabels.anim,"")
  local chooseButton = guiCreateButton(bx,by,bwidth,26,describeAnimation(),false,pane)
  local clearButton = guiCreateButton(cx,cy,bwidth,26,"Clear animation",false,pane)
+ local function previewModel()
+  local model = modelControl and tonumber(guiGetText(modelControl))
+  local target = targetControl and tonumber(guiGetText(targetControl))
+  return model or (preview and preview.skin and preview.skin(target)) or 0
+ end
+ local function previewCurrent()
+  local block,clip = readAnimation()
+  if block ~= "" and clip ~= "" then DyomPlayerPreview.animation(previewModel(),block,clip)
+  else DyomPlayerPreview.stopAnimation() end
+ end
  addEventHandler("onClientGUIClick",chooseButton,function(button)
   if button ~= "left" then return end
   local data = browseAnimation()
+  data.onSelect = function(block,clip) DyomPlayerPreview.animation(previewModel(),block,clip) end
   data.onPick = function(block,value)
    pickAnimation(block,value)
    guiSetText(chooseButton,describeAnimation())
+   previewCurrent()
   end
-  data.onPreview = function(block,value,restore)
-   local model = modelControl and tonumber(guiGetText(modelControl))
-   local target = targetControl and tonumber(guiGetText(targetControl))
-   model = model or (preview and preview.skin and preview.skin(target)) or 0
-   local clip = value
-   guiSetVisible(frame,false)
-   local ok = DyomAssetPreview.animation(model,block,clip,function() restorePreview(); restore() end)
-   if not ok then guiSetVisible(frame,true) end
-   return ok
-  end
+  data.onClose = previewCurrent
   DyomAnimationBrowser.open(data)
+  previewCurrent()
  end,false)
+ if readAnimation() ~= "" then previewCurrent() end
  addEventHandler("onClientGUIClick",clearButton,function(button)
   if button ~= "left" then return end
   pickAnimation("",nil)
   guiSetText(chooseButton,describeAnimation())
+  DyomPlayerPreview.stopAnimation()
  end,false)
  end
  local status = guiCreateLabel(15,h-70,w-30,26,"",false,frame)
  guiLabelSetColor(status,255,190,110)
  guiLabelSetHorizontalAlign(status,"left",true)
- if readAnimation then
-  guiSetSize(status,w-170,26,false)
-  local preview = guiCreateButton(w-145,h-70,130,25,"Preview animation",false,frame)
-  addEventHandler("onClientGUIClick",preview,function(button)
-   if button ~= "left" then return end
-   local block,clip = readAnimation()
-   if block == "" or clip == "" then return guiSetText(status,"Select an animation block and clip.") end
-   local model = modelControl and tonumber(guiGetText(modelControl))
-   local target = targetControl and tonumber(guiGetText(targetControl))
-   model = model or (preview and preview.skin and preview.skin(target)) or 0
-   if DyomAssetPreview.animation(model,block,clip,restorePreview) then guiSetVisible(frame,false) end
-  end,false)
- end
  if hasCarrec and C then
   local info = C.info(row.routeRec)
   if info then

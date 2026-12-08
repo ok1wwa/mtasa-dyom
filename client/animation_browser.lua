@@ -9,7 +9,7 @@ local function lower(text) return tostring(text or ""):lower() end
 
 -- opts: blocks (array of names), clipsOf(block) -> array of {label=, value=},
 --       block / clip (current choice; clip is a value), onPick(block,value),
---       onPreview(block,value,restore), onClose()
+--       onSelect(block,value) (preview in the editor panel), onClose()
 function DyomAnimationBrowser.open(opts)
     DyomAnimationBrowser.close()
     local w,h = math.min(580,sw-12),math.min(480,sh-12)
@@ -101,25 +101,19 @@ function DyomAnimationBrowser.open(opts)
         addEventHandler("onClientGUIClick",control,function(btn) if btn == "left" then fn() end end,false)
         return control
     end
-    local third = (w-40)/3
-    button("Preview",14,third,function()
-        local clip = chosen()
-        if not clip or not state.block then return guiSetText(status,"Select an animation first.") end
-        if not opts.onPreview then return end
-        guiSetVisible(win,false)
-        local ok = opts.onPreview(clip.block or state.block,clip.value,function()
-            if isElement(win) then guiSetVisible(win,true); guiBringToFront(win) end
-        end)
-        if not ok then guiSetVisible(win,true) end
-    end)
-    button("Select",20+third,third,pick)
-    button("Cancel",26+third*2,third,function() DyomAnimationBrowser.close() end)
+    local half = (w-34)/2
+    button("Select",14,half,pick)
+    button("Cancel",20+half,half,function() DyomAnimationBrowser.close() end)
 
     addEventHandler("onClientGUIChanged",search,fillBlocks,false)
     addEventHandler("onClientGUIClick",blockGrid,function()
         local row = guiGridListGetSelectedItem(blockGrid)
         local block = row and row >= 0 and state.visibleBlocks[row+1]
         if block and block ~= state.block then state.block = block; fillClips() end
+    end,false)
+    addEventHandler("onClientGUIClick",clipGrid,function()
+        local clip = chosen()
+        if clip and state.block and opts.onSelect then opts.onSelect(clip.block or state.block,clip.value) end
     end,false)
     addEventHandler("onClientGUIDoubleClick",clipGrid,function() pick() end,false)
 
