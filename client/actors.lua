@@ -564,8 +564,8 @@ addEventHandler("onClientPlayerDamage",localPlayer,function(attacker)
     if group=="friend" or group=="follow" then cancelEvent() end
 end)
 
--- Chasing drivers steer every frame (the 200 ms AI loop only picks the target)
-addEventHandler("onClientPreRender",root,function()
+-- Chasing drivers move every frame (the 200 ms AI loop only picks the target)
+addEventHandler("onClientPreRender",root,function(timeSlice)
     local now = getTickCount()
     for ped,chase in pairs(chasers) do
         if not isElement(ped) or not isElement(chase.vehicle) or not isElement(chase.target) or now > chase.expire
@@ -575,7 +575,7 @@ addEventHandler("onClientPreRender",root,function()
         else
             local x,y,z = getElementPosition(chase.vehicle)
             local tx,ty,tz = getElementPosition(chase.target)
-            dyomPursuitDrive(ped,chase.vehicle,chase.target,getDistanceBetweenPoints3D(x,y,z,tx,ty,tz),chase.mode)
+            dyomPursuitDrive(ped,chase.vehicle,chase.target,getDistanceBetweenPoints3D(x,y,z,tx,ty,tz),chase.mode,timeSlice)
         end
     end
 end)

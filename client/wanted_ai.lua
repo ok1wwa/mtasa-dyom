@@ -330,19 +330,24 @@ local function drivePoliceVehicle(ped, veh, target, dist, follow)
     setPedControlState(ped, "handbrake", not avoiding and math.abs(steerAngle) > 78 and speed > 32)
 end
 
--- Mission driver AI ("attack player" / "follow player"): deliberately simple and direct. Full-lock steering toward
--- the target, no slowing down for turns and no whisker avoidance, a handbrake turn when the target is far off to the
--- side, and a short reverse when wedged. Called every frame from client/actors.lua.
-function dyomPursuitDrive(ped, veh, target, dist, mode)
+-- Mission driver AI ("attack player" / "follow player"): the vehicle is moved by script, like a moving object.
+-- It always moves forward at a smoothly changing speed while its heading turns toward the target at a fixed rate,
+-- so it rotates while moving instead of stopping to turn. Called every frame from client/actors.lua.
+local CHASE_TURN_RATE = 150     -- degrees per second
+local CHASE_RAM_SPEED = 65      -- km/h
+local CHASE_ACCEL = 45          -- km/h per second
+local CHASE_BRAKE = 90          -- km/h per second
+
+function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
+    dt = clamp(dt or 16, 1, 100)
     local vx, vy = getElementPosition(veh)
     local targetRef = getPedOccupiedVehicle(target) or target
     local tx, ty = getElementPosition(targetRef)
     local tsx, tsy, tsz = getElementVelocity(targetRef)
     local theirs = math.sqrt(tsx * tsx + tsy * tsy + tsz * tsz) * 180
-    local _, _, heading = getElementRotation(veh)
-    local svx, svy, svz = getElementVelocity(veh)
-    local speed = math.sqrt(svx * svx + svy * svy + svz * svz) * 180
-    local now = getTickCount()
+    local rx, ry, heading = getElementRotation(veh)
+    local cvx, cvy, cvz = getElementVelocity(veh)
+    local speed = math.sqrt(cvx * cvx + cvy * cvy) * 180
 
     if mode ~= "follow" and getElementType(targetRef) == "vehicle" then
         -- ram: aim a little ahead of a moving target
@@ -351,46 +356,25 @@ function dyomPursuitDrive(ped, veh, target, dist, mode)
     end
     local diff = ((findRotation(vx, vy, tx, ty) - heading + 180) % 360) - 180
 
-    local rev = reverseUntil[veh]
-    if rev and now < rev.untilTick then
-        setPedAnalogControlState(ped, "accelerate", 0)
-        setPedAnalogControlState(ped, "brake_reverse", 1)
-        setPedControlState(ped, "handbrake", false)
-        setPedAnalogControlState(ped, "vehicle_left",  rev.steerDir < 0 and 1 or 0)
-        setPedAnalogControlState(ped, "vehicle_right", rev.steerDir >= 0 and 1 or 0)
-        return
-    elseif rev then
-        reverseUntil[veh] = nil
-    end
-
-    -- wedged against something: reverse for a moment, steering so the nose swings toward the target
-    if speed < 3 and dist > 9 then
-        stuckTimers[veh] = stuckTimers[veh] or now
-        if now - stuckTimers[veh] > 1100 then
-            reverseUntil[veh] = { untilTick = now + 1200, steerDir = (diff >= 0) and -1 or 1 }
-            stuckTimers[veh] = nil
-            return
-        end
-    else
-        stuckTimers[veh] = nil
-    end
-
-    -- steering: full lock beyond ~18 degrees
-    local lock = clamp(math.abs(diff) / 18, 0, 1)
-    setPedAnalogControlState(ped, "vehicle_left",  diff > 1 and lock or 0)
-    setPedAnalogControlState(ped, "vehicle_right", diff < -1 and lock or 0)
-
-    local targetSpeed, holding = nil, false
+    local desired, holding
     if mode == "follow" then
         holding = dist < 7 and theirs < 3
-        targetSpeed = holding and 0 or clamp(theirs + (dist - 12) * 3, 20, 85)
+        desired = holding and 0 or clamp(theirs + (dist - 12) * 3, 15, 80)
     else
-        targetSpeed = 85           -- ram: flat out, never lifts for turns
+        desired = CHASE_RAM_SPEED
     end
-    setPedAnalogControlState(ped, "accelerate", (not holding and speed < targetSpeed) and 1 or 0)
-    setPedAnalogControlState(ped, "brake_reverse", speed > targetSpeed + 12 and 0.6 or 0)
-    -- handbrake turn when the target is far off to the side and we are carrying speed
-    setPedControlState(ped, "handbrake", holding and speed < 8 or (math.abs(diff) > 100 and dist > 12 and speed > 28))
+    local change = desired - speed
+    local step = (change >= 0 and CHASE_ACCEL or CHASE_BRAKE) * dt / 1000
+    speed = math.max(0, speed + clamp(change, -step, step))
+
+    -- turn toward the target while moving (never faster than the turn rate)
+    local maxTurn = CHASE_TURN_RATE * dt / 1000
+    local newHeading = (heading + clamp(diff, -maxTurn, maxTurn)) % 360
+    setElementRotation(veh, rx, ry, newHeading)
+    local rad = math.rad(newHeading)
+    setElementVelocity(veh, -math.sin(rad) * speed / 180, math.cos(rad) * speed / 180, cvz)
+    setElementAngularVelocity(veh, 0, 0, 0)
+    if not getVehicleEngineState(veh) then setVehicleEngineState(veh, true) end
 end
 
 local function flyPoliceHeli(veh, target)

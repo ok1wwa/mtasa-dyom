@@ -3,6 +3,14 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.21.4 - Driver AI: scripted movement that rotates while moving
+- `attack player` and `follow player` vehicles are now moved by script every frame, like moving objects, instead of
+  pressing the driving controls: the car always moves forward at a smoothly changing speed while its heading turns
+  toward the player at 150 degrees per second, so it rotates while moving and never stops to turn.
+- Speeds: attack 65 km/h (accelerates 45 km/h per second, brakes 90); follow matches the player's speed (15-80 km/h)
+  and waits when next to a stopped player. Pitch and roll stay physical, so it still follows slopes.
+- No wall avoidance or reverse: a blocked car pushes against the obstacle. Police AI is unchanged.
+
 ## 0.3.21.3 - Driver AI: simple, direct chase driving
 - `attack player` and `follow player` drivers now use a deliberately simple "robotic" driver instead of the careful one:
   full-lock steering straight at the target (beyond ~18 degrees), no slowing for turns, no wall avoidance, a handbrake
