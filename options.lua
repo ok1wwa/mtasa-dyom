@@ -304,7 +304,7 @@ local extra = {
     missionItemDeliver=fields(size,interior,{n("itemId","Mission item ID",1,1,100),
         b("consumeItem","Remove item from inventory",true)}),
     retryPoint={retryName},
-    collectSet=pickupIds,
+    collectSet=fields(pickupIds,{n("needed","Pick-ups needed (0 = all listed)",0,0,100),b("counter","Show counter on screen",true)}),
     kill={n("target","Actor ID (0 = enemy group)",0,0,100),t("actors","Or actor list (e.g. 1,3)","",120),
         c("enemyGroup","Enemy group","all",{"all","enemy1","enemy2","enemy3"})},
     dialogue=fields(targetActor,seconds),

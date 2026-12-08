@@ -3,6 +3,13 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.18.0 - Edition 16: collect with a counter
+- **Collect pick-ups** objective gets **Show counter on screen** (default on): the objective text shows e.g. `(3/7)`
+  and updates as pick-ups are collected (per player when pick-ups are personal in co-op).
+- New **Pick-ups needed**: 0 = all listed pick-ups, otherwise the objective completes after that many of the listed ones
+  (e.g. list 10 pick-ups, collect any 7).
+- Existing missions behave as before (needed 0, counter shown).
+
 ## 0.3.17.0 - Edition 15: actor headshot property
 - New actor property **Headshot**: `normal` (default, unchanged), `instant` (any firearm headshot kills at once, 
   weapons 22-34) or `immune` (firearm headshots do no damage).

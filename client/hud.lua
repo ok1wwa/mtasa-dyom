@@ -4,15 +4,16 @@ local sw, sh = guiGetScreenSize()
 local hud = { objective = nil, idx = 0, total = 0, limit = 0, t0 = 0, banner = nil, sub = nil }
 local savedEnv
 
-for _, e in ipairs({ "dyom:objective", "dyom:banner", "dyom:subtitle", "dyom:env", "dyom:parallelStatus", "dyom:inventory", "dyom:rescueState", "dyom:missionClock" }) do
+for _, e in ipairs({ "dyom:objective", "dyom:banner", "dyom:subtitle", "dyom:env", "dyom:parallelStatus", "dyom:inventory", "dyom:rescueState", "dyom:missionClock", "dyom:objectiveCounter" }) do
     addEvent(e, true)
 end
 
 addEventHandler("dyom:objective", resourceRoot, function(text, limit, idx, total)
     hud.objective, hud.limit, hud.idx, hud.total = text, limit or 0, idx, total
     hud.t0 = getTickCount()
-    hud.waiting, hud.parallel = nil,nil
+    hud.waiting, hud.parallel, hud.counter = nil,nil,nil
 end)
+addEventHandler("dyom:objectiveCounter",resourceRoot,function(text) hud.counter = text end)
 
 addEventHandler("dyom:missionClock",resourceRoot,function(mode,ms,off)
     hud.mclock = not off and {mode=mode,ms=ms,t0=getTickCount()} or nil
@@ -29,7 +30,7 @@ addEvent("dyom:teamWaiting",true)
 addEventHandler("dyom:teamWaiting",resourceRoot,function(text) hud.waiting = text end)
 
 local function clearMissionHud()
-    hud.objective, hud.banner, hud.sub = nil,nil,nil
+    hud.objective, hud.banner, hud.sub, hud.counter = nil,nil,nil,nil
     hud.total, hud.limit = 0,0
     hud.waiting, hud.parallel, hud.inventory, hud.rescues = nil,nil,nil,nil
     hud.mclock = nil
@@ -103,7 +104,7 @@ addEventHandler("onClientRender", root, function()
     local white = tocolor(255, 255, 255, 255)
 
     if not dyomCutsceneActive and hud.objective and hud.objective ~= "" then
-        outlined(hud.objective, sw * 0.2, sh - 160, sw * 0.8, sh - 110, white, 1.5, "default-bold", "center", "bottom")
+        outlined(hud.counter and (hud.objective .. "  (" .. hud.counter .. ")") or hud.objective, sw * 0.2, sh - 160, sw * 0.8, sh - 110, white, 1.5, "default-bold", "center", "bottom")
     end
     if not dyomCutsceneActive and hud.waiting and hud.waiting ~= "" then
         outlined(hud.waiting,sw*0.15,sh-108,sw*0.85,sh-79,white,1.15,"default-bold","center","top")
