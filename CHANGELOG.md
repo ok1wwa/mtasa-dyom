@@ -3,6 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.20.1 - Player route is filmed by a following cutscene
+- A **Player route** directly before a **Cutscene** now starts together with the cutscene, so the walk / run / crouch is
+  visible on camera (the cutscene length decides how far the player gets; the route stops when the cutscene ends).
+- New option **Finish the route before a following cutscene** (off by default) restores the old behaviour: the player
+  walks the whole route first, then the cutscene starts.
+
 ## 0.3.20.0 - Edition 18: player route and crouch routes
 - **Actor crouch route**: actor patrol speed, Sequence speed and the action-queue Move step now offer `crouch`
   (besides walk / run / sprint). The actor crouch-walks the route and stands up at the end of a non-looping one.

@@ -313,6 +313,7 @@ local extra = {
     playerDialogue=seconds,
     playerRoute=fields({c("speed","Movement","walk",{"walk","run","sprint","crouch"}),
         b("lockPlayer","Lock player controls while walking",true),n("timeout","Timeout (seconds, 0 = none)",60,0,300),
+        b("waitForRoute","Finish the route before a following cutscene",false),
         t("path","Route waypoints","",450)}),
     phoneCall=fields({t("caller","Caller name","",30)},seconds,{b("phoneLock","Lock player during call",false)}),
     approach=fields(targetActor,{{key="radius",label="Radius (m)",default=3,min=1,max=20,float=true,slider=true}}),
