@@ -231,7 +231,7 @@ local function castObstacleWhisker(veh, vx, vy, vz, headingDeg, offsetDeg, lengt
     return clamp(d / length, 0, 1)
 end
 
-local function drivePoliceVehicle(ped, veh, target, dist)
+local function drivePoliceVehicle(ped, veh, target, dist, follow)
     local vx, vy, vz = getElementPosition(veh)
     local targetRef = getPedOccupiedVehicle(target) or target
     local tx, ty, tz = getElementPosition(targetRef)
@@ -292,7 +292,7 @@ local function drivePoliceVehicle(ped, veh, target, dist)
     -- Combine pursuit heading with building-avoidance steering
     local steerAngle = diff
     local avoiding = false
-    local rammingPlayer = (dist <= 20 and math.abs(diff) <= 30 and cClear > 0.35)
+    local rammingPlayer = (not follow and dist <= 20 and math.abs(diff) <= 30 and cClear > 0.35)
 
     if not rammingPlayer then
         if cClear < 0.85 or l1Clear < 0.7 or r1Clear < 0.7 then
@@ -319,9 +319,20 @@ local function drivePoliceVehicle(ped, veh, target, dist)
         if math.abs(steerAngle) > 55 then targetSpeed = 24 end
     end
 
+    if follow and not avoiding then
+        -- escort: keep roughly 10 m behind the target, matching its speed
+        local tsx, tsy, tsz = getElementVelocity(targetRef)
+        local theirs = math.sqrt(tsx * tsx + tsy * tsy + tsz * tsz) * 180
+        targetSpeed = dist < 7 and 0 or clamp(theirs + (dist - 10) * 2.2, 0, 75)
+    end
     setPedAnalogControlState(ped, "accelerate", speed < targetSpeed and 0.9 or 0)
     setPedAnalogControlState(ped, "brake_reverse", speed > targetSpeed + 18 and 0.55 or 0)
     setPedControlState(ped, "handbrake", not avoiding and math.abs(steerAngle) > 78 and speed > 32)
+end
+
+-- Used by the actors' driver AI (client/actors.lua): mode "ram" hunts the target like police, "follow" escorts it.
+function dyomPursuitDrive(ped, veh, target, dist, mode)
+    drivePoliceVehicle(ped, veh, target, dist, mode == "follow")
 end
 
 local function flyPoliceHeli(veh, target)

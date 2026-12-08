@@ -3,6 +3,17 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.21.0 - Edition 19: driver actors follow / attack the player
+- New actor property **Driver AI (when driving a vehicle)**: `off` (default), `follow player` or `attack player`.
+  Put the actor in a vehicle (Put in a vehicle + seat 0) and it drives after the nearest player:
+  - `attack player` uses the police pursuit driver: building-avoiding steering, a full-speed ram once lined up, and
+    reverse-and-turn when stuck. Range = the actor's attack radius.
+  - `follow player` escorts the player: keeps about 10 m behind, matches the player's speed, stops when close
+    (range at least 100 m).
+- New Sequence tasks **drive follow player** / **drive attack player** start (or change) this mid-mission; `clear`
+  stops it. Works with an actor's own vehicle even when it also has a route (the chase wins until cleared).
+- Pauses during cutscenes. The driver must be in the driver seat; passengers are unaffected.
+
 ## 0.3.20.2 - Fix: player stood still during a filmed player route
 - The cutscene froze the player in place, so the walk animation played without moving. A cutscene that follows a
   Player route now leaves the player free to walk.
