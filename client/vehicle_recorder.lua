@@ -49,6 +49,60 @@ function dyomClearCarrecPreviews()
     previews = {}
 end
 
+-- Editor-owned previews: rebuilt straight from the mission rows, independent of
+-- which preview vehicles are alive or tracked.
+local synced = {}
+local syncedEnabled = false
+
+local function buildCarrecPreview(recString,interior,label,loop)
+    local decoded = C.decode(recString)
+    if not decoded or not decoded.frames or #decoded.frames == 0 then return nil end
+    local frames = decoded.frames
+    local step = math.max(1,math.floor(#frames/140))
+    local pts = {}
+    for i = 1,#frames,step do
+        local f = frames[i]
+        pts[#pts+1] = {f[2],f[3],f[4]}
+    end
+    local last = frames[#frames]
+    local tail = pts[#pts]
+    if tail[1] ~= last[2] or tail[2] ~= last[3] or tail[3] ~= last[4] then
+        pts[#pts+1] = {last[2],last[3],last[4]}
+    end
+    return {points=pts,duration=decoded.duration/1000,frameCount=#frames,interior=interior,
+        label=label or "Route",loop=loop == true}
+end
+
+function dyomSyncCarrecPreviews(m,enabled)
+    synced = {}
+    syncedEnabled = enabled == true and type(m) == "table"
+    if not syncedEnabled then return 0 end
+    local count = 0
+    for i,v in ipairs(m.vehicles or {}) do
+        if type(v) == "table" and v.routeRec and v.routeRec ~= "" then
+            local entry = buildCarrecPreview(v.routeRec,v.interior,"Vehicle "..i,v.routeLoop)
+            if entry then synced[v] = entry; count = count+1 end
+        end
+    end
+    for i,o in ipairs(m.objectives or {}) do
+        if type(o) == "table" and o.type == "vehicleRoute" and o.routeAction ~= "stop"
+            and o.routeRec and o.routeRec ~= "" then
+            local car = m.vehicles and m.vehicles[o.target]
+            local entry = buildCarrecPreview(o.routeRec,car and car.interior,
+                ("Obj %d · Veh %s"):format(i,tostring(o.target or 0)),o.routeLoop)
+            if entry then synced[o] = entry; count = count+1 end
+        end
+    end
+    return count
+end
+
+function dyomCarrecPreviewStats()
+    local a,b = 0,0
+    for _ in pairs(synced) do a = a+1 end
+    for _ in pairs(previews) do b = b+1 end
+    return a,b,syncedEnabled,isElement(lastPreviewElement)
+end
+
 function dyomRemoveCarrecPreview(key)
     if key ~= nil then previews[key] = nil end
 end
@@ -513,16 +567,19 @@ addEventHandler("onClientRender", root, function()
     end
 
     -- Draw 3D carrec previews in editor mode whenever preview vehicles are live
-    if not lastPreviewElement or not isElement(lastPreviewElement) then return end
+    if not syncedEnabled and (not lastPreviewElement or not isElement(lastPreviewElement)) then return end
     if dyomCutsceneActive or (dyomCameraBusy and dyomCameraBusy()) then return end
-    if next(previews) == nil then return end
+    if next(previews) == nil and next(synced) == nil then return end
 
     local px, py, pz = getElementPosition(localPlayer)
     local interior = getElementInterior(localPlayer)
     local lineColor = tocolor(65, 235, 195, 225)
     local loopColor = tocolor(255, 215, 95, 195)
 
-    for _, p in pairs(previews) do
+    local drawn = {}
+    for key, p in pairs(synced) do drawn[#drawn+1] = p end
+    for key, p in pairs(previews) do if not synced[key] then drawn[#drawn+1] = p end end
+    for _, p in ipairs(drawn) do
         local routeInt = (p.interior and p.interior >= 0) and p.interior or interior
         if routeInt == interior and #p.points >= 2 then
             local pts = p.points

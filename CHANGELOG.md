@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.2 - Route preview fix
+- Recorded vehicle routes (carrec) are now previewed straight from the mission rows instead of depending on which preview vehicles happen to be alive, so they show up after every refresh, load and placement.
+- Actor, vehicle and objective waypoint routes and the recorded-route previews are registered before the preview actors and vehicles are built, and a failure in the Player preview can no longer stop the preview rebuild.
+- Added the `/dyompreviews` command: it prints the editor state and route preview counts to chat and rebuilds the previews. Please send its output if routes still do not show.
+
 ## 0.4.1 - Mission editor workflow
 - Added themed right-click menus and Left Ctrl+C/X/V for mission objectives, actors, vehicles, pick-ups and objects. Paste inserts after the hovered row, including into an empty list. Copy and cut report their result in chat.
 - Added cloning, Left Ctrl multi-selection, Shift-click ranges, Ctrl+A, keyboard list navigation and batch spawn, hide and objective time-limit settings. Dependent IDs are updated when rows move; referenced rows cannot be removed until their dependencies are changed.
