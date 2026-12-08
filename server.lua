@@ -2879,6 +2879,14 @@ addEventHandler("dyom:load", resourceRoot, function(key)
     if source ~= resourceRoot or not client or busy(client) then return end
     local m, reason = loadMission(key)
     if not m then return msg(client,reason or "Mission not found.") end
+    if not isPedDead(client) then
+        local start = m.start
+        if isPedInVehicle(client) then removePedFromVehicle(client) end
+        setElementInterior(client,start.int,start.x,start.y,start.z)
+        setElementPosition(client,start.x,start.y,start.z)
+        setElementRotation(client,0,0,start.rot)
+        setElementVelocity(client,0,0,0)
+    end
     triggerClientEvent(client, "dyom:missionData", resourceRoot, m)
 end)
 
