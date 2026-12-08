@@ -166,48 +166,48 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,vehicleBrowser)
     guiSetFont(name,"default-bold-small")
     guiLabelSetColor(name,235,201,138)
     local filter = guiCreateEdit(14,62,w-28,25,"",false,state.window)
-    local grid = guiCreateGridList(14,96,w-28,h-(vehicleBrowser and 186 or 202),false,state.window)
+    local grid = guiCreateGridList(14,96,w-28,h-(vehicleBrowser and 168 or 202),false,state.window)
     if vehicleBrowser then
-        guiSetPosition(state.status,14,h-87,false)
+        guiSetPosition(state.status,14,h-113,false)
         guiSetText(filter,vehicleBrowser.filter or "")
     end
     guiGridListAddColumn(grid,"ID",0.22)
     guiGridListAddColumn(grid,"Model",0.67)
     guiGridListSetSortingEnabled(grid,false)
     local items,selected = {},false
-    local buttonY = vehicleBrowser and h-57 or h-43
+    local buttonY = vehicleBrowser and h-66 or h-43
     local middleWidth = vehicleBrowser and math.floor((w-44)*0.43) or 0
     local sideWidth = vehicleBrowser and math.floor((w-44-middleWidth)/2) or math.floor(w/2)-19
     local use = button(state,vehicleBrowser and "Use vehicle" or "Use model",14,buttonY,sideWidth,function()
         if not selected or not isElement(state.element) then return end
         local item = selected
-        local draft = vehicleBrowser and vehicleBrowser.drafts[item.model]
         P.close()
-        onChoose(item,draft and draft.row,draft and draft.palette)
+        onChoose(item)
     end)
     local workshopButton
     if vehicleBrowser then
         workshopButton = button(state,"Vehicle workshop",22+sideWidth,buttonY,middleWidth,function()
             if not selected or not isElement(state.element) then return end
-            local model = selected.model
-            local draft = vehicleBrowser.drafts[model] or {row={model=model},palette={getVehicleColor(state.element,true)}}
+            local item = selected
+            local draft,palette = {model=item.model},{getVehicleColor(state.element,true)}
             vehicleBrowser.filter,vehicleBrowser.rotate = guiGetText(filter),state.stage.autoRotate
             P.close()
             local function reopen()
-                P.browse(title,kind,rows,model,onChoose,onClose,vehicleBrowser)
+                P.browse(title,kind,rows,item.model,onChoose,onClose,vehicleBrowser)
             end
-            if not dyomOpenVehicleWorkshop(draft.row,draft.palette,function(changes)
-                for key,value in pairs(changes) do draft.row[key] = value end
-                vehicleBrowser.drafts[model] = draft
+            if not dyomOpenVehicleWorkshop(draft,palette,function(changes)
+                for key,value in pairs(changes) do draft[key] = value end
                 return true
-            end,reopen) then reopen() end
+            end,function(applied)
+                if applied then onChoose(item,draft,palette) else reopen() end
+            end,"Apply & place") then reopen() end
         end)
     end
     button(state,"Close",vehicleBrowser and 30+sideWidth+middleWidth or math.floor(w/2)+5,buttonY,sideWidth,P.close)
     local rotate = not vehicleBrowser or vehicleBrowser.rotate~=false
     state.stage.autoRotate = rotate
     state.rotate = guiCreateCheckBox(vehicleBrowser and 14 or math.floor(w*0.52)+4,
-        vehicleBrowser and h-29 or h-83,vehicleBrowser and w-28 or math.floor(w*0.48)-18,24,"Auto rotate",rotate,false,state.window)
+        vehicleBrowser and h-36 or h-83,vehicleBrowser and w-28 or math.floor(w*0.48)-18,24,"Auto rotate",rotate,false,state.window)
     addEventHandler("onClientGUIClick",state.rotate,function(button)
         if button == "left" then state.stage.autoRotate = guiCheckBoxGetSelected(state.rotate) end
     end,false)
@@ -216,18 +216,16 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,vehicleBrowser)
         selected = item
         local loaded = item and P.model(state,kind,item.model)
         if not item then P.destroy(state) end
-        local draft = loaded and vehicleBrowser and vehicleBrowser.drafts[item.model]
-        if draft then
-            setVehicleColor(loaded,unpack(draft.palette))
-            DyomOptions.applyVehiclePaint(loaded,draft.row)
-            DyomOptions.applyVehicleParts(loaded,draft.row)
-        end
         state.stage.distance,state.stage.centerZ = nil,0
         guiSetEnabled(use,loaded and true or false)
         if workshopButton then guiSetEnabled(workshopButton,loaded and true or false) end
         guiSetText(name,item and item.name or "")
-        guiSetText(state.status,item and (loaded and ("Model ID "..item.model) or "This model could not be loaded.")
-            or "No matching models.")
+        local message = item and (loaded and "" or "This model could not be loaded.") or "No matching models."
+        guiSetText(state.status,message)
+        if vehicleBrowser then
+            guiSetSize(grid,w-28,h-168-(message ~= "" and 28 or 0),false)
+            guiSetPosition(state.status,14,h-96,false)
+        end
     end
     local function fill()
         local query = guiGetText(filter):lower():match("^%s*(.-)%s*$")
@@ -258,7 +256,7 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,vehicleBrowser)
 end
 
 function P.browseVehicles(initial,onChoose)
-    return P.browse("Vehicle catalogue","vehicle",P.vehicles(),initial,onChoose,nil,{drafts={}})
+    return P.browse("Vehicle catalogue","vehicle",P.vehicles(),initial,onChoose,nil,{})
 end
 
 function P.animation(model,block,clip,onClose)

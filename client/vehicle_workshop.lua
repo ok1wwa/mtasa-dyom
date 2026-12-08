@@ -36,7 +36,7 @@ local function updateCamera(w)
     P.workshopCamera(w.x,w.y,w.z,w.distance*w.zoom,w.left)
 end
 
-function dyomOpenVehicleWorkshop(row,basePalette,onApply,onClose)
+function dyomOpenVehicleWorkshop(row,basePalette,onApply,onClose,applyLabel)
     if workshop or dyomCameraBusy() or dyomColorPickerOpen() then return false end
     local x,y,z = getElementPosition(localPlayer)
     z = z+85
@@ -70,7 +70,7 @@ function dyomOpenVehicleWorkshop(row,basePalette,onApply,onClose)
     end
 
     local sw,sh = guiGetScreenSize()
-    local window,width,height,left = P.workshopWindow("Vehicle workshop")
+    local window,width,height,left = P.workshopWindow("Vehicle workshop",64)
     local w = {
         vehicle=car,window=window,sw=sw,sh=sh,left=left,x=x,y=y,z=z,yaw=35,zoom=1,distance=11,
         camera={getCameraMatrix()},target=getCameraTarget(),cameraInterior=getCameraInterior(),
@@ -92,18 +92,20 @@ function dyomOpenVehicleWorkshop(row,basePalette,onApply,onClose)
     guiLabelSetColor(title,235,201,138)
     local category = guiCreateComboBox(14,62,width-28,190,"",false,window)
     for _,entry in ipairs(choices) do guiComboBoxAddItem(category,entry.name) end
-    local list = guiCreateGridList(14,96,width-28,height-231,false,window)
+    local list = guiCreateGridList(14,96,width-28,height-195,false,window)
     guiGridListSetSortingEnabled(list,false)
     guiGridListAddColumn(list,"Option",0.76)
     guiGridListAddColumn(list,"ID",0.16)
     local plate = guiCreateEdit(14,99,width-28,30,draft.plateText or "",false,window)
     guiEditSetMaxLength(plate,8)
-    local status = guiCreateLabel(14,height-126,width-28,35,"",false,window)
+    local status = guiCreateLabel(14,height-95,width-28,35,"",false,window)
     guiLabelSetHorizontalAlign(status,"left",true)
-    local colours = guiCreateButton(14,height-89,math.floor(width*0.52)-14,28,"Custom RGB",false,window)
-    local rotate = guiCreateCheckBox(math.floor(width*0.52)+4,height-87,math.floor(width*0.48)-18,24,"Auto rotate",true,false,window)
-    local apply = guiCreateButton(14,height-43,math.floor(width/2)-19,29,"Apply",false,window)
-    local cancel = guiCreateButton(math.floor(width/2)+5,height-43,math.floor(width/2)-19,29,"Cancel",false,window)
+    local middle = math.floor((width-44)*0.38)
+    local side = math.floor((width-44-middle)/2)
+    local apply = guiCreateButton(14,height-57,side,25,applyLabel or "Apply",false,window)
+    local colours = guiCreateButton((width-middle)/2,height-57,middle,25,"Custom RGB",false,window)
+    local cancel = guiCreateButton(width-14-side,height-57,side,25,"Cancel",false,window)
+    local rotate = guiCreateCheckBox(14,height-29,width-28,24,"Auto rotate",true,false,window)
     w.rotate = rotate
 
     local current,ids = 1,{}

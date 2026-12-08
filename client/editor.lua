@@ -650,7 +650,8 @@ addEventHandler("onClientRender", root, function()
         if not isElement(placementVehicle) then
             placementKind = editor.tool
             if placementKind == "moveVehicle" then placementModel = editor.vehicleMove.draft.model
-            elseif placementKind == "vehicle" then placementModel = fieldNum(gui.vModel,defaultVehicleModel)
+            elseif placementKind == "vehicle" then placementModel = editor.placement and editor.placement.row.model
+                or fieldNum(gui.vModel,defaultVehicleModel)
             elseif placementKind == "start" then placementModel = M.player.skin
             elseif groundPlacement(placementKind) then placementModel = 0
             elseif placementKind == "pickup" then
@@ -1855,12 +1856,13 @@ local function buildGui()
     addEventHandler("onClientGUIChanged",vehicleSearch,filterVehicles,false)
     button(tVehicles,"Browse vehicles",250,78,130,function()
         P.browseVehicles(fieldNum(gui.vModel),function(item,draft,palette)
+            if draft then return setTool("vehicle",{row=draft,palette=palette}) end
             if fieldText(vehicleSearch) ~= "" then
                 guiSetText(vehicleSearch,"")
                 filterVehicles()
             end
             selectNumber(gui.vModel,item.model)
-            setTool("vehicle",draft and {row=draft,palette=palette})
+            setTool("vehicle")
         end)
     end)
     editButtons[tVehicles] = button(tVehicles,"Edit selected",130,44,115,function() editRow("vehicles",selectedIndex(gui.vehicles)) end)
