@@ -330,9 +330,81 @@ local function drivePoliceVehicle(ped, veh, target, dist, follow)
     setPedControlState(ped, "handbrake", not avoiding and math.abs(steerAngle) > 78 and speed > 32)
 end
 
+-- Escort driving for "follow player": proportional steering, speed matched to the target, no handbrake turns.
+local function driveFollowVehicle(ped, veh, target, dist)
+    local vx, vy, vz = getElementPosition(veh)
+    local targetRef = getPedOccupiedVehicle(target) or target
+    local tx, ty = getElementPosition(targetRef)
+    local tsx, tsy, tsz = getElementVelocity(targetRef)
+    local theirs = math.sqrt(tsx * tsx + tsy * tsy + tsz * tsz) * 180
+    local _, _, heading = getElementRotation(veh)
+    local svx, svy, svz = getElementVelocity(veh)
+    local speed = math.sqrt(svx * svx + svy * svy + svz * svz) * 180
+    local now = getTickCount()
+
+    local diff = ((findRotation(vx, vy, tx, ty) - heading + 180) % 360) - 180
+
+    -- reverse-and-turn when the target is behind us, or when wedged against something
+    local rev = reverseUntil[veh]
+    if rev and now < rev.untilTick then
+        setPedAnalogControlState(ped, "accelerate", 0)
+        setPedAnalogControlState(ped, "brake_reverse", 0.8)
+        setPedControlState(ped, "handbrake", false)
+        setPedAnalogControlState(ped, "vehicle_left",  rev.steerDir < 0 and 1.0 or 0)
+        setPedAnalogControlState(ped, "vehicle_right", rev.steerDir >= 0 and 1.0 or 0)
+        return
+    elseif rev then
+        reverseUntil[veh] = nil
+    end
+    local cClear  = castObstacleWhisker(veh, vx, vy, vz, heading,   0, 12)
+    local l1Clear = castObstacleWhisker(veh, vx, vy, vz, heading,  30, 9)
+    local r1Clear = castObstacleWhisker(veh, vx, vy, vz, heading, -30, 9)
+    local wedged = (speed < 3 and dist > 12) or (cClear < 0.2 and l1Clear < 0.4 and r1Clear < 0.4)
+    if wedged or (math.abs(diff) > 125 and dist > 9 and speed < 14) then
+        stuckTimers[veh] = stuckTimers[veh] or now
+        if not wedged or now - stuckTimers[veh] > 1200 then
+            -- reverse while steering so the nose swings toward the target
+            reverseUntil[veh] = { untilTick = now + 1300, steerDir = (diff >= 0) and -1 or 1 }
+            stuckTimers[veh] = nil
+            return
+        end
+    else
+        stuckTimers[veh] = nil
+    end
+
+    -- steering: proportional, softened near the target, nudged away from walls
+    local steer = diff
+    if cClear < 0.8 or l1Clear < 0.6 or r1Clear < 0.6 then
+        steer = clamp(diff * 0.5 + (l1Clear - r1Clear) * 60, -90, 90)
+    end
+    local lock = clamp(math.abs(steer) / 28, 0, 1)
+    if speed > 45 then lock = lock * 0.6 end            -- gentler at speed, avoids spinning out
+    setPedAnalogControlState(ped, "vehicle_left",  steer > 1.5 and lock or 0)
+    setPedAnalogControlState(ped, "vehicle_right", steer < -1.5 and lock or 0)
+
+    -- speed: match the target, close the gap when far, never stop dead in a turn
+    local targetSpeed
+    if dist > 14 then
+        targetSpeed = clamp(theirs + (dist - 14) * 2.2, 18, 75)
+    else
+        targetSpeed = theirs * 0.95
+    end
+    if math.abs(diff) > 50 then targetSpeed = math.min(targetSpeed, 20) end
+    if cClear < 0.6 then targetSpeed = math.min(targetSpeed, 14 + 20 * cClear) end
+    local holding = dist < 7 and theirs < 3                 -- target stopped and we are next to it: wait
+    if holding then targetSpeed = 0 end
+    setPedAnalogControlState(ped, "accelerate", (not holding and speed < targetSpeed) and clamp((targetSpeed - speed) / 15 + 0.35, 0.35, 0.9) or 0)
+    setPedAnalogControlState(ped, "brake_reverse", speed > targetSpeed + 8 and 0.4 or 0)
+    setPedControlState(ped, "handbrake", holding and speed < 8)
+end
+
 -- Used by the actors' driver AI (client/actors.lua): mode "ram" hunts the target like police, "follow" escorts it.
 function dyomPursuitDrive(ped, veh, target, dist, mode)
-    drivePoliceVehicle(ped, veh, target, dist, mode == "follow")
+    if mode == "follow" then
+        driveFollowVehicle(ped, veh, target, dist)
+    else
+        drivePoliceVehicle(ped, veh, target, dist, false)
+    end
 end
 
 local function flyPoliceHeli(veh, target)
