@@ -29,6 +29,7 @@ local catalogGrid = nil
 local resetCatalogScroll
 local catalogRows = {}
 local searchEdit, catCombo, modelEdit, spawnEdit, hideEdit, brkCheck
+local categoryIndex = 0
 local brkLabel = nil
 
 -- MTA Map Editor interactive session state
@@ -650,7 +651,7 @@ local function fillCatalog()
     guiGridListClear(catalogGrid)
     if resetCatalogScroll then resetCatalogScroll() end
     catalogRows = {}
-    local catIdx = guiComboBoxGetSelected(catCombo)
+    local catIdx = categoryIndex
     local selectedCat = O.CATEGORIES[(catIdx and catIdx >= 0) and (catIdx + 1) or 1] or O.CATEGORY_ORIGINAL
     local query = (guiGetText(searchEdit) or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
 
@@ -690,10 +691,15 @@ local function buildObjectsTab()
 
     -- Left column (compact: y = 6..328, cleanly ABOVE Test/Save/Missions/Close editor at y >= 380)
     fieldLabel("Category", 10, 5, 66)
-    catCombo = guiCreateComboBox(78 * sc, 8 * sc, 308 * sc, 145 * sc, "", false, objectsPage)
-    for _, cName in ipairs(O.CATEGORIES) do guiComboBoxAddItem(catCombo, cName) end
-    guiComboBoxSetSelected(catCombo, 0)
-    addEventHandler("onClientGUIComboBoxAccepted", catCombo, fillCatalog, false)
+    local categoryItems = {}
+    for index, cName in ipairs(O.CATEGORIES) do categoryItems[index] = {label = cName, value = index - 1} end
+    catCombo = btn(O.CATEGORIES[1], 78, 5, 308, 24, function()
+        DyomPicker.open{title = "Object category", items = categoryItems, current = categoryIndex, onPick = function(index)
+            categoryIndex = index
+            guiSetText(catCombo, O.CATEGORIES[index + 1])
+            fillCatalog()
+        end}
+    end)
 
     fieldLabel("Search", 10, 33, 66)
     searchEdit = guiCreateEdit(78 * sc, 33 * sc, 190 * sc, fieldHeight * sc, "", false, objectsPage)

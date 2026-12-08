@@ -504,6 +504,14 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end,false)
  end
  end
+ if control and getElementType(control) == "gui-combobox" and not animationMenus[field.key] and field.key ~= "clothes" then
+ DyomPicker.dropdown(control,function()
+  if field.values and onFieldChange then
+   local chosen = field.values[guiComboBoxGetSelected(control)+1]
+   if chosen ~= nil then onFieldChange(field.key,chosen) end
+  end
+ end,field.label)
+ end
  controls[i] = control
  if field.key == "model" then
   modelControl = control

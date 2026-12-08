@@ -1956,7 +1956,6 @@ local function buildGui()
     gui.oAmmo = edit(tPickups,500,pickupInputX,pickupTop+64,84)
     rowLabel(tPickups,"Spawn ID",10,pickupTop+96,pickupLabelWidth)
     gui.oSpawn = edit(tPickups,0,pickupInputX,pickupTop+96,84)
-    local pickupMenu = guiCreateComboBox(10,pickupTop+132,370,164,"Pick-up name",false,tPickups)
     local pickupChoices = {
         {name="Custom model / ID",model=1274,weapon=0},
         {name="Health",model=1240,weapon=0,kind="health"},
@@ -1973,15 +1972,22 @@ local function buildGui()
             if name and model then pickupChoices[#pickupChoices+1]={name=name,model=model,weapon=id} end
         end
     end
-    for _,choice in ipairs(pickupChoices) do guiComboBoxAddItem(pickupMenu,choice.name) end
-    guiComboBoxSetSelected(pickupMenu,0)
-    addEventHandler("onClientGUIComboBoxAccepted",pickupMenu,function()
-        local choice=pickupChoices[guiComboBoxGetSelected(pickupMenu)+1]
-        if not choice then return end
+    local pickupButton
+    local function choosePickup(choice)
         guiSetText(gui.oModel,tostring(choice.model))
         guiSetText(gui.oWeapon,tostring(choice.weapon))
         selectedPickupKind=choice.kind
-    end,false)
+        guiSetText(pickupButton,"Pick-up: "..choice.name)
+    end
+    local pickupItems = {}
+    for index,choice in ipairs(pickupChoices) do pickupItems[index] = {label=choice.name,value=index} end
+    local pickupIndex = 1
+    pickupButton = button(tPickups,"Pick-up: "..pickupChoices[1].name,10,pickupTop+132,370,function()
+        DyomPicker.open{title="Pick-up type",items=pickupItems,current=pickupIndex,onPick=function(index)
+            pickupIndex = index
+            choosePickup(pickupChoices[index])
+        end}
+    end)
     for _,input in ipairs({gui.oModel,gui.oWeapon}) do
         addEventHandler("onClientGUIChanged",input,function() selectedPickupKind=nil end,false)
     end
@@ -1991,35 +1997,21 @@ local function buildGui()
     label(tPickups,"Weapon 0 places an object.",10,pickupTop+202,370)
     label(tPickups,"Edit a pick-up to change its type.",10,pickupTop+222,370)
 
-    local category = guiCreateComboBox(10,13,184,270,"",false,tObjectives)
-    local types = guiCreateComboBox(202,13,184,230,"Choose an objective",false,tObjectives)
-    local visibleTypes = {}
-    local function resetObjectiveChoice()
-        guiComboBoxSetSelected(types,-1)
-    end
-    local function showCategory()
-        local entry = objectiveCategories[guiComboBoxGetSelected(category)+1]
-        if not entry then return end
-        guiComboBoxClear(types)
-        visibleTypes = {}
-        for _, row in ipairs(D.types) do
-            if entry.types[row[1]] then
-                guiComboBoxAddItem(types,row[2])
-                visibleTypes[#visibleTypes+1] = row[1]
-            end
+    local objectiveGroups,lastObjectiveGroup = {}
+    for _,entry in ipairs(objectiveCategories) do
+        local items = {}
+        for _,row in ipairs(D.types) do
+            if entry.types[row[1]] then items[#items+1] = {label=row[2],value=row[1]} end
         end
-        resetObjectiveChoice()
+        objectiveGroups[#objectiveGroups+1] = {name=entry.name,items=items}
     end
-    for _, entry in ipairs(objectiveCategories) do guiComboBoxAddItem(category,entry.name) end
-    guiComboBoxSetSelected(category,0)
-    addEventHandler("onClientGUIComboBoxAccepted",category,showCategory,false)
-    addEventHandler("onClientGUIComboBoxAccepted",types,function()
+    button(tObjectives,"Add objective...",10,13,376,function()
         if layout.blocked() or dyomCameraBusy() then return end
-        local kind = visibleTypes[guiComboBoxGetSelected(types)+1]
-        if not kind then return end
-        resetObjectiveChoice()
-        addObjective(kind)
-    end,false)
+        DyomPicker.open{title="Add objective",groups=objectiveGroups,group=lastObjectiveGroup,onPick=function(kind,_,groupName)
+            lastObjectiveGroup = groupName
+            addObjective(kind)
+        end}
+    end)
     local actions = 74
     editButtons[tObjectives] = button(tObjectives,"Edit",10,actions,56,function() editRow("objectives",selectedIndex(gui.objectives)) end)
     button(tObjectives,"Delete",70,actions,60,function() removeSelected("objectives") end)
@@ -2053,7 +2045,6 @@ local function buildGui()
     end)
 
     layout.alignFormTop(tObjectives,10)
-    showCategory()
     gui.objectives = layout.createRightList(tObjectives)
 
     local bottom = 392
