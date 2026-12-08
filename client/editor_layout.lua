@@ -111,7 +111,11 @@ function L.closeRowMenu()
 end
 
 function L.setVisible(visible)
-    if not visible then L.closeRowMenu(); lastClick = nil end
+    if not visible then
+        L.closeRowMenu()
+        lastClick = nil
+        if DyomPlayerPreview then DyomPlayerPreview.interrupt() end
+    end
     guiSetVisible(L.window,visible)
     showNativeWindow(visible and nativeMode)
 end
@@ -259,13 +263,19 @@ function L.registerTab(key,label,w,onSelect)
     syncTabs()
     addEventHandler("onClientGUIClick",hit,function(button,state)
         if button ~= "left" or (state and state ~= "up") or (L.blocked and L.blocked()) then return end
-        L.closeRowMenu()
-        lastClick = nil
-        selected = page
-        for _,tab in ipairs(tabs) do guiSetVisible(tab.page,tab.page==selected) end
-        if tab.onSelect then tab.onSelect() end
+        L.selectPage(page)
     end,false)
     return page
+end
+function L.selectPage(page)
+    L.closeRowMenu()
+    lastClick = nil
+    if selected == L.player and page ~= selected and DyomPlayerPreview then DyomPlayerPreview.interrupt() end
+    selected = page
+    for _,tab in ipairs(tabs) do
+        guiSetVisible(tab.page,tab.page==selected)
+        if tab.page == selected and tab.onSelect then tab.onSelect() end
+    end
 end
 function L.onTabSelected(page, callback)
     for _,tab in ipairs(tabs) do
@@ -882,7 +892,7 @@ local colourCodes = {
 }
 
 local function drawObjectiveColours()
-    local x,y,w,h = pageX+10,pageY+250+L.formInset(L.objectives),376,105
+    local x,y,w,h = pageX+10,pageY+212+L.formInset(L.objectives),376,105
     local ink = nativeMode and white or colors.ink
     local border = nativeMode and tocolor(112,126,150) or colors.buttons.gold.line
     rect(x,y,w,h,border,nativeMode)
@@ -899,6 +909,31 @@ local function drawObjectiveColours()
         textAt("~"..entry[1].."~",px,py,27,23,codeInk,0.78,"default-bold","center",nil,nativeMode)
         textAt(entry[2],px+30,py,42,23,ink,0.76,"default","left",nil,nativeMode)
     end
+end
+
+local playerPreviewX,playerPreviewWidth,playerPreviewBottom = 475,363,607
+
+function L.playerPreviewButtonPosition()
+    return playerPreviewX+70-pageX,playerPreviewBottom-33-pageY,playerPreviewWidth-140
+end
+
+local function drawPlayerPreview()
+    local x,w = playerPreviewX,playerPreviewWidth
+    -- The Paper dossier photograph ends above this area.
+    local y = theme=="dossier" and 293 or nativeMode and 176 or 218
+    local h = playerPreviewBottom-y-40
+    local bg = nativeMode and tocolor(23,26,34,245)
+        or theme=="neon" and neonField.fill or tocolor(244,232,210,226)
+    local border = nativeMode and tocolor(114,125,155) or colors.buttons.gold.line
+    local ink = nativeMode and white or colors.ink
+    rect(x,y,w,h,border,nativeMode)
+    rect(x+1,y+1,w-2,h-2,bg,nativeMode)
+    textAt("Player preview",x+13,y+3,w-26,27,ink,1,headingFont,"left",nil,nativeMode)
+    local size = math.min(258,h-39)
+    local portraitX,portraitY = x+(w-size)/2,y+31+(h-39-size)/2
+    rect(portraitX-1,portraitY-1,size+2,size+2,border,nativeMode)
+    rect(portraitX,portraitY,size,size,tocolor(42,48,62),nativeMode)
+    DyomPlayerPreview.draw(left+portraitX*scale,top+portraitY*scale,size*scale,nativeMode)
 end
 
 local function drawNeonFrame(title,subtitle)
@@ -1188,7 +1223,8 @@ addEventHandler("onClientRender",root,function()
         if not (L.blocked and L.blocked()) then
             if selected==L.mission then
                 textAt(missionTitle(),list.x,177,list.w,34,white,1.25,headingFont,"left",nil,true)
-            elseif selected==L.objectives then drawObjectiveColours() end
+            elseif selected==L.objectives then drawObjectiveColours()
+            elseif selected==L.player then drawPlayerPreview() end
         end
         drawRowMenu()
         return
@@ -1213,7 +1249,8 @@ addEventHandler("onClientRender",root,function()
             paperText(subtitle,479,132,selected==L.mission and 358 or 197,28,colors.accent,paperFonts.bold,"left")
         end
     end
-    if selected==L.objectives then drawObjectiveColours() end
+    if selected==L.objectives then drawObjectiveColours()
+    elseif selected==L.player and not (L.blocked and L.blocked()) then drawPlayerPreview() end
     local hand = windowDrag ~= nil or overTitle(mx,my)
     if theme == "dossier" and not tabFontSize then
         tabFontSize = 1

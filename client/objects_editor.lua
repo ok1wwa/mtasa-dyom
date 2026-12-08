@@ -7,7 +7,6 @@
 --   * Automatic live sync with editor.lua's M table (Undo/Redo, Save, Test, Load all work seamlessly)
 
 local O = DyomObjects
-local D = DyomOptions
 local P = DyomAssetPreview
 local L = DyomLayout
 local sw, sh = guiGetScreenSize()
@@ -31,18 +30,6 @@ local resetCatalogScroll
 local catalogRows = {}
 local searchEdit, catCombo, modelEdit, spawnEdit, hideEdit, brkCheck
 local brkLabel = nil
-local objectivesIntegrated = false
-
--- Objectives tab integration handles
-local objCatCombo, objTypeCombo, objTextEdit, objLimitEdit, objListGrid
-local origAddObjBtn, customAddObjBtn
-local OBJ_CATEGORY_INDEX = nil
-local OBJ_TYPES_LIST = {
-    { "photoObject",   "Photograph object" },
-    { "shootObject",   "Shoot object" },
-    { "destroyObject", "Destroy object" },
-    { "touchObject",   "Touch object" },
-}
 
 -- MTA Map Editor interactive session state
 local mapEd = nil
@@ -144,6 +131,10 @@ local function writeObjectsToMission()
 end
 
 function E.rows() return objects end
+
+function E.visitPreviews(visit)
+    for index,entry in pairs(previewObjs) do visit("objects",index,entry.el) end
+end
 
 function E.sync(m)
     liveMission = m
@@ -1005,158 +996,7 @@ local function buildObjectsTab()
     fillPlacedList()
 end
 
--------------------------------------------------------------------------------
--- Integrate "Objects" category into the existing Objectives tab
--------------------------------------------------------------------------------
-local function integrateObjectivesTab(addBtnX, addBtnY, addBtnW, addBtnH)
-    if objectivesIntegrated or not L or not isElement(L.objectives) then return end
-    local sc = L.scale or 1
-
-    local combos, edits = {}, {}
-    for _, child in ipairs(getElementChildren(L.objectives)) do
-        local kind = getElementType(child)
-        if kind == "gui-combobox" then
-            combos[#combos + 1] = child
-        elseif kind == "gui-edit" then
-            edits[#edits + 1] = child
-        elseif kind == "gui-gridlist" then
-            objListGrid = child
-        elseif kind == "gui-button" and guiGetText(child) == "Add objective" then
-            origAddObjBtn = child
-        end
-    end
-
-    -- Identify category combo (leftmost) & type combo (to its right)
-    table.sort(combos, function(a, b)
-        local ax = guiGetPosition(a, false)
-        local bx = guiGetPosition(b, false)
-        return ax < bx
-    end)
-    objCatCombo = combos[1]
-    objTypeCombo = combos[2]
-
-    -- Identify text edit (top) and timeLimit edit (second)
-    table.sort(edits, function(a, b)
-        local _, ay = guiGetPosition(a, false)
-        local _, by = guiGetPosition(b, false)
-        return ay < by
-    end)
-    objTextEdit = edits[1]
-    objLimitEdit = edits[2]
-
-    if not (isElement(objCatCombo) and isElement(objTypeCombo) and isElement(origAddObjBtn)) then return end
-
-    -- Expand category dropdown height slightly so all 5 categories are visible without scroll
-    local cw = guiGetSize(objCatCombo, false)
-    guiSetSize(objCatCombo, cw, 260 * sc, false)
-    OBJ_CATEGORY_INDEX = guiComboBoxAddItem(objCatCombo, "Optional: Objects")
-
-    objectivesIntegrated = true
-    -- Create swap-in "Add objective" button for when "Objects" category is active
-    local bx, by = guiGetPosition(origAddObjBtn, false)
-    local bw, bh = guiGetSize(origAddObjBtn, false)
-    customAddObjBtn = guiCreateButton(bx, by, bw, bh, "Add objective", false, L.objectives)
-    if addBtnX and L.styleButton then
-        L.styleButton(customAddObjBtn, L.objectives, "Add objective", addBtnX, addBtnY, addBtnW, addBtnH)
-    else
-        guiSetAlpha(customAddObjBtn, L.isNative() and 1 or 0)
-    end
-    L.setFormPosition(L.objectives,customAddObjBtn,bx/sc,by/sc-L.formInset(L.objectives))
-    guiSetVisible(customAddObjBtn, false)
-
-    local function syncAddButton()
-        local isObjCat = (guiComboBoxGetSelected(objCatCombo) == OBJ_CATEGORY_INDEX)
-        guiSetVisible(origAddObjBtn, not isObjCat)
-        guiSetVisible(customAddObjBtn, isObjCat)
-        if isObjCat then
-            guiComboBoxClear(objTypeCombo)
-            for _, item in ipairs(OBJ_TYPES_LIST) do
-                guiComboBoxAddItem(objTypeCombo, item[2])
-            end
-            guiComboBoxSetSelected(objTypeCombo, 0)
-        end
-    end
-
-    addEventHandler("onClientGUIComboBoxAccepted", objCatCombo, syncAddButton, false)
-
-    addEventHandler("onClientGUIClick", customAddObjBtn, function(btn, state)
-        if btn ~= "left" or (state and state ~= "up") then return end
-        if not liveMission then
-            return say("Open or place a player start first so the mission initializes.")
-        end
-        if #objects == 0 then
-            return say("Place at least one object in the Objects tab first.")
-        end
-        if #liveMission.objectives >= 100 then
-            return say("Objective limit reached (100).")
-        end
-        local typeIdx = guiComboBoxGetSelected(objTypeCombo) + 1
-        local picked = OBJ_TYPES_LIST[typeIdx]
-        if not picked then return end
-        local kind = picked[1]
-
-        -- Pick a sensible default target (prefer a breakable object for destroyObject)
-        local defaultTarget = 1
-        if kind == "destroyObject" then
-            local foundBrk = nil
-            for i, obj in ipairs(objects) do
-                if obj.breakable then foundBrk = i; break end
-            end
-            if not foundBrk then
-                return say("Destroy object requires a placed object with the Breakable flag enabled.")
-            end
-            defaultTarget = foundBrk
-        end
-
-        local text = isElement(objTextEdit) and (guiGetText(objTextEdit):gsub("[\r\n]", "")) or ""
-        local limit = isElement(objLimitEdit) and (tonumber(guiGetText(objLimitEdit)) or 0) or 0
-
-        local newObj = {
-            type = kind,
-            text = text,
-            timeLimit = math.max(0, math.floor(limit)),
-            target = defaultTarget,
-            markerColor = "default",
-        }
-        if kind == "photoObject" then newObj.maximum = 35
-        elseif kind == "shootObject" then newObj.hits = 1
-        elseif kind == "touchObject" then newObj.radius = 2.0 end
-
-        local sel = isElement(objListGrid) and guiGridListGetSelectedItem(objListGrid) + 1 or 0
-        if not E.insertObjective or not E.insertObjective(newObj,sel) then return end
-
-        -- Open inspector right away so the author can pick Object ID, hits/radius/range, text
-        dyomOpenInspector(D.names[kind] or kind, D.inspector(kind), newObj, function(result)
-            local targetObj = objects[result.target]
-            if not targetObj then
-                return false, ("Object ID %s does not exist."):format(tostring(result.target))
-            end
-            if kind == "destroyObject" and not targetObj.breakable then
-                return false, ("Object ID %d must have the Breakable flag enabled."):format(result.target)
-            end
-            for k, v in pairs(result) do newObj[k] = v end
-            E.refreshMission()
-        end)
-    end, false)
-end
-
--- Hook L.styleButton before editor.lua loads so we catch lazy buildGui() on first /dyom or load
-if L and type(L.styleButton) == "function" then
-    local origStyleBtn = L.styleButton
-    L.styleButton = function(element, parent, label, x, y, w, h)
-        local res = origStyleBtn(element, parent, label, x, y, w, h)
-        if not objectivesIntegrated and parent == L.objectives and label == "Add objective" then
-            setTimer(function() integrateObjectivesTab(x, y, w, h) end, 0, 1)
-        end
-        return res
-    end
-end
-
-addEventHandler("onClientResourceStart", resourceRoot, function()
-    buildObjectsTab()
-    -- Also check in case buildGui() already ran
-    setTimer(integrateObjectivesTab, 250, 1)
-end, true, "low")
+addEventHandler("onClientResourceStart",resourceRoot,buildObjectsTab,true,"low")
 
 addEventHandler("onClientResourceStop", resourceRoot, function()
     if mapEd then

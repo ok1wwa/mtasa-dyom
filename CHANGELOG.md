@@ -4,6 +4,10 @@ All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
 ## 0.4.1 - Mission editor workflow preview
+- The Player tab previews the current skin, clothing and held items from the configured equipment. In Paper dossier the portrait sits below the photograph.
+- Choose an objective type to start placing or configuring it directly. The category and type lists share the width above the waypoint and navigation controls.
+- Press E on a highlighted actor, vehicle, pick-up or object in the editor world to open its inspector.
+- Skin and vehicle browsers use Vehicle Workshop's camera, world background and controls.
 - Skin catalogues use MTA:SA names and a lit preview. Skin and vehicle catalogues use a fixed stage with drag rotation and wheel zoom. Choosing a vehicle from the Vehicles tab starts placement.
 - Default MTA GUI uses native mission lists that remain visible while editing a row. Paper dossier has a more compact context menu.
 - Objectives show a dedicated colour-code guide and stationary camera icons for cutscenes. The Mission tab shows the title and description.

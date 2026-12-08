@@ -76,47 +76,77 @@ function P.draw(asset,side,size,spin)
     setElementRotation(el,0,0,heading,"default",asset.kind=="ped")
 end
 
+function P.workshopWindow(title)
+    local w,h = math.min(390,math.floor(sw*0.46)),math.min(525,sh-28)
+    local left,top = sw-w-14,math.floor((sh-h)/2)
+    local window = guiCreateWindow(left,top,w,h,title,false)
+    guiWindowSetSizable(window,false)
+    guiWindowSetMovable(window,false)
+    return window,w,h,left
+end
+
+function P.workshopCamera(x,y,z,distance,left)
+    local shift = math.max(0,0.5-(left-14)/sw*0.5)*distance*0.98
+    local cx,cy,cz = x+shift,y-distance,z+distance*0.32
+    setCameraMatrix(cx,cy,cz,x+shift,y,z+0.25,0,50)
+    return cx,cy,cz
+end
+
+function P.workshopHint(left,text)
+    dxDrawRectangle(14,14,left-28,38,tocolor(17,21,23,230))
+    dxDrawRectangle(14,14,4,38,tocolor(232,185,93))
+    dxDrawText(text,28,14,left-14,52,tocolor(241,234,216),1,"default-bold","left","center",true)
+end
+
+function P.prepareStage(state,viewport,yaw,rotate)
+    local x,y,z = getElementPosition(localPlayer)
+    state.camera,state.target,state.interior = {getCameraMatrix()},getCameraTarget(),getCameraInterior()
+    state.stage = {x=x,y=y,z=state.workshopLeft and z+85 or math.max(z+85,1000),yaw=yaw,zoom=1,autoRotate=rotate}
+    state.viewport = viewport
+end
+
+function P.releaseStage(state)
+    P.destroy(state)
+    if isElement(state.light) then destroyElement(state.light) end
+    local stage = state.stage
+    if not stage or not stage.cameraZ then return end
+    local cx,cy,cz = getCameraMatrix()
+    if math.abs(cz-stage.cameraZ)<1 and math.abs(cx-stage.cameraX)<1 and math.abs(cy-stage.cameraY)<1 then
+        if isElement(state.target) then setCameraTarget(state.target) else setCameraMatrix(unpack(state.camera)) end
+        setCameraInterior(state.interior)
+    end
+end
+
 function P.isOpen() return session ~= nil end
 
 function P.close(restore)
     if not session then return end
     local old = session
     session = nil
-    P.destroy(old)
-    if isElement(old.light) then destroyElement(old.light) end
+    P.releaseStage(old)
     destroyElement(old.window)
-    if old.stage then
-        local cx,cy,cz = getCameraMatrix()
-        local ownsCamera = old.stage.cameraZ and math.abs(cz-old.stage.cameraZ)<1
-            and math.abs(cx-old.stage.x)<1 and cy<old.stage.y
-        if ownsCamera then
-            if isElement(old.target) then setCameraTarget(old.target) else setCameraMatrix(unpack(old.camera)) end
-        end
-        if ownsCamera or not old.stage.cameraZ then setCameraInterior(old.interior) end
-    end
     if restore ~= false then
         L.setVisible(old.showEditor)
         if old.onClose then old.onClose() end
     end
 end
 
-local function open(title,height,onClose,showStage)
+local function open(title,onClose,showStage)
     if session then return end
-    local w,h = math.floor(math.min(324,sw*(showStage and 0.235 or 0.43))),math.min(height,sh-24)
-    local left,top = sw-w-16,math.floor((sh-h)/2)
     local state = {showEditor=guiGetVisible(L.window),onClose=onClose}
-    if showStage then
-        local x,y,z = getElementPosition(localPlayer)
-        state.camera,state.target,state.interior = {getCameraMatrix()},getCameraTarget(),getCameraInterior()
-        state.stage = {x=x,y=y,z=math.max(z+85,1000),yaw=35,zoom=1,autoRotate=true}
-        state.viewport = {x=sw-left,y=top,w=2*left-sw,h=h}
-        setCameraInterior(0)
-    end
     L.setVisible(false)
-    state.window = guiCreateWindow(left,top,w,h,title,false)
-    guiWindowSetSizable(state.window,false)
-    guiWindowSetMovable(state.window,false)
-    state.status = guiCreateLabel(12,h-66,w-24,24,"",false,state.window)
+    local w,h
+    if showStage then
+        state.window,w,h,state.workshopLeft = P.workshopWindow(title)
+        P.prepareStage(state,nil,35,true)
+    else
+        w,h = math.floor(math.min(324,sw*0.43)),math.min(122,sh-24)
+        state.window = guiCreateWindow(sw-w-16,math.floor((sh-h)/2),w,h,title,false)
+        guiWindowSetSizable(state.window,false)
+        guiWindowSetMovable(state.window,false)
+    end
+    state.status = guiCreateLabel(14,h-99,w-28,27,"",false,state.window)
+    if not showStage then guiSetPosition(state.status,12,h-66,false) end
     session = state
     return state,w,h
 end
@@ -130,21 +160,28 @@ local function button(state,text,x,y,w,fn)
 end
 
 function P.browse(title,kind,rows,initial,onChoose,onClose)
-    local state,w,h = open(title,470,onClose,true)
+    local state,w,h = open(title,onClose,true)
     if not state then return false end
-    local filter = guiCreateEdit(12,31,w-24,25,"",false,state.window)
-    local grid = guiCreateGridList(12,64,w-24,h-138,false,state.window)
+    local name = guiCreateLabel(14,32,w-28,22,"",false,state.window)
+    guiSetFont(name,"default-bold-small")
+    guiLabelSetColor(name,235,201,138)
+    local filter = guiCreateEdit(14,62,w-28,25,"",false,state.window)
+    local grid = guiCreateGridList(14,96,w-28,h-202,false,state.window)
     guiGridListAddColumn(grid,"ID",0.22)
     guiGridListAddColumn(grid,"Model",0.67)
     guiGridListSetSortingEnabled(grid,false)
     local items,selected = {},false
-    local use = button(state,"Use model",12,h-36,(w-30)/2,function()
+    local use = button(state,"Use model",14,h-43,math.floor(w/2)-19,function()
         if not selected or not isElement(state.element) then return end
         local item = selected
         P.close()
         onChoose(item)
     end)
-    button(state,"Close",18+(w-30)/2,h-36,(w-30)/2,P.close)
+    button(state,"Close",math.floor(w/2)+5,h-43,math.floor(w/2)-19,P.close)
+    state.rotate = guiCreateCheckBox(math.floor(w*0.52)+4,h-83,math.floor(w*0.48)-18,24,"Auto rotate",true,false,state.window)
+    addEventHandler("onClientGUIClick",state.rotate,function(button)
+        if button == "left" then state.stage.autoRotate = guiCheckBoxGetSelected(state.rotate) end
+    end,false)
     local function select(item)
         if item == selected then return end
         selected = item
@@ -152,9 +189,9 @@ function P.browse(title,kind,rows,initial,onChoose,onClose)
         if not item then P.destroy(state) end
         state.stage.distance,state.stage.centerZ = nil,0
         guiSetEnabled(use,loaded and true or false)
-        state.caption = item and (loaded and (item.name.." ["..item.model.."]") or "This model could not be loaded.")
-            or "No matching models."
-        guiSetText(state.status,state.caption)
+        guiSetText(name,item and item.name or "")
+        guiSetText(state.status,item and (loaded and ("Model ID "..item.model) or "This model could not be loaded.")
+            or "No matching models.")
     end
     local function fill()
         local query = guiGetText(filter):lower():match("^%s*(.-)%s*$")
@@ -185,7 +222,7 @@ function P.browse(title,kind,rows,initial,onChoose,onClose)
 end
 
 function P.animation(model,block,clip,onClose)
-    local state,w,h = open("Animation preview",122,onClose)
+    local state,w,h = open("Animation preview",onClose)
     if not state then return false end
     local ped = P.model(state,"ped",model)
     local function play()
@@ -198,7 +235,7 @@ function P.animation(model,block,clip,onClose)
     return true
 end
 
-local function drawStage(state,ms)
+function P.drawStage(state,ms)
     local el,stage,viewport = state.element,state.stage,state.viewport
     if isElement(el) then
         if not stage.distance then
@@ -207,9 +244,12 @@ local function drawStage(state,ms)
                 local width = math.sqrt((maxX-minX)^2+(maxY-minY)^2)
                 local height = maxZ-minZ
                 stage.centerZ = (minZ+maxZ)/2
-                -- Fit the full rotation in the panel, including the elevated camera angle.
-                local viewSize = math.min(viewport.w,viewport.h-82)/sw
-                stage.distance = math.max(3,math.max(width,height+width*0.25)/(viewSize*0.73))
+                if state.workshopLeft then
+                    stage.distance = math.max(state.kind=="vehicle" and 6.2 or 3,math.max(maxX-minX,maxY-minY,height)*2.22)
+                else
+                    local viewSize = math.min(viewport.w,viewport.h-82)/sw
+                    stage.distance = math.max(3,math.max(width,height+width*0.25)/(viewSize*0.73))
+                end
             end
         end
         if stage.autoRotate and not stage.dragX then stage.yaw = (stage.yaw+(ms or 0)*0.024)%360 end
@@ -218,48 +258,29 @@ local function drawStage(state,ms)
     end
     local distance = (stage.distance or 7)*stage.zoom
     local centerZ = stage.z+(stage.centerZ or 0)
-    stage.cameraZ = centerZ+distance*0.23
-    setCameraMatrix(stage.x,stage.y-distance,stage.cameraZ,stage.x,stage.y,centerZ,0,50)
+    if not stage.cameraZ then setCameraInterior(0) end
+    if state.workshopLeft then
+        stage.cameraX,stage.cameraY,stage.cameraZ = P.workshopCamera(stage.x,stage.y,centerZ-0.25,distance,state.workshopLeft)
+    else
+        stage.cameraX,stage.cameraY,stage.cameraZ = stage.x,stage.y-distance,centerZ+distance*0.23
+        setCameraMatrix(stage.cameraX,stage.cameraY,stage.cameraZ,stage.x,stage.y,centerZ,0,50)
+    end
 end
 
 addEventHandler("onClientPreRender",root,function(ms)
     if not session then return end
-    if session.stage then drawStage(session,ms)
+    if session.stage then P.drawStage(session,ms)
     else P.draw(session,-0.43,0.27,false) end
 end)
 
 addEventHandler("onClientRender",root,function()
-    local state = session
-    if not state or not state.viewport then return end
-    local v = state.viewport
-    local outside = tocolor(12,15,20,245)
-    dxDrawRectangle(0,0,sw,v.y,outside)
-    dxDrawRectangle(0,v.y+v.h,sw,sh-v.y-v.h,outside)
-    dxDrawRectangle(0,v.y,v.x,v.h,outside)
-    dxDrawRectangle(v.x+v.w,v.y,sw-v.x-v.w,v.h,outside)
-    local bar = tocolor(24,30,39,255)
-    local border = tocolor(103,125,155,255)
-    dxDrawRectangle(v.x,v.y,v.w,32,bar)
-    dxDrawRectangle(v.x,v.y+v.h-48,v.w,48,bar)
-    dxDrawRectangle(v.x,v.y,1,v.h,border)
-    dxDrawRectangle(v.x,v.y+v.h-1,v.w,1,border)
-    dxDrawText("Model preview",v.x+8,v.y,v.x+v.w-8,v.y+32,
-        tocolor(230,239,250),1,"default-bold","center","center",true)
-    local bottom = v.y+v.h
-    dxDrawText(state.caption or "",v.x+8,bottom-45,v.x+v.w-8,bottom-24,
-        tocolor(230,239,250),1,"default-bold","center","center",true)
-    dxDrawText("Drag to rotate  /  Scroll to zoom",v.x+8,bottom-24,v.x+v.w-8,bottom-4,
-        tocolor(175,193,215),0.9,"default","center","center",true)
+    if session and session.workshopLeft then P.workshopHint(session.workshopLeft,"Drag to rotate  /  Scroll to zoom") end
 end)
 
-local function inViewport(v,x,y)
-    return x and x>=v.x and x<v.x+v.w and y>=v.y+32 and y<v.y+v.h-48
-end
-
 addEventHandler("onClientClick",root,function(button,state,x,y)
-    if not session or not session.stage or button ~= "left" then return end
+    if not session or not session.workshopLeft or button ~= "left" then return end
     local stage = session.stage
-    if state=="down" and inViewport(session.viewport,x,y) then stage.dragX = x
+    if state=="down" and x<session.workshopLeft-12 and y>56 then stage.dragX = x
     elseif state=="up" then stage.dragX = nil end
 end)
 addEventHandler("onClientCursorMove",root,function(_,_,x)
@@ -267,17 +288,18 @@ addEventHandler("onClientCursorMove",root,function(_,_,x)
     if not stage or not stage.dragX or x == stage.dragX then return end
     stage.yaw = (stage.yaw+(x-stage.dragX)*0.45)%360
     stage.dragX,stage.autoRotate = x,false
+    guiCheckBoxSetSelected(session.rotate,false)
 end)
 addEventHandler("onClientKey",root,function(key,down)
     if not session or not down or isMTAWindowActive() then return end
     if key == "escape" or key == dyomEditorMenuKey() then
         P.close()
         cancelEvent()
-    elseif session.stage and (key=="mouse_wheel_up" or key=="mouse_wheel_down") then
-        local x,y = getCursorPosition()
-        if x and inViewport(session.viewport,x*sw,y*sh) then
+    elseif session.workshopLeft and (key=="mouse_wheel_up" or key=="mouse_wheel_down") then
+        local x = getCursorPosition()
+        if x and x*sw<session.workshopLeft then
             local stage = session.stage
-            stage.zoom = math.max(0.7,math.min(1.7,stage.zoom+(key=="mouse_wheel_up" and -0.10 or 0.10)))
+            stage.zoom = math.max(0.62,math.min(1.7,stage.zoom+(key=="mouse_wheel_up" and -0.10 or 0.10)))
             cancelEvent()
         end
     end
