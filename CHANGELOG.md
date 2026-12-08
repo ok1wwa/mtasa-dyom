@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.18 - Mounted gunner: normal camera, invisible glued player
+- The first-person camera of the Mounted gunner is gone. The player is glued to the vehicle at the chosen spot and stays invisible while mounted (visibility returns on dismount, mission end or fail), the normal game camera is used, and the player always aims so the game's crosshair is shown. Movement, jump, crouch and weapon switching are blocked.
+- The camera is held inside the Max camera rotation arc around the facing: when the mouse pushes past the limit the camera is set back to the limit instead of turning further. A small readout at the bottom left shows the turn angle against the limit, an internal sign, the weapon and the ammo. Untested in MTA.
+
 ## 0.4.17 - Visual glue editor
 - Glued characters can now be placed with the mouse. Actors tab: new **Glue position...** button (the actor needs "Glue to vehicle" set first). Glue player to vehicle and Mounted gunner objectives: new **Place visually (camera)** button in the inspector.
 - A free camera opens with the vehicle and a preview character. Click on the vehicle to put the character at that spot, R / F or the mouse wheel raise and lower it, arrow keys move it on the vehicle, Q / E turn it, Z / X and C / V tilt it (for lying down), Alt makes every adjustment fine, Backspace resets, Enter or right click saves, Delete cancels. The pink line shows the facing; for the mounted gunner the yellow lines show the camera arc.
