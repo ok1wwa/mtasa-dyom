@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.5 - Searchable animation browser
+- Actor animations are now chosen in one window with a search box, a block list and an animation list instead of two long drop-down menus. The search matches block names and animation names. Double-click an animation or press Select; Preview plays it on the actor and returns to the browser.
+- The inspector shows a single Animation button (current choice) and a Clear animation button. The original DYOM animations are still listed first.
+- Untested in MTA. The object browser and the remaining drop-downs are not changed yet.
+
 ## 0.4.4 - Wanted level minimum and maximum stars
 - Set wanted level now has Minimum stars (the level never drops below it, so police keep chasing until a Clear wanted level objective) and Maximum stars (crimes cannot raise the level above it). Both can change from one Set wanted level objective to the next. Clear wanted level and Turn off wanted level reset them.
 - Lock for whole mission still works and acts as a minimum equal to the set level. The objective list shows the range, e.g. "Set wanted: 2★ (min 1, max 4)".

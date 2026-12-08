@@ -244,7 +244,7 @@ local function bindAnimationMenus(blockMenu,clipMenu,row)
  guiComboBoxSetSelected(blockMenu,selected)
  fillClips(row.anim)
  addEventHandler("onClientGUIComboBoxAccepted",blockMenu,function() fillClips() end,false)
- return function()
+ local function read()
  local block = blocks[guiComboBoxGetSelected(blockMenu)] or ""
  local clip = clips[guiComboBoxGetSelected(clipMenu)]
  if block == ORIGINAL_BLOCK then
@@ -253,6 +253,43 @@ local function bindAnimationMenus(blockMenu,clipMenu,row)
  end
  return block,clip or ""
  end
+ -- data for the searchable browser
+ local function browse()
+ local names = {}
+ for _,block in ipairs(blocks) do names[#names+1] = block end
+ local function clipsOf(block)
+ local list = {}
+ if block == ORIGINAL_BLOCK then
+ for _,entry in ipairs(originals) do
+ list[#list+1] = {label=("%d. %s / %s"):format(entry[1],entry[2],entry[3]),value=entry[3],block=entry[2]}
+ end
+ else
+ for _,name in ipairs(catalogue[block] or {}) do list[#list+1] = {label=name,value=name,block=block} end
+ end
+ return list
+ end
+ local block,clip = blockMenu and blocks[guiComboBoxGetSelected(blockMenu)] or nil,nil
+ local current = clips[guiComboBoxGetSelected(clipMenu)]
+ if type(current) == "table" then clip = current.name else clip = current end
+ return {blocks=names,clipsOf=clipsOf,block=block,clip=clip}
+ end
+ local function pick(block,clip)
+ local index = 0
+ for i,name in ipairs(blocks) do if name == block then index = i end end
+ guiComboBoxSetSelected(blockMenu,index)
+ fillClips(not (block == ORIGINAL_BLOCK) and clip or nil)
+ if block == ORIGINAL_BLOCK then
+ for id,entry in pairs(clips) do
+ if type(entry) == "table" and entry.name == clip then guiComboBoxSetSelected(clipMenu,id) end
+ end
+ end
+ end
+ local function describe()
+ local block,clip = read()
+ if clip == "" or block == "" then return "None - click to choose" end
+ return block.." / "..clip
+ end
+ return read,pick,browse,describe
 end
 
 local function bindClothingMenus(category,item,current)
@@ -324,7 +361,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  guiWindowSetSizable(frame,false)
  local pane = guiCreateScrollPane(12,30,w-24,h-(onMoveVehicle and 138 or 105),false,frame)
  local controls,weaponRows,manualValues = {},{},{}
- local animationMenus,readClothes = {},nil
+ local animationMenus,animationLabels,readClothes = {},{},nil
  local modelControl,targetControl
  local function restorePreview()
   if isElement(frame) then
@@ -338,6 +375,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  local value = row[field.key]
  if value == nil then value = field.default end
  local label = guiCreateLabel(3,y+3,field.multiline and w-40 or inputX-6,29,field.label,false,pane)
+ if field.key == "block" or field.key == "anim" then animationLabels[field.key] = label end
  guiLabelSetVerticalAlign(label,"center")
  guiLabelSetHorizontalAlign(label,"left",true)
  local control
@@ -484,7 +522,43 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end
  local readAnimation
  if animationMenus.block and animationMenus.anim then
- readAnimation = bindAnimationMenus(animationMenus.block,animationMenus.anim,row)
+ local pickAnimation,browseAnimation,describeAnimation
+ readAnimation,pickAnimation,browseAnimation,describeAnimation = bindAnimationMenus(animationMenus.block,animationMenus.anim,row)
+ -- replace the two long drop-downs with one button that opens the searchable browser
+ local blockMenu,clipMenu = animationMenus.block,animationMenus.anim
+ local bx,by = guiGetPosition(blockMenu,false)
+ local cx,cy = guiGetPosition(clipMenu,false)
+ local bwidth = guiGetSize(blockMenu,false)
+ guiSetVisible(blockMenu,false)
+ guiSetVisible(clipMenu,false)
+ guiSetText(animationLabels.block,"Animation")
+ guiSetText(animationLabels.anim,"")
+ local chooseButton = guiCreateButton(bx,by,bwidth,26,describeAnimation(),false,pane)
+ local clearButton = guiCreateButton(cx,cy,bwidth,26,"Clear animation",false,pane)
+ addEventHandler("onClientGUIClick",chooseButton,function(button)
+  if button ~= "left" then return end
+  local data = browseAnimation()
+  data.onPick = function(block,value)
+   pickAnimation(block,value)
+   guiSetText(chooseButton,describeAnimation())
+  end
+  data.onPreview = function(block,value,restore)
+   local model = modelControl and tonumber(guiGetText(modelControl))
+   local target = targetControl and tonumber(guiGetText(targetControl))
+   model = model or (preview and preview.skin and preview.skin(target)) or 0
+   local clip = value
+   guiSetVisible(frame,false)
+   local ok = DyomAssetPreview.animation(model,block,clip,function() restorePreview(); restore() end)
+   if not ok then guiSetVisible(frame,true) end
+   return ok
+  end
+  DyomAnimationBrowser.open(data)
+ end,false)
+ addEventHandler("onClientGUIClick",clearButton,function(button)
+  if button ~= "left" then return end
+  pickAnimation("",nil)
+  guiSetText(chooseButton,describeAnimation())
+ end,false)
  end
  local status = guiCreateLabel(15,h-70,w-30,26,"",false,frame)
  guiLabelSetColor(status,255,190,110)
