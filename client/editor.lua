@@ -317,7 +317,9 @@ local function placeObject()
         if not spawn or spawn % 1 ~= 0 or spawn < 0 or spawn > 100 then return say("Spawn objective ID must be between 0 and 100.") end
         x,y,z = getElementPosition(placementVehicle)
         local model = placementModel
-        local row = { x = x, y = y, z = z, rot = placementRotation, model = model, interior = interior, spawn = spawn }
+        local row = editor.placement and W.copy(editor.placement.row) or {}
+        row.x,row.y,row.z,row.rot = x,y,z,placementRotation
+        row.model,row.interior,row.spawn = model,interior,spawn
         M.vehicles[#M.vehicles + 1] = row
         previewVehicleColors[row] = {getVehicleColor(placementVehicle,true)}
     elseif t == "pickup" then
@@ -659,12 +661,14 @@ addEventHandler("onClientRender", root, function()
             placementRotation = placementRotation or rot
             if placementKind == "vehicle" or placementKind == "moveVehicle" then
                 placementVehicle = createVehicle(placementModel,0,0,0)
-                if placementKind == "moveVehicle" and isElement(placementVehicle) then
-                    local move = editor.vehicleMove
-                    local colors = previewVehicleColors[move.row]
+                local move = placementKind == "moveVehicle" and editor.vehicleMove
+                local preset = placementKind == "vehicle" and editor.placement
+                local appearance = move and move.draft or preset and preset.row
+                if appearance and isElement(placementVehicle) then
+                    local colors = move and previewVehicleColors[move.row] or preset and preset.palette
                     if colors then setVehicleColor(placementVehicle,unpack(colors)) end
-                    D.applyVehiclePaint(placementVehicle,move.draft)
-                    D.applyVehicleParts(placementVehicle,move.draft)
+                    D.applyVehiclePaint(placementVehicle,appearance)
+                    D.applyVehicleParts(placementVehicle,appearance)
                 end
             elseif placementKind == "checkpoint" or D.itemObjectives[placementKind] then
                 placementVehicle = createMarker(0,0,0,"cylinder",editor.placement.size or 3,255,200,0,100)
@@ -1616,10 +1620,10 @@ local function cycleButton(parent, prefix, options, x, y, w, labels)
     return state
 end
 
-local function setTool(id)
+local function setTool(id,placement)
     if dyomFreeCamActive() then return say("Close freecam with Enter or Backspace before placing elements.") end
     editor.tool = id
-    editor.placement = nil
+    editor.placement = placement
     layout.setVisible(false)
     showCursor(false)
     if id == "vehicle" or id == "actor" or id == "start" or id == "pickup" then
@@ -1850,13 +1854,13 @@ local function buildGui()
     end
     addEventHandler("onClientGUIChanged",vehicleSearch,filterVehicles,false)
     button(tVehicles,"Browse vehicles",250,78,130,function()
-        P.browse("Vehicle catalogue","vehicle",P.vehicles(),fieldNum(gui.vModel),function(item)
+        P.browseVehicles(fieldNum(gui.vModel),function(item,draft,palette)
             if fieldText(vehicleSearch) ~= "" then
                 guiSetText(vehicleSearch,"")
                 filterVehicles()
             end
             selectNumber(gui.vModel,item.model)
-            setTool("vehicle")
+            setTool("vehicle",draft and {row=draft,palette=palette})
         end)
     end)
     editButtons[tVehicles] = button(tVehicles,"Edit selected",130,44,115,function() editRow("vehicles",selectedIndex(gui.vehicles)) end)
