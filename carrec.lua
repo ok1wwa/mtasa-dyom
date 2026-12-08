@@ -7,7 +7,7 @@
 --   rx..rz: vehicle Euler rotation (degrees, MTA default order)
 --   vx..vz: vehicle velocity (GTA units per 1/50s)
 --   steer : analog steering in [-1, 1] (<0 left, >0 right)
---   flags : bitmask (1=accelerate, 2=brake_reverse, 4=handbrake, 8=horn)
+--   flags : bitmask (1=accelerate, 2=brake_reverse, 4=handbrake, 8=horn, 16=landing gear up)
 
 DyomCarrec = {}
 local C = DyomCarrec
@@ -22,6 +22,7 @@ C.FLAG_ACCEL = 1
 C.FLAG_BRAKE = 2
 C.FLAG_HANDBRAKE = 4
 C.FLAG_HORN = 8
+C.FLAG_GEAR_UP = 16     -- planes: landing gear retracted
 
 -- Sentinel coordinates returned by server-side D.waypoints() for carrec routes
 -- so server.lua's legacy 100ms waypoint timer never completes/cancels them early.
@@ -100,7 +101,7 @@ function C.encode(frames)
             clamp(tonumber(f[9]) or 0, -10, 10),
             clamp(tonumber(f[10]) or 0, -10, 10),
             clamp(tonumber(f[11]) or 0, -1, 1),
-            clamp(math.floor(tonumber(f[12]) or 0), 0, 15)
+            clamp(math.floor(tonumber(f[12]) or 0), 0, 63)
         )
     end
     local encoded = C.HEADER .. table.concat(parts, ";")
@@ -156,7 +157,7 @@ function C.decode(data)
                 t, x, y, z,
                 rx % 360, ry % 360, rz % 360,
                 clamp(vx, -10, 10), clamp(vy, -10, 10), clamp(vz, -10, 10),
-                clamp(s, -1, 1), clamp(math.floor(fl), 0, 15)
+                clamp(s, -1, 1), clamp(math.floor(fl), 0, 63)
             }
         end
     end
@@ -323,12 +324,17 @@ if D then
         hidden = true,
     }
 
+    local driverSkinField = { key = "driverSkin", label = "Route driver skin", default = 7, min = 0, max = 312 }
+    local driverHiddenField = { key = "driverHidden", label = "Hide route driver", default = false }
+
     local function injectCarrecFields(list)
-        local hasScale, hasRec = false, false
+        local hasScale, hasRec, hasSkin, hasHidden = false, false, false, false
         local driveIdx = nil
         for i, field in ipairs(list) do
             if field.key == "routeScale" then hasScale = true end
             if field.key == "routeRec" then hasRec = true end
+            if field.key == "driverSkin" then hasSkin = true end
+            if field.key == "driverHidden" then hasHidden = true end
             if field.key == "routeSpeed" then field.label = "Legacy speed (km/h)" end
             if field.key == "drivePath" then driveIdx = i end
         end
@@ -336,6 +342,14 @@ if D then
         local pos = driveIdx or (#list + 1)
         if not hasScale then
             table.insert(list, pos, routeScaleField)
+            pos = pos + 1
+        end
+        if not hasSkin then
+            table.insert(list, pos, driverSkinField)
+            pos = pos + 1
+        end
+        if not hasHidden then
+            table.insert(list, pos, driverHiddenField)
             pos = pos + 1
         end
         if not hasRec then
