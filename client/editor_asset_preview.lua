@@ -48,7 +48,7 @@ function P.model(asset,kind,model)
     setElementDimension(element,getElementDimension(localPlayer))
     setElementCollisionsEnabled(element,false)
     if kind ~= "ped" or stage then setElementFrozen(element,true) end
-    if stage and kind=="ped" and not asset.workshopLeft then
+    if stage and kind=="ped" then
         if asset.light == nil then asset.light = dxCreateShader("client/ui/preview_skin.fx",0,0,false,"ped") end
         if isElement(asset.light) then engineApplyShaderToWorldTexture(asset.light,"*",element) end
     end
@@ -255,8 +255,7 @@ function P.drawStage(state,ms)
         end
         if stage.autoRotate and not stage.dragX then stage.yaw = (stage.yaw+(ms or 0)*0.024)%360 end
         setElementRotation(el,0,0,stage.yaw,"default",state.kind=="ped")
-        local useSceneLighting = state.workshopLeft and state.kind=="ped"
-        if not useSceneLighting and type(setElementLighting) == "function" then setElementLighting(el,1) end
+        if type(setElementLighting) == "function" then setElementLighting(el,1) end
     end
     local distance = (stage.distance or 7)*stage.zoom
     local centerZ = stage.z+(stage.centerZ or 0)
