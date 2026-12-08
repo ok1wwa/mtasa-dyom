@@ -3,6 +3,9 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.22 - Glued actors turn with the vehicle
+- An actor glued to a vehicle kept the heading it had in the world when the vehicle turned. Every client now turns glued actors each frame to the vehicle's heading plus the actor's glue rotation Z, so they rotate with the car. New file `client/glued_actors.lua`. Tilting (glue rotation X / Y) is not followed this way. Untested in MTA.
+
 ## 0.4.21 - Mounted gunner: hidden HUD, gunner on the ground
 - While the gunner is mounted, the game HUD (weapon, ammo, health, armour, money, clock, radar, wanted stars, vehicle and area names, breath) and the mission HUD (objective text and info lines) are hidden; only the crosshair stays. Everything returns on dismount, mission end or fail. The small debug readout is gone.
 - The Mounted gunner objective has a new option **Mount on**: "vehicle" (as before) or "ground". With "ground" the gunner stands at a chosen spot (an invisible anchor object holds the player there), no vehicle is needed, and Ground position X / Y / Z are set with the **Place visually (camera)** button: fly with the free camera, click on the ground, R / F or the mouse wheel adjust the height, Q / E the facing, Enter or right click saves, Delete cancels. Saving is refused (validation) while the ground position is still 0, 0, 0.
