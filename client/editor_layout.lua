@@ -892,7 +892,7 @@ local colourCodes = {
 }
 
 local function drawObjectiveColours()
-    local x,y,w,h = pageX+10,pageY+212+L.formInset(L.objectives),376,105
+    local x,y,w,h = pageX+10,pageY+147+L.formInset(L.objectives),376,105
     local ink = nativeMode and white or colors.ink
     local border = nativeMode and tocolor(112,126,150) or colors.buttons.gold.line
     rect(x,y,w,h,border,nativeMode)

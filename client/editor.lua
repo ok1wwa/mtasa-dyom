@@ -293,7 +293,6 @@ local function placeObject()
         refresh()
         return
     end
-    local text, limit = fieldText(gui.text), fieldNum(gui.limit, 0)
 
     if t == "start" then
         if not isElement(placementVehicle) then return end
@@ -340,7 +339,6 @@ local function placeObject()
             for key,value in pairs(editor.placement) do objective[key] = value end
         end
         objective.x,objective.y,objective.z,objective.rot,objective.interior = x,y,z+1,rot,interior
-        objective.text,objective.timeLimit = text,limit
         local index = insertObjective(objective,editor.placementAnchor)
         if not index then return end
         if t == "checkpoint" then
@@ -1063,8 +1061,7 @@ local function addObjective(kind)
     if #M.objectives >= 100 then return say("Objective limit reached.") end
     local selected = selectedIndex(gui.objectives)
     local anchor = selected and M.objectives[selected] or nil
-    local o = {type=kind,text=fieldText(gui.text),timeLimit=fieldNum(gui.limit,0)}
-    if kind=="changeEnvironment" or kind=="retryPoint" or kind=="missionTimer" then o.text=nil end
+    local o = {type=kind}
     local ok,reason = D.apply(D.objective(kind),o,o)
     if not ok then return say(reason) end
     if O.OBJECTIVE_TYPES[kind] then
@@ -1116,7 +1113,7 @@ local function addObjective(kind)
     if not index then return end
     refresh()
     layout.selectRows(layout.objectives,{index},index,true)
-    if kind ~= "message" and kind ~= "clearWantedLevel" and kind ~= "disableWantedLevel" then editObjective(index) end
+    if kind ~= "clearWantedLevel" and kind ~= "disableWantedLevel" then editObjective(index) end
 end
 
 
@@ -1953,12 +1950,8 @@ local function buildGui()
     label(tPickups,"Weapon 0 places an object.",10,pickupTop+202,370)
     label(tPickups,"Edit a pick-up to change its type.",10,pickupTop+222,370)
 
-    rowLabel(tObjectives,"Text",10,10,35)
-    gui.text = edit(tObjectives,"",45,10,340)
-    rowLabel(tObjectives,"Time limit (seconds, 0 = off)",10,42,178)
-    gui.limit = edit(tObjectives,0,190,42,50)
-    local category = guiCreateComboBox(10,75,184,270,"",false,tObjectives)
-    local types = guiCreateComboBox(202,75,184,230,"Choose an objective",false,tObjectives)
+    local category = guiCreateComboBox(10,10,184,270,"",false,tObjectives)
+    local types = guiCreateComboBox(202,10,184,230,"Choose an objective",false,tObjectives)
     local visibleTypes = {}
     local function resetObjectiveChoice()
         guiComboBoxSetSelected(types,-1)
@@ -1986,7 +1979,7 @@ local function buildGui()
         resetObjectiveChoice()
         addObjective(kind)
     end,false)
-    local actions = 139
+    local actions = 74
     editButtons[tObjectives] = button(tObjectives,"Edit",10,actions,56,function() editRow("objectives",selectedIndex(gui.objectives)) end)
     button(tObjectives,"Delete",70,actions,60,function() removeSelected("objectives") end)
     button(tObjectives,"Clone objective",10,actions+32,145,function() cloneSelected("objectives") end)
@@ -1994,7 +1987,7 @@ local function buildGui()
     button(tObjectives,"Down",178,actions,50,function() moveObjective(1) end)
     button(tObjectives,"Camera",232,actions,74,function() setCutsceneCamera(selectedIndex(gui.objectives)) end)
     button(tObjectives,"Preview",310,actions,76,previewCutscene)
-    button(tObjectives,"Place waypoints",10,107,184,function()
+    button(tObjectives,"Place waypoints",10,42,184,function()
         local index = selectedIndex(gui.objectives)
         local row = index and M.objectives[index]
         if row and row.type=="vehicleRoute" and row.routeAction=="drive" then
@@ -2014,7 +2007,7 @@ local function buildGui()
         end
         beginWaypoints(row,"path",M.peds[row.target])
     end)
-    button(tObjectives,"Go to objective",202,107,184,function()
+    button(tObjectives,"Go to objective",202,42,184,function()
         goToRow(layout.objectives,selectedIndex(gui.objectives))
     end)
 
