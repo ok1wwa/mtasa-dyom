@@ -140,6 +140,11 @@ D.specialActors = {
 D.specialSkin, D.specialNames = {}, {"None"}
 for _, s in ipairs(D.specialActors) do D.specialSkin[s[1]] = s[2]; D.specialNames[#D.specialNames+1] = s[1] end
 
+-- Gluing: an element is attached to a vehicle at an offset and rotation (for example a body in a Picador trunk).
+local glueOffsets = {f("glueX","Glue: offset X (m)",0,-10,10),f("glueY","Glue: offset Y (m)",0,-10,10),
+    f("glueZ","Glue: offset Z (m)",0,-10,10),f("glueRx","Glue: rotation X",0,0,360),
+    f("glueRy","Glue: rotation Y",0,0,360),f("glueRz","Glue: rotation Z",0,0,360)}
+
 D.peds = fields(stage(true),position,{
     b("mustSurvive","Must survive",false),
     t("name","Actor name","Actor"), b("bar","Show actor's name and health"),
@@ -168,7 +173,8 @@ D.peds = fields(stage(true),position,{
     b("dual","Akimbo (22, 26, 28, 32)"),
     n("vehicle","Put in a vehicle (ID, 0 = none)",0,0,50),
     n("seat","Seat",0,0,8),
-}, anim)
+    n("glue","Glue to vehicle (ID, 0 = none)",0,0,50),
+},glueOffsets,anim)
 
 local vehicleRouteSettings = {b("routeLoop","Loop route"),n("routeSpeed","Route speed (km/h)",30,10,75)}
 local vehiclePath = t("drivePath","Route waypoints","",450)
@@ -222,12 +228,12 @@ D.types = {
     {"actorTask","Sequence"},{"actorAnimation","Animation"},{"modifyVehicle","Modify vehicle"},{"vehicleRoute","Drive route"},
     {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},
     {"missionItemCollect","Collect mission item"},{"missionItemDeliver","Deliver mission item"},
-    {"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
+    {"glue","Glue player to vehicle"},{"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
 }
 D.names = {collect="Placed pick-up",wait="Timeout"}
 for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
 
-D.vehicleTargets = {enter=true,destroy=true,deliver=true,warp=true,damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true}
+D.vehicleTargets = {enter=true,destroy=true,deliver=true,warp=true,damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true}
 D.actorTargets = {kill=true,stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}
 D.itemObjectives = {missionItemCollect=true,missionItemDeliver=true}
 D.positions = {checkpoint=true,collect=true,deliver=true,teleport=true,missionItemCollect=true,missionItemDeliver=true}
@@ -340,6 +346,8 @@ local extra = {
         {c("entrySpeed","Approach","instant",{"instant","walk","run","sprint"})}),
     countdown=seconds, message=seconds, wait=seconds,
     missionTimer={c("timerAction","Action","add",{"add","remove","off"}),n("timerSeconds","Seconds (add / remove)",30,1,3600)},
+    glue=fields(targetCar,{c("glueAction","Action","attach",{"attach","detach"}),b("glueLock","Lock player controls",true)},
+        glueOffsets,anim),
     teleport=fields(interior,{n("rot","Facing (degrees)",0,0,360),n("skin","Player skin ID (-1 = unchanged)",-1,-1,312)}),
     animation=fields(anim,seconds,{b("animationLoop","Loop animation",true),b("waitForAnimation","Wait for animation")}),
     actorAnimation=fields(targetActor,anim,seconds,{b("animationLoop","Loop animation",true)}),
@@ -495,6 +503,12 @@ function D.checkMission(m)
         if ped.behaviour == "PATROL" then
             local path = D.waypoints(ped.patrolPath or "")
             if not path or #path < 2 then return false,("Actor ID %d needs at least two patrol waypoints."):format(index) end
+        end
+        if (ped.glue or 0) > 0 then
+            if ped.vehicle > 0 then return false,("Actor ID %d cannot be glued and in a vehicle seat."):format(index) end
+            if not D.inStage(m.vehicles[ped.glue],ped.spawn) then
+                return false,("Actor ID %d is glued to a vehicle that is not there when the actor appears."):format(index)
+            end
         end
         if ped.vehicle > 0 then
             local vehicle = m.vehicles[ped.vehicle]

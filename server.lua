@@ -603,6 +603,18 @@ local function after(s, ms, fn, list)
     list[#list + 1] = t
 end
 
+-- Releases the player from a vehicle they were glued to (objective "Glue player to vehicle").
+local function releaseGlue(s)
+    local glue = s.glue
+    if not glue then return end
+    s.glue = nil
+    local p = glue.player
+    if not isElement(p) then return end
+    detachElements(p)
+    if glue.locked then toggleAllControls(p,true,true,false) end
+    if glue.animated then setPedAnimation(p) end
+end
+
 local function clearCur(s)
     s.pickupPointers, s.objectiveInteract = {}, nil
     if isElement(s.animationActor) then
@@ -828,6 +840,16 @@ local function startActor(s, data)
         if not warpPedIntoVehicle(ped,vehicle,data.seat) then return nil end
         -- a driver that chases the player moves its car from the player's client, which must also sync the vehicle
         if data.seat == 0 and data.driveMode and data.driveMode ~= "off" then setElementSyncer(vehicle,s.player,true) end
+    end
+    if (data.glue or 0) > 0 then
+        local vehicle = s.vehs[data.glue]
+        if isElement(vehicle) then
+            setElementInterior(ped,getElementInterior(vehicle))
+            attachElements(ped,vehicle,data.glueX,data.glueY,data.glueZ,data.glueRx,data.glueRy,data.glueRz)
+            setElementData(ped,"dyom:glued",true,true,"deny")
+        elseif not s.restoring then
+            return nil
+        end
     end
     return ped
 end
@@ -1765,6 +1787,25 @@ function beginObjective(s)
         else
             after(s,100,enterVehicle,s.objTimers)
         end
+    elseif kind == "glue" then
+        releaseGlue(s)
+        if o.glueAction == "attach" then
+            if not liveVehicle() then return end
+            if isPedInVehicle(p) then removePedFromVehicle(p) end
+            setElementInterior(p,getElementInterior(car))
+            if not attachElements(p,car,o.glueX,o.glueY,o.glueZ,o.glueRx,o.glueRy,o.glueRz) then
+                return failMission(s,"Cannot glue the player to this vehicle.")
+            end
+            s.glue = {player=p,locked=o.glueLock}
+            if o.glueLock then toggleAllControls(p,false,true,false) end
+            if (o.block or "") ~= "" then
+                if not setPedAnimation(p,o.block,o.anim,-1,true,false,false,false) then
+                    return failMission(s,"Animation name or block is invalid.")
+                end
+                s.glue.animated = true
+            end
+        end
+        after(s,100,function() advance(p) end,s.objTimers)
     elseif kind == "teleport" then
         after(s,150,function()
             if not isCurrent(s,o) then return end
@@ -1963,6 +2004,7 @@ function finishMission(s)
     local timeText = clockText(s)
     stopVehicleRoutes(s)
     if s.playerAnimation then setPedAnimation(p); s.playerAnimation = nil end
+    releaseGlue(s)
     for actor in pairs(s.actorActions) do stopActorActions(s,actor) end
     if s.pays and s.m.reward > 0 then givePlayerMoney(p, s.m.reward) end
     triggerClientEvent(audience(s), "dyom:banner", resourceRoot, "MISSION PASSED!",
@@ -1983,6 +2025,7 @@ function failMission(s, reason)
     clearCur(s)
     clearVehicleRules(s)
     if s.playerAnimation then setPedAnimation(s.player); s.playerAnimation = nil end
+    releaseGlue(s)
     local p = s.player
     retryTicket = retryTicket+1
     s.retryTicket = retryTicket
@@ -2323,6 +2366,7 @@ function stopMission(p, restore, silent)
     releaseCutsceneMotion(s)
     stopVehicleRoutes(s)
     clearVehicleRules(s)
+    releaseGlue(s)
     for i=#(s.members or {}),1,-1 do leaveGuest(s,s.members[i],true,true) end
     for _, timer in ipairs(s.timers) do if isTimer(timer) then killTimer(timer) end end
     clearCur(s)

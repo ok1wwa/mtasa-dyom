@@ -75,7 +75,7 @@ local objectiveCategories = {
     {name="Optional: Events",label="Events",types={parallel=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true}},
     {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true,playerRoute=true}},
     {name="Optional: Actors",label="Actors",types={stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
-    {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true}},
+    {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true}},
     {name="Optional: Objects",label="Objects",types=O.OBJECTIVE_TYPES},
     {name="Original: Wanted",label="Police",types=DyomWanted.OBJECTIVE_TYPES},
     {name="Original: Traffic",label="Traffic",types=DyomTraffic.OBJECTIVE_TYPES},
@@ -193,6 +193,8 @@ local function describe(o)
     elseif t == "destroy" then d = "Destroy Vehicle ID " .. tostring(o.target)
     elseif t == "cutscene" then d = "Cutscene: " .. tostring(o.mode) .. " (" .. tostring(o.seconds) .. "s)"
     elseif t == "vehicleRoute" and o.routeAction == "stop" then d = "Stop route"
+    elseif t == "glue" then
+        d = o.glueAction == "detach" and "Release player from vehicle" or ("Glue player to Vehicle ID " .. tostring(o.target))
     elseif t == "wait" or t == "message" then
         d = D.names[t] .. " (" .. tostring(o.seconds) .. "s)"
     end
