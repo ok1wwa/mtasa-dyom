@@ -434,19 +434,16 @@ end, 200, 0)
 -------------------------------------------------------------------------------
 -- Wanted Level Status HUD (evading progress / locked badge)
 -------------------------------------------------------------------------------
-addEventHandler("onClientRender", root, function()
-    if not missionActive or dyomCutsceneActive or wantedState.stars <= 0 then return end
-    local x, y, w = sw - 230, 118, 210
+dyomHudProviders = dyomHudProviders or {}
+dyomHudProviders[#dyomHudProviders + 1] = function()
+    if not missionActive or wantedState.stars <= 0 then return nil end
     if wantedState.locked then
-        dxDrawText("WANTED LOCKED (" .. wantedState.stars .. "★)", x, y, x + w, y + 18,
-            tocolor(255, 95, 95, 240), 1.0, "default-bold", "right", "top")
+        return { { text = "WANTED LOCKED (" .. wantedState.stars .. "*)", color = tocolor(255, 95, 95, 240) } }
     elseif wantedState.evade > 0.12 then
-        dxDrawText("EVADING POLICE...", x, y, x + w, y + 16,
-            tocolor(130, 215, 255, 240), 0.95, "default-bold", "right", "top")
-        dxDrawRectangle(x + 69, y + 18, 142, 7, tocolor(8, 10, 14, 210))
-        dxDrawRectangle(x + 70, y + 19, 140 * clamp(wantedState.evade, 0, 1), 5, tocolor(95, 195, 255, 240))
+        return { { text = "EVADING POLICE...", color = tocolor(130, 215, 255, 240), scale = 0.95,
+            bar = { clamp(wantedState.evade, 0, 1), 95, 195, 255 } } }
     end
-end)
+end
 
 -------------------------------------------------------------------------------
 -- Integrate "Police" category into Mission Editor's Objectives tab

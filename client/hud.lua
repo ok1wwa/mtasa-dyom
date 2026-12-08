@@ -1,6 +1,7 @@
 -- Mission HUD (client): objective text, timer, subtitles, pass/fail banners, weather/time
 
 local sw, sh = guiGetScreenSize()
+dyomHudProviders = dyomHudProviders or {}   -- other files add functions returning {{text=,color=,scale=,bar={0..1,r,g,b}},...}
 local hud = { objective = nil, idx = 0, total = 0, limit = 0, t0 = 0, banner = nil, sub = nil }
 local savedEnv
 
@@ -104,40 +105,49 @@ addEventHandler("onClientRender", root, function()
     local white = tocolor(255, 255, 255, 255)
 
     if not dyomCutsceneActive and hud.objective and hud.objective ~= "" then
-        outlined(hud.counter and (hud.objective .. "  (" .. hud.counter .. ")") or hud.objective, sw * 0.2, sh - 160, sw * 0.8, sh - 110, white, 1.5, "default-bold", "center", "bottom")
+        outlined(hud.objective, sw * 0.2, sh - 160, sw * 0.8, sh - 110, white, 1.5, "default-bold", "center", "bottom")
     end
     if not dyomCutsceneActive and hud.waiting and hud.waiting ~= "" then
         outlined(hud.waiting,sw*0.15,sh-108,sw*0.85,sh-79,white,1.15,"default-bold","center","top")
     end
 
-    if not dyomCutsceneActive and hud.mclock then
-        local clock = hud.mclock
-        local elapsed = getTickCount()-clock.t0
-        local ms = clock.mode == "countdown" and math.max(0,clock.ms-elapsed) or clock.ms+elapsed
-        local total = math.floor(ms/1000)
-        local color = (clock.mode == "countdown" and total < 30) and tocolor(255,60,60,255) or white
-        outlined(clock.mode == "countdown" and "TIME LEFT" or "TIME",sw*0.35,14,sw*0.65,32,tocolor(255,215,80,255),0.9,"default-bold","center","top")
-        outlined(("%d:%02d"):format(math.floor(total/60),total%60),sw*0.35,30,sw*0.65,70,color,1.8,"default-bold","center","top")
-    end
-
+    -- Info stack: everything that is not the objective text is listed under the regular GTA HUD (clock, money,
+    -- health, wanted stars), right aligned, one below the other. Other files add lines with dyomHudProviders.
     if not dyomCutsceneActive and hud.total > 0 then
-        outlined(("Objective %d/%d   (/exitmission to quit)"):format(hud.idx, hud.total),
-            sw - 360, 20, sw - 20, 45, white, 1.0, "default-bold", "right", "top")
-    end
-
-    if not dyomCutsceneActive and hud.limit > 0 then
-        local left = math.max(0, hud.limit - (now - hud.t0) / 1000)
-        local color = left < 10 and tocolor(255, 60, 60, 255) or white
-        outlined(("%d:%02d"):format(math.floor(left / 60), math.floor(left % 60)),
-            sw - 260, 48, sw - 20, 90, color, 2, "default-bold", "right", "top")
-    end
-
-    if not dyomCutsceneActive and hud.total > 0 then
-        local y = hud.limit > 0 and 95 or 52
-        local function line(text,color)
-            local scale = math.max(1,DyomTextScale or 1)
-            outlined(text,sw*0.52,y,sw-20,y+19*scale,color or white,1,"default-bold","right","top")
-            y = y+19*scale
+        local y = sh * 0.235
+        local scaleFont = math.max(1,DyomTextScale or 1)
+        local function line(text,color,scale,bar)
+            scale = scale or 1
+            local h = 19*scale*scaleFont
+            if text ~= "" then
+                outlined(text,sw*0.5,y,sw-20,y+h,color or white,scale,"default-bold","right","top")
+                y = y+h
+            end
+            if bar then
+                dxDrawRectangle(sw-161,y,142,8,tocolor(8,10,14,210))
+                dxDrawRectangle(sw-160,y+1,140*math.max(0,math.min(1,bar[1])),6,tocolor(bar[2],bar[3],bar[4],240))
+                y = y+11
+            end
+        end
+        local gold = tocolor(255,215,80,255)
+        line(("Objective %d/%d   (/exitmission to quit)"):format(hud.idx,hud.total),white,0.9)
+        if hud.limit > 0 then
+            local left = math.max(0,hud.limit-(now-hud.t0)/1000)
+            line("OBJECTIVE TIME",gold,0.8)
+            line(("%d:%02d"):format(math.floor(left/60),math.floor(left%60)),left < 10 and tocolor(255,60,60,255) or white,1.6)
+        end
+        if hud.mclock then
+            local clock = hud.mclock
+            local elapsed = now-clock.t0
+            local ms = clock.mode == "countdown" and math.max(0,clock.ms-elapsed) or clock.ms+elapsed
+            local total = math.floor(ms/1000)
+            line(clock.mode == "countdown" and "TIME LEFT" or "TIME",gold,0.8)
+            line(("%d:%02d"):format(math.floor(total/60),total%60),
+                (clock.mode == "countdown" and total < 30) and tocolor(255,60,60,255) or white,1.6)
+        end
+        if hud.counter then
+            line("PICK-UPS",gold,0.8)
+            line(hud.counter,white,1.6)
         end
         for _,text in ipairs(hud.parallel or {}) do line(text) end
         if hud.inventory and #hud.inventory > 0 then
@@ -155,6 +165,10 @@ addEventHandler("onClientRender", root, function()
                 local label = row.player == localPlayer and "Waiting for a teammate" or row.name.." is down  (E nearby)"
                 line(("%s  [%ds]"):format(label,seconds),tocolor(255,135,125))
             end
+        end
+        for _,provider in ipairs(dyomHudProviders) do
+            local rows = provider()
+            for _,row in ipairs(rows or {}) do line(row.text or "",row.color,row.scale,row.bar) end
         end
     end
     if hud.sub then

@@ -3,6 +3,14 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.18.1 - HUD info stack under the GTA HUD
+- Mission info no longer overlaps the regular GTA HUD: objective counter (`Objective 2/5`), objective time limit,
+  mission timer, **pick-up counter** (now its own `PICK-UPS 3/7` block, no longer in the objective text), parallel task
+  status, mission items, teammate rescue timers, **police evade / wanted lock** and the Spook-o-meter are all listed
+  right aligned under the wanted stars, one below the other.
+- The mission timer moved from top centre to this stack.
+- Internals: `dyomHudProviders` lets any client file add lines to the stack.
+
 ## 0.3.18.0 - Edition 16: collect with a counter
 - **Collect pick-ups** objective gets **Show counter on screen** (default on): the objective text shows e.g. `(3/7)`
   and updates as pick-ups are collected (per player when pick-ups are personal in co-op).
