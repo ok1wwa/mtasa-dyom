@@ -1032,6 +1032,15 @@ local function hasPickups(s, ids, player)
     return true
 end
 
+local function countPickups(s, ids, player)
+    local count = 0
+    for _, id in ipairs(ids) do
+        local collected = s.collected[id]
+        if collected and (not s.personalPickups or collected[player]) then count = count + 1 end
+    end
+    return count
+end
+
 local function distanceTo(a,b)
     local x,y,z = getElementPosition(a)
     local tx,ty,tz = getElementPosition(b)
@@ -1565,7 +1574,21 @@ function beginObjective(s)
     elseif kind == "collectSet" then
         local ids = D.ids(o.pickups,MAX_PICKUPS)
         markPickups(ids)
-        monitor(s,o,function() return teamReady(function(player) return hasPickups(s,ids,player) end) end)
+        local need = (o.needed or 0) > 0 and math.min(o.needed,#ids) or #ids
+        local shown = {}
+        local function showCounter(player)
+            if o.counter == false then return end
+            local text = ("%d/%d"):format(math.min(countPickups(s,ids,player),need),need)
+            if shown[player] ~= text then
+                shown[player] = text
+                triggerClientEvent(player,"dyom:objectiveCounter",resourceRoot,text)
+            end
+        end
+        eachParticipant(s,showCounter)
+        monitor(s,o,function()
+            eachParticipant(s,showCounter)
+            return teamReady(function(player) return countPickups(s,ids,player) >= need end)
+        end)
     elseif kind == "collect" and s.personalPickups then
         local collected = {}
         local shape = personalPickup(s,s.cur,{x=o.x,y=o.y,z=o.z,interior=interior,
