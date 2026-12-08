@@ -6,6 +6,7 @@ local sw, sh = guiGetScreenSize()
 local D = DyomOptions
 local O,W,P = DyomObjects,DyomEditorWorkflow,DyomAssetPreview
 local defaultVehicleModel = 410
+local cutsceneCameraModel = 1253 -- camerapickup
 local validPlayerSkins = {}
 for _, id in ipairs(getValidPedModels(false)) do validPlayerSkins[id] = true end
 DyomLayout.setVisible(false)
@@ -514,7 +515,11 @@ function rebuildPreview()
         mapPoint(objectiveAnchor(i),2,246,190,67,0)
         if o.type == "cutscene" then
             cutscenePoints(o,function(x,y,z,int,suffix)
-                add(createMarker(x,y,z,"corona",0.9,190,115,255,200),int)
+                local camera = add(createObject(cutsceneCameraModel,x,y,z),int)
+                if camera then
+                    setElementCollisionsEnabled(camera,false)
+                    setElementFrozen(camera,true)
+                end
             end)
         elseif o.type == "actorTask" and o.path and o.path ~= "" then
             local actor = M.peds[o.target]
@@ -618,7 +623,7 @@ end
 
 addEventHandler("onClientRender", root, function()
     local placing = editor.active and not editor.testing and mousePlacement[editor.tool]
-        and not guiGetVisible(gui.window) and not dyomCameraBusy()
+        and not guiGetVisible(gui.window) and not dyomCameraBusy() and not P.isOpen()
     if isElement(placementVehicle) and placementKind ~= editor.tool then
         destroyElement(placementVehicle)
         placementVehicle = nil
@@ -1159,9 +1164,6 @@ function refresh()
         guiGridListClear(gui.statsPaper)
         for _,line in ipairs(lines) do addRow(gui.statsPaper,line) end
     end
-    local grids = {gui.actors,gui.vehicles,gui.objectives}
-    local selected = {}
-    for i, grid in ipairs(grids) do selected[i] = selectedIndex(grid) end
     guiGridListClear(gui.actors)
     for i, p in ipairs(M.peds) do
         addRow(gui.actors,i,stageText(p),("%s  /  skin %d  /  HP %d"):format(p.name or "Actor",p.model,p.health or 100),
@@ -1191,11 +1193,10 @@ function refresh()
 
     guiGridListClear(gui.objectives)
     for i, o in ipairs(M.objectives) do addRow(gui.objectives, i, objectiveCategory(o.type), describe(o), o.text or "") end
-    for i, grid in ipairs(grids) do
-        if selected[i] and selected[i] <= guiGridListGetRowCount(grid) then
-            guiGridListSetSelectedItem(grid,selected[i]-1,1)
-        end
-    end
+    layout.restoreRows(layout.actors)
+    layout.restoreRows(layout.vehicles)
+    layout.restoreRows(layout.objectives)
+    layout.setMissionDescription(M.description)
     rebuildPreview()
 end
 
@@ -1444,19 +1445,19 @@ function layout.rowActions(page,anchor,blank)
     local group = rowGroups[page]
     if not group then return end
     local paste = clipboard and clipboard.group == group and function() pasteRows(group,anchor) end
-    if blank then return paste and {{label="Paste  Ctrl+V",run=paste}} end
+    if blank then return paste and {{label="Paste (Ctrl+V)",run=paste}} end
     local ids = affectedRows(page,anchor)
     local items = {}
     local function add(label,run) items[#items+1] = {label=label,run=run} end
     if #ids == 1 then add("Edit",function() editRow(group,anchor) end) end
-    add("Copy  Ctrl+C",function() copyRows(group,ids) end)
-    add("Paste  Ctrl+V",paste)
-    add("Cut  Ctrl+X",function() copyRows(group,ids,true) end)
+    add("Copy (Ctrl+C)",function() copyRows(group,ids) end)
+    add("Paste (Ctrl+V)",paste)
+    add("Cut (Ctrl+X)",function() copyRows(group,ids,true) end)
     add("Delete",function() removeRows(group,ids) end)
     if #ids == 1 then add("Go to",function() goToRow(page,anchor) end) end
     if group ~= "objectives" then
-        add("Set spawn stage",function() stepValue(group,ids,"spawn") end)
-        add("Set hide after",function() stepValue(group,ids,"hide") end)
+        add("Spawn at objective",function() stepValue(group,ids,"spawn") end)
+        add("Hide after objective",function() stepValue(group,ids,"hide") end)
     elseif #ids > 1 then
         for _,id in ipairs(ids) do
             if M.objectives[id].type == "retryPoint" then return items end
@@ -1582,6 +1583,7 @@ local function buildGui()
         shell.mission,shell.player,shell.actors,shell.vehicles,shell.pickups,shell.objectives
 
     rowLabel(tMission,"Name",10,10,40); gui.name = edit(tMission,M.name,55,10,200)
+    layout.registerMissionSummary(gui.name)
     rowLabel(tMission,"Reward $",262,10,55); gui.reward = edit(tMission,M.reward,320,10,65)
     rowLabel(tMission,"Weather",10,42,50); gui.weather = numberMenu(tMission,65,45,150,0,22,
         function(id) return D.weatherNames[id+1] or ("Weather " .. id) end,M.weather)
@@ -1725,8 +1727,8 @@ local function buildGui()
     updateMenuKeyCaption()
     gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsX,372,settingsPosition.menuWidth,
         {off="Off",countdown="Countdown (fail at 0)",stopwatch="Stopwatch (counts up)"})
-    rowLabel(shell.settings,"Countdown seconds",settingsX,402,170)
-    gui.timerSeconds = edit(shell.settings,M.timerSeconds or 600,settingsX+175,402,80)
+    rowLabel(shell.settings,"Countdown seconds",settingsX,402,118)
+    gui.timerSeconds = edit(shell.settings,M.timerSeconds or 600,settingsX+123,402,80)
     local function openMissions()
         triggerServerEvent("dyom:requestList",resourceRoot)
     end
@@ -1789,13 +1791,14 @@ local function buildGui()
         if first then selectNumber(gui.vModel,previous) end
     end
     addEventHandler("onClientGUIChanged",vehicleSearch,filterVehicles,false)
-    button(tVehicles,"Browse models",250,78,130,function()
+    button(tVehicles,"Browse vehicles",250,78,130,function()
         P.browse("Vehicle catalogue","vehicle",P.vehicles(),fieldNum(gui.vModel),function(item)
             if fieldText(vehicleSearch) ~= "" then
                 guiSetText(vehicleSearch,"")
                 filterVehicles()
             end
             selectNumber(gui.vModel,item.model)
+            setTool("vehicle")
         end)
     end)
     editButtons[tVehicles] = button(tVehicles,"Edit selected",130,44,115,function() editRow("vehicles",selectedIndex(gui.vehicles)) end)
@@ -1835,7 +1838,7 @@ local function buildGui()
         if not D.canDriveRoute(vehicle.model) then return say("Routes require a supported road vehicle.") end
         beginWaypoints(vehicle,"drivePath",vehicle)
     end)
-    button(tVehicles,"Clone vehicle",199,226,181,function() cloneSelected("vehicles") end)
+    button(tVehicles,"Clone vehicle",10,261,181,function() cloneSelected("vehicles") end)
     layout.alignFormTop(tVehicles,10)
     gui.vehicles = layout.createRightList(tVehicles)
 
@@ -1932,7 +1935,6 @@ local function buildGui()
         local row = visibleTypes[guiComboBoxGetSelected(types)+1]
         if row then addObjective(row[1]) end
     end)
-    label(tObjectives,"Colours: ~r~ ~g~ ~b~ ~y~ ~p~ ~w~ ~l~  ~s~ normal  ~h~ lighter  ~n~ new line",10,109,375)
     local actions = 180
     editButtons[tObjectives] = button(tObjectives,"Edit",10,actions,56,function() editRow("objectives",selectedIndex(gui.objectives)) end)
     button(tObjectives,"Delete",70,actions,60,function() removeSelected("objectives") end)

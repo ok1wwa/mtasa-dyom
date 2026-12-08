@@ -197,7 +197,7 @@ D.vehicles = fields(stage(true),position,{
     b("bar","Show vehicle health"),
     c("hp","Starting integrity (%)",100,{20,50,100,200}),
     b("locked","Locked"),b("proof","Invulnerable"),b("bullets","Bulletproof"),
-    b("explosions","Explosion resistant"),b("tyres","Tyres cannot burst"),
+    b("explosions","Explosion-proof"),b("tyres","Tires invulnerable"),
     n("paintjob","Paintjob (-1 = default)",-1,-1,3),
     n("rims","Rim upgrade ID (0 = default)",0,0,1193),
     c("paintPrimary","Primary colour","Default",paintChoices),
