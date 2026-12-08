@@ -3,6 +3,9 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4
+- Release the changes developed on the editions branch.
+
 ## 0.3.21.5 - Driver AI: car stayed still until the player was near; crash safety
 - Fix: a chasing driver only turned on the spot and started driving when the player was beside it. Two causes:
   the vehicle itself was not synced by the player's client (only the driver ped was), so the script's movement was
