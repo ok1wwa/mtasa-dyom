@@ -4,6 +4,7 @@ All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
 ## 0.4.1 - Mission editor workflow preview
+- Opening a saved mission with Edit moves the player to its starting point and interior.
 - The Player tab previews the current skin, clothing and held items from the configured equipment. In Paper dossier the portrait sits below the photograph.
 - Choose an objective type to start placing or configuring it directly. The category and type lists share the width above the waypoint and navigation controls.
 - Press E on a highlighted actor, vehicle, pick-up or object in the editor world to open its inspector.
