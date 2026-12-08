@@ -697,11 +697,7 @@ addEventHandler("onClientRender", root, function()
     end
     if not editor.active or editor.testing or dyomCameraBusy() then return end
     local nearby = nearbyElement()
-    if nearby then
-        drawNearby(nearby.element)
-        dxDrawText("E  Edit "..W.labels[nearby.group],0,sh*0.81,sw,sh*0.86,
-            tocolor(255,215,70),1,"default-bold","center","center")
-    end
+    if nearby then drawNearby(nearby.element) end
     local px, py, pz = getElementPosition(localPlayer)
     local interior = getElementInterior(localPlayer)
     local radiusView = attackRadiusPreview
