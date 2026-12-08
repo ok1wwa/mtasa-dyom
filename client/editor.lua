@@ -1950,8 +1950,8 @@ local function buildGui()
     label(tPickups,"Weapon 0 places an object.",10,pickupTop+202,370)
     label(tPickups,"Edit a pick-up to change its type.",10,pickupTop+222,370)
 
-    local category = guiCreateComboBox(10,10,184,270,"",false,tObjectives)
-    local types = guiCreateComboBox(202,10,184,230,"Choose an objective",false,tObjectives)
+    local category = guiCreateComboBox(10,13,184,270,"",false,tObjectives)
+    local types = guiCreateComboBox(202,13,184,230,"Choose an objective",false,tObjectives)
     local visibleTypes = {}
     local function resetObjectiveChoice()
         guiComboBoxSetSelected(types,-1)
