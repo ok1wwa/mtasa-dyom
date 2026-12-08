@@ -1,5 +1,5 @@
 <meta>
- <info author="Gondola" name="MTA DYOM Project" version="0.4.13" type="script" description="Build, test and play missions solo or in co-op for up to four players!" />
+ <info author="Gondola" name="MTA DYOM Project" version="0.4.15" type="script" description="Build, test and play missions solo or in co-op for up to four players!" />
  <min_mta_version server="1.6.0-9.22864" client="1.6.0-9.22864" />
 
  <script src="options.lua" type="shared" />
@@ -60,4 +60,5 @@
  <script src="client/cameras.lua" type="client" />
  <script src="client/cutscene.lua" type="client" />
  <script src="client/object_route.lua" type="client" />
+ <script src="client/mounted_gun.lua" type="client" />
 </meta>

@@ -613,6 +613,7 @@ local function releaseGlue(s)
     detachElements(p)
     if glue.locked then toggleAllControls(p,true,true,false) end
     if glue.animated then setPedAnimation(p) end
+    if glue.gunner then triggerClientEvent(p,"dyom:gunnerEnd",resourceRoot) end
 end
 
 local function clearCur(s)
@@ -1787,6 +1788,23 @@ function beginObjective(s)
         else
             after(s,100,enterVehicle,s.objTimers)
         end
+    elseif kind == "gunner" then
+        releaseGlue(s)
+        if o.gunnerAction == "mount" then
+            if not liveVehicle() then return end
+            if isPedInVehicle(p) then removePedFromVehicle(p) end
+            setElementInterior(p,getElementInterior(car))
+            if not attachElements(p,car,o.gunnerX,o.gunnerY,o.gunnerZ,0,0,o.gunnerRz) then
+                return failMission(s,"Cannot mount the player on this vehicle.")
+            end
+            if o.gunnerWeapon > 0 then
+                giveWeapon(p,o.gunnerWeapon,o.gunnerAmmo,true)
+                setPedWeaponSlot(p,getSlotFromWeapon(o.gunnerWeapon))
+            end
+            s.glue = {player=p,gunner=true,x=o.gunnerX,y=o.gunnerY,z=o.gunnerZ,rz=o.gunnerRz,arc=o.gunnerArc}
+            triggerClientEvent(p,"dyom:gunner",resourceRoot,car,o.gunnerArc,o.gunnerRz)
+        end
+        after(s,100,function() advance(p) end,s.objTimers)
     elseif kind == "glue" then
         releaseGlue(s)
         if o.glueAction == "attach" then
@@ -2492,6 +2510,17 @@ addEventHandler("onVehicleExit",root,function(player)
         setPedDoingGangDriveby(player,false)
         s.drivebyVehicle = nil
     end
+end)
+
+addEvent("dyom:gunnerYaw",true)
+addEventHandler("dyom:gunnerYaw",resourceRoot,function(yaw)
+    if source ~= resourceRoot or not client then return end
+    local s = busy(client)
+    local glue = s and s.glue
+    if not glue or not glue.gunner or glue.player ~= client or type(yaw) ~= "number" or yaw ~= yaw then return end
+    local half = glue.arc/2
+    yaw = math.max(-half,math.min(half,yaw))
+    setElementAttachedOffsets(client,glue.x,glue.y,glue.z,0,0,(glue.rz+yaw)%360)
 end)
 
 addEvent("dyom:photographed",true)
