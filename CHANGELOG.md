@@ -3,22 +3,15 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
-## 0.4.1 - Mission editor workflow preview
-- Opening a saved mission with Edit moves the player to its starting point and interior.
-- The Player tab previews the current skin, clothing and held items from the configured equipment. In Paper dossier the portrait sits below the photograph.
-- Choose an objective type to start placing or configuring it directly. The category and type lists share the width above the waypoint and navigation controls.
-- Press E on a highlighted actor, vehicle, pick-up or object in the editor world to open its inspector.
-- Skin and vehicle browsers use Vehicle Workshop's camera, world background and controls. The skin browser opens with a wider shot and neutral lighting on the model.
-- Skin catalogues use MTA:SA names. Skin and vehicle catalogues use a fixed stage with drag rotation and wheel zoom. Choosing a vehicle from the Vehicles tab starts placement.
-- Default MTA GUI uses native mission lists that remain visible while editing a row. Paper dossier has a more compact context menu.
-- Objectives show a dedicated colour-code guide and stationary camera icons for cutscenes. The Mission tab shows the title and description.
-- The five mission lists support themed context menus, double-click navigation, a mission clipboard, and selection with Left Ctrl. Paste inserts below the hovered row and also works in an empty list.
-- Clone objectives, actors, vehicles and objects in place. Row insertion and removal update dependent IDs, including object stages and parallel tasks. Deletion or cutting with surviving dependencies reports the blocking row.
-- Set spawn and hide stages for several entities at once, or change the time limit of selected objectives.
-- Browse skins, vehicles and object models in a live 3D catalogue. Preview animations from the inspector before applying the changes.
-- Mission lists support Shift-click ranges, Ctrl+A, Esc, arrow keys and Home/End. They show row and selection counts, display spawn/hide ranges, and scroll to new rows after paste or clone.
-- Ctrl+Z and Ctrl+Y access mission undo and redo. Object changes take part in the same history.
-- Vehicle search updates as you type. Stats includes the object count. Player, Actors and Vehicles have tab-specific subtitles in Neon and Paper dossier.
+## 0.4.1 - Mission editor workflow
+- Added themed right-click menus and Left Ctrl+C/X/V for mission objectives, actors, vehicles, pick-ups and objects. Paste inserts after the hovered row, including into an empty list. Copy and cut report their result in chat.
+- Added cloning, Left Ctrl multi-selection, Shift-click ranges, Ctrl+A, keyboard list navigation and batch spawn, hide and objective time-limit settings. Dependent IDs are updated when rows move; referenced rows cannot be removed until their dependencies are changed.
+- Double-click a mission row to travel to it. Press E near a highlighted actor, vehicle, pick-up or object to edit it. Opening a saved mission with Edit moves the player to its starting point and interior.
+- Choose an objective type to begin placing or configuring it immediately. Simplified the Objectives tab, added a colour-code guide and replaced the cutscene glow with stationary camera icons.
+- Added skin, vehicle and object catalogues and animation previews. Actor skins and vehicles can be placed directly from their catalogues. Vehicle Workshop opens from the vehicle catalogue and can apply modifications directly to a new vehicle.
+- Added a Player preview with configured skin, clothing and held equipment. Paper dossier places it below the photograph.
+- Added Ctrl+Z and Ctrl+Y, object changes in mission history, live vehicle search, object counts in Stats, row counts, selection counts and automatic scrolling to pasted or cloned rows.
+- Updated the Default MTA GUI, Neon and Paper dossier layouts, including tab descriptions, the mission title and description, compact context menus, capitalized marker colours and vehicle option labels.
 
 ## 0.4
 - Release the changes developed on the editions branch.
