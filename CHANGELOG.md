@@ -3,6 +3,14 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.11 - Free-camera object route editor
+- The object inspector's route button is now **Edit route (free camera)**. You fly with the free camera and place route points anywhere, including in the air, instead of clicking on the ground.
+- Real-time editing: the route is drawn live with numbered points. E picks up the point nearest to the crosshair and moves it with your aim until you click or press E again; Q deletes the nearest point; T inserts a point after the nearest one; Backspace removes the last point; left click adds a point (or drops a grabbed one).
+- The mouse wheel sets how far ahead of the camera a point lands (Shift for steps of 5); G switches between placing in the air and snapping to the surface under the crosshair.
+- Ghost path: a translucent copy of the object travels the route continuously using the object's speed, mode (once / loop / pingpong) and facing settings. P turns it on or off.
+- Enter or right click saves the route, Delete discards it. Routes are stored as exact positions (the height offset is reset to 0 when you save with the new editor). The usual limit of 14 points applies.
+- Untested in MTA. The old ground-click waypoint tool is no longer used for objects.
+
 ## 0.4.10 - Searchable pickers instead of dark drop-down menus
 - New searchable picker window (`client/picker.lua`) with a search box, optional category list, double-click to choose and Select / Cancel.
 - Objectives tab: the two drop-downs are replaced by one Add objective... button. The picker lists the categories on the left and the objectives of the chosen category on the right; searching matches category and objective names, and it reopens on the last category used.
