@@ -4,6 +4,7 @@
 
 local sw, sh = guiGetScreenSize()
 local D = DyomOptions
+local O,W,P = DyomObjects,DyomEditorWorkflow,DyomAssetPreview
 local defaultVehicleModel = 410
 local validPlayerSkins = {}
 for _, id in ipairs(getValidPedModels(false)) do validPlayerSkins[id] = true end
@@ -74,6 +75,7 @@ local objectiveCategories = {
 }
 
 local function objectiveCategory(kind)
+    if O.OBJECTIVE_TYPES[kind] then return "Objects" end
     for _, category in ipairs(objectiveCategories) do
         if category.types[kind] then return category.label or category.name end
     end
@@ -106,7 +108,20 @@ end
 M = newMission()
 
 local refresh, rebuildPreview, clearPreview
-local showEditor, editObjective
+local showEditor, editObjective, syncMeta, record
+local clipboard
+local editButtons = {}
+local rowGroups = {
+    [layout.actors]="peds",[layout.vehicles]="vehicles",[layout.pickups]="pickups",
+    [layout.objects]="objects",[layout.objectives]="objectives",
+}
+local groupPages = {}
+for page,group in pairs(rowGroups) do groupPages[group] = page end
+
+local function missionRowsByGroup()
+    return {peds=M.peds,vehicles=M.vehicles,pickups=M.pickups,objectives=M.objectives,
+        objects=DyomObjectsEditor.rows()}
+end
 
 -------------------------------------------------------------------------------
 -- Small helpers
@@ -142,7 +157,8 @@ end
 
 local function describe(o)
     local t, d = o.type, D.names[o.type] or o.type
-    if t == "checkpoint" then d = "Go to checkpoint"
+    if O.OBJECTIVE_TYPES[t] then d = ("%s (ID %s)"):format(d,tostring(o.target or "-"))
+    elseif t == "checkpoint" then d = "Go to checkpoint"
     elseif t == "collect" then
         d = (o.weapon and o.weapon > 0)
             and ("Collect weapon " .. o.weapon .. " (" .. tostring(o.ammo or 500) .. " ammo)")
@@ -185,33 +201,24 @@ local function crosshairPos()
     return px, py, pz - 1
 end
 
+local function spliceRows(group,index,insert,remove)
+    local ids,err,nextClipboard,encoded = W.splice(missionRowsByGroup(),group,index,insert,remove,clipboard)
+    if not ids then say(err); return end
+    if clipboard and not nextClipboard then say("Clipboard cleared because a referenced row was removed.") end
+    clipboard = nextClipboard
+    if encoded then DyomObjectsEditor.commit(M,encoded) end
+    return ids
+end
+
 local function insertObjective(objective,anchor)
-    if #M.objectives >= 100 then say("Objective limit reached."); return nil end
     local index = #M.objectives+1
     if anchor then
         for i,row in ipairs(M.objectives) do
             if row == anchor then index = i+1; break end
         end
     end
-    for _,group in ipairs({M.peds,M.vehicles,M.pickups}) do
-        for _,row in ipairs(group) do
-            for _,key in ipairs({"spawn","hide","survive"}) do
-                if row[key] and row[key] >= index and row[key] >= 100 then
-                    say("An element's objective ID would exceed 100.")
-                    return nil
-                end
-            end
-        end
-    end
-    for _,group in ipairs({M.peds,M.vehicles,M.pickups}) do
-        for _,row in ipairs(group) do
-            for _,key in ipairs({"spawn","hide","survive"}) do
-                if row[key] and row[key] >= index then row[key] = row[key]+1 end
-            end
-        end
-    end
-    table.insert(M.objectives,index,objective)
-    return index
+    local ids = spliceRows("objectives",index,{objective},{})
+    return ids and ids[1]
 end
 
 local mousePlacement = {actor=true,vehicle=true,moveVehicle=true,start=true,pickup=true,checkpoint=true,patrolWaypoints=true}
@@ -330,7 +337,7 @@ local function placeObject()
             editor.tool,editor.placement,editor.placementAnchor = nil,nil,nil
         end
         refresh()
-        guiGridListSetSelectedItem(gui.objectives,index-1,1)
+        layout.selectRows(layout.objectives,{index},index,true)
         return
     end
     refresh()
@@ -379,6 +386,15 @@ local function objectivePoint(o)
         local subject = (o.type=="actorTask" and M.peds or M.vehicles)[o.target]
         if points and points[1] then
             return {x=points[1][1],y=points[1][2],z=points[1][3],interior=subject and subject.interior}
+        end
+    end
+    if O.OBJECTIVE_TYPES[o.type] then return DyomObjectsEditor.rows()[o.target] end
+    if o.type == "parallel" then
+        local groups = missionRowsByGroup()
+        for _,suffix in ipairs({"A","B"}) do
+            local task = D.parallelTasks[o["task"..suffix]]
+            local point = task and groups[task.group][o["ref"..suffix]]
+            if point then return point end
         end
     end
     if o.type == "board" then return M.vehicles[o.vehicle] or M.peds[o.target] end
@@ -765,74 +781,21 @@ end)
 -------------------------------------------------------------------------------
 -- Editing operations
 -------------------------------------------------------------------------------
-local function changeNumberList(row,key,removed)
-    if not row[key] or row[key] == "" then return end
-    local ids = D.ids(row[key],100)
-    if not ids then return end
-    for i, id in ipairs(ids) do if id > removed then ids[i] = id - 1 end end
-    row[key] = table.concat(ids,",")
-end
-
-local function containsId(value,id)
-    for _, index in ipairs(D.ids(value or "",100) or {}) do if id == index then return true end end
-    return false
-end
-
-local function deleteEntity(group,index)
-    if not index or not M[group][index] then return end
-    for i, o in ipairs(M.objectives) do
-        if (group == "peds" and ((D.refsActor(o) and o.target == index) or containsId(o.actors,index)))
-            or (group == "vehicles" and ((D.vehicleTargets[o.type] and o.target == index) or o.vehicle == index))
-            or (group == "pickups" and containsId(o.pickups,index)) then
-            return say(("Change objective ID %d before removing this element."):format(i))
-        end
-    end
-    if group == "vehicles" then
-        for i,ped in ipairs(M.peds) do
-            if ped.vehicle == index then return say(("Change the starting vehicle of actor ID %d first."):format(i)) end
-        end
-    end
-    table.remove(M[group],index)
-    for _, o in ipairs(M.objectives) do
-        if group == "peds" then
-            if D.refsActor(o) and o.target > index then o.target = o.target-1 end
-            changeNumberList(o,"actors",index)
-        elseif group == "vehicles" then
-            if D.vehicleTargets[o.type] and o.target > index then o.target = o.target-1 end
-            if o.vehicle and o.vehicle > index then o.vehicle = o.vehicle-1 end
-        else
-            changeNumberList(o,"pickups",index)
-        end
-    end
-    if group == "vehicles" then
-        for _, ped in ipairs(M.peds) do if ped.vehicle and ped.vehicle > index then ped.vehicle = ped.vehicle-1 end end
-    end
+local function removeRows(group,ids)
+    if #ids == 0 then return say("Select a row first.") end
+    syncMeta()
+    record()
+    local remove = {}
+    for _,id in ipairs(ids) do remove[id] = true end
+    if not spliceRows(group,ids[1],{},remove) then return end
     refresh()
+    local nextId = math.min(ids[1],#missionRowsByGroup()[group])
+    layout.selectRows(groupPages[group],nextId > 0 and {nextId} or {},nil,true)
+    return true
 end
 
-local function deleteActor() deleteEntity("peds",selectedIndex(gui.actors)) end
-local function deleteVehicle() deleteEntity("vehicles",selectedIndex(gui.vehicles)) end
-local function deletePickup() deleteEntity("pickups",layout.pickupIndex) end
-
-local function deleteObjective()
-    local i = selectedIndex(gui.objectives)
-    if not i then return end
-    for _, group in ipairs({M.peds,M.vehicles,M.pickups}) do
-        for _, row in ipairs(group) do
-            if row.spawn == i or row.hide == i or row.survive == i then
-                return say("An element uses this stage. Change its spawn, hide or protection first.")
-            end
-        end
-    end
-    table.remove(M.objectives,i)
-    for _, group in ipairs({M.peds,M.vehicles,M.pickups}) do
-        for _, row in ipairs(group) do
-            for _, key in ipairs({"spawn","hide","survive"}) do
-                if row[key] and row[key] > i then row[key] = row[key]-1 end
-            end
-        end
-    end
-    refresh()
+local function removeSelected(group)
+    removeRows(group,layout.rowSelection(groupPages[group]))
 end
 
 local openActionQueue
@@ -866,6 +829,8 @@ local function editEntity(group,index,title)
         apply(values)
         return true,nil,function() openActionQueue(index,row) end
     end}
+    local catalogue = group == "peds" and {title="Actor skins",kind="ped",rows=P.skins}
+        or group == "vehicles" and {title="Vehicle catalogue",kind="vehicle",rows=P.vehicles}
     dyomOpenInspector(title .. " ID " .. index,fields,row,apply,previewRotation,function()
         attackRadiusPreview = nil
         previewRotation(originalRotation)
@@ -877,7 +842,7 @@ local function editEntity(group,index,title)
         if key == "coneAngle" then attackRadiusPreview.angle = value end
     end,group=="vehicles" and function(draft,onFinish)
         return beginVehicleMove(index,draft,onFinish)
-    end)
+    end,{catalogue=catalogue})
     if group == "peds" then
         attackRadiusPreview = {index=index,radius=row.attackRadius or D.attackRadius.default,visible=row.showAttackRadius~=false,mode=row.sightMode,angle=row.coneAngle}
     end
@@ -922,7 +887,7 @@ openActionQueue = function(index,actor,selection)
             queue[position] = step
             refresh()
             return true,nil,function() reopen(position) end
-        end,nil,function() reopen(selected) end)
+        end,nil,function() reopen(selected) end,nil,nil,nil,{skin=function() return actor.model end})
     end,function(selected)
         if dyomCameraBusy() then return end
         dyomCloseInspector()
@@ -1058,7 +1023,10 @@ function editObjective(index, draft)
         for key,value in pairs(values) do row[key] = value end
         closeRadius()
         refresh()
-    end,nil,closeRadius,cameraAction,row.type == "approach" and updateRadius or nil)
+    end,nil,closeRadius,cameraAction,row.type == "approach" and updateRadius or nil,nil,{skin=function(target)
+        local actor = row.type == "actorAnimation" and M.peds[target]
+        return actor and actor.model or M.player.skin
+    end})
 end
 
 local function addObjective(kind)
@@ -1103,22 +1071,23 @@ local function addObjective(kind)
     local index = insertObjective(o,anchor)
     if not index then return end
     refresh()
-    guiGridListSetSelectedItem(gui.objectives,index-1,1)
+    layout.selectRows(layout.objectives,{index},index,true)
     if kind ~= "message" then editObjective() end
 end
 
 
 local function moveObjective(dir)
+    if #layout.rowSelection(layout.objectives) > 1 then return say("Select one objective to move.") end
     local i = selectedIndex(gui.objectives)
     if not i then return end
     local j = i + dir
     if j < 1 or j > #M.objectives then return end
     M.objectives[i], M.objectives[j] = M.objectives[j], M.objectives[i]
     refresh()
-    guiGridListSetSelectedItem(gui.objectives, j - 1, 1)
+    layout.selectRows(layout.objectives,{j},j,true)
 end
 
-local function syncMeta()
+function syncMeta()
     M.name = fieldText(gui.name)
     M.reward = fieldNum(gui.reward, 0)
     M.weather = fieldNum(gui.weather, 0)
@@ -1133,7 +1102,7 @@ end
 
 local undo,redo,last = {},{},nil
 local restoring = false
-local function record()
+function record()
     if restoring then return end
     local snapshot = toJSON(M,true)
     if last and snapshot ~= last then
@@ -1144,10 +1113,16 @@ local function record()
     last = snapshot
 end
 
+local function stageText(row)
+    if (row.hide or 0) > 0 then return ("%d–%d"):format(row.spawn or 0,row.hide) end
+    return tostring(row.spawn or 0)
+end
+
 function refresh()
+    DyomObjectsEditor.sync(M)
     record()
     if gui.stats then
-        local lines = {("Actors: %d / 100"):format(#M.peds),("Vehicles: %d / 50"):format(#M.vehicles),
+        local lines = {("Objects: %d / %d"):format(#DyomObjectsEditor.rows(),O.MAX_OBJECTS),("Actors: %d / 100"):format(#M.peds),("Vehicles: %d / 50"):format(#M.vehicles),
             ("Pick-ups: %d / 20"):format(#M.pickups),("Objectives: %d / 100"):format(#M.objectives)}
         local routeLines,totalPoints = {},0
         for _, group in ipairs({{"Actor",M.peds,"patrolPath"},{"Vehicle",M.vehicles,"drivePath"},
@@ -1189,13 +1164,13 @@ function refresh()
     for i, grid in ipairs(grids) do selected[i] = selectedIndex(grid) end
     guiGridListClear(gui.actors)
     for i, p in ipairs(M.peds) do
-        addRow(gui.actors,i,p.spawn or 0,("%s  /  skin %d  /  HP %d"):format(p.name or "Actor",p.model,p.health or 100),
+        addRow(gui.actors,i,stageText(p),("%s  /  skin %d  /  HP %d"):format(p.name or "Actor",p.model,p.health or 100),
             D.groupLabels[p.group] or "Neutral")
     end
 
     guiGridListClear(gui.vehicles)
     for i, v in ipairs(M.vehicles) do
-        addRow(gui.vehicles,i,v.spawn or 0,("%s  /  model %d"):format(v.name or "Vehicle",v.model))
+        addRow(gui.vehicles,i,stageText(v),("%s  /  model %d"):format(v.name or "Vehicle",v.model))
     end
     local pickups = {}
     for i, pk in ipairs(M.pickups) do
@@ -1210,7 +1185,7 @@ function refresh()
             model = 1240
             if not name or name == "Pick-up" then name = "Health" end
         end
-        pickups[i] = {kind=kind,caption=("%s [%s]"):format(name or "Pick-up",tostring(model or "-")),spawn=pk.spawn or 0}
+        pickups[i] = {kind=kind,caption=("%s [%s]"):format(name or "Pick-up",tostring(model or "-")),stage=stageText(pk)}
     end
     layout.setPickups(pickups)
 
@@ -1294,12 +1269,216 @@ local function history(goingBack)
     last = snapshot
     local previous = M
     M = fromJSON(snapshot)
+    clipboard = nil
+    layout.resetRightLists()
     editor.tool,editor.placement = nil,nil
     restoring = true
     applyMissionToGui()
     restoring = false
     say((goingBack and "Undo: " or "Redo: ") .. describeHistoryChange(previous,M) .. ".")
 end
+
+local function affectedRows(page,hover)
+    local ids = layout.rowSelection(page)
+    if not hover then return ids end
+    for _,id in ipairs(ids) do if id == hover then return ids end end
+    return {hover}
+end
+
+local function goToRow(page,id)
+    local group = rowGroups[page]
+    local row = group and missionRowsByGroup()[group][id]
+    if not row then return say("Select a row first.") end
+    local point = row
+    if group == "objectives" then point = objectiveAnchor(id) end
+    if not point then return say("Place the mission start or a spatial objective first.") end
+    local interior = point.interior or point.int
+    if not interior or interior < 0 then interior = M.start and M.start.int or getElementInterior(localPlayer) end
+    triggerServerEvent("dyom:objectiveTeleport",resourceRoot,point.x,point.y,point.z,interior)
+end
+layout.goToRow = goToRow
+
+local function captureRows(group,ids)
+    local rows = missionRowsByGroup()[group]
+    local captured = {}
+    for _,id in ipairs(ids) do
+        if rows[id] then captured[#captured+1] = W.copy(rows[id]) end
+    end
+    return captured
+end
+
+local function copyRows(group,ids,cut)
+    local captured = captureRows(group,ids)
+    if #captured == 0 then return say("Select a row first.") end
+    if cut and not removeRows(group,ids) then return end
+    clipboard = {group=group,rows=captured,cut=cut}
+    say(("%s %d row(s) from %s."):format(cut and "Cut" or "Copied",#captured,W.labels[group]))
+end
+
+local function prepareObjectiveCopies(rows)
+    local taken,mapped = {},{}
+    for _,row in ipairs(M.objectives) do
+        if row.type == "missionItemCollect" and row.itemId then taken[row.itemId] = true end
+    end
+    for _,row in ipairs(rows) do
+        if row.type == "missionItemCollect" then
+            local original = row.itemId or 1
+            local id = original
+            if taken[id] then
+                id = 1
+                while taken[id] do id = id+1 end
+            end
+            if id > 100 then return false end
+            taken[id],mapped[original],row.itemId = true,id,id
+        end
+    end
+    for _,row in ipairs(rows) do
+        if row.type == "missionItemDeliver" then row.itemId = mapped[row.itemId] or row.itemId end
+    end
+    return true
+end
+
+local function insertCopies(group,anchor,rows,verb)
+    if #rows == 0 then return say("Select a row first.") end
+    syncMeta()
+    record()
+    if group == "objectives" and not prepareObjectiveCopies(rows) then
+        return say("No free mission item ID is available.")
+    end
+    local detached
+    if group == "peds" then
+        for _,copy in ipairs(rows) do
+            if (copy.vehicle or 0) > 0 then
+                for _,other in ipairs(M.peds) do
+                    local first,lastStage = copy.spawn or 0,copy.hide or 0
+                    local otherFirst,otherLast = other.spawn or 0,other.hide or 0
+                    if other.vehicle == copy.vehicle and (other.seat or 0) == (copy.seat or 0)
+                        and (lastStage == 0 or otherFirst <= lastStage)
+                        and (otherLast == 0 or first <= otherLast) then
+                        copy.vehicle,copy.seat = 0,0
+                        detached = true
+                        break
+                    end
+                end
+            end
+        end
+    end
+    local ids = spliceRows(group,anchor+1,rows,{})
+    if not ids then return end
+    refresh()
+    layout.selectRows(groupPages[group],ids,ids[1],true)
+    local location = anchor > 0 and ("below ID %d"):format(anchor) or "into the empty list"
+    say(("%s %d row(s) %s."):format(verb,#ids,location))
+    if detached then say("A copied actor starts on foot because its vehicle seat is already occupied.") end
+    return true
+end
+
+local function pasteRows(group,anchor)
+    if not clipboard then return say("The mission clipboard is empty.") end
+    if clipboard.group ~= group then return say("Paste into the matching mission tab.") end
+    local cut = clipboard.cut
+    if insertCopies(group,anchor,W.copy(clipboard.rows),"Pasted") and cut then clipboard = nil end
+end
+
+local function cloneSelected(group)
+    local ids = layout.rowSelection(groupPages[group])
+    if #ids == 0 then return say("Select a row first.") end
+    insertCopies(group,ids[#ids],captureRows(group,ids),"Cloned")
+end
+
+local function stepValue(group,ids,key)
+    local rows = missionRowsByGroup()[group]
+    local label = key == "spawn" and "Spawn at objective (0 = start)"
+        or key == "hide" and "Hide after objective (0 = never)" or "Time limit (seconds, 0 = off)"
+    local field = {key=key,label=label,min=0,max=key=="timeLimit" and 3600 or #M.objectives,default=0}
+    if key == "timeLimit" then
+        for _,spec in ipairs(D.objective(rows[ids[1]].type)) do
+            if spec.key == key then field = spec; break end
+        end
+    end
+    local initial = rows[ids[1]][key] or 0
+    for _,id in ipairs(ids) do
+        if (rows[id][key] or 0) ~= initial then initial = nil; break end
+    end
+    dyomOpenInspector(("%s · %d selected"):format(label,#ids),{field},{[key]=initial},function(values)
+        local value = values[key]
+        for _,id in ipairs(ids) do
+            local row = rows[id]
+            local spawn = key == "spawn" and value or row.spawn or 0
+            local hide = key == "hide" and value or row.hide or 0
+            local survive = row.survive or 0
+            if key ~= "timeLimit" and ((hide>0 and hide<math.max(spawn,survive)) or (survive>0 and survive<spawn)) then
+                return false,("%s ID %d would have invalid spawn, hide or protection stages."):format(W.labels[group],id)
+            end
+        end
+        syncMeta()
+        record()
+        if group == "objects" then
+            local draft = W.copy(rows)
+            for _,id in ipairs(ids) do draft[id][key] = value end
+            local encoded,err = O.encode(draft)
+            if not encoded then return false,err end
+            for _,id in ipairs(ids) do rows[id][key] = value end
+            DyomObjectsEditor.commit(M,encoded)
+        else
+            for _,id in ipairs(ids) do rows[id][key] = value end
+        end
+        refresh()
+    end)
+end
+
+local function editRow(group,id)
+    if #layout.rowSelection(groupPages[group]) > 1 then return end
+    if group == "objectives" then editObjective(id)
+    elseif group == "objects" then DyomObjectsEditor.edit(id)
+    else editEntity(group,id,W.labels[group]) end
+end
+
+function layout.rowSelectionChanged(page,count)
+    local control = editButtons[page]
+    if isElement(control) then guiSetVisible(control,count < 2) end
+    if page == layout.objects then DyomObjectsEditor.selectionChanged(count) end
+end
+
+function layout.rowActions(page,anchor,blank)
+    local group = rowGroups[page]
+    if not group then return end
+    local paste = clipboard and clipboard.group == group and function() pasteRows(group,anchor) end
+    if blank then return paste and {{label="Paste  Ctrl+V",run=paste}} end
+    local ids = affectedRows(page,anchor)
+    local items = {}
+    local function add(label,run) items[#items+1] = {label=label,run=run} end
+    if #ids == 1 then add("Edit",function() editRow(group,anchor) end) end
+    add("Copy  Ctrl+C",function() copyRows(group,ids) end)
+    add("Paste  Ctrl+V",paste)
+    add("Cut  Ctrl+X",function() copyRows(group,ids,true) end)
+    add("Delete",function() removeRows(group,ids) end)
+    if #ids == 1 then add("Go to",function() goToRow(page,anchor) end) end
+    if group ~= "objectives" then
+        add("Set spawn stage",function() stepValue(group,ids,"spawn") end)
+        add("Set hide after",function() stepValue(group,ids,"hide") end)
+    elseif #ids > 1 then
+        for _,id in ipairs(ids) do
+            if M.objectives[id].type == "retryPoint" then return items end
+        end
+        add("Set time limit",function() stepValue(group,ids,"timeLimit") end)
+    end
+    return items
+end
+
+function DyomObjectsEditor.clone() cloneSelected("objects") end
+function DyomObjectsEditor.remove() removeSelected("objects") end
+function DyomObjectsEditor.goTo(id) goToRow(layout.objects,id) end
+function DyomObjectsEditor.insertObjective(row,index)
+    local inserted = insertObjective(row,M.objectives[index])
+    if inserted then
+        refresh()
+        layout.selectRows(layout.objectives,{inserted},inserted,true)
+    end
+    return inserted
+end
+function DyomObjectsEditor.refreshMission() refresh() end
+function DyomObjectsEditor.recordMission() record() end
 
 -------------------------------------------------------------------------------
 -- GUI construction
@@ -1409,7 +1588,7 @@ local function buildGui()
     rowLabel(tMission,"Hour",225,42,30); gui.hour = edit(tMission,M.hour,260,42,40)
 
     rowLabel(tPlayer,"Skin",10,43,30); gui.pSkin = edit(tPlayer,0,45,43,50)
-    addEventHandler("onClientGUIChanged",gui.pSkin,function()
+    local function updatePlayerSkin()
         local skin = fieldNum(gui.pSkin)
         if not validPlayerSkins[skin] or skin == M.player.skin then return end
         M.player.skin = skin
@@ -1417,7 +1596,8 @@ local function buildGui()
             setElementModel(previewPlayer,skin)
             previewClothes(previewPlayer)
         end
-    end,false)
+    end
+    addEventHandler("onClientGUIChanged",gui.pSkin,updatePlayerSkin,false)
     rowLabel(tPlayer,"Weapon",105,43,45); gui.pWeapon = numberMenu(tPlayer,155,46,123,0,46,weaponName,0)
     addEventHandler("onClientGUIComboBoxAccepted",gui.pWeapon,function()
         syncMeta()
@@ -1475,6 +1655,13 @@ local function buildGui()
             end,previewRotation,function() previewRotation(start.rot or 0) end)
     end)
     layout.alignFormTop(tMission,10)
+    button(tPlayer,"Browse skins",10,188,181,function()
+        P.browse("Player skins","ped",P.skins(),fieldNum(gui.pSkin),function(item)
+            guiSetText(gui.pSkin,tostring(item.model))
+            updatePlayerSkin()
+            record()
+        end)
+    end)
     layout.alignFormTop(tPlayer,43)
 
     local settingsPosition = layout.settingsGeometry
@@ -1558,8 +1745,9 @@ local function buildGui()
     gui.aGroup = cycleButton(tActors,"Group: ",D.groups,252,68,128,D.groupLabels)
     gui.aGroup.set("neutral")
     button(tActors,"Place actor",10,104,120,function() setTool("actor") end)
-    button(tActors,"Edit selected",135,104,120,function() editEntity("peds",selectedIndex(gui.actors),"Actor") end)
-    button(tActors,"Delete",260,104,120,deleteActor)
+    editButtons[tActors] = button(tActors,"Edit selected",135,104,120,function() editRow("peds",selectedIndex(gui.actors)) end)
+    button(tActors,"Delete",260,104,120,function() removeSelected("peds") end)
+    button(tActors,"Clone actor",199,181,181,function() cloneSelected("peds") end)
     rowLabel(tActors,"Spawn at objective ID (0 = start)",10,143,225)
     gui.aSpawn = edit(tActors,0,240,143,70)
     button(tActors,"Place patrol waypoints",10,181,180,function()
@@ -1567,6 +1755,11 @@ local function buildGui()
         if not actor then return say("Select an actor first.") end
         if actor.behaviour ~= "PATROL" then return say("Set Behaviour to Patrol first.") end
         beginWaypoints(actor,"patrolPath",actor)
+    end)
+    button(tActors,"Browse skins",10,215,180,function()
+        P.browse("Actor skins","ped",P.skins(),fieldNum(gui.aSkin),function(item)
+            guiSetText(gui.aSkin,tostring(item.model))
+        end)
     end)
     layout.alignFormTop(tActors,37)
     gui.actors = layout.createRightList(tActors)
@@ -1580,7 +1773,7 @@ local function buildGui()
     local vehicleSearch = edit(tVehicles,"",55,79,190)
     rowLabel(tVehicles,"Search",10,79,40)
     local function filterVehicles()
-        local query = fieldText(vehicleSearch):lower()
+        local query = fieldText(vehicleSearch):lower():match("^%s*(.-)%s*$")
         local previous = fieldNum(gui.vModel,defaultVehicleModel)
         guiComboBoxClear(gui.vModel)
         combos[gui.vModel] = {}
@@ -1593,14 +1786,19 @@ local function buildGui()
                 if not first then first = id end
             end
         end
-        if first then
-            selectNumber(gui.vModel,previous)
-            if fieldNum(gui.vModel,first) ~= previous then selectNumber(gui.vModel,first) end
-        end
+        if first then selectNumber(gui.vModel,previous) end
     end
-    button(tVehicles,"Search",250,78,130,filterVehicles)
-    addEventHandler("onClientGUIAccepted",vehicleSearch,filterVehicles,false)
-    button(tVehicles,"Edit selected",130,44,115,function() editEntity("vehicles",selectedIndex(gui.vehicles),"Vehicle") end)
+    addEventHandler("onClientGUIChanged",vehicleSearch,filterVehicles,false)
+    button(tVehicles,"Browse models",250,78,130,function()
+        P.browse("Vehicle catalogue","vehicle",P.vehicles(),fieldNum(gui.vModel),function(item)
+            if fieldText(vehicleSearch) ~= "" then
+                guiSetText(vehicleSearch,"")
+                filterVehicles()
+            end
+            selectNumber(gui.vModel,item.model)
+        end)
+    end)
+    editButtons[tVehicles] = button(tVehicles,"Edit selected",130,44,115,function() editRow("vehicles",selectedIndex(gui.vehicles)) end)
     button(tVehicles,"Doors / panels",10,44,115,function()
         local vehicle = M.vehicles[selectedIndex(gui.vehicles) or 0]
         if not vehicle then return end
@@ -1613,7 +1811,7 @@ local function buildGui()
             rebuildPreview()
         end)
     end)
-    button(tVehicles,"Delete selected",250,44,130,deleteVehicle)
+    button(tVehicles,"Delete selected",250,44,130,function() removeSelected("vehicles") end)
     rowLabel(tVehicles,"Spawn at objective ID (0 = start)",10,113,225)
     gui.vSpawn = edit(tVehicles,0,240,113,70)
     button(tVehicles,"Move vehicle",10,151,181,function()
@@ -1637,6 +1835,7 @@ local function buildGui()
         if not D.canDriveRoute(vehicle.model) then return say("Routes require a supported road vehicle.") end
         beginWaypoints(vehicle,"drivePath",vehicle)
     end)
+    button(tVehicles,"Clone vehicle",199,226,181,function() cloneSelected("vehicles") end)
     layout.alignFormTop(tVehicles,10)
     gui.vehicles = layout.createRightList(tVehicles)
 
@@ -1681,8 +1880,8 @@ local function buildGui()
         addEventHandler("onClientGUIChanged",input,function() selectedPickupKind=nil end,false)
     end
     button(tPickups,"Place pick-up",10,pickupTop+164,120,function() setTool("pickup") end)
-    button(tPickups,"Edit selected",135,pickupTop+164,120,function() editEntity("pickups",layout.pickupIndex,"Pick-up") end)
-    button(tPickups,"Delete",260,pickupTop+164,120,deletePickup)
+    editButtons[tPickups] = button(tPickups,"Edit selected",135,pickupTop+164,120,function() editRow("pickups",layout.pickupIndex) end)
+    button(tPickups,"Delete",260,pickupTop+164,120,function() removeSelected("pickups") end)
     label(tPickups,"Weapon 0 places an object.",10,pickupTop+202,370)
     label(tPickups,"Edit a pick-up to change its type.",10,pickupTop+222,370)
 
@@ -1735,8 +1934,9 @@ local function buildGui()
     end)
     label(tObjectives,"Colours: ~r~ ~g~ ~b~ ~y~ ~p~ ~w~ ~l~  ~s~ normal  ~h~ lighter  ~n~ new line",10,109,375)
     local actions = 180
-    button(tObjectives,"Edit",10,actions,56,editObjective)
-    button(tObjectives,"Delete",70,actions,60,deleteObjective)
+    editButtons[tObjectives] = button(tObjectives,"Edit",10,actions,56,function() editRow("objectives",selectedIndex(gui.objectives)) end)
+    button(tObjectives,"Delete",70,actions,60,function() removeSelected("objectives") end)
+    button(tObjectives,"Clone objective",10,actions+32,145,function() cloneSelected("objectives") end)
     button(tObjectives,"Up",134,actions,40,function() moveObjective(-1) end)
     button(tObjectives,"Down",178,actions,50,function() moveObjective(1) end)
     button(tObjectives,"Camera",232,actions,74,function() setCutsceneCamera(selectedIndex(gui.objectives)) end)
@@ -1762,13 +1962,7 @@ local function buildGui()
         beginWaypoints(row,"path",M.peds[row.target])
     end)
     button(tObjectives,"Go to objective",162,actions-31,145,function()
-        local index = selectedIndex(gui.objectives)
-        if not index then return say("Select an objective first.") end
-        local point = objectiveAnchor(index)
-        if not point then return say("Place the mission start or a spatial objective first.") end
-        local interior = point.interior or point.int
-        if not interior or interior < 0 then interior = M.start and M.start.int or getElementInterior(localPlayer) end
-        triggerServerEvent("dyom:objectiveTeleport",resourceRoot,point.x,point.y,point.z,interior)
+        goToRow(layout.objectives,selectedIndex(gui.objectives))
     end)
 
     layout.alignFormTop(tObjectives,10)
@@ -1782,6 +1976,7 @@ local function buildGui()
     guiGridListAddColumn(gui.statsPaper,"Mission statistics",0.9)
     guiGridListSetSortingEnabled(gui.statsPaper,false)
     layout.registerStats(gui.statsPaper)
+    layout.onTabSelected(statsTab,refresh)
     button(tMission,"Test (F5)",48,bottom,135,testMission)
     button(tMission,"Save (CTRL+S)",193,bottom,135,saveMission)
     button(tMission,"Missions",48,bottom+34,135,openMissions)
@@ -1791,7 +1986,7 @@ local function buildGui()
 end
 
 function layout.blocked()
-    return editor.vehicleMove ~= nil or dyomVehicleWorkshopOpen() or dyomInspectorOpen()
+    return invitePrompt ~= nil or P.isOpen() or editor.vehicleMove ~= nil or dyomVehicleWorkshopOpen() or dyomInspectorOpen()
         or (isElement(listGui.window) and guiGetVisible(listGui.window))
 end
 
@@ -1881,7 +2076,7 @@ local function buildList()
 end
 
 addEventHandler("onClientGUIClick", resourceRoot, function(btn)
-    if invitePrompt or (btn ~= "left" and btn ~= "right") or dyomInspectorOpen() then return end
+    if invitePrompt or P.isOpen() or layout.rowMenuOpen() or (btn ~= "left" and btn ~= "right") or dyomInspectorOpen() then return end
     if isElement(listGui.window) and guiGetVisible(listGui.window)
         and getElementParent(source) ~= listGui.window then return end
     local fn = btn == "right" and reverseClicks[source] or (btn == "left" and clicks[source])
@@ -1985,7 +2180,11 @@ addEvent("dyom:missionData", true)
 addEventHandler("dyom:missionData", resourceRoot, function(m)
     m.peds,m.vehicles,m.pickups,m.objectives = m.peds or {},m.vehicles or {},m.pickups or {},m.objectives or {}
     editor.tool,editor.placement,editor.vehicleMove = nil,nil,nil
+    P.close()
+    dyomCloseInspector()
     M = m
+    clipboard = nil
+    layout.resetRightLists()
     if not gui.window then buildGui() end
     applyMissionToGui()
     undo,redo,last = {},{},toJSON(M,true)
@@ -1995,6 +2194,7 @@ end)
 addEvent("dyom:started",true)
 addEventHandler("dyom:started",resourceRoot,function()
     editor.testing = true
+    P.close(false)
     if editor.vehicleMove then editor.tool,editor.vehicleMove = nil,nil end
     dyomCloseInspector()
     if isElement(gui.window) then layout.setVisible(false) end
@@ -2017,6 +2217,7 @@ end)
 -- Commands / keys
 -------------------------------------------------------------------------------
 addCommandHandler("dyom", function()
+    if P.isOpen() then return P.close() end
     if dyomVehicleWorkshopOpen() then return end
     if editor.vehicleMove then return finishVehicleMove() end
     if editor.testing then return say("Use /exitmission to return to the editor.") end
@@ -2051,7 +2252,7 @@ end
 bindKey("f7","down",openEditorWithKey)
 
 addCommandHandler("missions", function()
-    if dyomVehicleWorkshopOpen() or editor.vehicleMove then return end
+    if P.isOpen() or dyomVehicleWorkshopOpen() or editor.vehicleMove then return end
     triggerServerEvent("dyom:requestList", resourceRoot)
 end)
 
@@ -2091,7 +2292,7 @@ local function finishPlacement()
 end
 
 local function toggleEditorMenu()
-    if choosingMenuKey or isMTAWindowActive() or guiGetInputEnabled() then return end
+    if choosingMenuKey or P.isOpen() or isMTAWindowActive() or guiGetInputEnabled() then return end
     if not editor.active or editor.testing or dyomVehicleWorkshopOpen() or (dyomCameraBusy() and not dyomFreeCamActive()) then return end
     if editor.vehicleMove then return finishVehicleMove() end
     if dyomInspectorOpen() then dyomCloseInspector(); return end
@@ -2110,7 +2311,7 @@ end
 local reservedMenuKeys = {
     escape=true, f4=true, f5=true, f7=true, f8=true, enter=true, num_enter=true,
     backspace=true, space=true, x=true, delete=true,
-    b=true, f=true, g=true, r=true, w=true, a=true, s=true, d=true, e=true, q=true, c=true,
+    b=true, v=true, z=true, y=true, home=true, ["end"]=true, f=true, g=true, r=true, w=true, a=true, s=true, d=true, e=true, q=true, c=true,
     arrow_u=true, arrow_d=true, arrow_l=true, arrow_r=true, pgup=true, pgdn=true,
     ["["]=true, ["]"]=true, ["-"]=true, ["="]=true, num_sub=true, num_add=true,
     lctrl=true, rctrl=true, lalt=true, ralt=true, lshift=true, rshift=true,
@@ -2174,15 +2375,61 @@ end)
 bindKey("delete","down",function()
     if not editor.active or editor.testing or not isElement(gui.window)
         or editor.vehicleMove or dyomCameraBusy() or layout.blocked() or isMTAWindowActive() or guiGetInputEnabled() then return end
-    local nearby = nearbyElement()
-    if nearby then return deleteEntity(nearby.group,nearby.index) end
-    if not guiGetVisible(gui.window) then return end
-    local page = layout.selectedPage()
-    if page == layout.actors then deleteActor()
-    elseif page == layout.vehicles then deleteVehicle()
-    elseif page == layout.pickups then deletePickup()
-    elseif page == layout.objectives then deleteObjective() end
+    if guiGetVisible(gui.window) then
+        if layout.rowMenuOpen() then return end
+        local page = layout.selectedPage()
+        local group = rowGroups[page]
+        if group then removeRows(group,affectedRows(page,layout.hoveredRow())) end
+    else
+        local nearby = nearbyElement()
+        if nearby then removeRows(nearby.group,{nearby.index}) end
+    end
 end)
+
+local focusedEditorField
+addEventHandler("onClientGUIFocus",resourceRoot,function()
+    local kind = getElementType(source)
+    if kind == "gui-edit" or kind == "gui-memo" then focusedEditorField = source end
+end)
+addEventHandler("onClientGUIBlur",resourceRoot,function()
+    if source == focusedEditorField then focusedEditorField = nil end
+end)
+
+addEventHandler("onClientKey",root,function(key,down)
+    if not down or not editor.active or editor.testing or not isElement(gui.window) or not guiGetVisible(gui.window)
+        or layout.blocked() or dyomCameraBusy() or isMTAWindowActive() or not isCursorShowing() then return end
+    local page = layout.selectedPage()
+    local group,hover = rowGroups[page],layout.hoveredRow()
+    if key == "escape" then
+        if layout.rowMenuOpen() then layout.closeRowMenu(); cancelEvent()
+        elseif not isElement(focusedEditorField) and #layout.rowSelection(page)>0 then
+            layout.selectRows(page,{})
+            cancelEvent()
+        end
+        return
+    end
+    if getKeyState("lctrl") then
+        if (key == "z" or key == "y") and not layout.rowMenuOpen()
+            and not isElement(focusedEditorField) and not guiGetInputEnabled() then
+            history(key == "z")
+            cancelEvent()
+        elseif key == "v" and group and not layout.rowMenuOpen() then
+            local anchor = layout.pasteAnchor()
+            if anchor then pasteRows(group,anchor); cancelEvent() end
+        elseif hover and not layout.rowMenuOpen() then
+            if key == "c" or key == "x" then copyRows(group,affectedRows(page,hover),key=="x")
+            elseif key == "a" then
+                local ids = {}
+                for i=1,#missionRowsByGroup()[group] do ids[i] = i end
+                layout.selectRows(page,ids,hover)
+            else return end
+            cancelEvent()
+        end
+    elseif hover and not layout.rowMenuOpen()
+        and (key=="home" or key=="end" or key=="arrow_u" or key=="arrow_d") then
+        if layout.moveRowSelection(key) then cancelEvent() end
+    end
+end,true,"high")
 addEventHandler("onClientKey",root,function(key,down)
     if not down or not editor.active or editor.testing or not mousePlacement[editor.tool]
         or guiGetVisible(gui.window) or dyomCameraBusy() or isCursorShowing() or isMTAWindowActive() then return end
