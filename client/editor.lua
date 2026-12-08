@@ -68,7 +68,7 @@ local objectiveCategories = {
     {name="Original: Actors",label="Actors",types={kill=true}},
     {name="Original: Vehicles",label="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true}},
     {name="Optional: Events",label="Events",types={parallel=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true}},
-    {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true}},
+    {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true,playerRoute=true}},
     {name="Optional: Actors",label="Actors",types={stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
     {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true}}
 }
@@ -370,6 +370,10 @@ local function objectivePoint(o)
         return position
     end
     if D.positions[o.type] then return o end
+    if o.type == "playerRoute" then
+        local points = D.waypoints(o.path or "")
+        if points and points[1] then return {x=points[1][1],y=points[1][2],z=points[1][3]} end
+    end
     if o.type == "actorTask" or (o.type == "vehicleRoute" and o.routeAction == "drive") then
         local points = D.waypoints((o.type=="actorTask" and o.path or o.drivePath) or "")
         local subject = (o.type=="actorTask" and M.peds or M.vehicles)[o.target]
@@ -499,6 +503,8 @@ function rebuildPreview()
         elseif o.type == "actorTask" and o.path and o.path ~= "" then
             local actor = M.peds[o.target]
             addWaypointRoute(o,o.path,actor and actor.interior,"Sequence "..i,o.task=="patrol" and o.patrolLoop~=false)
+        elseif o.type == "playerRoute" and o.path and o.path ~= "" then
+            addWaypointRoute(o,o.path,M.start and M.start.int,"Player route "..i,false)
         elseif o.type == "vehicleRoute" and o.routeAction == "drive" then
             local vehicle = M.vehicles[o.target]
             addWaypointRoute(o,o.drivePath,vehicle and vehicle.interior,"Drive route "..i,o.routeLoop)
@@ -1743,8 +1749,12 @@ local function buildGui()
             if not car or not D.canDriveRoute(car.model) then return say("Select a supported road vehicle in the objective.") end
             return beginWaypoints(row,"drivePath",car)
         end
+        if row and row.type == "playerRoute" then
+            if row.path and row.path ~= "" and not D.waypoints(row.path) then return say("This route has invalid waypoint data.") end
+            return beginWaypoints(row,"path",nil)
+        end
         if not row or row.type ~= "actorTask" or (row.task ~= "patrol" and row.task ~= "move") then
-            return say("Select a Drive route or a Sequence with patrol or move.")
+            return say("Select a Drive route, Player route or a Sequence with patrol or move.")
         end
         if row.path and row.path ~= "" and not D.waypoints(row.path) then
             return say("This Sequence has invalid waypoint data.")

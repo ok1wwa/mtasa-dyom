@@ -1865,6 +1865,21 @@ function beginObjective(s)
                 loop=o.patrolLoop,speed=o.patrolSpeed},true,"deny") end
         end
         after(s,kind == "dialogue" and o.seconds*1000 or 150,function() advance(p) end,s.objTimers)
+    elseif kind == "playerRoute" then
+        local points = D.waypoints(o.path)
+        if not points or #points < 1 then return failMission(s,"The player route has no waypoints.") end
+        local last = points[#points]
+        local timedOut = false
+        if (o.timeout or 0) > 0 then after(s,o.timeout*1000,function() timedOut = true end,s.objTimers) end
+        triggerClientEvent(audience(s),"dyom:playerRoute",resourceRoot,{points=points,speed=o.speed,lock=o.lockPlayer ~= false,objective=s.idx})
+        monitor(s,o,function()
+            if timedOut then return true end
+            return teamReady(function(player)
+                if isPedInVehicle(player) then return true end
+                local x,y,z = getElementPosition(player)
+                return getDistanceBetweenPoints2D(x,y,last[1],last[2]) <= 2 and math.abs(z-(last[3] or z)) < 3
+            end)
+        end)
     elseif kind == "vehicleRoute" then
         if not liveVehicle() then return end
         local route = o.routeAction == "drive" and o or nil
