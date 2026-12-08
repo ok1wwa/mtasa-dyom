@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.21.2 - Attack-player drivers ignore the attack radius
+- A driver on `attack player` (property or Sequence task) now always hunts the nearest player, with no distance limit.
+  `follow player` keeps its range (attack radius, at least 100 m).
+
 ## 0.3.21.1 - Fix: follow-player driver turned badly
 - `follow player` now has its own driving: proportional steering (no full-lock jerks, gentler at speed), slows to about
   20 km/h in sharp turns instead of stopping, and reverses with steering to swing the nose around when the target is
