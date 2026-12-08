@@ -617,6 +617,7 @@ local function releaseGlue(s)
         triggerClientEvent(p,"dyom:gunnerEnd",resourceRoot)
         setElementAlpha(p,glue.alpha or 255)
     end
+    if isElement(glue.anchor) then destroyElement(glue.anchor) end
 end
 
 local function clearCur(s)
@@ -1794,19 +1795,39 @@ function beginObjective(s)
     elseif kind == "gunner" then
         releaseGlue(s)
         if o.gunnerAction == "mount" then
-            if not liveVehicle() then return end
-            if isPedInVehicle(p) then removePedFromVehicle(p) end
-            setElementInterior(p,getElementInterior(car))
-            if not attachElements(p,car,o.gunnerX,o.gunnerY,o.gunnerZ,0,0,o.gunnerRz) then
-                return failMission(s,"Cannot mount the player on this vehicle.")
+            local anchor,target
+            if o.gunnerAnchor == "ground" then
+                -- an invisible, frozen object marks the spot; the player is attached to it
+                anchor = createObject(1239,o.gunnerGX,o.gunnerGY,o.gunnerGZ+1)
+                if not anchor then return failMission(s,"Cannot create the gunner position.") end
+                setElementAlpha(anchor,0)
+                setElementCollisionsEnabled(anchor,false)
+                setElementFrozen(anchor,true)
+                setElementInterior(anchor,getElementInterior(p))
+                setElementDimension(anchor,s.dim)
+                target = anchor
+                if isPedInVehicle(p) then removePedFromVehicle(p) end
+                setElementPosition(p,o.gunnerGX,o.gunnerGY,o.gunnerGZ+1)
+                if not attachElements(p,anchor,0,0,0,0,0,o.gunnerRz) then
+                    destroyElement(anchor)
+                    return failMission(s,"Cannot mount the player here.")
+                end
+            else
+                if not liveVehicle() then return end
+                target = car
+                if isPedInVehicle(p) then removePedFromVehicle(p) end
+                setElementInterior(p,getElementInterior(car))
+                if not attachElements(p,car,o.gunnerX,o.gunnerY,o.gunnerZ,0,0,o.gunnerRz) then
+                    return failMission(s,"Cannot mount the player on this vehicle.")
+                end
             end
             if o.gunnerWeapon > 0 then
                 giveWeapon(p,o.gunnerWeapon,o.gunnerAmmo,true)
                 setPedWeaponSlot(p,getSlotFromWeapon(o.gunnerWeapon))
             end
-            s.glue = {player=p,gunner=true,alpha=getElementAlpha(p)}
+            s.glue = {player=p,gunner=true,alpha=getElementAlpha(p),anchor=anchor}
             setElementAlpha(p,0)   -- the gunner is invisible; only the aim crosshair and the shots are seen
-            triggerClientEvent(p,"dyom:gunner",resourceRoot,car)
+            triggerClientEvent(p,"dyom:gunner",resourceRoot,target)
         end
         after(s,100,function() advance(p) end,s.objTimers)
     elseif kind == "glue" then

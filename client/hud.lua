@@ -104,16 +104,16 @@ addEventHandler("onClientRender", root, function()
     local now = getTickCount()
     local white = tocolor(255, 255, 255, 255)
 
-    if not dyomCutsceneActive and hud.objective and hud.objective ~= "" then
+    if not dyomCutsceneActive and not dyomGunnerActive and hud.objective and hud.objective ~= "" then
         outlined(hud.objective, sw * 0.2, sh - 160, sw * 0.8, sh - 110, white, 1.5, "default-bold", "center", "bottom")
     end
-    if not dyomCutsceneActive and hud.waiting and hud.waiting ~= "" then
+    if not dyomCutsceneActive and not dyomGunnerActive and hud.waiting and hud.waiting ~= "" then
         outlined(hud.waiting,sw*0.15,sh-108,sw*0.85,sh-79,white,1.15,"default-bold","center","top")
     end
 
     -- Info stack: everything that is not the objective text is listed under the regular GTA HUD (clock, money,
     -- health, wanted stars), right aligned, one below the other. Other files add lines with dyomHudProviders.
-    if not dyomCutsceneActive and hud.total > 0 then
+    if not dyomCutsceneActive and not dyomGunnerActive and hud.total > 0 then
         local y = sh * 0.38              -- below the GTA HUD (clock, money, health, wanted stars)
         local rx = sw - sh * 0.09        -- right edge of the GTA HUD
         local scaleFont = math.max(1,DyomTextScale or 1)

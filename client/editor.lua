@@ -194,7 +194,7 @@ local function describe(o)
     elseif t == "cutscene" then d = "Cutscene: " .. tostring(o.mode) .. " (" .. tostring(o.seconds) .. "s)"
     elseif t == "vehicleRoute" and o.routeAction == "stop" then d = "Stop route"
     elseif t == "gunner" then
-        d = o.gunnerAction == "dismount" and "Leave the mounted gun" or ("Mounted gunner on Vehicle ID " .. tostring(o.target))
+        d = o.gunnerAction == "dismount" and "Leave the mounted gun" or (o.gunnerAnchor == "ground" and "Mounted gunner on the ground" or ("Mounted gunner on Vehicle ID " .. tostring(o.target)))
     elseif t == "glue" then
         d = o.glueAction == "detach" and "Release player from vehicle" or ("Glue player to Vehicle ID " .. tostring(o.target))
     elseif t == "wait" or t == "message" then
@@ -1043,6 +1043,28 @@ function editObjective(index, draft)
         end
         local gunner = row.type == "gunner"
         cameraAction = {label="Place visually (camera)",run=function(values)
+            if gunner and values.gunnerAnchor == "ground" then
+                if dyomCameraBusy() then return false,"Finish the current camera session first." end
+                for key,value in pairs(values) do draft[key] = value end
+                local function reopenGround() if M.objectives[i] == row then editObjective(i,draft) end end
+                return true,nil,function()
+                    layout.setVisible(false)
+                    showCursor(false)
+                    local started = DyomGlueEditor.startGround(("Objective ID %d - gunner position"):format(i),M.player.skin,
+                        {x=draft.gunnerGX,y=draft.gunnerGY,z=draft.gunnerGZ,rz=draft.gunnerRz},function(result)
+                        if result then
+                            draft.gunnerGX,draft.gunnerGY,draft.gunnerGZ,draft.gunnerRz = result.x,result.y,result.z,result.rz
+                        end
+                        showEditor()
+                        reopenGround()
+                    end)
+                    if not started then
+                        showEditor()
+                        say("Finish the current camera or route tool first.")
+                        reopenGround()
+                    end
+                end
+            end
             local car = M.vehicles[values.target]
             if not car then return false,("Vehicle ID %d does not exist."):format(values.target or 0) end
             if dyomCameraBusy() then return false,"Finish the current camera session first." end
