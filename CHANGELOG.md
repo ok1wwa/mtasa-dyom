@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.19 - Mounted gunner: no turn limit, hidden weapon
+- The camera turn limit is gone (the "Max camera rotation" option was removed); the player can look all around.
+- The weapon the gunner holds is hidden as well: while mounted, the draw distance of the held weapon's model is set to nothing, and restored on dismount. Untested in MTA, this is the part most likely to need another approach if the weapon stays visible.
+
 ## 0.4.18 - Mounted gunner: normal camera, invisible glued player
 - The first-person camera of the Mounted gunner is gone. The player is glued to the vehicle at the chosen spot and stays invisible while mounted (visibility returns on dismount, mission end or fail), the normal game camera is used, and the player always aims so the game's crosshair is shown. Movement, jump, crouch and weapon switching are blocked.
 - The camera is held inside the Max camera rotation arc around the facing: when the mouse pushes past the limit the camera is set back to the limit instead of turning further. A small readout at the bottom left shows the turn angle against the limit, an internal sign, the weapon and the ammo. Untested in MTA.

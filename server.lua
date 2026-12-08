@@ -1806,7 +1806,7 @@ function beginObjective(s)
             end
             s.glue = {player=p,gunner=true,alpha=getElementAlpha(p)}
             setElementAlpha(p,0)   -- the gunner is invisible; only the aim crosshair and the shots are seen
-            triggerClientEvent(p,"dyom:gunner",resourceRoot,car,o.gunnerArc,o.gunnerRz)
+            triggerClientEvent(p,"dyom:gunner",resourceRoot,car)
         end
         after(s,100,function() advance(p) end,s.objTimers)
     elseif kind == "glue" then

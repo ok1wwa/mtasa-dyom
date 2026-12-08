@@ -194,7 +194,7 @@ local function describe(o)
     elseif t == "cutscene" then d = "Cutscene: " .. tostring(o.mode) .. " (" .. tostring(o.seconds) .. "s)"
     elseif t == "vehicleRoute" and o.routeAction == "stop" then d = "Stop route"
     elseif t == "gunner" then
-        d = o.gunnerAction == "dismount" and "Leave the mounted gun" or ("Mounted gunner on Vehicle ID " .. tostring(o.target) .. " (" .. tostring(o.gunnerArc or 180) .. " deg)")
+        d = o.gunnerAction == "dismount" and "Leave the mounted gun" or ("Mounted gunner on Vehicle ID " .. tostring(o.target))
     elseif t == "glue" then
         d = o.glueAction == "detach" and "Release player from vehicle" or ("Glue player to Vehicle ID " .. tostring(o.target))
     elseif t == "wait" or t == "message" then
@@ -1054,7 +1054,7 @@ function editObjective(index, draft)
                 layout.setVisible(false)
                 showCursor(false)
                 local started = DyomGlueEditor.start(("Objective ID %d - position on the vehicle"):format(i),car,M.player.skin,initial,
-                    gunner and {arc=draft.gunnerArc} or nil,function(result)
+                    nil,function(result)
                     if result then
                         if gunner then
                             draft.gunnerX,draft.gunnerY,draft.gunnerZ,draft.gunnerRz = result.x,result.y,result.z,result.rz
