@@ -238,92 +238,9 @@ local function finishSession(resultString, notifyServer)
     end
 end
 
-local ghost -- {vehicle, frames, duration, start, loop, spec, onDone, label}
-
 function dyomCarrecBusy()
-    return session ~= nil or ghost ~= nil
+    return session ~= nil
 end
-
-function dyomCarrecGhostActive()
-    return ghost ~= nil
-end
-
-function dyomStopCarrecGhost()
-    local g = ghost
-    if not g then return end
-    ghost = nil
-    if isElement(g.vehicle) then destroyElement(g.vehicle) end
-    setCameraTarget(localPlayer)
-    if g.onDone then g.onDone() end
-end
-
--- Replays a recorded route with a translucent ghost vehicle and a chase camera.
--- spec: {model, interior, upgrades, ...}; opts: {loop, label, onDone}
-function dyomPlayCarrecGhost(spec, recString, opts)
-    opts = opts or {}
-    if ghost then dyomStopCarrecGhost() end
-    if session then return false, "Finish the recording first." end
-    local decoded = C.decode(recString)
-    if not decoded or not decoded.frames or #decoded.frames < 2 then
-        return false, "No recorded route to preview."
-    end
-    local f1 = decoded.frames[1]
-    local vehicle = createVehicle(spec.model or 411, f1[2], f1[3], f1[4], f1[5], f1[6], f1[7])
-    if not isElement(vehicle) then return false, "Could not create the preview vehicle." end
-    setElementInterior(vehicle, (spec.interior and spec.interior >= 0) and spec.interior or getElementInterior(localPlayer))
-    setElementDimension(vehicle, getElementDimension(localPlayer))
-    setElementCollisionsEnabled(vehicle, false)
-    setElementFrozen(vehicle, true)
-    setElementAlpha(vehicle, 150)
-    pcall(function() if D and D.applyVehicleParts then D.applyVehicleParts(vehicle, spec) end end)
-    setCameraInterior(getElementInterior(vehicle))
-    ghost = {vehicle = vehicle, frames = decoded.frames, duration = decoded.duration,
-        start = getTickCount(), loop = opts.loop == true, onDone = opts.onDone, label = opts.label or "Route"}
-    say("Previewing " .. ghost.label .. ". [Enter] / [Backspace] / [" .. dyomEditorMenuKey():upper() .. "] to stop.")
-    return true
-end
-
-addEventHandler("onClientKey", root, function(key, down)
-    if not ghost or not down then return end
-    if key == "enter" or key == "num_enter" or key == "backspace" or key == "escape"
-        or key == dyomEditorMenuKey() then
-        cancelEvent()
-        dyomStopCarrecGhost()
-    end
-end, true, "high")
-
-addEventHandler("onClientPreRender", root, function()
-    local g = ghost
-    if not g then return end
-    if not isElement(g.vehicle) then ghost = nil; if g.onDone then g.onDone() end return end
-    local frames = g.frames
-    local total = math.max(1, g.duration)
-    local t = getTickCount() - g.start
-    if t >= total then
-        if g.loop then g.start = getTickCount(); t = 0 else return dyomStopCarrecGhost() end
-    end
-    local i = 1
-    while i < #frames - 1 and frames[i + 1][1] <= t do i = i + 1 end
-    local a, b = frames[i], frames[i + 1]
-    local span = math.max(1, b[1] - a[1])
-    local k = math.max(0, math.min(1, (t - a[1]) / span))
-    local x, y, z = C.lerp(a[2], b[2], k), C.lerp(a[3], b[3], k), C.lerp(a[4], b[4], k)
-    local rx, ry, rz = C.lerpAngle(a[5], b[5], k), C.lerpAngle(a[6], b[6], k), C.lerpAngle(a[7], b[7], k)
-    setElementPosition(g.vehicle, x, y, z)
-    setElementRotation(g.vehicle, rx, ry, rz)
-    local heading = math.rad(rz)
-    local cx, cy = x + math.sin(heading) * 9, y - math.cos(heading) * 9
-    setCameraMatrix(cx, cy, z + 4, x, y, z + 0.8)
-end)
-
-addEventHandler("onClientRender", root, function()
-    if not ghost then return end
-    local t = math.min(getTickCount() - ghost.start, ghost.duration)
-    outlined(("PREVIEW — %s  %04.1fs / %04.1fs"):format(ghost.label, t / 1000, ghost.duration / 1000),
-        0, 24, sw, 58, tocolor(120, 230, 255, 255), 1.4, "default-bold", "center", "top")
-    outlined("[Enter] / [Backspace] / [" .. dyomEditorMenuKey():upper() .. "] Stop",
-        0, sh - 66, sw, sh - 22, tocolor(255, 255, 255, 255), 1.1, "default-bold", "center", "bottom")
-end)
 
 function dyomStopVehicleRecord(cancel)
     if not session then return end
@@ -374,7 +291,6 @@ end)
 
 addEventHandler("dyom:started", resourceRoot, function()
     previews = {}
-    if ghost then dyomStopCarrecGhost() end
     if session then finishSession(nil, true) end
 end, true, "high")
 
