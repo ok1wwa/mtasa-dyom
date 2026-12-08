@@ -608,45 +608,50 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end,false)
  elseif hasCarrec and C and dyomStartVehicleRecord then
  local midW = w-270
- local recW,clrW,colBtn
+ local recW,clrW,prvW,colBtn
+ local x = 144
  if isVehicleRow and dyomOpenVehicleWorkshop then
-  local colW = math.floor(midW*0.32)
-  recW = math.floor(midW*0.44)
-  clrW = midW-recW-colW-8
-  colBtn = guiCreateButton(144+recW+clrW+8,h-37,colW,25,"Workshop",false,frame)
+  local colW = math.floor(midW*0.26)
+  recW = math.floor(midW*0.30)
+  prvW = math.floor(midW*0.22)
+  clrW = midW-recW-prvW-colW-12
+  colBtn = guiCreateButton(144+recW+prvW+clrW+12,h-37,colW,25,"Workshop",false,frame)
  else
-  recW = math.floor(midW*0.64)
-  clrW = midW-recW-4
+  recW = math.floor(midW*0.46)
+  prvW = math.floor(midW*0.30)
+  clrW = midW-recW-prvW-8
  end
- local recBtn = guiCreateButton(144,h-37,recW,25,"Record route",false,frame)
- local clrBtn = guiCreateButton(144+recW+4,h-37,clrW,25,"Clear",false,frame)
- if colBtn then
-  addEventHandler("onClientGUIClick",colBtn,function()
-   local result = readValues()
-   if not result then return end
-   local draft = {}
-   for key,value in pairs(row) do draft[key] = value end
-   for key,value in pairs(result) do draft[key] = value end
-   if draft.model ~= row.model then draft.upgrades,draft.rims = {},0 end
-   local onFinish
-   if dyomOpenVehicleWorkshop(draft,nil,function(changes)
-    for key,value in pairs(changes) do result[key] = value end
-    local ok,reason,callback = onApply(result)
-    if ok == false then return false,reason end
-    onFinish = callback
-    return true
-   end,function(applied)
-    if applied then
-     cancelActive = nil
-     dyomCloseInspector()
-     if onFinish then onFinish() end
-    elseif isElement(frame) then
-     guiSetVisible(frame,true)
-     guiBringToFront(frame)
-    end
-   end) then guiSetVisible(frame,false) end
-  end,false)
- end
+ local recBtn = guiCreateButton(x,h-37,recW,25,"Record route",false,frame)
+ local prvBtn = guiCreateButton(x+recW+4,h-37,prvW,25,"Preview",false,frame)
+ local clrBtn = guiCreateButton(x+recW+prvW+8,h-37,clrW,25,"Clear",false,frame)
+ addEventHandler("onClientGUIClick",prvBtn,function(button)
+  if button ~= "left" then return end
+  local spec = row
+  if isRouteObj then
+   local target = tonumber(targetControl and guiGetText(targetControl)) or row.target
+   spec = dyomGetTrackedVehicle and dyomGetTrackedVehicle(target)
+   if not spec then
+    guiLabelSetColor(status,255,190,110)
+    return guiSetText(status,"Place Vehicle ID " .. tostring(row.target) .. " first.")
+   end
+  end
+  if not row.routeRec or row.routeRec == "" then
+   guiLabelSetColor(status,255,190,110)
+   return guiSetText(status,"No recorded route to preview. Record one first.")
+  end
+  local ok,reason = dyomPlayCarrecGhost(spec,row.routeRec,{loop=row.routeLoop,label=title,onDone=function()
+   if isElement(frame) then guiSetVisible(frame,true); guiBringToFront(frame) end
+   if DyomLayout then DyomLayout.setVisible(true) end
+   showCursor(true)
+  end})
+  if not ok then
+   guiLabelSetColor(status,255,190,110)
+   return guiSetText(status,reason or "Preview failed.")
+  end
+  guiSetVisible(frame,false)
+  if DyomLayout then DyomLayout.setVisible(false) end
+  showCursor(false)
+ end,false)
  addEventHandler("onClientGUIClick",recBtn,function()
   local result = readValues()
   if not result then return end
