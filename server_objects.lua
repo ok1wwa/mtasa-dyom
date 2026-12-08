@@ -187,7 +187,7 @@ local function startObjectMove(s, entry, resume)
     local mv = spec.move
     if not mv or not isElement(el) then return end
     local nodes = { { spec.x, spec.y, spec.z } }
-    for _, p in ipairs(mv.points) do nodes[#nodes + 1] = { p[1], p[2], p[3] + mv.zOffset } end
+    for _, p in ipairs(mv.points) do nodes[#nodes + 1] = { p[1], p[2], p[3] + mv.zOffset, p[4], p[5], p[6] } end
     local st = { i = resume and resume.i or 2, dir = resume and resume.dir or 1 }
     entry.moveState = st
     local function alive() return s.objects[entry.id] == entry and isElement(el) and not entry.broken end
@@ -224,10 +224,21 @@ local function startObjectMove(s, entry, resume)
         local function go()
             if not alive() then return end
             local time = math.max(50, dist / mv.speed * 1000)
-            moveObject(el, time, target[1], target[2], target[3], 0, 0, mv.spin * time / 1000, "Linear")
-            setTimer(arrive, time + 25, 1)
+            local drx, dry, drz = 0, 0, mv.spin * time / 1000
+            local hasRotation = target[4] ~= nil
+            if hasRotation then
+                -- turn to the point's own rotation by the shortest way while travelling there
+                local rx, ry, rz = getElementRotation(el)
+                drx, dry = (target[4] - rx + 180) % 360 - 180, (target[5] - ry + 180) % 360 - 180
+                drz = (target[6] - rz + 180) % 360 - 180 + drz
+            end
+            moveObject(el, time, target[1], target[2], target[3], drx, dry, drz, "Linear")
+            setTimer(function()
+                if hasRotation and alive() and mv.spin == 0 then setElementRotation(el, target[4], target[5], target[6]) end
+                arrive()
+            end, time + 25, 1)
         end
-        if mv.face and dx * dx + dy * dy > 0.01 then
+        if mv.face and target[4] == nil and dx * dx + dy * dy > 0.01 then
             local want = (-math.deg(math.atan2(dx, dy)) + mv.yawOffset) % 360
             local _, _, rz = getElementRotation(el)
             local diff = (want - rz + 180) % 360 - 180

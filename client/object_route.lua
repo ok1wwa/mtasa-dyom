@@ -44,6 +44,30 @@ local function nodes()
     return list
 end
 
+local AXES = {"X","Y","Z"}
+
+-- which point the rotation keys act on: the grabbed one, else the one under the crosshair, else the last
+local function rotationTarget(f)
+    return state.grab or pointNearAim(f) or (#state.points > 0 and #state.points or nil)
+end
+
+local function startRotation()
+    local obj = state.obj
+    return {obj.rx or 0,obj.ry or 0,obj.rz or 0}
+end
+
+local function turnPoint(index,delta)
+    local p = state.points[index]
+    if not p then return end
+    if not p[4] then
+        local from = (state.points[index-1] and state.points[index-1][4]) and {state.points[index-1][4],state.points[index-1][5],state.points[index-1][6]} or startRotation()
+        p[4],p[5],p[6] = from[1],from[2],from[3]
+    end
+    local axis = 3+state.axis
+    p[axis] = (p[axis]+delta)%360
+    state.clock = 0
+end
+
 local function destroyGhost()
     if state and isElement(state.ghost) then destroyElement(state.ghost) end
     if state then state.ghost = nil end
@@ -93,11 +117,20 @@ local function updateGhost(dt)
         if travelled <= length or i == #sequence then
             local t = length > 0.001 and clamp(travelled/length,0,1) or 0
             setElementPosition(el,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t,a[3]+(b[3]-a[3])*t)
-            local rz = obj.rz or 0
-            if state.move.face and (b[1]-a[1])^2+(b[2]-a[2])^2 > 0.01 then
-                rz = (-math.deg(math.atan2(b[1]-a[1],b[2]-a[2]))+(state.move.yawOffset or 0))%360
+            if b[4] then
+                -- point rotation: turn from the previous point's rotation (or the object's own) to this one
+                local from = a[4] and a or {0,0,0,obj.rx or 0,obj.ry or 0,obj.rz or 0}
+                local function mix(k)
+                    return (from[k]+((b[k]-from[k]+180)%360-180)*t)%360
+                end
+                setElementRotation(el,mix(4),mix(5),mix(6))
+            else
+                local rz = obj.rz or 0
+                if state.move.face and (b[1]-a[1])^2+(b[2]-a[2])^2 > 0.01 then
+                    rz = (-math.deg(math.atan2(b[1]-a[1],b[2]-a[2]))+(state.move.yawOffset or 0))%360
+                end
+                setElementRotation(el,obj.rx or 0,obj.ry or 0,rz)
             end
-            setElementRotation(el,obj.rx or 0,obj.ry or 0,rz)
             return
         end
         travelled = travelled-length
@@ -125,14 +158,20 @@ local function onRender(f)
         local color = grabbed and tocolor(255,120,90,255) or (near == i and tocolor(255,230,120,255)) or tocolor(90,220,255,255)
         cross(p,grabbed and 0.7 or 0.4,color)
         local sx,sy = getScreenFromWorldPosition(p[1],p[2],p[3]+0.6)
-        if sx then dxDrawText(tostring(i),sx-12,sy-9,sx+12,sy+9,color,1,"default-bold","center","center") end
+        local label = tostring(i)
+        if p[4] then
+            label = ("%d  [%d, %d, %d]"):format(i,math.floor(p[4]+0.5),math.floor(p[5]+0.5),math.floor(p[6]+0.5))
+            local rad = math.rad(p[6])
+            dxDrawLine3D(p[1],p[2],p[3],p[1]-math.sin(rad)*1.5,p[2]+math.cos(rad)*1.5,p[3],tocolor(255,120,220,255),3)
+        end
+        if sx then dxDrawText(label,sx-80,sy-9,sx+80,sy+9,color,1,"default-bold","center","center") end
     end
     local aim = aimPoint(f)
     cross(aim,0.6,state.grab and tocolor(255,120,90,255) or tocolor(255,255,255,255))
     local last = state.points[#state.points] or list[1]
     if not state.grab then dxDrawLine3D(last[1],last[2],last[3],aim[1],aim[2],aim[3],tocolor(255,255,255,110),1) end
-    dxDrawText(("Points: %d / %d   |   %s   |   Distance: %.0f m   |   Ghost: %s"):format(#state.points,O.MAX_ROUTE_POINTS,
-        state.surface and "SURFACE" or "AIR",state.dist,state.ghostOn and "on" or "off"),
+    dxDrawText(("Points: %d / %d   |   %s   |   Distance: %.0f m   |   Ghost: %s   |   Rotation axis: %s"):format(#state.points,O.MAX_ROUTE_POINTS,
+        state.surface and "SURFACE" or "AIR",state.dist,state.ghostOn and "on" or "off",AXES[state.axis]),
         0,64,sw,90,tocolor(170,240,255),1,"default-bold","center","top")
 end
 
@@ -174,6 +213,22 @@ local function onKey(key,f)
         table.insert(pressed.points,(index or #pressed.points)+1,aimPoint(f))
         pressed.clock = 0
         return true
+    elseif key == "r" then
+        pressed.axis = pressed.axis%3+1
+        return true
+    elseif key == "," or key == "[" or key == "." or key == "]" then
+        local index = rotationTarget(f)
+        if not index then return true end
+        local step = getKeyState("lshift") and 1 or 15
+        turnPoint(index,(key == "," or key == "[") and -step or step)
+        return true
+    elseif key == "k" then
+        local index = rotationTarget(f)
+        if index and pressed.points[index] then
+            pressed.points[index][4],pressed.points[index][5],pressed.points[index][6] = nil,nil,nil
+            pressed.clock = 0
+        end
+        return true
     elseif key == "delete" then
         dyomFreeCamFinish(false)
         return true
@@ -201,12 +256,13 @@ end
 -- onDone(points or nil)
 function R.start(obj,points,move,onDone)
     if state then return false end
-    state = {obj=obj,points={},move=move or {},dist=12,surface=false,lift=0.3,ghostOn=true,clock=0}
-    for i,p in ipairs(points or {}) do state.points[i] = {p[1],p[2],p[3]} end
+    state = {obj=obj,points={},move=move or {},dist=12,surface=false,lift=0.3,ghostOn=true,clock=0,axis=3}
+    for i,p in ipairs(points or {}) do state.points[i] = {p[1],p[2],p[3],p[4],p[5],p[6]} end
     local frame = {obj.x,obj.y-10,obj.z+5,obj.x,obj.y,obj.z}
     local session = {
         hint = "Left click: add / drop point   |   E: grab nearest point   |   Q: delete nearest   |   T: insert after nearest   |   Backspace: remove last\n"
-            .."Wheel: distance ahead (Shift = x5)   |   G: air / surface   |   P: ghost on / off   |   Enter / right click: save route   |   Delete: discard",
+            .."Wheel: distance ahead (Shift = x5)   |   G: air / surface   |   P: ghost on / off   |   Right click: save route   |   Delete: discard\n"
+            .."R: rotation axis X / Y / Z   |   , and . : turn the point (Shift = 1 deg, else 15)   |   K: clear the point's rotation (automatic facing)",
         onRender = onRender,onKey = onKey,onClick = onClick,onFrame = onFrame,
         onRightClick = function() dyomFreeCamFinish(true) end,
     }
@@ -217,7 +273,7 @@ function R.start(obj,points,move,onDone)
         if not onDone then return end
         if not result or not finished then return onDone(nil) end
         local out = {}
-        for i,p in ipairs(finished.points) do out[i] = {p[1],p[2],p[3]} end
+        for i,p in ipairs(finished.points) do out[i] = {p[1],p[2],p[3],p[4],p[5],p[6]} end
         onDone(out)
     end,70,session)
     if not started then state = nil; return false end

@@ -819,7 +819,7 @@ local function buildObjectsTab()
             draft[MOVE_PREFIX .. field.key] = value
         end
         local points = {}
-        for _, p in ipairs(move.points or {}) do points[#points + 1] = { p[1], p[2], p[3] } end
+        for _, p in ipairs(move.points or {}) do points[#points + 1] = { p[1], p[2], p[3], p[4], p[5], p[6] } end
         local orig = O.normalize(obj)
         local previewEntry = previewObjs[idx]
         local function applyResult(result)
@@ -859,7 +859,7 @@ local function buildObjectsTab()
                         local offset = tonumber(mv.zOffset) or 0
                         -- the free camera works with the exact positions the object will travel to
                         local absolute = {}
-                        for _, p in ipairs(mv.points or {}) do absolute[#absolute + 1] = { p[1], p[2], p[3] + offset } end
+                        for _, p in ipairs(mv.points or {}) do absolute[#absolute + 1] = { p[1], p[2], p[3] + offset, p[4], p[5], p[6] } end
                         L.setVisible(false)
                         showCursor(false)
                         local function restore()
