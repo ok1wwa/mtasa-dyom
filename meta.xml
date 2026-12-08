@@ -33,6 +33,7 @@
  <file src="client/ui/LiberationSerif-BoldItalic.ttf" />
  <file src="client/ui/neon-frame.png" />
  <script src="client/animations.lua" type="client" />
+ <script src="client/carrec_ghost.lua" type="client" />
  <script src="client/vehicle_recorder.lua" type="client" />
  <script src="client/vehicle_colors.lua" type="client" />
  <script src="client/vehicle_workshop.lua" type="client" />

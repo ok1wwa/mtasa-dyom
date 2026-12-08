@@ -37,6 +37,9 @@ local layout = DyomLayout
 local preferencePath = "@dyom-interface.xml"
 local menuKey = "u"
 function dyomEditorMenuKey() return menuKey end
+-- read-only access for the route ghost preview (client/carrec_ghost.lua)
+function dyomEditorMission() return M end
+function dyomEditorPreviewing() return editor.active and not editor.testing end
 local choosingMenuKey = false
 
 local function getPreference(name)
