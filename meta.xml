@@ -19,8 +19,10 @@
  <script src="server_cameras.lua" type="server" />
  <script src="client/editor_workflow.lua" type="client" />
  <script src="client/editor_layout.lua" type="client" />
+ <script src="client/editor_skin_names.lua" type="client" />
  <script src="client/editor_asset_preview.lua" type="client" />
  <file src="client/ui/clear.png" />
+ <file src="client/ui/preview_skin.fx" />
  <file src="client/ui/armour.png" />
  <file src="client/ui/rifle.png" />
  <file src="client/ui/hand.png" />

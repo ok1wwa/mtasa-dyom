@@ -121,7 +121,6 @@ end
 
 local function fillPlacedList(keepSel)
     if not isElement(placedGrid) then return end
-    local prevSel = keepSel or (guiGridListGetSelectedItem(placedGrid) + 1)
     guiGridListClear(placedGrid)
     for i, obj in ipairs(objects) do
         local row = guiGridListAddRow(placedGrid)
@@ -131,9 +130,8 @@ local function fillPlacedList(keepSel)
         guiGridListSetItemText(placedGrid, row, 2, stageStr, false, false)
         guiGridListSetItemText(placedGrid, row, 3, ("%s [%d]%s"):format(obj.name or "Object", obj.model, brkTag), false, false)
     end
-    if prevSel and objects[prevSel] then
-        guiGridListSetSelectedItem(placedGrid, prevSel - 1, 1)
-    end
+    if keepSel and objects[keepSel] then L.selectRows(objectsPage,{keepSel},keepSel,true)
+    else L.restoreRows(objectsPage) end
 end
 
 local function writeObjectsToMission()

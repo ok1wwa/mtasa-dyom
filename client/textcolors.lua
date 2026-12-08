@@ -13,6 +13,11 @@ local COLORS = {
     l = { 0, 0, 0 },
 }
 
+function DyomText.colour(code)
+    local rgb = COLORS[code]
+    if rgb then return unpack(rgb) end
+end
+
 local function hex(c)
     return ("#%02X%02X%02X"):format(c[1], c[2], c[3])
 end
