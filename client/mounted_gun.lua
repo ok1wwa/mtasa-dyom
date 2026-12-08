@@ -9,25 +9,29 @@ local WEAPON_MODELS = {[1]=331,[2]=333,[3]=334,[4]=335,[5]=336,[6]=337,[7]=338,[
     [25]=349,[26]=350,[27]=351,[28]=352,[29]=353,[30]=355,[31]=356,[32]=372,[33]=357,[34]=358,[35]=359,[36]=360,[37]=361,
     [38]=362,[16]=342,[17]=343,[18]=344,[39]=363,[41]=365,[42]=366,[43]=367}
 
-local function showWeaponModel(model)
-    if not model then return end
-    if not pcall(engineResetModelLODDistance,model) then pcall(engineSetModelLODDistance,model,300) end
+-- The held weapon is hidden by replacing its model with an empty one (client/invisible.dff) while mounted.
+-- Other weapons of the same model look empty too during that time.
+local function restoreWeaponModel(model)
+    if model then pcall(engineRestoreModel,model) end
 end
 
--- the held weapon is kept invisible by shrinking the draw distance of its model to nothing
 local function hideWeaponModel()
     local model = WEAPON_MODELS[getPedWeapon(localPlayer)]
-    if model == state.hiddenModel then return end
-    showWeaponModel(state.hiddenModel)
-    state.hiddenModel = model
-    if model then pcall(engineSetModelLODDistance,model,0) end
+    if model == state.triedModel then return end
+    state.triedModel = model
+    restoreWeaponModel(state.hiddenModel)
+    state.hiddenModel = nil
+    if not model then return end
+    if not isElement(state.dff) then state.dff = engineLoadDFF("client/invisible.dff") end
+    if isElement(state.dff) and engineReplaceModel(state.dff,model) then state.hiddenModel = model end
 end
 
 local function stop()
     if not state then return end
     local previous = state
     state = nil
-    showWeaponModel(previous.hiddenModel)
+    restoreWeaponModel(previous.hiddenModel)
+    if isElement(previous.dff) then destroyElement(previous.dff) end
     for _,control in ipairs(BLOCKED) do toggleControl(control,true) end
     setPedControlState(localPlayer,"aim_weapon",false)
     setPedControlState(localPlayer,"fire",false)
