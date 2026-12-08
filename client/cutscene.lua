@@ -298,7 +298,26 @@ addEventHandler("onClientPreRender", root, function(msec)
     if cut then
         local now = getTickCount()
         local x, y, z, lx, ly, lz = computeShot(cut, dt, now)
-        setCameraMatrix(x, y, z, lx, ly, lz, 0, cut.o.fov or 70)
+        local roll = 0
+        local strength = tonumber(cut.o.shake) or 0
+        if strength > 0 then
+            local age = (now - cut.t0) / 1000
+            local length = tonumber(cut.o.shakeSeconds) or 0
+            local fade = 1
+            if length > 0 then
+                if age >= length then strength = 0 else fade = math.min(1, (length - age) / 0.4) end
+            end
+            -- layered sines give a smooth, non-repeating wobble; strength 1 = subtle, 10 = violent
+            local amp = strength * 0.012 * fade
+            local a = age * 17
+            local ox = (math.sin(a * 1.3) + math.sin(a * 2.9 + 1.7) * 0.6) * amp
+            local oy = (math.sin(a * 1.7 + 0.5) + math.sin(a * 3.3 + 2.1) * 0.6) * amp
+            local oz = (math.sin(a * 2.1 + 1.1) + math.sin(a * 3.7 + 0.3) * 0.6) * amp
+            x, y, z = x + ox, y + oy, z + oz
+            lx, ly, lz = lx - ox * 0.5, ly - oy * 0.5, lz + oz * 1.5
+            roll = math.sin(a * 1.9 + 0.8) * strength * 0.25 * fade
+        end
+        setCameraMatrix(x, y, z, lx, ly, lz, roll, cut.o.fov or 70)
         if cut.preview and now - cut.t0 >= cut.o.seconds * 1000 + 400 then dyomStopCutscene() end
     elseif free then
         updateFree(dt)

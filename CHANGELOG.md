@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.19.0 - Edition 17: cutscene camera shake
+- Cutscene objective: **Camera shake strength** (0 = off, 10 = violent) and **Shake duration** (0 = whole cutscene;
+  otherwise the shake stops with a short fade after that many seconds).
+- Works with every camera mode, including the editor preview. Old cutscenes keep shake off.
+
 ## 0.3.18.2 - HUD stack position
 - The info stack now starts below the wanted stars (38% of the screen height) and is aligned to the right edge of the
   GTA HUD instead of the screen edge, so it no longer overlaps money, health bar or stars.

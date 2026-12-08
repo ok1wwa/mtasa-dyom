@@ -268,6 +268,8 @@ local cutsceneOptions = {
     f("fov","Field of view",70,20,120),
     b("smooth","Smooth (Linear)",true),
     b("bars","Cinematic bars",true),
+    f("shake","Camera shake strength (0 = off, 10 = violent)",0,0,10),
+    f("shakeSeconds","Shake duration (0 = whole cutscene)",0,0,120),
 }
 local cutsceneFrames = {
     n("cameraInterior","Camera interior",-1,-1,255),n("endCameraInterior","End camera interior",-1,-1,255),
