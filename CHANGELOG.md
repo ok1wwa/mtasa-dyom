@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.12 - XYZ rotation on object route points
+- Every object route point can now carry its own X, Y and Z rotation. The object turns to that rotation by the shortest way while travelling to the point. Points without a rotation keep the old behaviour (automatic facing or none), and existing missions load unchanged.
+- In the route editor: R switches the active axis (X / Y / Z), "," and "." turn the point under the crosshair (or the grabbed or last one) by 15 degrees, Shift for 1 degree, and K clears the rotation again. A pink arrow shows the heading and the label shows the values. The ghost follows the rotations.
+- Untested in MTA.
+
 ## 0.4.11 - Free-camera object route editor
 - The object inspector's route button is now **Edit route (free camera)**. You fly with the free camera and place route points anywhere, including in the air, instead of clicking on the ground.
 - Real-time editing: the route is drawn live with numbered points. E picks up the point nearest to the crosshair and moves it with your aim until you click or press E again; Q deletes the nearest point; T inserts a point after the nearest one; Backspace removes the last point; left click adds a point (or drops a grabbed one).

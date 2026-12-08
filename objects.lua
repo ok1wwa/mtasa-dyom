@@ -241,7 +241,13 @@ local function normalizeMove(raw)
         local x, y, z = tonumber(p[1]), tonumber(p[2]), tonumber(p[3])
         if x and y and z and x == x and y == y and z == z and math.abs(x) <= 8000 and math.abs(y) <= 8000
             and z >= -1000 and z <= 8000 then
-            move.points[#move.points + 1] = { x, y, z }
+            local point = { x, y, z }
+            -- optional absolute rotation the object turns to at this point (nil = automatic facing)
+            local rx, ry, rz = tonumber(p[4]), tonumber(p[5]), tonumber(p[6])
+            if rx and ry and rz and rx == rx and ry == ry and rz == rz then
+                point[4], point[5], point[6] = rx % 360, ry % 360, rz % 360
+            end
+            move.points[#move.points + 1] = point
         end
     end
     if #move.points == 0 and move.spin == 0 then return nil end
@@ -251,7 +257,10 @@ O.normalizeMove = normalizeMove
 
 local function encodeMove(move)
     local pts = {}
-    for i, p in ipairs(move.points) do pts[i] = ("%.2f:%.2f:%.2f"):format(p[1], p[2], p[3]) end
+    for i, p in ipairs(move.points) do
+        pts[i] = ("%.2f:%.2f:%.2f"):format(p[1], p[2], p[3])
+        if p[4] then pts[i] = pts[i] .. (":%.1f:%.1f:%.1f"):format(p[4], p[5], p[6]) end
+    end
     return ("%.2f!%s!%d!%.1f!%.1f!%.1f!%.2f!%s"):format(move.speed, move.mode, move.face and 1 or 0,
         move.yawOffset, move.spin, move.pause, move.zOffset, table.concat(pts, "/"))
 end
@@ -264,8 +273,10 @@ local function decodeMove(text)
     local raw = { speed = tonumber(sp), mode = mode, face = face == "1", yawOffset = tonumber(yaw),
         spin = tonumber(spin), pause = tonumber(pause), zOffset = tonumber(zoff), points = {} }
     for part in (pts .. "/"):gmatch("(.-)/") do
-        local x, y, z = part:match("^([%-%d%.]+):([%-%d%.]+):([%-%d%.]+)$")
-        if x then raw.points[#raw.points + 1] = { tonumber(x), tonumber(y), tonumber(z) } end
+        local num = "([%-%d%.]+)"
+        local x, y, z, rx, ry, rz = part:match("^" .. num .. ":" .. num .. ":" .. num .. ":" .. num .. ":" .. num .. ":" .. num .. "$")
+        if not x then x, y, z = part:match("^" .. num .. ":" .. num .. ":" .. num .. "$") end
+        if x then raw.points[#raw.points + 1] = { tonumber(x), tonumber(y), tonumber(z), tonumber(rx), tonumber(ry), tonumber(rz) } end
     end
     return normalizeMove(raw)
 end
