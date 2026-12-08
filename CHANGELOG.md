@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.20.2 - Fix: player stood still during a filmed player route
+- The cutscene froze the player in place, so the walk animation played without moving. A cutscene that follows a
+  Player route now leaves the player free to walk.
+
 ## 0.3.20.1 - Player route is filmed by a following cutscene
 - A **Player route** directly before a **Cutscene** now starts together with the cutscene, so the walk / run / crouch is
   visible on camera (the cutscene length decides how far the player gets; the route stops when the cutscene ends).
