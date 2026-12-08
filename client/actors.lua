@@ -572,6 +572,8 @@ addEventHandler("onClientPreRender",root,function(timeSlice)
             or isPedDead(ped) or isPedDead(chase.target) or getPedOccupiedVehicle(ped) ~= chase.vehicle
             or not isElementSyncer(ped) or dyomCutsceneActive then
             chasers[ped] = nil
+        elseif not isElementSyncer(chase.vehicle) then
+            -- the server hands the vehicle to this client a moment after the actor starts; wait for it
         else
             local x,y,z = getElementPosition(chase.vehicle)
             local tx,ty,tz = getElementPosition(chase.target)

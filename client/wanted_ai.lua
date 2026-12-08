@@ -337,6 +337,9 @@ local CHASE_TURN_RATE = 150     -- degrees per second
 local CHASE_RAM_SPEED = 65      -- km/h
 local CHASE_ACCEL = 45          -- km/h per second
 local CHASE_BRAKE = 90          -- km/h per second
+local chaseSpeed = {}           -- [vehicle] = the speed this script wants (not read back, so GTA's brakes cannot stall it)
+
+local function finite(v) return v == v and v ~= math.huge and v ~= -math.huge end
 
 function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
     dt = clamp(dt or 16, 1, 100)
@@ -347,7 +350,7 @@ function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
     local theirs = math.sqrt(tsx * tsx + tsy * tsy + tsz * tsz) * 180
     local rx, ry, heading = getElementRotation(veh)
     local cvx, cvy, cvz = getElementVelocity(veh)
-    local speed = math.sqrt(cvx * cvx + cvy * cvy) * 180
+    local speed = chaseSpeed[veh] or math.sqrt(cvx * cvx + cvy * cvy) * 180
 
     if mode ~= "follow" and getElementType(targetRef) == "vehicle" then
         -- ram: aim a little ahead of a moving target
@@ -366,13 +369,21 @@ function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
     local change = desired - speed
     local step = (change >= 0 and CHASE_ACCEL or CHASE_BRAKE) * dt / 1000
     speed = math.max(0, speed + clamp(change, -step, step))
+    chaseSpeed[veh] = speed
 
     -- turn toward the target while moving (never faster than the turn rate)
     local maxTurn = CHASE_TURN_RATE * dt / 1000
     local newHeading = (heading + clamp(diff, -maxTurn, maxTurn)) % 360
-    setElementRotation(veh, rx, ry, newHeading)
     local rad = math.rad(newHeading)
-    setElementVelocity(veh, -math.sin(rad) * speed / 180, math.cos(rad) * speed / 180, cvz)
+    local nvx, nvy = -math.sin(rad) * speed / 180, math.cos(rad) * speed / 180
+    if not (finite(newHeading) and finite(nvx) and finite(nvy) and finite(cvz) and finite(rx) and finite(ry)) then
+        chaseSpeed[veh] = nil   -- never feed NaN / infinity into the physics
+        return
+    end
+    setElementRotation(veh, rx, ry, newHeading)
+    setPedControlState(ped, "handbrake", false)
+    setPedAnalogControlState(ped, "brake_reverse", 0)
+    setElementVelocity(veh, nvx, nvy, cvz)
     setElementAngularVelocity(veh, 0, 0, 0)
     if not getVehicleEngineState(veh) then setVehicleEngineState(veh, true) end
 end

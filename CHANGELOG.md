@@ -3,6 +3,16 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.21.5 - Driver AI: car stayed still until the player was near; crash safety
+- Fix: a chasing driver only turned on the spot and started driving when the player was beside it. Two causes:
+  the vehicle itself was not synced by the player's client (only the driver ped was), so the script's movement was
+  ignored until the player came close; and the script measured its speed back from the car, so GTA's idle brakes
+  kept it near zero. The player's client is now made the vehicle's syncer when a driver actor with Driver AI starts
+  (or gets a drive Sequence task), and the chase keeps its own speed value and releases the handbrake.
+- Safety: the chase skips a frame instead of passing NaN / infinite values to the physics (the only realistic way
+  this code could destabilise MTA); every element is checked before each frame and the chase stops if the car,
+  driver or target is gone.
+
 ## 0.3.21.4 - Driver AI: scripted movement that rotates while moving
 - `attack player` and `follow player` vehicles are now moved by script every frame, like moving objects, instead of
   pressing the driving controls: the car always moves forward at a smoothly changing speed while its heading turns
