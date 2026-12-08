@@ -847,42 +847,48 @@ local function buildObjectsTab()
                 rebuildObjectPreviews()
             end,
             {
-                label = "Place route points",
+                label = "Edit route (free camera)",
                 run = function(result)
                     if result.hide > 0 and result.hide < result.spawn then
                         return false, "Hide objective ID must be 0 or >= Spawn ID."
                     end
                     applyResult(result)
                     local current = objects[idx]
-                    local hadPoints = #points > 0
-                    local row = { path = routeToPath(points) }
                     return true, nil, function()
-                        if not dyomBeginWaypoints then return end
-                        routeEdit = { idx = idx, row = row, hadPoints = hadPoints }
-                        dyomBeginWaypoints(row, "path", { interior = current.interior }, function()
-                            routeEdit = nil
-                            local placed = DyomOptions.waypoints(row.path or "") or {}
-                            local newPoints = {}
-                            for _, p in ipairs(placed) do newPoints[#newPoints + 1] = { p[1], p[2], p[3] - 1 } end
+                        local mv = current.move or {}
+                        local offset = tonumber(mv.zOffset) or 0
+                        -- the free camera works with the exact positions the object will travel to
+                        local absolute = {}
+                        for _, p in ipairs(mv.points or {}) do absolute[#absolute + 1] = { p[1], p[2], p[3] + offset } end
+                        L.setVisible(false)
+                        showCursor(false)
+                        local function restore()
+                            L.setVisible(true)
+                            showCursor(true)
+                        end
+                        if not DyomObjectRoute.start(current, absolute, mv, function(newPoints)
                             local target = objects[idx]
-                            if target then
-                                local mv = target.move
-                                if not mv then
-                                    mv = { points = {} }
-                                    for _, field in ipairs(O.MOVE_FIELDS) do mv[field.key] = field.default end
+                            if newPoints and target then
+                                local move = target.move
+                                if not move then
+                                    move = { points = {} }
+                                    for _, field in ipairs(O.MOVE_FIELDS) do move[field.key] = field.default end
                                 end
-                                if not hadPoints and #newPoints > 0 then
-                                    mv.zOffset = math.max(-100, math.min(100, target.z - newPoints[1][3]))
-                                end
-                                mv.points = newPoints
-                                target.move = mv
+                                move.zOffset = 0
+                                move.points = newPoints
+                                target.move = move
                                 objects[idx] = O.normalize(target) or target
                                 writeObjectsToMission()
                                 fillPlacedList(idx)
                                 rebuildObjectPreviews()
                             end
+                            restore()
                             openObjectInspector(idx)
-                        end)
+                        end) then
+                            restore()
+                            say("Finish the current camera or route tool first.")
+                            openObjectInspector(idx)
+                        end
                     end
                 end,
             },
