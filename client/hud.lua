@@ -114,18 +114,19 @@ addEventHandler("onClientRender", root, function()
     -- Info stack: everything that is not the objective text is listed under the regular GTA HUD (clock, money,
     -- health, wanted stars), right aligned, one below the other. Other files add lines with dyomHudProviders.
     if not dyomCutsceneActive and hud.total > 0 then
-        local y = sh * 0.235
+        local y = sh * 0.38              -- below the GTA HUD (clock, money, health, wanted stars)
+        local rx = sw - sh * 0.09        -- right edge of the GTA HUD
         local scaleFont = math.max(1,DyomTextScale or 1)
         local function line(text,color,scale,bar)
             scale = scale or 1
             local h = 19*scale*scaleFont
             if text ~= "" then
-                outlined(text,sw*0.5,y,sw-20,y+h,color or white,scale,"default-bold","right","top")
+                outlined(text,sw*0.5,y,rx,y+h,color or white,scale,"default-bold","right","top")
                 y = y+h
             end
             if bar then
-                dxDrawRectangle(sw-161,y,142,8,tocolor(8,10,14,210))
-                dxDrawRectangle(sw-160,y+1,140*math.max(0,math.min(1,bar[1])),6,tocolor(bar[2],bar[3],bar[4],240))
+                dxDrawRectangle(rx-141,y,142,8,tocolor(8,10,14,210))
+                dxDrawRectangle(rx-140,y+1,140*math.max(0,math.min(1,bar[1])),6,tocolor(bar[2],bar[3],bar[4],240))
                 y = y+11
             end
         end

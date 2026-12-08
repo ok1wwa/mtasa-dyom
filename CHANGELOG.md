@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.18.2 - HUD stack position
+- The info stack now starts below the wanted stars (38% of the screen height) and is aligned to the right edge of the
+  GTA HUD instead of the screen edge, so it no longer overlaps money, health bar or stars.
+
 ## 0.3.18.1 - HUD info stack under the GTA HUD
 - Mission info no longer overlaps the regular GTA HUD: objective counter (`Objective 2/5`), objective time limit,
   mission timer, **pick-up counter** (now its own `PICK-UPS 3/7` block, no longer in the objective text), parallel task
