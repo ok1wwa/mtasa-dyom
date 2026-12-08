@@ -350,7 +350,6 @@ local extra = {
         f("gunnerX","Position X on vehicle (m)",0,-10,10),f("gunnerY","Position Y on vehicle (m)",-0.3,-10,10),
         f("gunnerZ","Position Z on vehicle (m)",1,-10,10),
         f("gunnerRz","Facing (degrees, 0 = vehicle front)",0,0,360),
-        f("gunnerArc","Max camera rotation (degrees)",180,10,360),
         n("gunnerWeapon","Weapon (0 = keep current)",30,0,46),n("gunnerAmmo","Ammo",500,1,9999)}),
     glue=fields(targetCar,{c("glueAction","Action","attach",{"attach","detach"}),b("glueLock","Lock player controls",true)},
         glueOffsets,anim),
