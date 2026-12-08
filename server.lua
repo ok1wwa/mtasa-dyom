@@ -1906,7 +1906,7 @@ function beginObjective(s)
         if o.engine ~= "unchanged" then setVehicleEngineState(car,o.engine == "on") end
         after(s,150,function() advance(p) end,s.objTimers)
     elseif kind == "cutscene" then
-        stopCutsceneMotion(s)
+        if s.cinematicRoute then releaseCutsceneMotion(s) else stopCutsceneMotion(s) end   -- a filmed walk must not freeze the player
         hideGuests(s)
         local subject = D.cameraActorModes[o.mode] and s.peds[o.target] or nil
         triggerClientEvent(audience(s),"dyom:cutscene",resourceRoot,{
