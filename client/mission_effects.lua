@@ -101,14 +101,15 @@ local function bar(x,y,w,h,progress,r,g,b)
     dxDrawRectangle(x,y,w*math.max(0,math.min(1,progress)),h,tocolor(r,g,b,240))
 end
 
+dyomHudProviders = dyomHudProviders or {}
+dyomHudProviders[#dyomHudProviders+1] = function()
+    if not active or not tail then return nil end
+    return {{text="Spook-o-meter   /   " .. tail[3],color=tocolor(255,230,135),bar={tail[1],236,77,64}},
+        {text="",bar={tail[2],135,198,91}}}
+end
+
 addEventHandler("onClientRender",root,function()
     if not active then dialogue = nil; return end
-    if tail then
-        local x,y,w = sw-252,sh*0.24,220
-        dxDrawText("Spook-o-meter   /   " .. tail[3],x,y,x+w,y+16,tocolor(255,230,135),1.0,"default-bold")
-        bar(x,y+21,w,9,tail[1],236,77,64)
-        bar(x,y+35,w,5,tail[2],135,198,91)
-    end
     local px,py,pz = getElementPosition(localPlayer)
     local interior,dim = getElementInterior(localPlayer),getElementDimension(localPlayer)
     if dialogue and isElement(dialogue.actor) and getTickCount() < dialogue.untilTick
