@@ -851,7 +851,7 @@ local function startActor(s, data)
         if isElement(vehicle) then
             setElementInterior(ped,getElementInterior(vehicle))
             attachElements(ped,vehicle,data.glueX,data.glueY,data.glueZ,data.glueRx,data.glueRy,data.glueRz)
-            setElementData(ped,"dyom:glued",true,true,"deny")
+            setElementData(ped,"dyom:glued",{vehicle=vehicle,rz=data.glueRz},true,"deny")
         elseif not s.restoring then
             return nil
         end
