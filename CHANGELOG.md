@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.7 - Animation preview in the side panel
+- Removed the Preview buttons from the animation browser and the actor inspector. Clicking an animation in the browser now plays it on the actor's skin in a live "Animation preview" panel on the right page of the editor, in the same place as the Player preview. The chosen animation keeps playing there while the inspector is open, and the panel closes with the inspector or with Clear animation.
+- While the panel is shown the world view behind the editor is frozen, as during the Player preview capture.
+- Untested in MTA.
+
 ## 0.4.6 - Drag rows to reorder
 - Mission lists can be reordered with the mouse: press an objective, actor, vehicle or pick-up row, drag it up or down and release. A yellow line and "Move to ID n" show where it will land. Several rows selected with Ctrl are moved together when you drag one of them.
 - All references are renumbered (stage IDs, targets, parallel tasks, objects), the move can be undone with Ctrl+Z, and the moved rows stay selected.
