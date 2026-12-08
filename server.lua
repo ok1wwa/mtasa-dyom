@@ -826,6 +826,8 @@ local function startActor(s, data)
         if data.seat == 0 then removeRouteDriver(s,vehicle) end
         setElementInterior(ped,getElementInterior(vehicle))
         if not warpPedIntoVehicle(ped,vehicle,data.seat) then return nil end
+        -- a driver that chases the player moves its car from the player's client, which must also sync the vehicle
+        if data.seat == 0 and data.driveMode and data.driveMode ~= "off" then setElementSyncer(vehicle,s.player,true) end
     end
     return ped
 end
@@ -1860,6 +1862,10 @@ function beginObjective(s)
         if kind == "dialogue" then
             triggerClientEvent(audience(s),"dyom:actorDialogue",resourceRoot,actor,o.text,o.seconds)
         else
+            if tostring(o.task):sub(1,5) == "drive" then
+                local car = getPedOccupiedVehicle(actor)
+                if car and getVehicleOccupant(car,0) == actor then setElementSyncer(car,s.player,true) end
+            end
             if o.task == "clear" then removeElementData(actor,"dyom:task")
             else setElementData(actor,"dyom:task",{mode=o.task,path=D.waypoints(o.path),objective=s.idx,
                 loop=o.patrolLoop,speed=o.patrolSpeed},true,"deny") end
