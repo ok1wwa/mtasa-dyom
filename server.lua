@@ -810,7 +810,7 @@ local function startActor(s, data)
     if data.dual then setPedStat(ped,D.dualStats[data.weapon],1000) end
     setElementData(ped,"dyom:group",data.group,true,"deny")
     setElementData(ped,"dyom:ai",{behaviour=data.behaviour,fightRivals=data.fightRivals,
-        attackRadius=data.attackRadius,sightMode=data.sightMode,coneAngle=data.coneAngle,alertSeconds=data.alertSeconds,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,
+        attackRadius=data.attackRadius,sightMode=data.sightMode,coneAngle=data.coneAngle,alertSeconds=data.alertSeconds,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,driveMode=data.driveMode,
         home={data.x,data.y,data.z},path=data.behaviour=="PATROL" and D.waypoints(data.patrolPath) or nil},true,"deny")
     setElementData(ped,"dyom:accuracy",data.accuracy,true,"deny")
     if data.headshot and data.headshot ~= "normal" then setElementData(ped,"dyom:headshot",data.headshot,true,"deny") end

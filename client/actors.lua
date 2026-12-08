@@ -354,6 +354,39 @@ setTimer(function()
                 setPedControlState(ped,"vehicle_look_right",false)
             end
         end
+        -- driver AI: follow / ram the player (from the actor property or a Sequence task)
+        local chasing = false
+        if vehicle and group and isElementSyncer(ped) and not isPedDead(ped) and getVehicleOccupant(vehicle,0) == ped then
+            local chaseTask = getElementData(ped,"dyom:task")
+            local chaseMode = ai.driveMode
+            if type(chaseTask) == "table" and chaseTask.mode and chaseTask.mode:sub(1,5) == "drive" then
+                chaseMode = chaseTask.mode:find("attack") and "attack player" or "follow player"
+            end
+            if chaseMode == "follow player" or chaseMode == "attack player" then
+                chasing = true
+                local x,y,z = getElementPosition(vehicle)
+                local target,best = nil,math.huge
+                local function candidate(other)
+                    if not isElement(other) or isPedDead(other) or getElementDimension(other)~=dimension
+                        or getElementInterior(other)~=interior or getPedOccupiedVehicle(other)==vehicle then return end
+                    local tx,ty,tz = getElementPosition(other)
+                    local d = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
+                    if d < best then target,best = other,d end
+                end
+                candidate(lead)
+                if not dyomCutsceneActive then for _,partner in ipairs(partners) do candidate(partner) end end
+                local range = chaseMode == "follow player" and math.max(attackRadius,100) or attackRadius
+                if target and best <= range and not dyomCutsceneActive then
+                    dyomPursuitDrive(ped,vehicle,target,best,chaseMode == "follow player" and "follow" or "ram")
+                    activeDrivers[ped] = true
+                    driving[ped] = vehicle
+                else
+                    driveControl(ped,0,0,true,0,0)
+                    activeDrivers[ped] = true
+                    driving[ped] = vehicle
+                end
+            end
+        end
         local route = getElementData(ped,"dyom:route")
         local task = getElementData(ped,"dyom:task")
         local board = getElementData(ped,"dyom:board") or getElementData(ped,"dyom:followBoard")
@@ -375,7 +408,7 @@ setTimer(function()
             setPedControlState(ped,"forwards",true)
             setPedControlState(ped,"walk",board.speed == "walk")
             setPedControlState(ped,"sprint",board.speed == "sprint")
-        elseif type(route) == "table" and isElementSyncer(ped) and not isPedDead(ped)
+        elseif type(route) == "table" and isElementSyncer(ped) and not isPedDead(ped) and not chasing
             and (vehicle or (ai.behaviour~="GUARD" and ai.behaviour~="ALLY_HOLD")) then
             followRoute(ped,route)
             activeDrivers[ped] = true
