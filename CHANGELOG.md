@@ -3,6 +3,13 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.10 - Searchable pickers instead of dark drop-down menus
+- New searchable picker window (`client/picker.lua`) with a search box, optional category list, double-click to choose and Select / Cancel.
+- Objectives tab: the two drop-downs are replaced by one Add objective... button. The picker lists the categories on the left and the objectives of the chosen category on the right; searching matches category and objective names, and it reopens on the last category used.
+- Pick-ups tab: the pick-up name drop-down is now a Pick-up: ... button with a searchable list. Objects tab: the category drop-down is a button with a picker.
+- Actor, vehicle and objective inspectors: all option drop-downs (weapon, walk style, seat, group, behaviour, presets, colours and so on) are now buttons that open the picker. The clothing category and item menus are unchanged for now.
+- Untested in MTA.
+
 ## 0.4.9 - Animation preview inside the Choose animation window
 - The live animation preview is now part of the Choose animation window, to the right of the animation list, with the selected animation's name under it. The side panel on the editor page was removed.
 - The preview runs only while the browser is open and stops when you press Select or Cancel.
