@@ -8,6 +8,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Route ghost: a translucent copy of each vehicle with a recorded or waypoint route replays it in the editor, so you can see how it will move. Toggle with the **Ghost preview** button on the Vehicles tab or `/dyomghost`.
 - Actor route ghosts (editor only): translucent copies of actors walk their patrol routes, move steps and Sequence paths.
 - Route driver: the NPC that drives a route now has an editable skin (`Route driver skin`) and can be hidden (`Hide route driver`), on vehicles and on Drive route objectives. The ghost shows the choice.
+- The Ghost preview button (or `/dyomghost`) sits beside Clone vehicle on the Vehicles tab.
 - Untested in MTA.
 
 ## 0.4.2 - Route preview fix

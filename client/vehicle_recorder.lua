@@ -496,9 +496,9 @@ if L then
                 end, false)
 
                 -- translucent route replay (see client/carrec_ghost.lua)
-                local ghostBtn = guiCreateButton(x * scale, (y + 32) * scale, (w * 2 + 8) * scale, h * scale,
+                local ghostBtn = guiCreateButton((x + w + 8) * scale, (y + 35) * scale, w * scale, h * scale,
                     "Ghost preview: Off", false, parent)
-                origStyleButton(ghostBtn, parent, "Ghost preview: Off", x, y + 32, w * 2 + 8, h)
+                origStyleButton(ghostBtn, parent, "Ghost preview: Off", x + w + 8, y + 35, w, h)
                 if dyomGhostRegisterButton then dyomGhostRegisterButton(ghostBtn) end
                 addEventHandler("onClientGUIClick", ghostBtn, function(btn, state)
                     if btn ~= "left" or (state and state ~= "up") then return end
