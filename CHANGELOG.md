@@ -3,6 +3,15 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.21.3 - Driver AI: simple, direct chase driving
+- `attack player` and `follow player` drivers now use a deliberately simple "robotic" driver instead of the careful one:
+  full-lock steering straight at the target (beyond ~18 degrees), no slowing for turns, no wall avoidance, a handbrake
+  turn when the target is far off to the side, and a short reverse when wedged.
+- `attack player`: flat out at the nearest player (aims slightly ahead of a moving car). `follow player`: matches the
+  player's speed (never below 20 km/h while chasing), waits only when next to a stopped player.
+- The steering is now updated every frame instead of five times a second, which fixes the sluggish turning.
+- Police AI is unchanged.
+
 ## 0.3.21.2 - Attack-player drivers ignore the attack radius
 - A driver on `attack player` (property or Sequence task) now always hunts the nearest player, with no distance limit.
   `follow player` keeps its range (attack radius, at least 100 m).

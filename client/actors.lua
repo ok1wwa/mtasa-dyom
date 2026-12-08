@@ -110,6 +110,7 @@ local function attack(ped, target)
 end
 
 local driving = {}
+local chasers = {}   -- [ped] = {vehicle,target,mode,expire}: drivers chasing / escorting the player
 local function driveControl(ped,accelerator,brake,handbrake,left,right)
     setPedAnalogControlState(ped,"accelerate",accelerator)
     setPedAnalogControlState(ped,"brake_reverse",brake)
@@ -377,10 +378,13 @@ setTimer(function()
                 if not dyomCutsceneActive then for _,partner in ipairs(partners) do candidate(partner) end end
                 local range = chaseMode == "follow player" and math.max(attackRadius,100) or math.huge   -- attack: no radius limit
                 if target and best <= range and not dyomCutsceneActive then
-                    dyomPursuitDrive(ped,vehicle,target,best,chaseMode == "follow player" and "follow" or "ram")
+                    -- the actual driving runs every frame (see the pre-render handler below)
+                    chasers[ped] = {vehicle=vehicle,target=target,mode=chaseMode == "follow player" and "follow" or "ram",
+                        expire=getTickCount()+500}
                     activeDrivers[ped] = true
                     driving[ped] = vehicle
                 else
+                    chasers[ped] = nil
                     driveControl(ped,0,0,true,0,0)
                     activeDrivers[ped] = true
                     driving[ped] = vehicle
@@ -558,4 +562,20 @@ addEventHandler("onClientPlayerDamage",localPlayer,function(attacker)
     if not isElement(attacker) or getElementType(attacker)~="ped" then return end
     local group=getElementData(attacker,"dyom:group")
     if group=="friend" or group=="follow" then cancelEvent() end
+end)
+
+-- Chasing drivers steer every frame (the 200 ms AI loop only picks the target)
+addEventHandler("onClientPreRender",root,function()
+    local now = getTickCount()
+    for ped,chase in pairs(chasers) do
+        if not isElement(ped) or not isElement(chase.vehicle) or not isElement(chase.target) or now > chase.expire
+            or isPedDead(ped) or isPedDead(chase.target) or getPedOccupiedVehicle(ped) ~= chase.vehicle
+            or not isElementSyncer(ped) or dyomCutsceneActive then
+            chasers[ped] = nil
+        else
+            local x,y,z = getElementPosition(chase.vehicle)
+            local tx,ty,tz = getElementPosition(chase.target)
+            dyomPursuitDrive(ped,chase.vehicle,chase.target,getDistanceBetweenPoints3D(x,y,z,tx,ty,tz),chase.mode)
+        end
+    end
 end)
