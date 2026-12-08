@@ -613,7 +613,10 @@ local function releaseGlue(s)
     detachElements(p)
     if glue.locked then toggleAllControls(p,true,true,false) end
     if glue.animated then setPedAnimation(p) end
-    if glue.gunner then triggerClientEvent(p,"dyom:gunnerEnd",resourceRoot) end
+    if glue.gunner then
+        triggerClientEvent(p,"dyom:gunnerEnd",resourceRoot)
+        setElementAlpha(p,glue.alpha or 255)
+    end
 end
 
 local function clearCur(s)
@@ -1801,7 +1804,8 @@ function beginObjective(s)
                 giveWeapon(p,o.gunnerWeapon,o.gunnerAmmo,true)
                 setPedWeaponSlot(p,getSlotFromWeapon(o.gunnerWeapon))
             end
-            s.glue = {player=p,gunner=true,x=o.gunnerX,y=o.gunnerY,z=o.gunnerZ,rz=o.gunnerRz,arc=o.gunnerArc}
+            s.glue = {player=p,gunner=true,alpha=getElementAlpha(p)}
+            setElementAlpha(p,0)   -- the gunner is invisible; only the aim crosshair and the shots are seen
             triggerClientEvent(p,"dyom:gunner",resourceRoot,car,o.gunnerArc,o.gunnerRz)
         end
         after(s,100,function() advance(p) end,s.objTimers)
@@ -2510,17 +2514,6 @@ addEventHandler("onVehicleExit",root,function(player)
         setPedDoingGangDriveby(player,false)
         s.drivebyVehicle = nil
     end
-end)
-
-addEvent("dyom:gunnerYaw",true)
-addEventHandler("dyom:gunnerYaw",resourceRoot,function(yaw)
-    if source ~= resourceRoot or not client then return end
-    local s = busy(client)
-    local glue = s and s.glue
-    if not glue or not glue.gunner or glue.player ~= client or type(yaw) ~= "number" or yaw ~= yaw then return end
-    local half = glue.arc/2
-    yaw = math.max(-half,math.min(half,yaw))
-    setElementAttachedOffsets(client,glue.x,glue.y,glue.z,0,0,(glue.rz+yaw)%360)
 end)
 
 addEvent("dyom:photographed",true)
