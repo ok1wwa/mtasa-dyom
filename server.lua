@@ -1871,7 +1871,15 @@ function beginObjective(s)
         local last = points[#points]
         local timedOut = false
         if (o.timeout or 0) > 0 then after(s,o.timeout*1000,function() timedOut = true end,s.objTimers) end
-        triggerClientEvent(audience(s),"dyom:playerRoute",resourceRoot,{points=points,speed=o.speed,lock=o.lockPlayer ~= false,objective=s.idx})
+        local routeData = {points=points,speed=o.speed,lock=o.lockPlayer ~= false,objective=s.idx}
+        local nextObjective = m.objectives[s.idx+1]
+        if not o.waitForRoute and nextObjective and nextObjective.type == "cutscene" then
+            -- the walk is filmed: it starts together with the cutscene that follows
+            s.cinematicRoute = routeData
+            after(s,50,function() advance(p) end,s.objTimers)
+            return
+        end
+        triggerClientEvent(audience(s),"dyom:playerRoute",resourceRoot,routeData)
         monitor(s,o,function()
             if timedOut then return true end
             return teamReady(function(player)
@@ -1906,6 +1914,10 @@ function beginObjective(s)
             cx=o.cx,cy=o.cy,cz=o.cz,lx=o.lx,ly=o.ly,lz=o.lz,
             ex=o.ex,ey=o.ey,ez=o.ez,elx=o.elx,ely=o.ely,elz=o.elz,
         },subject or false,p)
+        if s.cinematicRoute then
+            triggerClientEvent(audience(s),"dyom:playerRoute",resourceRoot,s.cinematicRoute)
+            s.cinematicRoute = nil
+        end
         if s.cinematicAnimation then
             local animation = s.cinematicAnimation
             s.cinematicAnimation = nil
