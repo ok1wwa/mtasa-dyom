@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.21 - Mounted gunner: hidden HUD, gunner on the ground
+- While the gunner is mounted, the game HUD (weapon, ammo, health, armour, money, clock, radar, wanted stars, vehicle and area names, breath) and the mission HUD (objective text and info lines) are hidden; only the crosshair stays. Everything returns on dismount, mission end or fail. The small debug readout is gone.
+- The Mounted gunner objective has a new option **Mount on**: "vehicle" (as before) or "ground". With "ground" the gunner stands at a chosen spot (an invisible anchor object holds the player there), no vehicle is needed, and Ground position X / Y / Z are set with the **Place visually (camera)** button: fly with the free camera, click on the ground, R / F or the mouse wheel adjust the height, Q / E the facing, Enter or right click saves, Delete cancels. Saving is refused (validation) while the ground position is still 0, 0, 0.
+- Untested in MTA.
+
 ## 0.4.20 - Mounted gunner: weapon hidden with an empty model
 - Shrinking the draw distance did not hide the held weapon. The gunner's weapon model is now replaced with an empty model (new file `client/invisible.dff`) while mounted and restored on dismount, mission end or fail. Side effect: other weapons of the same model (for example enemies with the same gun) look empty too while the gunner objective is active. Untested in MTA.
 

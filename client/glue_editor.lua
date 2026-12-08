@@ -172,4 +172,99 @@ function G.start(title,vehicleSpec,skin,values,options,onDone)
     return true
 end
 
-function G.active() return state ~= nil end
+-- Ground mode (mounted gunner on the ground): aim at the ground and click to choose the spot.
+local ground
+
+local function destroyGround()
+    if ground and isElement(ground.ped) then destroyElement(ground.ped) end
+end
+
+function G.startGround(title,skin,values,onDone)
+    if state or ground or dyomCameraBusy() then return false end
+    local v = {x=values.x or 0,y=values.y or 0,z=values.z or 0,rz=values.rz or 0}
+    local placed = not (v.x == 0 and v.y == 0 and v.z == 0)
+    local ped = createPed(skin or 0,v.x,v.y,v.z+1)
+    if not isElement(ped) then return false end
+    setElementFrozen(ped,true)
+    setElementInterior(ped,getElementInterior(localPlayer))
+    setElementDimension(ped,getElementDimension(localPlayer))
+    setElementAlpha(ped,placed and 255 or 0)
+    ground = {values=v,ped=ped,placed=placed}
+
+    local function refresh()
+        local g = ground
+        setElementPosition(g.ped,g.values.x,g.values.y,g.values.z+1)
+        setPedRotation(g.ped,g.values.rz)
+        setElementAlpha(g.ped,255)
+    end
+    local function onClick(f)
+        local dir = f.dir
+        local hit,hx,hy,hz = processLineOfSight(f.x,f.y,f.z,f.x+dir[1]*200,f.y+dir[2]*200,f.z+dir[3]*200,true,true,true,true,false,false,false,false,ground.ped)
+        if not hit or not hx then return end
+        ground.values.x,ground.values.y,ground.values.z = hx,hy,hz
+        ground.placed = true
+        refresh()
+    end
+    local function onKey(key)
+        if not ground.placed then
+            if key == "delete" then dyomFreeCamFinish(false); return true end
+            return
+        end
+        local step = getKeyState("lalt") and 0.01 or 0.05
+        if key == "mouse_wheel_up" then ground.values.z = ground.values.z+step; refresh(); return true
+        elseif key == "mouse_wheel_down" then ground.values.z = ground.values.z-step; refresh(); return true
+        elseif key == "enter" or key == "num_enter" then dyomFreeCamFinish(true); return true
+        elseif key == "delete" then dyomFreeCamFinish(false); return true end
+    end
+    local function onFrame(_,dt)
+        if not ground.placed then return end
+        local fine = getKeyState("lalt")
+        local move,turn = (fine and 0.15 or 1.2)*dt,(fine and 8 or 70)*dt
+        local changed
+        if getKeyState("r") then ground.values.z = ground.values.z+move; changed = true end
+        if getKeyState("f") then ground.values.z = ground.values.z-move; changed = true end
+        if getKeyState("e") then ground.values.rz = (ground.values.rz+turn)%360; changed = true end
+        if getKeyState("q") then ground.values.rz = (ground.values.rz-turn)%360; changed = true end
+        if changed then refresh() end
+    end
+    local function onRender(f)
+        local g = ground.values
+        if ground.placed then
+            local a = math.rad(g.rz)
+            dxDrawLine3D(g.x,g.y,g.z+1,g.x-math.sin(a)*2.5,g.y+math.cos(a)*2.5,g.z+1,tocolor(255,120,220,255),3)
+            dxDrawLine3D(g.x-0.5,g.y,g.z,g.x+0.5,g.y,g.z,tocolor(255,255,255,230),2)
+            dxDrawLine3D(g.x,g.y-0.5,g.z,g.x,g.y+0.5,g.z,tocolor(255,255,255,230),2)
+        end
+        local dir = f.dir
+        local hit,hx,hy,hz = processLineOfSight(f.x,f.y,f.z,f.x+dir[1]*200,f.y+dir[2]*200,f.z+dir[3]*200,true,true,true,true,false,false,false,false,ground.ped)
+        if hit and hx then
+            dxDrawLine3D(hx-0.3,hy,hz,hx+0.3,hy,hz,tocolor(120,255,140,255),2)
+            dxDrawLine3D(hx,hy-0.3,hz,hx,hy+0.3,hz,tocolor(120,255,140,255),2)
+            dxDrawLine3D(hx,hy,hz-0.3,hx,hy,hz+0.3,tocolor(120,255,140,255),2)
+        end
+        dxDrawText(ground.placed and ("Position  X %.2f   Y %.2f   Z %.2f      Facing %d"):format(g.x,g.y,g.z,math.floor(g.rz+0.5))
+            or "Click on the ground to choose the gunner's position",0,64,sw,90,tocolor(170,240,255),1,"default-bold","center","top")
+    end
+    local session = {
+        hint = "Click on the ground: place the gunner there   |   R / F or mouse wheel: higher / lower   |   Q / E: facing   |   Hold Alt: fine\n"
+            .."Enter or right click: save   |   Delete: cancel",
+        onClick = onClick,onKey = onKey,onFrame = onFrame,onRender = onRender,
+        onRightClick = function() if ground and ground.placed then dyomFreeCamFinish(true) end end,
+    }
+    local frame
+    if placed then frame = {v.x+4,v.y-4,v.z+3,v.x,v.y,v.z+1} end
+    local started = dyomStartFreeCam(title or "Gunner position",frame,function(result)
+        local finished = ground
+        destroyGround()
+        ground = nil
+        if not onDone then return end
+        if not result or not finished or not finished.placed then return onDone(nil) end
+        local out = {}
+        for k,value in pairs(finished.values) do out[k] = math.floor(value*100+0.5)/100 end
+        onDone(out)
+    end,70,session)
+    if not started then destroyGround(); ground = nil; return false end
+    return true
+end
+
+function G.active() return state ~= nil or ground ~= nil end

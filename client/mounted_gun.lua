@@ -2,6 +2,8 @@
 -- player always aims so the game's crosshair is shown, and the weapon model is hidden. Movement and weapon
 -- switching are blocked.
 local state
+dyomGunnerActive = false
+local HUD = {"ammo","armour","breath","clock","health","money","radar","vehicle_name","area_name","weapon","wanted"}
 local BLOCKED = {"forwards","backwards","left","right","jump","sprint","enter_exit","crouch","walk","next_weapon","previous_weapon","change_camera"}
 
 -- weapon id -> model id of the weapon the character holds
@@ -30,6 +32,8 @@ local function stop()
     if not state then return end
     local previous = state
     state = nil
+    dyomGunnerActive = false
+    for component,visible in pairs(previous.hud or {}) do setPlayerHudComponentVisible(component,visible) end
     restoreWeaponModel(previous.hiddenModel)
     if isElement(previous.dff) then destroyElement(previous.dff) end
     for _,control in ipairs(BLOCKED) do toggleControl(control,true) end
@@ -41,7 +45,13 @@ end
 local function start(vehicle)
     stop()
     if not isElement(vehicle) then return end
-    state = {vehicle=vehicle}
+    state = {vehicle=vehicle,hud={}}
+    -- the game's HUD and the mission HUD are hidden while mounted; the crosshair stays
+    dyomGunnerActive = true
+    for _,component in ipairs(HUD) do
+        state.hud[component] = isPlayerHudComponentVisible(component)
+        setPlayerHudComponentVisible(component,false)
+    end
     for _,control in ipairs(BLOCKED) do toggleControl(control,false) end
     setCameraTarget(localPlayer)
     setPlayerHudComponentVisible("crosshair",true)
@@ -72,13 +82,6 @@ addEventHandler("onClientPreRender",root,function()
         reported = true
         outputChatBox("[Mounted gunner] "..tostring(err),255,120,120)
     end
-end)
-
-local sw,sh = guiGetScreenSize()
-addEventHandler("onClientRender",root,function()
-    if not state then return end
-    dxDrawText(("Gunner   weapon %d   ammo %d"):format(getPedWeapon(localPlayer),getPedTotalAmmo(localPlayer)),
-        10,sh-24,sw,sh,tocolor(255,255,255,170),1,"default-bold","left","top")
 end)
 
 addEventHandler("onClientResourceStop",resourceRoot,stop)

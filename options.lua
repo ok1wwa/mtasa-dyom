@@ -347,9 +347,12 @@ local extra = {
     countdown=seconds, message=seconds, wait=seconds,
     missionTimer={c("timerAction","Action","add",{"add","remove","off"}),n("timerSeconds","Seconds (add / remove)",30,1,3600)},
     gunner=fields(targetCar,{c("gunnerAction","Action","mount",{"mount","dismount"}),
+        c("gunnerAnchor","Mount on","vehicle",{"vehicle","ground"}),
+        f("gunnerGX","Ground position X",0,-8100,8100),f("gunnerGY","Ground position Y",0,-8100,8100),
+        f("gunnerGZ","Ground position Z",0,-100,1000),
         f("gunnerX","Position X on vehicle (m)",0,-10,10),f("gunnerY","Position Y on vehicle (m)",-0.3,-10,10),
         f("gunnerZ","Position Z on vehicle (m)",1,-10,10),
-        f("gunnerRz","Facing (degrees, 0 = vehicle front)",0,0,360),
+        f("gunnerRz","Facing (degrees, 0 = vehicle front / north on the ground)",0,0,360),
         n("gunnerWeapon","Weapon (0 = keep current)",30,0,46),n("gunnerAmmo","Ammo",500,1,9999)}),
     glue=fields(targetCar,{c("glueAction","Action","attach",{"attach","detach"}),b("glueLock","Lock player controls",true)},
         glueOffsets,anim),
@@ -556,7 +559,11 @@ function D.checkMission(m)
             end
         end
         local car = m.vehicles[D.vehicleTargets[o.type] and o.target or o.vehicle]
-        if D.vehicleTargets[o.type] or o.type == "board" then
+        local groundGunner = o.type == "gunner" and o.gunnerAnchor == "ground"
+        if groundGunner and o.gunnerAction == "mount" and o.gunnerGX == 0 and o.gunnerGY == 0 and o.gunnerGZ == 0 then
+            return invalid("Set the ground position of the mounted gunner (Place visually button).")
+        end
+        if (D.vehicleTargets[o.type] or o.type == "board") and not groundGunner then
             if not D.inStage(car,i) then return invalid("Vehicle is unavailable on this stage.") end
             if o.seat and not seatExists(car,o.seat) then return invalid("Vehicle has no such seat.") end
             if o.type == "enter" and car.locked then return invalid("Vehicle is locked.") end

@@ -17,7 +17,7 @@ local function references(kind,row,visit)
     if kind == "objectives" then
         local actorIds = row.type == "kill" and D.ids(row.actors or "",100)
         if D.refsActor(row) and not (actorIds and #actorIds>0) then visit("peds","target") end
-        if D.vehicleTargets[row.type] then visit("vehicles","target") end
+        if D.vehicleTargets[row.type] and not (row.type == "gunner" and row.gunnerAnchor == "ground") then visit("vehicles","target") end
         if O.OBJECTIVE_TYPES[row.type] then visit("objects","target") end
         if row.type == "board" then visit("vehicles","vehicle") end
         if row.type == "kill" then visit("peds","actors",true) end
