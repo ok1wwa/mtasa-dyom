@@ -375,7 +375,7 @@ setTimer(function()
                 end
                 candidate(lead)
                 if not dyomCutsceneActive then for _,partner in ipairs(partners) do candidate(partner) end end
-                local range = chaseMode == "follow player" and math.max(attackRadius,100) or attackRadius
+                local range = chaseMode == "follow player" and math.max(attackRadius,100) or math.huge   -- attack: no radius limit
                 if target and best <= range and not dyomCutsceneActive then
                     dyomPursuitDrive(ped,vehicle,target,best,chaseMode == "follow player" and "follow" or "ram")
                     activeDrivers[ped] = true
