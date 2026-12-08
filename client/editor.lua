@@ -4,7 +4,7 @@
 
 local sw, sh = guiGetScreenSize()
 local D = DyomOptions
-local O,W,P = DyomObjects,DyomEditorWorkflow,DyomAssetPreview
+local O,W,P,V = DyomObjects,DyomEditorWorkflow,DyomAssetPreview,DyomPlayerPreview
 local defaultVehicleModel = 410
 local cutsceneCameraModel = 1253 -- camerapickup
 local validPlayerSkins = {}
@@ -72,11 +72,13 @@ local objectiveCategories = {
     {name="Optional: Events",label="Events",types={parallel=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true}},
     {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true,playerRoute=true}},
     {name="Optional: Actors",label="Actors",types={stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
-    {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true}}
+    {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true}},
+    {name="Optional: Objects",label="Objects",types=O.OBJECTIVE_TYPES},
+    {name="Original: Wanted",label="Police",types=DyomWanted.OBJECTIVE_TYPES},
+    {name="Original: Traffic",label="Traffic",types=DyomTraffic.OBJECTIVE_TYPES},
 }
 
 local function objectiveCategory(kind)
-    if O.OBJECTIVE_TYPES[kind] then return "Objects" end
     for _, category in ipairs(objectiveCategories) do
         if category.types[kind] then return category.label or category.name end
     end
@@ -109,7 +111,7 @@ end
 M = newMission()
 
 local refresh, rebuildPreview, clearPreview
-local showEditor, editObjective, syncMeta, record
+local showEditor, editObjective, syncMeta, record, updatePlayerPortrait
 local clipboard
 local editButtons = {}
 local rowGroups = {
@@ -159,6 +161,13 @@ end
 local function describe(o)
     local t, d = o.type, D.names[o.type] or o.type
     if O.OBJECTIVE_TYPES[t] then d = ("%s (ID %s)"):format(d,tostring(o.target or "-"))
+    elseif t == "setWantedLevel" then
+        d = ("Set wanted: %d★%s"):format(o.stars or 2,o.lockWanted and " (Locked)" or "")
+    elseif t == "disableWantedLevel" then d = "Turn off wanted level"
+    elseif t == "setTraffic" then
+        d = o.trafficEnabled ~= false
+            and ("Traffic: ON (cars %.1f, peds %.1f)"):format(o.carDensity or 1,o.pedDensity or 0.5)
+            or "Traffic: OFF"
     elseif t == "checkpoint" then d = "Go to checkpoint"
     elseif t == "collect" then
         d = (o.weapon and o.weapon > 0)
@@ -566,20 +575,24 @@ local function nearbyElement()
     local px,py,pz = getElementPosition(localPlayer)
     local interior,dimension = getElementInterior(localPlayer),getElementDimension(localPlayer)
     local best,bestDistance
-    for _, group in ipairs({"peds","vehicles","pickups"}) do
-        for index,element in pairs(previewElements[group]) do
-            if isElement(element) and getElementInterior(element) == interior and getElementDimension(element) == dimension then
-                local x,y,z = getElementPosition(element)
-                local distance = getDistanceBetweenPoints3D(px,py,pz,x,y,z)
-                local radius = group == "vehicles" and math.min(8,getElementRadius(element) or 2) or 0
-                local separation = math.max(0,distance-radius)
-                local reach = group=="peds" and 3 or 1.5
-                if separation <= reach and (not bestDistance or separation < bestDistance) then
-                    best,bestDistance = {group=group,index=index,element=element},separation
-                end
-            end
+    local function consider(group,index,element)
+        if not isElement(element) or getElementInterior(element)~=interior
+            or getElementDimension(element)~=dimension then return end
+        local x,y,z = getElementPosition(element)
+        local distance = getDistanceBetweenPoints3D(px,py,pz,x,y,z)
+        local radius = 0
+        if group=="vehicles" then radius = math.min(8,getElementRadius(element) or 2)
+        elseif group=="objects" then radius = math.min(4,getElementRadius(element) or 1) end
+        local separation = math.max(0,distance-radius)
+        local reach = group=="peds" and 3 or 1.5
+        if separation <= reach and (not bestDistance or separation < bestDistance) then
+            best,bestDistance = {group=group,index=index,element=element},separation
         end
     end
+    for _,group in ipairs({"peds","vehicles","pickups"}) do
+        for index,element in pairs(previewElements[group]) do consider(group,index,element) end
+    end
+    DyomObjectsEditor.visitPreviews(consider)
     return best
 end
 
@@ -684,7 +697,11 @@ addEventHandler("onClientRender", root, function()
     end
     if not editor.active or editor.testing or dyomCameraBusy() then return end
     local nearby = nearbyElement()
-    if nearby then drawNearby(nearby.element) end
+    if nearby then
+        drawNearby(nearby.element)
+        dxDrawText("E  Edit "..W.labels[nearby.group],0,sh*0.81,sw,sh*0.86,
+            tocolor(255,215,70),1,"default-bold","center","center")
+    end
     local px, py, pz = getElementPosition(localPlayer)
     local interior = getElementInterior(localPlayer)
     local radiusView = attackRadiusPreview
@@ -1024,6 +1041,13 @@ function editObjective(index, draft)
         end}
     end
     dyomOpenInspector(("Objective ID %d – %s"):format(i,D.names[row.type]),D.inspector(row.type),draft or row,function(values)
+        if O.OBJECTIVE_TYPES[row.type] then
+            local object = DyomObjectsEditor.rows()[values.target]
+            if not object then return false,("Object ID %d does not exist."):format(values.target) end
+            if row.type == "destroyObject" and not object.breakable then
+                return false,("Object ID %d requires the Breakable flag."):format(values.target)
+            end
+        end
         if draft then for key,value in pairs(draft) do row[key] = value end end
         for key,value in pairs(values) do row[key] = value end
         closeRadius()
@@ -1040,7 +1064,21 @@ local function addObjective(kind)
     local anchor = selected and M.objectives[selected] or nil
     local o = {type=kind,text=fieldText(gui.text),timeLimit=fieldNum(gui.limit,0)}
     if kind=="changeEnvironment" or kind=="retryPoint" or kind=="missionTimer" then o.text=nil end
-    D.apply(D.objective(kind),o,o)
+    local ok,reason = D.apply(D.objective(kind),o,o)
+    if not ok then return say(reason) end
+    if O.OBJECTIVE_TYPES[kind] then
+        local objects = DyomObjectsEditor.rows()
+        if #objects == 0 then return say("Place at least one object in the Objects tab first.") end
+        local preferred = layout.rowSelection(layout.objects)[1] or 1
+        if kind == "destroyObject" and not objects[preferred].breakable then
+            preferred = nil
+            for id,object in ipairs(objects) do
+                if object.breakable then preferred = id; break end
+            end
+            if not preferred then return say("Destroy object requires a placed object with the Breakable flag enabled.") end
+        end
+        o.target = preferred
+    end
     if D.itemObjectives[kind] then
         local used = {}
         for i,row in ipairs(M.objectives) do
@@ -1077,7 +1115,7 @@ local function addObjective(kind)
     if not index then return end
     refresh()
     layout.selectRows(layout.objectives,{index},index,true)
-    if kind ~= "message" then editObjective() end
+    if kind ~= "message" and kind ~= "clearWantedLevel" and kind ~= "disableWantedLevel" then editObjective(index) end
 end
 
 
@@ -1197,6 +1235,7 @@ function refresh()
     layout.restoreRows(layout.vehicles)
     layout.restoreRows(layout.objectives)
     layout.setMissionDescription(M.description)
+    updatePlayerPortrait()
     rebuildPreview()
 end
 
@@ -1470,15 +1509,6 @@ end
 function DyomObjectsEditor.clone() cloneSelected("objects") end
 function DyomObjectsEditor.remove() removeSelected("objects") end
 function DyomObjectsEditor.goTo(id) goToRow(layout.objects,id) end
-function DyomObjectsEditor.insertObjective(row,index)
-    local inserted = insertObjective(row,M.objectives[index])
-    if inserted then
-        refresh()
-        layout.selectRows(layout.objectives,{inserted},inserted,true)
-    end
-    return inserted
-end
-function DyomObjectsEditor.refreshMission() refresh() end
 function DyomObjectsEditor.recordMission() record() end
 
 -------------------------------------------------------------------------------
@@ -1515,6 +1545,34 @@ local function weaponName(id)
     if id == 0 then return "Unarmed" end
     if id >= 19 and id <= 21 then return nil end
     return getWeaponNameFromID(id)
+end
+
+local portraitPlayer,portraitPrimary,portraitItem
+
+function updatePlayerPortrait(nextItem)
+    if not gui.previewItem then return end
+    local primary = fieldNum(gui.pAmmo,100)>0 and fieldNum(gui.pWeapon,0) or 0
+    if M.player ~= portraitPlayer or primary ~= portraitPrimary then
+        portraitPlayer,portraitPrimary,portraitItem = M.player,primary,primary
+    end
+    local choices,known = {0},{[0]=true}
+    local function add(id)
+        if not known[id] and id<=43 and weaponName(id) then
+            choices[#choices+1],known[id] = id,true
+        end
+    end
+    add(primary)
+    for _,entry in ipairs(D.equipmentWeapons(M.player.weapons or "") or {}) do add(entry[1]) end
+    if not known[portraitItem] then portraitItem = known[primary] and primary or 0 end
+    if nextItem then
+        for i,id in ipairs(choices) do
+            if id == portraitItem then portraitItem = choices[i%#choices+1]; break end
+        end
+    end
+    guiSetText(gui.previewItem,"Held item: "..weaponName(portraitItem))
+    guiSetVisible(gui.previewItem,#choices>1)
+    local outfit = M.player.skin==0 and M.player.clothes or ""
+    V.set(M.player.skin or 0,outfit or "",portraitItem)
 end
 
 local function testMission()
@@ -1598,6 +1656,7 @@ local function buildGui()
             setElementModel(previewPlayer,skin)
             previewClothes(previewPlayer)
         end
+        updatePlayerPortrait()
     end
     addEventHandler("onClientGUIChanged",gui.pSkin,updatePlayerSkin,false)
     rowLabel(tPlayer,"Weapon",105,43,45); gui.pWeapon = numberMenu(tPlayer,155,46,123,0,46,weaponName,0)
@@ -1606,6 +1665,7 @@ local function buildGui()
         refresh()
     end,false)
     rowLabel(tPlayer,"Ammo",285,43,35); gui.pAmmo = edit(tPlayer,100,325,43,55)
+    addEventHandler("onClientGUIChanged",gui.pAmmo,function() updatePlayerPortrait() end,false)
     gui.pHealth = cycleButton(tPlayer,"Health: ",{"20","50","100","200"},10,79,181)
     gui.pHealth.set("100")
     button(tPlayer,"Player options",199,79,181,function()
@@ -1665,6 +1725,8 @@ local function buildGui()
         end)
     end)
     layout.alignFormTop(tPlayer,43)
+    local heldX,heldY,heldWidth = layout.playerPreviewButtonPosition()
+    gui.previewItem = button(tPlayer,"Held item",heldX,heldY,heldWidth,function() updatePlayerPortrait(true) end)
 
     local settingsPosition = layout.settingsGeometry
     local settingsX = settingsPosition.x
@@ -1888,54 +1950,40 @@ local function buildGui()
     label(tPickups,"Weapon 0 places an object.",10,pickupTop+202,370)
     label(tPickups,"Edit a pick-up to change its type.",10,pickupTop+222,370)
 
-    local objectiveTextLabel = rowLabel(tObjectives,"Text",10,10,35)
+    rowLabel(tObjectives,"Text",10,10,35)
     gui.text = edit(tObjectives,"",45,10,340)
-    local limitLabel = rowLabel(tObjectives,"Time limit (seconds, 0 = off)",10,42,178)
+    rowLabel(tObjectives,"Time limit (seconds, 0 = off)",10,42,178)
     gui.limit = edit(tObjectives,0,190,42,50)
-    local category = guiCreateComboBox(10,75,135,260,"",false,tObjectives)
-    local types = guiCreateComboBox(150,75,105,190,"",false,tObjectives)
-    local categories = objectiveCategories
+    local category = guiCreateComboBox(10,75,184,270,"",false,tObjectives)
+    local types = guiCreateComboBox(202,75,184,230,"Choose an objective",false,tObjectives)
     local visibleTypes = {}
-    local addObjectiveButton
-    local function showObjectiveInputs()
-        local selected = visibleTypes[guiComboBoxGetSelected(types)+1]
-        local retryPoint = selected and selected[1] == "retryPoint"
-        local hasText = not retryPoint and (not selected or selected[1]~="changeEnvironment" and selected[1]~="missionTimer")
-        guiSetVisible(objectiveTextLabel,hasText)
-        guiSetVisible(gui.text,hasText)
-        guiSetVisible(limitLabel,not retryPoint)
-        guiSetVisible(gui.limit,not retryPoint)
-        local limitY = hasText and 42 or 10
-        layout.setFormPosition(tObjectives,limitLabel,10,limitY)
-        layout.setFormPosition(tObjectives,gui.limit,190,limitY)
-        local menuShift = retryPoint and 62 or 0
-        layout.setFormPosition(tObjectives,category,10,75-menuShift)
-        layout.setFormPosition(tObjectives,types,150,75-menuShift)
-        layout.setFormPosition(tObjectives,addObjectiveButton,259,retryPoint and 10 or 74)
+    local function resetObjectiveChoice()
+        guiComboBoxSetSelected(types,-1)
     end
     local function showCategory()
-        local selected = categories[guiComboBoxGetSelected(category)+1]
-        if not selected then return end
+        local entry = objectiveCategories[guiComboBoxGetSelected(category)+1]
+        if not entry then return end
         guiComboBoxClear(types)
         visibleTypes = {}
         for _, row in ipairs(D.types) do
-            if selected.types[row[1]] then
+            if entry.types[row[1]] then
                 guiComboBoxAddItem(types,row[2])
-                visibleTypes[#visibleTypes+1] = row
+                visibleTypes[#visibleTypes+1] = row[1]
             end
         end
-        guiComboBoxSetSelected(types,0)
-        showObjectiveInputs()
+        resetObjectiveChoice()
     end
-    for _, entry in ipairs(categories) do guiComboBoxAddItem(category,entry.name) end
+    for _, entry in ipairs(objectiveCategories) do guiComboBoxAddItem(category,entry.name) end
     guiComboBoxSetSelected(category,0)
     addEventHandler("onClientGUIComboBoxAccepted",category,showCategory,false)
-    addEventHandler("onClientGUIComboBoxAccepted",types,showObjectiveInputs,false)
-    addObjectiveButton = button(tObjectives,"Add objective",259,74,126,function()
-        local row = visibleTypes[guiComboBoxGetSelected(types)+1]
-        if row then addObjective(row[1]) end
-    end)
-    local actions = 180
+    addEventHandler("onClientGUIComboBoxAccepted",types,function()
+        if layout.blocked() or dyomCameraBusy() then return end
+        local kind = visibleTypes[guiComboBoxGetSelected(types)+1]
+        if not kind then return end
+        resetObjectiveChoice()
+        addObjective(kind)
+    end,false)
+    local actions = 139
     editButtons[tObjectives] = button(tObjectives,"Edit",10,actions,56,function() editRow("objectives",selectedIndex(gui.objectives)) end)
     button(tObjectives,"Delete",70,actions,60,function() removeSelected("objectives") end)
     button(tObjectives,"Clone objective",10,actions+32,145,function() cloneSelected("objectives") end)
@@ -1943,7 +1991,7 @@ local function buildGui()
     button(tObjectives,"Down",178,actions,50,function() moveObjective(1) end)
     button(tObjectives,"Camera",232,actions,74,function() setCutsceneCamera(selectedIndex(gui.objectives)) end)
     button(tObjectives,"Preview",310,actions,76,previewCutscene)
-    button(tObjectives,"Place waypoints",10,actions-31,145,function()
+    button(tObjectives,"Place waypoints",10,107,184,function()
         local index = selectedIndex(gui.objectives)
         local row = index and M.objectives[index]
         if row and row.type=="vehicleRoute" and row.routeAction=="drive" then
@@ -1963,7 +2011,7 @@ local function buildGui()
         end
         beginWaypoints(row,"path",M.peds[row.target])
     end)
-    button(tObjectives,"Go to objective",162,actions-31,145,function()
+    button(tObjectives,"Go to objective",202,107,184,function()
         goToRow(layout.objectives,selectedIndex(gui.objectives))
     end)
 
@@ -2374,6 +2422,18 @@ end)
 bindKey("x", "down", function()
     if not mousePlacement[editor.tool] then placeObject() end
 end)
+addEventHandler("onClientKey",root,function(key,down)
+    if key ~= "e" or not down then return end
+    local nearby = nearbyElement()
+    if not nearby then return end
+    cancelEvent()
+    local page = groupPages[nearby.group]
+    showEditor()
+    layout.selectPage(page)
+    layout.selectRows(page,{nearby.index},nearby.index,true)
+    editRow(nearby.group,nearby.index)
+end,true,"high")
+
 bindKey("delete","down",function()
     if not editor.active or editor.testing or not isElement(gui.window)
         or editor.vehicleMove or dyomCameraBusy() or layout.blocked() or isMTAWindowActive() or guiGetInputEnabled() then return end

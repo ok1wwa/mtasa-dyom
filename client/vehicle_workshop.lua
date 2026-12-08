@@ -1,4 +1,5 @@
 local D,layout,colors = DyomOptions,DyomLayout,DyomColors
+local P = DyomAssetPreview
 local workshop
 
 local parts = {
@@ -32,9 +33,7 @@ local function closeWorkshop(applied,quiet)
 end
 
 local function updateCamera(w)
-    local distance = w.distance*w.zoom
-    local shift = math.max(0,0.5-(w.left-14)/w.sw*0.5)*distance*0.98
-    setCameraMatrix(w.x+shift,w.y-distance,w.z+distance*0.32,w.x+shift,w.y,w.z+0.25,0,50)
+    P.workshopCamera(w.x,w.y,w.z,w.distance*w.zoom,w.left)
 end
 
 function dyomOpenVehicleWorkshop(row,basePalette,onApply,onClose)
@@ -71,11 +70,7 @@ function dyomOpenVehicleWorkshop(row,basePalette,onApply,onClose)
     end
 
     local sw,sh = guiGetScreenSize()
-    local width,height = math.min(390,math.floor(sw*0.46)),math.min(525,sh-28)
-    local left,top = sw-width-14,math.floor((sh-height)/2)
-    local window = guiCreateWindow(left,top,width,height,"Vehicle workshop",false)
-    guiWindowSetSizable(window,false)
-    guiWindowSetMovable(window,false)
+    local window,width,height,left = P.workshopWindow("Vehicle workshop")
     local w = {
         vehicle=car,window=window,sw=sw,sh=sh,left=left,x=x,y=y,z=z,yaw=35,zoom=1,distance=11,
         camera={getCameraMatrix()},target=getCameraTarget(),cameraInterior=getCameraInterior(),
@@ -261,10 +256,7 @@ end)
 addEventHandler("onClientRender",root,function()
     local w = workshop
     if not w then return end
-    dxDrawRectangle(14,14,w.left-28,38,tocolor(17,21,23,230))
-    dxDrawRectangle(14,14,4,38,tocolor(232,185,93))
-    dxDrawText("Drag to rotate  /  Scroll to zoom  /  Click a part",28,14,w.left-14,52,
-        tocolor(241,234,216),1,"default-bold","left","center",true)
+    P.workshopHint(w.left,"Drag to rotate  /  Scroll to zoom  /  Click a part")
     w.hotspots = {}
     if dyomColorPickerOpen() then return end
     local components = getVehicleComponents(w.vehicle) or {}

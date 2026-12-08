@@ -21,6 +21,7 @@
  <script src="client/editor_layout.lua" type="client" />
  <script src="client/editor_skin_names.lua" type="client" />
  <script src="client/editor_asset_preview.lua" type="client" />
+ <script src="client/editor_player_preview.lua" type="client" />
  <file src="client/ui/clear.png" />
  <file src="client/ui/preview_skin.fx" />
  <file src="client/ui/armour.png" />
@@ -50,7 +51,6 @@
  <script src="client/wanted_ai.lua" type="client" />
  <file src="client/paths/san_andreas" />
  <script src="client/traffic_paths.lua" type="client" />
- <script src="client/traffic_editor.lua" type="client" />
  <script src="client/traffic_ai.lua" type="client" />
  <script src="client/vehicle_routes.lua" type="client" />
  <script src="client/mission_effects.lua" type="client" />
