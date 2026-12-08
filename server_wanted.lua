@@ -54,7 +54,7 @@ local function syncWantedToClients(s)
     end
     local tier = W.TIERS[s.stars]
     local evadeFrac = 0
-    if s.stars > 0 and not s.locked and not s.disabled and tier then
+    if s.stars > (s.minStars or 0) and not s.locked and not s.disabled and tier then
         local sinceSight = (getTickCount() - s.lastSightAt) / 1000
         evadeFrac = clamp(sinceSight / tier.evadeSec, 0, 1)
     end
@@ -95,6 +95,12 @@ local function clearAllPolice(s)
     end
 end
 
+local function heatCap(s)
+    local maxStars = s.maxStars or 6
+    if maxStars >= 6 then return 1000 end
+    return W.STAR_HEAT[maxStars + 1] - 1
+end
+
 local function setWantedStars(s, stars, locked)
     if s.disabled then
         stars = 0
@@ -102,7 +108,11 @@ local function setWantedStars(s, stars, locked)
     end
     stars = clamp(math.floor(tonumber(stars) or 0), 0, 6)
     if locked ~= nil then s.locked = (locked == true and stars > 0) end
-    if s.locked and stars < s.minStars then stars = s.minStars end
+    if not s.disabled then
+        local floor = s.minStars or 0
+        if floor > 0 and stars < floor then stars = floor end
+        if stars > (s.maxStars or 6) then stars = s.maxStars or 6 end
+    end
 
     local changed = (stars ~= s.stars)
     s.stars = stars
@@ -112,6 +122,7 @@ local function setWantedStars(s, stars, locked)
     else
         s.locked = false
         s.minStars = 0
+        s.maxStars = 6
         clearAllPolice(s)
     end
     if changed or locked ~= nil then
@@ -123,12 +134,15 @@ local function addCrimeHeat(s, amount, minStars)
     if not s or s.disabled then return end
     local now = getTickCount()
     s.lastSightAt = now
-    s.heat = math.min(1000, (s.heat or 0) + amount)
+    s.heat = math.min(heatCap(s), (s.heat or 0) + amount)
     local newStars = W.starsForHeat(s.heat)
     if minStars and newStars < minStars then
         newStars = minStars
         s.heat = math.max(s.heat, W.STAR_HEAT[minStars])
     end
+    newStars = math.max(newStars, s.minStars or 0)
+    newStars = math.min(newStars, s.maxStars or 6)
+    s.heat = math.min(s.heat, heatCap(s))
     if newStars > s.stars then
         s.stars = newStars
         syncWantedToClients(s)
@@ -449,13 +463,14 @@ setTimer(function()
             local target = pickLivingTarget(s)
 
             -- 1. Gradual wanted decay when out of sight and not locked
-            if not s.locked and tier then
+            if not s.locked and tier and s.stars > (s.minStars or 0) then
                 local sinceSight = (now - s.lastSightAt) / 1000
                 if sinceSight >= tier.evadeSec then
                     local nextStars = s.stars - 1
                     s.stars = nextStars
                     s.heat = nextStars > 0 and W.STAR_HEAT[nextStars] or 0
                     s.lastSightAt = now
+                    syncWantedToClients(s)
                     if nextStars <= 0 then
                         clearAllPolice(s)
                     end
@@ -581,6 +596,7 @@ W._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
             m = rec.m,
             stars = 0,
             minStars = 0,
+            maxStars = 6,
             heat = 0,
             locked = false,
             disabled = false,
@@ -614,18 +630,19 @@ W._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
 
         if o.type == "setWantedLevel" then
             s.disabled = false
-            local stars = clamp(math.floor(tonumber(o.stars) or 2), 1, 6)
-            local lock = o.lockWanted == true
-            s.minStars = lock and stars or 0
-            setWantedStars(s, stars, lock)
+            local stars, minStars, maxStars = W.starRange(o)
+            s.minStars, s.maxStars = minStars, maxStars
+            setWantedStars(s, stars, o.lockWanted == true)
         elseif o.type == "clearWantedLevel" then
             s.locked = false
             s.minStars = 0
+            s.maxStars = 6
             setWantedStars(s, 0, false)
         elseif o.type == "disableWantedLevel" then
             s.disabled = true
             s.locked = false
             s.minStars = 0
+            s.maxStars = 6
             setWantedStars(s, 0, false)
         end
 
