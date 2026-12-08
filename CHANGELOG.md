@@ -3,6 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.21.1 - Fix: follow-player driver turned badly
+- `follow player` now has its own driving: proportional steering (no full-lock jerks, gentler at speed), slows to about
+  20 km/h in sharp turns instead of stopping, and reverses with steering to swing the nose around when the target is
+  behind or the car is wedged. It keeps matching the target's speed, only waits (handbrake) when next to a parked target.
+- `attack player` is unchanged.
+
 ## 0.3.21.0 - Edition 19: driver actors follow / attack the player
 - New actor property **Driver AI (when driving a vehicle)**: `off` (default), `follow player` or `attack player`.
   Put the actor in a vehicle (Put in a vehicle + seat 0) and it drives after the nearest player:
