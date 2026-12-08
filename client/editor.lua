@@ -1333,6 +1333,37 @@ local function affectedRows(page,hover)
     return {hover}
 end
 
+-- Mouse drag in a mission list: move the dragged rows so they sit after `boundary` rows.
+local movableGroups = {objectives=true,peds=true,vehicles=true,pickups=true}
+layout.onRowMove = function(page,row,boundary)
+    local group = rowGroups[page]
+    if not group or not movableGroups[group] or editor.testing then return end
+    local ids = affectedRows(page,row)
+    table.sort(ids)
+    local rows = missionRowsByGroup()[group]
+    local moved = {}
+    for _,id in ipairs(ids) do moved[id] = true end
+    local order = {}
+    for i=1,math.min(boundary,#rows) do if not moved[i] then order[#order+1] = i end end
+    for _,id in ipairs(ids) do order[#order+1] = id end
+    for i=boundary+1,#rows do if not moved[i] then order[#order+1] = i end end
+    local same = true
+    for i,old in ipairs(order) do if old ~= i then same = false; break end end
+    if same or #order ~= #rows then return end
+    syncMeta()
+    record()
+    local newId,err,encoded = W.reorder(missionRowsByGroup(),group,order)
+    if not newId then say(err); return end
+    if encoded then DyomObjectsEditor.commit(M,encoded) end
+    clipboard = nil
+    refresh()
+    local selection = {}
+    for _,id in ipairs(ids) do selection[#selection+1] = newId[id] end
+    table.sort(selection)
+    layout.selectRows(page,selection,selection[1],true)
+    say(("Moved %d row(s) to ID %d."):format(#selection,selection[1]))
+end
+
 local function goToRow(page,id)
     local group = rowGroups[page]
     local row = group and missionRowsByGroup()[group][id]
