@@ -361,6 +361,7 @@ function clearPreview()
     preview = {}
     waypointRoutes = {}
     previewPlayer = nil
+    if dyomSyncCarrecPreviews then dyomSyncCarrecPreviews(nil,false) end
 end
 
 local function cutscenePoints(o,visit)
@@ -446,6 +447,8 @@ function rebuildPreview()
     previewActors = {}
     previewElements = {peds={},vehicles={},pickups={}}
     if not editor.active or editor.testing then return end
+    -- Route lines first, so a failure while building the preview elements cannot hide them.
+    if dyomSyncCarrecPreviews then dyomSyncCarrecPreviews(M,true) end
     local function add(e,int)
         if not e then return nil end
         preview[#preview + 1] = e
@@ -1233,7 +1236,8 @@ function refresh()
     layout.restoreRows(layout.vehicles)
     layout.restoreRows(layout.objectives)
     layout.setMissionDescription(M.description)
-    updatePlayerPortrait()
+    local portraitOk,portraitError = pcall(updatePlayerPortrait)
+    if not portraitOk then outputDebugString("DYOM player preview failed: "..tostring(portraitError),1) end
     rebuildPreview()
 end
 
@@ -2262,6 +2266,19 @@ end)
 -------------------------------------------------------------------------------
 -- Commands / keys
 -------------------------------------------------------------------------------
+addCommandHandler("dyompreviews", function()
+    local routes = 0
+    for _ in pairs(waypointRoutes) do routes = routes+1 end
+    local synced,tracked,enabled,live = 0,0,false,false
+    if dyomCarrecPreviewStats then synced,tracked,enabled,live = dyomCarrecPreviewStats() end
+    outputChatBox(("[DYOM] editor active=%s testing=%s cameraBusy=%s cutscene=%s interior=%s"):format(
+        tostring(editor.active),tostring(editor.testing),tostring(dyomCameraBusy()),
+        tostring(dyomCutsceneActive),tostring(getElementInterior(localPlayer))),120,220,255)
+    outputChatBox(("[DYOM] actor/vehicle waypoint routes=%d, carrec previews=%d (+%d tracked), enabled=%s, live vehicle=%s, guides=%s"):format(
+        routes,synced,tracked,tostring(enabled),tostring(live),tostring(showWaypointGuides)),120,220,255)
+    if editor.active and not editor.testing then rebuildPreview(); outputChatBox("[DYOM] previews rebuilt.",120,220,255) end
+end)
+
 addCommandHandler("dyom", function()
     if P.isOpen() then return P.close() end
     if dyomVehicleWorkshopOpen() then return end
