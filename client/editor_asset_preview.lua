@@ -159,14 +159,15 @@ local function button(state,text,x,y,w,fn)
     return control
 end
 
-function P.browse(title,kind,rows,initial,onChoose,onClose,vehicleBrowser)
-    local state,w,h = open(title,onClose,true,vehicleBrowser and 64)
+function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
+    local vehicleBrowser = kind=="vehicle" and browser
+    local state,w,h = open(title,onClose,true,browser and 64)
     if not state then return false end
     local name = guiCreateLabel(14,32,w-28,22,"",false,state.window)
     guiSetFont(name,"default-bold-small")
     guiLabelSetColor(name,235,201,138)
     local filter = guiCreateEdit(14,62,w-28,25,"",false,state.window)
-    local grid = guiCreateGridList(14,96,w-28,h-(vehicleBrowser and 168 or 202),false,state.window)
+    local grid = guiCreateGridList(14,96,w-28,h-(browser and 168 or 202),false,state.window)
     if vehicleBrowser then
         guiSetPosition(state.status,14,h-113,false)
         guiSetText(filter,vehicleBrowser.filter or "")
@@ -175,10 +176,10 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,vehicleBrowser)
     guiGridListAddColumn(grid,"Model",0.67)
     guiGridListSetSortingEnabled(grid,false)
     local items,selected = {},false
-    local buttonY = vehicleBrowser and h-66 or h-43
+    local buttonY = browser and h-66 or h-43
     local middleWidth = vehicleBrowser and math.floor((w-44)*0.43) or 0
     local sideWidth = vehicleBrowser and math.floor((w-44-middleWidth)/2) or math.floor(w/2)-19
-    local use = button(state,vehicleBrowser and "Use vehicle" or "Use model",14,buttonY,sideWidth,function()
+    local use = button(state,vehicleBrowser and "Use vehicle" or browser and "Use skin" or "Use model",14,buttonY,sideWidth,function()
         if not selected or not isElement(state.element) then return end
         local item = selected
         P.close()
@@ -206,8 +207,8 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,vehicleBrowser)
     button(state,"Close",vehicleBrowser and 30+sideWidth+middleWidth or math.floor(w/2)+5,buttonY,sideWidth,P.close)
     local rotate = not vehicleBrowser or vehicleBrowser.rotate~=false
     state.stage.autoRotate = rotate
-    state.rotate = guiCreateCheckBox(vehicleBrowser and 14 or math.floor(w*0.52)+4,
-        vehicleBrowser and h-36 or h-83,vehicleBrowser and w-28 or math.floor(w*0.48)-18,24,"Auto rotate",rotate,false,state.window)
+    state.rotate = guiCreateCheckBox(browser and 14 or math.floor(w*0.52)+4,
+        browser and h-36 or h-83,browser and w-28 or math.floor(w*0.48)-18,24,"Auto rotate",rotate,false,state.window)
     addEventHandler("onClientGUIClick",state.rotate,function(button)
         if button == "left" then state.stage.autoRotate = guiCheckBoxGetSelected(state.rotate) end
     end,false)
@@ -222,7 +223,7 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,vehicleBrowser)
         guiSetText(name,item and item.name or "")
         local message = item and (loaded and "" or "This model could not be loaded.") or "No matching models."
         guiSetText(state.status,message)
-        if vehicleBrowser then
+        if browser then
             guiSetSize(grid,w-28,h-168-(message ~= "" and 28 or 0),false)
             guiSetPosition(state.status,14,h-96,false)
         end
@@ -253,6 +254,10 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,vehicleBrowser)
     end,false)
     fill()
     return true
+end
+
+function P.browseActorSkins(initial,onChoose)
+    return P.browse("Actor skins","ped",P.skins(),initial,onChoose,nil,{})
 end
 
 function P.browseVehicles(initial,onChoose)
