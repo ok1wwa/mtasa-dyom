@@ -3,6 +3,9 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.20 - Mounted gunner: weapon hidden with an empty model
+- Shrinking the draw distance did not hide the held weapon. The gunner's weapon model is now replaced with an empty model (new file `client/invisible.dff`) while mounted and restored on dismount, mission end or fail. Side effect: other weapons of the same model (for example enemies with the same gun) look empty too while the gunner objective is active. Untested in MTA.
+
 ## 0.4.19 - Mounted gunner: no turn limit, hidden weapon
 - The camera turn limit is gone (the "Max camera rotation" option was removed); the player can look all around.
 - The weapon the gunner holds is hidden as well: while mounted, the draw distance of the held weapon's model is set to nothing, and restored on dismount. Untested in MTA, this is the part most likely to need another approach if the weapon stays visible.
