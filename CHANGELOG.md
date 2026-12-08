@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.13 - Glue actors and the player to vehicles
+- **Actors:** new actor options "Glue to vehicle (ID, 0 = none)" plus offset X / Y / Z and rotation X / Y / Z. The actor is attached to the vehicle for as long as it exists (for example in a Picador trunk, combined with an actor animation). It cannot also have a vehicle seat. The vehicle must exist when the actor appears; changing or deleting vehicle IDs updates the glue reference.
+- **Player:** new objective "Glue player to vehicle" (Optional: Vehicles) with Action attach / detach, the same offset and rotation fields, an optional animation and "Lock player controls". The player stays glued until a detach objective, or until the mission ends or fails.
+- Untested in MTA. Glued enemies keep their normal AI, so use a Legacy / neutral actor for a passive passenger.
+
 ## 0.4.12 - XYZ rotation on object route points
 - Every object route point can now carry its own X, Y and Z rotation. The object turns to that rotation by the shortest way while travelling to the point. Points without a rotation keep the old behaviour (automatic facing or none), and existing missions load unchanged.
 - In the route editor: R switches the active axis (X / Y / Z), "," and "." turn the point under the crosshair (or the grabbed or last one) by 15 degrees, Shift for 1 degree, and K clears the rotation again. A pink arrow shows the heading and the label shows the values. The ghost follows the rotations.
