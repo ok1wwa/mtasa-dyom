@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.17 - Visual glue editor
+- Glued characters can now be placed with the mouse. Actors tab: new **Glue position...** button (the actor needs "Glue to vehicle" set first). Glue player to vehicle and Mounted gunner objectives: new **Place visually (camera)** button in the inspector.
+- A free camera opens with the vehicle and a preview character. Click on the vehicle to put the character at that spot, R / F or the mouse wheel raise and lower it, arrow keys move it on the vehicle, Q / E turn it, Z / X and C / V tilt it (for lying down), Alt makes every adjustment fine, Backspace resets, Enter or right click saves, Delete cancels. The pink line shows the facing; for the mounted gunner the yellow lines show the camera arc.
+- Untested in MTA.
+
 ## 0.4.15 - Mounted gunner objective
 - New objective **Mounted gunner** (Optional: Player): the player is glued on top of a vehicle (position X / Y / Z on the vehicle and facing are adjustable) and sees the world in first person with a crosshair in the centre of the screen, like riding on a car roof and shooting. The camera can only turn within **Max camera rotation** degrees around the facing (default 180), pitch is limited too, and the character's body follows the camera. Movement keys, crouch and weapon switching are blocked; firing works with the mission weapon (default AK-47, weapon 0 keeps the current one).
 - Add a second Mounted gunner objective with the action "dismount" to release the player. The mission ending or failing also releases the player.

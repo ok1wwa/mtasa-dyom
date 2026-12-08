@@ -1,0 +1,175 @@
+-- Free-camera editor for the position of a character glued to a vehicle (glued actors, the glue objective and the
+-- mounted gunner). The vehicle and a character are shown as local previews; aim at the vehicle and click to place the
+-- character there, then fine-tune height, position and rotation with the keys.
+DyomGlueEditor = {}
+local G = DyomGlueEditor
+
+local state
+local sw,sh = guiGetScreenSize()
+
+local function clamp(v,lo,hi) return math.max(lo,math.min(hi,v)) end
+
+local function vehicleLocal(vehicle,x,y,z)
+    local m = getElementMatrix(vehicle)
+    if not m then return end
+    local dx,dy,dz = x-m[4][1],y-m[4][2],z-m[4][3]
+    return dx*m[1][1]+dy*m[1][2]+dz*m[1][3],dx*m[2][1]+dy*m[2][2]+dz*m[2][3],dx*m[3][1]+dy*m[3][2]+dz*m[3][3]
+end
+
+local function vehicleWorld(vehicle,x,y,z)
+    local m = getElementMatrix(vehicle)
+    if not m then return x,y,z end
+    return x*m[1][1]+y*m[2][1]+z*m[3][1]+m[4][1],x*m[1][2]+y*m[2][2]+z*m[3][2]+m[4][2],x*m[1][3]+y*m[2][3]+z*m[3][3]+m[4][3]
+end
+
+local function apply()
+    local v = state.values
+    if isElement(state.ped) and isElement(state.vehicle) then
+        setElementAttachedOffsets(state.ped,v.x,v.y,v.z,v.rx,v.ry,v.rz)
+    end
+end
+
+local function destroyPreviews()
+    if not state then return end
+    if isElement(state.ped) then destroyElement(state.ped) end
+    if isElement(state.vehicle) then destroyElement(state.vehicle) end
+end
+
+local function aimOnVehicle(f)
+    local dir = f.dir
+    local hit,hx,hy,hz,element = processLineOfSight(f.x,f.y,f.z,f.x+dir[1]*80,f.y+dir[2]*80,f.z+dir[3]*80,false,true,false,true,false,false,false,false,state.ped)
+    if hit and element == state.vehicle and hx then return hx,hy,hz end
+end
+
+local function onClick(f)
+    local hx,hy,hz = aimOnVehicle(f)
+    if not hx then return end
+    local x,y,z = vehicleLocal(state.vehicle,hx,hy,hz)
+    if not x then return end
+    local v = state.values
+    v.x,v.y,v.z = x,y,z+state.standHeight
+    apply()
+end
+
+local function onKey(key)
+    local v = state.values
+    local step = getKeyState("lalt") and 0.01 or 0.05
+    if key == "mouse_wheel_up" then v.z = v.z+step; apply(); return true
+    elseif key == "mouse_wheel_down" then v.z = v.z-step; apply(); return true
+    elseif key == "backspace" then
+        for k,value in pairs(state.original) do v[k] = value end
+        apply()
+        return true
+    elseif key == "enter" or key == "num_enter" then
+        dyomFreeCamFinish(true)
+        return true
+    elseif key == "delete" then
+        dyomFreeCamFinish(false)
+        return true
+    end
+end
+
+local function onFrame(_,dt)
+    local v = state.values
+    local fine = getKeyState("lalt")
+    local move = (fine and 0.15 or 1.2)*dt
+    local turn = (fine and 8 or 70)*dt
+    local changed
+    local function bump(field,amount,wrap)
+        v[field] = wrap and (v[field]+amount)%360 or v[field]+amount
+        changed = true
+    end
+    if getKeyState("r") then bump("z",move) end
+    if getKeyState("f") then bump("z",-move) end
+    if getKeyState("arrow_u") then bump("y",move) end
+    if getKeyState("arrow_d") then bump("y",-move) end
+    if getKeyState("arrow_r") then bump("x",move) end
+    if getKeyState("arrow_l") then bump("x",-move) end
+    if getKeyState("e") then bump("rz",turn,true) end
+    if getKeyState("q") then bump("rz",-turn,true) end
+    if getKeyState("x") then bump("rx",turn,true) end
+    if getKeyState("z") then bump("rx",-turn,true) end
+    if getKeyState("v") then bump("ry",turn,true) end
+    if getKeyState("c") then bump("ry",-turn,true) end
+    if changed then apply() end
+end
+
+local function onRender(f)
+    local v = state.values
+    local vehicle = state.vehicle
+    if not isElement(vehicle) then return end
+    local px,py,pz = vehicleWorld(vehicle,v.x,v.y,v.z)
+    local white = tocolor(255,255,255,230)
+    -- facing arrow (and the camera arc of a mounted gunner)
+    local function ray(angle,length,color,width)
+        local a = math.rad(angle)
+        local x2,y2,z2 = vehicleWorld(vehicle,v.x-math.sin(a)*length,v.y+math.cos(a)*length,v.z)
+        dxDrawLine3D(px,py,pz,x2,y2,z2,color,width)
+    end
+    ray(v.rz,2.5,tocolor(255,120,220,255),3)
+    if state.arc then
+        local half = state.arc/2
+        ray(v.rz-half,5,tocolor(255,210,90,220),2)
+        ray(v.rz+half,5,tocolor(255,210,90,220),2)
+    end
+    dxDrawLine3D(px-0.4,py,pz,px+0.4,py,pz,white,2)
+    dxDrawLine3D(px,py-0.4,pz,px,py+0.4,pz,white,2)
+    dxDrawLine3D(px,py,pz-0.4,px,py,pz+0.4,white,2)
+    local hx,hy,hz = aimOnVehicle(f)
+    if hx then
+        dxDrawLine3D(hx-0.3,hy,hz,hx+0.3,hy,hz,tocolor(120,255,140,255),2)
+        dxDrawLine3D(hx,hy-0.3,hz,hx,hy+0.3,hz,tocolor(120,255,140,255),2)
+        dxDrawLine3D(hx,hy,hz-0.3,hx,hy,hz+0.3,tocolor(120,255,140,255),2)
+    end
+    dxDrawText(("Offset  X %.2f   Y %.2f   Z %.2f      Rotation  X %d   Y %d   Z %d"):format(v.x,v.y,v.z,
+        math.floor(v.rx+0.5),math.floor(v.ry+0.5),math.floor(v.rz+0.5)),0,64,sw,90,tocolor(170,240,255),1,"default-bold","center","top")
+end
+
+-- title: window title; vehicleSpec: {model,x,y,z,rot}; skin: character model; values: {x,y,z,rx,ry,rz};
+-- options: {arc=degrees (draws the camera arc of the mounted gunner), onlyYaw=true (hides tilt keys)};
+-- onDone(values or nil)
+function G.start(title,vehicleSpec,skin,values,options,onDone)
+    if state or dyomCameraBusy() then return false end
+    options = options or {}
+    local interior = vehicleSpec.interior or getElementInterior(localPlayer)
+    local vehicle = createVehicle(vehicleSpec.model,vehicleSpec.x,vehicleSpec.y,vehicleSpec.z,0,0,vehicleSpec.rot or 0)
+    if not isElement(vehicle) then return false end
+    setElementFrozen(vehicle,true)
+    setElementInterior(vehicle,interior)
+    setElementDimension(vehicle,getElementDimension(localPlayer))
+    local ped = createPed(skin or 0,vehicleSpec.x,vehicleSpec.y,vehicleSpec.z)
+    if not isElement(ped) then destroyElement(vehicle); return false end
+    setElementInterior(ped,interior)
+    setElementDimension(ped,getElementDimension(localPlayer))
+    setElementFrozen(ped,true)
+    local v = {x=values.x or 0,y=values.y or 0,z=values.z or 0,rx=values.rx or 0,ry=values.ry or 0,rz=values.rz or 0}
+    local original = {}
+    for k,value in pairs(v) do original[k] = value end
+    state = {vehicle=vehicle,ped=ped,values=v,original=original,standHeight=1,arc=options.arc}
+    attachElements(ped,vehicle,v.x,v.y,v.z,v.rx,v.ry,v.rz)
+    local rad = math.rad(vehicleSpec.rot or 0)
+    local frame = {vehicleSpec.x+5*math.cos(rad),vehicleSpec.y+5*math.sin(rad),vehicleSpec.z+3,vehicleSpec.x,vehicleSpec.y,vehicleSpec.z+0.5}
+    local session = {
+        hint = "Click on the vehicle: place the character there   |   R / F or mouse wheel: higher / lower   |   Arrow keys: move on the vehicle\n"
+            .."Q / E: turn   |   Z / X and C / V: tilt (lie down)   |   Hold Alt: fine adjustment   |   Backspace: reset   |   Enter or right click: save   |   Delete: cancel",
+        onClick = onClick,onKey = onKey,onFrame = onFrame,onRender = onRender,
+        onRightClick = function() dyomFreeCamFinish(true) end,
+    }
+    local started = dyomStartFreeCam(title or "Glue position",frame,function(result)
+        local finished = state
+        state = nil
+        if finished then
+            if isElement(finished.ped) then destroyElement(finished.ped) end
+            if isElement(finished.vehicle) then destroyElement(finished.vehicle) end
+        end
+        if not onDone then return end
+        if not result or not finished then return onDone(nil) end
+        local out = {}
+        for k,value in pairs(finished.values) do out[k] = math.floor(value*100+0.5)/100 end
+        onDone(out)
+    end,70,session)
+    if not started then destroyPreviews(); state = nil; return false end
+    return true
+end
+
+function G.active() return state ~= nil end

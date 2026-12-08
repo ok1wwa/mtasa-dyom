@@ -1036,6 +1036,44 @@ function editObjective(index, draft)
         end
     end
     if row.type == "approach" then updateRadius("radius",radiusValue) end
+    if row.type == "glue" or row.type == "gunner" then
+        if not draft then
+            draft = {}
+            for key,value in pairs(row) do draft[key] = value end
+        end
+        local gunner = row.type == "gunner"
+        cameraAction = {label="Place visually (camera)",run=function(values)
+            local car = M.vehicles[values.target]
+            if not car then return false,("Vehicle ID %d does not exist."):format(values.target or 0) end
+            if dyomCameraBusy() then return false,"Finish the current camera session first." end
+            for key,value in pairs(values) do draft[key] = value end
+            local initial = gunner and {x=draft.gunnerX,y=draft.gunnerY,z=draft.gunnerZ,rx=0,ry=0,rz=draft.gunnerRz}
+                or {x=draft.glueX,y=draft.glueY,z=draft.glueZ,rx=draft.glueRx,ry=draft.glueRy,rz=draft.glueRz}
+            local function reopen() if M.objectives[i] == row then editObjective(i,draft) end end
+            return true,nil,function()
+                layout.setVisible(false)
+                showCursor(false)
+                local started = DyomGlueEditor.start(("Objective ID %d - position on the vehicle"):format(i),car,M.player.skin,initial,
+                    gunner and {arc=draft.gunnerArc} or nil,function(result)
+                    if result then
+                        if gunner then
+                            draft.gunnerX,draft.gunnerY,draft.gunnerZ,draft.gunnerRz = result.x,result.y,result.z,result.rz
+                        else
+                            draft.glueX,draft.glueY,draft.glueZ = result.x,result.y,result.z
+                            draft.glueRx,draft.glueRy,draft.glueRz = result.rx,result.ry,result.rz
+                        end
+                    end
+                    showEditor()
+                    reopen()
+                end)
+                if not started then
+                    showEditor()
+                    say("Finish the current camera or route tool first.")
+                    reopen()
+                end
+            end
+        end}
+    end
     if row.type == "cutscene" then
         if not draft then
             draft = {}
@@ -1862,6 +1900,28 @@ local function buildGui()
         if not actor then return say("Select an actor first.") end
         if actor.behaviour ~= "PATROL" then return say("Set Behaviour to Patrol first.") end
         beginWaypoints(actor,"patrolPath",actor)
+    end)
+    button(tActors,"Glue position...",199,215,181,function()
+        local index = selectedIndex(gui.actors)
+        local row = index and M.peds[index]
+        if not row then return say("Select an actor first.") end
+        if (row.glue or 0) <= 0 then return say("Set \"Glue to vehicle\" in Edit selected first.") end
+        local car = M.vehicles[row.glue]
+        if not car then return say("The glue vehicle does not exist.") end
+        if dyomCameraBusy() then return end
+        syncMeta()
+        layout.setVisible(false)
+        showCursor(false)
+        local started = DyomGlueEditor.start(("Actor ID %d - glue position"):format(index),car,row.model,
+            {x=row.glueX,y=row.glueY,z=row.glueZ,rx=row.glueRx,ry=row.glueRy,rz=row.glueRz},nil,function(result)
+            if result and M.peds[index] == row then
+                row.glueX,row.glueY,row.glueZ = result.x,result.y,result.z
+                row.glueRx,row.glueRy,row.glueRz = result.rx,result.ry,result.rz
+                record()
+            end
+            showEditor()
+        end)
+        if not started then showEditor(); say("Finish the current camera or route tool first.") end
     end)
     button(tActors,"Browse skins",10,215,180,function()
         P.browseActorSkins(fieldNum(gui.aSkin),function(item)
