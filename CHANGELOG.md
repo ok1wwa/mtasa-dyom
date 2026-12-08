@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.23 - Glued actors: weapon and fighting
+- A glued actor now keeps its weapon in hand: it is equipped again after gluing and re-equipped on the clients if the game puts it away.
+- The heading follow no longer overrides the combat AI: while a glued actor aims or attacks (and for 1.5 seconds afterwards) it is turned by the AI towards its target, so melee and shooting work in every direction instead of only in front; when it is calm it turns with the vehicle again. Untested in MTA.
+
 ## 0.4.22 - Glued actors turn with the vehicle
 - An actor glued to a vehicle kept the heading it had in the world when the vehicle turned. Every client now turns glued actors each frame to the vehicle's heading plus the actor's glue rotation Z, so they rotate with the car. New file `client/glued_actors.lua`. Tilting (glue rotation X / Y) is not followed this way. Untested in MTA.
 
