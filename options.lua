@@ -228,12 +228,12 @@ D.types = {
     {"actorTask","Sequence"},{"actorAnimation","Animation"},{"modifyVehicle","Modify vehicle"},{"vehicleRoute","Drive route"},
     {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},
     {"missionItemCollect","Collect mission item"},{"missionItemDeliver","Deliver mission item"},
-    {"glue","Glue player to vehicle"},{"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
+    {"glue","Glue player to vehicle"},{"gunner","Mounted gunner"},{"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
 }
 D.names = {collect="Placed pick-up",wait="Timeout"}
 for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
 
-D.vehicleTargets = {enter=true,destroy=true,deliver=true,warp=true,damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true}
+D.vehicleTargets = {enter=true,destroy=true,deliver=true,warp=true,damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true,gunner=true}
 D.actorTargets = {kill=true,stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}
 D.itemObjectives = {missionItemCollect=true,missionItemDeliver=true}
 D.positions = {checkpoint=true,collect=true,deliver=true,teleport=true,missionItemCollect=true,missionItemDeliver=true}
@@ -346,6 +346,12 @@ local extra = {
         {c("entrySpeed","Approach","instant",{"instant","walk","run","sprint"})}),
     countdown=seconds, message=seconds, wait=seconds,
     missionTimer={c("timerAction","Action","add",{"add","remove","off"}),n("timerSeconds","Seconds (add / remove)",30,1,3600)},
+    gunner=fields(targetCar,{c("gunnerAction","Action","mount",{"mount","dismount"}),
+        f("gunnerX","Position X on vehicle (m)",0,-10,10),f("gunnerY","Position Y on vehicle (m)",-0.3,-10,10),
+        f("gunnerZ","Position Z on vehicle (m)",1,-10,10),
+        f("gunnerRz","Facing (degrees, 0 = vehicle front)",0,0,360),
+        f("gunnerArc","Max camera rotation (degrees)",180,10,360),
+        n("gunnerWeapon","Weapon (0 = keep current)",30,0,46),n("gunnerAmmo","Ammo",500,1,9999)}),
     glue=fields(targetCar,{c("glueAction","Action","attach",{"attach","detach"}),b("glueLock","Lock player controls",true)},
         glueOffsets,anim),
     teleport=fields(interior,{n("rot","Facing (degrees)",0,0,360),n("skin","Player skin ID (-1 = unchanged)",-1,-1,312)}),

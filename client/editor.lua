@@ -73,7 +73,7 @@ local objectiveCategories = {
     {name="Original: Actors",label="Actors",types={kill=true}},
     {name="Original: Vehicles",label="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true}},
     {name="Optional: Events",label="Events",types={parallel=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true}},
-    {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true,playerRoute=true}},
+    {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true,playerRoute=true,gunner=true}},
     {name="Optional: Actors",label="Actors",types={stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
     {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true}},
     {name="Optional: Objects",label="Objects",types=O.OBJECTIVE_TYPES},
@@ -193,6 +193,8 @@ local function describe(o)
     elseif t == "destroy" then d = "Destroy Vehicle ID " .. tostring(o.target)
     elseif t == "cutscene" then d = "Cutscene: " .. tostring(o.mode) .. " (" .. tostring(o.seconds) .. "s)"
     elseif t == "vehicleRoute" and o.routeAction == "stop" then d = "Stop route"
+    elseif t == "gunner" then
+        d = o.gunnerAction == "dismount" and "Leave the mounted gun" or ("Mounted gunner on Vehicle ID " .. tostring(o.target) .. " (" .. tostring(o.gunnerArc or 180) .. " deg)")
     elseif t == "glue" then
         d = o.glueAction == "detach" and "Release player from vehicle" or ("Glue player to Vehicle ID " .. tostring(o.target))
     elseif t == "wait" or t == "message" then

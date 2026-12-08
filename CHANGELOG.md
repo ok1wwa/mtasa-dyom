@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.15 - Mounted gunner objective
+- New objective **Mounted gunner** (Optional: Player): the player is glued on top of a vehicle (position X / Y / Z on the vehicle and facing are adjustable) and sees the world in first person with a crosshair in the centre of the screen, like riding on a car roof and shooting. The camera can only turn within **Max camera rotation** degrees around the facing (default 180), pitch is limited too, and the character's body follows the camera. Movement keys, crouch and weapon switching are blocked; firing works with the mission weapon (default AK-47, weapon 0 keeps the current one).
+- Add a second Mounted gunner objective with the action "dismount" to release the player. The mission ending or failing also releases the player.
+- The existing "Allow drive-by" checkbox on the vehicle objectives is unchanged. Untested in MTA, so the best values for the vehicle position will need trying in-game.
+
 ## 0.4.13 - Glue actors and the player to vehicles
 - **Actors:** new actor options "Glue to vehicle (ID, 0 = none)" plus offset X / Y / Z and rotation X / Y / Z. The actor is attached to the vehicle for as long as it exists (for example in a Picador trunk, combined with an actor animation). It cannot also have a vehicle seat. The vehicle must exist when the actor appears; changing or deleting vehicle IDs updates the glue reference.
 - **Player:** new objective "Glue player to vehicle" (Optional: Vehicles) with Action attach / detach, the same offset and rotation fields, an optional animation and "Lock player controls". The player stays glued until a detach objective, or until the mission ends or fails.
