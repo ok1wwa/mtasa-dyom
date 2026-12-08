@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.9 - Animation preview inside the Choose animation window
+- The live animation preview is now part of the Choose animation window, to the right of the animation list, with the selected animation's name under it. The side panel on the editor page was removed.
+- The preview runs only while the browser is open and stops when you press Select or Cancel.
+- Untested in MTA.
+
 ## 0.4.8 - Animation preview moved up
 - The Animation preview panel is now a compact panel in the top corner of the right page, over the photograph, instead of covering the actor list. The animation name is shown under the picture.
 - Untested in MTA.

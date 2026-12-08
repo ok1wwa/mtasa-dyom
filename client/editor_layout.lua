@@ -917,29 +917,20 @@ function L.playerPreviewButtonPosition()
     return playerPreviewX+70-pageX,playerPreviewBottom-33-pageY,playerPreviewWidth-140
 end
 
-local function drawPlayerPreview(title,caption,compact)
+local function drawPlayerPreview()
     local x,w = playerPreviewX,playerPreviewWidth
     -- The Paper dossier photograph ends above this area.
     local y = theme=="dossier" and 293 or nativeMode and 176 or 218
     local h = playerPreviewBottom-y-40
-    if compact then
-        -- Animation preview: up in the corner, over the photograph.
-        w = 198
-        x = playerPreviewX+playerPreviewWidth-w
-        y = theme=="dossier" and 58 or 70
-        h = 230
-    end
     local bg = nativeMode and tocolor(23,26,34,245)
         or theme=="neon" and neonField.fill or tocolor(244,232,210,226)
     local border = nativeMode and tocolor(114,125,155) or colors.buttons.gold.line
     local ink = nativeMode and white or colors.ink
     rect(x,y,w,h,border,nativeMode)
     rect(x+1,y+1,w-2,h-2,bg,nativeMode)
-    textAt(title or "Player preview",x+13,y+3,w-26,27,ink,compact and 0.85 or 1,headingFont,"left",nil,nativeMode)
-    local reserve = (caption and caption ~= "") and 24 or 0
-    if reserve > 0 then textAt(caption,x+13,y+h-24,w-26,22,ink,0.75,"default-bold","left",nil,nativeMode) end
-    local size = math.min(258,h-39-reserve)
-    local portraitX,portraitY = x+(w-size)/2,y+31+(h-39-reserve-size)/2
+    textAt("Player preview",x+13,y+3,w-26,27,ink,1,headingFont,"left",nil,nativeMode)
+    local size = math.min(258,h-39)
+    local portraitX,portraitY = x+(w-size)/2,y+31+(h-39-size)/2
     rect(portraitX-1,portraitY-1,size+2,size+2,border,nativeMode)
     rect(portraitX,portraitY,size,size,tocolor(42,48,62),nativeMode)
     DyomPlayerPreview.draw(left+portraitX*scale,top+portraitY*scale,size*scale,nativeMode)
@@ -1287,9 +1278,6 @@ addEventHandler("onClientRender",root,function()
             elseif selected==L.objectives then drawObjectiveColours()
             elseif selected==L.player then drawPlayerPreview() end
         end
-        if DyomPlayerPreview.animationActive() then
-            drawPlayerPreview("Animation preview",DyomPlayerPreview.animationLabel(),true)
-        end
         drawRowMenu()
         return
     end
@@ -1315,9 +1303,6 @@ addEventHandler("onClientRender",root,function()
     end
     if selected==L.objectives then drawObjectiveColours()
     elseif selected==L.player and not (L.blocked and L.blocked()) then drawPlayerPreview() end
-    if DyomPlayerPreview.animationActive() then
-        drawPlayerPreview("Animation preview",DyomPlayerPreview.animationLabel(),true)
-    end
     local hand = windowDrag ~= nil or overTitle(mx,my)
     if theme == "dossier" and not tabFontSize then
         tabFontSize = 1

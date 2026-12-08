@@ -554,13 +554,11 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   data.onPick = function(block,value)
    pickAnimation(block,value)
    guiSetText(chooseButton,describeAnimation())
-   previewCurrent()
   end
-  data.onClose = previewCurrent
+  data.onClose = function() DyomPlayerPreview.stopAnimation() end
   DyomAnimationBrowser.open(data)
   previewCurrent()
  end,false)
- if readAnimation() ~= "" then previewCurrent() end
  addEventHandler("onClientGUIClick",clearButton,function(button)
   if button ~= "left" then return end
   pickAnimation("",nil)
