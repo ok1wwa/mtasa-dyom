@@ -299,7 +299,7 @@ local function bindClothingMenus(category,item,current)
  end
 end
 
-function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAction,onFieldChange,onMoveVehicle)
+function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAction,onFieldChange,onMoveVehicle,preview)
  dyomCloseInspector()
  local hasCarrec,isVehicleRow,isRouteObj = false,false,false
  for _,field in ipairs(fields) do
@@ -325,6 +325,13 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  local pane = guiCreateScrollPane(12,30,w-24,h-(onMoveVehicle and 138 or 105),false,frame)
  local controls,weaponRows,manualValues = {},{},{}
  local animationMenus,readClothes = {},nil
+ local modelControl,targetControl
+ local function restorePreview()
+  if isElement(frame) then
+   guiSetVisible(frame,true)
+   guiBringToFront(frame)
+  end
+ end
  local inputX = math.floor(w*0.57)
  for i, field in ipairs(fields) do
  local y = 8+(i-1)*32
@@ -457,6 +464,22 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end
  end
  controls[i] = control
+ if field.key == "model" then
+  modelControl = control
+  if preview and preview.catalogue then
+   local width = w-inputX-48
+   guiSetSize(control,width-68,25,false)
+   local browse = guiCreateButton(inputX+width-62,y,62,25,"Browse",false,pane)
+   addEventHandler("onClientGUIClick",browse,function(button)
+    if button ~= "left" then return end
+    local catalogue = preview.catalogue
+    if DyomAssetPreview.browse(catalogue.title,catalogue.kind,catalogue.rows(),tonumber(guiGetText(control)),function(item)
+     if isElement(control) then guiSetText(control,tostring(item.model)) end
+    end,restorePreview) then guiSetVisible(frame,false) end
+   end,false)
+  end
+ end
+ if field.key == "target" then targetControl = control end
  end
  local readAnimation
  if animationMenus.block and animationMenus.anim then
@@ -465,6 +488,19 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  local status = guiCreateLabel(15,h-70,w-30,26,"",false,frame)
  guiLabelSetColor(status,255,190,110)
  guiLabelSetHorizontalAlign(status,"left",true)
+ if readAnimation then
+  guiSetSize(status,w-170,26,false)
+  local preview = guiCreateButton(w-145,h-70,130,25,"Preview animation",false,frame)
+  addEventHandler("onClientGUIClick",preview,function(button)
+   if button ~= "left" then return end
+   local block,clip = readAnimation()
+   if block == "" or clip == "" then return guiSetText(status,"Select an animation block and clip.") end
+   local model = modelControl and tonumber(guiGetText(modelControl))
+   local target = targetControl and tonumber(guiGetText(targetControl))
+   model = model or (preview and preview.skin and preview.skin(target)) or 0
+   if DyomAssetPreview.animation(model,block,clip,restorePreview) then guiSetVisible(frame,false) end
+  end,false)
+ end
  if hasCarrec and C then
   local info = C.info(row.routeRec)
   if info then

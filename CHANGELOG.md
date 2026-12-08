@@ -3,6 +3,15 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.1 - Mission editor workflow preview
+- The five mission lists support themed context menus, double-click navigation, a mission clipboard, and selection with Left Ctrl. Paste inserts below the hovered row and also works in an empty list.
+- Clone objectives, actors, vehicles and objects in place. Row insertion and removal update dependent IDs, including object stages and parallel tasks. Deletion or cutting with surviving dependencies reports the blocking row.
+- Set spawn and hide stages for several entities at once, or change the time limit of selected objectives.
+- Browse skins, vehicles and object models in a live 3D catalogue. Preview animations from the inspector before applying the changes.
+- Mission lists support Shift-click ranges, Ctrl+A, Esc, arrow keys and Home/End. They show row and selection counts, display spawn/hide ranges, and scroll to new rows after paste or clone.
+- Ctrl+Z and Ctrl+Y access mission undo and redo. Object changes take part in the same history.
+- Vehicle search updates as you type. Stats includes the object count. Player, Actors and Vehicles have tab-specific subtitles in Neon and Paper dossier.
+
 ## 0.4
 - Release the changes developed on the editions branch.
 

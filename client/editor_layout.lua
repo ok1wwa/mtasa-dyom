@@ -56,7 +56,11 @@ local themes = {dossier="Paper dossier",neon="Neon",native="Default MTA GUI"}
 local theme, colors = "dossier", dossier
 local positions = {}
 local formTop = 25
-local paperLists = {}
+local paperLists, rightLists = {}, {}
+local popup, lastClick
+local clickShield = guiCreateStaticImage(0,0,1,1,clearImage,false)
+guiSetVisible(clickShield,false)
+guiSetProperty(clickShield,"AlwaysOnTop","True")
 local nativeLabels = {}
 local nativeMode = false
 local savedCursorAlpha
@@ -99,32 +103,38 @@ local function showNativeWindow(visible)
     if visible then guiMoveToBack(nativeWindow) end
 end
 
+function L.closeRowMenu()
+    popup = nil
+    guiSetVisible(clickShield,false)
+end
+
 function L.setVisible(visible)
+    if not visible then L.closeRowMenu(); lastClick = nil end
     guiSetVisible(L.window,visible)
     showNativeWindow(visible and nativeMode)
 end
 
-local function rect(x,y,w,h,color)
-    dxDrawRectangle(left+x*scale,top+y*scale,w*scale,h*scale,color)
+local function rect(x,y,w,h,color,postGUI)
+    dxDrawRectangle(left+x*scale,top+y*scale,w*scale,h*scale,color,postGUI or false)
 end
 
-local function rounded(x,y,w,h,r,color)
-    rect(x,y+r,w,h-2*r,color)
-    rect(x+r,y,w-2*r,r,color)
-    rect(x+r,y+h-r,w-2*r,r,color)
+local function rounded(x,y,w,h,r,color,postGUI)
+    rect(x,y+r,w,h-2*r,color,postGUI)
+    rect(x+r,y,w-2*r,r,color,postGUI)
+    rect(x+r,y+h-r,w-2*r,r,color,postGUI)
     local centers = {{x+r,y+r,180},{x+w-r,y+r,270},{x+w-r,y+h-r,0},{x+r,y+h-r,90}}
     for _, corner in ipairs(centers) do
-        dxDrawCircle(left+corner[1]*scale,top+corner[2]*scale,r*scale,corner[3],corner[3]+90,color,color,8)
+        dxDrawCircle(left+corner[1]*scale,top+corner[2]*scale,r*scale,corner[3],corner[3]+90,color,color,8,1,postGUI or false)
     end
 end
 
-local function textAt(text,x,y,w,h,color,size,font,align,outline)
+local function textAt(text,x,y,w,h,color,size,font,align,outline,postGUI)
     x,y,w,h = left+x*scale,top+y*scale,w*scale,h*scale
     if outline then
         local offset = outline*scale
         dxDrawText(text,x+offset,y+offset,x+w+offset,y+h+offset,shadow,size*scale,font,align,"center",true)
     end
-    dxDrawText(text,x,y,x+w,y+h,color,size*scale,font,align,"center",true)
+    dxDrawText(text,x,y,x+w,y+h,color,size*scale,font,align,"center",true,false,postGUI or false)
 end
 
 local function paperFit(text,w,font,size)
@@ -247,6 +257,8 @@ function L.registerTab(key,label,w,onSelect)
     syncTabs()
     addEventHandler("onClientGUIClick",hit,function(button,state)
         if button ~= "left" or (state and state ~= "up") or (L.blocked and L.blocked()) then return end
+        L.closeRowMenu()
+        lastClick = nil
         selected = page
         for _,tab in ipairs(tabs) do guiSetVisible(tab.page,tab.page==selected) end
         if tab.onSelect then tab.onSelect() end
@@ -310,14 +322,16 @@ local nativeRightHeight = list.y+list.h-pageY-nativeRightTop
 local idWidth,stageWidth,detailWidth,lastWidth = 36,68,132,99
 local wideWidth = detailWidth+lastWidth
 local rightColumns = {
-    [L.actors]={{"ID",idWidth},{"Spawn ID",stageWidth},{"Actor",detailWidth},{"Group",lastWidth}},
-    [L.vehicles]={{"ID",idWidth},{"Spawn ID",stageWidth},{"Vehicle",wideWidth}},
-    [L.pickups]={{"ID",idWidth},{"Spawn ID",stageWidth},{"Pick-up",wideWidth}},
+    [L.actors]={{"ID",idWidth},{"Stage",stageWidth},{"Actor",detailWidth},{"Group",lastWidth}},
+    [L.vehicles]={{"ID",idWidth},{"Stage",stageWidth},{"Vehicle",wideWidth}},
+    [L.pickups]={{"ID",idWidth},{"Stage",stageWidth},{"Pick-up",wideWidth}},
     [L.objects]={{"ID",idWidth},{"Stage",stageWidth},{"Object",wideWidth}},
     [L.objectives]={{"ID",idWidth},{"Category",stageWidth},{"Objective",detailWidth},{"Text",lastWidth}},
 }
 
+local nativeList = {x=list.x,y=pageY+nativeRightTop,w=list.w,h=nativeRightHeight,rowHeight=22}
 local function rightListBox()
+    if nativeMode then return nativeList end
     return theme == "neon" and neonRightList or list
 end
 
@@ -325,12 +339,13 @@ function L.registerList(page,grid,columns,paperOnly,options)
     options = options or {}
     local box = options.x and {x=pageX+options.x,y=pageY+options.y,
         w=options.w,h=options.h,rowHeight=options.rowHeight} or rightListBox()
-    local paper = {grid=grid,columns=columns,offset=0,paperOnly=paperOnly,box=box,
-        right=not options.x,visibleRows=math.floor((box.h-30)/box.rowHeight),
-        select=options.select,icon=options.icon,empty=options.empty}
+    local paper = {grid=grid,page=page,columns=columns,offset=0,paperOnly=paperOnly,box=box,
+        right=not options.x,visibleRows=math.floor((box.h-(options.x and 30 or 45))/box.rowHeight),
+        select=options.select,icon=options.icon,empty=options.empty,multi={}}
     paperLists[page] = paperLists[page] or {}
     table.insert(paperLists[page],paper)
-    guiSetVisible(grid,nativeMode and not paperOnly)
+    if paper.right then rightLists[page] = paper end
+    guiSetVisible(grid,nativeMode and not paperOnly and not paper.right)
     return function() paper.offset = 0 end
 end
 
@@ -346,10 +361,9 @@ function L.createRightList(page,options)
 end
 
 local function paperAt(mx,my)
-    if nativeMode then return end
     for _,paper in ipairs(paperLists[selected] or {}) do
         local b = paper.box
-        if contains(b.x,b.y,b.w,b.h,mx,my) then return paper end
+        if (not nativeMode or paper.right) and contains(b.x,b.y,b.w,b.h,mx,my) then return paper end
     end
 end
 
@@ -364,6 +378,170 @@ local function paperScroll(paper)
     return limit,b.y+26+(limit>0 and travel*paper.offset/limit or 0),thumbHeight,travel
 end
 
+local function rowArea(paper,mx,my)
+    local box = paper.box
+    return contains(box.x+5,box.y+26,box.w-23,paper.visibleRows*box.rowHeight,mx,my)
+end
+
+local function rowAt(paper,mx,my)
+    if not rowArea(paper,mx,my) then return end
+    local box = paper.box
+    paperScroll(paper)
+    local row = paper.offset+math.floor((my-box.y-26)/box.rowHeight)+1
+    if row <= guiGridListGetRowCount(paper.grid) then return row end
+end
+
+function L.hoveredRow()
+    local mx,my = cursor()
+    local paper = paperAt(mx,my)
+    if paper and paper.right then return rowAt(paper,mx,my) end
+end
+
+function L.pasteAnchor()
+    local mx,my = cursor()
+    local paper = paperAt(mx,my)
+    if paper and paper.right and rowArea(paper,mx,my) then
+        return rowAt(paper,mx,my) or guiGridListGetRowCount(paper.grid)
+    end
+end
+
+function L.rowSelection(page)
+    local paper = rightLists[page]
+    local result = {}
+    if not paper then return result end
+    for i=1,guiGridListGetRowCount(paper.grid) do
+        if paper.multi[i] then result[#result+1] = i end
+    end
+    local primary = guiGridListGetSelectedItem(paper.grid)
+    if #result == 0 and primary >= 0 then result[1] = primary+1 end
+    return result
+end
+
+function L.selectRows(page,rows,primary,reveal)
+    local paper = rightLists[page]
+    if not paper then return end
+    paper.multi = {}
+    if #rows > 1 then
+        for _,id in ipairs(rows) do paper.multi[id] = true end
+    end
+    primary = primary or rows[#rows]
+    guiGridListSetSelectedItem(paper.grid,primary and primary-1 or -1,primary and 1 or -1)
+    if paper.select then paper.select(primary and primary-1 or -1) end
+    if reveal and primary then
+        if primary <= paper.offset then paper.offset = primary-1 end
+        if primary > paper.offset+paper.visibleRows then paper.offset = primary-paper.visibleRows end
+    end
+    if L.rowSelectionChanged then L.rowSelectionChanged(page,#rows) end
+end
+
+function L.resetRightLists()
+    for page,paper in pairs(rightLists) do
+        paper.offset,paper.anchor = 0,nil
+        L.selectRows(page,{})
+    end
+    L.closeRowMenu()
+    lastClick = nil
+end
+
+local function openRowMenu(row,mx,my,blank)
+    lastClick = nil
+    local items = L.rowActions and L.rowActions(selected,row,blank)
+    if not items or #items == 0 then return end
+    local w,h = 176,26*#items+8
+    local x = math.max(-left/scale,math.min(mx+6,(sw-left)/scale-w-3))
+    local y = math.max(-top/scale,math.min(my+4,(sh-top)/scale-h-3))
+    popup = {page=selected,items=items,x=x,y=y,w=w,h=h}
+    guiSetPosition(clickShield,left+x*scale,top+y*scale,false)
+    guiSetSize(clickShield,w*scale,h*scale,false)
+    guiSetVisible(clickShield,true)
+    guiBringToFront(clickShield)
+end
+
+local function clickRow(paper,row,button,mx,my)
+    local current = L.rowSelection(selected)
+    local containsRow
+    for _,id in ipairs(current) do if id == row then containsRow = true; break end end
+    if button == "right" then
+        lastClick = nil
+        if not containsRow then
+            paper.anchor = row
+            L.selectRows(selected,{row})
+        end
+        openRowMenu(row,mx,my)
+        return
+    end
+    local now = getTickCount()
+    if getKeyState("lctrl") then
+        if containsRow then
+            for i,id in ipairs(current) do if id == row then table.remove(current,i); break end end
+        else current[#current+1] = row end
+        paper.anchor = row
+        L.selectRows(selected,current,not containsRow and row or nil)
+    elseif (getKeyState("lshift") or getKeyState("rshift")) and paper.anchor then
+        local range = {}
+        local anchor = math.min(paper.anchor,guiGridListGetRowCount(paper.grid))
+        for i=math.min(row,anchor),math.max(row,anchor) do range[#range+1] = i end
+        L.selectRows(selected,range,row)
+    else
+        paper.anchor = row
+        L.selectRows(selected,{row})
+        if lastClick and lastClick.page == selected and lastClick.row == row and now-lastClick.tick <= 350
+            and math.abs(lastClick.x-mx) <= 7 and math.abs(lastClick.y-my) <= 7 then
+            lastClick = nil
+            if L.goToRow then L.goToRow(selected,row) end
+            return
+        end
+        lastClick = {page=selected,row=row,tick=now,x=mx,y=my}
+        return
+    end
+    lastClick = nil
+end
+
+function L.moveRowSelection(key)
+    local paper = rightLists[selected]
+    if not paper then return false end
+    local count = guiGridListGetRowCount(paper.grid)
+    if count == 0 then return false end
+    local primary = guiGridListGetSelectedItem(paper.grid)+1
+    local target = key == "home" and 1 or key == "end" and count
+        or math.max(1,math.min(count,primary+(key=="arrow_u" and -1 or 1)))
+    paper.anchor = target
+    L.selectRows(selected,{target},target,true)
+    return true
+end
+
+local function drawRowMenu()
+    if not popup then return end
+    if popup.page ~= selected or (L.blocked and L.blocked()) or isMTAWindowActive() then
+        L.closeRowMenu()
+        return
+    end
+    local mx,my = cursor()
+    if not mx then L.closeRowMenu(); return end
+    local x,y,w,h = popup.x,popup.y,popup.w,popup.h
+    local function fill(px,py,pw,ph,c)
+        dxDrawRectangle(left+px*scale,top+py*scale,pw*scale,ph*scale,c,true)
+    end
+    local palette = colors.buttons.gold
+    local bg = nativeMode and tocolor(38,40,47) or theme=="neon" and palette.fill or tocolor(250,234,203)
+    local ink = nativeMode and white or colors.ink
+    fill(x,y,w,h,nativeMode and tocolor(145,151,170) or palette.line)
+    fill(x+1,y+1,w-2,h-2,bg)
+    for i,item in ipairs(popup.items) do
+        local iy = y+4+(i-1)*26
+        local hover = contains(x+3,iy,w-6,26,mx,my)
+        if hover and item.run then
+            fill(x+3,iy,w-6,26,nativeMode and tocolor(78,100,150) or colors.hover)
+        end
+        local color = item.run and ink or (nativeMode and tocolor(160,160,169) or colors.accent)
+        local font = theme=="dossier" and paperFonts.bold or "default-bold"
+        dxDrawText(item.label,left+(x+10)*scale,top+iy*scale,left+(x+w-7)*scale,
+            top+(iy+26)*scale,color,theme=="dossier" and 1 or 0.9*scale,font,"left","center",true,false,true)
+    end
+end
+
+function L.rowMenuOpen() return popup ~= nil end
+
 local rows = {}
 local function selectPickup(row)
     L.pickupIndex = row >= 0 and row+1 or nil
@@ -372,10 +550,6 @@ local nativePickups = L.createRightList(L.pickups,{
     select=selectPickup,empty="No pick-ups placed",
     icon=function(row) return rows[row+1] and rows[row+1].kind end,
 })
-addEventHandler("onClientGUIClick",nativePickups,function(button,state)
-    if button ~= "left" or (state and state ~= "up") then return end
-    selectPickup(guiGridListGetSelectedItem(nativePickups))
-end,false)
 function L.setPickups(updated)
     rows = updated
     if L.pickupIndex and L.pickupIndex > #rows then L.pickupIndex = nil end
@@ -383,7 +557,7 @@ function L.setPickups(updated)
     for i,pickup in ipairs(rows) do
         local row = guiGridListAddRow(nativePickups)
         guiGridListSetItemText(nativePickups,row,1,tostring(i),false,true)
-        guiGridListSetItemText(nativePickups,row,2,tostring(pickup.spawn or 0),false,true)
+        guiGridListSetItemText(nativePickups,row,2,pickup.stage,false,false)
         guiGridListSetItemText(nativePickups,row,3,pickup.caption,false,false)
     end
     if L.pickupIndex then guiGridListSetSelectedItem(nativePickups,L.pickupIndex-1,1) end
@@ -492,6 +666,8 @@ end
 
 function L.setTheme(id)
     if not themes[id] then return false end
+    L.closeRowMenu()
+    lastClick = nil
     if id ~= theme then
         positions[theme] = {left,top}
         local position = positions[id] or {defaultLeft,defaultTop}
@@ -508,9 +684,9 @@ function L.setTheme(id)
         for _,paper in ipairs(lists) do
             if paper.right then
                 paper.box = rightListBox()
-                paper.visibleRows = math.floor((paper.box.h-30)/paper.box.rowHeight)
+                paper.visibleRows = math.floor((paper.box.h-45)/paper.box.rowHeight)
             end
-            guiSetVisible(paper.grid,enabled and not paper.paperOnly)
+            guiSetVisible(paper.grid,enabled and not paper.paperOnly and not paper.right)
         end
     end
     if L.statsMemo then guiSetVisible(L.statsMemo,enabled) end
@@ -571,44 +747,56 @@ function L.registerStats(grid)
 end
 
 local function drawPaperList(paper,mx,my)
+    local function fill(x,y,w,h,color) rect(x,y,w,h,color,nativeMode) end
+    local function caption(text,x,y,w,h,color,size,font,align)
+        textAt(text,x,y,w,h,color,size,font,align,nil,nativeMode)
+    end
     local box = paper.box
     local x,y,w,h = box.x,box.y,box.w,box.h
     if theme == "neon" then rounded(x,y,w,h,7,tocolor(13,15,37,220)) end
+    if nativeMode then fill(x,y,w,h,tocolor(37,39,47,247)) end
     local _,thumbY,thumbHeight = paperScroll(paper)
     local count = guiGridListGetRowCount(paper.grid)
     local selectedRow = guiGridListGetSelectedItem(paper.grid)
+    local ink = nativeMode and white or colors.ink
+    local accent = nativeMode and tocolor(155,180,236) or colors.accent
     local offsetX = x+8
     for _,column in ipairs(paper.columns) do
-        textAt(column[1],offsetX,y,column[2]-8,24,colors.ink,theme == "dossier" and 0.8 or 0.86,"sans","left")
+        caption(column[1],offsetX,y,column[2]-8,24,ink,theme == "dossier" and 0.8 or 0.86,"sans","left")
         offsetX = offsetX+column[2]
     end
-    rect(x+7,y+23,w-31,1,colors.ink)
+    fill(x+7,y+23,w-31,1,ink)
     for i=1,paper.visibleRows do
         local row = paper.offset+i-1
         if row >= count then break end
         local rowY = y+26+(i-1)*box.rowHeight
-        if row == selectedRow then
-            rect(x+5,rowY,w-23,box.rowHeight,colors.selection)
-            rect(x+5,rowY,2,box.rowHeight,colors.accent)
+        if row == selectedRow or paper.multi[row+1] then
+            fill(x+5,rowY,w-23,box.rowHeight,nativeMode and tocolor(87,109,166) or colors.selection)
+            fill(x+5,rowY,2,box.rowHeight,accent)
         elseif contains(x+5,rowY,w-23,box.rowHeight,mx,my) then
-            rect(x+5,rowY,w-23,box.rowHeight,colors.rowHover)
+            fill(x+5,rowY,w-23,box.rowHeight,colors.rowHover)
         end
         offsetX = x+8
         for columnIndex,column in ipairs(paper.columns) do
             local value = guiGridListGetItemText(paper.grid,row,columnIndex) or ""
-            textAt(value,offsetX,rowY,column[2]-8,box.rowHeight,colors.ink,theme == "dossier" and 0.85 or 0.94,"sans","left")
+            caption(value,offsetX,rowY,column[2]-8,box.rowHeight,ink,theme == "dossier" and 0.85 or 0.94,"sans","left")
             offsetX = offsetX+column[2]
         end
         local kind = paper.icon and paper.icon(row)
-        if kind then icon(kind,x+8+idWidth+stageWidth-28,rowY+2) end
+        if kind and not nativeMode then icon(kind,x+8+idWidth+stageWidth-28,rowY+2) end
     end
-    if count == 0 then textAt(paper.empty or "No entries",x+14,y+32,w-36,27,colors.accent,theme == "dossier" and 0.8 or 0.88,"sans","left") end
-    rect(x+w-15,y+25,11,h-48,colors.track)
-    rect(x+w-15,y+12,11,12,colors.arrow)
-    rect(x+w-15,y+h-22,11,12,colors.arrow)
-    rounded(x+w-14,thumbY,9,thumbHeight,2,colors.thumb)
-    textAt("^",x+w-15,y+9,11,15,white,0.7,"default-bold","center")
-    textAt("v",x+w-15,y+h-22,11,15,white,0.7,"default-bold","center")
+    if count == 0 then caption(paper.empty or "No entries",x+14,y+32,w-36,27,accent,theme == "dossier" and 0.8 or 0.88,"sans","left") end
+    if paper.right and count > 0 then
+        local n = #L.rowSelection(paper.page)
+        local status = n > 1 and ("%d selected / %d rows"):format(n,count) or ("%d rows"):format(count)
+        caption(status,x+8,y+h-17,w-27,15,accent,0.7,"default","left")
+    end
+    fill(x+w-15,y+25,11,h-48,colors.track)
+    fill(x+w-15,y+12,11,12,colors.arrow)
+    fill(x+w-15,y+h-22,11,12,colors.arrow)
+    rounded(x+w-14,thumbY,9,thumbHeight,2,colors.thumb,nativeMode)
+    caption("^",x+w-15,y+9,11,15,white,0.7,"default-bold","center")
+    caption("v",x+w-15,y+h-22,11,15,white,0.7,"default-bold","center")
 end
 
 local function drawNeonFrame(title,subtitle)
@@ -768,13 +956,33 @@ local function overTitle(mx,my)
 end
 
 addEventHandler("onClientClick",root,function(button,state)
-    if button~="left" then return end
+    if button~="left" and button~="right" then return end
     if state=="up" then
         dragging,windowDrag = nil,nil
         return
     end
     if not guiGetVisible(L.window) or (L.blocked and L.blocked()) then return end
     local mx,my = cursor()
+    if popup then
+        local menu = popup
+        L.closeRowMenu()
+        if contains(menu.x,menu.y,menu.w,menu.h,mx,my) then
+            local item = menu.items[math.floor((my-menu.y-4)/26)+1]
+            if button == "left" and item and item.run then item.run() end
+            return
+        end
+        if button == "left" then return end
+    end
+    if button == "right" then
+        local paper = paperAt(mx,my)
+        local row = paper and paper.right and rowAt(paper,mx,my)
+        if row then
+            clickRow(paper,row,button,mx,my)
+        elseif paper and paper.right and rowArea(paper,mx,my) then
+            openRowMenu(guiGridListGetRowCount(paper.grid),mx,my,true)
+        end
+        return
+    end
     if not nativeMode and selected == L.settings then
         if settings and guiComboBoxIsOpen(settings.menu) then return end
         local x,y,w = sliderBounds()
@@ -787,34 +995,41 @@ addEventHandler("onClientClick",root,function(button,state)
         end
     end
     if overTitle(mx,my) then
+        lastClick = nil
         windowDrag = {x=mx*scale,y=my*scale}
         return
     end
     local paper = paperAt(mx,my)
     if paper then
         local box = paper.box
-        local count = guiGridListGetRowCount(paper.grid)
         local limit,thumbY,thumbHeight = paperScroll(paper)
         if mx>=box.x+box.w-17 then
+            lastClick = nil
             if my<box.y+26 then paper.offset=math.max(0,paper.offset-1)
             elseif my>=box.y+box.h-25 then paper.offset=math.min(limit,paper.offset+1)
             elseif my>=thumbY and my<thumbY+thumbHeight then
                 dragging={paper=paper,page=selected,offset=my-thumbY}
             elseif my<thumbY then paper.offset=math.max(0,paper.offset-paper.visibleRows)
             else paper.offset=math.min(limit,paper.offset+paper.visibleRows) end
-        elseif my>=box.y+26 then
-            local row=paper.offset+math.floor((my-box.y-26)/box.rowHeight)
-            if row<count and row<paper.offset+paper.visibleRows then
-                guiGridListSetSelectedItem(paper.grid,row,1)
-                if paper.select then paper.select(row) end
+        else
+            local row = rowAt(paper,mx,my)
+            if row and paper.right then
+                clickRow(paper,row,button,mx,my)
+            else
+                lastClick = nil
+                if row then
+                    guiGridListSetSelectedItem(paper.grid,row-1,1)
+                    if paper.select then paper.select(row-1) end
+                end
             end
         end
         return
     end
+    lastClick = nil
 end)
 
 addEventHandler("onClientKey",root,function(key,down)
-    if not down or nativeMode or (key~="mouse_wheel_up" and key~="mouse_wheel_down")
+    if not down or popup or (key~="mouse_wheel_up" and key~="mouse_wheel_down")
         or not guiGetVisible(L.window) or (L.blocked and L.blocked()) then return end
     local mx,my=cursor()
     local paper=paperAt(mx,my)
@@ -829,6 +1044,7 @@ end)
 addEventHandler("onClientRender",root,function()
     if not guiGetVisible(L.window) then
         dragging,windowDrag = nil,nil
+        L.closeRowMenu()
         restoreCursor()
         return
     end
@@ -843,7 +1059,7 @@ addEventHandler("onClientRender",root,function()
     else windowDrag = nil end
     if dragging == "textSlider" and not nativeMode and selected == L.settings and mx and getKeyState("mouse1") then
         setSliderFromCursor(mx)
-    elseif not nativeMode and type(dragging)=="table" and my and selected==dragging.page and getKeyState("mouse1") then
+    elseif type(dragging)=="table" and my and selected==dragging.page and getKeyState("mouse1") then
         local paper=dragging.paper
         local limit,_,_,travel=paperScroll(paper)
         if travel>0 then
@@ -866,11 +1082,16 @@ addEventHandler("onClientRender",root,function()
             dxDrawText("Mission text preview",left+78*scale,top+previewY*scale,left+434*scale,top+(previewY+42)*scale,
                 white,(DyomTextScale or 1)*scale,"default-bold","left","center",false,false,true)
         end
+        local paper = rightLists[selected]
+        if paper and not (L.blocked and L.blocked()) then drawPaperList(paper,mx,my) end
+        drawRowMenu()
         return
     end
     local pageTitle = "Mission notes"
     for _, tab in ipairs(tabs) do if tab.page == selected then pageTitle = tab.label end end
-    local subtitle = selected==L.pickups and "Pick-up list" or selected==L.objects and "Placed objects" or "Mission file"
+    local subtitles = {[L.actors]="Cast list",[L.vehicles]="Mission vehicles",[L.player]="Player setup",
+        [L.pickups]="Pick-up list",[L.objects]="Placed objects",[L.objectives]="Mission file"}
+    local subtitle = subtitles[selected] or "Mission file"
     if theme == "neon" then
         drawNeonFrame(pageTitle,subtitle)
     else
@@ -901,7 +1122,9 @@ addEventHandler("onClientRender",root,function()
         end
     end
     for _, item in ipairs(buttons) do
-        if item.parent==L.window or item.parent==selected then hand = paintButton(item,mx,my,item.style) or hand end
+        if (item.parent==L.window or item.parent==selected) and guiGetVisible(item.element) then
+            hand = paintButton(item,mx,my,item.style) or hand
+        end
     end
     for _,paper in ipairs(paperLists[selected] or {}) do drawPaperList(paper,mx,my) end
     if selected==L.settings then
@@ -911,7 +1134,8 @@ addEventHandler("onClientRender",root,function()
             hand = drawDossierSettings(mx,my) or hand
         end
     end
-    if hand and mx and not isMTAWindowActive() then
+    drawRowMenu()
+    if hand and mx and not popup and not isMTAWindowActive() then
         if not savedCursorAlpha then
             savedCursorAlpha = getCursorAlpha()
             setCursorAlpha(0)

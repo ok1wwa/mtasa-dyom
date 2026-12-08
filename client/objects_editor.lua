@@ -8,12 +8,15 @@
 
 local O = DyomObjects
 local D = DyomOptions
+local P = DyomAssetPreview
 local L = DyomLayout
 local sw, sh = guiGetScreenSize()
 
 local liveMission = nil
 local objects = {}           -- live array of placed object specs
-local openObjectInspector
+local openObjectInspector, editSelected, editButton
+DyomObjectsEditor = {}
+local E = DyomObjectsEditor
 local routeEdit   -- {idx=, row=, hadPoints=} while route points are being placed
 local lastEncoded = ""       -- tracks undo/redo/load changes on M.player.mapObjects
 local previewObjs = {}       -- [i] = { el = object, blip = blip }
@@ -135,16 +138,18 @@ end
 
 local function writeObjectsToMission()
     if type(liveMission) ~= "table" then return end
-    liveMission.player = liveMission.player or {}
-    local enc = O.encode(objects) or ""
+    local enc,err = O.encode(objects)
+    if not enc then return say(err) end
     liveMission.player.mapObjects = enc
     lastEncoded = enc
+    if E.recordMission then E.recordMission() end
 end
 
-local function syncFromMission(m)
-    if type(m) ~= "table" then return end
+function E.rows() return objects end
+
+function E.sync(m)
     liveMission = m
-    local raw = type(m.player) == "table" and m.player.mapObjects or ""
+    local raw = m.player.mapObjects or ""
     if raw ~= lastEncoded then
         lastEncoded = raw
         objects = O.decode(raw) or {}
@@ -153,54 +158,25 @@ local function syncFromMission(m)
     end
 end
 
-local function describeObjectObjective(o)
-    local t = o.type
-    local d = D.names[t] or t
-    if t == "photoObject" then
-        d = "Photograph Object ID " .. tostring(o.target or 1)
-    elseif t == "shootObject" then
-        local hits = tonumber(o.hits) or 1
-        d = ("Shoot Object ID %s (%d %s)"):format(tostring(o.target or 1), hits, hits == 1 and "hit" or "hits")
-    elseif t == "destroyObject" then
-        d = "Destroy Object ID " .. tostring(o.target or 1)
-    elseif t == "touchObject" then
-        d = "Touch Object ID " .. tostring(o.target or 1)
-    end
-    if (o.timeLimit or 0) > 0 then d = d .. " [limit " .. o.timeLimit .. "s]" end
-    return d
+function E.commit(m,encoded)
+    liveMission = m
+    m.player.mapObjects = encoded
+    lastEncoded = encoded
+    fillPlacedList()
+    rebuildObjectPreviews()
 end
 
-local function patchObjectivesGridDisplay()
-    if not isElement(objListGrid) or not liveMission or type(liveMission.objectives) ~= "table" then return end
-    local rowCount = guiGridListGetRowCount(objListGrid)
-    for i = 1, math.min(rowCount, #liveMission.objectives) do
-        local o = liveMission.objectives[i]
-        if o and O.OBJECTIVE_TYPES[o.type] then
-            guiGridListSetItemText(objListGrid, i - 1, 2, "Objects", false, false)
-            guiGridListSetItemText(objListGrid, i - 1, 3, describeObjectObjective(o), false, false)
-        end
-    end
+function E.edit(index)
+    if editSelected then editSelected(index) end
 end
 
--- Capture live reference to editor.lua's M table on every refresh()/record()
-local origToJSON = toJSON
-toJSON = function(val, compact, pretty)
-    if type(val) == "table" and type(val.peds) == "table"
-        and type(val.vehicles) == "table" and type(val.objectives) == "table"
-        and type(val.player) == "table" then
-        syncFromMission(val)
-        setTimer(patchObjectivesGridDisplay, 0, 1)
-    end
-    return origToJSON(val, compact, pretty)
+function E.selectionChanged(count)
+    if isElement(editButton) then guiSetVisible(editButton,count < 2) end
 end
 
--- Also intercept client->server save/test to ensure mapObjects is always attached
 local origTriggerServer = triggerServerEvent
 triggerServerEvent = function(ev, target, arg1, ...)
-    if (ev == "dyom:save" or ev == "dyom:test") and type(arg1) == "table" and type(arg1.player) == "table" then
-        liveMission = arg1
-        writeObjectsToMission()
-    elseif ev == "dyom:editor" then
+    if ev == "dyom:editor" then
         editorOpen = (arg1 == true)
         if not editorOpen then
             if mapEd then dyomCancelObjectEditor() end
@@ -212,23 +188,9 @@ triggerServerEvent = function(ev, target, arg1, ...)
     return origTriggerServer(ev, target, arg1, ...)
 end
 
-for _, ev in ipairs({ "dyom:missionData", "dyom:started", "dyom:ended", "dyom:objective" }) do
+for _, ev in ipairs({ "dyom:started", "dyom:ended", "dyom:objective" }) do
     addEvent(ev, true)
 end
-
-addEventHandler("dyom:missionData", resourceRoot, function(m)
-    if type(m) == "table" then
-        liveMission = m
-        local raw = type(m.player) == "table" and m.player.mapObjects or ""
-        lastEncoded = raw
-        objects = O.decode(raw) or {}
-        fillPlacedList()
-        setTimer(function()
-            rebuildObjectPreviews()
-            patchObjectivesGridDisplay()
-        end, 50, 1)
-    end
-end, true, "low")
 
 addEventHandler("dyom:started", resourceRoot, function()
     missionTesting = true
@@ -646,71 +608,29 @@ end)
 -- Build the "Objects" Tab UI & Objectives Tab "Objects" Category on start
 -------------------------------------------------------------------------------
 -- Spinning model preview on the left side of the screen for the selected catalogue model.
-local modelPreview = { model = nil, el = nil }
-local previewTimer
-
-local function destroyModelPreview()
-    if isElement(modelPreview.el) then destroyElement(modelPreview.el) end
-    modelPreview.el = nil
-end
+local modelPreview = {}
+local previewTimer, failedModel
 
 local function setPreviewModel(model)
     model = tonumber(model)
     if not model or model % 1 ~= 0 or model < 321 or model > 19999 then model = nil end
     if model == modelPreview.model then return end
-    modelPreview.model = model
-    destroyModelPreview()
+    modelPreview.model,failedModel = model,nil
+    P.destroy(modelPreview)
 end
 
-local function previewTabVisible()
-    return editorOpen and not missionTesting and not mapEd and L and isElement(L.window) and guiGetVisible(L.window)
-        and isElement(objectsPage) and L.selectedPage and L.selectedPage() == objectsPage
-end
-
-addEventHandler("onClientRender", root, function()
-    if not modelPreview.model or not previewTabVisible() then
-        destroyModelPreview()
-        return
+addEventHandler("onClientPreRender",root,function()
+    local visible = editorOpen and not missionTesting and not mapEd and guiGetVisible(L.window)
+        and L.selectedPage() == objectsPage and not (L.blocked and L.blocked())
+    local model = modelPreview.model
+    if not model or not visible then return P.destroy(modelPreview) end
+    if not isElement(modelPreview.element) and failedModel ~= model then
+        if not P.model(modelPreview,"object",model) then failedModel = model end
     end
-    if not isElement(modelPreview.el) then
-        local el = createObject(modelPreview.model, 0, 0, 0)
-        if not el then
-            modelPreview.model = nil
-            return
-        end
-        setElementCollisionsEnabled(el, false)
-        setElementFrozen(el, true)
-        modelPreview.el = el
-    end
-    local el = modelPreview.el
-    setElementInterior(el, getElementInterior(localPlayer))
-    setElementDimension(el, getElementDimension(localPlayer))
-    local cx, cy, cz, lx, ly, lz, _, fov = getCameraMatrix()
-    local fx, fy, fz = lx - cx, ly - cy, lz - cz
-    local length = math.sqrt(fx * fx + fy * fy + fz * fz)
-    if length < 0.001 then return end
-    fx, fy, fz = fx / length, fy / length, fz / length
-    local rx, ry = fy, -fx
-    local rl = math.sqrt(rx * rx + ry * ry)
-    if rl < 0.001 then return end
-    rx, ry = rx / rl, ry / rl
-    local ux, uy, uz = ry * fz, -rx * fz, rx * fy - ry * fx
-    local radius = math.max(0.3, math.min(60, getElementRadius(el) or 1))
-    local _, _, minZ, _, _, maxZ = getElementBoundingBox(el)
-    local centerZ = (minZ and maxZ) and (minZ + maxZ) / 2 or 0
-    local half = math.tan(math.rad((fov or 70) / 2))
-    local distance = radius * 2 / (0.32 * 2 * half)
-    local sw, sh = guiGetScreenSize()
-    local sideways = -(0.62 * half * distance * (sw / sh))
-    local x = cx + fx * distance + rx * sideways
-    local y = cy + fy * distance + ry * sideways
-    local z = cz + fz * distance + uz * 0.05 * distance - centerZ
-    setElementPosition(el, x, y, z)
-    setElementRotation(el, 0, 0, (getTickCount() * 0.06) % 360)
-    local sx, sy = getScreenFromWorldPosition(x, y, z + centerZ - radius * 1.25)
-    if sx then
-        dxDrawText(("Model %d"):format(modelPreview.model), sx - 80, sy, sx + 80, sy + 20,
-            tocolor(255, 255, 255, 230), 1, "default-bold", "center", "top")
+    if isElement(modelPreview.element) then
+        setElementInterior(modelPreview.element,getElementInterior(localPlayer))
+        setElementDimension(modelPreview.element,getElementDimension(localPlayer))
+        P.draw(modelPreview,-0.62,0.32,true)
     end
 end)
 
@@ -979,12 +899,12 @@ local function buildObjectsTab()
                     elseif key == "rz" then setElementRotation(previewEntry.el, rx, ry, val)
                     elseif key == "scale" then setObjectScale(previewEntry.el, val) end
                 end
-            end
+            end,
+            nil,{catalogue={title="Object catalogue",kind="object",rows=function() return O.CATALOG end}}
         )
     end
 
-    btn("Edit selected", 10, 248, 120, 26, function()
-        local idx = guiGridListGetSelectedItem(placedGrid) + 1
+    editSelected = function(idx)
         local obj = objects[idx]
         if not obj then return say("Select a placed object first.") end
         if obj.effect then
@@ -1058,46 +978,28 @@ local function buildObjectsTab()
             return
         end
         openObjectInspector(idx)
+    end
+    editButton = btn("Edit selected", 10, 248, 120, 26, function()
+        if #L.rowSelection(objectsPage) == 1 then editSelected(L.rowSelection(objectsPage)[1]) end
     end)
-
-    btn("Duplicate", 138, 248, 120, 26, function()
-        local idx = guiGridListGetSelectedItem(placedGrid) + 1
-        local obj = objects[idx]
-        if not obj then return say("Select a placed object first.") end
-        if #objects >= O.MAX_OBJECTS then return say("Object limit reached (80).") end
-        local copy = O.normalize(obj)
-        objects[#objects + 1] = copy
-        writeObjectsToMission()
-        fillPlacedList(#objects)
-        startMapEditor(O.normalize(copy), #objects)
-    end)
-
+    btn("Clone object", 138, 248, 120, 26, function() if E.clone then E.clone() end end)
     btn("Go to object", 266, 248, 120, 26, function()
-        local idx = guiGridListGetSelectedItem(placedGrid) + 1
-        local obj = objects[idx]
-        if not obj then return say("Select a placed object first.") end
-        triggerServerEvent("dyom:objectiveTeleport", resourceRoot, obj.x, obj.y, obj.z + 1.2, obj.interior or 0)
+        local index = guiGridListGetSelectedItem(placedGrid) + 1
+        if E.goTo then E.goTo(index) end
     end)
+    btn("Delete selected", 10, 280, 184, 26, function() if E.remove then E.remove() end end)
 
-    btn("Delete selected", 10, 280, 184, 26, function()
-        local idx = guiGridListGetSelectedItem(placedGrid) + 1
-        if not objects[idx] then return say("Select a placed object first.") end
-        table.remove(objects, idx)
-        if liveMission and type(liveMission.objectives) == "table" then
-            for _, o in ipairs(liveMission.objectives) do
-                if O.OBJECTIVE_TYPES[o.type] and o.target then
-                    if o.target > idx then o.target = o.target - 1
-                    elseif o.target == idx then o.target = math.max(1, math.min(idx, #objects)) end
+    btn("Preview catalogue",10,344,184,26,function()
+        P.browse("Object catalogue","object",catalogRows,tonumber(guiGetText(modelEdit)),function(item)
+            for i,entry in ipairs(catalogRows) do
+                if entry == item then
+                    guiGridListSetSelectedItem(catalogGrid,i-1,1)
+                    selectCatalogRow(i-1)
+                    return
                 end
             end
-        end
-        writeObjectsToMission()
-        fillPlacedList(math.min(idx, #objects))
-        rebuildObjectPreviews()
-        patchObjectivesGridDisplay()
-        say("Deleted Object ID " .. idx .. ".")
+        end)
     end)
-
     L.alignFormTop(objectsPage,5,catalogGrid)
     placedGrid = L.createRightList(objectsPage)
 
@@ -1222,38 +1124,8 @@ local function integrateObjectivesTab(addBtnX, addBtnY, addBtnW, addBtnH)
         elseif kind == "shootObject" then newObj.hits = 1
         elseif kind == "touchObject" then newObj.radius = 2.0 end
 
-        -- Insert after currently selected objective (or at end)
-        local sel = isElement(objListGrid) and (guiGridListGetSelectedItem(objListGrid) + 1) or 0
-        local insertIdx = (sel > 0 and sel <= #liveMission.objectives) and (sel + 1) or (#liveMission.objectives + 1)
-
-        -- Shift stage numbers for elements spawning/hiding at or after insertIdx
-        for _, grp in ipairs({ liveMission.peds, liveMission.vehicles, liveMission.pickups, objects }) do
-            for _, row in ipairs(grp or {}) do
-                for _, k in ipairs({ "spawn", "hide", "survive" }) do
-                    if row[k] and row[k] >= insertIdx and row[k] < 100 then
-                        row[k] = row[k] + 1
-                    end
-                end
-            end
-        end
-
-        table.insert(liveMission.objectives, insertIdx, newObj)
-        writeObjectsToMission()
-
-        -- Update objectives gridlist immediately
-        if isElement(objListGrid) then
-            guiGridListClear(objListGrid)
-            for i, o in ipairs(liveMission.objectives) do
-                local r = guiGridListAddRow(objListGrid)
-                guiGridListSetItemText(objListGrid, r, 1, tostring(i), false, false)
-                local catName = O.OBJECTIVE_TYPES[o.type] and "Objects" or "Mission"
-                local desc = O.OBJECTIVE_TYPES[o.type] and describeObjectObjective(o) or (D.names[o.type] or o.type)
-                guiGridListSetItemText(objListGrid, r, 2, catName, false, false)
-                guiGridListSetItemText(objListGrid, r, 3, desc, false, false)
-                guiGridListSetItemText(objListGrid, r, 4, o.text or "", false, false)
-            end
-            guiGridListSetSelectedItem(objListGrid, insertIdx - 1, 1)
-        end
+        local sel = isElement(objListGrid) and guiGridListGetSelectedItem(objListGrid) + 1 or 0
+        if not E.insertObjective or not E.insertObjective(newObj,sel) then return end
 
         -- Open inspector right away so the author can pick Object ID, hits/radius/range, text
         dyomOpenInspector(D.names[kind] or kind, D.inspector(kind), newObj, function(result)
@@ -1265,10 +1137,7 @@ local function integrateObjectivesTab(addBtnX, addBtnY, addBtnW, addBtnH)
                 return false, ("Object ID %d must have the Breakable flag enabled."):format(result.target)
             end
             for k, v in pairs(result) do newObj[k] = v end
-            patchObjectivesGridDisplay()
-            if isElement(objListGrid) then
-                guiGridListSetItemText(objListGrid, insertIdx - 1, 4, newObj.text or "", false, false)
-            end
+            E.refreshMission()
         end)
     end, false)
 end
