@@ -195,14 +195,18 @@ local function followWaypoints(ped,path,index,loop,speed,x,y,z)
         local horizontal = getDistanceBetweenPoints2D(x,y,point[1],point[2])
         if horizontal > 1.1 or math.abs(z-point[3]) > 2.5 then
             setElementRotation(ped,0,0,findRotation(x,y,point[1],point[2]),"default",true)
-            setPedControlState(ped,"walk",speed=="walk" or horizontal<=2.5)
+            crouch(ped,speed=="crouch")
+            setPedControlState(ped,"walk",speed=="walk" or speed=="crouch" or horizontal<=2.5)
             setPedControlState(ped,"sprint",speed=="sprint" and horizontal>2.5)
             setPedControlState(ped,"forwards",true)
             return index
         end
         index = index + 1
         if index > #path then
-            if not loop then return index end
+            if not loop then
+                if speed == "crouch" then crouch(ped,false) end
+                return index
+            end
             index = 1
         end
     end

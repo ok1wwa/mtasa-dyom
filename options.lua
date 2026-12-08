@@ -122,7 +122,7 @@ function D.equipmentWeapons(value)
 end
 
 D.attackRadius = {key="attackRadius",label="Attack radius (m)",default=5,min=1,max=100,float=true,slider=true}
-local patrolSpeeds = {"walk","run","sprint"}
+local patrolSpeeds = {"walk","run","sprint","crouch"}
 D.maxActorActions = 12
 D.actorActionFields = {
     animation=fields(anim,{f("seconds","Duration (seconds)",4,0.2,300),b("loop","Loop animation")}),
@@ -221,7 +221,7 @@ D.types = {
     {"actorTask","Sequence"},{"actorAnimation","Animation"},{"modifyVehicle","Modify vehicle"},{"vehicleRoute","Drive route"},
     {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},
     {"missionItemCollect","Collect mission item"},{"missionItemDeliver","Deliver mission item"},
-    {"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"phoneCall","Phone call"},
+    {"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
 }
 D.names = {collect="Placed pick-up",wait="Timeout"}
 for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
@@ -311,6 +311,9 @@ local extra = {
         c("enemyGroup","Enemy group","all",{"all","enemy1","enemy2","enemy3"})},
     dialogue=fields(targetActor,seconds),
     playerDialogue=seconds,
+    playerRoute=fields({c("speed","Movement","walk",{"walk","run","sprint","crouch"}),
+        b("lockPlayer","Lock player controls while walking",true),n("timeout","Timeout (seconds, 0 = none)",60,0,300),
+        t("path","Route waypoints","",450)}),
     phoneCall=fields({t("caller","Caller name","",30)},seconds,{b("phoneLock","Lock player during call",false)}),
     approach=fields(targetActor,{{key="radius",label="Radius (m)",default=3,min=1,max=20,float=true,slider=true}}),
     actorTask=fields(targetActor,{c("task","Task","move",{"move","patrol","hold","clear"}),
@@ -350,7 +353,7 @@ end
 -- Fields shown in the inspector. Cutscene frames are set with the free camera instead.
 function D.inspector(kind)
     if kind == "cutscene" then return fields(cutsceneSubtitle,cutsceneOptions) end
-    if kind == "actorTask" or kind == "vehicleRoute" then
+    if kind == "actorTask" or kind == "vehicleRoute" or kind == "playerRoute" then
         local options = D.objective(kind)
         options[#options] = nil
         return options
@@ -569,6 +572,10 @@ function D.checkMission(m)
         if o.type == "actorTask" and (o.task == "move" or o.task == "patrol") then
             local path = D.waypoints(o.path)
             if not path or #path < (o.task == "patrol" and 2 or 1) then return invalid("Enter valid waypoints for this task.") end
+        end
+        if o.type == "playerRoute" then
+            local path = D.waypoints(o.path)
+            if not path or #path < 1 then return invalid("Place the route waypoints (Place waypoints button).") end
         end
         if o.type == "vehicleRoute" and o.routeAction == "drive" then
             local path = D.waypoints(o.drivePath)

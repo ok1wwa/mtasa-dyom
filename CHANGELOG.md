@@ -3,6 +3,15 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.3.20.0 - Edition 18: player route and crouch routes
+- **Actor crouch route**: actor patrol speed, Sequence speed and the action-queue Move step now offer `crouch`
+  (besides walk / run / sprint). The actor crouch-walks the route and stands up at the end of a non-looping one.
+- New objective **Player route** (Objectives → Player): the player is walked along waypoints automatically with
+  `walk`, `run`, `sprint` or `crouch`. Place the points with **Place waypoints** (like Sequence routes); the route is
+  drawn in the editor. Options: movement, lock player controls while walking (default on), timeout (0 = none).
+  It completes when the player reaches the last point (all players in co-op), on timeout, or at once if the player is
+  in a vehicle. The next objective always releases the controls. New file `client/player_route.lua`.
+
 ## 0.3.19.0 - Edition 17: cutscene camera shake
 - Cutscene objective: **Camera shake strength** (0 = off, 10 = violent) and **Shake duration** (0 = whole cutscene;
   otherwise the shake stops with a short fade after that many seconds).
