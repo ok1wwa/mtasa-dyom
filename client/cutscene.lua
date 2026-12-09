@@ -146,6 +146,14 @@ function dyomStartCutscene(o, actor, opts)
     cut = { o = o, actor = actor, lead = opts.lead or localPlayer, t0 = getTickCount(), preview = opts.preview, onFinish = opts.onFinish }
     dyomCutsceneActive = true
     engage()
+    if o.fade then
+        local this = cut
+        fadeCamera(false,0)
+        fadeCamera(true,0.6)
+        this.fadeTimer = setTimer(function()
+            if cut == this then fadeCamera(false,0.6) end
+        end,math.max(100,((tonumber(o.seconds) or 4)-0.6)*1000),1)
+    end
     return true
 end
 
@@ -154,6 +162,8 @@ function dyomStopCutscene()
     if not c then return end
     cut = nil
     dyomCutsceneActive = false
+    if isTimer(c.fadeTimer) then killTimer(c.fadeTimer) end
+    if c.o and c.o.fade then fadeCamera(true,0.5) end
     if not free then
         setCameraTarget(localPlayer)
         disengage()

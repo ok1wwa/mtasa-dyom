@@ -287,6 +287,7 @@ local cutsceneOptions = {
     f("fov","Field of view",70,20,120),
     b("smooth","Smooth (Linear)",true),
     b("bars","Cinematic bars",true),
+    b("fade","Fade in and out",false),
     f("shake","Camera shake strength (0 = off, 10 = violent)",0,0,10),
     f("shakeSeconds","Shake duration (0 = whole cutscene)",0,0,120),
 }

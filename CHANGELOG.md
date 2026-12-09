@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5.4 - Cutscene fade toggle
+- Cutscene objectives have a new option "Fade in and out" (off by default, so existing missions look the same). When on, the screen fades in from black at the start and fades out shortly before the cutscene's duration ends; the next objective brings the view back. Also applies to the editor's cutscene preview.
+- Dropped from the 8.1 gap list on request: random actor/vehicle spawn locations, objective text import/export, and slow motion.
+
 ## 0.5.3 - Random actor options, bribe and jetpack pick-ups
 - Actors: "Random skin each run" and "Random weapon each run" (a handgun, shotgun, SMG or rifle with at least 100 ammo). The mission file keeps the chosen values; the random pick is made each time the actor spawns, including after a retry.
 - Pick-ups: "Police bribe (-1 star)" removes one wanted star unless an objective locked the wanted level; "Jetpack" gives the player a jetpack. Both work in solo and co-op (the bribe affects the host's wanted level).
