@@ -127,6 +127,14 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 Legacy missions may hold up to 200 actors, 100 cars, 50 pick-ups and 100 objectives (DYOM's kill / car objectives add
 their own actor or car). Editor missions keep 100 / 50 / 20 / 100.
 
+## Random mission (Rainbomizer's DYOM Randomizer)
+
+Rainbomizer adds "Random Mission" to the DYOM menu: it opens the mission list on dyom.gtagames.nl, reads the page count,
+opens a random page, picks a random `show/<id>` mission, follows its "download for slot 1" link and saves the file as
+DYOM9.dat. The legacy player does the same on the server (`server_legacy_random.lua`): "Random (online)" in /dyomlegacy
+or `/dyomrandom`. The download is saved as `legacy/random_<id>.dat` (the last 20 are kept) and played like any other
+.dat. If the site cannot be reached or three missions fail to convert, a random local .dat is played instead.
+
 ## Not part of the legacy player
 
 Storyline triggers, the DYOM editor itself, and saving: legacy missions are play-only.

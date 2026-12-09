@@ -3,6 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5.9 - Legacy player: random online mission (from Rainbomizer)
+- Ported the "DYOM Randomizer" of SA Rainbomizer 3.2: "Random (online)" in the /dyomlegacy window, or `/dyomrandom`, downloads a random mission from the DYOM website and plays it with the legacy player. Same method as Rainbomizer: mission list -> random page -> random mission -> "download for slot 1" link.
+- The download is saved as `legacy/random_<id>.dat`, so it shows up in the /dyomlegacy list and works with retry and co-op invites. The newest 20 downloads are kept.
+- If the website cannot be reached, or three downloaded missions cannot be converted, a random local .dat mission is played instead (with a chat message saying why).
+- Needs the server to reach dyom.gtagames.nl (fetchRemote) and a writable legacy folder. The website's pages are untested here; Rainbomizer's parsing dates from 2021.
+
 ## 0.5.8 - Legacy player: objective freeze fix, /dyomlegacycheck
 - Fixed legacy missions freezing at "Peds / cars behaviour" (traffic) objectives. The traffic, wanted-level, placed-object and recorded-route modules learn which mission starts from its last validation; legacy missions were cached, and opening the /dyomlegacy list validated every file, so those modules watched the last listed mission instead of the one being played. Legacy missions are now validated again right before they start. This also fixes wanted-level objectives and placed objects in legacy missions.
 - New command `/dyomlegacycheck`: loads every .dat in the legacy folder and prints the full result in chat (the error text, or the list of unsupported features).
