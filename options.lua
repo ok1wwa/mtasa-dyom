@@ -202,6 +202,7 @@ D.vehicles = fields(stage(true),position,{
     t("name","Vehicle name","Vehicle"),n("model","Vehicle model ID",411,400,611),
     b("bar","Show vehicle health"),
     c("hp","Starting integrity (%)",100,{20,50,100,200}),
+    {key="openDoors",label="Open doors",default="",length=20,hidden=true},
     b("locked","Locked"),b("proof","Invulnerable"),b("bullets","Bulletproof"),
     b("explosions","Explosion-proof"),b("tyres","Tires invulnerable"),
     n("paintjob","Paintjob (-1 = default)",-1,-1,3),

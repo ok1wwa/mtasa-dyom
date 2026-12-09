@@ -527,9 +527,9 @@ function rebuildPreview()
             previewElements.vehicles[i] = e
             setElementFrozen(e,true)
             setElementCollisionsEnabled(e,false)
-            local panel = editor.vehiclePanels and editor.vehiclePanels[M.vehicles[i]]
-            if panel then
-                for door=0,5 do setVehicleDoorOpenRatio(e,door,panel[tostring(door)] and 1 or 0) end
+            local openDoors = tostring(v.openDoors or "")
+            if openDoors ~= "" then
+                for door=0,5 do setVehicleDoorOpenRatio(e,door,openDoors:find(tostring(door),1,true) and 1 or 0) end
             end
         end
     end
@@ -1994,12 +1994,15 @@ local function buildGui()
     button(tVehicles,"Doors / panels",10,44,115,function()
         local vehicle = M.vehicles[selectedIndex(gui.vehicles) or 0]
         if not vehicle then return end
-        editor.vehiclePanels = editor.vehiclePanels or setmetatable({},{__mode="k"})
         local labels = {"Hood","Trunk","Front left door","Front right door","Rear left door","Rear right door"}
-        local fields = {}
+        local fields,current = {},{}
         for i,name in ipairs(labels) do fields[i] = {key=tostring(i-1),label=name,default=false} end
-        dyomOpenInspector("Open vehicle panels",fields,editor.vehiclePanels[vehicle] or {},function(values)
-            editor.vehiclePanels[vehicle] = values
+        for door in tostring(vehicle.openDoors or ""):gmatch("%d") do current[door] = true end
+        dyomOpenInspector("Open vehicle panels (kept in the mission)",fields,current,function(values)
+            local open = {}
+            for door=0,5 do if values[tostring(door)] then open[#open+1] = tostring(door) end end
+            vehicle.openDoors = table.concat(open,",")
+            record()
             rebuildPreview()
         end)
     end)
