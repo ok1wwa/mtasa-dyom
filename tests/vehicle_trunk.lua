@@ -1,5 +1,5 @@
 -- Run from the repository root with Lua 5.1. Simulates server-side MTA events.
-local now, events, outbox, timers = 0,{},{},{}
+local now, events, outbox, timers, chat = 0,{},{},{},{}
 resourceRoot,root = {},{}
 
 function getWeaponNameFromID(id) return "Weapon "..id end
@@ -11,7 +11,7 @@ end
 function getTickCount() return now end
 function isElement(element) return type(element) == "table" and not element.destroyed end
 function isVehicleBlown(vehicle) return vehicle.blown == true end
-function getVehicleDoorState() return 0 end
+function getVehicleDoorState(vehicle) return vehicle.doorState or 0 end
 function getElementVelocity(vehicle) return vehicle.speed or 0,0,0 end
 function getElementMatrix() return {{1,0,0},{0,1,0},{0,0,1},{0,0,0}} end
 function getElementPosition(player) return player.x,player.y,0 end
@@ -24,7 +24,7 @@ function getVehicleDoorOpenRatio(vehicle) return vehicle.lid or 0 end
 function setVehicleDoorOpenRatio(vehicle,_,value) vehicle.lid = value end
 function setElementRotation() end
 function setPedAnimation() end
-function outputChatBox() end
+function outputChatBox(message) chat[#chat+1] = message end
 function getPedStat() return 569 end
 function getElementHealth(player) return player.health end
 function setElementHealth(player,value) player.health = value; return true end
@@ -234,6 +234,20 @@ assert(emptyCar.lid == 1)
 a.y = -7
 advance(150)
 assert(received(a,"trunkClosed") == emptyToken and emptyCar.lid == 1)
+
+local moving = {dim=100,speed=0.1}
+T.register(mission,moving,row({model=405,trunkEnabled=true}),permit)
+a.y = -3.3
+advance(350)
+local chatCount = #chat
+assert(not T.open(a,moving) and #chat == chatCount)
+local available,reason = T.vehicleAvailable(moving,getElementMatrix(moving),T.profile(405))
+assert(not available and reason == "Vehicle moving")
+moving.speed,moving.doorState = 0,4
+available,reason = T.vehicleAvailable(moving,getElementMatrix(moving),T.profile(405))
+assert(not available and reason == "Trunk lid missing")
+advance(350)
+assert(not T.open(a,moving) and #chat == chatCount)
 
 local locked = {dim=100}
 T.register(mission,locked,row({model=405,trunkEnabled=true,trunkLocked=true}),permit)
