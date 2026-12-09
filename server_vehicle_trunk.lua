@@ -7,10 +7,14 @@ local function tell(player, message)
     outputChatBox("[Trunk] "..message,player,255,220,120)
 end
 
+local function contents(slot)
+    return slot.stored or (slot.ready and slot)
+end
+
 local function visibleState(trunk)
     local empty = true
     for _,slot in ipairs(trunk.slots) do
-        if slot.ready then empty = false; break end
+        if contents(slot) then empty = false; break end
     end
     setElementData(trunk.vehicle,T.dataKey,{
         marker=trunk.marker and (not empty or not trunk.hideEmpty),
@@ -21,7 +25,8 @@ end
 local function sendSlots(trunk)
     local slots = {}
     for i,slot in ipairs(trunk.slots) do
-        slots[i] = slot.ready and {item=slot.item,amount=slot.amount} or false
+        local item = contents(slot)
+        slots[i] = item and {item=item.item,amount=item.amount,revision=slot.revision} or false
     end
     triggerClientEvent(trunk.player,"dyom:trunkSlots",resourceRoot,trunk.token,slots)
 end
@@ -68,7 +73,7 @@ function T.register(mission, vehicle, row, canUse)
     }
     for i=1,T.slotCount do
         local item = row["trunkItem"..i]
-        trunk.slots[i] = {item=item,amount=row["trunkAmount"..i],ready=item ~= "empty"}
+        trunk.slots[i] = {item=item,amount=row["trunkAmount"..i],ready=item ~= "empty",revision=0}
     end
     trunks[vehicle] = trunk
     visibleState(trunk)
@@ -85,7 +90,8 @@ function T.capture(vehicle, now)
     if not trunk then return end
     local slots = {}
     for i,slot in ipairs(trunk.slots) do
-        slots[i] = {ready=slot.ready,delay=slot.refillAt and math.max(0,slot.refillAt-now)}
+        slots[i] = {ready=slot.ready,delay=slot.refillAt and math.max(0,slot.refillAt-now),
+            stored=slot.stored and {item=slot.stored.item,amount=slot.stored.amount}}
     end
     return slots
 end
@@ -94,7 +100,7 @@ function T.restore(vehicle, slots, now)
     local trunk = trunks[vehicle]
     if not trunk or not slots then return end
     for i,slot in ipairs(trunk.slots) do
-        slot.ready = slots[i].ready
+        slot.ready,slot.stored = slots[i].ready,slots[i].stored
         slot.refillAt = slots[i].delay and now+slots[i].delay
     end
     visibleState(trunk)
@@ -114,7 +120,13 @@ local function distance(trunk, player)
 end
 
 local function outOfReach(trunk, range, x, y)
-    return range > T.leaveRadius or (trunk.autoClose and T.playerMoved(x,y,trunk.playerStart))
+    if range > T.leaveRadius then return true end
+    if not trunk.autoClose then return false end
+    if getTickCount() < trunk.openedAt+T.openDuration then
+        trunk.playerStart[1],trunk.playerStart[2] = x,y
+        return false
+    end
+    return T.playerMoved(x,y,trunk.playerStart,T.syncAwayDistance)
 end
 
 local function remote(name, handler)
@@ -140,13 +152,13 @@ function T.open(player, vehicle)
     if trunk.player then return tell(player,"Someone is already using this trunk.") end
 
     nextSession = nextSession+1
-    trunk.player,trunk.token,trunk.readyAt,trunk.origin = player,nextSession,now+420,matrix[4]
+    trunk.player,trunk.token,trunk.openedAt,trunk.origin = player,nextSession,now,matrix[4]
     trunk.playerStart = {px,py}
     sessions[player] = trunk
     local x,y = T.world(matrix,0,-trunk.spec.rear,0)
     setElementRotation(player,0,0,math.deg(math.atan2(px-x,y-py))%360,"default",true)
     setPedAnimation(player,"ped","CAR_open_LHS",400,false,false,true,false)
-    moveLid(trunk,1,650)
+    moveLid(trunk,1,T.openDuration)
     triggerClientEvent(player,"dyom:trunkOpened",resourceRoot,vehicle,trunk.token,trunk.autoClose)
     sendSlots(trunk)
     return true
@@ -160,16 +172,43 @@ remote("trunkClose",function(player, token, walkedAway)
     release(trunk,not leaveOpen)
 end)
 
-remote("trunkTake",function(player, token, index, replacement)
+local function accessibleSlot(player, token, index)
     local trunk = sessions[player]
-    if not trunk or trunk.token ~= token or getTickCount() < trunk.readyAt then return end
+    if not trunk or trunk.token ~= token or getTickCount()-trunk.openedAt < T.openDuration then return end
     local slot = trunk.slots[index]
-    if not slot or not slot.ready then return end
+    if not slot then return end
     local range,_,x,y = distance(trunk,player)
-    if not range then return release(trunk) end
-    if outOfReach(trunk,range,x,y) then return release(trunk,trunk.autoClose) end
+    if not range then release(trunk); return end
+    if outOfReach(trunk,range,x,y) then release(trunk,trunk.autoClose); return end
+    return trunk,slot
+end
 
-    local item, amount = slot.item,slot.amount
+local function changedSlot(trunk, slot, player)
+    slot.revision = slot.revision+1
+    setPedAnimation(player,"ped","CAR_close_LHS",320,false,false,true,false)
+    visibleState(trunk)
+    sendSlots(trunk)
+end
+
+remote("trunkStore",function(player, token, index, expectedWeapon)
+    local trunk,slot = accessibleSlot(player,token,index)
+    if not slot or contents(slot) then return end
+    local weaponSlot = getPedWeaponSlot(player)
+    local weapon = getPedWeapon(player,weaponSlot)
+    if weapon ~= expectedWeapon or not T.weaponModel(weapon) then return end
+    local amount = T.weaponUsesAmmo(weaponSlot) and (getPedTotalAmmo(player,weaponSlot) or 0) or 1
+    if not amount or amount < 1 then return tell(player,"The equipped weapon has no ammo.") end
+    if not takeWeapon(player,weapon) then return tell(player,"Could not store this weapon.") end
+    slot.stored = {item=weapon,amount=amount}
+    changedSlot(trunk,slot,player)
+    tell(player,T.itemName(weapon).." stored.")
+end)
+
+remote("trunkTake",function(player, token, index, replacement, revision)
+    local trunk,slot = accessibleSlot(player,token,index)
+    local entry = slot and contents(slot)
+    if not entry or slot.revision ~= revision then return end
+    local item, amount = entry.item,entry.amount
     local granted, message
     if item == "health" or item == "armour" then
         local health = item == "health"
@@ -181,24 +220,34 @@ remote("trunkTake",function(player, token, index, replacement)
         granted, message = setter(player,value),("%s +%d"):format(T.itemName(item),math.floor(value-current+0.5))
     else
         local weaponSlot = getSlotFromWeapon(item)
+        if not weaponSlot then return tell(player,"This weapon has no usable inventory slot.") end
         local previous = getPedWeapon(player,weaponSlot)
         if previous ~= 0 and previous ~= item and previous ~= replacement then
             return tell(player,"Confirm the weapon replacement.")
         end
-        granted = giveWeapon(player,item,amount,true)
-        if granted and previous ~= 0 and previous ~= item and weaponSlot >= 3 and weaponSlot <= 5 then
-            setWeaponAmmo(player,item,amount)
+        local hasAmmo = T.weaponUsesAmmo(weaponSlot)
+        local total = amount
+        if hasAmmo and previous == item then
+            total = (getPedTotalAmmo(player,weaponSlot) or 0)+amount
+            if slot.stored and total > 65535 then return tell(player,"You cannot carry that much ammo.") end
+        end
+        granted = giveWeapon(player,item,math.min(amount,9999),true)
+        if granted and hasAmmo and (amount > 9999
+            or (previous ~= 0 and previous ~= item and weaponSlot >= 3 and weaponSlot <= 5)) then
+            setWeaponAmmo(player,item,total)
         end
         message = T.itemName(item)
-        if weaponSlot >= 2 and weaponSlot <= 9 then message = ("%s: %d ammo"):format(message,amount) end
+        if hasAmmo then message = ("%s: %d ammo"):format(message,amount) end
     end
     if not granted then return tell(player,"Could not take this item.") end
 
-    slot.ready = false
-    slot.refillAt = trunk.refill > 0 and getTickCount()+trunk.refill*1000 or nil
-    setPedAnimation(player,"ped","CAR_close_LHS",320,false,false,true,false)
-    visibleState(trunk)
-    sendSlots(trunk)
+    if slot.stored then
+        slot.stored = nil
+    else
+        slot.ready = false
+        slot.refillAt = trunk.refill > 0 and getTickCount()+trunk.refill*1000 or nil
+    end
+    changedSlot(trunk,slot,player)
     tell(player,message)
 end)
 
@@ -212,8 +261,9 @@ setTimer(function()
     for _,trunk in pairs(trunks) do
         local changed = false
         for _,slot in ipairs(trunk.slots) do
-            if slot.refillAt and now >= slot.refillAt then
+            if not slot.stored and slot.refillAt and now >= slot.refillAt then
                 slot.ready,slot.refillAt,changed = true,nil,true
+                slot.revision = slot.revision+1
             end
         end
         if changed then

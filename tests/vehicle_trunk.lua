@@ -32,6 +32,14 @@ function getPedArmor(player) return player.armour end
 function setPedArmor(player,value) player.armour = value; return true end
 function getSlotFromWeapon(id) return id == 22 and 2 or 5 end
 function getPedWeapon(player,slot) return player.weapons[slot] or 0 end
+function getPedWeaponSlot(player) return player.current or 5 end
+function getPedTotalAmmo(player) return player.ammo or 0 end
+function takeWeapon(player,id)
+    local slot = getSlotFromWeapon(id)
+    assert(player.weapons[slot] == id)
+    player.weapons[slot],player.ammo = nil,0
+    return true
+end
 function giveWeapon(player,id,ammo)
     local slot = getSlotFromWeapon(id)
     player.weapons[slot],player.ammo = id,(player.ammo or 0)+ammo
@@ -81,6 +89,11 @@ local function received(player,name)
     end
 end
 
+local function take(player,token,index,replacement,revision)
+    local _,slots = received(player,"trunkSlots")
+    return event(player,"trunkTake",token,index,replacement,revision or (slots and slots[index] and slots[index].revision))
+end
+
 local function row(values)
     local result = {}
     assert(D.apply(D.vehicles,values,result))
@@ -104,23 +117,23 @@ assert(not T.open(b,car))
 b.dim = 100
 assert(T.open(a,car))
 local _,token = received(a,"trunkOpened")
-advance(500)
+advance(T.openDuration)
 assert(not T.open(b,car))
-event(b,"trunkTake",token,1)
+take(b,token,1)
 assert(b.health == 60)
 
-event(a,"trunkTake",token,1)
+take(a,token,1)
 assert(a.health == 100)
-event(a,"trunkTake",token,1)
+take(a,token,1)
 local _,slots = received(a,"trunkSlots")
 assert(slots[1] == false)
 local checkpoint = T.capture(car,now)
 assert(checkpoint[1].delay == 2000)
 
 a.weapons[5],a.ammo = 31,200
-event(a,"trunkTake",token,2)
+take(a,token,2)
 assert(a.weapons[5] == 31 and a.ammo == 200)
-event(a,"trunkTake",token,2,31)
+take(a,token,2,31)
 assert(a.weapons[5] == 30 and a.ammo == 90)
 T.closeMission(mission)
 assert(received(a,"trunkClosed") == token)
@@ -138,7 +151,7 @@ T.restore(car,checkpoint,now)
 assert(not T.capture(car,now)[1].ready)
 assert(T.capture(car,now)[2].ready)
 car.speed = 0.2
-event(b,"trunkTake",guestToken,2)
+take(b,guestToken,2)
 assert(b.weapons[5] == nil)
 assert(received(b,"trunkClosed") == guestToken)
 
@@ -148,13 +161,65 @@ advance(350)
 assert(T.open(a,quickCar))
 local _,quickToken,autoClose = received(a,"trunkOpened")
 assert(autoClose)
-a.x = 0.03
-advance(500)
+-- If the opening gesture or initial sync nudges the player, rebase until the lid is open.
+a.x = 0.22
+advance(300)
 assert(received(a,"trunkClosed") ~= quickToken)
-a.x = 0.05
-event(a,"trunkTake",quickToken,1)
+a.x = 0.25
+advance(350)
+assert(received(a,"trunkClosed") ~= quickToken)
+a.x = 0.48
+take(a,quickToken,1)
 assert(a.armour == 0 and received(a,"trunkClosed") == quickToken)
 a.x = 0
+
+local storageCar = {dim=100}
+T.register(mission,storageCar,row({model=405,trunkEnabled=true,trunkRefill=1,
+    trunkItem1=30,trunkAmount1=60}),permit)
+advance(350)
+assert(T.open(a,storageCar))
+local _,storageToken = received(a,"trunkOpened")
+advance(T.openDuration)
+a.weapons[5],a.ammo = 30,90
+event(a,"trunkStore",storageToken,1,30)
+assert(a.weapons[5] == 30 and a.ammo == 90)
+take(a,storageToken,1)
+assert(a.ammo == 150)
+event(a,"trunkStore",storageToken,1,31)
+assert(a.weapons[5] == 30 and a.ammo == 150)
+event(a,"trunkStore",storageToken,1,30)
+assert(a.weapons[5] == nil and a.ammo == 0)
+take(a,storageToken,1,nil,0) -- The original stock click cannot take the deposit.
+assert(a.weapons[5] == nil)
+local savedStorage = T.capture(storageCar,now)
+assert(savedStorage[1].stored.item == 30 and savedStorage[1].stored.amount == 150)
+T.closeMission(mission)
+advance(1100)
+assert(T.open(b,storageCar))
+local _,depositedToken = received(b,"trunkOpened")
+advance(T.openDuration)
+local _,storedSlots = received(b,"trunkSlots")
+assert(storedSlots[1].amount == 150)
+take(b,depositedToken,1)
+assert(b.weapons[5] == 30 and b.ammo == 150)
+advance(150)
+local _,restockedSlots = received(b,"trunkSlots")
+assert(restockedSlots[1].amount == 60)
+advance(1200)
+local _,unchangedSlots = received(b,"trunkSlots")
+assert(unchangedSlots[1].amount == 60)
+T.closeMission(mission)
+
+local checkpointCar = {dim=100}
+T.register(mission,checkpointCar,row({model=405,trunkEnabled=true,trunkRefill=1,
+    trunkItem1=30,trunkAmount1=60}),permit)
+T.restore(checkpointCar,savedStorage,now)
+assert(T.open(a,checkpointCar))
+local _,checkpointToken = received(a,"trunkOpened")
+advance(T.openDuration)
+take(a,checkpointToken,1)
+assert(a.weapons[5] == 30 and a.ammo == 150)
+T.closeMission(mission)
 
 local emptyCar = {dim=100}
 T.register(mission,emptyCar,row({model=405,trunkEnabled=true,trunkHideEmpty=true,trunkAutoClose=false}),permit)
@@ -175,4 +240,4 @@ T.register(mission,locked,row({model=405,trunkEnabled=true,trunkLocked=true}),pe
 a.y = -3.3
 advance(350)
 assert(not T.open(a,locked) and locked[T.dataKey].locked)
-print("Vehicle trunk validation, co-op ownership, weapon replacement, refill and retry checks passed.")
+print("Trunk ownership, weapon transfers, refill, retry and opening stabilisation checks passed.")

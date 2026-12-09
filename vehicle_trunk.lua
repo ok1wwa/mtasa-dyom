@@ -5,6 +5,24 @@ T.dataKey = "dyom:trunk"
 T.openRadius, T.leaveRadius = 1.45, 2.25
 T.maxSpeed = 0.025 -- MTA velocity units (about 4.5 km/h).
 T.slotCount = 4
+T.openDuration = 650
+T.walkAwayDistance = 0.04
+T.syncAwayDistance = 0.18
+
+-- Native GTA pickup models corresponding to the weapon IDs.
+local weaponModels = {
+    331,333,334,335,336,337,338,339,341,321,322,323,324,325,326,342,343,344,
+    false,false,false,346,347,348,349,350,351,352,353,355,356,372,357,358,
+    359,360,361,362,363,364,365,366,367,368,369,371,
+}
+
+function T.weaponModel(id)
+    return weaponModels[id]
+end
+
+function T.weaponUsesAmmo(slot)
+    return slot >= 2 and slot <= 9
+end
 
 -- Rear clearances are measured from the vehicle origin. Keep front-boot,
 -- pickup-bed and other vehicles without a conventional rear lid out of this list.
@@ -42,10 +60,10 @@ function T.isBehind(matrix, spec, x, y)
     return (x-p[1])*f[1]+(y-p[2])*f[2] <= -spec.rear+0.25
 end
 
-function T.playerMoved(x, y, start)
+function T.playerMoved(x, y, start, distance)
     local dx,dy = x-start[1],y-start[2]
     -- Measure on the ground so the opening and reaching animations do not trip it.
-    return dx*dx+dy*dy >= 0.04^2
+    return dx*dx+dy*dy >= distance*distance
 end
 
 function T.vehicleMoved(matrix, origin)
@@ -62,7 +80,7 @@ end
 
 local itemChoices = {"empty","health","armour"}
 for id=1,46 do
-    if (id <= 18 or id >= 22) and getWeaponNameFromID(id) then
+    if T.weaponModel(id) and getWeaponNameFromID(id) then
         itemChoices[#itemChoices+1] = id
     end
 end
