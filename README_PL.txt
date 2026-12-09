@@ -71,9 +71,11 @@ Ekwipunek w bagażniku
   jednorazową zawartość. W tej samej sekcji ustawisz blokadę, marker,
   ukrywanie markera pustego bagażnika i automatyczne zamykanie po odejściu.
 - W misji podejdź pieszo do tyłu zaparkowanego pojazdu i naciśnij E.
-  Wybierz slot myszą, strzałkami, klawiszami 1–4 lub krzyżakiem kontrolera.
+  Wybierz slot myszą, strzałkami lub klawiszami 1–4.
   Kliknij albo naciśnij Enter lub A, aby zabrać przedmiot. Zastąpienie broni
-  wymaga ponownego potwierdzenia. Backspace lub B zamyka bagażnik.
+  wymaga ponownego potwierdzenia. Kliknij prawym przyciskiem myszy w dowolnym
+  miejscu, aby zamknąć bagażnik. Domyślnie zamknie się również po odsunięciu
+  postaci o około 4 cm.
 - W kooperacji wszyscy korzystają z tych samych czterech slotów. W danej chwili
   bagażnik może przeglądać jedna osoba. Punkt wznowienia przechowuje stan slotów.
 

@@ -42,6 +42,12 @@ function T.isBehind(matrix, spec, x, y)
     return (x-p[1])*f[1]+(y-p[2])*f[2] <= -spec.rear+0.25
 end
 
+function T.playerMoved(x, y, start)
+    local dx,dy = x-start[1],y-start[2]
+    -- Measure on the ground so the opening and reaching animations do not trip it.
+    return dx*dx+dy*dy >= 0.04^2
+end
+
 function T.vehicleMoved(matrix, origin)
     local p = matrix[4]
     return getDistanceBetweenPoints3D(p[1],p[2],p[3],origin[1],origin[2],origin[3]) > 0.50
