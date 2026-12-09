@@ -31,6 +31,7 @@ local function references(kind,row,visit)
     else
         for _,field in ipairs({"spawn","hide","survive"}) do visit("objectives",field) end
         if kind == "peds" then visit("vehicles","vehicle"); visit("vehicles","glue") end
+        if kind == "objects" then visit("vehicles","car") end
     end
 end
 

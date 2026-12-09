@@ -3,6 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.24 - Objects attached to vehicles
+- Every placed object (Objects tab, Edit selected) has a new "Attach to vehicle (ID, 0 = none)" field with offset X/Y/Z and rotation X/Y/Z. An attached object is fixed to the mission vehicle and moves and turns with it (ramps, roof lights, cargo, armour plates and so on).
+- "Free camera: edit route / place on vehicle" (in the object inspector): with a vehicle ID set it opens the visual glue editor with the object shown on the car. Click the vehicle to place it, R / F or the mouse wheel for height, arrow keys to move, Q / E and Z / X and C / V to turn, Alt for fine steps, Enter or right click to save. Without a vehicle ID the button still edits the route.
+- The object appears when its spawn objective starts and is removed if its vehicle is hidden or destroyed. The vehicle must spawn at or before the object (the mission check says so otherwise). An attached object has no route of its own; collisions follow the object's setting, so switch them off for decoration that should not push the car around.
+- The editor preview shows the object near the vehicle, not exactly on it. Saved in the existing object string as an extra trailing field, so older missions load unchanged. Untested in MTA.
+
 ## 0.4.23 - Glued actors: weapon and fighting
 - A glued actor now keeps its weapon in hand: it is equipped again after gluing and re-equipped on the clients if the game puts it away.
 - The heading follow no longer overrides the combat AI: while a glued actor aims or attacks (and for 1.5 seconds afterwards) it is turned by the AI towards its target, so melee and shooting work in every direction instead of only in front; when it is calm it turns with the vehicle again. Untested in MTA.

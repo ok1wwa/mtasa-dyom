@@ -137,7 +137,17 @@ function G.start(title,vehicleSpec,skin,values,options,onDone)
     setElementFrozen(vehicle,true)
     setElementInterior(vehicle,interior)
     setElementDimension(vehicle,getElementDimension(localPlayer))
-    local ped = createPed(skin or 0,vehicleSpec.x,vehicleSpec.y,vehicleSpec.z)
+    -- options.model: preview a map object instead of a character (object attachment)
+    local ped
+    if options.model then
+        ped = createObject(options.model,vehicleSpec.x,vehicleSpec.y,vehicleSpec.z)
+        if isElement(ped) then
+            setObjectScale(ped,options.scale or 1)
+            setElementCollisionsEnabled(ped,false)
+        end
+    else
+        ped = createPed(skin or 0,vehicleSpec.x,vehicleSpec.y,vehicleSpec.z)
+    end
     if not isElement(ped) then destroyElement(vehicle); return false end
     setElementInterior(ped,interior)
     setElementDimension(ped,getElementDimension(localPlayer))
@@ -145,12 +155,12 @@ function G.start(title,vehicleSpec,skin,values,options,onDone)
     local v = {x=values.x or 0,y=values.y or 0,z=values.z or 0,rx=values.rx or 0,ry=values.ry or 0,rz=values.rz or 0}
     local original = {}
     for k,value in pairs(v) do original[k] = value end
-    state = {vehicle=vehicle,ped=ped,values=v,original=original,standHeight=1,arc=options.arc}
+    state = {vehicle=vehicle,ped=ped,values=v,original=original,standHeight=options.model and 0 or 1,arc=options.arc,objectMode=options.model ~= nil}
     attachElements(ped,vehicle,v.x,v.y,v.z,v.rx,v.ry,v.rz)
     local rad = math.rad(vehicleSpec.rot or 0)
     local frame = {vehicleSpec.x+5*math.cos(rad),vehicleSpec.y+5*math.sin(rad),vehicleSpec.z+3,vehicleSpec.x,vehicleSpec.y,vehicleSpec.z+0.5}
     local session = {
-        hint = "Click on the vehicle: place the character there   |   R / F or mouse wheel: higher / lower   |   Arrow keys: move on the vehicle\n"
+        hint = "Click on the vehicle: place the "..(options.model and "object" or "character").." there   |   R / F or mouse wheel: higher / lower   |   Arrow keys: move on the vehicle\n"
             .."Q / E: turn   |   Z / X and C / V: tilt (lie down)   |   Hold Alt: fine adjustment   |   Backspace: reset   |   Enter or right click: save   |   Delete: cancel",
         onClick = onClick,onKey = onKey,onFrame = onFrame,onRender = onRender,
         onRightClick = function() dyomFreeCamFinish(true) end,
@@ -159,6 +169,10 @@ function G.start(title,vehicleSpec,skin,values,options,onDone)
         local finished = state
         state = nil
         if finished then
+            if isElement(finished.ped) then
+                finished.wx,finished.wy,finished.wz = getElementPosition(finished.ped)
+                finished.wrx,finished.wry,finished.wrz = getElementRotation(finished.ped)
+            end
             if isElement(finished.ped) then destroyElement(finished.ped) end
             if isElement(finished.vehicle) then destroyElement(finished.vehicle) end
         end
@@ -166,6 +180,8 @@ function G.start(title,vehicleSpec,skin,values,options,onDone)
         if not result or not finished then return onDone(nil) end
         local out = {}
         for k,value in pairs(finished.values) do out[k] = math.floor(value*100+0.5)/100 end
+        out.wx,out.wy,out.wz = finished.wx,finished.wy,finished.wz
+        out.wrx,out.wry,out.wrz = finished.wrx,finished.wry,finished.wrz
         onDone(out)
     end,70,session)
     if not started then destroyPreviews(); state = nil; return false end
