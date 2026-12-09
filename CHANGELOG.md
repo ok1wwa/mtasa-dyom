@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.29 - Mission music
+- The Mission tab has a "Music link" and a "Volume %" field plus a "Preview music" button. When the mission runs, the link plays as looping background music for the player (and for co-op partners) until the mission ends. Players can mute or unmute it with `/dyommusic`.
+- Web links only: paste a direct mp3 / ogg link. Google Drive share links (`.../file/d/ID/view`) and Dropbox share links are converted to direct download links automatically. Drive can refuse large files or limit traffic, so a file host that gives a plain link is more reliable. If a link cannot be loaded, the chat says so. The link is saved with the mission and checked when saving (http / https only).
+- Not in this version: sound objectives, sounds attached to objects. Untested in MTA.
+
 ## 0.4.28 - Vehicle routes: the vehicle drives on the road, not in it
 - Points placed on a surface sat too low, so the ghost and the vehicle drove with the body inside the road. The lift above the surface now comes from the vehicle's real bounding box (at least 0.55 m above the surface).
 - New in the vehicle route tool: Page Up / Page Down raise or lower the whole route (0.1 m, Shift = 0.5 m), so an already drawn route can be corrected without placing it again. Routes drawn with 0.4.27 on the ground need this (or a redraw). Untested in MTA.

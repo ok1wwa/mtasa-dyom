@@ -273,6 +273,10 @@ local function cleanMission(m)
         peds = {}, vehicles = {}, pickups = {}, objectives = {},
     }
     if keyOf(c.name) == "" then return nil, "Give the mission a name." end
+    local music,musicError = D.musicUrl(m.music)
+    if not music then return nil,musicError end
+    c.music = music
+    c.musicVolume = clamp(int(m.musicVolume,60,100),0,100)
 
     local s = m.start
     c.start = {
@@ -2511,6 +2515,7 @@ function startMission(p,m,pays,members,randomSkins,point)
     end
     DyomObjects.prepareRun(p,m)
     triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members)
+    if (m.music or "") ~= "" then triggerClientEvent(audience(s),"dyom:music",resourceRoot,m.music,m.musicVolume or 60) end
     local ok,reason = spawnParticipant(s,p,0)
     for i,guest in ipairs(s.members) do
         if not ok then break end

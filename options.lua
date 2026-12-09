@@ -442,6 +442,25 @@ function D.inStage(row, index)
     return row and row.spawn <= index and (row.hide == 0 or index <= row.hide)
 end
 
+-- Mission music link: only http(s) links; Google Drive and Dropbox share links are turned into direct download links.
+-- Returns the usable link ("" when empty) or nil, reason when the text is not a link.
+function D.musicUrl(text)
+    text = tostring(text or ""):gsub("^%s+",""):gsub("%s+$","")
+    if text == "" then return "" end
+    if #text > 400 then return nil,"The music link is too long." end
+    if not text:find("^https?://[%w%-%.]+") or text:find("[%c%s\"'<>]") then return nil,"The music link must be a web address (http or https)." end
+    local id = text:match("^https?://drive%.google%.com/file/d/([%w_%-]+)")
+        or text:match("^https?://drive%.google%.com/open%?.*id=([%w_%-]+)")
+        or text:match("^https?://drive%.google%.com/uc%?.*id=([%w_%-]+)")
+        or text:match("^https?://docs%.google%.com/uc%?.*id=([%w_%-]+)")
+    if id then return "https://drive.google.com/uc?export=download&id="..id end
+    if text:find("^https?://www%.dropbox%.com/") then
+        text = text:gsub("[?&]dl=0",""):gsub("[?&]raw=1","")
+        text = text..(text:find("?",1,true) and "&dl=1" or "?dl=1")
+    end
+    return text
+end
+
 function D.waypoints(path)
     local result = {}
     for point in (path .. ";"):gmatch("(.-);") do

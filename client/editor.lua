@@ -1235,6 +1235,10 @@ function syncMeta()
     M.reward = fieldNum(gui.reward, 0)
     M.weather = fieldNum(gui.weather, 0)
     M.hour = fieldNum(gui.hour, 12)
+    if gui.music then
+        M.music = fieldText(gui.music)
+        M.musicVolume = math.max(0,math.min(100,math.floor(fieldNum(gui.musicVolume,60))))
+    end
     if gui.timerMode then
         M.timerMode = gui.timerMode.get()
         M.timerSeconds = math.max(5,math.floor(fieldNum(gui.timerSeconds,600)))
@@ -1347,6 +1351,10 @@ local function applyMissionToGui()
     guiSetText(gui.reward, tostring(M.reward or 0))
     selectNumber(gui.weather,M.weather or 0)
     guiSetText(gui.hour, tostring(M.hour or 12))
+    if gui.music then
+        guiSetText(gui.music,M.music or "")
+        guiSetText(gui.musicVolume,tostring(M.musicVolume or 60))
+    end
     if gui.timerMode then
         gui.timerMode.set(M.timerMode or "off")
         guiSetText(gui.timerSeconds,tostring(M.timerSeconds or 600))
@@ -1847,6 +1855,15 @@ local function buildGui()
                 start.rot = values.rot
                 refresh()
             end,previewRotation,function() previewRotation(start.rot or 0) end)
+    end)
+    rowLabel(tMission,"Music link",10,121,70)
+    gui.music = edit(tMission,M.music or "",85,121,290)
+    rowLabel(tMission,"Volume %",10,153,70)
+    gui.musicVolume = edit(tMission,M.musicVolume or 60,85,153,50)
+    button(tMission,"Preview music",145,150,150,function()
+        local url,reason = D.musicUrl(fieldText(gui.music))
+        if not url then return say(reason) end
+        DyomMusic.preview(url,fieldNum(gui.musicVolume,60))
     end)
     layout.alignFormTop(tMission,10)
     button(tPlayer,"Browse skins",10,188,181,function()
