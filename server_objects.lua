@@ -124,6 +124,8 @@ end
 
 local function destroySessionObjects(s)
     clearCurrentObjective(s)
+    if isTimer(s.attachWatch) then killTimer(s.attachWatch) end
+    s.attachWatch = nil
     for id, entry in pairs(s.objects or {}) do
         if entry.camera then DyomCameras.remove(s, id) end
         removeEffect(s, entry)
@@ -254,6 +256,34 @@ local function startObjectMove(s, entry, resume)
     step()
 end
 
+-- Objects attached to vehicles: attach when the vehicle appears, remove the object when its vehicle is gone.
+local function watchAttached(s)
+    local any
+    for id, entry in pairs(s.objects or {}) do
+        if entry.car and isElement(entry.el) then
+            any = true
+            local spec = entry.spec
+            local car = DyomRunVehicle(s.host, entry.car)
+            if not car then
+                if entry.attached then
+                    entry.attached = nil
+                    if s.objects[id] == entry then
+                        if entry.camera then DyomCameras.remove(s, id) end
+                        removeEffect(s, entry)
+                        destroyObjMarker(entry)
+                        destroyElement(entry.el)
+                        s.objects[id] = nil
+                    end
+                end
+            elseif entry.attached ~= car then
+                attachElements(entry.el, car, spec.ax, spec.ay, spec.az, spec.arx, spec.ary, spec.arz)
+                entry.attached = car
+            end
+        end
+    end
+    if not any and isTimer(s.attachWatch) then killTimer(s.attachWatch); s.attachWatch = nil end
+end
+
 local function spawnObjectEntry(s, id, spec, noMove)
     if spec.effect then return installEffect(s, id, spec) end
     if spec.camera then
@@ -299,7 +329,15 @@ local function spawnObjectEntry(s, id, spec, noMove)
         local color = (D and D.arrowColors and D.arrowColors[spec.arrowColor]) or { 255, 195, 70 }
         entry.arrow = createArrowFor(s, el, color[1], color[2], color[3], (spec.arrowSize or 1.0) * 0.7, 1.4)
     end
-    if spec.move and not noMove then startObjectMove(s, entry) end
+    if (spec.car or 0) > 0 then
+        entry.car = spec.car
+        local car = DyomRunVehicle(s.host, spec.car)
+        if car then
+            attachElements(el, car, spec.ax, spec.ay, spec.az, spec.arx, spec.ary, spec.arz)
+            entry.attached = car
+        end
+        s.attachWatch = s.attachWatch or setTimer(function() watchAttached(s) end, 400, 0)
+    elseif spec.move and not noMove then startObjectMove(s, entry) end
     return entry
 end
 
@@ -396,7 +434,7 @@ function O.restoreRunState(host,rows,stage)
             if not entry then return false end
             if not entry.camera and not entry.effect then
                 entry.hp = state.hp
-                if state.position then
+                if state.position and not entry.car then
                     setElementPosition(entry.el,unpack(state.position))
                     setElementRotation(entry.el,unpack(state.rotation))
                 end

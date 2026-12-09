@@ -417,6 +417,7 @@ function O.defaultObject(model, x, y, z, rx, ry, rz, interior)
         arrow = false,
         arrowSize = 1.0,
         arrowColor = "default",
+        car = 0, ax = 0, ay = 0, az = 0, arx = 0, ary = 0, arz = 0,
     }
 end
 
@@ -431,6 +432,8 @@ function O.normalize(raw)
     local ry = (tonumber(raw.ry) or 0) % 360
     local rz = (tonumber(raw.rz ~= nil and raw.rz or raw.rot) or 0) % 360
     local arrowColor = tostring(raw.arrowColor or "default")
+    -- attached to a mission vehicle (not for cameras and effects; an attached object has no route of its own)
+    local attachedTo = (raw.camera or raw.effect) and 0 or clamp(math.floor(tonumber(raw.car) or 0), 0, 50)
     local D = DyomOptions
     if arrowColor ~= "default" and not (D and D.arrowColors and D.arrowColors[arrowColor]) then
         arrowColor = "default"
@@ -455,7 +458,11 @@ function O.normalize(raw)
         arrowColor = arrowColor,
         camera = normalizeCamera(raw.camera),
         effect = normalizeEffect(raw.effect),
-        move = (not raw.camera and not raw.effect) and normalizeMove(raw.move) or nil,
+        move = (not raw.camera and not raw.effect and attachedTo == 0) and normalizeMove(raw.move) or nil,
+        car = attachedTo,
+        ax = clamp(tonumber(raw.ax) or 0, -30, 30), ay = clamp(tonumber(raw.ay) or 0, -30, 30),
+        az = clamp(tonumber(raw.az) or 0, -30, 30),
+        arx = (tonumber(raw.arx) or 0) % 360, ary = (tonumber(raw.ary) or 0) % 360, arz = (tonumber(raw.arz) or 0) % 360,
     }
 end
 
@@ -478,7 +485,10 @@ function O.encode(list)
                 obj.scale, obj.interior, obj.spawn, obj.hide, flags, obj.hp,
                 obj.arrowSize, obj.arrowColor, toHexStr(obj.name)
             )
-            if obj.effect then
+            if obj.car > 0 then
+                token = token .. ",,," .. "," .. ("%d:%.3f:%.3f:%.3f:%.2f:%.2f:%.2f"):format(
+                    obj.car, obj.ax, obj.ay, obj.az, obj.arx, obj.ary, obj.arz)
+            elseif obj.effect then
                 token = token .. ",,," .. encodeEffect(obj.effect)
             elseif obj.move then
                 token = token .. "," .. (obj.camera and encodeCamera(obj.camera) or "") .. "," .. encodeMove(obj.move)
@@ -508,7 +518,12 @@ function O.decode(data)
         if token ~= "" then
             if #list >= O.MAX_OBJECTS then return nil, "Too many placed objects (max 80)." end
             local base = string.rep("([^,]+),", 15) .. "([^,]*)"
-            local m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex, cam, mv, fx = token:match("^" .. base .. ",([^,]*),([^,]*),([^,]*)$")
+            local att
+            local m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex, cam, mv, fx
+            m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex, cam, mv, fx, att = token:match("^" .. base .. ",([^,]*),([^,]*),([^,]*),([^,]*)$")
+            if not m then
+                m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex, cam, mv, fx = token:match("^" .. base .. ",([^,]*),([^,]*),([^,]*)$")
+            end
             if not m then
                 m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex, cam, mv = token:match("^" .. base .. ",([^,]*),([^,]*)$")
             end
@@ -517,6 +532,12 @@ function O.decode(data)
             end
             if not m then
                 m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex = token:match("^" .. base .. "$")
+            end
+            local attach = {}
+            if att and att ~= "" then
+                local car, ax, ay, az, arx, ary, arz = att:match("^([^:]*):([^:]*):([^:]*):([^:]*):([^:]*):([^:]*):([^:]*)$")
+                attach = { car = tonumber(car), ax = tonumber(ax), ay = tonumber(ay), az = tonumber(az),
+                    arx = tonumber(arx), ary = tonumber(ary), arz = tonumber(arz) }
             end
             m, x, y, z = tonumber(m), tonumber(x), tonumber(y), tonumber(z)
             rx, ry, rz, sc = tonumber(rx), tonumber(ry), tonumber(rz), tonumber(sc)
@@ -542,6 +563,8 @@ function O.decode(data)
                 camera = decodeCamera(cam),
                 move = decodeMove(mv),
                 effect = decodeEffect(fx),
+                car = attach.car, ax = attach.ax, ay = attach.ay, az = attach.az,
+                arx = attach.arx, ary = attach.ary, arz = attach.arz,
             })
             if not obj then return nil, "Placed object has out-of-range values." end
             list[#list + 1] = obj
@@ -577,6 +600,13 @@ O.inspectorFields = {
     { key = "breakable",   label = "Breakable (destructible)",       default = false },
     { key = "hp",          label = "Breakable health (HP)",          default = 100, min = 10,    max = 5000 },
     { key = "bar",         label = "Show healthbar (breakable)",     default = true },
+    { key = "car",         label = "Attach to vehicle (ID, 0 = none)", default = 0,  min = 0,     max = 50 },
+    { key = "ax",          label = "Attached: offset X (m)",         default = 0,   min = -30,   max = 30,   float = true },
+    { key = "ay",          label = "Attached: offset Y (m)",         default = 0,   min = -30,   max = 30,   float = true },
+    { key = "az",          label = "Attached: offset Z (m)",         default = 0,   min = -30,   max = 30,   float = true },
+    { key = "arx",         label = "Attached: rotation X",           default = 0,   min = 0,     max = 360,  float = true },
+    { key = "ary",         label = "Attached: rotation Y",           default = 0,   min = 0,     max = 360,  float = true },
+    { key = "arz",         label = "Attached: rotation Z",           default = 0,   min = 0,     max = 360,  float = true },
     { key = "frozen",      label = "Frozen (static)",                default = true },
     { key = "collisions",  label = "Collisions enabled",             default = true },
     { key = "doublesided", label = "Double-sided rendering",         default = false },
@@ -692,6 +722,15 @@ if D then
                 for i, obj in ipairs(objs) do
                     if obj.spawn > objCount or obj.hide > objCount or (obj.hide > 0 and obj.hide < obj.spawn) then
                         return false, ("Invalid spawn/hide stage on Object #%d (%s)."):format(i, obj.name)
+                    end
+                    if obj.car > 0 then
+                        local car = m.vehicles and m.vehicles[obj.car]
+                        if not car then
+                            return false, ("Object #%d (%s) is attached to vehicle ID %d, which does not exist."):format(i, obj.name, obj.car)
+                        end
+                        if (car.spawn or 0) > obj.spawn then
+                            return false, ("Object #%d (%s) spawns before its vehicle ID %d does."):format(i, obj.name, obj.car)
+                        end
                     end
                 end
                 for i, o in ipairs(m.objectives or {}) do

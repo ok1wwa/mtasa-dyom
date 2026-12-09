@@ -861,6 +861,13 @@ local function startActor(s, data)
     return ped
 end
 
+-- Used by the placed-object runtime: the live vehicle with this mission ID for the player's run.
+function DyomRunVehicle(host,id)
+    local s = running[host]
+    local vehicle = s and s.vehs[id]
+    if isElement(vehicle) then return vehicle end
+end
+
 local function startVehicle(s, data)
     local vehicle = track(s,s.all,createVehicle(data.model,data.x,data.y,data.z,0,0,data.rot),data.interior)
     if not vehicle then return nil end
