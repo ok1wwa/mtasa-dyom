@@ -1166,6 +1166,58 @@ addEventHandler("onClientClick",root,function(button,state)
     lastClick = nil
 end)
 
+-- Drag a row of a mission list to a new position; editor.lua sets L.onRowMove(page,row,boundary).
+local rowDrag
+local function rowOrigin(paper)
+    if nativeMode and paper.right then
+        local stride,header,_,range = nativeListMetrics(paper)
+        local scroll = guiGridListGetVerticalScrollPosition(paper.grid) or 0
+        return paper.box.y+header-range*scroll/100,stride
+    end
+    paperScroll(paper)
+    return paper.box.y+26-paper.offset*paper.box.rowHeight,paper.box.rowHeight
+end
+local function dragBoundary(paper,my)
+    local origin,stride = rowOrigin(paper)
+    local count = guiGridListGetRowCount(paper.grid)
+    return math.max(0,math.min(count,math.floor((my-origin)/stride+0.5))),origin,stride
+end
+addEventHandler("onClientClick",root,function(button,state)
+    if button ~= "left" or state ~= "down" then return end
+    rowDrag = nil
+    if not L.onRowMove or popup or not guiGetVisible(L.window) or (L.blocked and L.blocked()) then return end
+    local mx,my = cursor()
+    if not mx then return end
+    local paper = paperAt(mx,my)
+    local row = paper and paper.right and rowAt(paper,mx,my)
+    if row then rowDrag = {paper=paper,page=paper.page,row=row,x=mx,y=my} end
+end)
+addEventHandler("onClientRender",root,function()
+    if not rowDrag then return end
+    local drag = rowDrag
+    local mx,my = cursor()
+    if not mx or not guiGetVisible(L.window) or popup then rowDrag = nil; return end
+    if not drag.active and math.abs(my-drag.y) > 6 then drag.active = true end
+    if getKeyState("mouse1") then
+        if not drag.active then return end
+        local boundary,origin,stride = dragBoundary(drag.paper,my)
+        local box = drag.paper.box
+        local top0 = box.y+(nativeMode and 25/scale or 26)
+        local y = math.max(top0,math.min(box.y+box.h-4,origin+boundary*stride))
+        local x1,x2 = box.x+5,box.x+box.w-23
+        dxDrawRectangle(left+x1*scale,top+(y-1)*scale,(x2-x1)*scale,2*scale,tocolor(255,210,90,235),true)
+        dxDrawText(("Move to ID %d"):format(boundary < drag.row and boundary+1 or boundary),
+            left+(mx+12)*scale,top+(my+8)*scale,left+(mx+160)*scale,top+(my+30)*scale,
+            tocolor(255,230,150,255),1,"default-bold","left","top",false,false,true)
+        return
+    end
+    rowDrag = nil
+    if drag.active then
+        local boundary = dragBoundary(drag.paper,my)
+        if L.onRowMove then L.onRowMove(drag.page,drag.row,boundary) end
+    end
+end)
+
 addEventHandler("onClientKey",root,function(key,down)
     if not down or nativeMode or popup or (key~="mouse_wheel_up" and key~="mouse_wheel_down")
         or not guiGetVisible(L.window) or (L.blocked and L.blocked()) then return end

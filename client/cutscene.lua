@@ -208,7 +208,7 @@ local function updateFree(dt)
     setCameraMatrix(f.x, f.y, f.z, f.x + fx * 20, f.y + fy * 20, f.z + fz * 20, 0, f.fov)
 end
 
-function dyomStartFreeCam(title, frame, onDone, fov)
+function dyomStartFreeCam(title, frame, onDone, fov, session)
     if cut or free then return false end
     local x, y, z, lx, ly, lz
     if frame then x, y, z, lx, ly, lz = unpack(frame) else x, y, z, lx, ly, lz = getCameraMatrix() end
@@ -217,7 +217,7 @@ function dyomStartFreeCam(title, frame, onDone, fov)
         title = title, x = x, y = y, z = z,
         yaw = math.atan2(dx, dy), pitch = math.atan2(dz, math.sqrt(dx * dx + dy * dy)),
         dir = { 0, 1, 0 }, onDone = onDone, wasFrozen = isElementFrozen(localPlayer),
-        fov = clamp(tonumber(fov) or 70,20,120),
+        fov = clamp(tonumber(fov) or 70,20,120), session = session,
     }
     mouseDelay = 5
     engage()
@@ -243,6 +243,19 @@ local function confirmFree()
     endFree({ r(f.x), r(f.y), r(f.z), r(f.x + d[1] * 20), r(f.y + d[2] * 20), r(f.z + d[3] * 20), fov=f.fov })
 end
 
+-- Lets a free camera session end itself: save = true confirms the current frame, false cancels.
+function dyomFreeCamFinish(save)
+    if not free then return end
+    if save then
+        local f = free
+        local d = f.dir
+        local function r(v) return math.floor(v * 1000 + 0.5) / 1000 end
+        endFree({ r(f.x), r(f.y), r(f.z), r(f.x + d[1] * 20), r(f.y + d[2] * 20), r(f.z + d[3] * 20), fov=f.fov })
+    else
+        endFree(nil)
+    end
+end
+
 addEventHandler("dyom:started",resourceRoot,function()
     if free then endFree(nil) end
     if cut then dyomStopCutscene() end
@@ -250,12 +263,16 @@ end,true,"high")
 
 addEventHandler("onClientKey",root,function(key,down)
     if not free or not down or isCursorShowing() or isMTAWindowActive() then return end
+    local session = free.session
+    if session and session.onKey and session.onKey(key,free) then cancelEvent(); return end
+    if session then return end
     if key ~= "mouse_wheel_up" and key ~= "mouse_wheel_down" then return end
     free.fov = clamp(free.fov + (key == "mouse_wheel_up" and -5 or 5),20,120)
     cancelEvent()
 end)
 
 local function cancelCamera()
+    if free and free.session then return end
     if free and not isCursorShowing() and not isMTAWindowActive() then endFree(nil)
     elseif cut and cut.preview then dyomStopCutscene() end
 end
@@ -272,11 +289,20 @@ bindKey("space","down",function()
     end
 end)
 bindKey("mouse2","down",function()
-    if free then cancelCamera() end
+    if not free or isCursorShowing() or isMTAWindowActive() then return end
+    if free.session then
+        if free.session.onRightClick then free.session.onRightClick(free) end
+        return
+    end
+    cancelCamera()
 end)
 
 bindKey("mouse1","down",function()
     if not free or isCursorShowing() or isMTAWindowActive() then return end
+    if free.session then
+        if free.session.onClick then free.session.onClick(free) end
+        return
+    end
     triggerServerEvent("dyom:freecamTeleport",resourceRoot,free.x,free.y,free.z,getElementInterior(localPlayer))
 end)
 
@@ -321,6 +347,7 @@ addEventHandler("onClientPreRender", root, function(msec)
         if cut.preview and now - cut.t0 >= cut.o.seconds * 1000 + 400 then dyomStopCutscene() end
     elseif free then
         updateFree(dt)
+        if free and free.session and free.session.onFrame then free.session.onFrame(free,dt) end
     end
     local wanted = cut and cut.o.bars ~= false
     barsAmount = clamp(barsAmount + (wanted and 1 or -1) * dt * 2.5, 0, 1)
@@ -351,7 +378,13 @@ addEventHandler("onClientRender", root, function()
         end
     end
 
-    if free then
+    if free and free.session then
+        local session = free.session
+        outlined(tostring(free.title), 0, 24, sw, 60, tocolor(255, 215, 80, 255), 1.4, "default-bold", "center", "top")
+        dxDrawText("+", sw / 2 - 20, sh / 2 - 20, sw / 2 + 20, sh / 2 + 20, white, 1.4, "default-bold", "center", "center")
+        if session.onRender then session.onRender(free) end
+        if session.hint then outlined(session.hint, 0, sh - 100, sw, sh - 24, white, 1.05, "default-bold", "center", "bottom") end
+    elseif free then
         outlined("FREE CAMERA  -  " .. tostring(free.title), 0, 24, sw, 60, tocolor(255, 215, 80, 255),
             1.4, "default-bold", "center", "top")
         dxDrawText("+", sw / 2 - 20, sh / 2 - 20, sw / 2 + 20, sh / 2 + 20, white, 1.4, "default-bold",

@@ -70,8 +70,20 @@ local function removeEffect(s, entry)
     if entry and entry.effect then
         if isTimer(entry.timer) then killTimer(entry.timer) end
         entry.timer = nil
-        rawTriggerClient(sessionAudience(s), "dyom:effectClear", resourceRoot, entry.id)
+        rawTriggerClient(sessionAudience(s), entry.sound and "dyom:soundClear" or "dyom:effectClear", resourceRoot, entry.id)
     end
+end
+
+-- Sound objects play on the clients (client/object_sound.lua); the entry only tracks the lifecycle.
+local function installSound(s, id, spec)
+    local entry = { id = id, spec = spec, hp = 1, maxHp = 1, broken = false, effect = true, sound = true }
+    s.objects[id] = entry
+    local snd = spec.sound
+    if snd.url ~= "" then
+        rawTriggerClient(sessionAudience(s), "dyom:soundSet", resourceRoot, id, snd.url, snd.volume,
+            spec.x, spec.y, spec.z, snd.radius, snd.loop, spec.interior)
+    end
+    return entry
 end
 
 local function installEffect(s, id, spec)
@@ -124,6 +136,8 @@ end
 
 local function destroySessionObjects(s)
     clearCurrentObjective(s)
+    if isTimer(s.attachWatch) then killTimer(s.attachWatch) end
+    s.attachWatch = nil
     for id, entry in pairs(s.objects or {}) do
         if entry.camera then DyomCameras.remove(s, id) end
         removeEffect(s, entry)
@@ -187,7 +201,7 @@ local function startObjectMove(s, entry, resume)
     local mv = spec.move
     if not mv or not isElement(el) then return end
     local nodes = { { spec.x, spec.y, spec.z } }
-    for _, p in ipairs(mv.points) do nodes[#nodes + 1] = { p[1], p[2], p[3] + mv.zOffset } end
+    for _, p in ipairs(mv.points) do nodes[#nodes + 1] = { p[1], p[2], p[3] + mv.zOffset, p[4], p[5], p[6] } end
     local st = { i = resume and resume.i or 2, dir = resume and resume.dir or 1 }
     entry.moveState = st
     local function alive() return s.objects[entry.id] == entry and isElement(el) and not entry.broken end
@@ -224,10 +238,21 @@ local function startObjectMove(s, entry, resume)
         local function go()
             if not alive() then return end
             local time = math.max(50, dist / mv.speed * 1000)
-            moveObject(el, time, target[1], target[2], target[3], 0, 0, mv.spin * time / 1000, "Linear")
-            setTimer(arrive, time + 25, 1)
+            local drx, dry, drz = 0, 0, mv.spin * time / 1000
+            local hasRotation = target[4] ~= nil
+            if hasRotation then
+                -- turn to the point's own rotation by the shortest way while travelling there
+                local rx, ry, rz = getElementRotation(el)
+                drx, dry = (target[4] - rx + 180) % 360 - 180, (target[5] - ry + 180) % 360 - 180
+                drz = (target[6] - rz + 180) % 360 - 180 + drz
+            end
+            moveObject(el, time, target[1], target[2], target[3], drx, dry, drz, "Linear")
+            setTimer(function()
+                if hasRotation and alive() and mv.spin == 0 then setElementRotation(el, target[4], target[5], target[6]) end
+                arrive()
+            end, time + 25, 1)
         end
-        if mv.face and dx * dx + dy * dy > 0.01 then
+        if mv.face and target[4] == nil and dx * dx + dy * dy > 0.01 then
             local want = (-math.deg(math.atan2(dx, dy)) + mv.yawOffset) % 360
             local _, _, rz = getElementRotation(el)
             local diff = (want - rz + 180) % 360 - 180
@@ -243,7 +268,36 @@ local function startObjectMove(s, entry, resume)
     step()
 end
 
+-- Objects attached to vehicles: attach when the vehicle appears, remove the object when its vehicle is gone.
+local function watchAttached(s)
+    local any
+    for id, entry in pairs(s.objects or {}) do
+        if entry.car and isElement(entry.el) then
+            any = true
+            local spec = entry.spec
+            local car = DyomRunVehicle(s.host, entry.car)
+            if not car then
+                if entry.attached then
+                    entry.attached = nil
+                    if s.objects[id] == entry then
+                        if entry.camera then DyomCameras.remove(s, id) end
+                        removeEffect(s, entry)
+                        destroyObjMarker(entry)
+                        destroyElement(entry.el)
+                        s.objects[id] = nil
+                    end
+                end
+            elseif entry.attached ~= car then
+                attachElements(entry.el, car, spec.ax, spec.ay, spec.az, spec.arx, spec.ary, spec.arz)
+                entry.attached = car
+            end
+        end
+    end
+    if not any and isTimer(s.attachWatch) then killTimer(s.attachWatch); s.attachWatch = nil end
+end
+
 local function spawnObjectEntry(s, id, spec, noMove)
+    if spec.sound then return installSound(s, id, spec) end
     if spec.effect then return installEffect(s, id, spec) end
     if spec.camera then
         -- security cameras are drawn and run client-side (client/cameras.lua), no server object
@@ -288,7 +342,15 @@ local function spawnObjectEntry(s, id, spec, noMove)
         local color = (D and D.arrowColors and D.arrowColors[spec.arrowColor]) or { 255, 195, 70 }
         entry.arrow = createArrowFor(s, el, color[1], color[2], color[3], (spec.arrowSize or 1.0) * 0.7, 1.4)
     end
-    if spec.move and not noMove then startObjectMove(s, entry) end
+    if (spec.car or 0) > 0 then
+        entry.car = spec.car
+        local car = DyomRunVehicle(s.host, spec.car)
+        if car then
+            attachElements(el, car, spec.ax, spec.ay, spec.az, spec.arx, spec.ary, spec.arz)
+            entry.attached = car
+        end
+        s.attachWatch = s.attachWatch or setTimer(function() watchAttached(s) end, 400, 0)
+    elseif spec.move and not noMove then startObjectMove(s, entry) end
     return entry
 end
 
@@ -385,7 +447,7 @@ function O.restoreRunState(host,rows,stage)
             if not entry then return false end
             if not entry.camera and not entry.effect then
                 entry.hp = state.hp
-                if state.position then
+                if state.position and not entry.car then
                     setElementPosition(entry.el,unpack(state.position))
                     setElementRotation(entry.el,unpack(state.rotation))
                 end

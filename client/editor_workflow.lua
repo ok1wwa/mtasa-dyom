@@ -17,7 +17,7 @@ local function references(kind,row,visit)
     if kind == "objectives" then
         local actorIds = row.type == "kill" and D.ids(row.actors or "",100)
         if D.refsActor(row) and not (actorIds and #actorIds>0) then visit("peds","target") end
-        if D.vehicleTargets[row.type] then visit("vehicles","target") end
+        if D.vehicleTargets[row.type] and not (row.type == "gunner" and row.gunnerAnchor == "ground") then visit("vehicles","target") end
         if O.OBJECTIVE_TYPES[row.type] then visit("objects","target") end
         if row.type == "board" then visit("vehicles","vehicle") end
         if row.type == "kill" then visit("peds","actors",true) end
@@ -30,7 +30,8 @@ local function references(kind,row,visit)
         end
     else
         for _,field in ipairs({"spawn","hide","survive"}) do visit("objectives",field) end
-        if kind == "peds" then visit("vehicles","vehicle") end
+        if kind == "peds" then visit("vehicles","vehicle"); visit("vehicles","glue") end
+        if kind == "objects" then visit("vehicles","car") end
     end
 end
 
@@ -135,4 +136,44 @@ function W.splice(groups,group,at,insert,remove,clipboard)
     for i=#rows,1,-1 do rows[i] = nil end
     for i,row in ipairs(output) do rows[i] = row end
     return newIds,nil,nextClipboard,encoded
+end
+
+-- Move rows inside one group. order[newIndex] = oldIndex. References in every group are renumbered.
+function W.reorder(groups,group,order)
+    local rows,limit = groups[group],W.limits[group]
+    local newId = {}
+    for new,old in ipairs(order) do newId[old] = new end
+    local function map(id) return newId[id] or id end
+    local changes = {}
+    for kind,list in pairs(groups) do
+        for index,row in ipairs(list) do
+            local updates = remap(kind,row,group,map,limit)
+            if not updates then
+                return nil,("%s ID %d references a row that cannot be renumbered."):format(W.labels[kind],index)
+            end
+            changes[row] = updates
+        end
+    end
+    local encoded
+    if group == "objects" or group == "objectives" then
+        local objectDrafts = {}
+        local source = {}
+        if group == "objects" then for i,old in ipairs(order) do source[i] = rows[old] end else source = groups.objects end
+        for i,row in ipairs(source) do
+            local copy = W.copy(row)
+            for key,value in pairs(changes[row] or {}) do copy[key] = value end
+            objectDrafts[i] = copy
+        end
+        local err
+        encoded,err = O.encode(objectDrafts)
+        if not encoded then return nil,err end
+    end
+    for row,updates in pairs(changes) do
+        for key,value in pairs(updates) do row[key] = value end
+    end
+    local output = {}
+    for new,old in ipairs(order) do output[new] = rows[old] end
+    for i=#rows,1,-1 do rows[i] = nil end
+    for i,row in ipairs(output) do rows[i] = row end
+    return newId,nil,encoded
 end

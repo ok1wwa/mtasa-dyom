@@ -273,6 +273,15 @@ local function cleanMission(m)
         peds = {}, vehicles = {}, pickups = {}, objectives = {},
     }
     if keyOf(c.name) == "" then return nil, "Give the mission a name." end
+    local music,musicError = D.musicUrl(m.music)
+    if not music then return nil,musicError end
+    c.music = music
+    c.musicVolume = clamp(int(m.musicVolume,60,100),0,100)
+    c.musicMuteFrom = clamp(int(m.musicMuteFrom,0,100),0,100)
+    c.musicMuteTo = clamp(int(m.musicMuteTo,0,100),0,100)
+    if c.musicMuteTo > 0 and c.musicMuteTo <= c.musicMuteFrom then
+        return nil,"The music must stay muted at least one objective: \"Resume at\" has to be higher than \"Mute from\"."
+    end
 
     local s = m.start
     c.start = {
@@ -382,6 +391,10 @@ local function cleanMission(m)
         local ok, err = D.apply(D.objective(o.type),o,row)
         if not ok then return nil,("Objective #%d. %s"):format(i,err) end
         row.timeLimit = row.timeLimit or 0
+        local sound,soundError = D.musicUrl(row.sound)
+        if not sound then return nil,("Objective #%d. %s"):format(i,soundError) end
+        row.sound = sound ~= "" and sound or nil
+        if not row.sound then row.soundVolume,row.soundLoop = nil,nil end
         if row.interior == -1 then row.interior = c.start.int end
         if o.type == "collect" and row.weapon > 0 and not weaponAllowed(row.weapon) then
             return nil,("Objective #%d has an invalid weapon."):format(i)
@@ -601,6 +614,23 @@ local function after(s, ms, fn, list)
     end, ms, 1)
     list = list or s.timers
     list[#list + 1] = t
+end
+
+-- Releases the player from a vehicle they were glued to (objective "Glue player to vehicle").
+local function releaseGlue(s)
+    local glue = s.glue
+    if not glue then return end
+    s.glue = nil
+    local p = glue.player
+    if not isElement(p) then return end
+    detachElements(p)
+    if glue.locked then toggleAllControls(p,true,true,false) end
+    if glue.animated then setPedAnimation(p) end
+    if glue.gunner then
+        triggerClientEvent(p,"dyom:gunnerEnd",resourceRoot)
+        setElementAlpha(p,glue.alpha or 255)
+    end
+    if isElement(glue.anchor) then destroyElement(glue.anchor) end
 end
 
 local function clearCur(s)
@@ -829,7 +859,26 @@ local function startActor(s, data)
         -- a driver that chases the player moves its car from the player's client, which must also sync the vehicle
         if data.seat == 0 and data.driveMode and data.driveMode ~= "off" then setElementSyncer(vehicle,s.player,true) end
     end
+    if (data.glue or 0) > 0 then
+        local vehicle = s.vehs[data.glue]
+        if isElement(vehicle) then
+            setElementInterior(ped,getElementInterior(vehicle))
+            attachElements(ped,vehicle,data.glueX,data.glueY,data.glueZ,data.glueRx,data.glueRy,data.glueRz)
+            -- attaching can put the weapon away: equip it again
+            if data.weapon > 0 and data.ammo > 0 then setPedWeaponSlot(ped,getSlotFromWeapon(data.weapon)) end
+            setElementData(ped,"dyom:glued",{vehicle=vehicle,rz=data.glueRz,weapon=data.weapon},true,"deny")
+        elseif not s.restoring then
+            return nil
+        end
+    end
     return ped
+end
+
+-- Used by the placed-object runtime: the live vehicle with this mission ID for the player's run.
+function DyomRunVehicle(host,id)
+    local s = running[host]
+    local vehicle = s and s.vehs[id]
+    if isElement(vehicle) then return vehicle end
 end
 
 local function startVehicle(s, data)
@@ -845,6 +894,10 @@ local function startVehicle(s, data)
     end
     D.applyVehiclePaint(vehicle,data)
     D.applyVehicleParts(vehicle,data)
+    -- doors, hood and trunk opened in the editor
+    for door in tostring(data.openDoors or ""):gmatch("%d") do
+        setVehicleDoorOpenRatio(vehicle,tonumber(door),1)
+    end
     return vehicle
 end
 
@@ -1487,6 +1540,14 @@ function beginObjective(s)
     if kind == "countdown" then clock = o.seconds end
     triggerClientEvent(audience(s),"dyom:objective",resourceRoot,(kind == "message" or kind == "wait" or kind == "cutscene" or kind == "dialogue" or kind == "playerDialogue" or kind == "phoneCall") and "" or text,
         clock,s.idx,#m.objectives)
+    if (m.music or "") ~= "" and (m.musicMuteFrom or 0) > 0 then
+        -- mission music is muted for the objectives from "mute from" up to (not including) "resume at" (0 = to the end)
+        local from,to = m.musicMuteFrom,m.musicMuteTo or 0
+        triggerClientEvent(audience(s),"dyom:musicGate",resourceRoot,s.idx >= from and (to == 0 or s.idx < to))
+    end
+    if (o.sound or "") ~= "" then
+        triggerClientEvent(audience(s),"dyom:objectiveSound",resourceRoot,o.sound,o.soundVolume or 80,o.soundLoop == true)
+    end
     local function markPickups(ids)
         for _,id in ipairs(ids) do
             local pickup = s.pickups[id]
@@ -1765,6 +1826,63 @@ function beginObjective(s)
         else
             after(s,100,enterVehicle,s.objTimers)
         end
+    elseif kind == "gunner" then
+        releaseGlue(s)
+        if o.gunnerAction == "mount" then
+            local anchor,target
+            if o.gunnerAnchor == "ground" then
+                -- an invisible, frozen object marks the spot; the player is attached to it
+                anchor = createObject(1239,o.gunnerGX,o.gunnerGY,o.gunnerGZ+1)
+                if not anchor then return failMission(s,"Cannot create the gunner position.") end
+                setElementAlpha(anchor,0)
+                setElementCollisionsEnabled(anchor,false)
+                setElementFrozen(anchor,true)
+                setElementInterior(anchor,getElementInterior(p))
+                setElementDimension(anchor,s.dim)
+                target = anchor
+                if isPedInVehicle(p) then removePedFromVehicle(p) end
+                setElementPosition(p,o.gunnerGX,o.gunnerGY,o.gunnerGZ+1)
+                if not attachElements(p,anchor,0,0,0,0,0,o.gunnerRz) then
+                    destroyElement(anchor)
+                    return failMission(s,"Cannot mount the player here.")
+                end
+            else
+                if not liveVehicle() then return end
+                target = car
+                if isPedInVehicle(p) then removePedFromVehicle(p) end
+                setElementInterior(p,getElementInterior(car))
+                if not attachElements(p,car,o.gunnerX,o.gunnerY,o.gunnerZ,0,0,o.gunnerRz) then
+                    return failMission(s,"Cannot mount the player on this vehicle.")
+                end
+            end
+            if o.gunnerWeapon > 0 then
+                giveWeapon(p,o.gunnerWeapon,o.gunnerAmmo,true)
+                setPedWeaponSlot(p,getSlotFromWeapon(o.gunnerWeapon))
+            end
+            s.glue = {player=p,gunner=true,alpha=getElementAlpha(p),anchor=anchor}
+            setElementAlpha(p,0)   -- the gunner is invisible; only the aim crosshair and the shots are seen
+            triggerClientEvent(p,"dyom:gunner",resourceRoot,target)
+        end
+        after(s,100,function() advance(p) end,s.objTimers)
+    elseif kind == "glue" then
+        releaseGlue(s)
+        if o.glueAction == "attach" then
+            if not liveVehicle() then return end
+            if isPedInVehicle(p) then removePedFromVehicle(p) end
+            setElementInterior(p,getElementInterior(car))
+            if not attachElements(p,car,o.glueX,o.glueY,o.glueZ,o.glueRx,o.glueRy,o.glueRz) then
+                return failMission(s,"Cannot glue the player to this vehicle.")
+            end
+            s.glue = {player=p,locked=o.glueLock}
+            if o.glueLock then toggleAllControls(p,false,true,false) end
+            if (o.block or "") ~= "" then
+                if not setPedAnimation(p,o.block,o.anim,-1,true,false,false,false) then
+                    return failMission(s,"Animation name or block is invalid.")
+                end
+                s.glue.animated = true
+            end
+        end
+        after(s,100,function() advance(p) end,s.objTimers)
     elseif kind == "teleport" then
         after(s,150,function()
             if not isCurrent(s,o) then return end
@@ -1963,6 +2081,7 @@ function finishMission(s)
     local timeText = clockText(s)
     stopVehicleRoutes(s)
     if s.playerAnimation then setPedAnimation(p); s.playerAnimation = nil end
+    releaseGlue(s)
     for actor in pairs(s.actorActions) do stopActorActions(s,actor) end
     if s.pays and s.m.reward > 0 then givePlayerMoney(p, s.m.reward) end
     triggerClientEvent(audience(s), "dyom:banner", resourceRoot, "MISSION PASSED!",
@@ -1983,6 +2102,7 @@ function failMission(s, reason)
     clearCur(s)
     clearVehicleRules(s)
     if s.playerAnimation then setPedAnimation(s.player); s.playerAnimation = nil end
+    releaseGlue(s)
     local p = s.player
     retryTicket = retryTicket+1
     s.retryTicket = retryTicket
@@ -2323,6 +2443,7 @@ function stopMission(p, restore, silent)
     releaseCutsceneMotion(s)
     stopVehicleRoutes(s)
     clearVehicleRules(s)
+    releaseGlue(s)
     for i=#(s.members or {}),1,-1 do leaveGuest(s,s.members[i],true,true) end
     for _, timer in ipairs(s.timers) do if isTimer(timer) then killTimer(timer) end end
     clearCur(s)
@@ -2411,6 +2532,7 @@ function startMission(p,m,pays,members,randomSkins,point)
     end
     DyomObjects.prepareRun(p,m)
     triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members)
+    if (m.music or "") ~= "" then triggerClientEvent(audience(s),"dyom:music",resourceRoot,m.music,m.musicVolume or 60) end
     local ok,reason = spawnParticipant(s,p,0)
     for i,guest in ipairs(s.members) do
         if not ok then break end
