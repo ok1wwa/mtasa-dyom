@@ -26,23 +26,26 @@ local function resetCamera()
     if not cameraOwnedElsewhere() then setCameraTarget(localPlayer) end
 end
 
-local function removeWeaponProp(state, index)
+local pickupModels = {health=1240,armour=1242}
+
+local function removeTrunkProp(state, index)
     local prop = state.props[index]
     if prop and isElement(prop.object) then destroyElement(prop.object) end
     state.props[index] = nil
 end
 
-local function syncWeaponProps(state)
+local function syncTrunkProps(state)
     local vehicle = state.vehicle
     if not isElement(vehicle) then return end
     local matrix = getElementMatrix(vehicle)
     if not matrix then return end
     for i=1,T.slotCount do
         local slot = state.slots[i]
-        local model = slot and T.weaponModel(slot.item)
+        local pickup = slot and pickupModels[slot.item]
+        local model = pickup or (slot and T.weaponModel(slot.item))
         local old = state.props[i]
         if old and (old.model ~= model or not isElement(old.object)) then
-            removeWeaponProp(state,i)
+            removeTrunkProp(state,i)
         end
         if model and not state.props[i] then
             local x = (i%2 == 1 and -0.5 or 0.5)*state.spec.width
@@ -60,10 +63,14 @@ local function syncWeaponProps(state)
                     local width,length,height = maxX-minX,maxY-minY,maxZ-minZ
                     local size = math.max(width,length,height)
                     if size > 0 then scale = math.min(1,0.42/size) end
-                    -- Orient the longest axis down the tray to keep both columns clear.
-                    if width > length and width >= height then yaw = yaw+90
-                    elseif height > length then pitch = 90 end
+                    if not pickup then
+                        -- Orient long weapons down the tray to keep both columns clear.
+                        if width > length and width >= height then yaw = yaw+90
+                        elseif height > length then pitch = 90 end
+                    end
                 end
+                -- Stand the two GTA pickup models upright on the tray.
+                if pickup then z = z+(minZ and -minZ*scale or 0.12) end
                 setObjectScale(object,scale)
                 if attachElements(object,vehicle,x,y,z,pitch,0,yaw) then
                     state.props[i] = {object=object,model=model}
@@ -82,7 +89,7 @@ local function closeView(smooth, notify, walkedAway)
         return
     end
     view,hitAreas = nil,{}
-    for i=1,T.slotCount do removeWeaponProp(current,i) end
+    for i=1,T.slotCount do removeTrunkProp(current,i) end
     showCursor(false)
     if not cameraOwnedElsewhere() then
         for control,enabled in pairs(current.controls) do toggleControl(control,enabled) end
@@ -317,7 +324,7 @@ addEventHandler("dyom:trunkSlots",resourceRoot,function(token,slots)
     if view and view.token == token then
         view.slots,view.loaded = slots,true
         view.confirmIndex = nil
-        syncWeaponProps(view)
+        syncTrunkProps(view)
     end
 end)
 addEventHandler("dyom:trunkClosed",resourceRoot,function(token,smooth)
