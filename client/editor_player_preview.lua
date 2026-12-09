@@ -12,12 +12,42 @@ local backgroundWidth = math.min(sw,1280)
 local backgroundHeight = math.floor(backgroundWidth*sh/sw)
 local appearance,capture,status
 local showBackground = false
+local animation -- {model,block,clip,applied}: live preview of an actor animation instead of the still portrait
+
+local function subject()
+    if animation then return {model=animation.model,outfit="",weapon=0} end
+    return appearance
+end
 
 function V.interrupt()
     if not capture then return end
     local previous = capture
     capture = nil
     P.releaseStage(previous)
+end
+
+-- Play an animation on a skin in the right-hand preview panel while the animation browser is open.
+function V.animation(model,block,clip)
+    model = tonumber(model) or 0
+    if animation and animation.model == model then
+        animation.block,animation.clip,animation.applied = block,clip,false
+        return
+    end
+    V.interrupt()
+    animation = {model=model,block=block,clip=clip,applied=false}
+    status = nil
+end
+
+function V.stopAnimation()
+    if not animation then return end
+    animation = nil
+    V.interrupt()
+    status = nil
+end
+
+function V.animationActive() return animation ~= nil end
+function V.animationLabel()
+    return animation and animation.block and animation.clip and (animation.block.." / "..animation.clip) or ""
 end
 
 function V.set(model,outfit,weapon)
@@ -28,6 +58,10 @@ function V.set(model,outfit,weapon)
 end
 
 local function canCapture()
+    if animation then
+        return guiGetVisible(L.window) and isCursorShowing() and not isMTAWindowActive()
+            and not dyomCameraBusy() and not P.isOpen()
+    end
     return appearance and guiGetVisible(L.window) and L.selectedPage()==L.player and isCursorShowing()
         and not isMTAWindowActive() and not (L.blocked and L.blocked()) and not dyomCameraBusy()
 end
@@ -36,7 +70,7 @@ local function startStage(portrait)
     local size = crop*sw/feedWidth
     -- Give the model breathing room for hand-held equipment of different lengths.
     P.prepareStage(portrait,{w=size*0.82,h=size*0.82+82},163,false)
-    local ped = P.model(portrait,"ped",appearance.model)
+    local ped = P.model(portrait,"ped",subject().model)
     if not ped then return false end
     portrait.started = getTickCount()
     return true
@@ -46,9 +80,10 @@ addEventHandler("onClientPreRender",root,function(ms)
     showBackground = false
     if not canCapture() then
         V.interrupt()
+        if animation then status = nil end
         return
     end
-    if status then return end
+    if status and not (animation and capture) then return end
     if not capture then
         bg = isElement(bg) and bg or dxCreateScreenSource(backgroundWidth,backgroundHeight)
         feed = isElement(feed) and feed or dxCreateScreenSource(feedWidth,feedHeight)
@@ -61,13 +96,17 @@ addEventHandler("onClientPreRender",root,function(ms)
     end
     if capture.stage then
         local ped = capture.element
+        if animation and not animation.applied and isElement(ped) and isElementStreamedIn(ped)
+            and animation.block and animation.clip then
+            animation.applied = setPedAnimation(ped,animation.block,animation.clip,-1,true,false,false) and true or false
+        end
         if not capture.styledAt and isElementStreamedIn(ped) then
-            if appearance.model==0 then
+            if not animation and appearance.model==0 then
                 for _,item in ipairs(D.clothing(appearance.outfit) or {}) do
                     addPedClothes(ped,item[2],item[3],item[1])
                 end
             end
-            if appearance.weapon>0 then givePedWeapon(ped,appearance.weapon,1,true) end
+            if not animation and appearance.weapon>0 then givePedWeapon(ped,appearance.weapon,1,true) end
             capture.styledAt = capture.frames
         end
         P.drawStage(capture,ms)
@@ -89,8 +128,8 @@ addEventHandler("onClientHUDRender",root,function()
     showBackground = true
     if portrait.styledAt and portrait.frames >= portrait.styledAt+3 and portrait.stage.distance then
         status = dxUpdateScreenSource(feed,true) and "ready" or "unavailable"
-        V.interrupt()
-    elseif getTickCount()-portrait.started > 450 then
+        if not animation or status ~= "ready" then V.interrupt() end
+    elseif getTickCount()-portrait.started > 450 and status ~= "ready" then
         status = "unavailable"
         V.interrupt()
     end

@@ -140,6 +140,11 @@ D.specialActors = {
 D.specialSkin, D.specialNames = {}, {"None"}
 for _, s in ipairs(D.specialActors) do D.specialSkin[s[1]] = s[2]; D.specialNames[#D.specialNames+1] = s[1] end
 
+-- Gluing: an element is attached to a vehicle at an offset and rotation (for example a body in a Picador trunk).
+local glueOffsets = {f("glueX","Glue: offset X (m)",0,-10,10),f("glueY","Glue: offset Y (m)",0,-10,10),
+    f("glueZ","Glue: offset Z (m)",0,-10,10),f("glueRx","Glue: rotation X",0,0,360),
+    f("glueRy","Glue: rotation Y",0,0,360),f("glueRz","Glue: rotation Z",0,0,360)}
+
 D.peds = fields(stage(true),position,{
     b("mustSurvive","Must survive",false),
     t("name","Actor name","Actor"), b("bar","Show actor's name and health"),
@@ -168,9 +173,11 @@ D.peds = fields(stage(true),position,{
     b("dual","Akimbo (22, 26, 28, 32)"),
     n("vehicle","Put in a vehicle (ID, 0 = none)",0,0,50),
     n("seat","Seat",0,0,8),
-}, anim)
+    n("glue","Glue to vehicle (ID, 0 = none)",0,0,50),
+},glueOffsets,anim)
 
-local vehicleRouteSettings = {b("routeLoop","Loop route"),n("routeSpeed","Route speed (km/h)",30,10,75)}
+local vehicleRouteSettings = {b("routeLoop","Loop route"),n("routeSpeed","Route speed (km/h)",30,5,200),
+    {key="routePoints",label="Route points",default="",length=6000,hidden=true}}
 local vehiclePath = t("drivePath","Route waypoints","",450)
 D.vehiclePaint = {Black={16,16,16},White={242,242,242},Silver={170,175,181},Grey={92,96,102},
     Red={180,33,40},Orange={217,104,31},Yellow={234,192,42},Green={42,117,63},Blue={36,81,161},
@@ -196,6 +203,7 @@ D.vehicles = fields(stage(true),position,{
     t("name","Vehicle name","Vehicle"),n("model","Vehicle model ID",411,400,611),
     b("bar","Show vehicle health"),
     c("hp","Starting integrity (%)",100,{20,50,100,200}),
+    {key="openDoors",label="Open doors",default="",length=20,hidden=true},
     b("locked","Locked"),b("proof","Invulnerable"),b("bullets","Bulletproof"),
     b("explosions","Explosion-proof"),b("tyres","Tires invulnerable"),
     n("paintjob","Paintjob (-1 = default)",-1,-1,3),
@@ -222,12 +230,12 @@ D.types = {
     {"actorTask","Sequence"},{"actorAnimation","Animation"},{"modifyVehicle","Modify vehicle"},{"vehicleRoute","Drive route"},
     {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},
     {"missionItemCollect","Collect mission item"},{"missionItemDeliver","Deliver mission item"},
-    {"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
+    {"glue","Glue player to vehicle"},{"gunner","Mounted gunner"},{"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
 }
 D.names = {collect="Placed pick-up",wait="Timeout"}
 for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
 
-D.vehicleTargets = {enter=true,destroy=true,deliver=true,warp=true,damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true}
+D.vehicleTargets = {enter=true,destroy=true,deliver=true,warp=true,damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true,gunner=true}
 D.actorTargets = {kill=true,stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}
 D.itemObjectives = {missionItemCollect=true,missionItemDeliver=true}
 D.positions = {checkpoint=true,collect=true,deliver=true,teleport=true,missionItemCollect=true,missionItemDeliver=true}
@@ -249,7 +257,11 @@ local pickupIds = {t("pickups","Pick-up numbers (e.g. 1,2)","",120)}
 local interior = {n("interior","Interior ID",-1,-1,255)}
 local tail = {n("minimum","Minimum distance (m)",7,1,100),n("maximum","Maximum distance (m)",35,2,150),
     n("route","Move forward (m, 0 = stationary)",0,0,350)}
-local base = {t("text","Objective text","",100),n("timeLimit","Time limit (seconds, 0 = off)",0,0,3600)}
+-- Sound that starts with an objective and stops when the objective ends (mp3 / ogg link, Drive / Dropbox or YouTube).
+local audio = {t("sound","Sound link (plays during this objective)","",400),n("soundVolume","Sound volume %",80,0,100),
+    b("soundLoop","Loop the sound",false)}
+local base = {t("text","Objective text","",100),n("timeLimit","Time limit (seconds, 0 = off)",0,0,3600),
+    audio[1],audio[2],audio[3]}
 local markerColours = {c("markerColor","Marker colour","default",
     {"default","red","green","blue","yellow","orange","purple","white","cyan","pink"})}
 local objectivesWithMarkers = {checkpoint=true,collect=true,collectSet=true,approach=true,kill=true,
@@ -340,12 +352,22 @@ local extra = {
         {c("entrySpeed","Approach","instant",{"instant","walk","run","sprint"})}),
     countdown=seconds, message=seconds, wait=seconds,
     missionTimer={c("timerAction","Action","add",{"add","remove","off"}),n("timerSeconds","Seconds (add / remove)",30,1,3600)},
+    gunner=fields(targetCar,{c("gunnerAction","Action","mount",{"mount","dismount"}),
+        c("gunnerAnchor","Mount on","vehicle",{"vehicle","ground"}),
+        f("gunnerGX","Ground position X",0,-8100,8100),f("gunnerGY","Ground position Y",0,-8100,8100),
+        f("gunnerGZ","Ground position Z",0,-100,1000),
+        f("gunnerX","Position X on vehicle (m)",0,-10,10),f("gunnerY","Position Y on vehicle (m)",-0.3,-10,10),
+        f("gunnerZ","Position Z on vehicle (m)",1,-10,10),
+        f("gunnerRz","Facing (degrees, 0 = vehicle front / north on the ground)",0,0,360),
+        n("gunnerWeapon","Weapon (0 = keep current)",30,0,46),n("gunnerAmmo","Ammo",500,1,9999)}),
+    glue=fields(targetCar,{c("glueAction","Action","attach",{"attach","detach"}),b("glueLock","Lock player controls",true)},
+        glueOffsets,anim),
     teleport=fields(interior,{n("rot","Facing (degrees)",0,0,360),n("skin","Player skin ID (-1 = unchanged)",-1,-1,312)}),
     animation=fields(anim,seconds,{b("animationLoop","Loop animation",true),b("waitForAnimation","Wait for animation")}),
     actorAnimation=fields(targetActor,anim,seconds,{b("animationLoop","Loop animation",true)}),
 }
 function D.objective(kind)
-    if kind == "cutscene" then return fields(cutsceneSubtitle,cutsceneOptions,cutsceneFrames) end
+    if kind == "cutscene" then return fields(cutsceneSubtitle,audio,cutsceneOptions,cutsceneFrames) end
     if kind == "changeEnvironment" or kind == "missionTimer" then return fields({base[2]},extra[kind]) end
     if kind == "retryPoint" then return extra[kind] end
     return fields(base,D.positions[kind] and coords or {},extra[kind] or {},
@@ -354,7 +376,7 @@ end
 
 -- Fields shown in the inspector. Cutscene frames are set with the free camera instead.
 function D.inspector(kind)
-    if kind == "cutscene" then return fields(cutsceneSubtitle,cutsceneOptions) end
+    if kind == "cutscene" then return fields(cutsceneSubtitle,audio,cutsceneOptions) end
     if kind == "actorTask" or kind == "vehicleRoute" or kind == "playerRoute" then
         local options = D.objective(kind)
         options[#options] = nil
@@ -422,6 +444,43 @@ end
 
 function D.inStage(row, index)
     return row and row.spawn <= index and (row.hide == 0 or index <= row.hide)
+end
+
+-- Mission music link: only http(s) links; Google Drive and Dropbox share links are turned into direct download links.
+-- Returns the usable link ("" when empty) or nil, reason when the text is not a link.
+-- YouTube links: returns the 11 character video id and the start offset in seconds, or nil when it is not a video link.
+function D.youtubeId(text)
+    text = tostring(text or "")
+    local id = text:match("^https?://[%w%.]*youtube%.com/watch%?[^#]*v=([%w_%-]+)")
+        or text:match("^https?://[%w%.]*youtube%.com/shorts/([%w_%-]+)")
+        or text:match("^https?://[%w%.]*youtube%.com/embed/([%w_%-]+)")
+        or text:match("^https?://[%w%.]*youtube%.com/live/([%w_%-]+)")
+        or text:match("^https?://youtu%.be/([%w_%-]+)")
+    if not id or #id ~= 11 then return nil end
+    local start = tonumber(text:match("[?&]t=(%d+)")) or tonumber(text:match("[?&]start=(%d+)")) or 0
+    return id,math.min(start,86400)
+end
+
+function D.musicUrl(text)
+    text = tostring(text or ""):gsub("^%s+",""):gsub("%s+$","")
+    if text == "" then return "" end
+    if #text > 400 then return nil,"The audio link is too long." end
+    if not text:find("^https?://[%w%-%.]+") or text:find("[%c%s\"'<>]") then return nil,"The audio link must be a web address (http or https)." end
+    local video,start = D.youtubeId(text)
+    if video then return "https://www.youtube.com/watch?v="..video..(start > 0 and "&t="..start or "") end
+    if text:find("^https?://[%w%.]*youtube%.com") or text:find("^https?://youtu%.be") then
+        return nil,"That YouTube link is not a single video (playlists and channels are not supported)."
+    end
+    local id = text:match("^https?://drive%.google%.com/file/d/([%w_%-]+)")
+        or text:match("^https?://drive%.google%.com/open%?.*id=([%w_%-]+)")
+        or text:match("^https?://drive%.google%.com/uc%?.*id=([%w_%-]+)")
+        or text:match("^https?://docs%.google%.com/uc%?.*id=([%w_%-]+)")
+    if id then return "https://drive.google.com/uc?export=download&id="..id end
+    if text:find("^https?://www%.dropbox%.com/") then
+        text = text:gsub("[?&]dl=0",""):gsub("[?&]raw=1","")
+        text = text..(text:find("?",1,true) and "&dl=1" or "?dl=1")
+    end
+    return text
 end
 
 function D.waypoints(path)
@@ -496,6 +555,12 @@ function D.checkMission(m)
             local path = D.waypoints(ped.patrolPath or "")
             if not path or #path < 2 then return false,("Actor ID %d needs at least two patrol waypoints."):format(index) end
         end
+        if (ped.glue or 0) > 0 then
+            if ped.vehicle > 0 then return false,("Actor ID %d cannot be glued and in a vehicle seat."):format(index) end
+            if not D.inStage(m.vehicles[ped.glue],ped.spawn) then
+                return false,("Actor ID %d is glued to a vehicle that is not there when the actor appears."):format(index)
+            end
+        end
         if ped.vehicle > 0 then
             local vehicle = m.vehicles[ped.vehicle]
             local key = ped.vehicle .. ":" .. ped.seat
@@ -537,7 +602,11 @@ function D.checkMission(m)
             end
         end
         local car = m.vehicles[D.vehicleTargets[o.type] and o.target or o.vehicle]
-        if D.vehicleTargets[o.type] or o.type == "board" then
+        local groundGunner = o.type == "gunner" and o.gunnerAnchor == "ground"
+        if groundGunner and o.gunnerAction == "mount" and o.gunnerGX == 0 and o.gunnerGY == 0 and o.gunnerGZ == 0 then
+            return invalid("Set the ground position of the mounted gunner (Place visually button).")
+        end
+        if (D.vehicleTargets[o.type] or o.type == "board") and not groundGunner then
             if not D.inStage(car,i) then return invalid("Vehicle is unavailable on this stage.") end
             if o.seat and not seatExists(car,o.seat) then return invalid("Vehicle has no such seat.") end
             if o.type == "enter" and car.locked then return invalid("Vehicle is locked.") end

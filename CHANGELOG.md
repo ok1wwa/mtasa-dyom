@@ -3,6 +3,130 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.30 - Audio window, objective sounds, sound objects, YouTube
+- Settings tab: new "Audio..." button. The music link, volume and "Preview music" moved there from the Mission tab. New: "Mute the music from objective" and "Resume the music at objective" (0 = never / stay muted) silence the music for part of the mission.
+- Every objective has a "Sound link", "Sound volume %" and "Loop the sound". The sound starts with the objective and stops when the next objective begins (or the mission ends).
+- Objects tab: new "Place sound" button (list tag [SND]). A sound object plays its link in 3D while it is active (between its Spawn and Hide objective), gets quieter with distance and is silent beyond its radius. It can be previewed in its inspector.
+- YouTube video links work everywhere (music, objective sounds, sound objects, previews). They play in a small hidden in-game browser, so MTA asks once to allow the YouTube domains. Playlists are not supported, and videos that forbid embedding will stay silent.
+- `/dyommusic` (also `/dyomaudio`) now mutes all mission audio. At most 3 YouTube sounds play at once.
+- Untested in MTA: the YouTube domain request and playback, and `setBrowserVolume`.
+
+## 0.4.29 - Mission music
+- The Mission tab has a "Music link" and a "Volume %" field plus a "Preview music" button. When the mission runs, the link plays as looping background music for the player (and for co-op partners) until the mission ends. Players can mute or unmute it with `/dyommusic`.
+- Web links only: paste a direct mp3 / ogg link. Google Drive share links (`.../file/d/ID/view`) and Dropbox share links are converted to direct download links automatically. Drive can refuse large files or limit traffic, so a file host that gives a plain link is more reliable. If a link cannot be loaded, the chat says so. The link is saved with the mission and checked when saving (http / https only).
+- Not in this version: sound objectives, sounds attached to objects. Untested in MTA.
+
+## 0.4.28 - Vehicle routes: the vehicle drives on the road, not in it
+- Points placed on a surface sat too low, so the ghost and the vehicle drove with the body inside the road. The lift above the surface now comes from the vehicle's real bounding box (at least 0.55 m above the surface).
+- New in the vehicle route tool: Page Up / Page Down raise or lower the whole route (0.1 m, Shift = 0.5 m), so an already drawn route can be corrected without placing it again. Routes drawn with 0.4.27 on the ground need this (or a redraw). Untested in MTA.
+
+## 0.4.27 - Vehicle routes drawn with the free camera
+- New "Draw route (free camera)" button on the Vehicles tab, and in the Drive route objective: fly the camera, click to place route points anywhere (also in the air), exactly like the object route editor (E grab, Q delete, T insert, Backspace remove last, G air / surface, P ghost, R axis, , and . turn a point, K clear rotation, wheel distance). A translucent ghost vehicle drives the route while you edit.
+- Extra keys for vehicles: `-` / `=` change the speed (5 km/h steps, Shift = 1 km/h), `L` switches between loop and play once. The screen shows the speed and the drive time.
+- The points become a robotic recorded route (new `carrec_build.lua`): a smooth curve through the points, slower in tight corners, realistic acceleration and braking, the vehicle's pitch follows slopes, and point rotation (yaw / pitch / roll) is blended in. The vehicle follows it exactly and repeats it identically. The ghost plays the exact result. A route can last up to 180 s (the editor says if it is too long; raise the speed or use fewer points).
+- Up to 60 points per route. Points are saved (`routePoints`) so a route can be edited again later; "Record route" and "Clear route" clear them. Old routes (recorded or with plain waypoints) keep working; plain waypoint routes open as points to edit. Route speed now allows 5-200 km/h. Untested in MTA. If vehicles tilt the wrong way on slopes, tell me: the pitch direction is one constant.
+
+## 0.4.26 - Open doors, hood and trunk are kept in the mission
+- "Doors / panels" on the Vehicles tab only changed the editor preview and was forgotten when the mission started, so the trunk was closed in a test run. The choice is now saved with the vehicle (new field `openDoors`) and the doors, hood and trunk are opened when the vehicle spawns. Old missions load unchanged. Untested in MTA.
+
+## 0.4.25 - Object attachment: separate button, vehicle lookup fixed
+- The object inspector has its own "Free camera: place on vehicle" button above the old "Free camera: edit route" button; the route button no longer changes meaning.
+- Fixed "Vehicle ID x does not exist" when setting a vehicle ID on an object: the lookup used a variable the object editor does not have and now reads the mission's vehicles. Untested in MTA.
+
+## 0.4.24 - Objects attached to vehicles
+- Every placed object (Objects tab, Edit selected) has a new "Attach to vehicle (ID, 0 = none)" field with offset X/Y/Z and rotation X/Y/Z. An attached object is fixed to the mission vehicle and moves and turns with it (ramps, roof lights, cargo, armour plates and so on).
+- "Free camera: edit route / place on vehicle" (in the object inspector): with a vehicle ID set it opens the visual glue editor with the object shown on the car. Click the vehicle to place it, R / F or the mouse wheel for height, arrow keys to move, Q / E and Z / X and C / V to turn, Alt for fine steps, Enter or right click to save. Without a vehicle ID the button still edits the route.
+- The object appears when its spawn objective starts and is removed if its vehicle is hidden or destroyed. The vehicle must spawn at or before the object (the mission check says so otherwise). An attached object has no route of its own; collisions follow the object's setting, so switch them off for decoration that should not push the car around.
+- The editor preview shows the object near the vehicle, not exactly on it. Saved in the existing object string as an extra trailing field, so older missions load unchanged. Untested in MTA.
+
+## 0.4.23 - Glued actors: weapon and fighting
+- A glued actor now keeps its weapon in hand: it is equipped again after gluing and re-equipped on the clients if the game puts it away.
+- The heading follow no longer overrides the combat AI: while a glued actor aims or attacks (and for 1.5 seconds afterwards) it is turned by the AI towards its target, so melee and shooting work in every direction instead of only in front; when it is calm it turns with the vehicle again. Untested in MTA.
+
+## 0.4.22 - Glued actors turn with the vehicle
+- An actor glued to a vehicle kept the heading it had in the world when the vehicle turned. Every client now turns glued actors each frame to the vehicle's heading plus the actor's glue rotation Z, so they rotate with the car. New file `client/glued_actors.lua`. Tilting (glue rotation X / Y) is not followed this way. Untested in MTA.
+
+## 0.4.21 - Mounted gunner: hidden HUD, gunner on the ground
+- While the gunner is mounted, the game HUD (weapon, ammo, health, armour, money, clock, radar, wanted stars, vehicle and area names, breath) and the mission HUD (objective text and info lines) are hidden; only the crosshair stays. Everything returns on dismount, mission end or fail. The small debug readout is gone.
+- The Mounted gunner objective has a new option **Mount on**: "vehicle" (as before) or "ground". With "ground" the gunner stands at a chosen spot (an invisible anchor object holds the player there), no vehicle is needed, and Ground position X / Y / Z are set with the **Place visually (camera)** button: fly with the free camera, click on the ground, R / F or the mouse wheel adjust the height, Q / E the facing, Enter or right click saves, Delete cancels. Saving is refused (validation) while the ground position is still 0, 0, 0.
+- Untested in MTA.
+
+## 0.4.20 - Mounted gunner: weapon hidden with an empty model
+- Shrinking the draw distance did not hide the held weapon. The gunner's weapon model is now replaced with an empty model (new file `client/invisible.dff`) while mounted and restored on dismount, mission end or fail. Side effect: other weapons of the same model (for example enemies with the same gun) look empty too while the gunner objective is active. Untested in MTA.
+
+## 0.4.19 - Mounted gunner: no turn limit, hidden weapon
+- The camera turn limit is gone (the "Max camera rotation" option was removed); the player can look all around.
+- The weapon the gunner holds is hidden as well: while mounted, the draw distance of the held weapon's model is set to nothing, and restored on dismount. Untested in MTA, this is the part most likely to need another approach if the weapon stays visible.
+
+## 0.4.18 - Mounted gunner: normal camera, invisible glued player
+- The first-person camera of the Mounted gunner is gone. The player is glued to the vehicle at the chosen spot and stays invisible while mounted (visibility returns on dismount, mission end or fail), the normal game camera is used, and the player always aims so the game's crosshair is shown. Movement, jump, crouch and weapon switching are blocked.
+- The camera is held inside the Max camera rotation arc around the facing: when the mouse pushes past the limit the camera is set back to the limit instead of turning further. A small readout at the bottom left shows the turn angle against the limit, an internal sign, the weapon and the ammo. Untested in MTA.
+
+## 0.4.17 - Visual glue editor
+- Glued characters can now be placed with the mouse. Actors tab: new **Glue position...** button (the actor needs "Glue to vehicle" set first). Glue player to vehicle and Mounted gunner objectives: new **Place visually (camera)** button in the inspector.
+- A free camera opens with the vehicle and a preview character. Click on the vehicle to put the character at that spot, R / F or the mouse wheel raise and lower it, arrow keys move it on the vehicle, Q / E turn it, Z / X and C / V tilt it (for lying down), Alt makes every adjustment fine, Backspace resets, Enter or right click saves, Delete cancels. The pink line shows the facing; for the mounted gunner the yellow lines show the camera arc.
+- Untested in MTA.
+
+## 0.4.15 - Mounted gunner objective
+- New objective **Mounted gunner** (Optional: Player): the player is glued on top of a vehicle (position X / Y / Z on the vehicle and facing are adjustable) and sees the world in first person with a crosshair in the centre of the screen, like riding on a car roof and shooting. The camera can only turn within **Max camera rotation** degrees around the facing (default 180), pitch is limited too, and the character's body follows the camera. Movement keys, crouch and weapon switching are blocked; firing works with the mission weapon (default AK-47, weapon 0 keeps the current one).
+- Add a second Mounted gunner objective with the action "dismount" to release the player. The mission ending or failing also releases the player.
+- The existing "Allow drive-by" checkbox on the vehicle objectives is unchanged. Untested in MTA, so the best values for the vehicle position will need trying in-game.
+
+## 0.4.13 - Glue actors and the player to vehicles
+- **Actors:** new actor options "Glue to vehicle (ID, 0 = none)" plus offset X / Y / Z and rotation X / Y / Z. The actor is attached to the vehicle for as long as it exists (for example in a Picador trunk, combined with an actor animation). It cannot also have a vehicle seat. The vehicle must exist when the actor appears; changing or deleting vehicle IDs updates the glue reference.
+- **Player:** new objective "Glue player to vehicle" (Optional: Vehicles) with Action attach / detach, the same offset and rotation fields, an optional animation and "Lock player controls". The player stays glued until a detach objective, or until the mission ends or fails.
+- Untested in MTA. Glued enemies keep their normal AI, so use a Legacy / neutral actor for a passive passenger.
+
+## 0.4.12 - XYZ rotation on object route points
+- Every object route point can now carry its own X, Y and Z rotation. The object turns to that rotation by the shortest way while travelling to the point. Points without a rotation keep the old behaviour (automatic facing or none), and existing missions load unchanged.
+- In the route editor: R switches the active axis (X / Y / Z), "," and "." turn the point under the crosshair (or the grabbed or last one) by 15 degrees, Shift for 1 degree, and K clears the rotation again. A pink arrow shows the heading and the label shows the values. The ghost follows the rotations.
+- Untested in MTA.
+
+## 0.4.11 - Free-camera object route editor
+- The object inspector's route button is now **Edit route (free camera)**. You fly with the free camera and place route points anywhere, including in the air, instead of clicking on the ground.
+- Real-time editing: the route is drawn live with numbered points. E picks up the point nearest to the crosshair and moves it with your aim until you click or press E again; Q deletes the nearest point; T inserts a point after the nearest one; Backspace removes the last point; left click adds a point (or drops a grabbed one).
+- The mouse wheel sets how far ahead of the camera a point lands (Shift for steps of 5); G switches between placing in the air and snapping to the surface under the crosshair.
+- Ghost path: a translucent copy of the object travels the route continuously using the object's speed, mode (once / loop / pingpong) and facing settings. P turns it on or off.
+- Enter or right click saves the route, Delete discards it. Routes are stored as exact positions (the height offset is reset to 0 when you save with the new editor). The usual limit of 14 points applies.
+- Untested in MTA. The old ground-click waypoint tool is no longer used for objects.
+
+## 0.4.10 - Searchable pickers instead of dark drop-down menus
+- New searchable picker window (`client/picker.lua`) with a search box, optional category list, double-click to choose and Select / Cancel.
+- Objectives tab: the two drop-downs are replaced by one Add objective... button. The picker lists the categories on the left and the objectives of the chosen category on the right; searching matches category and objective names, and it reopens on the last category used.
+- Pick-ups tab: the pick-up name drop-down is now a Pick-up: ... button with a searchable list. Objects tab: the category drop-down is a button with a picker.
+- Actor, vehicle and objective inspectors: all option drop-downs (weapon, walk style, seat, group, behaviour, presets, colours and so on) are now buttons that open the picker. The clothing category and item menus are unchanged for now.
+- Untested in MTA.
+
+## 0.4.9 - Animation preview inside the Choose animation window
+- The live animation preview is now part of the Choose animation window, to the right of the animation list, with the selected animation's name under it. The side panel on the editor page was removed.
+- The preview runs only while the browser is open and stops when you press Select or Cancel.
+- Untested in MTA.
+
+## 0.4.8 - Animation preview moved up
+- The Animation preview panel is now a compact panel in the top corner of the right page, over the photograph, instead of covering the actor list. The animation name is shown under the picture.
+- Untested in MTA.
+
+## 0.4.7 - Animation preview in the side panel
+- Removed the Preview buttons from the animation browser and the actor inspector. Clicking an animation in the browser now plays it on the actor's skin in a live "Animation preview" panel on the right page of the editor, in the same place as the Player preview. The chosen animation keeps playing there while the inspector is open, and the panel closes with the inspector or with Clear animation.
+- While the panel is shown the world view behind the editor is frozen, as during the Player preview capture.
+- Untested in MTA.
+
+## 0.4.6 - Drag rows to reorder
+- Mission lists can be reordered with the mouse: press an objective, actor, vehicle or pick-up row, drag it up or down and release. A yellow line and "Move to ID n" show where it will land. Several rows selected with Ctrl are moved together when you drag one of them.
+- All references are renumbered (stage IDs, targets, parallel tasks, objects), the move can be undone with Ctrl+Z, and the moved rows stay selected.
+- Untested in MTA. Objects are not draggable yet.
+
+## 0.4.5 - Searchable animation browser
+- Actor animations are now chosen in one window with a search box, a block list and an animation list instead of two long drop-down menus. The search matches block names and animation names. Double-click an animation or press Select; Preview plays it on the actor and returns to the browser.
+- The inspector shows a single Animation button (current choice) and a Clear animation button. The original DYOM animations are still listed first.
+- Untested in MTA. The object browser and the remaining drop-downs are not changed yet.
+
+## 0.4.4 - Wanted level minimum and maximum stars
+- Set wanted level now has Minimum stars (the level never drops below it, so police keep chasing until a Clear wanted level objective) and Maximum stars (crimes cannot raise the level above it). Both can change from one Set wanted level objective to the next. Clear wanted level and Turn off wanted level reset them.
+- Lock for whole mission still works and acts as a minimum equal to the set level. The objective list shows the range, e.g. "Set wanted: 2★ (min 1, max 4)".
+- Out-of-sight decay stops at the minimum and the HUD evade bar updates on each lost star. Heat from crimes is capped at the maximum so it cannot build up beyond it.
+- Untested in MTA.
+
 ## 0.4.3 - Route ghost preview (merged from carrec-upgrades)
 - Carrec routes: recording and playback now handle every supported type properly. Planes record and replay their landing gear. Helicopters and planes hold their position at the end of a non-looping route instead of dropping, until a player gets in.
 - Route ghost: a translucent copy of each vehicle with a recorded or waypoint route replays it in the editor, so you can see how it will move. Toggle with the **Ghost preview** button on the Vehicles tab or `/dyomghost`.

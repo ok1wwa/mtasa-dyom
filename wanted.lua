@@ -1,6 +1,6 @@
 -- Shared Wanted Level & Police System definitions + DyomOptions integration.
 -- Adds 3 mission objectives under the "Police" category:
---   setWantedLevel     (Set wanted level, with optional lock for whole mission)
+--   setWantedLevel     (Set wanted level, with a minimum floor, a maximum cap and an optional lock)
 --   clearWantedLevel   (Clear wanted level)
 --   disableWantedLevel (Turn off wanted level for the whole mission)
 
@@ -70,6 +70,18 @@ W.TIERS = {
 -- Heat thresholds for gaining stars naturally during mission gameplay (gradual buildup)
 W.STAR_HEAT = { 55, 140, 260, 420, 620, 860 }
 
+-- Resolve the effective star range of a setWantedLevel objective.
+-- A locked level behaves like a minimum equal to the set level (older missions).
+function W.starRange(o)
+    local stars = math.max(1, math.min(6, math.floor(tonumber(o.stars) or 2)))
+    local maxStars = math.max(1, math.min(6, math.floor(tonumber(o.maxStars) or 6)))
+    local minStars = math.max(0, math.min(6, math.floor(tonumber(o.minStars) or 0)))
+    if o.lockWanted == true then minStars = math.max(minStars, stars) end
+    maxStars = math.max(maxStars, minStars)
+    stars = math.max(minStars, math.min(maxStars, stars))
+    return stars, minStars, maxStars
+end
+
 function W.starsForHeat(heat)
     local stars = 0
     for s = 1, 6 do
@@ -102,6 +114,8 @@ if D then
             { key = "text",       label = "Objective text (optional)",           default = "", length = 100 },
             { key = "timeLimit",  label = "Time limit (seconds, 0 = off)",       default = 0,  min = 0, max = 3600 },
             { key = "stars",      label = "Wanted level (1-6 stars)",            default = 2,  min = 1, max = 6 },
+            { key = "minStars",   label = "Minimum stars (never drops below, 0 = none)", default = 0, min = 0, max = 6 },
+            { key = "maxStars",   label = "Maximum stars (crimes cannot raise above)",  default = 6, min = 1, max = 6 },
             { key = "lockWanted", label = "Lock for whole mission (cannot lose)", default = false },
         },
         clearWantedLevel = {

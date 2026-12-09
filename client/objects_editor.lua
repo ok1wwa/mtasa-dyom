@@ -29,6 +29,7 @@ local catalogGrid = nil
 local resetCatalogScroll
 local catalogRows = {}
 local searchEdit, catCombo, modelEdit, spawnEdit, hideEdit, brkCheck
+local categoryIndex = 0
 local brkLabel = nil
 
 -- MTA Map Editor interactive session state
@@ -112,7 +113,7 @@ local function fillPlacedList(keepSel)
     for i, obj in ipairs(objects) do
         local row = guiGridListAddRow(placedGrid)
         local stageStr = (obj.hide and obj.hide > 0) and (("%d-%d"):format(obj.spawn or 0, obj.hide)) or tostring(obj.spawn or 0)
-        local brkTag = obj.camera and " [CAM]" or (obj.effect and " [FX]" or (obj.breakable and " [BRK]" or ""))
+        local brkTag = obj.camera and " [CAM]" or (obj.sound and " [SND]" or obj.effect and " [FX]" or (obj.breakable and " [BRK]" or ""))
         guiGridListSetItemText(placedGrid, row, 1, tostring(i), false, true)
         guiGridListSetItemText(placedGrid, row, 2, stageStr, false, false)
         guiGridListSetItemText(placedGrid, row, 3, ("%s [%d]%s"):format(obj.name or "Object", obj.model, brkTag), false, false)
@@ -650,7 +651,7 @@ local function fillCatalog()
     guiGridListClear(catalogGrid)
     if resetCatalogScroll then resetCatalogScroll() end
     catalogRows = {}
-    local catIdx = guiComboBoxGetSelected(catCombo)
+    local catIdx = categoryIndex
     local selectedCat = O.CATEGORIES[(catIdx and catIdx >= 0) and (catIdx + 1) or 1] or O.CATEGORY_ORIGINAL
     local query = (guiGetText(searchEdit) or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
 
@@ -690,10 +691,15 @@ local function buildObjectsTab()
 
     -- Left column (compact: y = 6..328, cleanly ABOVE Test/Save/Missions/Close editor at y >= 380)
     fieldLabel("Category", 10, 5, 66)
-    catCombo = guiCreateComboBox(78 * sc, 8 * sc, 308 * sc, 145 * sc, "", false, objectsPage)
-    for _, cName in ipairs(O.CATEGORIES) do guiComboBoxAddItem(catCombo, cName) end
-    guiComboBoxSetSelected(catCombo, 0)
-    addEventHandler("onClientGUIComboBoxAccepted", catCombo, fillCatalog, false)
+    local categoryItems = {}
+    for index, cName in ipairs(O.CATEGORIES) do categoryItems[index] = {label = cName, value = index - 1} end
+    catCombo = btn(O.CATEGORIES[1], 78, 5, 308, 24, function()
+        DyomPicker.open{title = "Object category", items = categoryItems, current = categoryIndex, onPick = function(index)
+            categoryIndex = index
+            guiSetText(catCombo, O.CATEGORIES[index + 1])
+            fillCatalog()
+        end}
+    end)
 
     fieldLabel("Search", 10, 33, 66)
     searchEdit = guiCreateEdit(78 * sc, 33 * sc, 190 * sc, fieldHeight * sc, "", false, objectsPage)
@@ -787,6 +793,17 @@ local function buildObjectsTab()
         startMapEditor(spec, nil)
     end)
 
+    btn("Place sound", 202, 312, 184, 26, function()
+        local sp = clamp(math.floor(tonumber(guiGetText(spawnEdit)) or 0), 0, 100)
+        local hd = clamp(math.floor(tonumber(guiGetText(hideEdit)) or 0), 0, 100)
+        if hd > 0 and hd < sp then return say("Hide objective ID must be 0 or >= Spawn objective ID.") end
+        local spec = O.defaultObject(O.SOUND_MODEL, 0, 0, 0, 0, 0, 0, getElementInterior(localPlayer))
+        spec.name,spec.spawn,spec.hide = "Sound",sp,hd
+        spec.breakable,spec.bar,spec.collisions = false,false,false
+        spec.sound = O.defaultSound()
+        startMapEditor(spec, nil)
+    end)
+
     local MOVE_PREFIX = "mv_"
     local function routeToPath(points)
         local entries = {}
@@ -813,7 +830,7 @@ local function buildObjectsTab()
             draft[MOVE_PREFIX .. field.key] = value
         end
         local points = {}
-        for _, p in ipairs(move.points or {}) do points[#points + 1] = { p[1], p[2], p[3] } end
+        for _, p in ipairs(move.points or {}) do points[#points + 1] = { p[1], p[2], p[3], p[4], p[5], p[6] } end
         local orig = O.normalize(obj)
         local previewEntry = previewObjs[idx]
         local function applyResult(result)
@@ -841,44 +858,99 @@ local function buildObjectsTab()
                 rebuildObjectPreviews()
             end,
             {
-                label = "Place route points",
+                label = "Free camera: edit route",
                 run = function(result)
                     if result.hide > 0 and result.hide < result.spawn then
                         return false, "Hide objective ID must be 0 or >= Spawn ID."
                     end
                     applyResult(result)
                     local current = objects[idx]
-                    local hadPoints = #points > 0
-                    local row = { path = routeToPath(points) }
                     return true, nil, function()
-                        if not dyomBeginWaypoints then return end
-                        routeEdit = { idx = idx, row = row, hadPoints = hadPoints }
-                        dyomBeginWaypoints(row, "path", { interior = current.interior }, function()
-                            routeEdit = nil
-                            local placed = DyomOptions.waypoints(row.path or "") or {}
-                            local newPoints = {}
-                            for _, p in ipairs(placed) do newPoints[#newPoints + 1] = { p[1], p[2], p[3] - 1 } end
+                        local mv = current.move or {}
+                        local offset = tonumber(mv.zOffset) or 0
+                        -- the free camera works with the exact positions the object will travel to
+                        local absolute = {}
+                        for _, p in ipairs(mv.points or {}) do absolute[#absolute + 1] = { p[1], p[2], p[3] + offset, p[4], p[5], p[6] } end
+                        L.setVisible(false)
+                        showCursor(false)
+                        local function restore()
+                            L.setVisible(true)
+                            showCursor(true)
+                        end
+                        if not DyomObjectRoute.start(current, absolute, mv, function(newPoints)
                             local target = objects[idx]
-                            if target then
-                                local mv = target.move
-                                if not mv then
-                                    mv = { points = {} }
-                                    for _, field in ipairs(O.MOVE_FIELDS) do mv[field.key] = field.default end
+                            if newPoints and target then
+                                local move = target.move
+                                if not move then
+                                    move = { points = {} }
+                                    for _, field in ipairs(O.MOVE_FIELDS) do move[field.key] = field.default end
                                 end
-                                if not hadPoints and #newPoints > 0 then
-                                    mv.zOffset = math.max(-100, math.min(100, target.z - newPoints[1][3]))
-                                end
-                                mv.points = newPoints
-                                target.move = mv
+                                move.zOffset = 0
+                                move.points = newPoints
+                                target.move = move
                                 objects[idx] = O.normalize(target) or target
                                 writeObjectsToMission()
                                 fillPlacedList(idx)
                                 rebuildObjectPreviews()
                             end
+                            restore()
                             openObjectInspector(idx)
-                        end)
+                        end) then
+                            restore()
+                            say("Finish the current camera or route tool first.")
+                            openObjectInspector(idx)
+                        end
                     end
                 end,
+                second = {
+                    label = "Free camera: place on vehicle",
+                    run = function(result)
+                        if result.hide > 0 and result.hide < result.spawn then
+                            return false, "Hide objective ID must be 0 or >= Spawn ID."
+                        end
+                        local attachTo = result.car or 0
+                        if attachTo <= 0 then return false, "Set \"Attach to vehicle\" to a vehicle ID first." end
+                        local car = liveMission and liveMission.vehicles and liveMission.vehicles[attachTo]
+                        if not car then return false, ("Vehicle ID %d does not exist."):format(attachTo) end
+                        if dyomCameraBusy() then return false, "Finish the current camera session first." end
+                        applyResult(result)
+                        local current = objects[idx]
+                        return true, nil, function()
+                            local car = liveMission.vehicles[attachTo]
+                            L.setVisible(false)
+                            showCursor(false)
+                            local function restore()
+                                L.setVisible(true)
+                                showCursor(true)
+                            end
+                            local started = DyomGlueEditor.start(("Object ID %d - position on the vehicle"):format(idx),car,0,
+                                {x=current.ax,y=current.ay,z=current.az,rx=current.arx,ry=current.ary,rz=current.arz},
+                                {model=current.model,scale=current.scale},function(placed)
+                                local target = objects[idx]
+                                if placed and target then
+                                    target.ax,target.ay,target.az = placed.x,placed.y,placed.z
+                                    target.arx,target.ary,target.arz = placed.rx,placed.ry,placed.rz
+                                    -- keep the editor preview near the vehicle
+                                    if placed.wx then
+                                        target.x,target.y,target.z = placed.wx,placed.wy,placed.wz
+                                        target.rx,target.ry,target.rz = (placed.wrx or 0)%360,(placed.wry or 0)%360,(placed.wrz or 0)%360
+                                    end
+                                    objects[idx] = O.normalize(target) or target
+                                    writeObjectsToMission()
+                                    fillPlacedList(idx)
+                                    rebuildObjectPreviews()
+                                end
+                                restore()
+                                openObjectInspector(idx)
+                            end)
+                            if not started then
+                                restore()
+                                say("Finish the current camera or route tool first.")
+                                openObjectInspector(idx)
+                            end
+                        end
+                    end,
+                },
             },
             function(key, val)
                 if previewEntry and isElement(previewEntry.el) then
@@ -896,6 +968,52 @@ local function buildObjectsTab()
     editSelected = function(idx)
         local obj = objects[idx]
         if not obj then return say("Select a placed object first.") end
+        if obj.sound then
+            -- sound object: position, stage and the sound settings (shown as snd_* fields)
+            local fields = {}
+            for _, key in ipairs({"spawn","hide","name","x","y","z"}) do
+                for _, field in ipairs(O.inspectorFields) do if field.key == key then fields[#fields + 1] = field end end
+            end
+            for _, field in ipairs(O.SOUND_FIELDS) do
+                local copy = {}
+                for k, v in pairs(field) do copy[k] = v end
+                copy.key = "snd_" .. field.key
+                fields[#fields + 1] = copy
+            end
+            local draft = {spawn = obj.spawn, hide = obj.hide, name = obj.name, x = obj.x, y = obj.y, z = obj.z}
+            for key, value in pairs(obj.sound) do draft["snd_" .. key] = value end
+            local before = O.normalize(obj)
+            dyomOpenInspector(("Sound ID %d"):format(idx), fields, draft,
+                function(result)
+                    if result.hide > 0 and result.hide < result.spawn then
+                        return false, "Hide objective ID must be 0 or >= Spawn ID."
+                    end
+                    local url, reason = DyomOptions.musicUrl(result.snd_url)
+                    if not url then return false, reason end
+                    DyomMusic.stop()
+                    for key, value in pairs(result) do
+                        if key:sub(1, 4) == "snd_" then obj.sound[key:sub(5)] = value else obj[key] = value end
+                    end
+                    obj.sound.url = url
+                    objects[idx] = O.normalize(obj) or obj
+                    writeObjectsToMission()
+                    fillPlacedList(idx)
+                    rebuildObjectPreviews()
+                end,
+                nil,
+                function()
+                    DyomMusic.stop()
+                    objects[idx] = before
+                    rebuildObjectPreviews()
+                end,
+                {label = "Preview sound", run = function(result)
+                    local url, reason = DyomOptions.musicUrl(result.snd_url)
+                    if not url then return false, reason end
+                    DyomMusic.preview(url, result.snd_volume)
+                    return true
+                end})
+            return
+        end
         if obj.effect then
             -- effect object: position, stage and the effect settings (shown as fx_* fields)
             local fields = {}

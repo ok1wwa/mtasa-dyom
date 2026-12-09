@@ -73,9 +73,9 @@ local objectiveCategories = {
     {name="Original: Actors",label="Actors",types={kill=true}},
     {name="Original: Vehicles",label="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true}},
     {name="Optional: Events",label="Events",types={parallel=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true}},
-    {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true,playerRoute=true}},
+    {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true,playerRoute=true,gunner=true}},
     {name="Optional: Actors",label="Actors",types={stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
-    {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true}},
+    {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true}},
     {name="Optional: Objects",label="Objects",types=O.OBJECTIVE_TYPES},
     {name="Original: Wanted",label="Police",types=DyomWanted.OBJECTIVE_TYPES},
     {name="Original: Traffic",label="Traffic",types=DyomTraffic.OBJECTIVE_TYPES},
@@ -165,7 +165,10 @@ local function describe(o)
     local t, d = o.type, D.names[o.type] or o.type
     if O.OBJECTIVE_TYPES[t] then d = ("%s (ID %s)"):format(d,tostring(o.target or "-"))
     elseif t == "setWantedLevel" then
-        d = ("Set wanted: %d★%s"):format(o.stars or 2,o.lockWanted and " (Locked)" or "")
+        local stars,minStars,maxStars = DyomWanted.starRange(o)
+        d = ("Set wanted: %d★"):format(stars)
+        if minStars > 0 or maxStars < 6 then d = d .. (" (min %d, max %d)"):format(minStars,maxStars) end
+        if o.lockWanted then d = d .. " (Locked)" end
     elseif t == "disableWantedLevel" then d = "Turn off wanted level"
     elseif t == "setTraffic" then
         d = o.trafficEnabled ~= false
@@ -190,6 +193,10 @@ local function describe(o)
     elseif t == "destroy" then d = "Destroy Vehicle ID " .. tostring(o.target)
     elseif t == "cutscene" then d = "Cutscene: " .. tostring(o.mode) .. " (" .. tostring(o.seconds) .. "s)"
     elseif t == "vehicleRoute" and o.routeAction == "stop" then d = "Stop route"
+    elseif t == "gunner" then
+        d = o.gunnerAction == "dismount" and "Leave the mounted gun" or (o.gunnerAnchor == "ground" and "Mounted gunner on the ground" or ("Mounted gunner on Vehicle ID " .. tostring(o.target)))
+    elseif t == "glue" then
+        d = o.glueAction == "detach" and "Release player from vehicle" or ("Glue player to Vehicle ID " .. tostring(o.target))
     elseif t == "wait" or t == "message" then
         d = D.names[t] .. " (" .. tostring(o.seconds) .. "s)"
     end
@@ -520,9 +527,9 @@ function rebuildPreview()
             previewElements.vehicles[i] = e
             setElementFrozen(e,true)
             setElementCollisionsEnabled(e,false)
-            local panel = editor.vehiclePanels and editor.vehiclePanels[M.vehicles[i]]
-            if panel then
-                for door=0,5 do setVehicleDoorOpenRatio(e,door,panel[tostring(door)] and 1 or 0) end
+            local openDoors = tostring(v.openDoors or "")
+            if openDoors ~= "" then
+                for door=0,5 do setVehicleDoorOpenRatio(e,door,openDoors:find(tostring(door),1,true) and 1 or 0) end
             end
         end
     end
@@ -1029,6 +1036,66 @@ function editObjective(index, draft)
         end
     end
     if row.type == "approach" then updateRadius("radius",radiusValue) end
+    if row.type == "glue" or row.type == "gunner" then
+        if not draft then
+            draft = {}
+            for key,value in pairs(row) do draft[key] = value end
+        end
+        local gunner = row.type == "gunner"
+        cameraAction = {label="Place visually (camera)",run=function(values)
+            if gunner and values.gunnerAnchor == "ground" then
+                if dyomCameraBusy() then return false,"Finish the current camera session first." end
+                for key,value in pairs(values) do draft[key] = value end
+                local function reopenGround() if M.objectives[i] == row then editObjective(i,draft) end end
+                return true,nil,function()
+                    layout.setVisible(false)
+                    showCursor(false)
+                    local started = DyomGlueEditor.startGround(("Objective ID %d - gunner position"):format(i),M.player.skin,
+                        {x=draft.gunnerGX,y=draft.gunnerGY,z=draft.gunnerGZ,rz=draft.gunnerRz},function(result)
+                        if result then
+                            draft.gunnerGX,draft.gunnerGY,draft.gunnerGZ,draft.gunnerRz = result.x,result.y,result.z,result.rz
+                        end
+                        showEditor()
+                        reopenGround()
+                    end)
+                    if not started then
+                        showEditor()
+                        say("Finish the current camera or route tool first.")
+                        reopenGround()
+                    end
+                end
+            end
+            local car = M.vehicles[values.target]
+            if not car then return false,("Vehicle ID %d does not exist."):format(values.target or 0) end
+            if dyomCameraBusy() then return false,"Finish the current camera session first." end
+            for key,value in pairs(values) do draft[key] = value end
+            local initial = gunner and {x=draft.gunnerX,y=draft.gunnerY,z=draft.gunnerZ,rx=0,ry=0,rz=draft.gunnerRz}
+                or {x=draft.glueX,y=draft.glueY,z=draft.glueZ,rx=draft.glueRx,ry=draft.glueRy,rz=draft.glueRz}
+            local function reopen() if M.objectives[i] == row then editObjective(i,draft) end end
+            return true,nil,function()
+                layout.setVisible(false)
+                showCursor(false)
+                local started = DyomGlueEditor.start(("Objective ID %d - position on the vehicle"):format(i),car,M.player.skin,initial,
+                    nil,function(result)
+                    if result then
+                        if gunner then
+                            draft.gunnerX,draft.gunnerY,draft.gunnerZ,draft.gunnerRz = result.x,result.y,result.z,result.rz
+                        else
+                            draft.glueX,draft.glueY,draft.glueZ = result.x,result.y,result.z
+                            draft.glueRx,draft.glueRy,draft.glueRz = result.rx,result.ry,result.rz
+                        end
+                    end
+                    showEditor()
+                    reopen()
+                end)
+                if not started then
+                    showEditor()
+                    say("Finish the current camera or route tool first.")
+                    reopen()
+                end
+            end
+        end}
+    end
     if row.type == "cutscene" then
         if not draft then
             draft = {}
@@ -1043,6 +1110,35 @@ function editObjective(index, draft)
             setCutsceneCamera(i,draft,function()
                 if M.objectives[i] == row then editObjective(i,draft) end
             end)
+        end}
+    end
+    if row.type == "vehicleRoute" then
+        if not draft then
+            draft = {}
+            for key,value in pairs(row) do draft[key] = value end
+        end
+        cameraAction = {label="Draw route (free camera)",run=function(values)
+            if values.routeAction ~= "drive" then return false,"Set the action to drive first." end
+            local car = M.vehicles[values.target]
+            if not car then return false,("Vehicle ID %d does not exist."):format(values.target or 0) end
+            if not DyomCarrec.canRecordModel(car.model) then return false,"This vehicle model does not support routes." end
+            if dyomCameraBusy() then return false,"Finish the current camera session first." end
+            for key,value in pairs(values) do draft[key] = value end
+            local function reopen() if M.objectives[i] == row then editObjective(i,draft) end end
+            return true,nil,function()
+                layout.setVisible(false)
+                showCursor(false)
+                local started = DyomVehicleDraw.draw(draft,car,("Objective %d route"):format(i),function(changes)
+                    if changes then for key,value in pairs(changes) do draft[key] = value end end
+                    showEditor()
+                    reopen()
+                end)
+                if not started then
+                    showEditor()
+                    say("Finish the current camera or route tool first.")
+                    reopen()
+                end
+            end
         end}
     end
     dyomOpenInspector(("Objective ID %d – %s"):format(i,D.names[row.type]),D.inspector(row.type),draft or row,function(values)
@@ -1328,6 +1424,37 @@ local function affectedRows(page,hover)
     if not hover then return ids end
     for _,id in ipairs(ids) do if id == hover then return ids end end
     return {hover}
+end
+
+-- Mouse drag in a mission list: move the dragged rows so they sit after `boundary` rows.
+local movableGroups = {objectives=true,peds=true,vehicles=true,pickups=true}
+layout.onRowMove = function(page,row,boundary)
+    local group = rowGroups[page]
+    if not group or not movableGroups[group] or editor.testing then return end
+    local ids = affectedRows(page,row)
+    table.sort(ids)
+    local rows = missionRowsByGroup()[group]
+    local moved = {}
+    for _,id in ipairs(ids) do moved[id] = true end
+    local order = {}
+    for i=1,math.min(boundary,#rows) do if not moved[i] then order[#order+1] = i end end
+    for _,id in ipairs(ids) do order[#order+1] = id end
+    for i=boundary+1,#rows do if not moved[i] then order[#order+1] = i end end
+    local same = true
+    for i,old in ipairs(order) do if old ~= i then same = false; break end end
+    if same or #order ~= #rows then return end
+    syncMeta()
+    record()
+    local newId,err,encoded = W.reorder(missionRowsByGroup(),group,order)
+    if not newId then say(err); return end
+    if encoded then DyomObjectsEditor.commit(M,encoded) end
+    clipboard = nil
+    refresh()
+    local selection = {}
+    for _,id in ipairs(ids) do selection[#selection+1] = newId[id] end
+    table.sort(selection)
+    layout.selectRows(page,selection,selection[1],true)
+    say(("Moved %d row(s) to ID %d."):format(#selection,selection[1]))
 end
 
 local function goToRow(page,id)
@@ -1796,6 +1923,32 @@ local function buildGui()
         {off="Off",countdown="Countdown (fail at 0)",stopwatch="Stopwatch (counts up)"})
     rowLabel(shell.settings,"Countdown seconds",settingsX,402,118)
     gui.timerSeconds = edit(shell.settings,M.timerSeconds or 600,settingsX+123,402,80)
+    -- mission audio: music link, volume, preview and the objectives where the music is muted
+    button(shell.settings,"Audio...",settingsX+215,402,settingsPosition.menuWidth-215,function()
+        local draft = {music=M.music or "",musicVolume=M.musicVolume or 60,
+            musicMuteFrom=M.musicMuteFrom or 0,musicMuteTo=M.musicMuteTo or 0}
+        dyomOpenInspector("Mission audio",{
+            {key="music",label="Music link (mp3 / ogg / YouTube / Drive / Dropbox)",default="",length=400},
+            {key="musicVolume",label="Music volume %",default=60,min=0,max=100},
+            {key="musicMuteFrom",label="Mute the music from objective (0 = never)",default=0,min=0,max=100},
+            {key="musicMuteTo",label="Resume the music at objective (0 = stay muted)",default=0,min=0,max=100},
+        },draft,function(values)
+            local url,reason = D.musicUrl(values.music)
+            if not url then return false,reason end
+            if values.musicMuteTo > 0 and values.musicMuteTo <= values.musicMuteFrom then
+                return false,"\"Resume at\" has to be higher than \"Mute from\"."
+            end
+            DyomMusic.stop()
+            M.music,M.musicVolume = url,values.musicVolume
+            M.musicMuteFrom,M.musicMuteTo = values.musicMuteFrom,values.musicMuteTo
+            record()
+        end,nil,function() DyomMusic.stop() end,{label="Preview music",run=function(values)
+            local url,reason = D.musicUrl(values.music)
+            if not url then return false,reason end
+            DyomMusic.preview(url,values.musicVolume)
+            return true
+        end})
+    end)
     local function openMissions()
         triggerServerEvent("dyom:requestList",resourceRoot)
     end
@@ -1824,6 +1977,28 @@ local function buildGui()
         if not actor then return say("Select an actor first.") end
         if actor.behaviour ~= "PATROL" then return say("Set Behaviour to Patrol first.") end
         beginWaypoints(actor,"patrolPath",actor)
+    end)
+    button(tActors,"Glue position...",199,215,181,function()
+        local index = selectedIndex(gui.actors)
+        local row = index and M.peds[index]
+        if not row then return say("Select an actor first.") end
+        if (row.glue or 0) <= 0 then return say("Set \"Glue to vehicle\" in Edit selected first.") end
+        local car = M.vehicles[row.glue]
+        if not car then return say("The glue vehicle does not exist.") end
+        if dyomCameraBusy() then return end
+        syncMeta()
+        layout.setVisible(false)
+        showCursor(false)
+        local started = DyomGlueEditor.start(("Actor ID %d - glue position"):format(index),car,row.model,
+            {x=row.glueX,y=row.glueY,z=row.glueZ,rx=row.glueRx,ry=row.glueRy,rz=row.glueRz},nil,function(result)
+            if result and M.peds[index] == row then
+                row.glueX,row.glueY,row.glueZ = result.x,result.y,result.z
+                row.glueRx,row.glueRy,row.glueRz = result.rx,result.ry,result.rz
+                record()
+            end
+            showEditor()
+        end)
+        if not started then showEditor(); say("Finish the current camera or route tool first.") end
     end)
     button(tActors,"Browse skins",10,215,180,function()
         P.browseActorSkins(fieldNum(gui.aSkin),function(item)
@@ -1874,12 +2049,15 @@ local function buildGui()
     button(tVehicles,"Doors / panels",10,44,115,function()
         local vehicle = M.vehicles[selectedIndex(gui.vehicles) or 0]
         if not vehicle then return end
-        editor.vehiclePanels = editor.vehiclePanels or setmetatable({},{__mode="k"})
         local labels = {"Hood","Trunk","Front left door","Front right door","Rear left door","Rear right door"}
-        local fields = {}
+        local fields,current = {},{}
         for i,name in ipairs(labels) do fields[i] = {key=tostring(i-1),label=name,default=false} end
-        dyomOpenInspector("Open vehicle panels",fields,editor.vehiclePanels[vehicle] or {},function(values)
-            editor.vehiclePanels[vehicle] = values
+        for door in tostring(vehicle.openDoors or ""):gmatch("%d") do current[door] = true end
+        dyomOpenInspector("Open vehicle panels (kept in the mission)",fields,current,function(values)
+            local open = {}
+            for door=0,5 do if values[tostring(door)] then open[#open+1] = tostring(door) end end
+            vehicle.openDoors = table.concat(open,",")
+            record()
             rebuildPreview()
         end)
     end)
@@ -1908,6 +2086,27 @@ local function buildGui()
         beginWaypoints(vehicle,"drivePath",vehicle)
     end)
     button(tVehicles,"Clone vehicle",10,261,181,function() cloneSelected("vehicles") end)
+    button(tVehicles,"Draw route (free camera)",10,296,181,function()
+        local index = selectedIndex(gui.vehicles)
+        local vehicle = index and M.vehicles[index]
+        if not vehicle then return say("Select a vehicle first.") end
+        if not DyomCarrec.canRecordModel(vehicle.model) then return say("This vehicle model does not support routes.") end
+        if dyomCameraBusy() then return say("Finish the current camera session first.") end
+        syncMeta()
+        layout.setVisible(false)
+        showCursor(false)
+        local started = DyomVehicleDraw.draw(vehicle,vehicle,("Vehicle %d route"):format(index),function(changes)
+            if changes and M.vehicles[index] == vehicle then
+                for key,value in pairs(changes) do vehicle[key] = value end
+                if dyomAddCarrecPreview then
+                    dyomAddCarrecPreview(vehicle,changes.routeRec,vehicle.interior,"Vehicle "..index,changes.routeLoop)
+                end
+                record()
+            end
+            showEditor()
+        end)
+        if not started then showEditor(); say("Finish the current camera or route tool first.") end
+    end)
     layout.alignFormTop(tVehicles,10)
     gui.vehicles = layout.createRightList(tVehicles)
 
@@ -1922,7 +2121,6 @@ local function buildGui()
     gui.oAmmo = edit(tPickups,500,pickupInputX,pickupTop+64,84)
     rowLabel(tPickups,"Spawn ID",10,pickupTop+96,pickupLabelWidth)
     gui.oSpawn = edit(tPickups,0,pickupInputX,pickupTop+96,84)
-    local pickupMenu = guiCreateComboBox(10,pickupTop+132,370,164,"Pick-up name",false,tPickups)
     local pickupChoices = {
         {name="Custom model / ID",model=1274,weapon=0},
         {name="Health",model=1240,weapon=0,kind="health"},
@@ -1939,15 +2137,22 @@ local function buildGui()
             if name and model then pickupChoices[#pickupChoices+1]={name=name,model=model,weapon=id} end
         end
     end
-    for _,choice in ipairs(pickupChoices) do guiComboBoxAddItem(pickupMenu,choice.name) end
-    guiComboBoxSetSelected(pickupMenu,0)
-    addEventHandler("onClientGUIComboBoxAccepted",pickupMenu,function()
-        local choice=pickupChoices[guiComboBoxGetSelected(pickupMenu)+1]
-        if not choice then return end
+    local pickupButton
+    local function choosePickup(choice)
         guiSetText(gui.oModel,tostring(choice.model))
         guiSetText(gui.oWeapon,tostring(choice.weapon))
         selectedPickupKind=choice.kind
-    end,false)
+        guiSetText(pickupButton,"Pick-up: "..choice.name)
+    end
+    local pickupItems = {}
+    for index,choice in ipairs(pickupChoices) do pickupItems[index] = {label=choice.name,value=index} end
+    local pickupIndex = 1
+    pickupButton = button(tPickups,"Pick-up: "..pickupChoices[1].name,10,pickupTop+132,370,function()
+        DyomPicker.open{title="Pick-up type",items=pickupItems,current=pickupIndex,onPick=function(index)
+            pickupIndex = index
+            choosePickup(pickupChoices[index])
+        end}
+    end)
     for _,input in ipairs({gui.oModel,gui.oWeapon}) do
         addEventHandler("onClientGUIChanged",input,function() selectedPickupKind=nil end,false)
     end
@@ -1957,35 +2162,21 @@ local function buildGui()
     label(tPickups,"Weapon 0 places an object.",10,pickupTop+202,370)
     label(tPickups,"Edit a pick-up to change its type.",10,pickupTop+222,370)
 
-    local category = guiCreateComboBox(10,13,184,270,"",false,tObjectives)
-    local types = guiCreateComboBox(202,13,184,230,"Choose an objective",false,tObjectives)
-    local visibleTypes = {}
-    local function resetObjectiveChoice()
-        guiComboBoxSetSelected(types,-1)
-    end
-    local function showCategory()
-        local entry = objectiveCategories[guiComboBoxGetSelected(category)+1]
-        if not entry then return end
-        guiComboBoxClear(types)
-        visibleTypes = {}
-        for _, row in ipairs(D.types) do
-            if entry.types[row[1]] then
-                guiComboBoxAddItem(types,row[2])
-                visibleTypes[#visibleTypes+1] = row[1]
-            end
+    local objectiveGroups,lastObjectiveGroup = {}
+    for _,entry in ipairs(objectiveCategories) do
+        local items = {}
+        for _,row in ipairs(D.types) do
+            if entry.types[row[1]] then items[#items+1] = {label=row[2],value=row[1]} end
         end
-        resetObjectiveChoice()
+        objectiveGroups[#objectiveGroups+1] = {name=entry.name,items=items}
     end
-    for _, entry in ipairs(objectiveCategories) do guiComboBoxAddItem(category,entry.name) end
-    guiComboBoxSetSelected(category,0)
-    addEventHandler("onClientGUIComboBoxAccepted",category,showCategory,false)
-    addEventHandler("onClientGUIComboBoxAccepted",types,function()
+    button(tObjectives,"Add objective...",10,13,376,function()
         if layout.blocked() or dyomCameraBusy() then return end
-        local kind = visibleTypes[guiComboBoxGetSelected(types)+1]
-        if not kind then return end
-        resetObjectiveChoice()
-        addObjective(kind)
-    end,false)
+        DyomPicker.open{title="Add objective",groups=objectiveGroups,group=lastObjectiveGroup,onPick=function(kind,_,groupName)
+            lastObjectiveGroup = groupName
+            addObjective(kind)
+        end}
+    end)
     local actions = 74
     editButtons[tObjectives] = button(tObjectives,"Edit",10,actions,56,function() editRow("objectives",selectedIndex(gui.objectives)) end)
     button(tObjectives,"Delete",70,actions,60,function() removeSelected("objectives") end)
@@ -2019,7 +2210,6 @@ local function buildGui()
     end)
 
     layout.alignFormTop(tObjectives,10)
-    showCategory()
     gui.objectives = layout.createRightList(tObjectives)
 
     local bottom = 392
