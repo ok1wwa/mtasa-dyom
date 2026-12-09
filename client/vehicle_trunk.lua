@@ -5,7 +5,7 @@ local yellow = tocolor(255,215,95)
 local white = tocolor(248,246,236)
 local muted = tocolor(176,178,180)
 local hitAreas, modelAreas = {},{}
-local lightColor = tocolor(255,215,95,210)
+local lightOnMs, lightOffMs = 75,30
 local lightTexture
 local panelControls = {"fire","aim_weapon","next_weapon","previous_weapon","enter_exit"}
 local columns = 3
@@ -297,7 +297,7 @@ local function drawPanel(sw,sh)
     textAt("Close (RMB)",x+pad+footerW+gap,footerY,footerW,24*scale,white,1.0*scale,"center")
 end
 
-local function drawSlotLight(matrix, prop)
+local function drawSlotLight(matrix, prop, brightness)
     if lightTexture == nil then lightTexture = dxCreateTexture("client/ui/trunk-light.png","argb",false,"clamp") end
     if not lightTexture then return end
     local z = view.bootZ+0.015
@@ -305,10 +305,10 @@ local function drawSlotLight(matrix, prop)
     local bx,by,bz = T.world(matrix,prop.x,prop.y+0.13,z)
     local fx,fy,fz = T.world(matrix,prop.x,prop.y,z+1)
     -- The prefx stage depth-tests against vehicles and characters.
-    dxDrawMaterialLine3D(ax,ay,az,bx,by,bz,lightTexture,0.26,lightColor,"prefx",fx,fy,fz)
+    dxDrawMaterialLine3D(ax,ay,az,bx,by,bz,lightTexture,0.26,tocolor(255,215,95,math.floor(210*brightness)),"prefx",fx,fy,fz)
 end
 
-local function drawModelTargets(sh,matrix)
+local function drawModelTargets(sh)
     modelAreas = {}
     if not view.camera then return end
     local cx,cy,cz = getCameraMatrix()
@@ -317,7 +317,6 @@ local function drawModelTargets(sh,matrix)
             local x,y,z = getElementPosition(prop.object)
             z = z+prop.centerZ
             local sx,sy = getScreenFromWorldPosition(x,y,z)
-            if selected == i then drawSlotLight(matrix,prop) end
             if sx and clearPath(cx,cy,cz,x,y,z,view.vehicle,true) then
                 local distance = getDistanceBetweenPoints3D(cx,cy,cz,x,y,z)
                 local radius = math.max(12,math.min(sh*0.05,sh*0.11/math.max(distance,1)))
@@ -340,6 +339,25 @@ local function pointer(x,y)
         end
     end
     return nearest
+end
+
+local function animateSlotLights(sw,sh,matrix,now)
+    local elapsed = now-(view.lightTick or now)
+    view.lightTick = now
+    local x,y = getCursorPosition()
+    local target = x and pointer(x*sw,y*sh)
+    for i,prop in pairs(view.props) do
+        if isElement(prop.object) then
+            local brightness = prop.brightness or 0
+            if target == i then
+                brightness = math.min(1,brightness+elapsed/lightOnMs)
+            else
+                brightness = math.max(0,brightness-elapsed/lightOffMs)
+            end
+            prop.brightness = brightness
+            if brightness > 0 then drawSlotLight(matrix,prop,brightness) end
+        end
+    end
 end
 
 for _,name in ipairs({"trunkOpened","trunkSlots","trunkClosed","trunkRejected"}) do addEvent("dyom:"..name,true) end
@@ -435,8 +453,9 @@ addEventHandler("onClientRender",root,function()
     if view.camera then blend(view.standard,view.target,math.min(1,elapsed/T.openDuration)) end
     if elapsed < 400 or not view.loaded then return end
     hitAreas = {}
-    if elapsed >= T.openDuration then drawModelTargets(sh,matrix) end
+    if elapsed >= T.openDuration then drawModelTargets(sh) end
     drawPanel(sw,sh)
+    if elapsed >= T.openDuration then animateSlotLights(sw,sh,matrix,now) end
 end)
 
 addEventHandler("onClientCursorMove",root,function(_,_,x,y)
