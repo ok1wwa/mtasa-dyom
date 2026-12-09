@@ -846,6 +846,10 @@ local function editEntity(group,index,title)
         if field.key ~= "patrolPath" and field.key ~= "drivePath" then fields[#fields+1] = field end
     end
     local function apply(values)
+        if group == "vehicles" then
+            local ok, reason = DyomTrunk.validate(values)
+            if not ok then return false,reason end
+        end
         if group == "peds" and values.special and values.special ~= "None" and values.special ~= (row.special or "None") then
             -- a new special character: take its skin, use its name (unless a custom one was typed) and show the caption
             values.model = D.specialSkin[values.special] or values.model

@@ -49,6 +49,7 @@ addEventHandler("onClientKey",root,function(key,down)
     if not down or isMTAWindowActive() or guiGetInputEnabled() then return end
     if key == "e" and hud.total > 0 and not dyomCutsceneActive and not isPedDead(localPlayer)
         and not isCursorShowing()
+        and not (dyomTrunkCapturesInteract and dyomTrunkCapturesInteract())
         and not getElementData(localPlayer,"dyom:incapacitated")
         and (hud.parallel or (hud.rescues and #hud.rescues > 0) or (hud.inventory and #hud.inventory > 0)) then
         triggerServerEvent("dyom:interactMission",resourceRoot)
@@ -104,10 +105,11 @@ addEventHandler("onClientRender", root, function()
     local now = getTickCount()
     local white = tocolor(255, 255, 255, 255)
 
-    if not dyomCutsceneActive and not dyomGunnerActive and hud.objective and hud.objective ~= "" then
+    local trunkActive = dyomTrunkCapturesInteract and dyomTrunkCapturesInteract()
+    if not trunkActive and not dyomCutsceneActive and not dyomGunnerActive and hud.objective and hud.objective ~= "" then
         outlined(hud.objective, sw * 0.2, sh - 160, sw * 0.8, sh - 110, white, 1.5, "default-bold", "center", "bottom")
     end
-    if not dyomCutsceneActive and not dyomGunnerActive and hud.waiting and hud.waiting ~= "" then
+    if not trunkActive and not dyomCutsceneActive and not dyomGunnerActive and hud.waiting and hud.waiting ~= "" then
         outlined(hud.waiting,sw*0.15,sh-108,sw*0.85,sh-79,white,1.15,"default-bold","center","top")
     end
 

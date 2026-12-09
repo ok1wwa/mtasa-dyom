@@ -107,6 +107,10 @@ D.player = {
 }
 D.equipment = {n("armour","Armour",0,0,100),t("weapons","Weapons: ID,ammo; ID,ammo","",300)}
 
+function D.healthLimit(ped)
+    return 100+math.max(0,(getPedStat(ped,24)-569)/4.31)
+end
+
 function D.equipmentWeapons(value)
     if value == "" then return {} end
     local result,seen = {},{}
