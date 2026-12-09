@@ -166,6 +166,12 @@ function DyomLegacy.playRandom(p)
     if not isElement(p) or busy[p] then return end
     if DyomCore.running[p] then return say(p,"Finish your current mission first.") end
     if isPedInVehicle(p) then return say(p,"Exit your vehicle before starting a mission.") end
+    if not hasObjectPermissionTo(getThisResource(),"function.fetchRemote",false) then
+        local name = getResourceName(getThisResource())
+        outputServerLog(("[DYOM Legacy] /dyomrandom needs internet access. Run in the server console: aclrequest allow %s function.fetchRemote"):format(name))
+        return playLocal(p,"The server has not allowed this resource to download missions yet (an admin must run: aclrequest allow "
+            .. name .. " function.fetchRemote).")
+    end
     busy[p] = true
     say(p,"Looking for a random mission on the DYOM website...")
     attempt(p,1)
