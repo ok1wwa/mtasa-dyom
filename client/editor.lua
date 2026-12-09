@@ -69,7 +69,7 @@ end
 -- `name` is shown in the category list, `label` in the objectives table.
 local objectiveCategories = {
     {name="Original: Events",label="Events",types={checkpoint=true,collect=true,collectSet=true,countdown=true,cutscene=true,message=true,wait=true,changeEnvironment=true}},
-    {name="Original: Player",label="Player",types={teleport=true,stripWeapons=true,animation=true}},
+    {name="Original: Player",label="Player",types={teleport=true,stripWeapons=true,animation=true,money=true}},
     {name="Original: Actors",label="Actors",types={kill=true}},
     {name="Original: Vehicles",label="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true}},
     {name="Optional: Events",label="Events",types={parallel=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true}},

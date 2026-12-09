@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5.1 - Give / take money objective
+- New objective "Give / take money" (Objectives > Original: Player). Choose give or take and an amount.
+- The player's own money is never reduced. Gains and costs are added up during the mission and applied to the payout when the mission is passed: payout = reward + gains - costs, never below $0 and capped at $1,000,000. Only rewarded missions pay anything; test runs just show the running total in chat.
+- Retry points keep the running total, so replaying after a failure cannot add money twice.
+
 ## 0.5 - Vehicle trunk inventory
 - Configure six slots on supported vehicles for weapons, ammo, health or armour. Set item amounts, locking, interaction markers, automatic closing and refill timing in the mission editor.
 - Open a trunk from behind the vehicle. Click a slot or its 3D model to take an item, and click an empty slot to store the equipped weapon and its ammo. Confirm before replacing a different weapon in the same inventory slot.
