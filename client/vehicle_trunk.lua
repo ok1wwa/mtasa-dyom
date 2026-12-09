@@ -26,6 +26,55 @@ local function resetCamera()
     if not cameraOwnedElsewhere() then setCameraTarget(localPlayer) end
 end
 
+local function removeWeaponProp(state, index)
+    local prop = state.props[index]
+    if prop and isElement(prop.object) then destroyElement(prop.object) end
+    state.props[index] = nil
+end
+
+local function syncWeaponProps(state)
+    local vehicle = state.vehicle
+    if not isElement(vehicle) then return end
+    local matrix = getElementMatrix(vehicle)
+    if not matrix then return end
+    for i=1,T.slotCount do
+        local slot = state.slots[i]
+        local model = slot and T.weaponModel(slot.item)
+        local old = state.props[i]
+        if old and (old.model ~= model or not isElement(old.object)) then
+            removeWeaponProp(state,i)
+        end
+        if model and not state.props[i] then
+            local x = (i%2 == 1 and -0.5 or 0.5)*state.spec.width
+            local y = state.bootY+(i <= 2 and 0.22 or -0.12)
+            local z = state.bootZ
+            local wx,wy,wz = T.world(matrix,x,y,z)
+            local object = createObject(model,wx,wy,wz)
+            if object then
+                setElementDimension(object,getElementDimension(vehicle))
+                setElementInterior(object,getElementInterior(vehicle))
+                setElementCollisionsEnabled(object,false)
+                local minX,minY,minZ,maxX,maxY,maxZ = getElementBoundingBox(object)
+                local scale,pitch,yaw = 0.55,0,i%2 == 1 and -12 or 12
+                if minX then
+                    local width,length,height = maxX-minX,maxY-minY,maxZ-minZ
+                    local size = math.max(width,length,height)
+                    if size > 0 then scale = math.min(1,0.42/size) end
+                    -- Orient the longest axis down the tray to keep both columns clear.
+                    if width > length and width >= height then yaw = yaw+90
+                    elseif height > length then pitch = 90 end
+                end
+                setObjectScale(object,scale)
+                if attachElements(object,vehicle,x,y,z,pitch,0,yaw) then
+                    state.props[i] = {object=object,model=model}
+                else
+                    destroyElement(object)
+                end
+            end
+        end
+    end
+end
+
 local function closeView(smooth, notify, walkedAway)
     local current = view
     if not current then
@@ -33,6 +82,7 @@ local function closeView(smooth, notify, walkedAway)
         return
     end
     view,hitAreas = nil,{}
+    for i=1,T.slotCount do removeWeaponProp(current,i) end
     showCursor(false)
     if not cameraOwnedElsewhere() then
         for control,enabled in pairs(current.controls) do toggleControl(control,enabled) end
@@ -107,8 +157,19 @@ local function drawPrompt(sw,sh)
     textAt(prompt,sw/2-145,sh*0.69,290,24,white,1,"center")
 end
 
-local function slotDetails(slot)
-    if not slot then return "Empty","",false end
+local function equippedWeapon()
+    local weaponSlot = getPedWeaponSlot(localPlayer)
+    local weapon = getPedWeapon(localPlayer,weaponSlot)
+    if not T.weaponModel(weapon) then return end
+    if T.weaponUsesAmmo(weaponSlot) and (getPedTotalAmmo(localPlayer,weaponSlot) or 0) < 1 then return end
+    return weapon
+end
+
+local function slotDetails(slot, equipped)
+    if not slot then
+        if equipped then return "Empty","Store "..T.itemName(equipped),true end
+        return "Empty","",false
+    end
     local item, amount = slot.item,slot.amount
     local name = T.itemName(item)
     if item == "health" then
@@ -119,8 +180,9 @@ local function slotDetails(slot)
         return name,full and "Armour already full" or "+"..amount.." armour",not full
     end
     local weaponSlot = getSlotFromWeapon(item)
+    if not weaponSlot then return name,"Unavailable in MTA",false end
     local previous = getPedWeapon(localPlayer,weaponSlot)
-    local ammo = weaponSlot >= 2 and weaponSlot <= 9
+    local ammo = T.weaponUsesAmmo(weaponSlot)
     if previous ~= 0 and previous ~= item then
         return name,("Replaces %s%s"):format(T.itemName(previous),ammo and (" · "..amount.." ammo") or ""),true,previous
     end
@@ -128,8 +190,13 @@ local function slotDetails(slot)
 end
 
 local function pick(index)
-    if not view or getTickCount()-view.start < 500 then return end
+    if not view or getTickCount()-view.start < T.openDuration or not view.loaded then return end
     local slot = view.slots[index]
+    if not slot then
+        local weapon = equippedWeapon()
+        if weapon then triggerServerEvent("dyom:trunkStore",resourceRoot,view.token,index,weapon) end
+        return
+    end
     local _,_,usable,replacement = slotDetails(slot)
     if not usable then return end
     if replacement and (view.confirmIndex ~= index or view.confirmWeapon ~= replacement) then
@@ -137,7 +204,7 @@ local function pick(index)
         return
     end
     view.confirmIndex = nil
-    triggerServerEvent("dyom:trunkTake",resourceRoot,view.token,index,replacement)
+    triggerServerEvent("dyom:trunkTake",resourceRoot,view.token,index,replacement,slot.revision)
 end
 
 local function blend(from,to,t)
@@ -156,7 +223,7 @@ local function drawSlotIcon(item, x,y,size,color)
     elseif item == "armour" then
         dxDrawImage(x+size*0.12,y+size*0.12,size*0.76,size*0.76,"client/ui/armour.png",0,0,0,color)
     elseif item then
-        dxDrawImage(x+size*0.08,y+size*0.20,size*0.84,size*0.60,"client/ui/rifle.png",0,0,0,color)
+        dxDrawImage(x+size*0.08,y+size*0.08,size*0.84,size*0.84,("client/ui/weapons/%d.png"):format(item),0,0,0,color)
     else
         dxDrawRectangle(x+size*0.33,y+size*0.48,size*0.34,size*0.04,color)
     end
@@ -172,9 +239,10 @@ local function drawPanel(sw,sh)
     local gap,pad = 8*scale,12*scale
     local cellW,cellH = (w-2*pad-gap)/2,66*scale
     local iconSize = 48*scale
+    local equipped = equippedWeapon()
     for i=1,T.slotCount do
         local slot = view.slots[i]
-        local name,detail,usable = slotDetails(slot)
+        local name,detail,usable = slotDetails(slot,equipped)
         local left = x+pad+((i-1)%2)*(cellW+gap)
         local top = y+32*scale+math.floor((i-1)/2)*(cellH+gap)
         local active = selected == i
@@ -188,6 +256,7 @@ local function drawPanel(sw,sh)
         local labelW = cellW-iconSize-5*gap
         local nameY = top+(detail ~= "" and 10 or 21)*scale
         textAt(name,labelX,nameY,labelW,24*scale,slot and white or muted,1.18*scale,"left")
+        if view.confirmIndex == i then detail = "Replace your equipped weapon?" end
         if detail ~= "" then
             textAt(detail,labelX,top+35*scale,cellW-iconSize-3*gap,20*scale,
                 usable and white or muted,1.04*scale,"left")
@@ -196,9 +265,11 @@ local function drawPanel(sw,sh)
             active and yellow or muted,1.0*scale,"right")
         hitAreas[#hitAreas+1] = {i=i,x=left,y=top,w=cellW,h=cellH}
     end
-    local hint = view.confirmIndex == selected and "Click again to replace your weapon"
-        or "Left click  Take     Right click  Close"
-    textAt(hint,x+pad,y+179*scale,w-2*pad,24*scale,white,1.0*scale,"center")
+    local action = view.confirmIndex == selected and "Confirm (LMB)"
+        or (not view.slots[selected] and equipped and "Store (LMB)" or "Take (LMB)")
+    local footerY = y+179*scale
+    textAt(action,x+pad,footerY,cellW,24*scale,white,1.0*scale,"center")
+    textAt("Close (RMB)",x+pad+cellW+gap,footerY,cellW,24*scale,white,1.0*scale,"center")
 end
 
 local function pointer(x,y)
@@ -220,15 +291,19 @@ addEventHandler("dyom:trunkOpened",resourceRoot,function(vehicle,token,autoClose
     local matrix = getElementMatrix(vehicle)
     local spec = T.profile(getElementModel(vehicle))
     if not matrix or not spec then return triggerServerEvent("dyom:trunkClose",resourceRoot,token,false) end
-    local cx,cy,cz = T.world(matrix,spec.width*0.6,-spec.rear-2.85,spec.height+1.6)
-    local lx,ly,lz = T.world(matrix,0,-spec.rear+0.45,spec.height)
-    local camera = getVehicleComponentPosition(vehicle,"boot_dummy")
-        and clearPath(lx,ly,lz,cx,cy,cz,vehicle)
+    local _,rear = getElementBoundingBox(vehicle)
+    rear = rear or -spec.rear
+    local bootX,_,bootZ = getVehicleComponentPosition(vehicle,"boot_dummy","root")
+    local trayY,trayZ = rear+0.52,spec.height-0.18
+    if bootX then trayZ = math.max(0.10,bootZ-0.24) end
+    local cx,cy,cz = T.world(matrix,spec.width*0.65,rear-2.65,trayZ+1.6)
+    local lx,ly,lz = T.world(matrix,0,trayY,trayZ)
+    local camera = bootX and clearPath(lx,ly,lz,cx,cy,cz,vehicle)
     returning = nil
     local px,py = getElementPosition(localPlayer)
     view = {vehicle=vehicle,token=token,spec=spec,start=getTickCount(),slots={},camera=camera,
         standard={getCameraMatrix()},target={cx,cy,cz,lx,ly,lz},origin=matrix[4],controls={},
-        autoClose=autoClose,playerStart={px,py}}
+        autoClose=autoClose,playerStart={px,py},bootY=trayY,bootZ=trayZ,props={}}
     for _,control in ipairs(panelControls) do
         view.controls[control] = isControlEnabled(control)
         toggleControl(control,false)
@@ -240,8 +315,9 @@ end)
 
 addEventHandler("dyom:trunkSlots",resourceRoot,function(token,slots)
     if view and view.token == token then
-        view.slots = slots
+        view.slots,view.loaded = slots,true
         view.confirmIndex = nil
+        syncWeaponProps(view)
     end
 end)
 addEventHandler("dyom:trunkClosed",resourceRoot,function(token,smooth)
@@ -275,13 +351,18 @@ addEventHandler("onClientRender",root,function()
     end
     local x,y,z = T.point(matrix,spec)
     local px,py,pz = getElementPosition(localPlayer)
-    if (view.autoClose and T.playerMoved(px,py,view.playerStart))
-        or getDistanceBetweenPoints3D(px,py,pz,x,y,z) > T.leaveRadius then
+    local elapsed = now-view.start
+    if elapsed < T.openDuration then view.playerStart[1],view.playerStart[2] = px,py end
+    local walking = getPedControlState(localPlayer,"forwards") or getPedControlState(localPlayer,"backwards")
+        or getPedControlState(localPlayer,"left") or getPedControlState(localPlayer,"right")
+    local threshold = walking and T.walkAwayDistance or T.syncAwayDistance
+    if getDistanceBetweenPoints3D(px,py,pz,x,y,z) > T.leaveRadius
+        or (view.autoClose and elapsed >= T.openDuration and T.playerMoved(px,py,view.playerStart,threshold)) then
         return closeView(true,true,true)
     end
 
-    if view.camera then blend(view.standard,view.target,math.min(1,(now-view.start)/650)) end
-    if now-view.start < 400 then return end
+    if view.camera then blend(view.standard,view.target,math.min(1,elapsed/T.openDuration)) end
+    if elapsed < 400 or not view.loaded then return end
     hitAreas = {}
     drawPanel(sw,sh)
 end)
