@@ -133,7 +133,7 @@ Rainbomizer adds "Random Mission" to the DYOM menu: it opens the mission list on
 opens a random page, picks a random `show/<id>` mission, follows its "download for slot 1" link and saves the file as
 DYOM9.dat. The legacy player downloads a random mission ID directly from `download/<id>?slot=1` (the same file as the "download for slot 1" link) on the server (`server_legacy_random.lua`): "Random (online)" in /dyomlegacy
 or `/dyomrandom`. The download is saved as `legacy/random_<id>.dat` (the last 20 are kept) and played like any other
-.dat. If the site cannot be reached or ten IDs fail (deleted or not convertible), a random local .dat is played instead.
+.dat. When the server has no internet access, the player's game downloads the mission instead (MTA asks once to allow dyom.gtagames.nl) and sends it to the server. If the site cannot be reached or ten IDs fail (deleted or not convertible), a random local .dat is played instead.
 
 ## Not part of the legacy player
 

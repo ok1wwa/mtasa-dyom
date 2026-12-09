@@ -31,12 +31,12 @@ end
 
 -- GET a page; callback(data) with nil on failure. Tries every site address in turn.
 -- callback(data) on success, callback(nil,status) on failure: status 0 / nil = no connection at all.
-local function fetch(path,callback,siteIndex,lastStatus)
+local function fetch(path,callback,siteIndex,lastStatus,queue)
     siteIndex = siteIndex or 1
     local base = RANDOM.SITES[siteIndex]
     if not base then return callback(nil,lastStatus) end
     local url = path:match("^https?://") and path or (base .. path)
-    local started = fetchRemote(url,{queueName="dyomRandom",connectionAttempts=1,connectTimeout=RANDOM.TIMEOUT,
+    local started = fetchRemote(url,{queueName=queue or "dyomRandom",connectionAttempts=1,connectTimeout=RANDOM.TIMEOUT,
         maxRedirects=4,headers={["User-Agent"]="Mozilla/5.0 (Windows NT 10.0; Win64; x64) MTA-DYOM",Accept="*/*"}},function(data,info)
         if type(info) == "table" and info.success and type(data) == "string" and #data > 0 and #data <= RANDOM.MAX_BYTES then
             return callback(data,base)
@@ -45,12 +45,12 @@ local function fetch(path,callback,siteIndex,lastStatus)
             tostring(type(info) == "table" and info.statusCode or info),type(data) == "string" and #data or 0))
         local status = type(info) == "table" and tonumber(info.statusCode) or 0
         if path:match("^https?://") then return callback(nil,status) end
-        fetch(path,callback,siteIndex+1,math.max(status,lastStatus or 0))
+        fetch(path,callback,siteIndex+1,math.max(status,lastStatus or 0),queue)
     end)
     if not started then
         outputServerLog("[DYOM Legacy] random mission: fetchRemote refused " .. url)
         if path:match("^https?://") then return callback(nil,lastStatus) end
-        fetch(path,callback,siteIndex+1,lastStatus)
+        fetch(path,callback,siteIndex+1,lastStatus,queue)
     end
 end
 
@@ -101,6 +101,48 @@ end
 -- random ID is downloaded directly; deleted IDs return a web page instead of a .dat and the next ID is tried.
 -- The list page (Rainbomizer's first step) is only read to learn the newest mission ID.
 local newestId
+local serverOffline     -- the server itself cannot reach the website: let the player's game download
+local clientJobs = {}   -- [player] = true while their game is downloading a mission for them
+
+-- checks, saves and plays a downloaded .dat; returns false when it is not a playable mission (try another one)
+local function useMission(p,id,data)
+    local key = "random_" .. id
+    if not saveMission(key,data) then
+        finish(p)
+        say(p,"Could not save the downloaded mission (legacy folder not writable).")
+        return nil
+    end
+    local mission,reason,entry = DyomLegacy.load(key)
+    if not mission then
+        outputServerLog("[DYOM Legacy] random mission " .. id .. ": " .. tostring(reason))
+        fileDelete("legacy/" .. key .. ".dat")
+        return false
+    end
+    remember(key)
+    finish(p)
+    if DyomCore.running[p] then say(p,"Finish your current mission first."); return true end
+    say(p,("Random DYOM mission #%s: %s by %s"):format(id,mission.name,tostring(entry.author or "?")),120,255,120)
+    if #entry.skipped > 0 then
+        say(p,("%d feature(s) of this mission are not supported yet (/dyomlegacycheck lists them)."):format(#entry.skipped))
+    end
+    DyomCore.start(p,mission,false)
+    return true
+end
+
+-- hand the download to the player's game (MTA asks the player once to allow the website)
+local function askClient(p)
+    clientJobs[p] = true
+    busy[p] = true
+    triggerClientEvent(p,"dyom:legacyRandomClient",resourceRoot,newestId or RANDOM.NEWEST_ID)
+    -- the game may never answer (closed, prompt ignored): free the player after two minutes
+    setTimer(function()
+        if clientJobs[p] then
+            clientJobs[p] = nil
+            finish(p)
+            say(p,"The random mission download timed out.")
+        end
+    end,120000,1)
+end
 
 local function tryMission(p,tries)
     if not isElement(p) then return finish(p) end
@@ -112,30 +154,14 @@ local function tryMission(p,tries)
     fetch("download/" .. id .. "?slot=1",function(data,status)
         if not isElement(p) then return finish(p) end
         if not data and (status or 0) < 100 then
-            finish(p)
-            return playLocal(p,"The DYOM website could not be reached (the server log has the details).")
+            serverOffline = true
+            outputServerLog("[DYOM Legacy] the server cannot reach the DYOM website; random missions are downloaded by the players' games")
+            return askClient(p)
         end
         -- a .dat starts with a small version number; a deleted mission returns an HTML page
         if not data or #data < 64 or data:find("<html",1,true) or data:sub(1,1) == "<" then return tryMission(p,tries+1) end
-        local key = "random_" .. id
-        if not saveMission(key,data) then
-            finish(p)
-            return say(p,"Could not save the downloaded mission (legacy folder not writable).")
-        end
-        local mission,reason,entry = DyomLegacy.load(key)
-        if not mission then
-            outputServerLog("[DYOM Legacy] random mission " .. id .. ": " .. tostring(reason))
-            fileDelete("legacy/" .. key .. ".dat")
-            return tryMission(p,tries+1)
-        end
-        remember(key)
-        finish(p)
-        if DyomCore.running[p] then return say(p,"Finish your current mission first.") end
-        say(p,("Random DYOM mission #%s: %s by %s"):format(id,mission.name,tostring(entry.author or "?")),120,255,120)
-        if #entry.skipped > 0 then
-            say(p,("%d feature(s) of this mission are not supported yet (/dyomlegacycheck lists them)."):format(#entry.skipped))
-        end
-        DyomCore.start(p,mission,false)
+        local ok = useMission(p,id,data)
+        if ok == false then return tryMission(p,tries+1) end
     end)
 end
 
@@ -149,7 +175,7 @@ local function attempt(p)
             local best = 0
             for id in (html or ""):gmatch("show/(%d+)") do best = math.max(best,tonumber(id) or 0) end
             if best > 1000 then newestId = best else listRequested = nil end
-        end)
+        end,nil,nil,"dyomRandomList")   -- own queue: never delays the download
     end
     tryMission(p,1)
 end
@@ -158,11 +184,9 @@ function DyomLegacy.playRandom(p)
     if not isElement(p) or busy[p] then return end
     if DyomCore.running[p] then return say(p,"Finish your current mission first.") end
     if isPedInVehicle(p) then return say(p,"Exit your vehicle before starting a mission.") end
-    if not hasObjectPermissionTo(getThisResource(),"function.fetchRemote",false) then
-        local name = getResourceName(getThisResource())
-        outputServerLog(("[DYOM Legacy] /dyomrandom needs internet access. Run in the server console: aclrequest allow %s function.fetchRemote"):format(name))
-        return playLocal(p,"The server has not allowed this resource to download missions yet (an admin must run: aclrequest allow "
-            .. name .. " function.fetchRemote).")
+    -- without the ACL right, or without internet on the server, the player's game downloads the mission
+    if serverOffline or not hasObjectPermissionTo(getThisResource(),"function.fetchRemote",false) then
+        return askClient(p)
     end
     busy[p] = true
     say(p,"Looking for a random mission on the DYOM website...")
@@ -200,7 +224,31 @@ addCommandHandler("dyomnettest",function(p)
     end
 end)
 
-addEventHandler("onPlayerQuit",root,function() busy[source] = nil end)
+-- a mission downloaded by the player's game
+addEvent("dyom:legacyRandomData",true)
+addEventHandler("dyom:legacyRandomData",resourceRoot,function(id,encoded)
+    if source ~= resourceRoot or not client or not clientJobs[client] then return end
+    id = tonumber(id)
+    if not id or id < 1 or id % 1 ~= 0 or type(encoded) ~= "string" or #encoded > RANDOM.MAX_BYTES*4/3+8 then return end
+    local data = base64Decode(encoded)
+    local p = client
+    if not data or #data < 64 or data:sub(1,1) == "<" then return triggerClientEvent(p,"dyom:legacyRandomRetry",resourceRoot) end
+    local ok = useMission(p,tostring(id),data)
+    if ok == false then return triggerClientEvent(p,"dyom:legacyRandomRetry",resourceRoot) end
+    clientJobs[p] = nil
+    triggerClientEvent(p,"dyom:legacyRandomDone",resourceRoot)
+end)
+
+addEvent("dyom:legacyRandomFailed",true)
+addEventHandler("dyom:legacyRandomFailed",resourceRoot,function(reason)
+    if source ~= resourceRoot or not client or not clientJobs[client] then return end
+    local p = client
+    clientJobs[p] = nil
+    finish(p)
+    playLocal(p,type(reason) == "string" and reason:sub(1,160) or "The download failed.")
+end)
+
+addEventHandler("onPlayerQuit",root,function() busy[source] = nil; clientJobs[source] = nil end)
 
 -- downloads from earlier server sessions count towards the limit too
 for _,name in ipairs(pathListDir("legacy") or {}) do
