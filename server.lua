@@ -881,6 +881,10 @@ local function startVehicle(s, data)
     end
     D.applyVehiclePaint(vehicle,data)
     D.applyVehicleParts(vehicle,data)
+    -- doors, hood and trunk opened in the editor
+    for door in tostring(data.openDoors or ""):gmatch("%d") do
+        setVehicleDoorOpenRatio(vehicle,tonumber(door),1)
+    end
     return vehicle
 end
 

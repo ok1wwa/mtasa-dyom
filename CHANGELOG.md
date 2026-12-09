@@ -3,6 +3,9 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.26 - Open doors, hood and trunk are kept in the mission
+- "Doors / panels" on the Vehicles tab only changed the editor preview and was forgotten when the mission started, so the trunk was closed in a test run. The choice is now saved with the vehicle (new field `openDoors`) and the doors, hood and trunk are opened when the vehicle spawns. Old missions load unchanged. Untested in MTA.
+
 ## 0.4.25 - Object attachment: separate button, vehicle lookup fixed
 - The object inspector has its own "Free camera: place on vehicle" button above the old "Free camera: edit route" button; the route button no longer changes meaning.
 - Fixed "Vehicle ID x does not exist" when setting a vehicle ID on an object: the lookup used a variable the object editor does not have and now reads the mission's vehicles. Untested in MTA.
