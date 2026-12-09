@@ -3,6 +3,13 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5 - Vehicle trunk inventory
+- Configure six slots on supported vehicles for weapons, ammo, health or armour. Set item amounts, locking, interaction markers, automatic closing and refill timing in the mission editor.
+- Open a trunk from behind the vehicle. Click a slot or its 3D model to take an item, and click an empty slot to store the equipped weapon and its ammo. Confirm before replacing a different weapon in the same inventory slot.
+- Weapon cards use individual icons. Stored weapons, health and armour appear as 3D models. A small light on the trunk floor fades in on hover and fades out when the cursor moves away. Camera and item placements support per-model adjustments.
+- Close the trunk with a right-click or by stepping away when automatic closing is enabled. Walk-away detection starts after the lid opens, and contextual prompts explain common obstacles.
+- Co-op players share a trunk's contents, with one active viewer at a time. Retry points preserve stored items and pending refills. Existing missions start with empty values for the added slots.
+
 ## 0.4.30 - Audio window, objective sounds, sound objects, YouTube
 - Settings tab: new "Audio..." button. The music link, volume and "Preview music" moved there from the Mission tab. New: "Mute the music from objective" and "Resume the music at objective" (0 = never / stay muted) silence the music for part of the mission.
 - Every objective has a "Sound link", "Sound volume %" and "Loop the sound". The sound starts with the objective and stops when the next objective begins (or the mission ends).
