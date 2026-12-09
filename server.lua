@@ -252,10 +252,16 @@ local function readVehicleUpgrades(model,raw)
     return D.readVehicleUpgrades(raw,compatibleUpgrades[model])
 end
 
-local function cleanMission(m)
+-- legacyLimits is only passed by the legacy player (server_legacy.lua), never from client data: DYOM 8.1 missions
+-- may hold 50 pick-ups, and their kill / car objectives add actors and cars on top of the placed ones.
+local function cleanMission(m,legacyLimits)
     if type(m) ~= "table" or type(m.start) ~= "table" then
         return nil, "Place a start position first."
     end
+    local MAX_PEDS = legacyLimits and 200 or MAX_PEDS
+    local MAX_VEHS = legacyLimits and 100 or MAX_VEHS
+    local MAX_OBJS = legacyLimits and 101 or MAX_OBJS
+    local MAX_PICKUPS = legacyLimits and 50 or MAX_PICKUPS
     for key, limit in pairs({peds=MAX_PEDS,vehicles=MAX_VEHS,pickups=MAX_PICKUPS,objectives=MAX_OBJS}) do
         local list = m[key]
         if type(list) == "table" and #list > limit then return nil,"Too many " .. key .. "." end
@@ -1014,7 +1020,7 @@ local function setVehicleRoute(s,vehicle,data)
     end
     local route = {points=distinct,index=1,from={x,y,z},loop=data.routeLoop and #distinct>1,limit=data.routeSpeed/3.6,
         driverSkin=tonumber(data.driverSkin) or 7,driverHidden=data.driverHidden and true or false,
-        air=D.isAircraft(getElementModel(vehicle)) or nil,robot=s.legacy or nil}
+        air=D.isAircraft(getElementModel(vehicle)) or nil,robot=(s.legacy and not data.carrec) or nil}
     if route.robot then route.finish = distinct[#distinct] end
     route.startedAt = getTickCount()
     s.vehicleRoutes[vehicle] = route
@@ -1540,8 +1546,9 @@ end
 
 local function initClock(s,saved)
     local m = s.m
-    if not m.timerMode or m.timerMode == "off" then return end
-    s.clock = {mode=m.timerMode,total=(m.timerSeconds or 600)*1000,off=false,start=getTickCount()}
+    local mode = saved and saved.mode or m.timerMode
+    if not mode or mode == "off" then return end
+    s.clock = {mode=mode,total=(m.timerSeconds or 600)*1000,off=false,start=getTickCount()}
     if saved then
         s.clock.total,s.clock.off = saved.total,saved.off
         s.clock.start = getTickCount()-saved.elapsed
@@ -1559,6 +1566,16 @@ end
 
 local function changeClock(s,action,seconds)
     local c = s.clock
+    -- "set" starts (or restarts) a countdown with this many seconds left; "stopwatch" starts counting up
+    -- when no clock is running. Both work in missions without a timer in Settings (DYOM 8.1 time limit / timer on).
+    if action == "set" or action == "stopwatch" then
+        if action == "stopwatch" and c and not c.off then return end
+        if c and isTimer(c.timer) then killTimer(c.timer) end
+        s.clock = {mode=action == "set" and "countdown" or "stopwatch",total=(seconds or 0)*1000,off=false,start=getTickCount()}
+        sendClock(s)
+        armClock(s)
+        return
+    end
     if not c or c.mode ~= "countdown" or c.off then return end      -- only affects a countdown mission
     if action == "off" then
         c.off = true
@@ -1712,7 +1729,7 @@ function beginObjective(s)
         end)
     elseif kind == "checkpoint" then
         destination()
-        local ids = D.ids(o.pickups,MAX_PICKUPS)
+        local ids = D.ids(o.pickups,s.legacy and 50 or MAX_PICKUPS)
         markPickups(ids)
         local arrived = {}
         monitor(s,o,function()
@@ -1732,7 +1749,7 @@ function beginObjective(s)
             return true
         end)
     elseif kind == "collectSet" then
-        local ids = D.ids(o.pickups,MAX_PICKUPS)
+        local ids = D.ids(o.pickups,s.legacy and 50 or MAX_PICKUPS)
         markPickups(ids)
         local need = (o.needed or 0) > 0 and math.min(o.needed,#ids) or #ids
         local shown = {}
@@ -1796,7 +1813,7 @@ function beginObjective(s)
             return getDistanceBetweenPoints3D(px,py,pz,ax,ay,az) <= o.radius
         end)
     elseif kind == "kill" then
-        s.targets = D.ids(o.actors,MAX_PEDS)
+        s.targets = D.ids(o.actors,s.legacy and 200 or MAX_PEDS)
         if #s.targets == 0 then
             if o.target > 0 then
                 s.targets[1] = o.target
@@ -2312,7 +2329,7 @@ captureRetryPoint = function(s,o)
     local point = {name=o.retryName ~= "" and o.retryName or ("Objective %d"):format(s.idx),
         index=s.idx,moneyNet=s.moneyNet,personalPickups=s.personalPickups,players={},vehicles={},peds={},pickups={},items={},collected={},env=copyFields(s.env),
         objects=DyomObjects.captureRunState(s.player),
-        clock=s.clock and {elapsed=clockElapsed(s),total=s.clock.total,off=s.clock.off} or nil}
+        clock=s.clock and {elapsed=clockElapsed(s),total=s.clock.total,off=s.clock.off,mode=s.clock.mode} or nil}
     local now = getTickCount()
     for id,car in pairs(s.vehs) do
         if isElement(car) then

@@ -3,6 +3,23 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5.6 - Legacy player v2 (branch experimentallegacyv2, experimental)
+- The `/dyomlegacy` player from `experimentallegacy` is merged onto 0.5.5 and checked against the DYOM 8.1 script (`scr.txt`). Every DYOM feature and its MTA DYOM equivalent is listed in `LEGACY_DYOM81.md`.
+- Weapons: DYOM weapon IDs match MTA's; DYOM's own 47 (jetpack) and 48 (unarmed) no longer reach MTA as invalid weapons. A player starting with weapon 47 gets a jetpack.
+- Pick-ups now give what they show: DYOM stores weapon pick-ups by weapon **model** (e.g. 356), which is now turned into the weapon (356 = M4), so picking it up gives the weapon. Health, armour, bribe, jetpack and the "other" pick-ups (money bag, briefcase, keycard...) are recognised, including the script's negative model numbers. Respawn modes once / respawn / fast respawn map to 0 / 30 / 10 s. The pick-up objective gives its weapon too, and "pick all" with the counter becomes a Collect pick-ups objective.
+- Driver routes use the new robotic route recordings (the same precise playback as routes drawn in the editor), built from DYOM's route points at 72 / 108 / 144 km/h, loops and helicopters included. "Leave car" drivers still step out when the route ends. Chasing drivers and unsupported models keep the older robotic movement.
+- Previously skipped objectives now work: peds / cars behaviour (traffic), time limit (set / add / stop), timer on (stopwatch), phone call, add money, subtract money. The header time limit becomes a countdown, the "timed" flag a stopwatch.
+- Mission timer objective (also in the editor): new actions "set" (start a countdown with this many seconds) and "stopwatch". Retry points keep a timer started mid-mission.
+- Cutscenes use their real DYOM camera mode: linear and smooth glides (from the previous cutscene's camera), follow actor, actor / player first and third person. DYOM's fade between cutscenes, the widescreen-off flag and camera shake are applied.
+- Fixed: enemy actors used the old group name "enemy", so missions with enemies (e.g. DYOM2) could not load on 0.5; now enemy1 / enemy2 / friend / neutral.
+- Fixed: car properties were read from the wrong bits (locked was bit 0). Now bulletproof, explosion, tyre and damage proof, locked and the health bar come from DYOM's bits 1-5 and 10; car health (1000 = undamaged) maps to integrity %. Cars the player must enter are never locked.
+- Actor properties: hold (GUARD / ALLY_HOLD), follow (ALLY_FOLLOW), aware, headshot (instant kill), health bar. Actor health keeps its real value. Special actions: crouched walk (as walk), hide (random route point), aim, dies. All DYOM story characters (1000-1032) that MTA has get their skin.
+- Kill objective targets get their weapon, accuracy, props and walking route.
+- Entities that are never visible no longer break mission validation.
+- Legacy missions may hold up to 200 actors, 100 cars, 50 pick-ups and 101 objectives (editor missions keep their limits).
+- Still not supported: riot mode, cutscene slow motion, actor jump, DYOM audio files, effect objects. They are listed in the server log when a mission uses them.
+- Untested in MTA. Checked with a test harness: DYOM1 and DYOM2 parse, translate and pass the mission validator; a synthetic mission covers the new mappings.
+
 ## 0.5.5 - Interior browser
 - Settings tab: "Browse interiors..." lists the San Andreas interiors by interior ID (about 130 places, coordinates from the MTA wiki) and teleports you into the chosen one so you can place actors, vehicles, pick-ups and objectives there. Placed items take the interior you are standing in.
 - "Return to the normal world" in the same list takes you back to where you left the outdoors.

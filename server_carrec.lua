@@ -52,6 +52,11 @@ local function registerCarrecEntry(drivePath, routeRec, routeScale, routeLoop)
     }
 end
 
+-- The legacy player registers recordings it builds from DYOM route points (keyed by a unique path string).
+function C.registerRoute(drivePath, routeRec, routeScale, routeLoop)
+    registerCarrecEntry(drivePath, routeRec, routeScale, routeLoop)
+end
+
 -- Called automatically whenever D.checkMission(m) succeeds (save, test, playSaved, import)
 C._onMissionValidated = function(m)
     if type(m) ~= "table" then return end
@@ -401,6 +406,8 @@ setTimer(function()
                     setElementPosition(vehicle, f[2], f[3], f[4])
                     setElementRotation(vehicle, f[5], f[6], f[7])
                     C.stopPlayback(vehicle, true, true)
+                    -- legacy missions: "leave car" actors step out when their route ends
+                    if DyomLegacy and DyomLegacy.carrecEnded then DyomLegacy.carrecEnded(vehicle) end
                     -- nobody keeps an aircraft flying once its route ends: hold it until a player gets in
                     local kind = getVehicleType(vehicle)
                     if (kind == "Helicopter" or kind == "Plane") and not isVehicleOnGround(vehicle) then
