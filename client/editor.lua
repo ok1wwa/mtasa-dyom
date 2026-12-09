@@ -1630,6 +1630,7 @@ function layout.rowActions(page,anchor,blank)
     add("Cut (Ctrl+X)",function() copyRows(group,ids,true) end)
     add("Delete",function() removeRows(group,ids) end)
     if #ids == 1 then add("Go to",function() goToRow(page,anchor) end) end
+    if group == "objectives" and #ids == 1 then add("Play from this objective",function() testMission(anchor) end) end
     if group ~= "objectives" then
         add("Spawn at objective",function() stepValue(group,ids,"spawn") end)
         add("Hide after objective",function() stepValue(group,ids,"hide") end)
@@ -1711,11 +1712,11 @@ function updatePlayerPortrait(nextItem)
     V.set(M.player.skin or 0,outfit or "",portraitItem)
 end
 
-local function testMission()
+local function testMission(startAt)
     if not editor.active or editor.testing or layout.blocked() or dyomCameraBusy() then return end
     syncMeta()
     record()
-    triggerServerEvent("dyom:test",resourceRoot,M)
+    triggerServerEvent("dyom:test",resourceRoot,M,type(startAt) == "number" and startAt or nil)
 end
 
 local function saveMission()
@@ -2185,6 +2186,11 @@ local function buildGui()
     editButtons[tObjectives] = button(tObjectives,"Edit",10,actions,56,function() editRow("objectives",selectedIndex(gui.objectives)) end)
     button(tObjectives,"Delete",70,actions,60,function() removeSelected("objectives") end)
     button(tObjectives,"Clone objective",10,actions+32,145,function() cloneSelected("objectives") end)
+    button(tObjectives,"Play from here",160,actions+32,226,function()
+        local index = selectedIndex(gui.objectives)
+        if not index then return say("Select an objective first.") end
+        testMission(index)
+    end)
     button(tObjectives,"Up",134,actions,40,function() moveObjective(-1) end)
     button(tObjectives,"Down",178,actions,50,function() moveObjective(1) end)
     button(tObjectives,"Camera",232,actions,74,function() setCutsceneCamera(selectedIndex(gui.objectives)) end)

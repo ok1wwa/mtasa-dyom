@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5.2 - Play from a selected objective
+- Objectives tab: "Play from here" button and a right-click "Play from this objective" entry start a test run at the selected objective.
+- The world is built as it would be after the earlier objectives (actors, vehicles and pick-ups that spawn or hide before it). The player starts at the latest earlier positional objective (checkpoint, collect, deliver, teleport, item), or at the start point if there is none.
+- Not simulated for skipped objectives: money gains, weather/time changes, collected items and other effects. A retry after failing restarts from the first objective.
+
 ## 0.5.1 - Give / take money objective
 - New objective "Give / take money" (Objectives > Original: Player). Choose give or take and an amount.
 - The player's own money is never reduced. Gains and costs are added up during the mission and applied to the payout when the mission is passed: payout = reward + gains - costs, never below $0 and capped at $1,000,000. Only rewarded missions pay anything; test runs just show the running total in chat.
