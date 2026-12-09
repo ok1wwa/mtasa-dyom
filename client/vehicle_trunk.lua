@@ -132,9 +132,11 @@ local function findTrunk()
                 local range = getDistanceBetweenPoints3D(x,y,z,px,py,pz)
                 if range <= limit and T.isBehind(matrix,spec,px,py) then
                     local bx,by,bz = T.world(matrix,0,-spec.rear,spec.height)
-                    local obstruction = not clearPath(px,py,pz,bx,by,bz,vehicle)
-                    candidate = {vehicle=vehicle,data=data,x=bx,y=by,z=bz,
-                        obstruction=obstruction, available=T.vehicleAvailable(vehicle,matrix,spec)}
+                    local available,reason = T.vehicleAvailable(vehicle,matrix,spec)
+                    if available and not clearPath(px,py,pz,bx,by,bz,vehicle) then
+                        available,reason = false,"No room to open the trunk"
+                    end
+                    candidate = {vehicle=vehicle,data=data,x=bx,y=by,z=bz,available=available,reason=reason}
                     limit = range
                 end
             end
@@ -151,8 +153,7 @@ end
 local function drawPrompt(sw,sh)
     if not candidate then return end
     local c = candidate
-    local prompt = c.obstruction and "No room to open the trunk"
-        or not c.available and "Trunk unavailable" or c.data.locked and "E  Locked trunk" or "E  Open trunk"
+    local prompt = c.reason or (c.data.locked and "E  Locked trunk" or "E  Open trunk")
     if c.data.marker then
         local x,y = getScreenFromWorldPosition(c.x,c.y,c.z+0.38)
         if x then
@@ -409,10 +410,10 @@ addEventHandler("onClientKey",root,function(key,down)
             selected = 1+(col+direction[1])%2+2*((row+direction[2])%2)
             view.confirmIndex = nil
         end
-    elseif down and key == "e" and findTrunk() then
+    elseif down and key == "e" and findTrunk() and candidate.available then
         cancelEvent()
         pending = {vehicle=candidate.vehicle,start=getTickCount()}
-        triggerServerEvent("dyom:interactMission",resourceRoot,candidate.vehicle,candidate.obstruction)
+        triggerServerEvent("dyom:interactMission",resourceRoot,candidate.vehicle)
     end
 end,true,"high+1")
 

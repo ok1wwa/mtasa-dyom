@@ -143,11 +143,9 @@ function T.open(player, vehicle)
     if lastOpen[player] and now-lastOpen[player] < 300 then return end
     lastOpen[player] = now
     local range,matrix,px,py = distance(trunk,player)
-    if not range then
-        if trunk.canUse(trunk.mission,player) then tell(player,"The trunk is unavailable.") end
-        return
-    end
-    if range > T.openRadius or not T.isBehind(matrix,trunk.spec,px,py) then return end
+    -- The request can arrive after the player or vehicle has moved. The client
+    -- refreshes its contextual prompt once the server rejects the request.
+    if not range or range > T.openRadius or not T.isBehind(matrix,trunk.spec,px,py) then return end
     if trunk.locked then return tell(player,"The trunk is locked.") end
     if trunk.player then return tell(player,"Someone is already using this trunk.") end
 

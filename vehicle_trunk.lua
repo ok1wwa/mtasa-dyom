@@ -72,10 +72,13 @@ function T.vehicleMoved(matrix, origin)
 end
 
 function T.vehicleAvailable(vehicle, matrix, spec)
-    if not matrix or matrix[3][3] < 0.6 or isVehicleBlown(vehicle)
-        or getVehicleDoorState(vehicle,spec.door) == 4 then return false end
+    if not matrix then return false end
+    if isVehicleBlown(vehicle) then return false,"Vehicle destroyed" end
+    if matrix[3][3] < 0.6 then return false,"Vehicle overturned" end
+    if getVehicleDoorState(vehicle,spec.door) == 4 then return false,"Trunk lid missing" end
     local x,y,z = getElementVelocity(vehicle)
-    return x*x+y*y+z*z <= T.maxSpeed*T.maxSpeed
+    if x*x+y*y+z*z > T.maxSpeed*T.maxSpeed then return false,"Vehicle moving" end
+    return true
 end
 
 local itemChoices = {"empty","health","armour"}
