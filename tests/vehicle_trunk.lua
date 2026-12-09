@@ -1,0 +1,164 @@
+-- Run from the repository root with Lua 5.1. Simulates server-side MTA events.
+local now, events, outbox, timers = 0,{},{},{}
+resourceRoot,root = {},{}
+
+function getWeaponNameFromID(id) return "Weapon "..id end
+function addEvent() end
+function addEventHandler(name,element,handler) events[name] = handler end
+function setTimer(callback,delay,times)
+    timers[#timers+1] = {callback=callback,delay=delay,left=times,at=now+delay}
+end
+function getTickCount() return now end
+function isElement(element) return type(element) == "table" and not element.destroyed end
+function isVehicleBlown(vehicle) return vehicle.blown == true end
+function getVehicleDoorState() return 0 end
+function getElementVelocity(vehicle) return vehicle.speed or 0,0,0 end
+function getElementMatrix() return {{1,0,0},{0,1,0},{0,0,1},{0,0,0}} end
+function getElementPosition(player) return player.x,player.y,0 end
+function getElementDimension(element) return element.dim end
+function getElementInterior() return 0 end
+function isPedInVehicle() return false end
+function getDistanceBetweenPoints3D(x,y,z,a,b,c) return math.sqrt((x-a)^2+(y-b)^2+(z-c)^2) end
+function setElementData(vehicle,key,value) vehicle[key] = value end
+function getVehicleDoorOpenRatio(vehicle) return vehicle.lid or 0 end
+function setVehicleDoorOpenRatio(vehicle,_,value) vehicle.lid = value end
+function setElementRotation() end
+function setPedAnimation() end
+function outputChatBox() end
+function getPedStat() return 569 end
+function getElementHealth(player) return player.health end
+function setElementHealth(player,value) player.health = value; return true end
+function getPedArmor(player) return player.armour end
+function setPedArmor(player,value) player.armour = value; return true end
+function getSlotFromWeapon(id) return id == 22 and 2 or 5 end
+function getPedWeapon(player,slot) return player.weapons[slot] or 0 end
+function giveWeapon(player,id,ammo)
+    local slot = getSlotFromWeapon(id)
+    player.weapons[slot],player.ammo = id,(player.ammo or 0)+ammo
+    return true
+end
+function setWeaponAmmo(player,id,ammo) player.ammo = ammo end
+function triggerClientEvent(player,name,_,...)
+    outbox[#outbox+1] = {player=player,name=name,args={...}}
+end
+
+dofile("options.lua")
+dofile("vehicle_trunk.lua")
+dofile("server_vehicle_trunk.lua")
+local T,D = DyomTrunk,DyomOptions
+
+local function advance(ms)
+    now = now+ms
+    local current = timers
+    timers = {}
+    for _,timer in ipairs(current) do
+        if timer.at > now then
+            timers[#timers+1] = timer
+        else
+            timer.callback()
+            if timer.left == 0 then
+                timer.at = now+timer.delay
+                timers[#timers+1] = timer
+            end
+        end
+    end
+end
+
+local function player()
+    return {x=0,y=-3.3,health=60,armour=0,dim=100,weapons={}}
+end
+
+local function event(player,name,...)
+    client = player
+    events["dyom:"..name](...)
+    client = nil
+end
+
+local function received(player,name)
+    for i=#outbox,1,-1 do
+        local packet = outbox[i]
+        if packet.player == player and packet.name == "dyom:"..name then return unpack(packet.args) end
+    end
+end
+
+local function row(values)
+    local result = {}
+    assert(D.apply(D.vehicles,values,result))
+    return result
+end
+
+local legacy = row({model=411})
+assert(T.validate(legacy) and not legacy.trunkEnabled)
+assert(not T.validate(row({model=411,trunkEnabled=true})))
+assert(not T.validate(row({model=405,trunkEnabled=true,trunkItem1="armour",trunkAmount1=101})))
+local spec = row({model=405,trunkEnabled=true,trunkItem1="health",trunkItem2=30,trunkAmount2=90,trunkRefill=2})
+assert(T.validate(spec))
+
+local a,b,outsider = player(),player(),player()
+local mission,car = {},{dim=100}
+local function permit(s,p) return mission == s and (p == a or p == b) end
+T.register(mission,car,spec,permit)
+assert(not T.open(outsider,car))
+b.dim = 101
+assert(not T.open(b,car))
+b.dim = 100
+assert(T.open(a,car))
+local _,token = received(a,"trunkOpened")
+advance(500)
+assert(not T.open(b,car))
+event(b,"trunkTake",token,1)
+assert(b.health == 60)
+
+event(a,"trunkTake",token,1)
+assert(a.health == 100)
+event(a,"trunkTake",token,1)
+local _,slots = received(a,"trunkSlots")
+assert(slots[1] == false)
+local checkpoint = T.capture(car,now)
+assert(checkpoint[1].delay == 2000)
+
+a.weapons[5],a.ammo = 31,200
+event(a,"trunkTake",token,2)
+assert(a.weapons[5] == 31 and a.ammo == 200)
+event(a,"trunkTake",token,2,31)
+assert(a.weapons[5] == 30 and a.ammo == 90)
+T.closeMission(mission)
+assert(received(a,"trunkClosed") == token)
+advance(350)
+assert(T.open(b,car))
+local _,guestToken = received(b,"trunkOpened")
+assert(guestToken ~= token)
+local _,guestSlots = received(b,"trunkSlots")
+assert(not guestSlots[1] and not guestSlots[2])
+advance(2000)
+local _,refilled = received(b,"trunkSlots")
+assert(refilled[1].item == "health" and refilled[2].item == 30)
+
+T.restore(car,checkpoint,now)
+assert(not T.capture(car,now)[1].ready)
+assert(T.capture(car,now)[2].ready)
+car.speed = 0.2
+event(b,"trunkTake",guestToken,2)
+assert(b.weapons[5] == nil)
+assert(received(b,"trunkClosed") == guestToken)
+
+local emptyCar = {dim=100}
+T.register(mission,emptyCar,row({model=405,trunkEnabled=true,trunkHideEmpty=true,trunkAutoClose=false}),permit)
+assert(emptyCar[T.dataKey].marker == false)
+advance(500)
+assert(T.open(a,emptyCar))
+local _,emptyToken = received(a,"trunkOpened")
+advance(150)
+advance(390)
+advance(130)
+assert(emptyCar.lid == 1)
+a.y = -7
+advance(150)
+assert(received(a,"trunkClosed") == emptyToken and emptyCar.lid == 1)
+
+local locked = {dim=100}
+T.register(mission,locked,row({model=405,trunkEnabled=true,trunkLocked=true}),permit)
+a.y = -3.3
+advance(350)
+assert(not T.open(a,locked) and locked[T.dataKey].locked)
+print("Vehicle trunk validation, co-op ownership, weapon replacement, refill and retry checks passed.")

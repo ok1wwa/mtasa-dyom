@@ -63,6 +63,20 @@ Warsztat pojazdu
   lub U anuluje. Przestawienie pojazdu zmienia jego pozycję startową.
   Waypointy i nagrane trasy zachowują swoje współrzędne.
 
+Ekwipunek w bagażniku
+- W Vehicles > Edit selected przewiń do sekcji Trunk i zaznacz Enable trunk.
+  Przykładowe obsługiwane modele to Sentinel (405), Solair (458) i Rancher (489).
+- W czterech slotach wybierz Empty, Health, Armour lub broń. Pole obok slotu
+  określa punkty zdrowia, pancerza lub amunicję. Czas uzupełniania 0 oznacza
+  jednorazową zawartość. W tej samej sekcji ustawisz blokadę, marker,
+  ukrywanie markera pustego bagażnika i automatyczne zamykanie po odejściu.
+- W misji podejdź pieszo do tyłu zaparkowanego pojazdu i naciśnij E.
+  Wybierz slot myszą, strzałkami, klawiszami 1–4 lub krzyżakiem kontrolera.
+  Kliknij albo naciśnij Enter lub A, aby zabrać przedmiot. Zastąpienie broni
+  wymaga ponownego potwierdzenia. Backspace lub B zamyka bagażnik.
+- W kooperacji wszyscy korzystają z tych samych czterech slotów. W danej chwili
+  bagażnik może przeglądać jedna osoba. Punkt wznowienia przechowuje stan slotów.
+
 Zmiany w 0.3.4.8
 - Gość, który zginie, pozostaje w drużynie jako obserwator do ponowienia
   przez hosta. Pozostali mogą dalej zaliczać cele drużynowe.

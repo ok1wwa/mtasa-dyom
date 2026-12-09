@@ -333,8 +333,15 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   end
  end
  local inputX = math.floor(w*0.57)
+ local sectionHeight = 0
  for i, field in ipairs(fields) do
- local y = 8+(i-1)*32
+ local y = 8+(i-1)*32+sectionHeight
+ if field.section then
+  local heading = guiCreateLabel(3,y,w-40,24,field.section,false,pane)
+  guiSetFont(heading,"default-bold-small")
+  sectionHeight = sectionHeight+28
+  y = y+28
+ end
  local value = row[field.key]
  if value == nil then value = field.default end
  local label = guiCreateLabel(3,y+3,field.multiline and w-40 or inputX-6,29,field.label,false,pane)
@@ -423,7 +430,9 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  control = guiCreateComboBox(inputX,y,w-inputX-48,24+visibleCount*20,"",false,pane)
  for _, item in ipairs(field.values) do
  local label = tostring(item)
- if field.key == "entrySpeed" then
+ if field.optionLabel then
+ label = field.optionLabel(item)
+ elseif field.key == "entrySpeed" then
  label = item == "instant" and "Teleport to vehicle" or item:gsub("^%l",string.upper)
  elseif field.key == "drivePreset" or field.key == "shootPreset" then
  label = ({manual="Manual",rookie="Poor",trained="Gangster",expert="Hitman"})[item] or item
