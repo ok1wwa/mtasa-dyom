@@ -467,6 +467,7 @@ if L then
                     }, function(encoded)
                         if encoded then
                             vehicle.routeRec = encoded
+                            vehicle.routePoints = ""
                             vehicle.drivePath = C.summaryWaypoints(encoded)
                             dyomAddCarrecPreview(vehicle, encoded, vehicle.interior,
                                 "Vehicle " .. idx, vehicle.routeLoop)
@@ -491,6 +492,7 @@ if L then
                     if not vehicle then return say("Select a vehicle first.") end
                     vehicle.routeRec = ""
                     vehicle.drivePath = ""
+                    vehicle.routePoints = ""
                     dyomRemoveCarrecPreview(vehicle)
                     say("Vehicle " .. idx .. " route cleared.")
                 end, false)

@@ -15,7 +15,7 @@ local function aimPoint(f)
     local dir = f.dir
     if state.surface then
         local x2,y2,z2 = f.x+dir[1]*250,f.y+dir[2]*250,f.z+dir[3]*250
-        local hit,hx,hy,hz = processLineOfSight(f.x,f.y,f.z,x2,y2,z2,true,true,false,true,false,false,false,false,localPlayer)
+        local hit,hx,hy,hz = processLineOfSight(f.x,f.y,f.z,x2,y2,z2,true,not state.vehicle,false,true,false,false,false,false,localPlayer)
         if hit and hz then return {hx,hy,hz+state.lift} end
     end
     return {f.x+dir[1]*state.dist,f.y+dir[2]*state.dist,f.z+dir[3]*state.dist}
@@ -77,14 +77,23 @@ local function ensureGhost()
     if not state.ghostOn then return destroyGhost() end
     if isElement(state.ghost) then return end
     local obj = state.obj
-    local el = createObject(obj.model,obj.x,obj.y,obj.z)
+    local el
+    if state.vehicle then
+        el = createVehicle(obj.model,obj.x,obj.y,obj.z,obj.rx or 0,obj.ry or 0,obj.rz or 0)
+        if isElement(el) then
+            -- keep the vehicle's body above the surface when points are placed on the ground
+            state.lift = (getElementDistanceFromCentreOfMassToBaseOfModel(el) or 0.3)+0.05
+        end
+    else
+        el = createObject(obj.model,obj.x,obj.y,obj.z)
+    end
     if not isElement(el) then return end
     setElementAlpha(el,130)
     setElementCollisionsEnabled(el,false)
     setElementFrozen(el,true)
     setElementInterior(el,getElementInterior(localPlayer))
     setElementDimension(el,getElementDimension(localPlayer))
-    if obj.scale and obj.scale ~= 1 then setObjectScale(el,obj.scale) end
+    if not state.vehicle and obj.scale and obj.scale ~= 1 then setObjectScale(el,obj.scale) end
     state.ghost = el
     state.clock = 0
 end
@@ -100,6 +109,35 @@ local function updateGhost(dt)
         return
     end
     state.clock = state.clock+dt
+    if state.vehicle then
+        -- the ghost plays the route exactly as the vehicle will drive it (speed, corners, rotation)
+        local signature = {}
+        for i,p in ipairs(state.points) do signature[i] = table.concat({p[1],p[2],p[3],p[4] or "-",p[5] or "-",p[6] or "-"},",") end
+        signature = table.concat(signature,";").."|"..tostring(state.move.speedKmh).."|"..tostring(state.move.mode)
+        if state.signature ~= signature then
+            state.signature = signature
+            state.clock = 0
+            local frames,duration = state.builder(state.points,state.move)
+            state.built,state.builtDuration,state.buildError = frames,duration,(not frames) and duration or nil
+        end
+        local frames = state.built
+        if not frames then
+            setElementPosition(el,obj.x,obj.y,obj.z)
+            return
+        end
+        local length = frames[#frames][1]
+        local at = state.clock*1000
+        if state.move.mode == "once" then at = math.min(at,length) else at = at%math.max(length,1) end
+        local index = 1
+        while index < #frames-1 and frames[index+1][1] < at do index = index+1 end
+        local a,b = frames[index],frames[index+1]
+        local span = b[1]-a[1]
+        local u = span > 0 and clamp((at-a[1])/span,0,1) or 0
+        setElementPosition(el,a[2]+(b[2]-a[2])*u,a[3]+(b[3]-a[3])*u,a[4]+(b[4]-a[4])*u)
+        local function mix(k) return (a[k]+((b[k]-a[k]+180)%360-180)*u)%360 end
+        setElementRotation(el,mix(5),mix(6),mix(7))
+        return
+    end
     local mode = state.move.mode or "loop"
     local sequence = {}
     for i,p in ipairs(list) do sequence[i] = p end
@@ -170,9 +208,16 @@ local function onRender(f)
     cross(aim,0.6,state.grab and tocolor(255,120,90,255) or tocolor(255,255,255,255))
     local last = state.points[#state.points] or list[1]
     if not state.grab then dxDrawLine3D(last[1],last[2],last[3],aim[1],aim[2],aim[3],tocolor(255,255,255,110),1) end
-    dxDrawText(("Points: %d / %d   |   %s   |   Distance: %.0f m   |   Ghost: %s   |   Rotation axis: %s"):format(#state.points,O.MAX_ROUTE_POINTS,
-        state.surface and "SURFACE" or "AIR",state.dist,state.ghostOn and "on" or "off",AXES[state.axis]),
-        0,64,sw,90,tocolor(170,240,255),1,"default-bold","center","top")
+    local info = ("Points: %d / %d   |   %s   |   Distance: %.0f m   |   Ghost: %s   |   Rotation axis: %s"):format(#state.points,(state and state.maxPoints or O.MAX_ROUTE_POINTS),
+        state.surface and "SURFACE" or "AIR",state.dist,state.ghostOn and "on" or "off",AXES[state.axis])
+    if state.vehicle then
+        info = info..("\nSpeed: %d km/h   |   %s"):format(state.move.speedKmh or 30,(state.move.mode == "once") and "Plays once" or "Loop")
+        if state.built and state.builtDuration then info = info..("   |   Drive time: %.1f s"):format(state.builtDuration/1000) end
+    end
+    dxDrawText(info,0,64,sw,110,tocolor(170,240,255),1,"default-bold","center","top")
+    if state.vehicle and state.buildError and #state.points > 0 then
+        dxDrawText(state.buildError,0,112,sw,140,tocolor(255,190,110),1,"default-bold","center","top")
+    end
 end
 
 local function onKey(key,f)
@@ -209,7 +254,7 @@ local function onKey(key,f)
         return true
     elseif key == "t" then
         local index = pointNearAim(f)
-        if #pressed.points >= O.MAX_ROUTE_POINTS then say("Route point limit reached."); return true end
+        if #pressed.points >= (state and state.maxPoints or O.MAX_ROUTE_POINTS) then say("Route point limit reached."); return true end
         table.insert(pressed.points,(index or #pressed.points)+1,aimPoint(f))
         pressed.clock = 0
         return true
@@ -229,6 +274,14 @@ local function onKey(key,f)
             pressed.clock = 0
         end
         return true
+    elseif state.vehicle and (key == "-" or key == "=" or key == "num_sub" or key == "num_add") then
+        local step = getKeyState("lshift") and 1 or 5
+        local value = (state.move.speedKmh or 30)+((key == "=" or key == "num_add") and step or -step)
+        state.move.speedKmh = clamp(value,5,200)
+        return true
+    elseif state.vehicle and key == "l" then
+        state.move.mode = (state.move.mode == "once") and "loop" or "once"
+        return true
     elseif key == "delete" then
         dyomFreeCamFinish(false)
         return true
@@ -242,7 +295,7 @@ local function onClick(f)
         state.clock = 0
         return
     end
-    if #state.points >= O.MAX_ROUTE_POINTS then return say("Route point limit reached.") end
+    if #state.points >= (state and state.maxPoints or O.MAX_ROUTE_POINTS) then return say("Route point limit reached.") end
     state.points[#state.points+1] = aimPoint(f)
     state.clock = 0
 end
@@ -254,19 +307,24 @@ end
 
 -- obj: placed object spec (x,y,z,model,scale,rx,ry,rz); points: absolute positions; move: route settings;
 -- onDone(points or nil)
-function R.start(obj,points,move,onDone)
+-- options (vehicle routes): {vehicle=true, builder=function(points,move) -> frames,durationMs | nil,reason,
+-- title="Vehicle route"}; move = {mode="loop"/"once", speedKmh}; onDone(points, move) receives the settings too
+function R.start(obj,points,move,onDone,options)
     if state then return false end
-    state = {obj=obj,points={},move=move or {},dist=12,surface=false,lift=0.3,ghostOn=true,clock=0,axis=3}
+    options = options or {}
+    state = {obj=obj,points={},move=move or {},dist=12,surface=false,lift=0.3,ghostOn=true,clock=0,axis=3,
+        vehicle=options.vehicle,builder=options.builder,maxPoints=options.maxPoints}
     for i,p in ipairs(points or {}) do state.points[i] = {p[1],p[2],p[3],p[4],p[5],p[6]} end
     local frame = {obj.x,obj.y-10,obj.z+5,obj.x,obj.y,obj.z}
     local session = {
         hint = "Left click: add / drop point   |   E: grab nearest point   |   Q: delete nearest   |   T: insert after nearest   |   Backspace: remove last\n"
             .."Wheel: distance ahead (Shift = x5)   |   G: air / surface   |   P: ghost on / off   |   Right click: save route   |   Delete: discard\n"
-            .."R: rotation axis X / Y / Z   |   , and . : turn the point (Shift = 1 deg, else 15)   |   K: clear the point's rotation (automatic facing)",
+            .."R: rotation axis X / Y / Z   |   , and . : turn the point (Shift = 1 deg, else 15)   |   K: clear the point's rotation (automatic facing)"
+            ..(options.vehicle and "\n- and = : speed (Shift = 1 km/h)   |   L: loop / play once" or ""),
         onRender = onRender,onKey = onKey,onClick = onClick,onFrame = onFrame,
         onRightClick = function() dyomFreeCamFinish(true) end,
     }
-    local started = dyomStartFreeCam("Object route",frame,function(result)
+    local started = dyomStartFreeCam(options.title or "Object route",frame,function(result)
         local finished = state
         state = nil
         if finished and isElement(finished.ghost) then destroyElement(finished.ghost) end
@@ -274,7 +332,7 @@ function R.start(obj,points,move,onDone)
         if not result or not finished then return onDone(nil) end
         local out = {}
         for i,p in ipairs(finished.points) do out[i] = {p[1],p[2],p[3],p[4],p[5],p[6]} end
-        onDone(out)
+        onDone(out,finished.move)
     end,70,session)
     if not started then state = nil; return false end
     return true

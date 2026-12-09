@@ -1112,6 +1112,35 @@ function editObjective(index, draft)
             end)
         end}
     end
+    if row.type == "vehicleRoute" then
+        if not draft then
+            draft = {}
+            for key,value in pairs(row) do draft[key] = value end
+        end
+        cameraAction = {label="Draw route (free camera)",run=function(values)
+            if values.routeAction ~= "drive" then return false,"Set the action to drive first." end
+            local car = M.vehicles[values.target]
+            if not car then return false,("Vehicle ID %d does not exist."):format(values.target or 0) end
+            if not DyomCarrec.canRecordModel(car.model) then return false,"This vehicle model does not support routes." end
+            if dyomCameraBusy() then return false,"Finish the current camera session first." end
+            for key,value in pairs(values) do draft[key] = value end
+            local function reopen() if M.objectives[i] == row then editObjective(i,draft) end end
+            return true,nil,function()
+                layout.setVisible(false)
+                showCursor(false)
+                local started = DyomVehicleDraw.draw(draft,car,("Objective %d route"):format(i),function(changes)
+                    if changes then for key,value in pairs(changes) do draft[key] = value end end
+                    showEditor()
+                    reopen()
+                end)
+                if not started then
+                    showEditor()
+                    say("Finish the current camera or route tool first.")
+                    reopen()
+                end
+            end
+        end}
+    end
     dyomOpenInspector(("Objective ID %d – %s"):format(i,D.names[row.type]),D.inspector(row.type),draft or row,function(values)
         if O.OBJECTIVE_TYPES[row.type] then
             local object = DyomObjectsEditor.rows()[values.target]
@@ -2031,6 +2060,27 @@ local function buildGui()
         beginWaypoints(vehicle,"drivePath",vehicle)
     end)
     button(tVehicles,"Clone vehicle",10,261,181,function() cloneSelected("vehicles") end)
+    button(tVehicles,"Draw route (free camera)",10,296,181,function()
+        local index = selectedIndex(gui.vehicles)
+        local vehicle = index and M.vehicles[index]
+        if not vehicle then return say("Select a vehicle first.") end
+        if not DyomCarrec.canRecordModel(vehicle.model) then return say("This vehicle model does not support routes.") end
+        if dyomCameraBusy() then return say("Finish the current camera session first.") end
+        syncMeta()
+        layout.setVisible(false)
+        showCursor(false)
+        local started = DyomVehicleDraw.draw(vehicle,vehicle,("Vehicle %d route"):format(index),function(changes)
+            if changes and M.vehicles[index] == vehicle then
+                for key,value in pairs(changes) do vehicle[key] = value end
+                if dyomAddCarrecPreview then
+                    dyomAddCarrecPreview(vehicle,changes.routeRec,vehicle.interior,"Vehicle "..index,changes.routeLoop)
+                end
+                record()
+            end
+            showEditor()
+        end)
+        if not started then showEditor(); say("Finish the current camera or route tool first.") end
+    end)
     layout.alignFormTop(tVehicles,10)
     gui.vehicles = layout.createRightList(tVehicles)
 
