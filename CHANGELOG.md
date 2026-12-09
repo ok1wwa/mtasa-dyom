@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5.9.2 - Random mission: direct downloads, diagnostics
+- The random mission no longer depends on the website's list pages (their layout is unconfirmed). It downloads a random mission directly from `download/<id>?slot=1`, the same file a mission page's "download for slot 1" link gives (checked on the live site), and skips deleted IDs (up to 10 tries). The list page is only read to learn the newest mission ID (about 90000 otherwise).
+- Requests send a browser User-Agent. Every failed request is written to the server log with its status (below 100 = connection error, e.g. 28 timeout, 60 SSL certificate, 6 host not found; 403 / 404 = refused / not found).
+- When the site cannot be reached at all it gives up after the first attempt instead of trying ten times.
+
 ## 0.5.9.1 - Random mission: ACL request
 - meta.xml now asks for the `function.fetchRemote` right that `/dyomrandom` needs. MTA blocks it until an admin allows it once in the server console: `aclrequest allow <resource name> function.fetchRemote` (or `aclrequest allow <resource name> all`).
 - Until then, `/dyomrandom` says what is missing (in chat and the server log) and plays a random local mission instead of trying to download.
