@@ -176,7 +176,8 @@ D.peds = fields(stage(true),position,{
     n("glue","Glue to vehicle (ID, 0 = none)",0,0,50),
 },glueOffsets,anim)
 
-local vehicleRouteSettings = {b("routeLoop","Loop route"),n("routeSpeed","Route speed (km/h)",30,10,75)}
+local vehicleRouteSettings = {b("routeLoop","Loop route"),n("routeSpeed","Route speed (km/h)",30,5,200),
+    {key="routePoints",label="Route points",default="",length=6000,hidden=true}}
 local vehiclePath = t("drivePath","Route waypoints","",450)
 D.vehiclePaint = {Black={16,16,16},White={242,242,242},Silver={170,175,181},Grey={92,96,102},
     Red={180,33,40},Orange={217,104,31},Yellow={234,192,42},Green={42,117,63},Blue={36,81,161},

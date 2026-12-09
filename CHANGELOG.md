@@ -3,6 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.27 - Vehicle routes drawn with the free camera
+- New "Draw route (free camera)" button on the Vehicles tab, and in the Drive route objective: fly the camera, click to place route points anywhere (also in the air), exactly like the object route editor (E grab, Q delete, T insert, Backspace remove last, G air / surface, P ghost, R axis, , and . turn a point, K clear rotation, wheel distance). A translucent ghost vehicle drives the route while you edit.
+- Extra keys for vehicles: `-` / `=` change the speed (5 km/h steps, Shift = 1 km/h), `L` switches between loop and play once. The screen shows the speed and the drive time.
+- The points become a robotic recorded route (new `carrec_build.lua`): a smooth curve through the points, slower in tight corners, realistic acceleration and braking, the vehicle's pitch follows slopes, and point rotation (yaw / pitch / roll) is blended in. The vehicle follows it exactly and repeats it identically. The ghost plays the exact result. A route can last up to 180 s (the editor says if it is too long; raise the speed or use fewer points).
+- Up to 60 points per route. Points are saved (`routePoints`) so a route can be edited again later; "Record route" and "Clear route" clear them. Old routes (recorded or with plain waypoints) keep working; plain waypoint routes open as points to edit. Route speed now allows 5-200 km/h. Untested in MTA. If vehicles tilt the wrong way on slopes, tell me: the pitch direction is one constant.
+
 ## 0.4.26 - Open doors, hood and trunk are kept in the mission
 - "Doors / panels" on the Vehicles tab only changed the editor preview and was forgotten when the mission started, so the trunk was closed in a test run. The choice is now saved with the vehicle (new field `openDoors`) and the doors, hood and trunk are opened when the vehicle spawns. Old missions load unchanged. Untested in MTA.
 

@@ -792,6 +792,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   dyomStartVehicleRecord(spec,{label=title,loop=result.routeLoop},function(encoded)
    if encoded then
     row.routeRec = encoded
+    row.routePoints = ""
+    result.routePoints = ""
     row.drivePath = C.summaryWaypoints(encoded)
     result.routeRec = encoded
     result.drivePath = row.drivePath
@@ -807,6 +809,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  addEventHandler("onClientGUIClick",clrBtn,function()
   row.routeRec = ""
   row.drivePath = ""
+  row.routePoints = ""
   if dyomRemoveCarrecPreview then dyomRemoveCarrecPreview(row) end
   guiLabelSetColor(status,255,210,110)
   guiSetText(status,"Recorded route cleared.")
