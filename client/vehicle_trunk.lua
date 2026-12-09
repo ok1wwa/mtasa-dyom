@@ -147,50 +147,58 @@ local function blend(from,to,t)
     setCameraMatrix(unpack(matrix))
 end
 
-local function drawItems(matrix,spec)
-    if not view.camera then return end
-    for i,slot in ipairs(view.slots) do
-        if slot then
-            local x,y,z = T.world(matrix,i%2 == 1 and -spec.width or spec.width,
-                -spec.rear+(i <= 2 and 0.62 or 0.20),spec.height+0.20)
-            local sx,sy = getScreenFromWorldPosition(x,y,z)
-            if sx then
-                local active = selected == i
-                local tint = active and yellow or white
-                dxDrawRectangle(sx-15,sy-15,30,30,tocolor(26,28,30,225))
-                if slot.item == "health" then
-                    dxDrawRectangle(sx-7,sy-2,14,4,tint)
-                    dxDrawRectangle(sx-2,sy-7,4,14,tint)
-                else
-                    local icon = slot.item == "armour" and "armour" or "rifle"
-                    dxDrawImage(sx-10,sy-10,20,20,"client/ui/"..icon..".png",0,0,0,tint)
-                end
-                textAt(tostring(i),sx+7,sy+4,10,14,tint,0.8,"center")
-                hitAreas[#hitAreas+1] = {i=i,x=sx-15,y=sy-15,w=30,h=30}
-            end
-        end
+local function drawSlotIcon(item, x,y,size,color)
+    dxDrawRectangle(x,y,size,size,tocolor(17,19,21,230))
+    if item == "health" then
+        local center = size/2
+        dxDrawRectangle(x+center-size*0.26,y+center-size*0.07,size*0.52,size*0.14,color)
+        dxDrawRectangle(x+center-size*0.07,y+center-size*0.26,size*0.14,size*0.52,color)
+    elseif item == "armour" then
+        dxDrawImage(x+size*0.12,y+size*0.12,size*0.76,size*0.76,"client/ui/armour.png",0,0,0,color)
+    elseif item then
+        dxDrawImage(x+size*0.08,y+size*0.20,size*0.84,size*0.60,"client/ui/rifle.png",0,0,0,color)
+    else
+        dxDrawRectangle(x+size*0.33,y+size*0.48,size*0.34,size*0.04,color)
     end
 end
 
 local function drawPanel(sw,sh)
-    local w = math.min(540,sw-32)
-    local x,y = (sw-w)/2,sh-175
-    dxDrawRectangle(x,y,w,157,tocolor(17,19,21,220))
-    textAt("TRUNK",x+12,y+4,w-24,20,yellow,1,"left")
-    local cellW = (w-30)/2
+    local scale = math.max(0.7,math.min(1.5,sh/850,sw/670))
+    local w,h = 640*scale,212*scale
+    local x,y = (sw-w)/2,sh-h-18*scale
+    dxDrawRectangle(x,y,w,h,tocolor(17,19,21,230))
+    textAt("TRUNK",x+12*scale,y+6*scale,w-24*scale,20*scale,yellow,1.12*scale,"left")
+
+    local gap,pad = 8*scale,12*scale
+    local cellW,cellH = (w-2*pad-gap)/2,66*scale
+    local iconSize = 48*scale
     for i=1,T.slotCount do
-        local name,detail,usable = slotDetails(view.slots[i])
-        local left,top = x+10+((i-1)%2)*(cellW+10),y+28+math.floor((i-1)/2)*47
-        local border = selected == i and yellow or tocolor(70,73,75)
-        dxDrawRectangle(left,top,cellW,41,border)
-        dxDrawRectangle(left+1,top+1,cellW-2,39,tocolor(34,37,40,248))
-        textAt(("%d   %s"):format(i,name),left+8,top+2,cellW-16,19,usable and white or muted,1,"left")
-        if detail ~= "" then textAt(detail,left+8,top+20,cellW-16,17,muted,0.93,"left") end
-        hitAreas[#hitAreas+1] = {i=i,x=left,y=top,w=cellW,h=41}
+        local slot = view.slots[i]
+        local name,detail,usable = slotDetails(slot)
+        local left = x+pad+((i-1)%2)*(cellW+gap)
+        local top = y+32*scale+math.floor((i-1)/2)*(cellH+gap)
+        local active = selected == i
+        local border = active and yellow or tocolor(86,89,92)
+        local iconColor = usable and (active and yellow or white) or muted
+        dxDrawRectangle(left,top,cellW,cellH,border)
+        dxDrawRectangle(left+1,top+1,cellW-2,cellH-2,active and tocolor(42,43,42) or tocolor(31,34,37))
+        drawSlotIcon(slot and slot.item,left+gap,top+(cellH-iconSize)/2,iconSize,iconColor)
+
+        local labelX = left+iconSize+2*gap
+        local labelW = cellW-iconSize-5*gap
+        local nameY = top+(detail ~= "" and 10 or 21)*scale
+        textAt(name,labelX,nameY,labelW,24*scale,slot and white or muted,1.18*scale,"left")
+        if detail ~= "" then
+            textAt(detail,labelX,top+35*scale,cellW-iconSize-3*gap,20*scale,
+                usable and white or muted,1.04*scale,"left")
+        end
+        textAt(tostring(i),left+cellW-3*gap,top+9*scale,2*gap,20*scale,
+            active and yellow or muted,1.0*scale,"right")
+        hitAreas[#hitAreas+1] = {i=i,x=left,y=top,w=cellW,h=cellH}
     end
     local hint = view.confirmIndex == selected and "Click or press confirm again to replace your weapon"
-        or "Click / Enter / A  Take     Arrows / D-pad  Select     Backspace / B  Close"
-    textAt(hint,x+7,y+122,w-14,28,white,0.95,"center")
+        or "Click / Enter  Take     Right click  Close"
+    textAt(hint,x+pad,y+179*scale,w-2*pad,24*scale,white,1.0*scale,"center")
 end
 
 local function pointer(x,y)
@@ -203,7 +211,7 @@ for _,name in ipairs({"trunkOpened","trunkSlots","trunkClosed","trunkRejected"})
 
 addEventHandler("dyom:trunkRejected",resourceRoot,function() pending = nil end)
 
-addEventHandler("dyom:trunkOpened",resourceRoot,function(vehicle,token)
+addEventHandler("dyom:trunkOpened",resourceRoot,function(vehicle,token,autoClose)
     local request = pending
     pending = nil
     if not request or request.vehicle ~= vehicle or blocked() or not isElement(vehicle) or isCursorShowing() then
@@ -217,8 +225,10 @@ addEventHandler("dyom:trunkOpened",resourceRoot,function(vehicle,token)
     local camera = getVehicleComponentPosition(vehicle,"boot_dummy")
         and clearPath(lx,ly,lz,cx,cy,cz,vehicle)
     returning = nil
+    local px,py = getElementPosition(localPlayer)
     view = {vehicle=vehicle,token=token,spec=spec,start=getTickCount(),slots={},camera=camera,
-        standard={getCameraMatrix()},target={cx,cy,cz,lx,ly,lz},origin=matrix[4],controls={}}
+        standard={getCameraMatrix()},target={cx,cy,cz,lx,ly,lz},origin=matrix[4],controls={},
+        autoClose=autoClose,playerStart={px,py}}
     for _,control in ipairs(panelControls) do
         view.controls[control] = isControlEnabled(control)
         toggleControl(control,false)
@@ -265,12 +275,14 @@ addEventHandler("onClientRender",root,function()
     end
     local x,y,z = T.point(matrix,spec)
     local px,py,pz = getElementPosition(localPlayer)
-    if getDistanceBetweenPoints3D(px,py,pz,x,y,z) > T.leaveRadius then return closeView(true,true,true) end
+    if (view.autoClose and T.playerMoved(px,py,view.playerStart))
+        or getDistanceBetweenPoints3D(px,py,pz,x,y,z) > T.leaveRadius then
+        return closeView(true,true,true)
+    end
 
     if view.camera then blend(view.standard,view.target,math.min(1,(now-view.start)/650)) end
     if now-view.start < 400 then return end
     hitAreas = {}
-    drawItems(matrix,spec)
     drawPanel(sw,sh)
 end)
 
@@ -285,7 +297,9 @@ addEventHandler("onClientCursorMove",root,function(_,_,x,y)
 end)
 
 addEventHandler("onClientClick",root,function(button,state,x,y)
-    if not view or button ~= "left" or state ~= "down" or not acceptsInput() then return end
+    if not view or state ~= "down" or not acceptsInput() then return end
+    if button == "right" then return closeView(true,true) end
+    if button ~= "left" then return end
     local index = pointer(x,y)
     if index then selected = index; pick(index) end
 end)

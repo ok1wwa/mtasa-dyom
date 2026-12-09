@@ -110,7 +110,11 @@ local function distance(trunk, player)
         or (trunk.player and T.vehicleMoved(matrix,trunk.origin)) then return end
     local x,y,z = T.point(matrix,trunk.spec)
     local px,py,pz = getElementPosition(player)
-    return getDistanceBetweenPoints3D(x,y,z,px,py,pz),matrix
+    return getDistanceBetweenPoints3D(x,y,z,px,py,pz),matrix,px,py
+end
+
+local function outOfReach(trunk, range, x, y)
+    return range > T.leaveRadius or (trunk.autoClose and T.playerMoved(x,y,trunk.playerStart))
 end
 
 local function remote(name, handler)
@@ -126,24 +130,24 @@ function T.open(player, vehicle)
     local now = getTickCount()
     if lastOpen[player] and now-lastOpen[player] < 300 then return end
     lastOpen[player] = now
-    local range,matrix = distance(trunk,player)
+    local range,matrix,px,py = distance(trunk,player)
     if not range then
         if trunk.canUse(trunk.mission,player) then tell(player,"The trunk is unavailable.") end
         return
     end
-    local px,py = getElementPosition(player)
     if range > T.openRadius or not T.isBehind(matrix,trunk.spec,px,py) then return end
     if trunk.locked then return tell(player,"The trunk is locked.") end
     if trunk.player then return tell(player,"Someone is already using this trunk.") end
 
     nextSession = nextSession+1
     trunk.player,trunk.token,trunk.readyAt,trunk.origin = player,nextSession,now+420,matrix[4]
+    trunk.playerStart = {px,py}
     sessions[player] = trunk
     local x,y = T.world(matrix,0,-trunk.spec.rear,0)
     setElementRotation(player,0,0,math.deg(math.atan2(px-x,y-py))%360,"default",true)
     setPedAnimation(player,"ped","CAR_open_LHS",400,false,false,true,false)
     moveLid(trunk,1,650)
-    triggerClientEvent(player,"dyom:trunkOpened",resourceRoot,vehicle,trunk.token)
+    triggerClientEvent(player,"dyom:trunkOpened",resourceRoot,vehicle,trunk.token,trunk.autoClose)
     sendSlots(trunk)
     return true
 end
@@ -161,9 +165,9 @@ remote("trunkTake",function(player, token, index, replacement)
     if not trunk or trunk.token ~= token or getTickCount() < trunk.readyAt then return end
     local slot = trunk.slots[index]
     if not slot or not slot.ready then return end
-    local range = distance(trunk,player)
+    local range,_,x,y = distance(trunk,player)
     if not range then return release(trunk) end
-    if range > T.leaveRadius then return release(trunk,trunk.autoClose) end
+    if outOfReach(trunk,range,x,y) then return release(trunk,trunk.autoClose) end
 
     local item, amount = slot.item,slot.amount
     local granted, message
@@ -201,9 +205,9 @@ end)
 setTimer(function()
     local now = getTickCount()
     for player,trunk in pairs(sessions) do
-        local range = distance(trunk,player)
+        local range,_,x,y = distance(trunk,player)
         if not range then release(trunk)
-        elseif range > T.leaveRadius then release(trunk,trunk.autoClose) end
+        elseif outOfReach(trunk,range,x,y) then release(trunk,trunk.autoClose) end
     end
     for _,trunk in pairs(trunks) do
         local changed = false

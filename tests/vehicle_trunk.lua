@@ -142,6 +142,20 @@ event(b,"trunkTake",guestToken,2)
 assert(b.weapons[5] == nil)
 assert(received(b,"trunkClosed") == guestToken)
 
+local quickCar = {dim=100}
+T.register(mission,quickCar,row({model=405,trunkEnabled=true,trunkItem1="armour"}),permit)
+advance(350)
+assert(T.open(a,quickCar))
+local _,quickToken,autoClose = received(a,"trunkOpened")
+assert(autoClose)
+a.x = 0.03
+advance(500)
+assert(received(a,"trunkClosed") ~= quickToken)
+a.x = 0.05
+event(a,"trunkTake",quickToken,1)
+assert(a.armour == 0 and received(a,"trunkClosed") == quickToken)
+a.x = 0
+
 local emptyCar = {dim=100}
 T.register(mission,emptyCar,row({model=405,trunkEnabled=true,trunkHideEmpty=true,trunkAutoClose=false}),permit)
 assert(emptyCar[T.dataKey].marker == false)
