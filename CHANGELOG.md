@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.28 - Vehicle routes: the vehicle drives on the road, not in it
+- Points placed on a surface sat too low, so the ghost and the vehicle drove with the body inside the road. The lift above the surface now comes from the vehicle's real bounding box (at least 0.55 m above the surface).
+- New in the vehicle route tool: Page Up / Page Down raise or lower the whole route (0.1 m, Shift = 0.5 m), so an already drawn route can be corrected without placing it again. Routes drawn with 0.4.27 on the ground need this (or a redraw). Untested in MTA.
+
 ## 0.4.27 - Vehicle routes drawn with the free camera
 - New "Draw route (free camera)" button on the Vehicles tab, and in the Drive route objective: fly the camera, click to place route points anywhere (also in the air), exactly like the object route editor (E grab, Q delete, T insert, Backspace remove last, G air / surface, P ghost, R axis, , and . turn a point, K clear rotation, wheel distance). A translucent ghost vehicle drives the route while you edit.
 - Extra keys for vehicles: `-` / `=` change the speed (5 km/h steps, Shift = 1 km/h), `L` switches between loop and play once. The screen shows the speed and the drive time.
