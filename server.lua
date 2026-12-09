@@ -2082,7 +2082,7 @@ function beginObjective(s)
         hideGuests(s)
         local subject = D.cameraActorModes[o.mode] and s.peds[o.target] or nil
         triggerClientEvent(audience(s),"dyom:cutscene",resourceRoot,{
-            mode=o.mode,seconds=o.seconds,fov=o.fov,smooth=o.smooth,bars=o.bars,shake=o.shake,shakeSeconds=o.shakeSeconds,text=o.text,objective=s.idx,
+            mode=o.mode,seconds=o.seconds,fov=o.fov,smooth=o.smooth,bars=o.bars,fade=o.fade,shake=o.shake,shakeSeconds=o.shakeSeconds,text=o.text,objective=s.idx,
             cx=o.cx,cy=o.cy,cz=o.cz,lx=o.lx,ly=o.ly,lz=o.lz,
             ex=o.ex,ey=o.ey,ez=o.ez,elx=o.elx,ely=o.ely,elz=o.elz,
         },subject or false,p)
