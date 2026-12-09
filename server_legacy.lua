@@ -1,0 +1,968 @@
+-------------------------------------------------------------------------------
+-- DYOM Legacy player (experimental)
+--
+-- Plays original DYOM 8.1 .dat missions from the "legacy" folder. It is a separate entity:
+-- it only reads and plays, there is no editor for it. The .dat is parsed here natively and
+-- turned into a mission table for the normal mission runtime (so co-op, retry, HUD, combat AI
+-- and cutscenes all work), with a few legacy-only rules:
+--   * stage semantics follow the DYOM 8.1 script (objective numbers are 0-based, an entity is
+--     present while spawnwith <= current objective < hidewith);
+--   * vehicle routes are not driven by an actor, the vehicle itself is moved along the path
+--     ("robotic" movement, client/legacy_robot.lua);
+--   * actors sit in the nearest car, route drivers follow DYOM's speed styles, actors with
+--     "leave car" step out when the route ends.
+-- Everything here is untested in-game. Tweak the LEGACY table below to experiment.
+-------------------------------------------------------------------------------
+
+local LEGACY = {
+    SPAWN_SHIFT = 1,   -- DYOM objective j (0-based) = MTA objective j+1. Try 0 if actors show up one objective late.
+    HIDE_SHIFT = 0,    -- extra shift for hide numbers
+    Z_PED = 1.0,       -- DYOM stores ground level, MTA places the centre
+    Z_CAR = 1.0,
+    ROUTE_MAX_POINTS = 64,
+    PATH_MAX_CHARS = 1800, -- must match D.maxPath
+    FOLDER = "legacy",
+}
+
+DyomLegacy = {}
+local D = DyomOptions
+
+-------------------------------------------------------------------------------
+-- Binary reading
+-------------------------------------------------------------------------------
+local function newReader(data)
+    local r = {data=data,pos=1,size=#data}
+    local byte = string.byte
+    function r:need(n,label)
+        if self.pos+n-1 > self.size then error(("EOF reading %s at %d"):format(label or "?",self.pos-1)) end
+    end
+    local function i32at(d,p)
+        local a,b,c,e = byte(d,p,p+3)
+        local v = a+b*256+c*65536+e*16777216
+        if v >= 2147483648 then v = v-4294967296 end
+        return v
+    end
+    local function f32at(d,p)
+        local a,b,c,e = byte(d,p,p+3)
+        local sign = e >= 128 and -1 or 1
+        local exp = (e%128)*2+math.floor(c/128)
+        local mant = (c%128)*65536+b*256+a
+        if exp == 0 then return sign*mant*2^-149 end
+        if exp == 255 then return mant == 0 and sign*math.huge or 0/0 end
+        return sign*(1+mant/8388608)*2^(exp-127)
+    end
+    r.i32at,r.f32at = i32at,f32at
+    function r:int(label) self:need(4,label); local v = i32at(self.data,self.pos); self.pos = self.pos+4; return v end
+    function r:float(label) self:need(4,label); local v = f32at(self.data,self.pos); self.pos = self.pos+4; return v end
+    function r:ints(count,label)
+        self:need(count*4,label)
+        local out = {}
+        for i=1,count do out[i] = i32at(self.data,self.pos); self.pos = self.pos+4 end
+        return out
+    end
+    function r:floats(count,label)
+        self:need(count*4,label)
+        local out = {}
+        for i=1,count do out[i] = f32at(self.data,self.pos); self.pos = self.pos+4 end
+        return out
+    end
+    function r:dual(count,label)
+        self:need(count*4,label)
+        local ints,floats = {},{}
+        for i=1,count do
+            ints[i],floats[i] = i32at(self.data,self.pos),f32at(self.data,self.pos)
+            self.pos = self.pos+4
+        end
+        return ints,floats
+    end
+    function r:cstring(label)
+        local stop = self.data:find("\0",self.pos,true)
+        if not stop then error("Unterminated string " .. label) end
+        local raw = self.data:sub(self.pos,stop-1)
+        self.pos = stop+1
+        -- Windows-1252 / Latin-1 to UTF-8 so accented characters survive
+        return (raw:gsub("[\128-\255]",function(ch)
+            local code = byte(ch)
+            if code < 160 then return "?" end
+            return utfChar and utfChar(code) or "?"
+        end))
+    end
+    return r
+end
+
+local function finite(v) return v == v and v ~= math.huge and v ~= -math.huge end
+
+-- Parses a DYOM 8.1 .dat (versions 1-6, same layout as the converter tool).
+function DyomLegacy.parse(data)
+    local r = newReader(data)
+    local rawVersion = r:int("version")
+    local version = math.abs(rawVersion)
+    if version < 1 or version > 6 then error("Unsupported DYOM version " .. rawVersion) end
+    local name,author = r:cstring("name"),r:cstring("author")
+    local intro1 = version >= 3 and r:cstring("intro1") or ""
+    local intro2 = version >= 3 and r:cstring("intro2") or ""
+    local intro3 = version >= 3 and r:cstring("intro3") or ""
+    local audio = version >= 6 and r:cstring("audio") or ""
+    local objSlots = version >= 5 and 100 or (version == 4 and 50 or 20)
+    local carSlots = version >= 5 and 50 or 20
+    local puSlots = version >= 5 and 50 or 20
+
+    local function validHeader(p)
+        local cSz = version >= 4 and 20 or 16
+        local sSz = version >= 3 and 24 or 20
+        local pSz = version >= 4 and 36 or 32
+        if p+cSz+sSz+pSz-1 > r.size then return false end
+        local i32,f32 = r.i32at,r.f32at
+        local oc,ac,cc,pc = i32(data,p),i32(data,p+4),i32(data,p+8),i32(data,p+12)
+        if oc < 0 or oc > objSlots or ac < 0 or ac > 100 or cc < 0 or cc > carSlots or pc < 0 or pc > puSlots then return false end
+        if version >= 4 then local obc = i32(data,p+16); if obc < 0 or obc > 100 then return false end end
+        local s = p+cSz
+        local tl,tod,w,mn,mx = i32(data,s),i32(data,s+4),i32(data,s+8),i32(data,s+12),i32(data,s+16)
+        if tl < 0 or tl > 36000000 or tod < 0 or tod > 23 or w < 0 or w > 22 or mn < 0 or mn > 6 or mx < 0 or mx > 6 then return false end
+        if version >= 3 then local pr = i32(data,s+20); if pr < 0 or pr > 255 then return false end end
+        local q = s+sSz
+        local px,py,pz,pa = f32(data,q),f32(data,q+4),f32(data,q+8),f32(data,q+12)
+        if not (finite(px) and finite(py) and finite(pz) and finite(pa)) then return false end
+        if math.abs(px) > 4000 or math.abs(py) > 4000 or pz < -200 or pz > 2000 or pa < -360 or pa > 720 then return false end
+        if math.abs(px)+math.abs(py)+math.abs(pz) <= 1 then return false end
+        local pi,pm,pw,pam = i32(data,q+16),i32(data,q+20),i32(data,q+24),i32(data,q+28)
+        if pi < 0 or pi > 20 or pm < 0 or pm > 1032 or pw < 0 or pw > 48 or pam < 0 or pam > 99999 then return false end
+        if version >= 4 then local ph = i32(data,q+32); if ph < 0 or ph > 10000 then return false end end
+        return true
+    end
+    if not validHeader(r.pos) then
+        for d=1,256 do
+            if validHeader(r.pos+d) then r.pos = r.pos+d; break end
+        end
+    end
+
+    local objCount,actorCount,carCount,pickupCount = r:int(),r:int(),r:int(),r:int()
+    local objectCount = version >= 4 and r:int() or 0
+    local timeLimit,timeOfDay,weather,minWanted,maxWanted = r:int(),r:int(),r:int(),r:int(),r:int()
+    local properties = version >= 3 and r:int() or 0
+    local player = {x=r:float(),y=r:float(),z=r:float(),a=r:float(),interior=r:int(),model=r:int(),weapon=r:int(),ammo=r:int()}
+    player.health = version >= 4 and r:int() or 100
+
+    local oX,oY,oZ,oA = r:floats(objSlots),r:floats(objSlots),r:floats(objSlots),r:floats(objSlots)
+    local oInt,oType = r:ints(objSlots),r:ints(objSlots)
+    local oMod,oModF = r:dual(objSlots)
+    local oData = r:ints(objSlots)
+    local oAm,oAmF = r:dual(objSlots)
+    local oCol,oColF = r:dual(objSlots)
+    local oProp,oHp = r:ints(objSlots),r:ints(objSlots)
+    local oAcc,oAccF = r:dual(objSlots)
+    local oTL,oAnim,oDist,oDistF = {},{},{},{}
+    for i=1,objSlots do oTL[i],oAnim[i],oDist[i],oDistF[i] = 0,-1,0,0 end
+    if version >= 3 then oTL,oAnim = r:ints(objSlots),r:ints(objSlots) end
+    if version >= 5 then oDist,oDistF = r:dual(objSlots) end
+    local oText = {}
+    for i=1,objSlots do oText[i] = r:cstring("text") end
+
+    local objectives = {}
+    for i=1,math.max(0,math.min(objSlots,objCount)) do
+        objectives[i] = {x=oX[i],y=oY[i],z=oZ[i],a=oA[i],interior=oInt[i],type=oType[i],model=oMod[i],modelFloat=oModF[i],
+            data=oData[i],ammo=oAm[i],ammoFloat=oAmF[i],markerColor=oCol[i],markerColorFloat=oColF[i],props=oProp[i],
+            health=oHp[i],accuracy=oAcc[i],accuracyFloat=oAccF[i],timeLimit=oTL[i],anim=oAnim[i],distInt=oDist[i],
+            distFloat=oDistF[i],text=oText[i] or ""}
+    end
+
+    if actorCount > 0 then
+        local function ok(p)
+            if p+403 > r.size then return false end
+            local m0,g0 = r.i32at(data,p),r.i32at(data,p+400)
+            return m0 >= 0 and m0 <= 1050 and (g0 == 4 or g0 == 24 or g0 == 25 or g0 == 26)
+        end
+        if not ok(r.pos) then
+            for d=1,128 do if ok(r.pos+d) then r.pos = r.pos+d; break end end
+        end
+    end
+    local aMod,aGang = r:ints(100),r:ints(100)
+    local aX,aY,aZ,aA = r:floats(100),r:floats(100),r:floats(100),r:floats(100)
+    local aInt,aWep,aAm,aProp,aHp,aAcc = r:ints(100),r:ints(100),r:ints(100),r:ints(100),r:ints(100),r:ints(100)
+    local aSp,aHd,aMl = r:ints(100),r:ints(100),r:ints(100)
+    local aAnim,aDist = {},{}
+    for i=1,100 do aAnim[i],aDist[i] = -1,0 end
+    if version >= 3 then aAnim = r:ints(100) end
+    if version >= 5 then aDist = r:dual(100) end
+    local actors = {}
+    for i=1,math.max(0,math.min(100,actorCount)) do
+        actors[i] = {model=aMod[i],gang=aGang[i],x=aX[i],y=aY[i],z=aZ[i],a=aA[i],interior=aInt[i],weapon=aWep[i],ammo=aAm[i],
+            props=aProp[i],health=aHp[i],accuracy=aAcc[i],spawnWith=aSp[i],hideWith=aHd[i] == -1 and 1000 or aHd[i],
+            mustLive=aMl[i],anim=aAnim[i],distInt=aDist[i]}
+    end
+
+    local cMod,cC1,cC2 = r:ints(carSlots),r:ints(carSlots),r:ints(carSlots)
+    local cX,cY,cZ,cA = r:floats(carSlots),r:floats(carSlots),r:floats(carSlots),r:floats(carSlots)
+    local cInt,cHp,cProp = r:ints(carSlots),r:ints(carSlots),r:ints(carSlots)
+    local cSp,cHd,cMl = r:ints(carSlots),r:ints(carSlots),r:ints(carSlots)
+    local cars = {}
+    for i=1,math.max(0,math.min(carSlots,carCount)) do
+        cars[i] = {model=cMod[i],color1=cC1[i],color2=cC2[i],x=cX[i],y=cY[i],z=cZ[i],a=cA[i],interior=cInt[i],health=cHp[i],
+            props=cProp[i],spawnWith=cSp[i],hideWith=cHd[i] == -1 and 1000 or cHd[i],mustLive=cMl[i]}
+    end
+
+    local pMod,pAm,pMode = r:ints(puSlots),r:ints(puSlots),r:ints(puSlots)
+    local pX,pY,pZ = r:floats(puSlots),r:floats(puSlots),r:floats(puSlots)
+    local pSp,pHd = r:ints(puSlots),r:ints(puSlots)
+    local pickups = {}
+    for i=1,math.max(0,math.min(puSlots,pickupCount)) do
+        pickups[i] = {model=pMod[i],ammo=pAm[i],mode=pMode[i],x=pX[i],y=pY[i],z=pZ[i],spawnWith=pSp[i],
+            hideWith=pHd[i] == -1 and 1000 or pHd[i]}
+    end
+
+    local objects = {}
+    if version >= 4 then
+        local obMod = r:ints(100)
+        local obX,obY,obZ = r:floats(100),r:floats(100),r:floats(100)
+        local obRX,obRY,obRZ = r:floats(100),r:floats(100),r:floats(100)
+        local obInt,obSp,obHd = r:ints(100),r:ints(100),r:ints(100)
+        for i=1,math.max(0,math.min(100,objectCount)) do
+            objects[i] = {model=obMod[i],x=obX[i],y=obY[i],z=obZ[i],rx=obRX[i],ry=obRY[i],rz=obRZ[i],
+                interior=math.abs(obInt[i])%1000,spawnWith=obSp[i],hideWith=obHd[i] == -1 and 1000 or obHd[i]}
+        end
+    end
+
+    -- route points: shared table of 400, indexed from 0 like in the script
+    local points = {}
+    if version >= 5 and r.pos+400*16-1 <= r.size then
+        local link,px,py,pz = r:ints(400),r:floats(400),r:floats(400),r:floats(400)
+        for i=1,400 do
+            if link[i] ~= 0 or px[i] ~= 0 or py[i] ~= 0 or pz[i] ~= 0 then
+                points[i-1] = {link=link[i],x=px[i],y=py[i],z=pz[i]}
+            end
+        end
+    end
+
+    return {version=version,name=name,author=author,intro={intro1,intro2,intro3},audio=audio,timeLimit=timeLimit,
+        timeOfDay=timeOfDay,weather=weather,minWanted=minWanted,maxWanted=maxWanted,properties=properties,
+        player=player,objectives=objectives,actors=actors,cars=cars,pickups=pickups,objects=objects,points=points}
+end
+
+-------------------------------------------------------------------------------
+-- Translation to the mission format
+-------------------------------------------------------------------------------
+local MTA_SKIPPED = {[13]="Peds/Cars Behaviour",[15]="Time Limit",[16]="Timer On",[18]="Phone Call",
+    [20]="Add Money",[21]="Subtract Money"}
+-- player "animations" that are really movement along a route
+local PLAYER_WALK = {[-2]=1,[-3]=2,[-9]=3}
+-- special player actions mapped to ordinary animations
+local PLAYER_POSE = {[-10]={block="PED",anim="WEAPON_CROUCH",loop=true},[-11]={block="PED",anim="cower",loop=true},
+    [-12]={block="PED",anim="IDLE_armed",loop=true}}
+local MTA_COLORS = {[0]="default","red","green","blue","yellow","white"}
+local HP_STEPS = {20,50,100,200}
+local WALK_SPEED = {[-2]="walk",[-3]="run",[-9]="sprint"}
+local DRIVER_STYLES = {{lo=-1500,hi=-500,add=1000,kmh=72},{lo=-2500,hi=-1500,add=2000,kmh=108},{lo=-3500,hi=-2500,add=3000,kmh=144}}
+local NON_ROUTE = {}
+for _,model in ipairs({430,446,452,453,454,472,473,484,493,595,449,537,538,569,570,590,435,450,591,606,607,608,610,611,
+    441,464,465,501,564,594}) do NON_ROUTE[model] = true end
+local SPECIAL_SKIN = {[1006]=268,[1012]=267,[1018]=266,[1020]=271,[1021]=271,[1023]=269,[1024]=269,[1026]=270,[1028]=265,[1008]=272}
+
+local objectTable,animTable
+local function loadTables()
+    if objectTable then return end
+    objectTable,animTable = {},{}
+    local i = 0
+    for entry in DyomLegacyData.objects:gmatch("[^,]+") do
+        local id,name = entry:match("^(%d*):(.*)$")
+        objectTable[-(17+i)] = {id=tonumber(id),name=name}
+        i = i+1
+    end
+    i = 0
+    for entry in (DyomLegacyData.anims..","):gmatch("([^,]*),") do
+        local block,anim,loop = entry:match("^([^:]*):([^:]*):?(.*)$")
+        if block then animTable[i] = {block=block,anim=anim,loop=loop ~= "0"} end
+        i = i+1
+    end
+end
+
+local function mtaAnim(id)
+    id = tonumber(id)
+    if not id or id < 0 then return nil end
+    return animTable[id]
+end
+
+local function mtaObject(model)
+    local n = tonumber(model)
+    if not n then return nil,"invalid model ID" end
+    if n > 0 then return n,"MTA_" .. n end
+    if n == -15 or n == -16 or n <= -388 then return nil,nil,"effect (" .. n .. ") is not a physical object" end
+    local entry = objectTable[n]
+    if not entry then return nil,nil,"unrecognised DYOM object (" .. n .. ")" end
+    if not entry.id then return nil,nil,entry.name .. " has no MTA model" end
+    return entry.id,entry.name
+end
+
+local function snapHealth(raw)
+    raw = tonumber(raw) or 0
+    if raw <= 0 then return 100 end
+    if raw <= 35 then return 20 end
+    local best,dist = HP_STEPS[1],math.abs(raw-HP_STEPS[1])
+    for i=2,#HP_STEPS do
+        local d = math.abs(raw-HP_STEPS[i])
+        if d <= dist then best,dist = HP_STEPS[i],d end
+    end
+    return best
+end
+
+local function round(v,places)
+    local m = 10^(places or 3)
+    return math.floor((v or 0)*m+0.5)/m
+end
+
+local function hex(text)
+    return (tostring(text):gsub(".",function(ch) return ("%02x"):format(ch:byte()) end))
+end
+
+local function pedRow(o)
+    local row = {spawn=0,hide=0,survive=0,arrow=false,arrowSize=1.0,arrowColor="default",x=0,y=0,z=3,rot=0,interior=0,
+        mustSurvive=false,name="Actor",bar=false,model=0,health=100,weapon=0,ammo=500,dropWeapon=false,accuracy=50,
+        group="neutral",behaviour="Legacy",followVehicle=true,attackRadius=45.0,showAttackRadius=true,fightRivals=true,
+        patrolPath="",patrolLoop=true,patrolSpeed="walk",shoot=500,shootPreset="manual",follow=20,vehicleFire=true,dual=false,
+        vehicle=0,seat=0,block="",anim="",actions={}}
+    for k,v in pairs(o) do row[k] = v end
+    return row
+end
+local function vehRow(o)
+    local row = {spawn=0,hide=0,survive=0,arrow=false,arrowSize=1.0,arrowColor="default",x=0,y=0,z=3,rot=0,interior=0,
+        name="Vehicle",model=411,bar=false,hp=100,locked=false,proof=false,bullets=false,explosions=false,tyres=false,
+        paintjob=-1,rims=0,paintPrimary="Default",paintSecondary="Default",paintPrimaryHex="",paintSecondaryHex="",
+        headlightHex="",routeLoop=false,routeScale=100,routeSpeed=30,routeRec="",drivePath=""}
+    for k,v in pairs(o) do row[k] = v end
+    return row
+end
+local function pickupRow(o)
+    local row = {spawn=0,hide=0,arrow=false,arrowSize=1.0,arrowColor="default",x=0,y=0,z=3,rot=0,interior=0,name="Pick-up",
+        kind="object",model=1274,weapon=28,ammo=100,amount=50,respawn=0}
+    for k,v in pairs(o) do row[k] = v end
+    return row
+end
+
+local function followChain(points,head)
+    local pts,seen,loop,truncated = {},{},false,false
+    local i = head
+    while points[i] and not seen[i] do
+        if #pts >= LEGACY.ROUTE_MAX_POINTS then truncated = true; break end
+        seen[i] = true
+        local p = points[i]
+        pts[#pts+1] = {x=p.x,y=p.y,z=p.z}
+        if p.link > 0 then i = p.link else loop = p.link == -2; break end
+    end
+    return pts,loop,truncated
+end
+
+local function enc(p) return ("%.2f,%.2f,%.2f"):format(p.x,p.y,p.z) end
+local function routePath(pts)
+    local use = {}
+    for k,p in ipairs(pts) do
+        local prev = use[#use]
+        if not prev or math.sqrt((p.x-prev.x)^2+(p.y-prev.y)^2) > 0.2 then use[#use+1] = p end
+    end
+    if #use == 0 then use = {pts[1]} end
+    local function join(list) local out = {}; for i,p in ipairs(list) do out[i] = enc(p) end; return table.concat(out,";") end
+    while #join(use) > LEGACY.PATH_MAX_CHARS and #use > 2 do
+        local thinned = {}
+        for k,p in ipairs(use) do if k == 1 or k == #use or k%2 == 1 then thinned[#thinned+1] = p end end
+        use = thinned
+    end
+    return join(use),#use
+end
+
+local function driverInfo(distance)
+    for _,style in ipairs(DRIVER_STYLES) do
+        if distance < style.hi and distance > style.lo then return distance+style.add,style.kmh end
+    end
+end
+
+-- DYOM puts "sit in car / enter car" actors into the nearest car (< 999 m) that exists at that objective,
+-- also counting the car of the objective that is current when the actor spawns.
+local function findActorCar(m,a,objVehicle)
+    local cur = a.spawnWith
+    local best,min = nil,999
+    for i,c in ipairs(m.cars) do
+        if not (c.spawnWith > cur) and c.hideWith > cur then
+            local d = math.sqrt((a.x-c.x)^2+(a.y-c.y)^2+(a.z-c.z)^2)
+            if d < min then min,best = d,{index=i,model=c.model,x=c.x,y=c.y,z=c.z} end
+        end
+    end
+    for i,o in ipairs(m.objectives) do
+        if (o.type == 1 or o.type == 9) and i-1 == cur and objVehicle[i] then
+            local d = math.sqrt((a.x-o.x)^2+(a.y-o.y)^2+(a.z-o.z)^2)
+            if d < min then min,best = d,{index=objVehicle[i],model=o.model,x=o.x,y=o.y,z=o.z} end
+        end
+    end
+    return best
+end
+
+function DyomLegacy.translate(m,fileKey)
+    loadTables()
+    local skipped = {}
+    local function skip(text) skipped[#skipped+1] = text end
+    local function toSkin(raw,label)
+        local n = tonumber(raw) or 0
+        if n >= 0 and n <= 312 then return n end
+        if SPECIAL_SKIN[n] then return SPECIAL_SKIN[n] end
+        skip(label .. ": special actor model " .. n .. " has no MTA skin, replaced with skin 0")
+        return 0
+    end
+    local function group(g) return (g == 24 or g == 26) and "enemy" or (g == 25 and "friend" or "neutral") end
+
+    -- objective numbering: skipped objective types are removed
+    -- the header's wanted limits become a first objective that sets or disables the wanted level
+    local prefix
+    if m.maxWanted == 0 then prefix = {type="disableWantedLevel",text="",timeLimit=0}
+    elseif m.minWanted > 0 then prefix = {type="setWantedLevel",text="",timeLimit=0,stars=math.min(6,m.minWanted),lockWanted=true} end
+    local oldToNew,kept = {},prefix and 1 or 0
+    for i,o in ipairs(m.objectives) do
+        if MTA_SKIPPED[o.type] then skip(("Objective %d: %s (type %d) is not implemented"):format(i,MTA_SKIPPED[o.type],o.type))
+        elseif o.type == 22 and not (mtaAnim(o.anim) or PLAYER_WALK[o.anim] or PLAYER_POSE[o.anim]) then
+            skip(("Objective %d: player action %d has no equivalent, skipped"):format(i,o.anim))
+        else kept = kept+1; oldToNew[i] = kept end
+    end
+    -- DYOM current objective j (0-based) is MTA objective j+1.
+    -- Spawn: appears when objective j starts -> first kept objective with 1-based number >= j+1.
+    local function mapSpawn(s)
+        s = tonumber(s) or 0
+        if s <= 0 then return 0 end
+        local n = s+LEGACY.SPAWN_SHIFT
+        if n <= 0 then return 0 end
+        for k=n,#m.objectives do if oldToNew[k] then return oldToNew[k] end end
+        return kept
+    end
+    -- Hide: gone when objective h starts -> last kept objective with 1-based number <= h is the last one it is present.
+    -- returns nil when the entity would never exist.
+    local function mapHide(h)
+        h = tonumber(h) or 0
+        if h >= 1000 then return 0 end
+        h = h+LEGACY.HIDE_SHIFT
+        for k=math.min(h,#m.objectives),1,-1 do if oldToNew[k] then return oldToNew[k] end end
+        return nil
+    end
+    local function stageOf(row,sp,hd)
+        if hd == nil then return false end
+        local spawn = mapSpawn(sp)
+        if hd ~= 0 and spawn > hd then return false end
+        row.spawn,row.hide = spawn,hd
+        return true
+    end
+
+    local objVehicle = {}
+    do
+        local vi = #m.cars
+        for i,o in ipairs(m.objectives) do
+            if (o.type == 1 or o.type == 9) and oldToNew[i] then vi = vi+1; objVehicle[i] = vi end
+        end
+    end
+
+    local info = {leave={},chase={},routes={},enter={}}
+    local carRoutes,actorCar,seatUse = {},{},{}
+    for i,a in ipairs(m.actors) do
+        local an = a.anim
+        if an == -4 or an == -6 then
+            local found = findActorCar(m,a,objVehicle)
+            if not found then skip(("Actor %d: sits in a car but none was found within 999 m"):format(i-1))
+            else
+                local d = a.distInt
+                local seat = (d > 0 and d <= 8) and d or 0
+                local sp,hd = mapSpawn(a.spawnWith),mapHide(a.hideWith)
+                local key = found.index .. ":" .. seat
+                local clash = false
+                for _,other in ipairs(seatUse[key] or {}) do
+                    if (hd == 0 or other.sp <= hd) and (other.hd == 0 or sp <= other.hd) then clash = true end
+                end
+                if clash then skip(("Actor %d: seat %d of car %d is taken by another actor"):format(i-1,seat,found.index))
+                else
+                    seatUse[key] = seatUse[key] or {}
+                    seatUse[key][#seatUse[key]+1] = {sp=sp,hd=hd or 0}
+                    actorCar[i] = {veh=found.index,seat=seat,car=found}
+                    if seat == 0 and d < 0 then
+                        local head,kmh = driverInfo(d)
+                        if d == -4 or d == -5 then
+                            if NON_ROUTE[found.model] then skip(("Actor %d: vehicle model %d cannot chase"):format(i-1,found.model))
+                            else info.chase[found.index] = {mode = d == -4 and "attack" or "follow",actor=i} end
+                        elseif head then
+                            if NON_ROUTE[found.model] then skip(("Actor %d: vehicle model %d cannot follow a route"):format(i-1,found.model))
+                            else
+                                local pts,loop,truncated = followChain(m.points,head)
+                                if #pts == 0 then skip(("Actor %d: driver route point %d does not exist"):format(i-1,head))
+                                elseif carRoutes[found.index] then skip(("Actor %d: car %d already has a driver route"):format(i-1,found.index))
+                                else
+                                    if truncated then skip(("Actor %d: driver route cut at %d points"):format(i-1,LEGACY.ROUTE_MAX_POINTS)) end
+                                    local path,count = routePath(pts)
+                                    carRoutes[found.index] = {path=path,loop=loop and count > 1,kmh=kmh,actor=i}
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    local peds = {}
+    local pedSource = {}
+    local pendingEnter = {}
+    for i,a in ipairs(m.actors) do
+        local an = a.anim
+        local anim = mtaAnim(an)
+        local veh,seat = 0,0
+        local enterCar
+        if (an == -4 or an == -6) and actorCar[i] then
+            veh,seat = actorCar[i].veh,actorCar[i].seat
+            if an == -4 and a.gang ~= 24 and a.gang ~= 26 then
+                -- "enter car": the actor runs to the car and gets in (done by stageBuilt)
+                local c = actorCar[i].car
+                if c then enterCar = {veh=veh,seat=seat,x=c.x,y=c.y,z=c.z}; veh,seat = 0,0 end
+            end
+        elseif an < -1 and not WALK_SPEED[an] and an ~= -5 and an ~= -4 and an ~= -6 then
+            skip(("Actor %d: special animation %d is not mapped"):format(i-1,an))
+        end
+        local extra = {}
+        local speed = WALK_SPEED[an]
+        if speed then
+            local pts,loop,truncated = followChain(m.points,a.distInt)
+            if #pts == 0 then skip(("Actor %d: route points not found"):format(i-1))
+            else
+                loop = loop and #pts > 1
+                local enemy = a.gang == 24 or a.gang == 26
+                if enemy and #pts < 2 then table.insert(pts,1,{x=a.x,y=a.y,z=a.z}) end
+                local path = routePath(pts)
+                if truncated then skip(("Actor %d: route cut at %d points"):format(i-1,LEGACY.ROUTE_MAX_POINTS)) end
+                if enemy then extra.behaviour,extra.patrolPath,extra.patrolLoop,extra.patrolSpeed = "PATROL",path,loop,speed
+                else extra.actions = {{kind="move",speed=speed,timeout=0,loop=loop,path=path}} end
+            end
+        end
+        if enterCar then
+            extra.actions = {{kind="move",speed="run",timeout=0,loop=false,path=("%.2f,%.2f,%.2f"):format(enterCar.x,enterCar.y,enterCar.z+LEGACY.Z_CAR)}}
+        end
+        local row = pedRow({survive=0,mustSurvive=a.mustLive ~= 0,x=round(a.x),y=round(a.y),
+            z=round(a.z+LEGACY.Z_PED),rot=round(a.a),interior=a.interior,name="Actor " .. (i-1),model=toSkin(a.model,"Actor " .. (i-1)),
+            health=snapHealth(a.health),weapon=a.weapon,ammo=a.ammo > 0 and a.ammo or 500,
+            accuracy=math.max(0,math.min(100,a.accuracy)),group=group(a.gang),vehicle=veh,seat=seat,
+            block=anim and anim.block or "",anim=anim and anim.anim or ""})
+        for k,v in pairs(extra) do row[k] = v end
+        if stageOf(row,a.spawnWith,mapHide(a.hideWith)) then
+            peds[#peds+1] = row
+            pedSource[#peds] = i
+            if enterCar then pendingEnter[#peds] = enterCar end
+        else
+            skip(("Actor %d: never visible, skipped"):format(i-1))
+            -- keep numbering stable for objectives that reference actors
+            row.spawn,row.hide = kept+1,0
+            peds[#peds+1] = row
+            pedSource[#peds] = i
+        end
+    end
+
+    local vehicles = {}
+    for i,c in ipairs(m.cars) do
+        local row = vehRow({survive=0,x=round(c.x),y=round(c.y),z=round(c.z+LEGACY.Z_CAR),
+            rot=round(c.a),interior=c.interior,name="Car " .. (i-1),model=c.model > 0 and c.model or 411,hp=snapHealth(c.health),
+            locked=c.props%2 == 1,proof=math.floor(c.props/2)%2 == 1})
+        if not stageOf(row,c.spawnWith,mapHide(c.hideWith)) then row.spawn,row.hide = kept+1,0 end
+        vehicles[#vehicles+1] = row
+    end
+
+    local pickups = {}
+    for i,p in ipairs(m.pickups) do
+        local row = pickupRow({x=round(p.x),y=round(p.y),z=round(p.z),name="Pickup " .. (i-1),model=p.model > 0 and p.model or 1274,
+            ammo=p.ammo > 0 and p.ammo or 100})
+        if stageOf(row,p.spawnWith,mapHide(p.hideWith)) then pickups[#pickups+1] = row end
+    end
+
+    local entries = {}
+    for i,ob in ipairs(m.objects) do
+        local id,name,reason = mtaObject(ob.model)
+        if not id then skip(("Object %d: %s"):format(i-1,reason))
+        else
+            local hd = mapHide(ob.hideWith)
+            local sp = mapSpawn(ob.spawnWith)
+            if hd == nil or (hd ~= 0 and sp > hd) then skip(("Object %d: never visible"):format(i-1))
+            else
+                entries[#entries+1] = ("%d,%s,%s,%s,%s,%s,%s,1,%d,%d,%d,20,100,1,default,%s"):format(id,round(ob.x),round(ob.y),
+                    round(ob.z),round(ob.rx),round(ob.ry),round(ob.rz),ob.interior,sp,hd,hex(name))
+            end
+        end
+    end
+
+    local function modelOr(model,default) return model and model > 0 and model or default end
+    local objectives = {}
+    if prefix then objectives[1] = prefix end
+    for i,o in ipairs(m.objectives) do
+        local t = o.type
+        local newNum = oldToNew[i]
+        if newNum then
+            local props = o.props
+            local color = MTA_COLORS[o.markerColor] or "default"
+            local limit = math.max(0,math.floor(o.timeLimit/1000+0.5))
+            local text = o.text or ""
+            local flag8 = math.floor(props/256)%2 == 1
+            local flag5 = math.floor(props/32)%2 == 1
+            if t == 1 then
+                vehicles[#vehicles+1] = vehRow({spawn=newNum,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_CAR),rot=round(o.a),
+                    interior=o.interior,name="Obj " .. newNum .. " Car",model=modelOr(o.model,411),hp=snapHealth(o.health)})
+                objectives[#objectives+1] = flag8 and {type="destroy",text=text,timeLimit=limit,target=#vehicles,markerColor=color}
+                    or {type="enter",text=text,timeLimit=limit,target=#vehicles,stay=false,driveby=false,markerColor=color}
+            elseif t == 2 or t == 4 then
+                objectives[#objectives+1] = {type="checkpoint",text=text,timeLimit=limit,x=round(o.x),y=round(o.y),z=round(o.z),
+                    size=math.max(1,math.floor((o.a or 3)+0.5)),interior=o.interior,marker="cylinder",inVehicle=t == 4,pickups="",markerColor=color}
+            elseif t == 3 then
+                objectives[#objectives+1] = {type="collect",text=text,timeLimit=limit,x=round(o.x),y=round(o.y),z=round(o.z),
+                    model=modelOr(o.model,1274),weapon=0,ammo=o.ammo > 0 and o.ammo or 500,interior=o.interior,markerColor=color}
+            elseif t == 5 then
+                local anim = mtaAnim(o.anim)
+                peds[#peds+1] = pedRow({spawn=newNum,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_PED),rot=round(o.a),interior=o.interior,
+                    name="Target Obj " .. newNum,bar=true,model=toSkin(o.model,"Objective " .. i),health=snapHealth(o.health),
+                    weapon=o.data,ammo=o.ammo > 0 and o.ammo or 500,group="enemy",block=anim and anim.block or "",anim=anim and anim.anim or ""})
+                objectives[#objectives+1] = {type="kill",text=text,timeLimit=limit,target=flag5 and 0 or #peds,actors="",enemyGroup="all",markerColor=color}
+            elseif t == 6 then
+                objectives[#objectives+1] = {type="cutscene",text=text,mode="static",target=1,seconds=math.max(1,math.floor((o.data > 0 and o.data or 4000)/1000+0.5)),
+                    fov=70.0,smooth=props%16 == 2,bars=true,cameraInterior=o.interior,endCameraInterior=o.interior,
+                    cx=round(o.x),cy=round(o.y),cz=round(o.a),lx=round(o.modelFloat),ly=round(o.markerColorFloat),lz=round(o.ammoFloat),
+                    ex=round(o.x),ey=round(o.y),ez=round(o.a),elx=round(o.modelFloat),ely=round(o.markerColorFloat),elz=round(o.ammoFloat)}
+            elseif t == 7 then
+                objectives[#objectives+1] = {type="teleport",text=text,timeLimit=limit,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_PED),
+                    interior=o.interior,rot=round(o.a)}
+            elseif t == 8 then
+                objectives[#objectives+1] = {type="countdown",text=text,timeLimit=limit,seconds=math.max(1,math.floor((o.data > 0 and o.data or 5000)/1000+0.5))}
+            elseif t == 9 then
+                vehicles[#vehicles+1] = vehRow({spawn=newNum,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_CAR),rot=round(o.a),
+                    interior=o.interior,name="Telecar Obj " .. newNum,model=modelOr(o.model,411),hp=snapHealth(o.health)})
+                objectives[#objectives+1] = {type="warp",text=text,timeLimit=limit,target=#vehicles,seat=0,stay=false,driveby=false}
+            elseif t == 10 then
+                objectives[#objectives+1] = {type="wait",text=text,timeLimit=limit,seconds=math.max(1,math.floor((o.data > 0 and o.data or 5000)/1000+0.5))}
+            elseif t == 11 then
+                objectives[#objectives+1] = {type="changeEnvironment",timeLimit=limit,weather=o.data,hour=-1,minute=0}
+            elseif t == 12 then
+                objectives[#objectives+1] = {type="changeEnvironment",timeLimit=limit,weather=-1,hour=math.max(0,math.min(23,o.data)),minute=0}
+            elseif t == 17 then
+                objectives[#objectives+1] = {type="stripWeapons",text=text,timeLimit=limit}
+            elseif t == 19 then
+                local id,name,reason = mtaObject(o.model)
+                if not id then
+                    skip(("Objective %d (object): %s"):format(i,reason))
+                    objectives[#objectives+1] = {type="wait",text=text,timeLimit=limit,seconds=1}
+                else
+                    local op = props%16
+                    entries[#entries+1] = ("%d,%s,%s,%s,%s,%s,%s,1,%d,%d,0,%d,100,1,%s,%s"):format(id,round(o.x),round(o.y),round(o.z),
+                        round(finite(o.ammoFloat) and o.ammoFloat or 0),round(finite(o.accuracyFloat) and o.accuracyFloat or 0),round(o.a),
+                        o.interior,newNum,op == 1 and 21 or 20,color,hex(name))
+                    local target = #entries
+                    if op == 1 then objectives[#objectives+1] = {type="destroyObject",text=text,timeLimit=limit,target=target,markerColor=color}
+                    elseif op == 2 then objectives[#objectives+1] = {type="photoObject",text=text,timeLimit=limit,target=target,maximum=35,markerColor=color}
+                    elseif op == 3 then objectives[#objectives+1] = {type="shootObject",text=text,timeLimit=limit,target=target,hits=1,markerColor=color}
+                    else objectives[#objectives+1] = {type="touchObject",text=text,timeLimit=limit,target=target,radius=2.0,markerColor=color} end
+                end
+            elseif t == 14 then
+                -- DYOM: current level = data, minimum = ammo, maximum = model
+                if o.model == 0 and o.data == 0 then
+                    objectives[#objectives+1] = {type="disableWantedLevel",text=text,timeLimit=limit}
+                elseif o.data > 0 then
+                    objectives[#objectives+1] = {type="setWantedLevel",text=text,timeLimit=limit,
+                        stars=math.min(6,o.data),lockWanted=o.ammo > 0}
+                else
+                    objectives[#objectives+1] = {type="clearWantedLevel",text=text,timeLimit=limit}
+                end
+            elseif t == 22 and PLAYER_WALK[o.anim] then
+                local pts,loop = followChain(m.points,o.distInt)
+                if #pts == 0 then
+                    skip(("Objective %d: walk route (point %d) not found"):format(i,o.distInt))
+                    objectives[#objectives+1] = {type="wait",text=text,timeLimit=limit,seconds=1}
+                else
+                    local path = routePath(pts)
+                    objectives[#objectives+1] = {type="legacyWalk",text=text,timeLimit=limit,gait=PLAYER_WALK[o.anim],path=path}
+                end
+            elseif t == 22 and PLAYER_POSE[o.anim] then
+                local pose = PLAYER_POSE[o.anim]
+                objectives[#objectives+1] = {type="animation",text=text,timeLimit=limit,block=pose.block,anim=pose.anim,
+                    seconds=math.max(1,math.floor((o.data > 0 and o.data or 5000)/1000+0.5)),animationLoop=pose.loop,waitForAnimation=false}
+            elseif t == 22 then
+                local anim = mtaAnim(o.anim)
+                objectives[#objectives+1] = {type="animation",text=text,timeLimit=limit,block=anim.block,anim=anim.anim,
+                    seconds=math.max(1,math.floor((o.data > 0 and o.data or 5000)/1000+0.5)),animationLoop=anim.loop,waitForAnimation=false}
+            end
+        end
+    end
+
+    info.routes = carRoutes
+    for i,p in ipairs(peds) do
+        if p.vehicle ~= 0 then
+            local v = vehicles[p.vehicle]
+            if not v or not (v.spawn <= p.spawn and (v.hide == 0 or p.spawn <= v.hide)) then
+                skip(("Actor %d: vehicle %d is not available when the actor spawns, placed on foot"):format(pedSource[i]-1,p.vehicle))
+                if v then info.routes[p.vehicle],info.chase[p.vehicle] = nil,nil end
+                p.vehicle,p.seat = 0,0
+            end
+        end
+    end
+    for pi,e in pairs(pendingEnter) do
+        local p,v = peds[pi],vehicles[e.veh]
+        if v and v.spawn <= p.spawn and (v.hide == 0 or p.spawn <= v.hide) then info.enter[pi] = {veh=e.veh,seat=e.seat}
+        else
+            p.actions = {}
+            info.routes[e.veh],info.chase[e.veh] = nil,nil
+            skip(("Actor %d: its car is not there when it spawns, stays on foot"):format(pedSource[pi]-1))
+        end
+    end
+    -- actors whose action is "leave car" step out of their car when its route ends
+    for i,a in ipairs(m.actors) do
+        if a.anim == -5 then
+            -- the "leave car" actor is the driver of the car found for it
+            local found = findActorCar(m,a,objVehicle)
+            if found then
+                for pi,source in pairs(pedSource) do
+                    if source == i then info.leave[pi] = found.index end
+                end
+            end
+        end
+    end
+    -- a "leave car" actor is a driver: seat it
+    for pi,veh in pairs(info.leave) do
+        local p = peds[pi]
+        local v = vehicles[veh]
+        if p and p.vehicle == 0 and v and v.spawn <= p.spawn and (v.hide == 0 or p.spawn <= v.hide) then
+            local taken = false
+            for other,row in ipairs(peds) do if other ~= pi and row.vehicle == veh and row.seat == 0 and row.spawn == p.spawn then taken = true end end
+            if not taken then p.vehicle,p.seat = veh,0 end
+        end
+    end
+
+    local description = {}
+    for _,line in ipairs(m.intro) do if line ~= "" then description[#description+1] = line end end
+    local mission = {
+        name = (m.name ~= "" and m.name or fileKey):sub(1,32),
+        author = m.author,
+        description = table.concat(description," "),
+        reward = 0,rewardApproved = false,
+        weather = math.max(0,math.min(22,m.weather)),hour = math.max(0,math.min(23,m.timeOfDay)),
+        start = {x=round(m.player.x),y=round(m.player.y),z=round(m.player.z+LEGACY.Z_PED),rot=round(m.player.a),int=m.player.interior},
+        player = {skin=m.player.model <= 312 and m.player.model or 0,weapon=m.player.weapon,ammo=m.player.ammo > 0 and m.player.ammo or 100,
+            health=snapHealth(m.player.health),armour=0,weapons="",minute=0,fat=0,muscle=0,stamina=500,drive=500,shoot=500,
+            drivePreset="manual",shootPreset="manual",walk=0,clothes="",
+            mapObjects = #entries > 0 and ("mo1|" .. table.concat(entries,";")) or ""},
+        peds = peds,vehicles = vehicles,pickups = pickups,objectives = objectives,
+    }
+    return mission,skipped,info
+end
+
+-------------------------------------------------------------------------------
+-- Library of .dat files
+-------------------------------------------------------------------------------
+local cache = {}
+
+local function datFiles()
+    local out = {}
+    local list = pathListDir(LEGACY.FOLDER)
+    if type(list) ~= "table" then return out end
+    table.sort(list)
+    for _,file in ipairs(list) do
+        local stem = file:match("^(.+)%.[dD][aA][tT]$")
+        if stem and stem:match("^[%w_%-]+$") and #stem <= 60 then out[#out+1] = {key=stem,path=LEGACY.FOLDER .. "/" .. file} end
+    end
+    return out
+end
+
+local function readBinary(path)
+    local f = fileExists(path) and fileOpen(path,true)
+    if not f then return nil end
+    local size = fileGetSize(f)
+    if size > 2*1024*1024 then fileClose(f); return nil,"File is too large." end
+    local data = fileRead(f,size)
+    fileClose(f)
+    return data
+end
+
+-- returns mission, reason
+function DyomLegacy.load(key)
+    if type(key) ~= "string" or not key:match("^[%w_%-]+$") then return nil,"Mission not found." end
+    local path = LEGACY.FOLDER .. "/" .. key .. ".dat"
+    if not fileExists(path) then
+        path = LEGACY.FOLDER .. "/" .. key .. ".DAT"
+        if not fileExists(path) then return nil,"Mission not found." end
+    end
+    local data,reason = readBinary(path)
+    if not data then return nil,reason or "Could not read the file." end
+    local cached = cache[key]
+    if cached and cached.size == #data then return cached.mission,nil,cached end
+    local ok,parsed = pcall(DyomLegacy.parse,data)
+    if not ok then return nil,"Could not read " .. key .. ".dat: " .. tostring(parsed) end
+    local ok2,raw,skipped,info = pcall(DyomLegacy.translate,parsed,key)
+    if not ok2 then return nil,"Could not convert " .. key .. ".dat: " .. tostring(raw) end
+    local clean,err = DyomCore.clean(raw)
+    if not clean then return nil,key .. ".dat: " .. tostring(err) end
+    clean.legacy = true
+    clean.legacyInfo = info
+    cache[key] = {size=#data,mission=clean,skipped=skipped,author=parsed.author,objectives=#clean.objectives}
+    for _,line in ipairs(skipped) do outputServerLog(("[DYOM Legacy] %s: %s"):format(key,line)) end
+    return clean,nil,cache[key]
+end
+
+local function sendLegacyList(p)
+    local out = {}
+    for _,file in ipairs(datFiles()) do
+        local mission,reason,entry = DyomLegacy.load(file.key)
+        if mission then
+            out[#out+1] = {key="legacy:" .. file.key,name=mission.name,author=entry.author,count=#mission.objectives,
+                warnings=#entry.skipped}
+        else
+            out[#out+1] = {key="",name=file.key .. ".dat",author="",count=0,error=reason}
+        end
+    end
+    triggerClientEvent(p,"dyom:legacyList",resourceRoot,out)
+end
+
+addEvent("dyom:legacyRequest",true)
+addEventHandler("dyom:legacyRequest",resourceRoot,function()
+    if source ~= resourceRoot or not client then return end
+    sendLegacyList(client)
+end)
+
+addEvent("dyom:legacyPlay",true)
+addEventHandler("dyom:legacyPlay",resourceRoot,function(key)
+    if source ~= resourceRoot or not client or type(key) ~= "string" then return end
+    if isPedInVehicle(client) then return outputChatBox("[Legacy] Exit your vehicle before starting a mission.",client,255,220,120) end
+    local name = key:match("^legacy:([%w_%-]+)$")
+    if not name then return end
+    local mission,reason,entry = DyomLegacy.load(name)
+    if not mission then return outputChatBox("[Legacy] " .. tostring(reason),client,255,220,120) end
+    if entry and #entry.skipped > 0 then
+        outputChatBox(("[Legacy] %d feature(s) of this mission are not supported yet (see the server log)."):format(#entry.skipped),client,255,220,120)
+    end
+    DyomCore.start(client,mission,false)
+end)
+
+-- Called by the runtime when a robotic route ends: actors with the "leave car" animation step out.
+function DyomLegacy.routeEnded(s,vehicle)
+    local info = s.m and s.m.legacyInfo
+    if not info then return end
+    for pedId,vehId in pairs(info.leave) do
+        local ped,car = s.peds[pedId],s.vehs[vehId]
+        if car == vehicle and isElement(ped) and not isPedDead(ped) and getPedOccupiedVehicle(ped) == vehicle then
+            if setPedExitVehicle then setPedExitVehicle(ped) else removePedFromVehicle(ped) end
+        end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Legacy-only runtime: player walk routes, driver chase modes, actors entering cars
+-------------------------------------------------------------------------------
+-- "legacyWalk" is an objective type that only legacy missions use (it is not in D.types, so
+-- the editor never offers it). The mission validator needs to know its fields.
+if D then
+    D.names.legacyWalk = "Walk route"
+    local walkFields = {
+        {key="text",label="Objective text",default="",length=100},
+        {key="timeLimit",label="Time limit",default=0,min=0,max=3600},
+        {key="gait",label="Gait (1 walk, 2 run, 3 sprint)",default=1,min=1,max=3},
+        {key="path",label="Waypoints",default="",length=1800},
+    }
+    local originalObjective = D.objective
+    D.objective = function(kind)
+        if kind == "legacyWalk" then return walkFields end
+        return originalObjective(kind)
+    end
+    if D.inspector then
+        local originalInspector = D.inspector
+        D.inspector = function(kind)
+            if kind == "legacyWalk" then return walkFields end
+            return originalInspector(kind)
+        end
+    end
+end
+
+DyomLegacy.objective = {}
+local GAIT_SPEED = {1.6,4.5,7}
+
+DyomLegacy.objective.legacyWalk = function(s,o,p)
+    local points = D and D.waypoints(o.path)
+    if not points or #points == 0 or isPedInVehicle(p) then
+        return DyomCore.after(s,150,function() DyomCore.advance(p) end,s.objTimers)
+    end
+    s.legacyWalkId = (s.legacyWalkId or 0)+1
+    local id = s.legacyWalkId
+    local length,px,py = 0,getElementPosition(p)
+    for _,point in ipairs(points) do
+        length = length+math.sqrt((point[1]-px)^2+(point[2]-py)^2)
+        px,py = point[1],point[2]
+    end
+    local timeout = math.floor(length/GAIT_SPEED[o.gait]*2500)+8000
+    triggerClientEvent(p,"dyom:legacyWalk",resourceRoot,points,o.gait,id,timeout)
+    DyomCore.after(s,timeout+1000,function()
+        if s.legacyWalkId == id then s.legacyWalkId = nil; DyomCore.advance(p) end
+    end,s.objTimers)
+end
+
+addEvent("dyom:legacyWalkDone",true)
+addEventHandler("dyom:legacyWalkDone",resourceRoot,function(id)
+    if source ~= resourceRoot or not client then return end
+    local s = DyomCore.running[client]
+    if not s or not s.legacy or s.legacyWalkId ~= id then return end
+    local o = s.m.objectives[s.idx]
+    if not o or o.type ~= "legacyWalk" then return end
+    s.legacyWalkId = nil
+    DyomCore.advance(client)
+end)
+
+local function startMovement(s,vehId)
+    local info = s.m.legacyInfo
+    local vehicle = s.vehs[vehId]
+    if not isElement(vehicle) then return end
+    local route,chase = info.routes[vehId],info.chase[vehId]
+    if route then
+        DyomCore.setVehicleRoute(s,vehicle,{drivePath=route.path,routeLoop=route.loop,routeSpeed=route.kmh})
+    elseif chase then
+        local air = D.isAircraft(getElementModel(vehicle)) or nil
+        local entry = {robot=true,chase=chase.mode,target=s.player,loop=true,points={},index=1,
+            limit=chase.mode == "attack" and 25 or 18,air=air}
+        s.vehicleRoutes[vehicle] = entry
+        setVehicleEngineState(vehicle,true)
+        if isElement(s.player) then setElementSyncer(vehicle,s.player,true) end
+        DyomCore.publishVehicleSegment(vehicle,entry)
+    end
+end
+
+-- called by the runtime after a stage's entities exist
+function DyomLegacy.stageBuilt(s,index)
+    local info = s.m.legacyInfo
+    if not info then return end
+    s.legacyPending = s.legacyPending or {}
+    local waitingDriver = {}
+    for pedId,e in pairs(info.enter) do
+        local row = s.m.peds[pedId]
+        if row and row.spawn == index and isElement(s.peds[pedId]) then
+            s.legacyPending[#s.legacyPending+1] = {ped=s.peds[pedId],veh=e.veh,seat=e.seat,deadline=getTickCount()+30000}
+            if e.seat == 0 then waitingDriver[e.veh] = true end
+        end
+    end
+    for vehId,row in ipairs(s.m.vehicles) do
+        if row.spawn == index and (info.routes[vehId] or info.chase[vehId]) and not waitingDriver[vehId] then
+            local driver = isElement(s.vehs[vehId]) and getVehicleOccupant(s.vehs[vehId],0)
+            if driver and getElementType(driver) == "ped" then startMovement(s,vehId) end
+        end
+    end
+end
+
+setTimer(function()
+    for _,s in pairs(DyomCore.running) do
+        local list = s.legacyPending
+        if s.legacy and list and #list > 0 then
+            local now = getTickCount()
+            for i=#list,1,-1 do
+                local entry = list[i]
+                local vehicle = s.vehs[entry.veh]
+                if not isElement(entry.ped) or isPedDead(entry.ped) or not isElement(vehicle) or isVehicleBlown(vehicle) then
+                    table.remove(list,i)
+                else
+                    local px,py = getElementPosition(entry.ped)
+                    local vx,vy = getElementPosition(vehicle)
+                    if (px-vx)^2+(py-vy)^2 <= 12 or now >= entry.deadline then
+                        table.remove(list,i)
+                        if not getVehicleOccupant(vehicle,entry.seat) and warpPedIntoVehicle(entry.ped,vehicle,entry.seat)
+                            and entry.seat == 0 then
+                            startMovement(s,entry.veh)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end,250,0)

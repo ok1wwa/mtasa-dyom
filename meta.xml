@@ -21,6 +21,10 @@
  <script src="server_traffic.lua" type="server" />
  <script src="server_cameras.lua" type="server" />
  <script src="client/editor_workflow.lua" type="client" />
+ <script src="legacy_data.lua" type="server" />
+ <script src="server_legacy.lua" type="server" />
+ <file src="legacy/DYOM1.dat" download="false" />
+ <file src="legacy/DYOM2.dat" download="false" />
  <script src="client/editor_layout.lua" type="client" />
  <script src="client/editor_skin_names.lua" type="client" />
  <script src="client/editor_asset_preview.lua" type="client" />
@@ -117,4 +121,7 @@
  <script src="client/mounted_gun.lua" type="client" />
  <script src="client/glue_editor.lua" type="client" />
  <script src="client/glued_actors.lua" type="client" />
+ <script src="client/legacy_robot.lua" type="client" />
+ <script src="client/legacy_player.lua" type="client" />
+ <script src="client/legacy_ui.lua" type="client" />
 </meta>
