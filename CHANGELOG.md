@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5.8 - Legacy player: objective freeze fix, /dyomlegacycheck
+- Fixed legacy missions freezing at "Peds / cars behaviour" (traffic) objectives. The traffic, wanted-level, placed-object and recorded-route modules learn which mission starts from its last validation; legacy missions were cached, and opening the /dyomlegacy list validated every file, so those modules watched the last listed mission instead of the one being played. Legacy missions are now validated again right before they start. This also fixes wanted-level objectives and placed objects in legacy missions.
+- New command `/dyomlegacycheck`: loads every .dat in the legacy folder and prints the full result in chat (the error text, or the list of unsupported features).
+
 ## 0.5.7 - Legacy player: fixes for other DYOM missions (DYOM3)
 - Fixed "Actor #37. Invalid Hide after objective": DYOM authors use hide values such as 999, 1005 or 1012 for "never hide"; any hide value past the last objective now means never (only -1 was recognised before).
 - Fixed 100-objective missions failing: the header's wanted limits used to add an extra first objective (101 in total). They are now applied when the mission starts (maximum 0 = no police), so DYOM objective numbers equal MTA objective numbers.

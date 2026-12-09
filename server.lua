@@ -2660,6 +2660,9 @@ function startMission(p,m,pays,members,randomSkins,point,startAt)
         s.guestPrevious[guest] = s.guestPrevious[guest] or snapshot(guest)
         guests[guest] = s
     end
+    -- The traffic, wanted, object and carrec modules learn which mission starts from the last validation. Legacy
+    -- missions are cached (and the /dyomlegacy list validates all of them), so validate this one again right here.
+    if m.legacy then D.checkMission(m) end
     DyomObjects.prepareRun(p,m)
     triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members)
     if (m.music or "") ~= "" then triggerClientEvent(audience(s),"dyom:music",resourceRoot,m.music,m.musicVolume or 60) end
