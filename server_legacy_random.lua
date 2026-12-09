@@ -6,7 +6,8 @@
 -- random page, picks one of the "show/<id>" mission links, opens that mission page, follows its
 -- "download for slot 1" link and saves the file as DYOM9.dat (save slot 9), which DYOM then loads and plays.
 --
--- Here the server does the same with fetchRemote, saves the file as legacy/random_<id>.dat and starts it with the
+-- Here the server downloads a random mission directly (download/<id>?slot=1, the same file the "download for slot 1"
+-- link gives; the list page is only used to learn the newest ID), saves the file as legacy/random_<id>.dat and starts it with the
 -- legacy player (so retry, co-op invites and the /dyomlegacy list work with it too). When the website cannot be
 -- reached or a mission cannot be converted, another mission is tried; after that a random local .dat is played.
 -- Untested against the live website: its pages may have changed since Rainbomizer 3.2 (2021).
@@ -14,8 +15,9 @@
 
 local RANDOM = {
     SITES = {"https://dyom.gtagames.nl/","http://dyom.gtagames.nl/"},
-    LISTS = {"list","list_d"},     -- the two list pages Rainbomizer uses
-    ATTEMPTS = 3,                  -- missions tried before falling back to a local file
+    LISTS = {"list","list_d"},     -- the two list pages Rainbomizer uses (only to learn the newest mission ID)
+    ATTEMPTS = 10,                 -- mission IDs tried (some are deleted) before falling back to a local file
+    NEWEST_ID = 90000,             -- used when the list page cannot be read (mission 89378 is from 2025)
     MAX_BYTES = 2*1024*1024,
     TIMEOUT = 15000,
     KEEP = 20,                     -- downloaded missions kept in the legacy folder (oldest are deleted)
@@ -28,43 +30,28 @@ local function say(p,text,r,g,b)
 end
 
 -- GET a page; callback(data) with nil on failure. Tries every site address in turn.
-local function fetch(path,callback,siteIndex)
+-- callback(data) on success, callback(nil,status) on failure: status 0 / nil = no connection at all.
+local function fetch(path,callback,siteIndex,lastStatus)
     siteIndex = siteIndex or 1
     local base = RANDOM.SITES[siteIndex]
-    if not base then return callback(nil) end
+    if not base then return callback(nil,lastStatus) end
     local url = path:match("^https?://") and path or (base .. path)
     local started = fetchRemote(url,{queueName="dyomRandom",connectionAttempts=2,connectTimeout=RANDOM.TIMEOUT,
-        maxRedirects=4},function(data,info)
+        maxRedirects=4,headers={["User-Agent"]="Mozilla/5.0 (Windows NT 10.0; Win64; x64) MTA-DYOM",Accept="*/*"}},function(data,info)
         if type(info) == "table" and info.success and type(data) == "string" and #data > 0 and #data <= RANDOM.MAX_BYTES then
             return callback(data,base)
         end
-        if path:match("^https?://") then return callback(nil) end
-        fetch(path,callback,siteIndex+1)
+        outputServerLog(("[DYOM Legacy] random mission: %s failed (status %s, %d bytes)"):format(url,
+            tostring(type(info) == "table" and info.statusCode or info),type(data) == "string" and #data or 0))
+        local status = type(info) == "table" and tonumber(info.statusCode) or 0
+        if path:match("^https?://") then return callback(nil,status) end
+        fetch(path,callback,siteIndex+1,math.max(status,lastStatus or 0))
     end)
     if not started then
-        if path:match("^https?://") then return callback(nil) end
-        fetch(path,callback,siteIndex+1)
+        outputServerLog("[DYOM Legacy] random mission: fetchRemote refused " .. url)
+        if path:match("^https?://") then return callback(nil,lastStatus) end
+        fetch(path,callback,siteIndex+1,lastStatus)
     end
-end
-
--- Highest page number linked from a list page ("... <span class=pagelink>" + "?page=N" links)
-local function lastPage(html)
-    local best = 1
-    for n in html:gmatch("[%?&]page=(%d+)") do best = math.max(best,tonumber(n) or 1) end
-    return math.min(best,5000)
-end
-
-local function missionIds(html)
-    local ids,seen = {},{}
-    for id in html:gmatch("href=['\"]show/(%d+)") do
-        if not seen[id] then seen[id] = true; ids[#ids+1] = id end
-    end
-    return ids
-end
-
-local function downloadLink(html)
-    return html:match("download for slot 1['\"]%s*href=['\"]([^'\"]+)['\"]")
-        or html:match("href=['\"](download/[^'\"]+)['\"]")
 end
 
 -- keep the folder small: delete the oldest random_*.dat files beyond RANDOM.KEEP
@@ -110,55 +97,55 @@ local function finish(p)
     busy[p] = nil
 end
 
--- one attempt: list page -> random page -> random mission -> mission page -> download -> play
-local function attempt(p,tries)
+-- The website keeps every mission at download/<id>?slot=1 (same link as "download for slot 1" on its page), so a
+-- random ID is downloaded directly; deleted IDs return a web page instead of a .dat and the next ID is tried.
+-- The list page (Rainbomizer's first step) is only read to learn the newest mission ID.
+local newestId
+
+local function tryMission(p,tries)
     if not isElement(p) then return finish(p) end
     if tries > RANDOM.ATTEMPTS then
         finish(p)
         return playLocal(p,"Could not get a playable mission from the DYOM website.")
     end
-    local function retry() attempt(p,tries+1) end
-    local list = RANDOM.LISTS[math.random(#RANDOM.LISTS)]
-    fetch(list,function(first)
-        if not first then
+    local id = tostring(math.random(1,newestId or RANDOM.NEWEST_ID))
+    fetch("download/" .. id .. "?slot=1",function(data,status)
+        if not isElement(p) then return finish(p) end
+        if not data and (status or 0) < 100 then
             finish(p)
-            return playLocal(p,"The DYOM website could not be reached.")
+            return playLocal(p,"The DYOM website could not be reached (the server log has the details).")
         end
-        local page = math.random(lastPage(first))
-        fetch(list .. "?page=" .. page,function(html)
-            local ids = html and missionIds(html) or {}
-            if #ids == 0 then ids = missionIds(first) end
-            if #ids == 0 then return retry() end
-            local id = ids[math.random(#ids)]
-            fetch("show/" .. id,function(show)
-                local link = show and downloadLink(show)
-                if not link then return retry() end
-                fetch(link,function(data)
-                    if not isElement(p) then return finish(p) end
-                    -- a .dat starts with a small version number (1-6, sometimes negative); reject HTML error pages
-                    if not data or #data < 64 or data:sub(1,1) == "<" then return retry() end
-                    local key = "random_" .. id
-                    if not saveMission(key,data) then
-                        finish(p)
-                        return say(p,"Could not save the downloaded mission (legacy folder not writable).")
-                    end
-                    local mission,reason,entry = DyomLegacy.load(key)
-                    if not mission then
-                        outputServerLog("[DYOM Legacy] random mission " .. id .. ": " .. tostring(reason))
-                        fileDelete("legacy/" .. key .. ".dat")
-                        return retry()
-                    end
-                    remember(key)
-                    finish(p)
-                    if DyomCore.running[p] then return say(p,"Finish your current mission first.") end
-                    say(p,("Random DYOM mission #%s: %s by %s"):format(id,mission.name,tostring(entry.author or "?")),120,255,120)
-                    if #entry.skipped > 0 then
-                        say(p,("%d feature(s) of this mission are not supported yet (/dyomlegacycheck lists them)."):format(#entry.skipped))
-                    end
-                    DyomCore.start(p,mission,false)
-                end)
-            end)
-        end)
+        -- a .dat starts with a small version number; a deleted mission returns an HTML page
+        if not data or #data < 64 or data:find("<html",1,true) or data:sub(1,1) == "<" then return tryMission(p,tries+1) end
+        local key = "random_" .. id
+        if not saveMission(key,data) then
+            finish(p)
+            return say(p,"Could not save the downloaded mission (legacy folder not writable).")
+        end
+        local mission,reason,entry = DyomLegacy.load(key)
+        if not mission then
+            outputServerLog("[DYOM Legacy] random mission " .. id .. ": " .. tostring(reason))
+            fileDelete("legacy/" .. key .. ".dat")
+            return tryMission(p,tries+1)
+        end
+        remember(key)
+        finish(p)
+        if DyomCore.running[p] then return say(p,"Finish your current mission first.") end
+        say(p,("Random DYOM mission #%s: %s by %s"):format(id,mission.name,tostring(entry.author or "?")),120,255,120)
+        if #entry.skipped > 0 then
+            say(p,("%d feature(s) of this mission are not supported yet (/dyomlegacycheck lists them)."):format(#entry.skipped))
+        end
+        DyomCore.start(p,mission,false)
+    end)
+end
+
+local function attempt(p)
+    if newestId then return tryMission(p,1) end
+    fetch(RANDOM.LISTS[1],function(html)
+        local best = 0
+        for id in (html or ""):gmatch("show/(%d+)") do best = math.max(best,tonumber(id) or 0) end
+        if best > 1000 then newestId = best end
+        tryMission(p,1)
     end)
 end
 
@@ -174,7 +161,7 @@ function DyomLegacy.playRandom(p)
     end
     busy[p] = true
     say(p,"Looking for a random mission on the DYOM website...")
-    attempt(p,1)
+    attempt(p)
 end
 
 addEvent("dyom:legacyRandom",true)
