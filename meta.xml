@@ -26,6 +26,7 @@
  <script src="client/editor_player_preview.lua" type="client" />
  <file src="client/ui/clear.png" />
  <file src="client/ui/preview_skin.fx" />
+ <file src="client/ui/trunk-light.png" />
  <file src="client/ui/armour.png" />
  <file src="client/ui/rifle.png" />
  <file src="client/ui/weapons/1.png" />

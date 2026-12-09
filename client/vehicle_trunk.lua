@@ -5,8 +5,8 @@ local yellow = tocolor(255,215,95)
 local white = tocolor(248,246,236)
 local muted = tocolor(176,178,180)
 local hitAreas, modelAreas = {},{}
-local glow = tocolor(255,215,95,85)
-local glowEdge = tocolor(255,215,95,0)
+local lightColor = tocolor(255,215,95,210)
+local lightTexture
 local panelControls = {"fire","aim_weapon","next_weapon","previous_weapon","enter_exit"}
 local columns = 3
 local rows = T.slotCount/columns
@@ -89,7 +89,7 @@ local function syncTrunkProps(state)
                 if pickup then z = z+(minZ and -minZ*scale or 0.12) end
                 setObjectScale(object,scale)
                 if attachElements(object,vehicle,x,y,z,pitch,0,yaw) then
-                    state.props[i] = {object=object,model=model,centerZ=pickup and (minZ and (minZ+maxZ)*scale/2 or 0) or 0}
+                    state.props[i] = {object=object,model=model,x=x,y=y,centerZ=pickup and (minZ and (minZ+maxZ)*scale/2 or 0) or 0}
                 else
                     destroyElement(object)
                 end
@@ -123,8 +123,8 @@ local function acceptsInput()
     return not (isMTAWindowActive() or guiGetInputEnabled())
 end
 
-local function clearPath(ax,ay,az,bx,by,bz,vehicle)
-    return isLineOfSightClear(ax,ay,az,bx,by,bz,true,true,false,true,false,false,false,vehicle)
+local function clearPath(ax,ay,az,bx,by,bz,vehicle,checkPeds)
+    return isLineOfSightClear(ax,ay,az,bx,by,bz,true,true,checkPeds == true,true,false,false,false,vehicle)
 end
 
 local function textAt(text,x,y,w,h,color,scale,align)
@@ -297,7 +297,18 @@ local function drawPanel(sw,sh)
     textAt("Close (RMB)",x+pad+footerW+gap,footerY,footerW,24*scale,white,1.0*scale,"center")
 end
 
-local function drawModelTargets(sh)
+local function drawSlotLight(matrix, prop)
+    if lightTexture == nil then lightTexture = dxCreateTexture("client/ui/trunk-light.png","argb",false,"clamp") end
+    if not lightTexture then return end
+    local z = view.bootZ+0.015
+    local ax,ay,az = T.world(matrix,prop.x,prop.y-0.13,z)
+    local bx,by,bz = T.world(matrix,prop.x,prop.y+0.13,z)
+    local fx,fy,fz = T.world(matrix,prop.x,prop.y,z+1)
+    -- The prefx stage depth-tests against vehicles and characters.
+    dxDrawMaterialLine3D(ax,ay,az,bx,by,bz,lightTexture,0.26,lightColor,"prefx",fx,fy,fz)
+end
+
+local function drawModelTargets(sh,matrix)
     modelAreas = {}
     if not view.camera then return end
     local cx,cy,cz = getCameraMatrix()
@@ -306,13 +317,11 @@ local function drawModelTargets(sh)
             local x,y,z = getElementPosition(prop.object)
             z = z+prop.centerZ
             local sx,sy = getScreenFromWorldPosition(x,y,z)
-            if sx and clearPath(cx,cy,cz,x,y,z,view.vehicle) then
+            if selected == i then drawSlotLight(matrix,prop) end
+            if sx and clearPath(cx,cy,cz,x,y,z,view.vehicle,true) then
                 local distance = getDistanceBetweenPoints3D(cx,cy,cz,x,y,z)
                 local radius = math.max(12,math.min(sh*0.05,sh*0.11/math.max(distance,1)))
                 modelAreas[i] = {x=sx,y=sy,radius=radius}
-                if selected == i then
-                    dxDrawCircle(sx,sy,radius,0,360,glow,glowEdge,32)
-                end
             end
         end
     end
@@ -426,7 +435,7 @@ addEventHandler("onClientRender",root,function()
     if view.camera then blend(view.standard,view.target,math.min(1,elapsed/T.openDuration)) end
     if elapsed < 400 or not view.loaded then return end
     hitAreas = {}
-    if elapsed >= T.openDuration then drawModelTargets(sh) end
+    if elapsed >= T.openDuration then drawModelTargets(sh,matrix) end
     drawPanel(sw,sh)
 end)
 
