@@ -66,17 +66,20 @@ Warsztat pojazdu
 Ekwipunek w bagażniku
 - W Vehicles > Edit selected przewiń do sekcji Trunk i zaznacz Enable trunk.
   Przykładowe obsługiwane modele to Sentinel (405), Solair (458) i Rancher (489).
-- W czterech slotach wybierz Empty, Health, Armour lub broń. Pole obok slotu
+- W sześciu slotach wybierz Empty, Health, Armour lub broń. Pole obok slotu
   określa punkty zdrowia, pancerza lub amunicję. Czas uzupełniania 0 oznacza
   jednorazową zawartość. W tej samej sekcji ustawisz blokadę, marker,
   ukrywanie markera pustego bagażnika i automatyczne zamykanie po odejściu.
 - W misji podejdź pieszo do tyłu zaparkowanego pojazdu i naciśnij E.
   Kliknij zajęty slot, aby wyjąć przedmiot. Zastąpienie broni wymaga ponownego
   kliknięcia. Aby włożyć aktualnie trzymaną broń wraz z amunicją, wybierz pusty
-  slot. W otwartym bagażniku widać modele przechowywanych broni.
+  slot. Zaznaczony slot podświetla przedmiot w bagażniku. Można też kliknąć
+  bezpośrednio model 3D, aby go zabrać.
+- Pozycje kamery i przedmiotów można dostroić dla konkretnego modelu auta
+  w tabeli modelLayouts w client/vehicle_trunk.lua.
 - Kliknij prawym przyciskiem myszy w dowolnym miejscu, aby zamknąć bagażnik.
   Domyślnie można go też zamknąć, odsuwając się o około 4 cm po otwarciu klapy.
-- W kooperacji wszyscy korzystają z tych samych czterech slotów. W danej chwili
+- W kooperacji wszyscy korzystają z tych samych sześciu slotów. W danej chwili
   bagażnik może przeglądać jedna osoba. Punkt wznowienia przechowuje stan slotów.
 
 Zmiany w 0.3.4.8

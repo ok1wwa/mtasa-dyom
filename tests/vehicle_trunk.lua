@@ -102,6 +102,7 @@ end
 
 local legacy = row({model=411})
 assert(T.validate(legacy) and not legacy.trunkEnabled)
+assert(legacy.trunkItem5 == "empty" and legacy.trunkItem6 == "empty")
 assert(not T.validate(row({model=411,trunkEnabled=true})))
 assert(not T.validate(row({model=405,trunkEnabled=true,trunkItem1="armour",trunkAmount1=101})))
 local spec = row({model=405,trunkEnabled=true,trunkItem1="health",trunkItem2=30,trunkAmount2=90,trunkRefill=2})
@@ -234,6 +235,19 @@ assert(emptyCar.lid == 1)
 a.y = -7
 advance(150)
 assert(received(a,"trunkClosed") == emptyToken and emptyCar.lid == 1)
+
+local sixSlots = {dim=100}
+T.register(mission,sixSlots,row({model=405,trunkEnabled=true,trunkItem6="armour"}),permit)
+a.y = -3.3
+advance(350)
+assert(T.open(a,sixSlots))
+local _,sixToken = received(a,"trunkOpened")
+local _,sixContents = received(a,"trunkSlots")
+assert(#sixContents == 6 and sixContents[5] == false and sixContents[6].item == "armour")
+advance(T.openDuration)
+take(a,sixToken,6)
+assert(a.armour == 50)
+T.closeMission(mission)
 
 local moving = {dim=100,speed=0.1}
 T.register(mission,moving,row({model=405,trunkEnabled=true}),permit)
