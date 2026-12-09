@@ -3,6 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5.9.4 - Random mission downloaded by the player's game
+- Servers without internet access (or without the fetchRemote ACL right) can still play random online missions: the player's game downloads the mission instead. The first time, MTA shows a one-time prompt asking the player to allow dyom.gtagames.nl (the same kind of prompt as YouTube audio). The file is sent to the server, checked and played exactly like a server download (saved as `legacy/random_<id>.dat`, retry and co-op work).
+- The server tries itself first; after one connection failure it remembers that and lets the players' games download from then on (until the resource restarts).
+- If the player declines the prompt, or their game cannot reach the site either, a random local mission is played with a message saying why. A download that never answers is cancelled after two minutes.
+- The background list request has its own queue, so it never delays a download.
+
 ## 0.5.9.3 - Random mission: no list wait, /dyomnettest
 - The mission list page timed out on a live server (status 28). The random mission no longer waits for it: it downloads a random mission ID right away; the list is read once in the background only to learn the newest ID.
 - Shorter timeouts (10 s, one connection attempt per address).
