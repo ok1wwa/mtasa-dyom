@@ -365,7 +365,7 @@ local extra = {
     board=fields(targetActor,{n("vehicle","Vehicle ID",1,1,50)},passengers,
         {c("entrySpeed","Approach","instant",{"instant","walk","run","sprint"})}),
     countdown=seconds, message=seconds, wait=seconds,
-    missionTimer={c("timerAction","Action","add",{"add","remove","off"}),n("timerSeconds","Seconds (add / remove)",30,1,3600)},
+    missionTimer={c("timerAction","Action","add",{"add","remove","set","stopwatch","off"}),n("timerSeconds","Seconds (add / remove / set)",30,1,3600)},
     -- money is added to / subtracted from the mission payout; real money is only ever paid at the end of a rewarded mission
     money={c("moneyAction","Action","give",{"give","take"}),n("moneyAmount","Amount ($)",500,1,1000000)},
     gunner=fields(targetCar,{c("gunnerAction","Action","mount",{"mount","dismount"}),
@@ -633,7 +633,7 @@ function D.checkMission(m)
             end
         end
         if o.type == "kill" then
-            local targets = D.ids(o.actors,100)
+            local targets = D.ids(o.actors,math.max(100,#m.peds))
             if not targets then return invalid("Use actor numbers separated by commas.") end
             if #targets == 0 then
                 if o.target > 0 then
@@ -685,7 +685,7 @@ function D.checkMission(m)
             end
         end
         if o.pickups then
-            local ids = D.ids(o.pickups,20)
+            local ids = D.ids(o.pickups,math.max(20,#m.pickups))
             if not ids or (#ids == 0 and o.type == "collectSet") then return invalid("Enter pick-up numbers separated by commas.") end
             for _, id in ipairs(ids) do
                 if not mayHaveCollected[id] and not D.inStage(m.pickups[id],i) then

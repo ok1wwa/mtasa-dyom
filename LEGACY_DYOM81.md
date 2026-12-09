@@ -1,0 +1,131 @@
+# DYOM 8.1 → MTA DYOM: legacy player feature map
+
+How `/dyomlegacy` plays original DYOM 8.1 `.dat` missions. Every DYOM feature is listed with the MTA DYOM feature it
+uses. Sources: the DYOM 8.1 script (`scr.txt`, OfficialDyom/DYOM_8.1_Source-Code) and `server_legacy.lua`.
+
+Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mapped, behaves a little differently ·
+**Missing** = not supported (logged in the server log when a mission uses it).
+
+## Mission header
+
+| DYOM 8.1 | MTA DYOM | Status |
+|---|---|---|
+| Name, author, intro texts 1-3 | Mission name, author, description | Done |
+| Time of day, weather | Mission hour, weather | Done |
+| Time limit (ms) | Mission timer: countdown | Done |
+| Property bit 2 "timed mission" | Mission timer: stopwatch | Done |
+| Property bit 1 "riot" | — | Missing |
+| Min / max wanted level | First objective: set wanted level (locked) / disable wanted level | Done |
+| Audio file name | — (MTA DYOM uses web links) | Missing |
+
+## Player
+
+| DYOM 8.1 | MTA DYOM | Status |
+|---|---|---|
+| Start position, angle, interior | Objective 0 (start point) | Done |
+| Skin, special actors 1000-1032 | Skin; story characters mapped to MTA story skins (Big Bear, Suzie have none → skin 0) | Done |
+| Weapon + ammo (weapon IDs = MTA IDs) | Player weapon | Done |
+| Weapon 47 = jetpack | Player starts with a jetpack | Done |
+| Weapon 48 = unarmed | Weapon 0 | Done |
+| Health | Player health (1-200) | Done |
+
+## Actors
+
+| DYOM 8.1 | MTA DYOM | Status |
+|---|---|---|
+| Gang 24 enemy / 26 second enemy / 25 friend / 4 neutral | Groups enemy1 / enemy2 / friend / neutral | Done |
+| Weapon, ammo, accuracy, health | Same fields (weapon 47 / 48 → unarmed) | Done |
+| Spawn with / hide with (0-based objective) | Spawn / hide stages | Done |
+| Must live | Must survive | Done |
+| Prop bit 1 hold | GUARD (enemy) / ALLY_HOLD (friend) | Done |
+| Prop bit 2 aware | Larger attack radius (60 m) | Approx. |
+| Prop bit 3 follow | ALLY_FOLLOW | Done |
+| Prop bit 4 headshot | Headshot: instant kill | Done |
+| Prop bit 6 health bar | Show name and health | Done |
+| Animation ≥ 0 | Actor animation (DYOM animation table) | Done |
+| -2 walk / -3 run / -9 sprint route | Enemies: PATROL route; others: "move" action (loops when the route loops) | Done |
+| -10 crouched walk route | Walk route | Approx. |
+| -4 enter car / -6 sit in car | Nearest car (< 999 m) like DYOM; friends run to the car and get in, enemies start seated | Done |
+| -4/-6 driver route (distance -500 to -3500 → 72 / 108 / 144 km/h) | **Robotic recorded route** (carrec built from the DYOM points, same as routes drawn in the editor) | Done |
+| Driver distance -4 / -5: attack / follow the player | Robotic chase toward the player | Done |
+| -5 leave car | Driver steps out when the route ends | Done |
+| -7 dies | Lying "dead" animation | Approx. |
+| -8 jump | — (one-off) | Missing |
+| -11 hide | Starts at a random point of its route, facing where it was placed | Done |
+| -12 aim forward | Aim animation | Done |
+
+## Cars
+
+| DYOM 8.1 | MTA DYOM | Status |
+|---|---|---|
+| Model, position, interior, colours | Vehicle | Done (colours: default) |
+| Health (1000 = undamaged) | Starting integrity 20/50/100/200 % | Done |
+| Prop bits 1 bulletproof, 2 explosion proof, 3 tyre proof, 4 damage proof | Bulletproof, explosions, tyres, invulnerable | Done |
+| Prop bit 5 locked | Locked | Done |
+| Prop bit 10 health bar | Show vehicle health | Done |
+| Must live | Protected through the last objective it exists | Done |
+| Spawn / hide | Stages | Done |
+
+## Pick-ups
+
+| DYOM 8.1 | MTA DYOM | Status |
+|---|---|---|
+| Weapon pick-up (stores the weapon **model**, e.g. 356) + ammo | Weapon pick-up (model → weapon ID, e.g. 356 → 31); picking it up gives the weapon | Done |
+| Health / armour / bribe | Health / armour / police bribe (-1 star) | Done |
+| Jetpack (model 370) | Jetpack pick-up | Done |
+| "Other pick-up" (money bag, cone, clothes, gloop, briefcase, book, keycard, info, camera, money) | Object pick-up with the same model | Done |
+| Behaviour 3 once / 15 respawn / 2 respawn fast | Respawn 0 / 30 / 10 s | Done |
+| Script models -1 to -15 | Resolved to real model IDs | Done |
+
+## Objects
+
+| DYOM 8.1 | MTA DYOM | Status |
+|---|---|---|
+| Objects (DYOM object table, -17 and lower) | Placed objects (`legacy_data.lua` names → MTA models) | Done |
+| Effects (-15, -16, ≤ -388) | — | Missing |
+
+## Objectives (types 1-22)
+
+| # | DYOM 8.1 | MTA DYOM | Status |
+|---|---|---|---|
+| 1 | Car (enter) / prop bit 8 must destroy | Enter vehicle (drive-by from bit 9) / Destroy vehicle | Done |
+| 2 | Marker | Checkpoint | Done |
+| 3 | Pick-up | Placed pick-up (weapon models give the weapon) | Done |
+| 3 | Pick-up, prop bit 1 "pick all", bit 2 counter | Collect pick-ups: this one + all with the same model, optional counter | Done |
+| 4 | Checkpoint (in a vehicle) | Checkpoint, driver in a vehicle | Done |
+| 5 | Actor (kill), prop bit 5 all enemies | Kill (target actor or every enemy); target gets the actor props and route | Done |
+| 6 | Cutscene static | Cutscene static | Done |
+| 6 | Cutscene linear / smooth | Cutscene linear from the previous cutscene's camera (static when none) | Done |
+| 6 | Cutscene follow actor / actor POV / actor 3rd person | Same modes, actor from the animation field | Done |
+| 6 | Cutscene follow player / player POV / player 3rd person | Same modes | Done |
+| 6 | Bit 9 shake / 10 no fade / 11 no widescreen | Shake / "Fade in and out" off / cinematic bars off | Done |
+| 6 | Bit 8 slow motion | — | Missing |
+| 7 | Teleport | Teleport player | Done |
+| 8 | Countdown | Countdown | Done |
+| 9 | Telecar | Place player in vehicle | Done |
+| 10 | Timeout | Timeout | Done |
+| 11 | Weather | Change environment (weather) | Done |
+| 12 | Time | Change environment (hour) | Done |
+| 13 | Peds / cars: normal / no cars / no peds / none | Set traffic (densities) | Approx. |
+| 13 | Riot | Normal traffic | Missing |
+| 14 | Wanted level (current / min / max) | Set / clear / disable wanted level | Done |
+| 15 | Time limit: set / add / stop | Mission timer: set / add / off | Done |
+| 16 | Timer on | Mission timer: stopwatch | Done |
+| 17 | Remove weapons | Strip weapons | Done |
+| 18 | Phone call | Phone call (speaker name stays in the text) | Done |
+| 19 | Object: touch / destroy / photograph / shoot | Use / destroy / photograph / shoot object | Done |
+| 20 | Add money | Give money (added to the payout) | Done |
+| 21 | Subtract money | Take money (taken from the payout) | Done |
+| 22 | Player animation | Player animation | Done |
+| 22 | -2 / -3 / -9 / -10 walk, run, sprint, crouched walk route | Walk route (legacy-only objective) | Done |
+| 22 | -11 hide | Teleport to a random route point | Done |
+| 22 | -12 aim | Aim animation | Done |
+
+## Limits
+
+Legacy missions may hold up to 200 actors, 100 cars, 50 pick-ups and 101 objectives (DYOM's kill / car objectives add
+their own actor or car). Editor missions keep 100 / 50 / 20 / 100.
+
+## Not part of the legacy player
+
+Storyline triggers, the DYOM editor itself, and saving: legacy missions are play-only.

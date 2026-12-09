@@ -7,8 +7,10 @@
 -- and cutscenes all work), with a few legacy-only rules:
 --   * stage semantics follow the DYOM 8.1 script (objective numbers are 0-based, an entity is
 --     present while spawnwith <= current objective < hidewith);
---   * vehicle routes are not driven by an actor, the vehicle itself is moved along the path
---     ("robotic" movement, client/legacy_robot.lua);
+--   * vehicle routes are not driven by an actor: DYOM's route points are turned into a carrec recording
+--     (carrec_build.lua, the same robotic playback as routes drawn in the editor); models the recorder does not
+--     support and drivers chasing the player use the simpler robotic movement (client/legacy_robot.lua);
+--   * every DYOM 8.1 feature and its MTA DYOM counterpart is listed in LEGACY_DYOM81.md;
 --   * actors sit in the nearest car, route drivers follow DYOM's speed styles, actors with
 --     "leave car" step out when the route ends.
 -- Everything here is untested in-game. Tweak the LEGACY table below to experiment.
@@ -19,6 +21,7 @@ local LEGACY = {
     HIDE_SHIFT = 0,    -- extra shift for hide numbers
     Z_PED = 1.0,       -- DYOM stores ground level, MTA places the centre
     Z_CAR = 1.0,
+    Z_ROUTE = 0.3,     -- DYOM route points are stored at the car's position; small lift so recordings never sink in
     ROUTE_MAX_POINTS = 64,
     PATH_MAX_CHARS = 1800, -- must match D.maxPath
     FOLDER = "legacy",
@@ -241,21 +244,69 @@ end
 -------------------------------------------------------------------------------
 -- Translation to the mission format
 -------------------------------------------------------------------------------
-local MTA_SKIPPED = {[13]="Peds/Cars Behaviour",[15]="Time Limit",[16]="Timer On",[18]="Phone Call",
-    [20]="Add Money",[21]="Subtract Money"}
+-- every DYOM 8.1 objective type (1-22) has an MTA equivalent now; this table stays for future gaps
+local MTA_SKIPPED = {}
 -- player "animations" that are really movement along a route
-local PLAYER_WALK = {[-2]=1,[-3]=2,[-9]=3}
--- special player actions mapped to ordinary animations
-local PLAYER_POSE = {[-10]={block="PED",anim="WEAPON_CROUCH",loop=true},[-11]={block="PED",anim="cower",loop=true},
-    [-12]={block="PED",anim="IDLE_armed",loop=true}}
+-- (scr.txt anim_req: -2 walk, -3 run, -9 sprint, -10 crouched walk; all follow a route)
+local PLAYER_WALK = {[-2]=1,[-3]=2,[-9]=3,[-10]=1}
+-- special actions mapped to ordinary animations: -12 aim forward, -7 dies on the spot (actors only)
+local PLAYER_POSE = {[-12]={block="SHOP",anim="SHP_Gun_Aim",loop=true}}
+local ACTOR_POSE = {[-12]={block="SHOP",anim="SHP_Gun_Aim",loop=true},[-7]={block="CRACK",anim="crckdeth2",loop=true}}
+local function headingTo(fromX,fromY,toX,toY) return (-math.deg(math.atan2(toX-fromX,toY-fromY)))%360 end
 local MTA_COLORS = {[0]="default","red","green","blue","yellow","white"}
 local HP_STEPS = {20,50,100,200}
-local WALK_SPEED = {[-2]="walk",[-3]="run",[-9]="sprint"}
+local WALK_SPEED = {[-2]="walk",[-3]="run",[-9]="sprint",[-10]="walk"}
+local CUTSCENE_MODES = {[0]="static","linear","linear","follow actor","actor first person","actor third person",
+    "follow player","player first person","player third person"}
 local DRIVER_STYLES = {{lo=-1500,hi=-500,add=1000,kmh=72},{lo=-2500,hi=-1500,add=2000,kmh=108},{lo=-3500,hi=-2500,add=3000,kmh=144}}
 local NON_ROUTE = {}
 for _,model in ipairs({430,446,452,453,454,472,473,484,493,595,449,537,538,569,570,590,435,450,591,606,607,608,610,611,
     441,464,465,501,564,594}) do NON_ROUTE[model] = true end
-local SPECIAL_SKIN = {[1006]=268,[1012]=267,[1018]=266,[1020]=271,[1021]=271,[1023]=269,[1024]=269,[1026]=270,[1028]=265,[1008]=272}
+-- DYOM special actors (load_special_actor, model 1000-1032) -> MTA story character skins. 1001/1002 (Big Bear) and
+-- 1025 (Suzie) have no MTA skin.
+local SPECIAL_SKIN = {[1000]=303,[1003]=298,[1004]=292,[1005]=299,[1006]=268,[1007]=302,[1008]=272,[1009]=294,[1010]=305,
+    [1011]=296,[1012]=267,[1013]=304,[1014]=2,[1015]=297,[1016]=293,[1017]=291,[1018]=266,[1019]=290,[1020]=271,[1021]=271,
+    [1022]=308,[1023]=269,[1024]=149,[1026]=270,[1027]=307,[1028]=265,[1029]=295,[1030]=1,[1031]=294,[1032]=306}
+
+-- Weapons --------------------------------------------------------------------------------------------------------
+-- DYOM stores actor / player / target weapons as San Andreas weapon type IDs, which are the same in MTA (0-46).
+-- DYOM adds 47 = jetpack and 48 = unarmed; 19-21 are unused slots ($DYOM_Weapon_model in scr.txt).
+local function weaponId(raw)
+    raw = tonumber(raw) or 0
+    if raw < 0 or raw > 46 or (raw >= 19 and raw <= 21) then return 0 end
+    return raw
+end
+-- Weapon pick-ups store the weapon's MODEL ID (create_weapon_pickup $DYOM_Weapon_model[...]). Model -> weapon ID.
+local WEAPON_BY_MODEL = {[331]=1,[333]=2,[334]=3,[335]=4,[336]=5,[337]=6,[338]=7,[339]=8,[341]=9,[321]=10,[322]=11,
+    [323]=12,[324]=13,[325]=14,[326]=15,[342]=16,[343]=17,[344]=18,[346]=22,[347]=23,[348]=24,[349]=25,[350]=26,[351]=27,
+    [352]=28,[353]=29,[355]=30,[356]=31,[372]=32,[357]=33,[358]=34,[359]=35,[360]=36,[361]=37,[362]=38,[363]=39,[364]=40,
+    [365]=41,[366]=42,[367]=43,[368]=44,[369]=45,[371]=46}
+-- Pick-up models from the script's own object list (negative IDs, scr.txt "DEFINE OBJECT" -1 to -15)
+local SCRIPT_PICKUP = {[-1]=1550,[-2]=1238,[-3]=1275,[-4]=2976,[-5]=1210,[-6]=2894,[-8]=1240,[-9]=1242,[-10]=1247,
+    [-11]=1581,[-12]=371,[-13]=1239,[-14]=1253,[-15]=1212}
+-- pick-up behaviour (create_pickup type): 3 = once, 15 = respawns, 2 = respawns quickly
+local PICKUP_RESPAWN = {[3]=0,[15]=30,[2]=10}
+
+-- What a DYOM pick-up model gives: weapon (with ammo), health, armour, bribe, jetpack or a plain object.
+local function pickupKind(model,ammo)
+    model = tonumber(model) or 0
+    if model < 0 then model = SCRIPT_PICKUP[model] end
+    if not model or model <= 0 then return nil end
+    if model == 370 then return {kind="jetpack",model=370} end
+    local weapon = WEAPON_BY_MODEL[model]
+    if weapon then
+        ammo = tonumber(ammo) or 0
+        return {kind="weapon",model=model,weapon=weapon,ammo=math.max(1,math.min(9999,ammo > 0 and ammo or 100))}
+    end
+    if model == 1240 then return {kind="health",model=1240,amount=100} end
+    if model == 1242 then return {kind="armour",model=1242,amount=100} end
+    if model == 1247 then return {kind="bribe",model=1247} end
+    if model < 321 or model > 19999 then return nil end
+    return {kind="object",model=model}
+end
+
+-- property bits are numbered from 0 (SCM 08B4 "test ... bit N")
+local function bit(value,n) return math.floor((tonumber(value) or 0)/2^n)%2 == 1 end
 
 local objectTable,animTable
 local function loadTables()
@@ -302,6 +353,31 @@ local function snapHealth(raw)
         if d <= dist then best,dist = HP_STEPS[i],d end
     end
     return best
+end
+
+-- actors keep their real health (MTA allows 1-200; DYOM's default 100)
+local function actorHealth(raw)
+    raw = tonumber(raw) or 0
+    if raw <= 0 then return 100 end
+    return math.max(1,math.min(200,math.floor(raw+0.5)))
+end
+-- DYOM cars use GTA health (1000 = undamaged); MTA uses integrity steps in %
+local function carIntegrity(raw)
+    raw = tonumber(raw) or 0
+    if raw <= 0 then return 100 end
+    return snapHealth(raw/10)
+end
+-- car property bits: 1 bulletproof, 2 explosion proof, 3 tyre proof, 4 damage proof, 5 locked, 10 health bar
+local function carTraits(props,row)
+    row.bullets,row.explosions,row.tyres,row.proof = bit(props,1),bit(props,2),bit(props,3),bit(props,4)
+    row.locked,row.bar = bit(props,5),bit(props,10)
+    return row
+end
+
+local function validCar(model)
+    model = tonumber(model) or 0
+    if model >= 400 and model <= 611 then return model end
+    return 411
 end
 
 local function round(v,places)
@@ -404,7 +480,17 @@ function DyomLegacy.translate(m,fileKey)
         skip(label .. ": special actor model " .. n .. " has no MTA skin, replaced with skin 0")
         return 0
     end
-    local function group(g) return (g == 24 or g == 26) and "enemy" or (g == 25 and "friend" or "neutral") end
+    -- DYOM gangs: 24 enemy, 26 second enemy gang, 25 friend, 4 neutral
+    local function group(g) return g == 24 and "enemy1" or g == 26 and "enemy2" or g == 25 and "friend" or "neutral" end
+    -- actor property bits: 1 hold, 2 aware, 3 follow, 4 headshot, 6 health bar (DYOM_actorpropbit_*)
+    local function actorTraits(props,gang,row)
+        local friend = gang == 25
+        if bit(props,1) then row.behaviour = friend and "ALLY_HOLD" or "GUARD" end
+        if bit(props,3) and friend then row.behaviour = "ALLY_FOLLOW" end
+        if bit(props,2) then row.attackRadius = 60 end
+        if bit(props,4) then row.headshot = "instant" end
+        if bit(props,6) then row.bar = true end
+    end
 
     -- objective numbering: skipped objective types are removed
     -- the header's wanted limits become a first objective that sets or disables the wanted level
@@ -414,7 +500,7 @@ function DyomLegacy.translate(m,fileKey)
     local oldToNew,kept = {},prefix and 1 or 0
     for i,o in ipairs(m.objectives) do
         if MTA_SKIPPED[o.type] then skip(("Objective %d: %s (type %d) is not implemented"):format(i,MTA_SKIPPED[o.type],o.type))
-        elseif o.type == 22 and not (mtaAnim(o.anim) or PLAYER_WALK[o.anim] or PLAYER_POSE[o.anim]) then
+        elseif o.type == 22 and not (mtaAnim(o.anim) or PLAYER_WALK[o.anim] or PLAYER_POSE[o.anim] or o.anim == -11) then
             skip(("Objective %d: player action %d has no equivalent, skipped"):format(i,o.anim))
         else kept = kept+1; oldToNew[i] = kept end
     end
@@ -443,6 +529,13 @@ function DyomLegacy.translate(m,fileKey)
         if hd ~= 0 and spawn > hd then return false end
         row.spawn,row.hide = spawn,hd
         return true
+    end
+
+    -- entities that are never visible keep their slot (objectives refer to them by number): they exist only during
+    -- the last objective, in an interior nobody uses
+    local function hideForever(row)
+        row.spawn,row.hide,row.survive,row.interior = kept,kept,0,250
+        if row.vehicle then row.vehicle,row.seat = 0,0 end
     end
 
     local objVehicle = {}
@@ -488,7 +581,7 @@ function DyomLegacy.translate(m,fileKey)
                                 else
                                     if truncated then skip(("Actor %d: driver route cut at %d points"):format(i-1,LEGACY.ROUTE_MAX_POINTS)) end
                                     local path,count = routePath(pts)
-                                    carRoutes[found.index] = {path=path,loop=loop and count > 1,kmh=kmh,actor=i}
+                                    carRoutes[found.index] = {path=path,loop=loop and count > 1,kmh=kmh,actor=i,points=pts}
                                 end
                             end
                         end
@@ -513,8 +606,23 @@ function DyomLegacy.translate(m,fileKey)
                 local c = actorCar[i].car
                 if c then enterCar = {veh=veh,seat=seat,x=c.x,y=c.y,z=c.z}; veh,seat = 0,0 end
             end
-        elseif an < -1 and not WALK_SPEED[an] and an ~= -5 and an ~= -4 and an ~= -6 then
+        elseif an == -8 then
+            skip(("Actor %d: one-off jump is not played"):format(i-1))
+        elseif an < -1 and not WALK_SPEED[an] and not ACTOR_POSE[an] and an ~= -11 and an ~= -5 and an ~= -4 and an ~= -6 then
             skip(("Actor %d: special animation %d is not mapped"):format(i-1,an))
+        end
+        if an == -10 then skip(("Actor %d: crouched walk plays as a normal walk"):format(i-1)) end
+        local pose = ACTOR_POSE[an]
+        if pose then anim = pose end
+        -- "hide": the actor starts at a random point of its route, facing the place it was put
+        local hidePoint
+        if an == -11 then
+            local pts = followChain(m.points,a.distInt)
+            if #pts == 0 then skip(("Actor %d: hiding route points not found"):format(i-1))
+            else
+                local p = pts[math.random(#pts)]
+                hidePoint = {x=round(p.x),y=round(p.y),z=round(p.z+LEGACY.Z_PED),rot=round(headingTo(p.x,p.y,a.x,a.y))}
+            end
         end
         local extra = {}
         local speed = WALK_SPEED[an]
@@ -536,10 +644,12 @@ function DyomLegacy.translate(m,fileKey)
         end
         local row = pedRow({survive=0,mustSurvive=a.mustLive ~= 0,x=round(a.x),y=round(a.y),
             z=round(a.z+LEGACY.Z_PED),rot=round(a.a),interior=a.interior,name="Actor " .. (i-1),model=toSkin(a.model,"Actor " .. (i-1)),
-            health=snapHealth(a.health),weapon=a.weapon,ammo=a.ammo > 0 and a.ammo or 500,
+            health=actorHealth(a.health),weapon=weaponId(a.weapon),ammo=math.max(1,math.min(9999,a.ammo > 0 and a.ammo or 500)),
             accuracy=math.max(0,math.min(100,a.accuracy)),group=group(a.gang),vehicle=veh,seat=seat,
             block=anim and anim.block or "",anim=anim and anim.anim or ""})
+        actorTraits(a.props,a.gang,row)
         for k,v in pairs(extra) do row[k] = v end
+        if hidePoint then row.x,row.y,row.z,row.rot = hidePoint.x,hidePoint.y,hidePoint.z,hidePoint.rot end
         if stageOf(row,a.spawnWith,mapHide(a.hideWith)) then
             peds[#peds+1] = row
             pedSource[#peds] = i
@@ -547,7 +657,7 @@ function DyomLegacy.translate(m,fileKey)
         else
             skip(("Actor %d: never visible, skipped"):format(i-1))
             -- keep numbering stable for objectives that reference actors
-            row.spawn,row.hide = kept+1,0
+            hideForever(row)
             peds[#peds+1] = row
             pedSource[#peds] = i
         end
@@ -555,18 +665,26 @@ function DyomLegacy.translate(m,fileKey)
 
     local vehicles = {}
     for i,c in ipairs(m.cars) do
-        local row = vehRow({survive=0,x=round(c.x),y=round(c.y),z=round(c.z+LEGACY.Z_CAR),
-            rot=round(c.a),interior=c.interior,name="Car " .. (i-1),model=c.model > 0 and c.model or 411,hp=snapHealth(c.health),
-            locked=c.props%2 == 1,proof=math.floor(c.props/2)%2 == 1})
-        if not stageOf(row,c.spawnWith,mapHide(c.hideWith)) then row.spawn,row.hide = kept+1,0 end
+        local row = carTraits(c.props,vehRow({survive=0,x=round(c.x),y=round(c.y),z=round(c.z+LEGACY.Z_CAR),
+            rot=round(c.a),interior=c.interior,name="Car " .. (i-1),model=validCar(c.model),hp=carIntegrity(c.health)}))
+        if not stageOf(row,c.spawnWith,mapHide(c.hideWith)) then hideForever(row)
+        elseif c.mustLive ~= 0 then row.survive = row.hide > 0 and row.hide or kept end
         vehicles[#vehicles+1] = row
     end
 
     local pickups = {}
+    local pickupModel = {}   -- pick-up row -> DYOM model (for "collect all" objectives)
     for i,p in ipairs(m.pickups) do
-        local row = pickupRow({x=round(p.x),y=round(p.y),z=round(p.z),name="Pickup " .. (i-1),model=p.model > 0 and p.model or 1274,
-            ammo=p.ammo > 0 and p.ammo or 100})
-        if stageOf(row,p.spawnWith,mapHide(p.hideWith)) then pickups[#pickups+1] = row end
+        local what = pickupKind(p.model,p.ammo)
+        if not what then skip(("Pick-up %d: model %d has no MTA equivalent"):format(i-1,p.model))
+        else
+            local row = pickupRow({x=round(p.x),y=round(p.y),z=round(p.z),name="Pickup " .. (i-1),respawn=PICKUP_RESPAWN[p.mode] or 0})
+            for k,v in pairs(what) do row[k] = v end
+            if stageOf(row,p.spawnWith,mapHide(p.hideWith)) then
+                pickups[#pickups+1] = row
+                pickupModel[#pickups] = p.model
+            end
+        end
     end
 
     local entries = {}
@@ -586,10 +704,12 @@ function DyomLegacy.translate(m,fileKey)
 
     local function modelOr(model,default) return model and model > 0 and model or default end
     local objectives = {}
+    local lastCam
     if prefix then objectives[1] = prefix end
     for i,o in ipairs(m.objectives) do
         local t = o.type
         local newNum = oldToNew[i]
+        local cutsceneCam
         if newNum then
             local props = o.props
             local color = MTA_COLORS[o.markerColor] or "default"
@@ -598,36 +718,90 @@ function DyomLegacy.translate(m,fileKey)
             local flag8 = math.floor(props/256)%2 == 1
             local flag5 = math.floor(props/32)%2 == 1
             if t == 1 then
-                vehicles[#vehicles+1] = vehRow({spawn=newNum,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_CAR),rot=round(o.a),
-                    interior=o.interior,name="Obj " .. newNum .. " Car",model=modelOr(o.model,411),hp=snapHealth(o.health)})
+                vehicles[#vehicles+1] = carTraits(props,vehRow({spawn=newNum,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_CAR),rot=round(o.a),
+                    interior=o.interior,name="Obj " .. newNum .. " Car",model=validCar(o.model),hp=carIntegrity(o.health)}))
                 objectives[#objectives+1] = flag8 and {type="destroy",text=text,timeLimit=limit,target=#vehicles,markerColor=color}
-                    or {type="enter",text=text,timeLimit=limit,target=#vehicles,stay=false,driveby=false,markerColor=color}
+                    or {type="enter",text=text,timeLimit=limit,target=#vehicles,stay=false,driveby=bit(props,9),markerColor=color}
+                if not flag8 then vehicles[#vehicles].locked = false end   -- the player has to get in
             elseif t == 2 or t == 4 then
                 objectives[#objectives+1] = {type="checkpoint",text=text,timeLimit=limit,x=round(o.x),y=round(o.y),z=round(o.z),
                     size=math.max(1,math.floor((o.a or 3)+0.5)),interior=o.interior,marker="cylinder",inVehicle=t == 4,pickups="",markerColor=color}
             elseif t == 3 then
-                objectives[#objectives+1] = {type="collect",text=text,timeLimit=limit,x=round(o.x),y=round(o.y),z=round(o.z),
-                    model=modelOr(o.model,1274),weapon=0,ammo=o.ammo > 0 and o.ammo or 500,interior=o.interior,markerColor=color}
+                -- the pick-up gives what it shows: a weapon model with ammo gives that weapon
+                local what = pickupKind(o.model,o.ammo) or {kind="object",model=1274}
+                if bit(props,1) then
+                    -- "pick all": this pick-up plus every mission pick-up with the same model that is there now
+                    local row = pickupRow({spawn=newNum,hide=newNum,x=round(o.x),y=round(o.y),z=round(o.z),interior=o.interior,
+                        name="Obj " .. newNum .. " pick-up"})
+                    for k,v in pairs(what) do row[k] = v end
+                    pickups[#pickups+1] = row
+                    pickupModel[#pickups] = o.model
+                    local ids = {}
+                    for id,other in ipairs(pickups) do
+                        if pickupModel[id] == o.model and other.spawn <= newNum and (other.hide == 0 or other.hide >= newNum) then
+                            ids[#ids+1] = tostring(id)
+                        end
+                    end
+                    objectives[#objectives+1] = {type="collectSet",text=text,timeLimit=limit,pickups=table.concat(ids,","),
+                        needed=0,counter=bit(props,2),markerColor=color}
+                else
+                    objectives[#objectives+1] = {type="collect",text=text,timeLimit=limit,x=round(o.x),y=round(o.y),z=round(o.z),
+                        model=what.model,weapon=what.kind == "weapon" and what.weapon or 0,
+                        ammo=what.ammo or 500,interior=o.interior,markerColor=color}
+                end
             elseif t == 5 then
                 local anim = mtaAnim(o.anim)
-                peds[#peds+1] = pedRow({spawn=newNum,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_PED),rot=round(o.a),interior=o.interior,
-                    name="Target Obj " .. newNum,bar=true,model=toSkin(o.model,"Objective " .. i),health=snapHealth(o.health),
-                    weapon=o.data,ammo=o.ammo > 0 and o.ammo or 500,group="enemy",block=anim and anim.block or "",anim=anim and anim.anim or ""})
+                local target = pedRow({spawn=newNum,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_PED),rot=round(o.a),interior=o.interior,
+                    name="Target Obj " .. newNum,model=toSkin(o.model,"Objective " .. i),health=actorHealth(o.health),
+                    weapon=weaponId(o.data),ammo=math.max(1,math.min(9999,o.ammo > 0 and o.ammo or 500)),group="enemy1",
+                    accuracy=math.max(0,math.min(100,o.accuracy)),block=anim and anim.block or "",anim=anim and anim.anim or ""})
+                actorTraits(props,24,target)
+                if WALK_SPEED[o.anim] and o.distInt > 0 then
+                    local pts,loop = followChain(m.points,o.distInt)
+                    if #pts > 0 then
+                        if #pts < 2 then table.insert(pts,1,{x=o.x,y=o.y,z=o.z}) end
+                        target.behaviour,target.patrolPath,target.patrolLoop,target.patrolSpeed = "PATROL",routePath(pts),loop and #pts > 1,WALK_SPEED[o.anim]
+                    end
+                end
+                peds[#peds+1] = target
                 objectives[#objectives+1] = {type="kill",text=text,timeLimit=limit,target=flag5 and 0 or #peds,actors="",enemyGroup="all",markerColor=color}
             elseif t == 6 then
-                objectives[#objectives+1] = {type="cutscene",text=text,mode="static",target=1,seconds=math.max(1,math.floor((o.data > 0 and o.data or 4000)/1000+0.5)),
-                    fov=70.0,smooth=props%16 == 2,bars=true,cameraInterior=o.interior,endCameraInterior=o.interior,
-                    cx=round(o.x),cy=round(o.y),cz=round(o.a),lx=round(o.modelFloat),ly=round(o.markerColorFloat),lz=round(o.ammoFloat),
-                    ex=round(o.x),ey=round(o.y),ez=round(o.a),elx=round(o.modelFloat),ely=round(o.markerColorFloat),elz=round(o.ammoFloat)}
+                -- camera mode = property value without the flag bits 8 slow motion, 9 shake, 10 no fade, 11 no widescreen
+                local mode = props%256
+                local cam = {x=round(o.x),y=round(o.y),z=round(o.a),lx=round(o.modelFloat),ly=round(o.markerColorFloat),lz=round(o.ammoFloat)}
+                local row = {type="cutscene",text=text,mode=CUTSCENE_MODES[mode] or "static",target=1,
+                    seconds=math.max(1,math.min(120,math.floor((o.data > 0 and o.data or 4000)/1000+0.5))),
+                    fov=70.0,smooth=mode == 2,bars=not bit(props,11),fade=not bit(props,10),
+                    shake=bit(props,9) and 3 or 0,shakeSeconds=0,cameraInterior=o.interior,endCameraInterior=o.interior,
+                    cx=cam.x,cy=cam.y,cz=cam.z,lx=cam.lx,ly=cam.ly,lz=cam.lz,
+                    ex=cam.x,ey=cam.y,ez=cam.z,elx=cam.lx,ely=cam.ly,elz=cam.lz}
+                if mode == 1 or mode == 2 then
+                    -- DYOM glides from the current camera to this one: start from the previous cutscene's camera
+                    if lastCam then
+                        row.cx,row.cy,row.cz,row.lx,row.ly,row.lz = lastCam.x,lastCam.y,lastCam.z,lastCam.lx,lastCam.ly,lastCam.lz
+                    else row.mode = "static" end
+                elseif mode >= 3 and mode <= 5 then
+                    -- actor modes: the actor number is stored in the animation field (0-based)
+                    local actorNumber = (tonumber(o.anim) or -1)+1
+                    if actorNumber >= 1 and actorNumber <= #m.actors then row.target = actorNumber
+                    else
+                        skip(("Objective %d: cutscene actor %d does not exist, static camera used"):format(i,actorNumber-1))
+                        row.mode = "static"
+                    end
+                end
+                if bit(props,8) then skip(("Objective %d: cutscene slow motion is not supported"):format(i)) end
+                objectives[#objectives+1] = row
+                cutsceneCam = cam
             elseif t == 7 then
                 objectives[#objectives+1] = {type="teleport",text=text,timeLimit=limit,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_PED),
                     interior=o.interior,rot=round(o.a)}
             elseif t == 8 then
                 objectives[#objectives+1] = {type="countdown",text=text,timeLimit=limit,seconds=math.max(1,math.floor((o.data > 0 and o.data or 5000)/1000+0.5))}
             elseif t == 9 then
-                vehicles[#vehicles+1] = vehRow({spawn=newNum,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_CAR),rot=round(o.a),
-                    interior=o.interior,name="Telecar Obj " .. newNum,model=modelOr(o.model,411),hp=snapHealth(o.health)})
-                objectives[#objectives+1] = {type="warp",text=text,timeLimit=limit,target=#vehicles,seat=0,stay=false,driveby=false}
+                vehicles[#vehicles+1] = carTraits(props,vehRow({spawn=newNum,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_CAR),rot=round(o.a),
+                    interior=o.interior,name="Telecar Obj " .. newNum,model=validCar(o.model),hp=carIntegrity(o.health)}))
+                objectives[#objectives+1] = {type="warp",text=text,timeLimit=limit,target=#vehicles,seat=0,stay=false,driveby=bit(props,9)}
+                vehicles[#vehicles].locked = false
             elseif t == 10 then
                 objectives[#objectives+1] = {type="wait",text=text,timeLimit=limit,seconds=math.max(1,math.floor((o.data > 0 and o.data or 5000)/1000+0.5))}
             elseif t == 11 then
@@ -662,6 +836,31 @@ function DyomLegacy.translate(m,fileKey)
                 else
                     objectives[#objectives+1] = {type="clearWantedLevel",text=text,timeLimit=limit}
                 end
+            elseif t == 13 then
+                -- peds / cars behaviour: 0 normal, 1 riot, 2 no cars, 3 no pedestrians, 4 neither
+                local d = o.data
+                if d == 1 then skip(("Objective %d: riot mode is not supported, normal traffic used"):format(i)) end
+                objectives[#objectives+1] = {type="setTraffic",text="",timeLimit=limit,trafficEnabled=d ~= 4,
+                    carDensity=(d == 2 or d == 4) and 0 or 1.0,pedDensity=(d == 3 or d == 4) and 0 or 0.5}
+            elseif t == 15 then
+                -- time limit: data > 0 sets the countdown (ms), -1 stops it, other negative values add time, 0 changes nothing
+                local d = o.data
+                local row = {type="missionTimer",timeLimit=0,timerAction="add",timerSeconds=30}
+                if d > 0 then row.timerAction,row.timerSeconds = "set",math.max(1,math.min(3600,math.floor(d/1000+0.5)))
+                elseif d == -1 then row.timerAction = "off"
+                elseif d < -1 then row.timerSeconds = math.max(1,math.min(3600,math.floor(-d/1000+0.5)))
+                else row = {type="wait",text=text,timeLimit=0,seconds=1} end
+                objectives[#objectives+1] = row
+            elseif t == 16 then
+                objectives[#objectives+1] = {type="missionTimer",timeLimit=0,timerAction="stopwatch",timerSeconds=30}
+            elseif t == 18 then
+                -- DYOM phone texts already name the speaker ("~g~Sweet~w~: ..."), so the caller field stays empty
+                objectives[#objectives+1] = {type="phoneCall",text=text,timeLimit=limit,caller="",phoneLock=false,
+                    seconds=math.max(1,math.min(120,math.floor((o.data > 0 and o.data or 4000)/1000+0.5)))}
+            elseif t == 20 or t == 21 then
+                -- added to / taken from the payout like every MTA money objective
+                local amount = math.max(1,math.min(1000000,math.abs(o.data)))
+                objectives[#objectives+1] = {type="money",timeLimit=0,moneyAction=t == 20 and "give" or "take",moneyAmount=amount}
             elseif t == 22 and PLAYER_WALK[o.anim] then
                 local pts,loop = followChain(m.points,o.distInt)
                 if #pts == 0 then
@@ -670,6 +869,17 @@ function DyomLegacy.translate(m,fileKey)
                 else
                     local path = routePath(pts)
                     objectives[#objectives+1] = {type="legacyWalk",text=text,timeLimit=limit,gait=PLAYER_WALK[o.anim],path=path}
+                end
+            elseif t == 22 and o.anim == -11 then
+                -- player "hide": put the player at a random point of the route, facing the objective's position
+                local pts = followChain(m.points,o.distInt)
+                if #pts == 0 then
+                    skip(("Objective %d: hiding route (point %d) not found"):format(i,o.distInt))
+                    objectives[#objectives+1] = {type="wait",text=text,timeLimit=limit,seconds=1}
+                else
+                    local p = pts[math.random(#pts)]
+                    objectives[#objectives+1] = {type="teleport",text=text,timeLimit=limit,x=round(p.x),y=round(p.y),
+                        z=round(p.z+LEGACY.Z_PED),interior=o.interior,rot=round(headingTo(p.x,p.y,o.x,o.y))}
                 end
             elseif t == 22 and PLAYER_POSE[o.anim] then
                 local pose = PLAYER_POSE[o.anim]
@@ -680,9 +890,28 @@ function DyomLegacy.translate(m,fileKey)
                 objectives[#objectives+1] = {type="animation",text=text,timeLimit=limit,block=anim.block,anim=anim.anim,
                     seconds=math.max(1,math.floor((o.data > 0 and o.data or 5000)/1000+0.5)),animationLoop=anim.loop,waitForAnimation=false}
             end
+            lastCam = cutsceneCam   -- a glide only continues from a cutscene right before it
         end
     end
 
+    -- DYOM driver routes become robotic carrec recordings, the same precise playback as routes drawn in the editor.
+    -- Models the recorder does not support keep the older point-by-point robotic movement (client/legacy_robot.lua).
+    local C = DyomCarrec
+    for vehId,route in pairs(carRoutes) do
+        local v = vehicles[vehId]
+        if v and C and C.encodeRoute and C.canRecordModel(v.model) and #route.points > 0 then
+            local air = D.isAircraft(v.model)
+            local points = {}
+            for _,p in ipairs(route.points) do points[#points+1] = {p.x,p.y,p.z+(air and 0 or LEGACY.Z_ROUTE)} end
+            local rec,reason = C.encodeRoute({x=v.x,y=v.y,z=v.z,rz=v.rot},points,{speed=route.kmh/3.6,loop=route.loop,tilt=true})
+            if rec and #rec <= C.MAX_STRING_LEN then
+                route.rec,route.path = rec,("legacyrec:%s:%d"):format(fileKey or "",vehId)
+            else
+                skip(("Car %d: route could not be recorded (%s), simple robotic movement used"):format(vehId,tostring(reason or "too long")))
+            end
+        end
+        route.points = nil
+    end
     info.routes = carRoutes
     for i,p in ipairs(peds) do
         if p.vehicle ~= 0 then
@@ -734,13 +963,19 @@ function DyomLegacy.translate(m,fileKey)
         description = table.concat(description," "),
         reward = 0,rewardApproved = false,
         weather = math.max(0,math.min(22,m.weather)),hour = math.max(0,math.min(23,m.timeOfDay)),
+        -- header time limit (ms) = whole-mission countdown; the "timed" property bit (2) = stopwatch
+        timerMode = m.timeLimit > 0 and "countdown" or (bit(m.properties,2) and "stopwatch" or "off"),
+        timerSeconds = math.max(5,math.min(86400,math.floor(m.timeLimit/1000+0.5))),
         start = {x=round(m.player.x),y=round(m.player.y),z=round(m.player.z+LEGACY.Z_PED),rot=round(m.player.a),int=m.player.interior},
-        player = {skin=m.player.model <= 312 and m.player.model or 0,weapon=m.player.weapon,ammo=m.player.ammo > 0 and m.player.ammo or 100,
-            health=snapHealth(m.player.health),armour=0,weapons="",minute=0,fat=0,muscle=0,stamina=500,drive=500,shoot=500,
+        player = {skin=toSkin(m.player.model,"Player"),weapon=weaponId(m.player.weapon),
+            ammo=math.max(0,math.min(99999,m.player.ammo > 0 and m.player.ammo or 100)),
+            health=math.max(1,math.min(200,m.player.health > 0 and m.player.health or 100)),armour=0,weapons="",minute=0,fat=0,muscle=0,stamina=500,drive=500,shoot=500,
             drivePreset="manual",shootPreset="manual",walk=0,clothes="",
             mapObjects = #entries > 0 and ("mo1|" .. table.concat(entries,";")) or ""},
         peds = peds,vehicles = vehicles,pickups = pickups,objectives = objectives,
     }
+    info.playerJetpack = m.player.weapon == 47
+    if bit(m.properties,1) then skip("Mission: riot mode is not supported") end
     return mission,skipped,info
 end
 
@@ -787,7 +1022,7 @@ function DyomLegacy.load(key)
     if not ok then return nil,"Could not read " .. key .. ".dat: " .. tostring(parsed) end
     local ok2,raw,skipped,info = pcall(DyomLegacy.translate,parsed,key)
     if not ok2 then return nil,"Could not convert " .. key .. ".dat: " .. tostring(raw) end
-    local clean,err = DyomCore.clean(raw)
+    local clean,err = DyomCore.clean(raw,true)
     if not clean then return nil,key .. ".dat: " .. tostring(err) end
     clean.legacy = true
     clean.legacyInfo = info
@@ -829,6 +1064,20 @@ addEventHandler("dyom:legacyPlay",resourceRoot,function(key)
     end
     DyomCore.start(client,mission,false)
 end)
+
+-- Called by server_carrec.lua when a recorded legacy route ends.
+function DyomLegacy.carrecEnded(vehicle)
+    for _,s in pairs(DyomCore.running) do
+        if s.legacy then
+            for _,car in pairs(s.vehs) do
+                if car == vehicle then
+                    if s.vehicleRoutes then s.vehicleRoutes[vehicle] = nil end
+                    return DyomLegacy.routeEnded(s,vehicle)
+                end
+            end
+        end
+    end
+end
 
 -- Called by the runtime when a robotic route ends: actors with the "leave car" animation step out.
 function DyomLegacy.routeEnded(s,vehicle)
@@ -908,7 +1157,12 @@ local function startMovement(s,vehId)
     if not isElement(vehicle) then return end
     local route,chase = info.routes[vehId],info.chase[vehId]
     if route then
-        DyomCore.setVehicleRoute(s,vehicle,{drivePath=route.path,routeLoop=route.loop,routeSpeed=route.kmh})
+        if route.rec and DyomCarrec.registerRoute then
+            DyomCarrec.registerRoute(route.path,route.rec,100,route.loop)
+            DyomCore.setVehicleRoute(s,vehicle,{drivePath=route.path,routeLoop=route.loop,routeSpeed=route.kmh,carrec=true})
+        else
+            DyomCore.setVehicleRoute(s,vehicle,{drivePath=route.path,routeLoop=route.loop,routeSpeed=route.kmh})
+        end
     elseif chase then
         local air = D.isAircraft(getElementModel(vehicle)) or nil
         local entry = {robot=true,chase=chase.mode,target=s.player,loop=true,points={},index=1,
@@ -924,6 +1178,10 @@ end
 function DyomLegacy.stageBuilt(s,index)
     local info = s.m.legacyInfo
     if not info then return end
+    if index == 0 and info.playerJetpack and isElement(s.player) then
+        setPedWearingJetpack(s.player,true)
+        for _,guest in ipairs(s.members or {}) do if isElement(guest) then setPedWearingJetpack(guest,true) end end
+    end
     s.legacyPending = s.legacyPending or {}
     local waitingDriver = {}
     for pedId,e in pairs(info.enter) do
