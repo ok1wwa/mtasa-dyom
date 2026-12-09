@@ -234,7 +234,7 @@ D.types = {
     {"actorTask","Sequence"},{"actorAnimation","Animation"},{"modifyVehicle","Modify vehicle"},{"vehicleRoute","Drive route"},
     {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},
     {"missionItemCollect","Collect mission item"},{"missionItemDeliver","Deliver mission item"},
-    {"glue","Glue player to vehicle"},{"gunner","Mounted gunner"},{"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
+    {"glue","Glue player to vehicle"},{"gunner","Mounted gunner"},{"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"money","Give / take money"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
 }
 D.names = {collect="Placed pick-up",wait="Timeout"}
 for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
@@ -356,6 +356,8 @@ local extra = {
         {c("entrySpeed","Approach","instant",{"instant","walk","run","sprint"})}),
     countdown=seconds, message=seconds, wait=seconds,
     missionTimer={c("timerAction","Action","add",{"add","remove","off"}),n("timerSeconds","Seconds (add / remove)",30,1,3600)},
+    -- money is added to / subtracted from the mission payout; real money is only ever paid at the end of a rewarded mission
+    money={c("moneyAction","Action","give",{"give","take"}),n("moneyAmount","Amount ($)",500,1,1000000)},
     gunner=fields(targetCar,{c("gunnerAction","Action","mount",{"mount","dismount"}),
         c("gunnerAnchor","Mount on","vehicle",{"vehicle","ground"}),
         f("gunnerGX","Ground position X",0,-8100,8100),f("gunnerGY","Ground position Y",0,-8100,8100),
@@ -372,7 +374,7 @@ local extra = {
 }
 function D.objective(kind)
     if kind == "cutscene" then return fields(cutsceneSubtitle,audio,cutsceneOptions,cutsceneFrames) end
-    if kind == "changeEnvironment" or kind == "missionTimer" then return fields({base[2]},extra[kind]) end
+    if kind == "changeEnvironment" or kind == "missionTimer" or kind == "money" then return fields({base[2]},extra[kind]) end
     if kind == "retryPoint" then return extra[kind] end
     return fields(base,D.positions[kind] and coords or {},extra[kind] or {},
         objectivesWithMarkers[kind] and markerColours or {})

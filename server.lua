@@ -1982,6 +1982,14 @@ function beginObjective(s)
     elseif kind == "missionTimer" then
         changeClock(s,o.timerAction,o.timerSeconds)
         after(s,150,function() advance(p) end,s.objTimers)
+    elseif kind == "money" then
+        -- The player's own money is never reduced. Gains and costs are summed up and applied to the payout at the end
+        -- (only rewarded missions pay anything), so authors cannot drain players and retries cannot farm money.
+        local change = (o.moneyAction == "take" and -1 or 1) * o.moneyAmount
+        s.moneyNet = (s.moneyNet or 0) + change
+        msg(p,("Mission money: %s$%d (total %s$%d%s)"):format(change < 0 and "-" or "+",math.abs(change),
+            s.moneyNet < 0 and "-" or "+",math.abs(s.moneyNet),s.pays and ", added to the reward when the mission is passed" or ", test run: nothing is paid"))
+        after(s,150,function() advance(p) end,s.objTimers)
     elseif kind == "stripWeapons" then
         takeAllWeapons(p)
         after(s,150,function() advance(p) end,s.objTimers)
@@ -2096,10 +2104,11 @@ function finishMission(s)
     if s.playerAnimation then setPedAnimation(p); s.playerAnimation = nil end
     releaseGlue(s)
     for actor in pairs(s.actorActions) do stopActorActions(s,actor) end
-    if s.pays and s.m.reward > 0 then givePlayerMoney(p, s.m.reward) end
+    local payout = clamp((s.m.reward or 0) + (s.moneyNet or 0),0,1000000)
+    if s.pays and payout > 0 then givePlayerMoney(p, payout) end
     triggerClientEvent(audience(s), "dyom:banner", resourceRoot, "MISSION PASSED!",
-        table.concat({s.pays and s.m.reward > 0 and ((s.members and #s.members > 0 and "Host reward: $" or "Reward: $") .. s.m.reward) or "",
-            timeText or ""},(timeText and s.pays and s.m.reward > 0) and "   |   " or ""), 6000)
+        table.concat({s.pays and payout > 0 and ((s.members and #s.members > 0 and "Host reward: $" or "Reward: $") .. payout) or "",
+            timeText or ""},(timeText and s.pays and payout > 0) and "   |   " or ""), 6000)
     after(s, 6000, function() stopMission(p, true) end)
 end
 
@@ -2215,7 +2224,7 @@ end
 
 captureRetryPoint = function(s,o)
     local point = {name=o.retryName ~= "" and o.retryName or ("Objective %d"):format(s.idx),
-        index=s.idx,personalPickups=s.personalPickups,players={},vehicles={},peds={},pickups={},items={},collected={},env=copyFields(s.env),
+        index=s.idx,moneyNet=s.moneyNet,personalPickups=s.personalPickups,players={},vehicles={},peds={},pickups={},items={},collected={},env=copyFields(s.env),
         objects=DyomObjects.captureRunState(s.player),
         clock=s.clock and {elapsed=clockElapsed(s),total=s.clock.total,off=s.clock.off} or nil}
     local now = getTickCount()
@@ -2532,7 +2541,7 @@ function startMission(p,m,pays,members,randomSkins,point)
     local s = {player=p,m=m,dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
         members=participants,guestPrevious=guestPrevious or {},guestSkins=guestSkins or {},hidden={},movementTick={},downed={},
         personalPickups=#participants > 0 or (point and point.personalPickups),pickupPointers={},followBoard={},followPassengers={},
-        items={},rescues={},env=point and copyFields(point.env) or {weather=m.weather,hour=m.hour,minute=m.player.minute},
+        moneyNet=point and point.moneyNet or 0,items={},rescues={},env=point and copyFields(point.env) or {weather=m.weather,hour=m.hour,minute=m.player.minute},
         all={},cur={},timers={},objTimers={},peds={},vehs={},pickups={},collected={},routeDrivers={},vehicleRoutes={},actorActions={},alerted={},
         marks={peds={},vehicles={},pickups={}}}
     running[p] = s
