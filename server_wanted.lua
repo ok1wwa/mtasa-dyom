@@ -658,6 +658,14 @@ W._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
     end
 end
 
+-- Police bribe pick-up: drops the wanted level by one star unless a mission objective locked it.
+function W.bribe(host)
+    local s = sessions[host]
+    if not s or s.disabled or s.locked or (s.stars or 0) <= 0 then return false end
+    setWantedStars(s, s.stars - 1, nil)
+    return true
+end
+
 addEventHandler("onPlayerQuit", root, function()
     cleanupSession(source)
     missionByHost[source] = nil
