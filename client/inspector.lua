@@ -361,7 +361,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  active = frame
  cancelActive = onCancel
  guiWindowSetSizable(frame,false)
- local pane = guiCreateScrollPane(12,30,w-24,h-(onMoveVehicle and 138 or 105),false,frame)
+ local pane = guiCreateScrollPane(12,30,w-24,h-((onMoveVehicle or (extraAction and extraAction.second)) and 138 or 105),false,frame)
  local controls,weaponRows,manualValues = {},{},{}
  local animationMenus,animationLabels,readClothes = {},{},nil
  local modelControl,targetControl
@@ -663,6 +663,25 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   end)
   if ok then guiSetVisible(frame,false)
   else guiSetText(status,reason or "Could not move the vehicle.") end
+ end,false)
+ end
+ if extraAction and extraAction.second then
+ -- a second action button above the status line (same slot as "Move vehicle")
+ local second = extraAction.second
+ local secondButton = guiCreateButton(13,h-105,w-26,26,second.label,false,frame)
+ addEventHandler("onClientGUIClick",secondButton,function()
+  local result = readValues()
+  if not result then return end
+  local ok, err, onClose = second.run(result)
+  if ok == false then
+   guiLabelSetColor(status,255,190,110)
+   guiSetText(status,err)
+  end
+  if onClose then
+   cancelActive = nil
+   dyomCloseInspector()
+   onClose()
+  end
  end,false)
  end
  if extraAction then
