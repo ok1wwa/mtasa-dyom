@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5.3 - Random actor options, bribe and jetpack pick-ups
+- Actors: "Random skin each run" and "Random weapon each run" (a handgun, shotgun, SMG or rifle with at least 100 ammo). The mission file keeps the chosen values; the random pick is made each time the actor spawns, including after a retry.
+- Pick-ups: "Police bribe (-1 star)" removes one wanted star unless an objective locked the wanted level; "Jetpack" gives the player a jetpack. Both work in solo and co-op (the bribe affects the host's wanted level).
+- Not done: random locations (random spawn spots for actors, vehicles and pick-ups).
+
 ## 0.5.2 - Play from a selected objective
 - Objectives tab: "Play from here" button and a right-click "Play from this objective" entry start a test run at the selected objective.
 - The world is built as it would be after the earlier objectives (actors, vehicles and pick-ups that spawn or hide before it). The player starts at the latest earlier positional objective (checkpoint, collect, deliver, teleport, item), or at the start point if there is none.

@@ -679,11 +679,20 @@ local function eachParticipant(s,fn)
     for _,guest in ipairs(s.members or {}) do fn(guest) end
 end
 
+local pickupModels = {bribe=1247,jetpack=370}
+local function pickupEffect(s,player,dataKind)
+    if dataKind == "jetpack" then
+        setPedWearingJetpack(player,true)
+    elseif dataKind == "bribe" and DyomWanted and DyomWanted.bribe then
+        DyomWanted.bribe(s.player)
+    end
+end
+
 local function personalPickup(s,list,data,onCollect)
     local shape = track(s,list,createColSphere(data.x,data.y,data.z,1.35),data.interior)
     if not shape then return nil end
-    local kind = ({health=0,armour=1,weapon=2,object=3})[data.kind]
-    local amount = kind == 3 and data.model or (kind == 2 and data.weapon or data.amount)
+    local kind = ({health=0,armour=1,weapon=2,object=3,bribe=3,jetpack=3})[data.kind]
+    local amount = kind == 3 and (pickupModels[data.kind] or data.model) or (kind == 2 and data.weapon or data.amount)
     local claimed = {}
     local function visuals(player,visible)
         triggerClientEvent(player,"dyom:personalPickup",resourceRoot,shape,visible,kind,amount,data.rot)
@@ -705,6 +714,7 @@ local function personalPickup(s,list,data,onCollect)
             local maxHealth = D.healthLimit(player)
             setElementHealth(player,math.max(getElementHealth(player),math.min(maxHealth,getElementHealth(player)+amount)))
         end
+        pickupEffect(s,player,data.kind)
         claimed[player] = true
         visuals(player,false)
         if onCollect then onCollect(player) end
@@ -744,8 +754,8 @@ local function startPickup(s, data, index)
             s.collected[index][player] = true
         end)
     end
-    local kind = ({object=3,weapon=2,health=0,armour=1})[data.kind]
-    local amount = kind == 3 and data.model or (kind == 2 and data.weapon or data.amount)
+    local kind = ({object=3,weapon=2,health=0,armour=1,bribe=3,jetpack=3})[data.kind]
+    local amount = kind == 3 and (pickupModels[data.kind] or data.model) or (kind == 2 and data.weapon or data.amount)
     local pk = track(s,s.all,createPickup(data.x,data.y,data.z,kind,amount,
         data.respawn > 0 and data.respawn * 1000 or 3600000,data.ammo),data.interior)
     if not pk then return nil end
@@ -762,6 +772,7 @@ local function startPickup(s, data, index)
             return
         end
         s.collected[index] = true
+        pickupEffect(s,player,data.kind)
         for _,pointer in ipairs(s.pickupPointers[pk] or {}) do
             if isElement(pointer) then destroyElement(pointer) end
         end
@@ -829,7 +840,23 @@ local function removeRouteDriver(s, vehicle)
     if isElement(driver) then destroyElement(driver) end
 end
 
+local randomActorWeapons = {22,24,25,29,30,31,32,33}
 local function startActor(s, data)
+    if data.randomSkin or data.randomWeapon then
+        local copy = {}
+        for key,value in pairs(data) do copy[key] = value end
+        data = copy
+        if data.randomSkin then
+            for _ = 1,20 do
+                local skin = pedModels[math.random(#pedModels)]
+                if skin and skin ~= 0 then data.model = skin; break end
+            end
+        end
+        if data.randomWeapon then
+            data.weapon = randomActorWeapons[math.random(#randomActorWeapons)]
+            data.ammo = math.max(data.ammo or 0,100)
+        end
+    end
     local ped = track(s,s.all,createPed(data.model,data.x,data.y,data.z,data.rot),data.interior)
     if not ped then return nil end
     setElementSyncer(ped,s.player,true)

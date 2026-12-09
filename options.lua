@@ -156,6 +156,8 @@ D.peds = fields(stage(true),position,{
     n("model","Skin ID",0,0,312),n("health","Health",100,1,200),
     n("weapon","Weapon",0,0,46),n("ammo","Ammo",500,0,9999),
     b("dropWeapon","Drop weapon on death",false),
+    b("randomSkin","Random skin each run",false),
+    b("randomWeapon","Random weapon each run",false),
     n("accuracy","Accuracy (%)",30,0,100),
     c("headshot","Headshot (normal / instant kill / immune)","normal",{"normal","instant","immune"}),
     c("group","Group","neutral",D.groups),
@@ -218,7 +220,7 @@ D.vehicles = fields(stage(true),position,{
 
 D.pickups = fields(stage(false),position,{
     t("name","Pick-up name","Pick-up"),
-    c("kind","Pick-up type","object",{"object","weapon","health","armour"}),
+    c("kind","Pick-up type","object",{"object","weapon","health","armour","bribe","jetpack"}),
     n("model","Object model ID",1274,321,19999),n("weapon","Weapon ID",28,1,46),
     n("ammo","Ammo",100,1,9999),n("amount","Health / armour amount",50,1,100),
     c("respawn","Respawn seconds (0 = never)",0,{0,10,30,60}),

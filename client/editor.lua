@@ -2130,6 +2130,8 @@ local function buildGui()
         {name="Custom model / ID",model=1274,weapon=0},
         {name="Health",model=1240,weapon=0,kind="health"},
         {name="Armour",model=1242,weapon=0,kind="armour"},
+        {name="Police bribe (-1 star)",model=1247,weapon=0,kind="bribe"},
+        {name="Jetpack",model=370,weapon=0,kind="jetpack"},
         {name="Money",model=1212,weapon=0},
         {name="Information",model=1239,weapon=0},
         {name="Property for sale",model=1273,weapon=0},
