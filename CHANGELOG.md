@@ -3,6 +3,14 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5.7 - Legacy player: fixes for other DYOM missions (DYOM3)
+- Fixed "Actor #37. Invalid Hide after objective": DYOM authors use hide values such as 999, 1005 or 1012 for "never hide"; any hide value past the last objective now means never (only -1 was recognised before).
+- Fixed 100-objective missions failing: the header's wanted limits used to add an extra first objective (101 in total). They are now applied when the mission starts (maximum 0 = no police), so DYOM objective numbers equal MTA objective numbers.
+- Fixed cutscenes in "follow player" / "follow actor" mode failing with "Set the camera frame": DYOM stores their look-at point equal to the camera. Actor cutscenes whose actor is not present fall back to a static camera.
+- Objects with the script's models -1 to -15 (e.g. -15 money stack) are placed instead of being dropped as effects.
+- Neutral actors with DYOM's "hold" flag keep the default behaviour (GUARD is only valid for enemies).
+- DYOM3.dat added to the legacy folder. DYOM1, DYOM2 and DYOM3 pass the test harness.
+
 ## 0.5.6 - Legacy player v2 (branch experimentallegacyv2, experimental)
 - The `/dyomlegacy` player from `experimentallegacy` is merged onto 0.5.5 and checked against the DYOM 8.1 script (`scr.txt`). Every DYOM feature and its MTA DYOM equivalent is listed in `LEGACY_DYOM81.md`.
 - Weapons: DYOM weapon IDs match MTA's; DYOM's own 47 (jetpack) and 48 (unarmed) no longer reach MTA as invalid weapons. A player starting with weapon 47 gets a jetpack.
@@ -16,7 +24,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Actor properties: hold (GUARD / ALLY_HOLD), follow (ALLY_FOLLOW), aware, headshot (instant kill), health bar. Actor health keeps its real value. Special actions: crouched walk (as walk), hide (random route point), aim, dies. All DYOM story characters (1000-1032) that MTA has get their skin.
 - Kill objective targets get their weapon, accuracy, props and walking route.
 - Entities that are never visible no longer break mission validation.
-- Legacy missions may hold up to 200 actors, 100 cars, 50 pick-ups and 101 objectives (editor missions keep their limits).
+- Legacy missions may hold up to 200 actors, 100 cars and 50 pick-ups (editor missions keep their limits).
 - Still not supported: riot mode, cutscene slow motion, actor jump, DYOM audio files, effect objects. They are listed in the server log when a mission uses them.
 - Untested in MTA. Checked with a test harness: DYOM1 and DYOM2 parse, translate and pass the mission validator; a synthetic mission covers the new mappings.
 

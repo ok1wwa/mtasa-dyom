@@ -658,6 +658,22 @@ W._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
     end
 end
 
+-- Legacy DYOM header: minimum / maximum wanted level for the whole mission (maximum 0 = no police at all).
+function W.legacyLimits(host, minStars, maxStars)
+    local s = sessions[host]
+    if not s then return false end
+    if maxStars <= 0 then
+        s.disabled = true
+        setWantedStars(s, 0, false)
+        return true
+    end
+    s.disabled = false
+    s.maxStars = math.max(minStars, maxStars)
+    s.minStars = minStars
+    if minStars > 0 then setWantedStars(s, minStars, nil) end
+    return true
+end
+
 -- Police bribe pick-up: drops the wanted level by one star unless a mission objective locked it.
 function W.bribe(host)
     local s = sessions[host]
