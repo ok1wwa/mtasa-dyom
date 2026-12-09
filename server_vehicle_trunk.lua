@@ -100,8 +100,11 @@ function T.restore(vehicle, slots, now)
     local trunk = trunks[vehicle]
     if not trunk or not slots then return end
     for i,slot in ipairs(trunk.slots) do
-        slot.ready,slot.stored = slots[i].ready,slots[i].stored
-        slot.refillAt = slots[i].delay and now+slots[i].delay
+        local saved = slots[i]
+        if saved then
+            slot.ready,slot.stored = saved.ready,saved.stored
+            slot.refillAt = saved.delay and now+saved.delay
+        end
     end
     visibleState(trunk)
 end

@@ -4,9 +4,14 @@ local selected, hovered, candidate = 1
 local yellow = tocolor(255,215,95)
 local white = tocolor(248,246,236)
 local muted = tocolor(176,178,180)
-local hitAreas = {}
+local hitAreas, modelAreas = {},{}
+local glow = tocolor(255,215,95,85)
+local glowEdge = tocolor(255,215,95,0)
 local panelControls = {"fire","aim_weapon","next_weapon","previous_weapon","enter_exit"}
-local shortcuts = {["1"]=1,["2"]=2,["3"]=3,["4"]=4}
+local columns = 3
+local rows = T.slotCount/columns
+local shortcuts = {}
+for i=1,T.slotCount do shortcuts[tostring(i)] = i end
 local directions = {
     arrow_l={-1,0},arrow_r={1,0},arrow_u={0,-1},arrow_d={0,1},
     pov_left={-1,0},pov_right={1,0},pov_up={0,-1},pov_down={0,1},
@@ -28,6 +33,17 @@ end
 
 local pickupModels = {health=1240,armour=1242}
 
+-- Distances are in vehicle-local units. Each model can independently override
+-- the tray depth and height, slot spacing, and camera position.
+local modelLayouts = {
+    [404]={trayDepth=0.62, rowGap=0.40, cameraHeight=1.75}, -- Perennial
+    [409]={trayDepth=0.72, columnOffset=0.34, cameraDistance=2.95}, -- Stretch
+    [458]={trayDepth=0.64, rowGap=0.42, cameraHeight=1.75}, -- Solair
+    [489]={trayDepth=0.66, columnOffset=0.36, floorOffset=0.34, cameraHeight=1.80}, -- Rancher
+    [505]={trayDepth=0.66, columnOffset=0.36, floorOffset=0.34, cameraHeight=1.80}, -- Rancher
+    [561]={trayDepth=0.60, rowGap=0.40, cameraHeight=1.70}, -- Stratum
+}
+
 local function removeTrunkProp(state, index)
     local prop = state.props[index]
     if prop and isElement(prop.object) then destroyElement(prop.object) end
@@ -48,8 +64,8 @@ local function syncTrunkProps(state)
             removeTrunkProp(state,i)
         end
         if model and not state.props[i] then
-            local x = (i%2 == 1 and -0.5 or 0.5)*state.spec.width
-            local y = state.bootY+(i <= 2 and 0.22 or -0.12)
+            local x = ((i-1)%columns-1)*state.columnOffset
+            local y = state.bootY+(i <= columns and 0.5 or -0.5)*state.rowGap
             local z = state.bootZ
             local wx,wy,wz = T.world(matrix,x,y,z)
             local object = createObject(model,wx,wy,wz)
@@ -62,7 +78,7 @@ local function syncTrunkProps(state)
                 if minX then
                     local width,length,height = maxX-minX,maxY-minY,maxZ-minZ
                     local size = math.max(width,length,height)
-                    if size > 0 then scale = math.min(1,0.42/size) end
+                    if size > 0 then scale = math.min(1,0.34/size) end
                     if not pickup then
                         -- Orient long weapons down the tray to keep both columns clear.
                         if width > length and width >= height then yaw = yaw+90
@@ -73,7 +89,7 @@ local function syncTrunkProps(state)
                 if pickup then z = z+(minZ and -minZ*scale or 0.12) end
                 setObjectScale(object,scale)
                 if attachElements(object,vehicle,x,y,z,pitch,0,yaw) then
-                    state.props[i] = {object=object,model=model}
+                    state.props[i] = {object=object,model=model,centerZ=pickup and (minZ and (minZ+maxZ)*scale/2 or 0) or 0}
                 else
                     destroyElement(object)
                 end
@@ -88,7 +104,7 @@ local function closeView(smooth, notify, walkedAway)
         if not smooth and returning then returning = nil; resetCamera() end
         return
     end
-    view,hitAreas = nil,{}
+    view,hitAreas,modelAreas = nil,{},{}
     for i=1,T.slotCount do removeTrunkProp(current,i) end
     showCursor(false)
     if not cameraOwnedElsewhere() then
@@ -238,21 +254,21 @@ local function drawSlotIcon(item, x,y,size,color)
 end
 
 local function drawPanel(sw,sh)
-    local scale = math.max(0.7,math.min(1.5,sh/850,sw/670))
-    local w,h = 640*scale,212*scale
+    local scale = math.max(0.55,math.min(1.5,sh/850,sw/864))
+    local w,h = 840*scale,212*scale
     local x,y = (sw-w)/2,sh-h-18*scale
     dxDrawRectangle(x,y,w,h,tocolor(17,19,21,230))
     textAt("TRUNK",x+12*scale,y+6*scale,w-24*scale,20*scale,yellow,1.12*scale,"left")
 
     local gap,pad = 8*scale,12*scale
-    local cellW,cellH = (w-2*pad-gap)/2,66*scale
+    local cellW,cellH = (w-2*pad-(columns-1)*gap)/columns,66*scale
     local iconSize = 48*scale
     local equipped = equippedWeapon()
     for i=1,T.slotCount do
         local slot = view.slots[i]
         local name,detail,usable = slotDetails(slot,equipped)
-        local left = x+pad+((i-1)%2)*(cellW+gap)
-        local top = y+32*scale+math.floor((i-1)/2)*(cellH+gap)
+        local left = x+pad+((i-1)%columns)*(cellW+gap)
+        local top = y+32*scale+math.floor((i-1)/columns)*(cellH+gap)
         local active = selected == i
         local border = active and yellow or tocolor(86,89,92)
         local iconColor = usable and (active and yellow or white) or muted
@@ -276,14 +292,45 @@ local function drawPanel(sw,sh)
     local action = view.confirmIndex == selected and "Confirm (LMB)"
         or (not view.slots[selected] and equipped and "Store (LMB)" or "Take (LMB)")
     local footerY = y+179*scale
-    textAt(action,x+pad,footerY,cellW,24*scale,white,1.0*scale,"center")
-    textAt("Close (RMB)",x+pad+cellW+gap,footerY,cellW,24*scale,white,1.0*scale,"center")
+    local footerW = (w-2*pad-gap)/2
+    textAt(action,x+pad,footerY,footerW,24*scale,white,1.0*scale,"center")
+    textAt("Close (RMB)",x+pad+footerW+gap,footerY,footerW,24*scale,white,1.0*scale,"center")
+end
+
+local function drawModelTargets(sh)
+    modelAreas = {}
+    if not view.camera then return end
+    local cx,cy,cz = getCameraMatrix()
+    for i,prop in pairs(view.props) do
+        if isElement(prop.object) then
+            local x,y,z = getElementPosition(prop.object)
+            z = z+prop.centerZ
+            local sx,sy = getScreenFromWorldPosition(x,y,z)
+            if sx and clearPath(cx,cy,cz,x,y,z,view.vehicle) then
+                local distance = getDistanceBetweenPoints3D(cx,cy,cz,x,y,z)
+                local radius = math.max(12,math.min(sh*0.05,sh*0.11/math.max(distance,1)))
+                modelAreas[i] = {x=sx,y=sy,radius=radius}
+                if selected == i then
+                    dxDrawCircle(sx,sy,radius,0,360,glow,glowEdge,32)
+                end
+            end
+        end
+    end
 end
 
 local function pointer(x,y)
     for _,area in ipairs(hitAreas) do
         if x >= area.x and x <= area.x+area.w and y >= area.y and y <= area.y+area.h then return area.i end
     end
+    local nearest, best
+    for i,area in pairs(modelAreas) do
+        local dx,dy = x-area.x,y-area.y
+        local distance = dx*dx+dy*dy
+        if distance <= area.radius*area.radius and (not best or distance < best) then
+            nearest,best = i,distance
+        end
+    end
+    return nearest
 end
 
 for _,name in ipairs({"trunkOpened","trunkSlots","trunkClosed","trunkRejected"}) do addEvent("dyom:"..name,true) end
@@ -297,21 +344,27 @@ addEventHandler("dyom:trunkOpened",resourceRoot,function(vehicle,token,autoClose
         return triggerServerEvent("dyom:trunkClose",resourceRoot,token,false)
     end
     local matrix = getElementMatrix(vehicle)
-    local spec = T.profile(getElementModel(vehicle))
+    local model = getElementModel(vehicle)
+    local spec = T.profile(model)
     if not matrix or not spec then return triggerServerEvent("dyom:trunkClose",resourceRoot,token,false) end
     local _,rear = getElementBoundingBox(vehicle)
     rear = rear or -spec.rear
     local bootX,_,bootZ = getVehicleComponentPosition(vehicle,"boot_dummy","root")
-    local trayY,trayZ = rear+0.52,spec.height-0.18
-    if bootX then trayZ = math.max(0.10,bootZ-0.24) end
-    local cx,cy,cz = T.world(matrix,spec.width*0.65,rear-2.65,trayZ+1.6)
-    local lx,ly,lz = T.world(matrix,0,trayY,trayZ)
+    local layout = modelLayouts[model] or {}
+    local trayY,trayZ = rear+(layout.trayDepth or 0.57),spec.height-0.18
+    if bootX then trayZ = bootZ-(layout.floorOffset or 0.24) end
+    local cameraX = layout.cameraX or spec.width*0.65
+    local cameraY = rear-(layout.cameraDistance or 2.65)
+    local cameraZ = trayZ+(layout.cameraHeight or 1.6)
+    local cx,cy,cz = T.world(matrix,cameraX,cameraY,cameraZ)
+    local lx,ly,lz = T.world(matrix,0,trayY,trayZ+0.06)
     local camera = bootX and clearPath(lx,ly,lz,cx,cy,cz,vehicle)
     returning = nil
     local px,py = getElementPosition(localPlayer)
     view = {vehicle=vehicle,token=token,spec=spec,start=getTickCount(),slots={},camera=camera,
         standard={getCameraMatrix()},target={cx,cy,cz,lx,ly,lz},origin=matrix[4],controls={},
-        autoClose=autoClose,playerStart={px,py},bootY=trayY,bootZ=trayZ,props={}}
+        autoClose=autoClose,playerStart={px,py},bootY=trayY,bootZ=trayZ,props={},
+        columnOffset=layout.columnOffset or spec.width*0.66,rowGap=layout.rowGap or 0.36}
     for _,control in ipairs(panelControls) do
         view.controls[control] = isControlEnabled(control)
         toggleControl(control,false)
@@ -325,6 +378,7 @@ addEventHandler("dyom:trunkSlots",resourceRoot,function(token,slots)
     if view and view.token == token then
         view.slots,view.loaded = slots,true
         view.confirmIndex = nil
+        modelAreas = {}
         syncTrunkProps(view)
     end
 end)
@@ -372,6 +426,7 @@ addEventHandler("onClientRender",root,function()
     if view.camera then blend(view.standard,view.target,math.min(1,elapsed/T.openDuration)) end
     if elapsed < 400 or not view.loaded then return end
     hitAreas = {}
+    if elapsed >= T.openDuration then drawModelTargets(sh) end
     drawPanel(sw,sh)
 end)
 
@@ -406,8 +461,8 @@ addEventHandler("onClientKey",root,function(key,down)
         elseif confirm then pick(selected)
         elseif shortcut then selected = shortcut; view.confirmIndex = nil
         else
-            local col,row = (selected-1)%2,math.floor((selected-1)/2)
-            selected = 1+(col+direction[1])%2+2*((row+direction[2])%2)
+            local col,row = (selected-1)%columns,math.floor((selected-1)/columns)
+            selected = 1+(col+direction[1])%columns+columns*((row+direction[2])%rows)
             view.confirmIndex = nil
         end
     elseif down and key == "e" and findTrunk() and candidate.available then
