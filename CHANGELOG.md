@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5.9.3 - Random mission: no list wait, /dyomnettest
+- The mission list page timed out on a live server (status 28). The random mission no longer waits for it: it downloads a random mission ID right away; the list is read once in the background only to learn the newest ID.
+- Shorter timeouts (10 s, one connection attempt per address).
+- New command `/dyomnettest`: tests the server's internet access (example.com) and a mission download from the DYOM website over HTTPS and HTTP, and prints each status and time in chat and the server log.
+
 ## 0.5.9.2 - Random mission: direct downloads, diagnostics
 - The random mission no longer depends on the website's list pages (their layout is unconfirmed). It downloads a random mission directly from `download/<id>?slot=1`, the same file a mission page's "download for slot 1" link gives (checked on the live site), and skips deleted IDs (up to 10 tries). The list page is only read to learn the newest mission ID (about 90000 otherwise).
 - Requests send a browser User-Agent. Every failed request is written to the server log with its status (below 100 = connection error, e.g. 28 timeout, 60 SSL certificate, 6 host not found; 403 / 404 = refused / not found).

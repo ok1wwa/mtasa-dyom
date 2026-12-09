@@ -19,7 +19,7 @@ local RANDOM = {
     ATTEMPTS = 10,                 -- mission IDs tried (some are deleted) before falling back to a local file
     NEWEST_ID = 90000,             -- used when the list page cannot be read (mission 89378 is from 2025)
     MAX_BYTES = 2*1024*1024,
-    TIMEOUT = 15000,
+    TIMEOUT = 10000,
     KEEP = 20,                     -- downloaded missions kept in the legacy folder (oldest are deleted)
 }
 
@@ -36,7 +36,7 @@ local function fetch(path,callback,siteIndex,lastStatus)
     local base = RANDOM.SITES[siteIndex]
     if not base then return callback(nil,lastStatus) end
     local url = path:match("^https?://") and path or (base .. path)
-    local started = fetchRemote(url,{queueName="dyomRandom",connectionAttempts=2,connectTimeout=RANDOM.TIMEOUT,
+    local started = fetchRemote(url,{queueName="dyomRandom",connectionAttempts=1,connectTimeout=RANDOM.TIMEOUT,
         maxRedirects=4,headers={["User-Agent"]="Mozilla/5.0 (Windows NT 10.0; Win64; x64) MTA-DYOM",Accept="*/*"}},function(data,info)
         if type(info) == "table" and info.success and type(data) == "string" and #data > 0 and #data <= RANDOM.MAX_BYTES then
             return callback(data,base)
@@ -139,14 +139,19 @@ local function tryMission(p,tries)
     end)
 end
 
+-- The list page is large and slow (it timed out on a live server), so it is not read before playing; the
+-- newest ID is learned from it in the background once, for later picks.
+local listRequested
 local function attempt(p)
-    if newestId then return tryMission(p,1) end
-    fetch(RANDOM.LISTS[1],function(html)
-        local best = 0
-        for id in (html or ""):gmatch("show/(%d+)") do best = math.max(best,tonumber(id) or 0) end
-        if best > 1000 then newestId = best end
-        tryMission(p,1)
-    end)
+    if not newestId and not listRequested then
+        listRequested = true
+        fetch(RANDOM.LISTS[1],function(html)
+            local best = 0
+            for id in (html or ""):gmatch("show/(%d+)") do best = math.max(best,tonumber(id) or 0) end
+            if best > 1000 then newestId = best else listRequested = nil end
+        end)
+    end
+    tryMission(p,1)
 end
 
 function DyomLegacy.playRandom(p)
@@ -171,6 +176,29 @@ addEventHandler("dyom:legacyRandom",resourceRoot,function()
 end)
 
 addCommandHandler("dyomrandom",function(p) DyomLegacy.playRandom(p) end)
+
+-- /dyomnettest: can this server reach the internet, and the DYOM website? Prints the status of each request.
+addCommandHandler("dyomnettest",function(p)
+    local tests = {
+        {"Internet (example.com)","https://example.com/"},
+        {"DYOM website, HTTPS","https://dyom.gtagames.nl/download/89378?slot=1"},
+        {"DYOM website, HTTP","http://dyom.gtagames.nl/download/89378?slot=1"},
+    }
+    say(p,"Testing the server's internet access (up to 10 s per test)...")
+    for _,test in ipairs(tests) do
+        local started = getTickCount()
+        local ok = fetchRemote(test[2],{queueName="dyomNetTest"..test[1],connectionAttempts=1,connectTimeout=10000,
+            headers={["User-Agent"]="Mozilla/5.0 (Windows NT 10.0; Win64; x64) MTA-DYOM"}},function(data,info)
+            local status = type(info) == "table" and info.statusCode or "?"
+            local good = type(info) == "table" and info.success
+            local text = ("%s: %s - status %s, %d bytes, %d ms"):format(test[1],good and "OK" or "FAILED",tostring(status),
+                type(data) == "string" and #data or 0,getTickCount()-started)
+            outputServerLog("[DYOM Legacy] nettest " .. text)
+            say(p,text,good and 120 or 255,good and 255 or 120,120)
+        end)
+        if not ok then say(p,test[1] .. ": fetchRemote refused (check the ACL right function.fetchRemote)") end
+    end
+end)
 
 addEventHandler("onPlayerQuit",root,function() busy[source] = nil end)
 
