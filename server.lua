@@ -2520,7 +2520,7 @@ local function spawnParticipant(s,p,offset)
     return true
 end
 
-function startMission(p,m,pays,members,randomSkins,point)
+function startMission(p,m,pays,members,randomSkins,point,startAt)
     local participants = {}
     for _,member in ipairs(members or {}) do
         if isElement(member) then participants[#participants+1] = member end
@@ -2572,6 +2572,23 @@ function startMission(p,m,pays,members,randomSkins,point)
     if point then ready,err = restoreRetryPoint(s,point)
     else ready,err = updateStage(s,0) end
     if not ready then return failMission(s,err) end
+    if startAt and not point then
+        -- test from a chosen objective: build the world as it is after objectives 1..startAt-1
+        for stage=1,startAt-1 do
+            local staged,stagedError = updateStage(s,stage)
+            if not staged then return failMission(s,stagedError) end
+        end
+        for stage=startAt-1,1,-1 do
+            local o = m.objectives[stage]
+            if o and D.positions[o.type] and tonumber(o.x) and tonumber(o.y) and tonumber(o.z) then
+                setElementInterior(p,o.interior or m.start.int)
+                setElementPosition(p,o.x,o.y,o.z+1)
+                break
+            end
+        end
+        s.idx = startAt-1
+        msg(p,("Testing from objective %d."):format(startAt))
+    end
     after(s,point and 100 or 1200,function()
         if s.failed then return end
         initClock(s,point and point.clock or nil)
@@ -2813,12 +2830,14 @@ addEventHandler("dyom:editor", resourceRoot, function(state)
     end
 end)
 
-addEventHandler("dyom:test", resourceRoot, function(m)
+addEventHandler("dyom:test", resourceRoot, function(m,startAt)
     if source ~= resourceRoot or not client or busy(client) then return end
     if isPedInVehicle(client) then return msg(client,"Exit your vehicle before starting a mission.") end
     local c, err = cleanMission(m)
     if not c then return msg(client, err or "Invalid mission.") end
-    startMission(client,c,false)
+    startAt = math.floor(tonumber(startAt) or 0)
+    if startAt < 1 or startAt > #c.objectives then startAt = nil end
+    startMission(client,c,false,nil,nil,nil,startAt)
 end)
 
 addEventHandler("dyom:stop", resourceRoot, function()
