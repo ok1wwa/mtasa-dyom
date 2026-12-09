@@ -10,6 +10,7 @@ end
 local function t(key, label, default, length)
     return {key=key,label=label,default=default or "",length=length or 64}
 end
+D.maxPath = 1800 -- characters per route ("x,y,z;x,y,z"), room for DYOM's 64-point routes
 D.description = {key="description",label="Description",default="",length=2000,multiline=true}
 local function b(key, label, default)
     return {key=key,label=label,default=default or false}
@@ -131,7 +132,8 @@ D.maxActorActions = 12
 D.actorActionFields = {
     animation=fields(anim,{f("seconds","Duration (seconds)",4,0.2,300),b("loop","Loop animation")}),
     move={c("speed","Movement speed","walk",patrolSpeeds),
-        n("timeout","Timeout (seconds, 0 = off)",30,0,300)},
+        n("timeout","Timeout (seconds, 0 = off)",30,0,300),
+        b("loop","Loop route")},
 }
 -- Story characters (MTA skin IDs). Picking one sets the actor's skin and name and shows the name caption.
 D.specialActors = {
@@ -170,7 +172,7 @@ D.peds = fields(stage(true),position,{
     n("coneAngle","Cone of vision width (degrees)",90,10,360),
     n("alertSeconds","Alert time after losing sight (seconds)",10,1,120),
     b("fightRivals","Fight rival enemy groups",true),
-    t("patrolPath","Patrol waypoints","",450),
+    t("patrolPath","Patrol waypoints","",D.maxPath),
     b("patrolLoop","Loop patrol",true),
     c("patrolSpeed","Patrol speed","walk",patrolSpeeds),
     n("shoot","Weapon skill",300,0,1000),preset("shootPreset","Weapon skill preset"),
@@ -184,7 +186,7 @@ D.peds = fields(stage(true),position,{
 
 local vehicleRouteSettings = {b("routeLoop","Loop route"),n("routeSpeed","Route speed (km/h)",30,5,200),
     {key="routePoints",label="Route points",default="",length=6000,hidden=true}}
-local vehiclePath = t("drivePath","Route waypoints","",450)
+local vehiclePath = t("drivePath","Route waypoints","",D.maxPath)
 D.vehiclePaint = {Black={16,16,16},White={242,242,242},Silver={170,175,181},Grey={92,96,102},
     Red={180,33,40},Orange={217,104,31},Yellow={234,192,42},Green={42,117,63},Blue={36,81,161},
     Navy={30,39,73},Purple={113,62,136},Pink={204,102,144},Brown={109,69,46},Beige={199,177,142}}
@@ -200,9 +202,14 @@ function D.applyVehiclePaint(vehicle,data)
     end
     setVehicleColor(vehicle,unpack(colors))
 end
+function D.isAircraft(vehicle)
+    local kind = getVehicleType(vehicle)
+    return kind=="Helicopter" or kind=="Plane"
+end
 function D.canDriveRoute(vehicle)
     local kind = getVehicleType(vehicle)
-    return kind=="Automobile" or kind=="Bike" or kind=="Monster Truck" or kind=="Quad"
+    return kind=="Automobile" or kind=="Bike" or kind=="Monster Truck" or kind=="Quad" or kind=="BMX"
+        or D.isAircraft(vehicle)
 end
 
 D.vehicles = fields(stage(true),position,{
@@ -339,7 +346,7 @@ local extra = {
     approach=fields(targetActor,{{key="radius",label="Radius (m)",default=3,min=1,max=20,float=true,slider=true}}),
     actorTask=fields(targetActor,{c("task","Task","move",{"move","patrol","hold","clear","drive follow player","drive attack player"}),
         b("patrolLoop","Loop patrol",true),c("patrolSpeed","Patrol speed","run",patrolSpeeds),
-        t("path","Waypoints X,Y,Z separated by ;","",450)}),
+        t("path","Waypoints X,Y,Z separated by ;","",D.maxPath)}),
     vehicleRoute=fields(targetCar,{c("routeAction","Action","drive",{"drive","stop"})},vehicleRouteSettings,{vehiclePath}),
     changeEnvironment={c("weather","Weather",-1,weatherChoices),n("hour","Hour (-1 = unchanged)",-1,-1,23),
         n("minute","Minute",0,0,59)},
@@ -515,7 +522,7 @@ function D.readActorActions(actions)
         if not ok then return nil,("Step %d. %s"):format(index,reason) end
         if step.kind=="move" then
             local path = step.path
-            local points = type(path)=="string" and #path<=450 and D.waypoints(path)
+            local points = type(path)=="string" and #path<=D.maxPath and D.waypoints(path)
             if not points or #points==0 then return nil,("Place waypoints for step %d."):format(index) end
             row.path = path
         elseif row.block=="" or row.anim=="" then

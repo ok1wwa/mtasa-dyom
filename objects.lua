@@ -12,7 +12,7 @@ DyomObjects = {}
 local O = DyomObjects
 
 O.HEADER = "mo1|"
-O.MAX_OBJECTS = 80
+O.MAX_OBJECTS = 100
 O.MAX_STRING_LEN = 120000
 
 O.FLAG_BREAKABLE   = 1
@@ -567,7 +567,7 @@ function O.decode(data)
     local list = {}
     for token in (body .. ";"):gmatch("(.-);") do
         if token ~= "" then
-            if #list >= O.MAX_OBJECTS then return nil, "Too many placed objects (max 80)." end
+            if #list >= O.MAX_OBJECTS then return nil, "Too many placed objects (max 100)." end
             local base = string.rep("([^,]+),", 15) .. "([^,]*)"
             local att
             local m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex, cam, mv, fx

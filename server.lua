@@ -409,6 +409,8 @@ local function cleanMission(m)
     return c
 end
 
+DyomCore = {clean=cleanMission}
+
 local MAX_MISSION_FILE = 1024*1024
 local function decodeMissionFile(path)
     local data,reason = readFile(path,MAX_MISSION_FILE)
@@ -521,6 +523,10 @@ local function updateActorActions(mission,actor,state,now)
         while point and getDistanceBetweenPoints2D(x,y,point[1],point[2])<=1.1 and math.abs(z-point[3])<=2.5 do
             state.point = state.point+1
             point = state.points[state.point]
+        end
+        if not point and state.current.loop and #state.points>1 then
+            state.point,state.sentPoint = 1,nil
+            point = state.points[1]
         end
         if not point then
             clearActorStep(actor,state)
@@ -961,10 +967,19 @@ end
 
 local function publishVehicleSegment(vehicle,route)
     local index = route.index
+    if route.robot and route.chase then
+        return setElementData(vehicle,"dyom:vehiclePath",{robot=true,chase=route.chase,target=route.target,
+            limit=route.limit,air=route.air},true,"deny")
+    end
+    if route.robot then
+        -- legacy missions: the vehicle itself is moved along the whole path by its syncer client
+        return setElementData(vehicle,"dyom:vehiclePath",{robot=true,points=route.points,loop=route.loop,
+            limit=route.limit,air=route.air},true,"deny")
+    end
     return setElementData(vehicle,"dyom:vehiclePath",{
         from=route.from,goal=route.points[index],
         nextPoint=route.points[index+1] or (route.loop and route.points[1]),
-        limit=route.limit,
+        limit=route.limit,air=route.air,
     },true,"deny")
 end
 
@@ -998,9 +1013,14 @@ local function setVehicleRoute(s,vehicle,data)
         s.routeDrivers[vehicle] = driver
     end
     local route = {points=distinct,index=1,from={x,y,z},loop=data.routeLoop and #distinct>1,limit=data.routeSpeed/3.6,
-        driverSkin=tonumber(data.driverSkin) or 7,driverHidden=data.driverHidden and true or false}
+        driverSkin=tonumber(data.driverSkin) or 7,driverHidden=data.driverHidden and true or false,
+        air=D.isAircraft(getElementModel(vehicle)) or nil,robot=s.legacy or nil}
+    if route.robot then route.finish = distinct[#distinct] end
+    route.startedAt = getTickCount()
     s.vehicleRoutes[vehicle] = route
     setVehicleEngineState(vehicle,true)
+    -- the client that steers the route must be the vehicle's syncer (the driver ped already is)
+    if isElement(s.player) then setElementSyncer(vehicle,s.player,true) end
     return publishVehicleSegment(vehicle,route)
 end
 
@@ -1010,6 +1030,22 @@ local function advanceVehicleRoute(s,vehicle,route)
     if driver and getElementType(driver) == "player" then return stopVehicleRoute(s,vehicle) end
 
     local x,y = getElementPosition(vehicle)
+    if route.robot then
+        if route.chase then
+            local pilot = getVehicleOccupant(vehicle,0)
+            if not pilot or isPedDead(pilot) or not isElement(route.target) then stopVehicleRoute(s,vehicle,true) end
+            return
+        end
+        if not route.loop then
+            local last = route.points[#route.points]
+            if (x-last[1])^2+(y-last[2])^2 <= 9 and getTickCount()-(route.startedAt or 0) > 1500 then
+                if route.air then setElementFrozen(vehicle,true); setElementData(vehicle,"dyom:airHold",true,false) end
+                stopVehicleRoute(s,vehicle)
+                if DyomLegacy and DyomLegacy.routeEnded then DyomLegacy.routeEnded(s,vehicle) end
+            end
+        end
+        return
+    end
     local changed = false
     for _=1,#route.points do
         local point = route.points[route.index]
@@ -1019,7 +1055,15 @@ local function advanceVehicleRoute(s,vehicle,route)
         if nextIndex>#route.points then nextIndex=route.loop and 1 or nil end
         if not nextIndex then
             local vx,vy = getElementVelocity(vehicle)
-            if distance <= 2.2 and vx*vx+vy*vy <= (0.8/50)^2 then stopVehicleRoute(s,vehicle) end
+            if route.air then
+                -- nobody keeps flying it once the route ends: hold it in place until a player gets in
+                if distance <= 6 then
+                    setElementVelocity(vehicle,0,0,0)
+                    setElementFrozen(vehicle,true)
+                    setElementData(vehicle,"dyom:airHold",true,false)
+                    stopVehicleRoute(s,vehicle)
+                end
+            elseif distance <= 2.2 and vx*vx+vy*vy <= (0.8/50)^2 then stopVehicleRoute(s,vehicle) end
             break
         end
 
@@ -1029,11 +1073,23 @@ local function advanceVehicleRoute(s,vehicle,route)
         local outgoing = math.sqrt((nextPoint[1]-point[1])^2+(nextPoint[2]-point[2])^2)
         local arrivalRadius = clamp(math.min(length,outgoing)*0.45,0.65,3.8)
         local crossed = length > 0.2 and dx*sx+dy*sy >= 0 and math.abs(dx*sy-dy*sx) <= length*4.5
-        if distance > arrivalRadius and not (crossed and distance < 8) then break end
+        if route.air then
+            -- aircraft: DYOM counts a point as reached within 5 m horizontally; altitude is flown by the client
+            arrivalRadius = 6
+            crossed = length > 0.2 and dx*sx+dy*sy >= 0 and math.abs(dx*sy-dy*sx) <= length*1.5
+        end
+        if distance > arrivalRadius and not (crossed and distance < (route.air and 18 or 8)) then break end
         route.from,route.index,changed = point,nextIndex,true
     end
     if changed and s.vehicleRoutes[vehicle] == route then publishVehicleSegment(vehicle,route) end
 end
+
+addEventHandler("onVehicleStartEnter",root,function()
+    if getElementData(source,"dyom:airHold") then
+        removeElementData(source,"dyom:airHold")
+        setElementFrozen(source,false)
+    end
+end)
 
 setTimer(function()
     for _,s in pairs(running) do
@@ -1104,6 +1160,7 @@ local function updateStage(s,index,restored)
             return false,("Cannot start the route for Vehicle ID %d."):format(id)
         end
     end
+    if s.legacy and DyomLegacy and DyomLegacy.stageBuilt then DyomLegacy.stageBuilt(s,index) end
     return true
 end
 
@@ -2099,6 +2156,8 @@ function beginObjective(s)
     elseif kind == "wait" or kind == "message" or kind == "countdown" then
         if kind ~= "countdown" then triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,text,o.seconds*1000) end
         after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
+    elseif s.legacy and DyomLegacy and DyomLegacy.objective[kind] then
+        DyomLegacy.objective[kind](s,o,p)
     end
 
     if o.timeLimit > 0 then
@@ -2565,7 +2624,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt)
         stopMission(p,false,true)
     end
     clearLobby(p)
-    local s = {player=p,m=m,dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
+    local s = {legacy=m.legacy,player=p,m=m,dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
         members=participants,guestPrevious=guestPrevious or {},guestSkins=guestSkins or {},hidden={},movementTick={},downed={},
         personalPickups=#participants > 0 or (point and point.personalPickups),pickupPointers={},followBoard={},followPassengers={},
         moneyNet=point and point.moneyNet or 0,items={},rescues={},env=point and copyFields(point.env) or {weather=m.weather,hour=m.hour,minute=m.player.minute},
@@ -2956,6 +3015,11 @@ addEventHandler("dyom:requestList", resourceRoot, function(explicit)
 end)
 
 local function loadMission(key)
+    if type(key) == "string" and key:sub(1,7) == "legacy:" then
+        if not DyomLegacy then return nil,"Legacy player unavailable." end
+        local mission,reason = DyomLegacy.load(key:sub(8))
+        return mission,reason,false
+    end
     if not validLibraryKey(key) then return nil end
     local info = loadIndex()[key]
     if type(info) ~= "table" or info.hiddenLegacy then return nil end
@@ -3118,5 +3182,16 @@ addEventHandler("dyom:delete", resourceRoot, function(key)
     sendList(p)   -- refresh the list on the client
 end)
 
--- Hooks for the stealth camera module (server_cameras.lua)
-DyomCore = {running=running,fail=failMission,alert=alertActor,active=activeMember,audience=audience}
+-- Hooks for the stealth camera module (server_cameras.lua) and the legacy player (server_legacy.lua)
+DyomCore = DyomCore or {}
+DyomCore.fail = failMission
+DyomCore.alert = alertActor
+DyomCore.active = activeMember
+DyomCore.start = startMission
+DyomCore.advance = advance
+DyomCore.running = running
+DyomCore.after = after
+DyomCore.setVehicleRoute = setVehicleRoute
+DyomCore.stopVehicleRoute = stopVehicleRoute
+DyomCore.publishVehicleSegment = publishVehicleSegment
+DyomCore.audience = audience

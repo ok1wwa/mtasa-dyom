@@ -355,7 +355,7 @@ local function placeCurrentObject()
         return
     end
     if #objects >= O.MAX_OBJECTS then
-        return say("Object limit reached (80).")
+        return say("Object limit reached (100).")
     end
     local copy = O.normalize(s.obj)
     if not copy then return end
