@@ -82,7 +82,9 @@ local function ensureGhost()
         el = createVehicle(obj.model,obj.x,obj.y,obj.z,obj.rx or 0,obj.ry or 0,obj.rz or 0)
         if isElement(el) then
             -- keep the vehicle's body above the surface when points are placed on the ground
-            state.lift = (getElementDistanceFromCentreOfMassToBaseOfModel(el) or 0.3)+0.05
+            local _,_,minZ = getElementBoundingBox(el)
+            local fromBase = getElementDistanceFromCentreOfMassToBaseOfModel(el) or 0
+            state.lift = math.max(fromBase,minZ and -minZ or 0,0.45)+0.1
         end
     else
         el = createObject(obj.model,obj.x,obj.y,obj.z)
@@ -279,6 +281,12 @@ local function onKey(key,f)
         local value = (state.move.speedKmh or 30)+((key == "=" or key == "num_add") and step or -step)
         state.move.speedKmh = clamp(value,5,200)
         return true
+    elseif state.vehicle and (key == "pgup" or key == "pgdn") then
+        -- raise / lower the whole route (for example when it was placed too close to the ground)
+        local amount = (key == "pgup" and 1 or -1)*(getKeyState("lshift") and 0.5 or 0.1)
+        for _,p in ipairs(state.points) do p[3] = p[3]+amount end
+        state.clock = 0
+        return true
     elseif state.vehicle and key == "l" then
         state.move.mode = (state.move.mode == "once") and "loop" or "once"
         return true
@@ -320,7 +328,7 @@ function R.start(obj,points,move,onDone,options)
         hint = "Left click: add / drop point   |   E: grab nearest point   |   Q: delete nearest   |   T: insert after nearest   |   Backspace: remove last\n"
             .."Wheel: distance ahead (Shift = x5)   |   G: air / surface   |   P: ghost on / off   |   Right click: save route   |   Delete: discard\n"
             .."R: rotation axis X / Y / Z   |   , and . : turn the point (Shift = 1 deg, else 15)   |   K: clear the point's rotation (automatic facing)"
-            ..(options.vehicle and "\n- and = : speed (Shift = 1 km/h)   |   L: loop / play once" or ""),
+            ..(options.vehicle and "\n- and = : speed (Shift = 1 km/h)   |   L: loop / play once   |   Page Up / Page Down: raise / lower the whole route (Shift = 0.5 m)" or ""),
         onRender = onRender,onKey = onKey,onClick = onClick,onFrame = onFrame,
         onRightClick = function() dyomFreeCamFinish(true) end,
     }
