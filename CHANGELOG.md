@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.25 - Object attachment: separate button, vehicle lookup fixed
+- The object inspector has its own "Free camera: place on vehicle" button above the old "Free camera: edit route" button; the route button no longer changes meaning.
+- Fixed "Vehicle ID x does not exist" when setting a vehicle ID on an object: the lookup used a variable the object editor does not have and now reads the mission's vehicles. Untested in MTA.
+
 ## 0.4.24 - Objects attached to vehicles
 - Every placed object (Objects tab, Edit selected) has a new "Attach to vehicle (ID, 0 = none)" field with offset X/Y/Z and rotation X/Y/Z. An attached object is fixed to the mission vehicle and moves and turns with it (ramps, roof lights, cargo, armour plates and so on).
 - "Free camera: edit route / place on vehicle" (in the object inspector): with a vehicle ID set it opens the visual glue editor with the object shown on the car. Click the vehicle to place it, R / F or the mouse wheel for height, arrow keys to move, Q / E and Z / X and C / V to turn, Alt for fine steps, Enter or right click to save. Without a vehicle ID the button still edits the route.

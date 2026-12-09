@@ -847,55 +847,13 @@ local function buildObjectsTab()
                 rebuildObjectPreviews()
             end,
             {
-                label = "Free camera: edit route / place on vehicle",
+                label = "Free camera: edit route",
                 run = function(result)
                     if result.hide > 0 and result.hide < result.spawn then
                         return false, "Hide objective ID must be 0 or >= Spawn ID."
                     end
-                    local attachTo = result.car or 0
-                    if attachTo > 0 then
-                        local car = M and M.vehicles and M.vehicles[attachTo]
-                        if not car then return false, ("Vehicle ID %d does not exist."):format(attachTo) end
-                        if dyomCameraBusy() then return false, "Finish the current camera session first." end
-                    end
                     applyResult(result)
                     local current = objects[idx]
-                    if attachTo > 0 then
-                        return true, nil, function()
-                            local car = M.vehicles[attachTo]
-                            L.setVisible(false)
-                            showCursor(false)
-                            local function restore()
-                                L.setVisible(true)
-                                showCursor(true)
-                            end
-                            local started = DyomGlueEditor.start(("Object ID %d - position on the vehicle"):format(idx),car,0,
-                                {x=current.ax,y=current.ay,z=current.az,rx=current.arx,ry=current.ary,rz=current.arz},
-                                {model=current.model,scale=current.scale},function(placed)
-                                local target = objects[idx]
-                                if placed and target then
-                                    target.ax,target.ay,target.az = placed.x,placed.y,placed.z
-                                    target.arx,target.ary,target.arz = placed.rx,placed.ry,placed.rz
-                                    -- keep the editor preview near the vehicle
-                                    if placed.wx then
-                                        target.x,target.y,target.z = placed.wx,placed.wy,placed.wz
-                                        target.rx,target.ry,target.rz = (placed.wrx or 0)%360,(placed.wry or 0)%360,(placed.wrz or 0)%360
-                                    end
-                                    objects[idx] = O.normalize(target) or target
-                                    writeObjectsToMission()
-                                    fillPlacedList(idx)
-                                    rebuildObjectPreviews()
-                                end
-                                restore()
-                                openObjectInspector(idx)
-                            end)
-                            if not started then
-                                restore()
-                                say("Finish the current camera or route tool first.")
-                                openObjectInspector(idx)
-                            end
-                        end
-                    end
                     return true, nil, function()
                         local mv = current.move or {}
                         local offset = tonumber(mv.zOffset) or 0
@@ -933,6 +891,55 @@ local function buildObjectsTab()
                         end
                     end
                 end,
+                second = {
+                    label = "Free camera: place on vehicle",
+                    run = function(result)
+                        if result.hide > 0 and result.hide < result.spawn then
+                            return false, "Hide objective ID must be 0 or >= Spawn ID."
+                        end
+                        local attachTo = result.car or 0
+                        if attachTo <= 0 then return false, "Set \"Attach to vehicle\" to a vehicle ID first." end
+                        local car = liveMission and liveMission.vehicles and liveMission.vehicles[attachTo]
+                        if not car then return false, ("Vehicle ID %d does not exist."):format(attachTo) end
+                        if dyomCameraBusy() then return false, "Finish the current camera session first." end
+                        applyResult(result)
+                        local current = objects[idx]
+                        return true, nil, function()
+                            local car = liveMission.vehicles[attachTo]
+                            L.setVisible(false)
+                            showCursor(false)
+                            local function restore()
+                                L.setVisible(true)
+                                showCursor(true)
+                            end
+                            local started = DyomGlueEditor.start(("Object ID %d - position on the vehicle"):format(idx),car,0,
+                                {x=current.ax,y=current.ay,z=current.az,rx=current.arx,ry=current.ary,rz=current.arz},
+                                {model=current.model,scale=current.scale},function(placed)
+                                local target = objects[idx]
+                                if placed and target then
+                                    target.ax,target.ay,target.az = placed.x,placed.y,placed.z
+                                    target.arx,target.ary,target.arz = placed.rx,placed.ry,placed.rz
+                                    -- keep the editor preview near the vehicle
+                                    if placed.wx then
+                                        target.x,target.y,target.z = placed.wx,placed.wy,placed.wz
+                                        target.rx,target.ry,target.rz = (placed.wrx or 0)%360,(placed.wry or 0)%360,(placed.wrz or 0)%360
+                                    end
+                                    objects[idx] = O.normalize(target) or target
+                                    writeObjectsToMission()
+                                    fillPlacedList(idx)
+                                    rebuildObjectPreviews()
+                                end
+                                restore()
+                                openObjectInspector(idx)
+                            end)
+                            if not started then
+                                restore()
+                                say("Finish the current camera or route tool first.")
+                                openObjectInspector(idx)
+                            end
+                        end
+                    end,
+                },
             },
             function(key, val)
                 if previewEntry and isElement(previewEntry.el) then
