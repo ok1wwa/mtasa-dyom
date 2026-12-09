@@ -73,7 +73,7 @@ Ekwipunek w bagażniku
 - W misji podejdź pieszo do tyłu zaparkowanego pojazdu i naciśnij E.
   Kliknij zajęty slot, aby wyjąć przedmiot. Zastąpienie broni wymaga ponownego
   kliknięcia. Aby włożyć aktualnie trzymaną broń wraz z amunicją, wybierz pusty
-  slot. Zaznaczony slot podświetla przedmiot w bagażniku. Można też kliknąć
+  slot. Najechanie na slot lub przedmiot zapala światło pod modelem. Można też kliknąć
   bezpośrednio model 3D, aby go zabrać.
 - Pozycje kamery i przedmiotów można dostroić dla konkretnego modelu auta
   w tabeli modelLayouts w client/vehicle_trunk.lua.
