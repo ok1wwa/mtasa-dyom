@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5.5 - Interior browser
+- Settings tab: "Browse interiors..." lists the San Andreas interiors by interior ID (about 130 places, coordinates from the MTA wiki) and teleports you into the chosen one so you can place actors, vehicles, pick-ups and objectives there. Placed items take the interior you are standing in.
+- "Return to the normal world" in the same list takes you back to where you left the outdoors.
+- Dropped from the 8.1 gap list on request: the test vehicle spawn tool.
+
 ## 0.5.4 - Cutscene fade toggle
 - Cutscene objectives have a new option "Fade in and out" (off by default, so existing missions look the same). When on, the screen fades in from black at the start and fades out shortly before the cutscene's duration ends; the next objective brings the view back. Also applies to the editor's cutscene preview.
 - Dropped from the 8.1 gap list on request: random actor/vehicle spawn locations, objective text import/export, and slow motion.

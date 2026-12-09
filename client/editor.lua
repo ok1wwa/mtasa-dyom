@@ -1954,6 +1954,13 @@ local function buildGui()
             return true
         end})
     end)
+    button(shell.settings,"Browse interiors...",settingsX,436,settingsPosition.menuWidth,function()
+        dyomOpenInteriorBrowser(function()
+            layout.setVisible(false)
+            showCursor(false)
+            say("Teleported. Press "..menuKey:upper().." to reopen the editor.")
+        end)
+    end)
     local function openMissions()
         triggerServerEvent("dyom:requestList",resourceRoot)
     end
