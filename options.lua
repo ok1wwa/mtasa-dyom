@@ -257,7 +257,11 @@ local pickupIds = {t("pickups","Pick-up numbers (e.g. 1,2)","",120)}
 local interior = {n("interior","Interior ID",-1,-1,255)}
 local tail = {n("minimum","Minimum distance (m)",7,1,100),n("maximum","Maximum distance (m)",35,2,150),
     n("route","Move forward (m, 0 = stationary)",0,0,350)}
-local base = {t("text","Objective text","",100),n("timeLimit","Time limit (seconds, 0 = off)",0,0,3600)}
+-- Sound that starts with an objective and stops when the objective ends (mp3 / ogg link, Drive / Dropbox or YouTube).
+local audio = {t("sound","Sound link (plays during this objective)","",400),n("soundVolume","Sound volume %",80,0,100),
+    b("soundLoop","Loop the sound",false)}
+local base = {t("text","Objective text","",100),n("timeLimit","Time limit (seconds, 0 = off)",0,0,3600),
+    audio[1],audio[2],audio[3]}
 local markerColours = {c("markerColor","Marker colour","default",
     {"default","red","green","blue","yellow","orange","purple","white","cyan","pink"})}
 local objectivesWithMarkers = {checkpoint=true,collect=true,collectSet=true,approach=true,kill=true,
@@ -363,7 +367,7 @@ local extra = {
     actorAnimation=fields(targetActor,anim,seconds,{b("animationLoop","Loop animation",true)}),
 }
 function D.objective(kind)
-    if kind == "cutscene" then return fields(cutsceneSubtitle,cutsceneOptions,cutsceneFrames) end
+    if kind == "cutscene" then return fields(cutsceneSubtitle,audio,cutsceneOptions,cutsceneFrames) end
     if kind == "changeEnvironment" or kind == "missionTimer" then return fields({base[2]},extra[kind]) end
     if kind == "retryPoint" then return extra[kind] end
     return fields(base,D.positions[kind] and coords or {},extra[kind] or {},
@@ -372,7 +376,7 @@ end
 
 -- Fields shown in the inspector. Cutscene frames are set with the free camera instead.
 function D.inspector(kind)
-    if kind == "cutscene" then return fields(cutsceneSubtitle,cutsceneOptions) end
+    if kind == "cutscene" then return fields(cutsceneSubtitle,audio,cutsceneOptions) end
     if kind == "actorTask" or kind == "vehicleRoute" or kind == "playerRoute" then
         local options = D.objective(kind)
         options[#options] = nil
@@ -444,11 +448,29 @@ end
 
 -- Mission music link: only http(s) links; Google Drive and Dropbox share links are turned into direct download links.
 -- Returns the usable link ("" when empty) or nil, reason when the text is not a link.
+-- YouTube links: returns the 11 character video id and the start offset in seconds, or nil when it is not a video link.
+function D.youtubeId(text)
+    text = tostring(text or "")
+    local id = text:match("^https?://[%w%.]*youtube%.com/watch%?[^#]*v=([%w_%-]+)")
+        or text:match("^https?://[%w%.]*youtube%.com/shorts/([%w_%-]+)")
+        or text:match("^https?://[%w%.]*youtube%.com/embed/([%w_%-]+)")
+        or text:match("^https?://[%w%.]*youtube%.com/live/([%w_%-]+)")
+        or text:match("^https?://youtu%.be/([%w_%-]+)")
+    if not id or #id ~= 11 then return nil end
+    local start = tonumber(text:match("[?&]t=(%d+)")) or tonumber(text:match("[?&]start=(%d+)")) or 0
+    return id,math.min(start,86400)
+end
+
 function D.musicUrl(text)
     text = tostring(text or ""):gsub("^%s+",""):gsub("%s+$","")
     if text == "" then return "" end
-    if #text > 400 then return nil,"The music link is too long." end
-    if not text:find("^https?://[%w%-%.]+") or text:find("[%c%s\"'<>]") then return nil,"The music link must be a web address (http or https)." end
+    if #text > 400 then return nil,"The audio link is too long." end
+    if not text:find("^https?://[%w%-%.]+") or text:find("[%c%s\"'<>]") then return nil,"The audio link must be a web address (http or https)." end
+    local video,start = D.youtubeId(text)
+    if video then return "https://www.youtube.com/watch?v="..video..(start > 0 and "&t="..start or "") end
+    if text:find("^https?://[%w%.]*youtube%.com") or text:find("^https?://youtu%.be") then
+        return nil,"That YouTube link is not a single video (playlists and channels are not supported)."
+    end
     local id = text:match("^https?://drive%.google%.com/file/d/([%w_%-]+)")
         or text:match("^https?://drive%.google%.com/open%?.*id=([%w_%-]+)")
         or text:match("^https?://drive%.google%.com/uc%?.*id=([%w_%-]+)")

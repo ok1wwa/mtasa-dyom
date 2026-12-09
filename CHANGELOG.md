@@ -3,6 +3,14 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.30 - Audio window, objective sounds, sound objects, YouTube
+- Settings tab: new "Audio..." button. The music link, volume and "Preview music" moved there from the Mission tab. New: "Mute the music from objective" and "Resume the music at objective" (0 = never / stay muted) silence the music for part of the mission.
+- Every objective has a "Sound link", "Sound volume %" and "Loop the sound". The sound starts with the objective and stops when the next objective begins (or the mission ends).
+- Objects tab: new "Place sound" button (list tag [SND]). A sound object plays its link in 3D while it is active (between its Spawn and Hide objective), gets quieter with distance and is silent beyond its radius. It can be previewed in its inspector.
+- YouTube video links work everywhere (music, objective sounds, sound objects, previews). They play in a small hidden in-game browser, so MTA asks once to allow the YouTube domains. Playlists are not supported, and videos that forbid embedding will stay silent.
+- `/dyommusic` (also `/dyomaudio`) now mutes all mission audio. At most 3 YouTube sounds play at once.
+- Untested in MTA: the YouTube domain request and playback, and `setBrowserVolume`.
+
 ## 0.4.29 - Mission music
 - The Mission tab has a "Music link" and a "Volume %" field plus a "Preview music" button. When the mission runs, the link plays as looping background music for the player (and for co-op partners) until the mission ends. Players can mute or unmute it with `/dyommusic`.
 - Web links only: paste a direct mp3 / ogg link. Google Drive share links (`.../file/d/ID/view`) and Dropbox share links are converted to direct download links automatically. Drive can refuse large files or limit traffic, so a file host that gives a plain link is more reliable. If a link cannot be loaded, the chat says so. The link is saved with the mission and checked when saving (http / https only).
