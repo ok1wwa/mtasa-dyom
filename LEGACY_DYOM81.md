@@ -15,7 +15,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | Time limit (ms) | Mission timer: countdown | Done |
 | Property bit 2 "timed mission" | Mission timer: stopwatch | Done |
 | Property bit 1 "riot" | — | Missing |
-| Min / max wanted level | First objective: set wanted level (locked) / disable wanted level | Done |
+| Min / max wanted level | Applied when the mission starts (max 0 = no police); no extra objective, so DYOM and MTA objective numbers match | Done |
 | Audio file name | — (MTA DYOM uses web links) | Missing |
 
 ## Player
@@ -35,7 +35,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 |---|---|---|
 | Gang 24 enemy / 26 second enemy / 25 friend / 4 neutral | Groups enemy1 / enemy2 / friend / neutral | Done |
 | Weapon, ammo, accuracy, health | Same fields (weapon 47 / 48 → unarmed) | Done |
-| Spawn with / hide with (0-based objective) | Spawn / hide stages | Done |
+| Spawn with / hide with (0-based objective; hide values past the last objective, e.g. 999, mean never) | Spawn / hide stages | Done |
 | Must live | Must survive | Done |
 | Prop bit 1 hold | GUARD (enemy) / ALLY_HOLD (friend) | Done |
 | Prop bit 2 aware | Larger attack radius (60 m) | Approx. |
@@ -82,7 +82,8 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | DYOM 8.1 | MTA DYOM | Status |
 |---|---|---|
 | Objects (DYOM object table, -17 and lower) | Placed objects (`legacy_data.lua` names → MTA models) | Done |
-| Effects (-15, -16, ≤ -388) | — | Missing |
+| Script objects -1 to -15 (money, briefcase, health...) | Placed objects with the real model | Done |
+| Effects (-16 cigar glow, ≤ -388) | — | Missing |
 
 ## Objectives (types 1-22)
 
@@ -123,7 +124,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 
 ## Limits
 
-Legacy missions may hold up to 200 actors, 100 cars, 50 pick-ups and 101 objectives (DYOM's kill / car objectives add
+Legacy missions may hold up to 200 actors, 100 cars, 50 pick-ups and 100 objectives (DYOM's kill / car objectives add
 their own actor or car). Editor missions keep 100 / 50 / 20 / 100.
 
 ## Not part of the legacy player

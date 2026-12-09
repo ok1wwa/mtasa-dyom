@@ -260,7 +260,7 @@ local function cleanMission(m,legacyLimits)
     end
     local MAX_PEDS = legacyLimits and 200 or MAX_PEDS
     local MAX_VEHS = legacyLimits and 100 or MAX_VEHS
-    local MAX_OBJS = legacyLimits and 101 or MAX_OBJS
+    local MAX_OBJS = MAX_OBJS
     local MAX_PICKUPS = legacyLimits and 50 or MAX_PICKUPS
     for key, limit in pairs({peds=MAX_PEDS,vehicles=MAX_VEHS,pickups=MAX_PICKUPS,objectives=MAX_OBJS}) do
         local list = m[key]

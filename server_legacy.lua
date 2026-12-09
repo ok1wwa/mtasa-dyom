@@ -336,7 +336,9 @@ local function mtaObject(model)
     local n = tonumber(model)
     if not n then return nil,"invalid model ID" end
     if n > 0 then return n,"MTA_" .. n end
-    if n == -15 or n == -16 or n <= -388 then return nil,nil,"effect (" .. n .. ") is not a physical object" end
+    -- -1 to -15 are the script's own objects (money bag, briefcase, health, money...); -16 is the cigar glow effect
+    if SCRIPT_PICKUP[n] then return SCRIPT_PICKUP[n],"script object " .. n end
+    if n == -16 or n <= -388 then return nil,nil,"effect (" .. n .. ") is not a physical object" end
     local entry = objectTable[n]
     if not entry then return nil,nil,"unrecognised DYOM object (" .. n .. ")" end
     if not entry.id then return nil,nil,entry.name .. " has no MTA model" end
@@ -484,8 +486,8 @@ function DyomLegacy.translate(m,fileKey)
     local function group(g) return g == 24 and "enemy1" or g == 26 and "enemy2" or g == 25 and "friend" or "neutral" end
     -- actor property bits: 1 hold, 2 aware, 3 follow, 4 headshot, 6 health bar (DYOM_actorpropbit_*)
     local function actorTraits(props,gang,row)
-        local friend = gang == 25
-        if bit(props,1) then row.behaviour = friend and "ALLY_HOLD" or "GUARD" end
+        local friend,enemy = gang == 25,gang == 24 or gang == 26
+        if bit(props,1) and (friend or enemy) then row.behaviour = friend and "ALLY_HOLD" or "GUARD" end
         if bit(props,3) and friend then row.behaviour = "ALLY_FOLLOW" end
         if bit(props,2) then row.attackRadius = 60 end
         if bit(props,4) then row.headshot = "instant" end
@@ -494,10 +496,9 @@ function DyomLegacy.translate(m,fileKey)
 
     -- objective numbering: skipped objective types are removed
     -- the header's wanted limits become a first objective that sets or disables the wanted level
-    local prefix
-    if m.maxWanted == 0 then prefix = {type="disableWantedLevel",text="",timeLimit=0}
-    elseif m.minWanted > 0 then prefix = {type="setWantedLevel",text="",timeLimit=0,stars=math.min(6,m.minWanted),lockWanted=true} end
-    local oldToNew,kept = {},prefix and 1 or 0
+    -- (the header's wanted limits are applied when the mission starts, see stageBuilt: no extra objective, so a
+    -- 100-objective DYOM mission stays at 100 and DYOM objective numbers equal MTA objective numbers)
+    local oldToNew,kept = {},0
     for i,o in ipairs(m.objectives) do
         if MTA_SKIPPED[o.type] then skip(("Objective %d: %s (type %d) is not implemented"):format(i,MTA_SKIPPED[o.type],o.type))
         elseif o.type == 22 and not (mtaAnim(o.anim) or PLAYER_WALK[o.anim] or PLAYER_POSE[o.anim] or o.anim == -11) then
@@ -520,6 +521,8 @@ function DyomLegacy.translate(m,fileKey)
         h = tonumber(h) or 0
         if h >= 1000 then return 0 end
         h = h+LEGACY.HIDE_SHIFT
+        -- DYOM authors use 999 and similar for "never": anything past the last objective never hides
+        if h >= #m.objectives then return 0 end
         for k=math.min(h,#m.objectives),1,-1 do if oldToNew[k] then return oldToNew[k] end end
         return nil
     end
@@ -705,7 +708,6 @@ function DyomLegacy.translate(m,fileKey)
     local function modelOr(model,default) return model and model > 0 and model or default end
     local objectives = {}
     local lastCam
-    if prefix then objectives[1] = prefix end
     for i,o in ipairs(m.objectives) do
         local t = o.type
         local newNum = oldToNew[i]
@@ -787,6 +789,19 @@ function DyomLegacy.translate(m,fileKey)
                     else
                         skip(("Objective %d: cutscene actor %d does not exist, static camera used"):format(i,actorNumber-1))
                         row.mode = "static"
+                    end
+                end
+                if D.cameraActorModes[row.mode] then
+                    local actor = peds[row.target]
+                    if not actor or actor.spawn > newNum or (actor.hide ~= 0 and actor.hide < newNum) then
+                        skip(("Objective %d: cutscene actor is not there at this objective, static camera used"):format(i))
+                        row.mode = "static"
+                    end
+                end
+                -- follow modes ignore the look-at point, and DYOM stores it equal to the camera; MTA needs a direction
+                for _,frame in ipairs({{"cx","cy","cz","lx","ly","lz"},{"ex","ey","ez","elx","ely","elz"}}) do
+                    if row[frame[1]] == row[frame[4]] and row[frame[2]] == row[frame[5]] and row[frame[3]] == row[frame[6]] then
+                        row[frame[5]] = row[frame[5]]+1
                     end
                 end
                 if bit(props,8) then skip(("Objective %d: cutscene slow motion is not supported"):format(i)) end
@@ -975,6 +990,7 @@ function DyomLegacy.translate(m,fileKey)
         peds = peds,vehicles = vehicles,pickups = pickups,objectives = objectives,
     }
     info.playerJetpack = m.player.weapon == 47
+    info.minWanted,info.maxWanted = math.max(0,math.min(6,m.minWanted)),math.max(0,math.min(6,m.maxWanted))
     if bit(m.properties,1) then skip("Mission: riot mode is not supported") end
     return mission,skipped,info
 end
@@ -1178,6 +1194,9 @@ end
 function DyomLegacy.stageBuilt(s,index)
     local info = s.m.legacyInfo
     if not info then return end
+    if index == 0 and DyomWanted and DyomWanted.legacyLimits then
+        DyomWanted.legacyLimits(s.player,info.minWanted or 0,info.maxWanted or 6)
+    end
     if index == 0 and info.playerJetpack and isElement(s.player) then
         setPedWearingJetpack(s.player,true)
         for _,guest in ipairs(s.members or {}) do if isElement(guest) then setPedWearingJetpack(guest,true) end end
