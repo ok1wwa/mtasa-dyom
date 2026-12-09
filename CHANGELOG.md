@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.4.4 - Vehicle trunk inventory
+- Mission authors can equip supported vehicles with four slots for health, armour and weapons, configure amounts and ammo, and set locking, marker, walk-away and refill options.
+- Players can open the trunk from behind the vehicle, browse the four slots with the mouse, keyboard or controller, and confirm weapon replacements.
+- Trunk contents are shared in co-op. A single player can use each trunk at a time, and retry points preserve the inventory and pending refills.
+
 ## 0.4.3 - Route ghost preview (merged from carrec-upgrades)
 - Carrec routes: recording and playback now handle every supported type properly. Planes record and replay their landing gear. Helicopters and planes hold their position at the end of a non-looping route instead of dropping, until a player gets in.
 - Route ghost: a translucent copy of each vehicle with a recorded or waypoint route replays it in the editor, so you can see how it will move. Toggle with the **Ghost preview** button on the Vehicles tab or `/dyomghost`.

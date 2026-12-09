@@ -1,0 +1,328 @@
+local T = DyomTrunk
+local inMission, pending, view, returning = false
+local selected, hovered, candidate = 1
+local yellow = tocolor(255,215,95)
+local white = tocolor(248,246,236)
+local muted = tocolor(176,178,180)
+local hitAreas = {}
+local panelControls = {"fire","aim_weapon","next_weapon","previous_weapon","enter_exit"}
+local shortcuts = {["1"]=1,["2"]=2,["3"]=3,["4"]=4}
+local directions = {
+    arrow_l={-1,0},arrow_r={1,0},arrow_u={0,-1},arrow_d={0,1},
+    pov_left={-1,0},pov_right={1,0},pov_up={0,-1},pov_down={0,1},
+}
+
+local function blocked()
+    return not inMission or isPedDead(localPlayer) or isPedInVehicle(localPlayer)
+        or getElementData(localPlayer,"dyom:incapacitated") or isElementFrozen(localPlayer)
+        or (dyomCameraBusy and dyomCameraBusy())
+end
+
+local function cameraOwnedElsewhere()
+    return dyomCameraBusy and dyomCameraBusy()
+end
+
+local function resetCamera()
+    if not cameraOwnedElsewhere() then setCameraTarget(localPlayer) end
+end
+
+local function closeView(smooth, notify, walkedAway)
+    local current = view
+    if not current then
+        if not smooth and returning then returning = nil; resetCamera() end
+        return
+    end
+    view,hitAreas = nil,{}
+    showCursor(false)
+    if not cameraOwnedElsewhere() then
+        for control,enabled in pairs(current.controls) do toggleControl(control,enabled) end
+    end
+    if notify then triggerServerEvent("dyom:trunkClose",resourceRoot,current.token,walkedAway == true) end
+    if not current.camera then return end
+    if smooth and not cameraOwnedElsewhere() then
+        returning = {from={getCameraMatrix()},target=current.standard,start=getTickCount()}
+    else
+        resetCamera()
+    end
+end
+
+local function acceptsInput()
+    return not (isMTAWindowActive() or guiGetInputEnabled())
+end
+
+local function clearPath(ax,ay,az,bx,by,bz,vehicle)
+    return isLineOfSightClear(ax,ay,az,bx,by,bz,true,true,false,true,false,false,false,vehicle)
+end
+
+local function textAt(text,x,y,w,h,color,scale,align)
+    dxDrawText(text,x+1,y+1,x+w+1,y+h+1,tocolor(0,0,0,215),scale,"default-bold",align,"center",true)
+    dxDrawText(text,x,y,x+w,y+h,color,scale,"default-bold",align,"center",true)
+end
+
+local function findTrunk()
+    candidate = nil
+    if blocked() or pending or view or returning or not acceptsInput() or isCursorShowing() then return end
+    local px,py,pz = getElementPosition(localPlayer)
+    local limit = T.openRadius
+    for _,vehicle in ipairs(getElementsByType("vehicle",root,true)) do
+        if getElementDimension(vehicle) == getElementDimension(localPlayer)
+            and getElementInterior(vehicle) == getElementInterior(localPlayer) then
+            local data = getElementData(vehicle,T.dataKey,false)
+            local spec = data and T.profile(getElementModel(vehicle))
+            local matrix = spec and getElementMatrix(vehicle)
+            if matrix then
+                local x,y,z = T.point(matrix,spec)
+                local range = getDistanceBetweenPoints3D(x,y,z,px,py,pz)
+                if range <= limit and T.isBehind(matrix,spec,px,py) then
+                    local bx,by,bz = T.world(matrix,0,-spec.rear,spec.height)
+                    local obstruction = not clearPath(px,py,pz,bx,by,bz,vehicle)
+                    candidate = {vehicle=vehicle,data=data,x=bx,y=by,z=bz,
+                        obstruction=obstruction, available=T.vehicleAvailable(vehicle,matrix,spec)}
+                    limit = range
+                end
+            end
+        end
+    end
+    return candidate
+end
+
+-- Keep E from firing a second mission interaction in the same frame.
+function dyomTrunkCapturesInteract()
+    return view ~= nil or pending ~= nil
+end
+
+local function drawPrompt(sw,sh)
+    if not candidate then return end
+    local c = candidate
+    local prompt = c.obstruction and "No room to open the trunk"
+        or not c.available and "Trunk unavailable" or c.data.locked and "E  Locked trunk" or "E  Open trunk"
+    if c.data.marker then
+        local x,y = getScreenFromWorldPosition(c.x,c.y,c.z+0.38)
+        if x then
+            textAt("▼",x-18,y-12,36,24,yellow,1.3,"center")
+            textAt(prompt,x-125,y+11,250,24,white,1,"center")
+            return
+        end
+    end
+    textAt(prompt,sw/2-145,sh*0.69,290,24,white,1,"center")
+end
+
+local function slotDetails(slot)
+    if not slot then return "Empty","",false end
+    local item, amount = slot.item,slot.amount
+    local name = T.itemName(item)
+    if item == "health" then
+        local full = getElementHealth(localPlayer) >= DyomOptions.healthLimit(localPlayer)-0.01
+        return name,full and "Health already full" or "+"..amount.." health",not full
+    elseif item == "armour" then
+        local full = getPedArmor(localPlayer) >= 100
+        return name,full and "Armour already full" or "+"..amount.." armour",not full
+    end
+    local weaponSlot = getSlotFromWeapon(item)
+    local previous = getPedWeapon(localPlayer,weaponSlot)
+    local ammo = weaponSlot >= 2 and weaponSlot <= 9
+    if previous ~= 0 and previous ~= item then
+        return name,("Replaces %s%s"):format(T.itemName(previous),ammo and (" · "..amount.." ammo") or ""),true,previous
+    end
+    return name,ammo and ((previous == item and "+" or "")..amount.." ammo") or "Equip",true
+end
+
+local function pick(index)
+    if not view or getTickCount()-view.start < 500 then return end
+    local slot = view.slots[index]
+    local _,_,usable,replacement = slotDetails(slot)
+    if not usable then return end
+    if replacement and (view.confirmIndex ~= index or view.confirmWeapon ~= replacement) then
+        view.confirmIndex,view.confirmWeapon = index,replacement
+        return
+    end
+    view.confirmIndex = nil
+    triggerServerEvent("dyom:trunkTake",resourceRoot,view.token,index,replacement)
+end
+
+local function blend(from,to,t)
+    local matrix = {}
+    local eased = t*t*(3-2*t)
+    for i=1,6 do matrix[i] = from[i]+(to[i]-from[i])*eased end
+    setCameraMatrix(unpack(matrix))
+end
+
+local function drawItems(matrix,spec)
+    if not view.camera then return end
+    for i,slot in ipairs(view.slots) do
+        if slot then
+            local x,y,z = T.world(matrix,i%2 == 1 and -spec.width or spec.width,
+                -spec.rear+(i <= 2 and 0.62 or 0.20),spec.height+0.20)
+            local sx,sy = getScreenFromWorldPosition(x,y,z)
+            if sx then
+                local active = selected == i
+                local tint = active and yellow or white
+                dxDrawRectangle(sx-15,sy-15,30,30,tocolor(26,28,30,225))
+                if slot.item == "health" then
+                    dxDrawRectangle(sx-7,sy-2,14,4,tint)
+                    dxDrawRectangle(sx-2,sy-7,4,14,tint)
+                else
+                    local icon = slot.item == "armour" and "armour" or "rifle"
+                    dxDrawImage(sx-10,sy-10,20,20,"client/ui/"..icon..".png",0,0,0,tint)
+                end
+                textAt(tostring(i),sx+7,sy+4,10,14,tint,0.8,"center")
+                hitAreas[#hitAreas+1] = {i=i,x=sx-15,y=sy-15,w=30,h=30}
+            end
+        end
+    end
+end
+
+local function drawPanel(sw,sh)
+    local w = math.min(540,sw-32)
+    local x,y = (sw-w)/2,sh-175
+    dxDrawRectangle(x,y,w,157,tocolor(17,19,21,220))
+    textAt("TRUNK",x+12,y+4,w-24,20,yellow,1,"left")
+    local cellW = (w-30)/2
+    for i=1,T.slotCount do
+        local name,detail,usable = slotDetails(view.slots[i])
+        local left,top = x+10+((i-1)%2)*(cellW+10),y+28+math.floor((i-1)/2)*47
+        local border = selected == i and yellow or tocolor(70,73,75)
+        dxDrawRectangle(left,top,cellW,41,border)
+        dxDrawRectangle(left+1,top+1,cellW-2,39,tocolor(34,37,40,248))
+        textAt(("%d   %s"):format(i,name),left+8,top+2,cellW-16,19,usable and white or muted,1,"left")
+        if detail ~= "" then textAt(detail,left+8,top+20,cellW-16,17,muted,0.93,"left") end
+        hitAreas[#hitAreas+1] = {i=i,x=left,y=top,w=cellW,h=41}
+    end
+    local hint = view.confirmIndex == selected and "Click or press confirm again to replace your weapon"
+        or "Click / Enter / A  Take     Arrows / D-pad  Select     Backspace / B  Close"
+    textAt(hint,x+7,y+122,w-14,28,white,0.95,"center")
+end
+
+local function pointer(x,y)
+    for _,area in ipairs(hitAreas) do
+        if x >= area.x and x <= area.x+area.w and y >= area.y and y <= area.y+area.h then return area.i end
+    end
+end
+
+for _,name in ipairs({"trunkOpened","trunkSlots","trunkClosed","trunkRejected"}) do addEvent("dyom:"..name,true) end
+
+addEventHandler("dyom:trunkRejected",resourceRoot,function() pending = nil end)
+
+addEventHandler("dyom:trunkOpened",resourceRoot,function(vehicle,token)
+    local request = pending
+    pending = nil
+    if not request or request.vehicle ~= vehicle or blocked() or not isElement(vehicle) or isCursorShowing() then
+        return triggerServerEvent("dyom:trunkClose",resourceRoot,token,false)
+    end
+    local matrix = getElementMatrix(vehicle)
+    local spec = T.profile(getElementModel(vehicle))
+    if not matrix or not spec then return triggerServerEvent("dyom:trunkClose",resourceRoot,token,false) end
+    local cx,cy,cz = T.world(matrix,spec.width*0.6,-spec.rear-2.85,spec.height+1.6)
+    local lx,ly,lz = T.world(matrix,0,-spec.rear+0.45,spec.height)
+    local camera = getVehicleComponentPosition(vehicle,"boot_dummy")
+        and clearPath(lx,ly,lz,cx,cy,cz,vehicle)
+    returning = nil
+    view = {vehicle=vehicle,token=token,spec=spec,start=getTickCount(),slots={},camera=camera,
+        standard={getCameraMatrix()},target={cx,cy,cz,lx,ly,lz},origin=matrix[4],controls={}}
+    for _,control in ipairs(panelControls) do
+        view.controls[control] = isControlEnabled(control)
+        toggleControl(control,false)
+    end
+    selected,hovered = 1,nil
+    -- Keep movement active so stepping away can close the view.
+    showCursor(true,false)
+end)
+
+addEventHandler("dyom:trunkSlots",resourceRoot,function(token,slots)
+    if view and view.token == token then
+        view.slots = slots
+        view.confirmIndex = nil
+    end
+end)
+addEventHandler("dyom:trunkClosed",resourceRoot,function(token,smooth)
+    if view and view.token == token then closeView(smooth,false) end
+end)
+
+addEventHandler("onClientRender",root,function()
+    local now = getTickCount()
+    local sw,sh = guiGetScreenSize()
+    if returning then
+        local t = (now-returning.start)/250
+        if t >= 1 or blocked() then returning = nil; resetCamera()
+        else blend(returning.from,returning.target,t) end
+    end
+    if pending and now-pending.start > 2000 then pending = nil end
+    if not view then
+        findTrunk()
+        drawPrompt(sw,sh)
+        return
+    end
+
+    local vehicle,spec = view.vehicle,view.spec
+    if blocked() or not isElement(vehicle) or not isElementStreamedIn(vehicle)
+        or getElementDimension(vehicle) ~= getElementDimension(localPlayer)
+        or getElementInterior(vehicle) ~= getElementInterior(localPlayer) then
+        return closeView(false,true)
+    end
+    local matrix = getElementMatrix(vehicle)
+    if not T.vehicleAvailable(vehicle,matrix,spec) or T.vehicleMoved(matrix,view.origin) then
+        return closeView(false,true)
+    end
+    local x,y,z = T.point(matrix,spec)
+    local px,py,pz = getElementPosition(localPlayer)
+    if getDistanceBetweenPoints3D(px,py,pz,x,y,z) > T.leaveRadius then return closeView(true,true,true) end
+
+    if view.camera then blend(view.standard,view.target,math.min(1,(now-view.start)/650)) end
+    if now-view.start < 400 then return end
+    hitAreas = {}
+    drawItems(matrix,spec)
+    drawPanel(sw,sh)
+end)
+
+addEventHandler("onClientCursorMove",root,function(_,_,x,y)
+    if not view then return end
+    local index = pointer(x,y)
+    if index and index ~= hovered then
+        selected = index
+        if view.confirmIndex ~= selected then view.confirmIndex = nil end
+    end
+    hovered = index
+end)
+
+addEventHandler("onClientClick",root,function(button,state,x,y)
+    if not view or button ~= "left" or state ~= "down" or not acceptsInput() then return end
+    local index = pointer(x,y)
+    if index then selected = index; pick(index) end
+end)
+
+addEventHandler("onClientKey",root,function(key,down)
+    if not acceptsInput() then return end
+    if view then
+        local direction, shortcut = directions[key],shortcuts[key]
+        local confirm = key == "enter" or key == "num_enter" or key == "joy1"
+        local exit = key == "backspace" or key == "joy2"
+        if not (confirm or direction or shortcut or exit) then return end
+        if not down then return end
+        cancelEvent()
+        if exit then closeView(true,true)
+        elseif confirm then pick(selected)
+        elseif shortcut then selected = shortcut; view.confirmIndex = nil
+        else
+            local col,row = (selected-1)%2,math.floor((selected-1)/2)
+            selected = 1+(col+direction[1])%2+2*((row+direction[2])%2)
+            view.confirmIndex = nil
+        end
+    elseif down and key == "e" and findTrunk() then
+        cancelEvent()
+        pending = {vehicle=candidate.vehicle,start=getTickCount()}
+        triggerServerEvent("dyom:interactMission",resourceRoot,candidate.vehicle,candidate.obstruction)
+    end
+end,true,"high+1")
+
+local function finishMissionView()
+    inMission,pending,candidate = false,nil,nil
+    closeView(false,false)
+end
+addEventHandler("dyom:started",resourceRoot,function() inMission = true end)
+addEventHandler("dyom:ended",resourceRoot,finishMissionView,false,"high")
+addEventHandler("dyom:banner",resourceRoot,finishMissionView,false,"high")
+addEventHandler("dyom:objective",resourceRoot,function()
+    pending = nil
+    closeView(false,true)
+end,false,"high")
+addEventHandler("onClientResourceStop",resourceRoot,finishMissionView)

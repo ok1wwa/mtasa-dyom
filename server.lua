@@ -344,6 +344,8 @@ local function cleanMission(m)
         if not ok then return nil,("Vehicle #%d. %s"):format(i,err) end
         row.model = getVehicleNameFromModel(model) and model or (v.model == nil and 411 or nil)
         if not row.model then return nil,("Vehicle #%d has an unknown model."):format(i) end
+        ok,err = DyomTrunk.validate(row)
+        if not ok then return nil,("Vehicle #%d. %s"):format(i,err) end
         row.upgrades = readVehicleUpgrades(row.model,v.upgrades)
         if not row.upgrades then return nil,("Vehicle #%d has incompatible or duplicate upgrades."):format(i) end
         if v.plateText ~= nil and (type(v.plateText) ~= "string" or #v.plateText > 8
@@ -670,7 +672,7 @@ local function personalPickup(s,list,data,onCollect)
         if kind == 2 then giveWeapon(player,amount,data.ammo,true)
         elseif kind == 1 then setPedArmor(player,math.min(100,getPedArmor(player)+amount))
         elseif kind == 0 then
-            local maxHealth = 100+math.max(0,(getPedStat(player,24)-569)/4.31)
+            local maxHealth = D.healthLimit(player)
             setElementHealth(player,math.max(getElementHealth(player),math.min(maxHealth,getElementHealth(player)+amount)))
         end
         claimed[player] = true
@@ -832,6 +834,14 @@ local function startActor(s, data)
     return ped
 end
 
+local function canUseTrunk(s, player)
+    local objective = s.m.objectives[s.idx]
+    local kind = objective and objective.type
+    return activeMember(s,player) and not (s.failed or s.done or s.restoring or s.cutsceneElement
+        or isElementFrozen(player) or (player == s.player and s.playerAnimation)
+        or kind == "cutscene" or kind == "playerRoute")
+end
+
 local function startVehicle(s, data)
     local vehicle = track(s,s.all,createVehicle(data.model,data.x,data.y,data.z,0,0,data.rot),data.interior)
     if not vehicle then return nil end
@@ -845,6 +855,7 @@ local function startVehicle(s, data)
     end
     D.applyVehiclePaint(vehicle,data)
     D.applyVehicleParts(vehicle,data)
+    DyomTrunk.register(s,vehicle,data,canUseTrunk)
     return vehicle
 end
 
@@ -1948,6 +1959,7 @@ end
 function advance(p)
     local s = running[p]
     if not s or s.failed or s.done then return end
+    DyomTrunk.closeMission(s)
     clearCur(s)
     if not s.vehicleRulesUntil or s.idx >= s.vehicleRulesUntil then
         clearVehicleRules(s)
@@ -1959,6 +1971,7 @@ end
 function finishMission(s)
     local p = s.player
     s.done = true
+    DyomTrunk.closeMission(s)
     freezeClock(s)
     local timeText = clockText(s)
     stopVehicleRoutes(s)
@@ -1974,6 +1987,7 @@ end
 function failMission(s, reason)
     if s.failed or s.done then return end
     s.failed = true
+    DyomTrunk.closeMission(s)
     freezeClock(s)
     for player in pairs(s.rescues) do closeRescue(s,player) end
     stopVehicleRoutes(s)
@@ -2084,9 +2098,11 @@ captureRetryPoint = function(s,o)
         index=s.idx,personalPickups=s.personalPickups,players={},vehicles={},peds={},pickups={},items={},collected={},env=copyFields(s.env),
         objects=DyomObjects.captureRunState(s.player),
         clock=s.clock and {elapsed=clockElapsed(s),total=s.clock.total,off=s.clock.off} or nil}
+    local now = getTickCount()
     for id,car in pairs(s.vehs) do
         if isElement(car) then
             local state = entityState(car)
+            state.trunk = DyomTrunk.capture(car,now)
             state.blown,state.engine,state.locked = isVehicleBlown(car),getVehicleEngineState(car),isVehicleLocked(car)
             state.paintjob = getVehiclePaintjob(car)
             state.colors = {getVehicleColor(car,true)}
@@ -2149,9 +2165,11 @@ restoreRetryPoint = function(s,point)
             warpPedIntoVehicle(ped,vehicle,state.seat)
         end
     end
+    local now = getTickCount()
     for id,state in pairs(point.vehicles) do
         local car = s.vehs[id]
         restoreEntity(car,state)
+        DyomTrunk.restore(car,state.trunk,now)
         setVehicleColor(car,unpack(state.colors))
         setVehiclePaintjob(car,state.paintjob)
         setVehicleLocked(car,state.locked)
@@ -2567,25 +2585,32 @@ for _, e in ipairs({ "dyom:editor", "dyom:test", "dyom:stop", "dyom:save", "dyom
     addEvent(e, true)
 end
 
-addEventHandler("dyom:interactMission",resourceRoot,function()
+local function useMissionTarget(s, player)
+    if tryRescue(s,player) then return true end
+    local x,y,z = getElementPosition(player)
+    for _,item in pairs(s.items) do
+        local position = item.position
+        if not item.carrier and position and position.interior == getElementInterior(player)
+            and getDistanceBetweenPoints3D(x,y,z,position.x,position.y,position.z) <= 3 then
+            clearItemDrop(item)
+            item.carrier,item.position = player,nil
+            reportInventory(s)
+            return true
+        end
+    end
+    return s.objectiveInteract and s.objectiveInteract(player)
+end
+
+addEventHandler("dyom:interactMission",resourceRoot,function(trunk, obstructed)
     if source ~= resourceRoot or not client then return end
     local s = busy(client)
     local current = s and s.m.objectives[s.idx]
-    if not current or current.type == "cutscene" or s.failed or s.done
-        or not activeMember(s,client) or isPedInVehicle(client) then return end
-    if tryRescue(s,client) then return end
-    for _,item in pairs(s.items) do
-        local position = item.position
-        local x,y,z = getElementPosition(client)
-        if not item.carrier and position and position.interior == getElementInterior(client)
-            and getDistanceBetweenPoints3D(x,y,z,position.x,position.y,position.z) <= 3 then
-            clearItemDrop(item)
-            item.carrier,item.position = client,nil
-            reportInventory(s)
-            return
-        end
+    local eligible = current and current.type ~= "cutscene" and not s.failed and not s.done
+        and activeMember(s,client) and not isPedInVehicle(client)
+    local used = eligible and useMissionTarget(s,client)
+    if trunk and (used or not eligible or obstructed == true or not DyomTrunk.open(client,trunk)) then
+        triggerClientEvent(client,"dyom:trunkRejected",resourceRoot)
     end
-    if s.objectiveInteract then s.objectiveInteract(client) end
 end)
 
 addEventHandler("dyom:retryDecision",resourceRoot,function(ticket,retry,restart)
