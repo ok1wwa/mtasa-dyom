@@ -70,8 +70,20 @@ local function removeEffect(s, entry)
     if entry and entry.effect then
         if isTimer(entry.timer) then killTimer(entry.timer) end
         entry.timer = nil
-        rawTriggerClient(sessionAudience(s), "dyom:effectClear", resourceRoot, entry.id)
+        rawTriggerClient(sessionAudience(s), entry.sound and "dyom:soundClear" or "dyom:effectClear", resourceRoot, entry.id)
     end
+end
+
+-- Sound objects play on the clients (client/object_sound.lua); the entry only tracks the lifecycle.
+local function installSound(s, id, spec)
+    local entry = { id = id, spec = spec, hp = 1, maxHp = 1, broken = false, effect = true, sound = true }
+    s.objects[id] = entry
+    local snd = spec.sound
+    if snd.url ~= "" then
+        rawTriggerClient(sessionAudience(s), "dyom:soundSet", resourceRoot, id, snd.url, snd.volume,
+            spec.x, spec.y, spec.z, snd.radius, snd.loop, spec.interior)
+    end
+    return entry
 end
 
 local function installEffect(s, id, spec)
@@ -285,6 +297,7 @@ local function watchAttached(s)
 end
 
 local function spawnObjectEntry(s, id, spec, noMove)
+    if spec.sound then return installSound(s, id, spec) end
     if spec.effect then return installEffect(s, id, spec) end
     if spec.camera then
         -- security cameras are drawn and run client-side (client/cameras.lua), no server object

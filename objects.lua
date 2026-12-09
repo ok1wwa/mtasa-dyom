@@ -335,6 +335,54 @@ local function decodeEffect(text)
     return normalizeEffect(raw)
 end
 
+-- Sound objects: an invisible placed point that plays a sound (mp3 / ogg link, Drive / Dropbox or YouTube) in 3D while
+-- it is active (between its Spawn and Hide objective). The sound gets quieter with distance and is silent beyond
+-- its radius. No server object; the sound is played on the clients.
+O.SOUND_MODEL = 1318   -- arrow, only a marker for the editor
+O.SOUND_FIELDS = {
+    { key = "url",    label = "Sound: link (mp3 / ogg / YouTube)",   default = "",  length = 400 },
+    { key = "volume", label = "Sound: volume %",                     default = 80, min = 0, max = 100 },
+    { key = "radius", label = "Sound: audible radius (m)",           default = 40, min = 5, max = 300, float = true },
+    { key = "loop",   label = "Sound: loop",                         default = true },
+}
+
+function O.defaultSound()
+    local snd = {}
+    for _, field in ipairs(O.SOUND_FIELDS) do snd[field.key] = field.default end
+    return snd
+end
+
+local function normalizeSound(raw)
+    if type(raw) ~= "table" then return nil end
+    local url = tostring(raw.url or "")
+    local D = DyomOptions
+    if D and D.musicUrl then url = D.musicUrl(url) or "" end
+    return {
+        url = url,
+        volume = clamp(math.floor(tonumber(raw.volume) or 80), 0, 100),
+        radius = clamp(tonumber(raw.radius) or 40, 5, 300),
+        loop = raw.loop ~= false and raw.loop ~= 0,
+    }
+end
+
+local SOUND_PREFIX = "snd~"
+local function hexText(text)   -- links are longer than names, so they get their own hex helpers
+    return (tostring(text):sub(1, 400):gsub(".", function(ch) return ("%02X"):format(ch:byte()) end))
+end
+local function unhexText(hex)
+    if type(hex) ~= "string" or #hex % 2 ~= 0 or (hex ~= "" and not hex:match("^%x+$")) then return "" end
+    return (hex:gsub("%x%x", function(pair) return string.char(tonumber(pair, 16)) end))
+end
+local function encodeSound(snd)
+    return SOUND_PREFIX .. hexText(snd.url) .. "~" .. snd.volume .. "~" .. ("%.1f"):format(snd.radius) .. "~" .. (snd.loop and 1 or 0)
+end
+local function decodeSound(text)
+    if type(text) ~= "string" or text:sub(1, #SOUND_PREFIX) ~= SOUND_PREFIX then return nil end
+    local url, volume, radius, loop = text:sub(#SOUND_PREFIX + 1):match("^([^~]*)~([^~]*)~([^~]*)~([^~]*)$")
+    if not url then return nil end
+    return normalizeSound({ url = unhexText(url), volume = tonumber(volume), radius = tonumber(radius), loop = tonumber(loop) ~= 0 })
+end
+
 O.CAMERA_MODEL = 1886
 O.CAMERA_ACTIONS = { "fail", "alarm" }
 O.CAMERA_FIELDS = {
@@ -433,7 +481,7 @@ function O.normalize(raw)
     local rz = (tonumber(raw.rz ~= nil and raw.rz or raw.rot) or 0) % 360
     local arrowColor = tostring(raw.arrowColor or "default")
     -- attached to a mission vehicle (not for cameras and effects; an attached object has no route of its own)
-    local attachedTo = (raw.camera or raw.effect) and 0 or clamp(math.floor(tonumber(raw.car) or 0), 0, 50)
+    local attachedTo = (raw.camera or raw.effect or raw.sound) and 0 or clamp(math.floor(tonumber(raw.car) or 0), 0, 50)
     local D = DyomOptions
     if arrowColor ~= "default" and not (D and D.arrowColors and D.arrowColors[arrowColor]) then
         arrowColor = "default"
@@ -458,7 +506,8 @@ function O.normalize(raw)
         arrowColor = arrowColor,
         camera = normalizeCamera(raw.camera),
         effect = normalizeEffect(raw.effect),
-        move = (not raw.camera and not raw.effect and attachedTo == 0) and normalizeMove(raw.move) or nil,
+        sound = normalizeSound(raw.sound),
+        move = (not raw.camera and not raw.effect and not raw.sound and attachedTo == 0) and normalizeMove(raw.move) or nil,
         car = attachedTo,
         ax = clamp(tonumber(raw.ax) or 0, -30, 30), ay = clamp(tonumber(raw.ay) or 0, -30, 30),
         az = clamp(tonumber(raw.az) or 0, -30, 30),
@@ -488,6 +537,8 @@ function O.encode(list)
             if obj.car > 0 then
                 token = token .. ",,," .. "," .. ("%d:%.3f:%.3f:%.3f:%.2f:%.2f:%.2f"):format(
                     obj.car, obj.ax, obj.ay, obj.az, obj.arx, obj.ary, obj.arz)
+            elseif obj.sound then
+                token = token .. ",,," .. encodeSound(obj.sound)
             elseif obj.effect then
                 token = token .. ",,," .. encodeEffect(obj.effect)
             elseif obj.move then
@@ -562,7 +613,8 @@ function O.decode(data)
                 name = fromHexStr(nhex),
                 camera = decodeCamera(cam),
                 move = decodeMove(mv),
-                effect = decodeEffect(fx),
+                effect = not decodeSound(fx) and decodeEffect(fx) or nil,
+                sound = decodeSound(fx),
                 car = attach.car, ax = attach.ax, ay = attach.ay, az = attach.az,
                 arx = attach.arx, ary = attach.ary, arz = attach.arz,
             })

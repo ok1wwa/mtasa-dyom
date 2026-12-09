@@ -277,6 +277,11 @@ local function cleanMission(m)
     if not music then return nil,musicError end
     c.music = music
     c.musicVolume = clamp(int(m.musicVolume,60,100),0,100)
+    c.musicMuteFrom = clamp(int(m.musicMuteFrom,0,100),0,100)
+    c.musicMuteTo = clamp(int(m.musicMuteTo,0,100),0,100)
+    if c.musicMuteTo > 0 and c.musicMuteTo <= c.musicMuteFrom then
+        return nil,"The music must stay muted at least one objective: \"Resume at\" has to be higher than \"Mute from\"."
+    end
 
     local s = m.start
     c.start = {
@@ -386,6 +391,10 @@ local function cleanMission(m)
         local ok, err = D.apply(D.objective(o.type),o,row)
         if not ok then return nil,("Objective #%d. %s"):format(i,err) end
         row.timeLimit = row.timeLimit or 0
+        local sound,soundError = D.musicUrl(row.sound)
+        if not sound then return nil,("Objective #%d. %s"):format(i,soundError) end
+        row.sound = sound ~= "" and sound or nil
+        if not row.sound then row.soundVolume,row.soundLoop = nil,nil end
         if row.interior == -1 then row.interior = c.start.int end
         if o.type == "collect" and row.weapon > 0 and not weaponAllowed(row.weapon) then
             return nil,("Objective #%d has an invalid weapon."):format(i)
@@ -1531,6 +1540,14 @@ function beginObjective(s)
     if kind == "countdown" then clock = o.seconds end
     triggerClientEvent(audience(s),"dyom:objective",resourceRoot,(kind == "message" or kind == "wait" or kind == "cutscene" or kind == "dialogue" or kind == "playerDialogue" or kind == "phoneCall") and "" or text,
         clock,s.idx,#m.objectives)
+    if (m.music or "") ~= "" and (m.musicMuteFrom or 0) > 0 then
+        -- mission music is muted for the objectives from "mute from" up to (not including) "resume at" (0 = to the end)
+        local from,to = m.musicMuteFrom,m.musicMuteTo or 0
+        triggerClientEvent(audience(s),"dyom:musicGate",resourceRoot,s.idx >= from and (to == 0 or s.idx < to))
+    end
+    if (o.sound or "") ~= "" then
+        triggerClientEvent(audience(s),"dyom:objectiveSound",resourceRoot,o.sound,o.soundVolume or 80,o.soundLoop == true)
+    end
     local function markPickups(ids)
         for _,id in ipairs(ids) do
             local pickup = s.pickups[id]
