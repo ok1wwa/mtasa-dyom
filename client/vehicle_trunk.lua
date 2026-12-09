@@ -196,8 +196,8 @@ local function drawPanel(sw,sh)
             active and yellow or muted,1.0*scale,"right")
         hitAreas[#hitAreas+1] = {i=i,x=left,y=top,w=cellW,h=cellH}
     end
-    local hint = view.confirmIndex == selected and "Click or press confirm again to replace your weapon"
-        or "Click / Enter  Take     Right click  Close"
+    local hint = view.confirmIndex == selected and "Click again to replace your weapon"
+        or "Left click  Take     Right click  Close"
     textAt(hint,x+pad,y+179*scale,w-2*pad,24*scale,white,1.0*scale,"center")
 end
 
