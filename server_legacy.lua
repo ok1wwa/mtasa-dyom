@@ -17,6 +17,10 @@
 -------------------------------------------------------------------------------
 
 local LEGACY = {
+    -- Enemy balance for DYOM missions (DYOM authors often use 250-500 health, which MTA peds take literally):
+    HEALTH_EXTRA = 0.25,   -- health above 100 counts this much (250 -> 138, 500 -> 150)
+    HEALTH_MAX = 150,      -- highest actor health
+    ENEMY_DAMAGE = 0.5,    -- damage legacy actors deal to players (1 = full)
     SPAWN_SHIFT = 1,   -- DYOM objective j (0-based) = MTA objective j+1. Try 0 if actors show up one objective late.
     HIDE_SHIFT = 0,    -- extra shift for hide numbers
     Z_PED = 1.0,       -- DYOM stores ground level, MTA places the centre
@@ -361,7 +365,8 @@ end
 local function actorHealth(raw)
     raw = tonumber(raw) or 0
     if raw <= 0 then return 100 end
-    return math.max(1,math.min(200,math.floor(raw+0.5)))
+    if raw > 100 then raw = 100+(raw-100)*LEGACY.HEALTH_EXTRA end
+    return math.max(1,math.min(LEGACY.HEALTH_MAX,math.floor(raw+0.5)))
 end
 -- DYOM cars use GTA health (1000 = undamaged); MTA uses integrity steps in %
 local function carIntegrity(raw)
@@ -990,6 +995,7 @@ function DyomLegacy.translate(m,fileKey)
         peds = peds,vehicles = vehicles,pickups = pickups,objectives = objectives,
     }
     info.playerJetpack = m.player.weapon == 47
+    info.damageScale = LEGACY.ENEMY_DAMAGE
     info.minWanted,info.maxWanted = math.max(0,math.min(6,m.minWanted)),math.max(0,math.min(6,m.maxWanted))
     if bit(m.properties,1) then skip("Mission: riot mode is not supported") end
     return mission,skipped,info
