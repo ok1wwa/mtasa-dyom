@@ -3,6 +3,17 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5.10 - Co-op and police fixes (regular and legacy)
+- Fixed: after a mission ended (passed, failed, /exitmission) during a legacy walk route, the player kept walking forward with turning disabled. The walk now stops with its objective, the end of the mission and death, and the end of every mission releases forward / turn / sprint controls as a safety net. The legacy walk also called setPedControlState without the player argument.
+- The end of a mission also clears any animation left on the player, detaches a glued player and ends a drive-by pose.
+- NPCs now notice the co-op partner: an actor hit by any player turns on that player for 15 s, with a sight radius of at least 60 m (actors ignored attackers outside their attack radius, 5 m by default). Hits by a teammate on a ped synced by another player reach the AI too (the duplicate damage is still cancelled).
+- NPC sync: an actor moves to the nearest player's game when its current syncer is more than 60 m away (was 90 m) and a teammate is at least 25 m closer.
+- Police: a teammate's shots on a cop synced by another player were dropped, so cops seemed unkillable ("terminator"). Police now use the same co-op damage relay and syncer handover as mission actors.
+- Police balance: killing mission enemies or friends gives no wanted level (neutral bystanders and traffic a little). The first cop killed gives 1 star; after that about 4 more kills per star. Gunfire and hits on cops are throttled and add little; vehicle explosions add little. Stars rise by at most one every 15 s. Example: 1 cop kill = 1 star, 5 = 2 stars, 11 = 3 stars.
+- Traffic pedestrians walk instead of sliding on the second player's screen (their movement is mirrored like mission actors and police).
+- Legacy: killed actors drop their weapon, as in DYOM 8.1.
+- Untested in MTA.
+
 ## 0.5.9.5 - Random mission: base64 fix
 - The client -> server transfer used base64Encode / base64Decode, which current MTA versions no longer allow; now encodeString / decodeString ("base64").
 - Note for servers hosted over Radmin VPN (or any LAN-only adapter): if `<serverip>` in mtaserver.conf is the VPN address, MTA sends all outgoing requests through that adapter, which has no internet (status 28 timeouts). Leave `<serverip>` empty; players can still join through the VPN address.

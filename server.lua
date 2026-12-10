@@ -2261,7 +2261,10 @@ local function snapshot(p)
 end
 
 local function restorePlayer(p,v)
-    if isPedInVehicle(p) then removePedFromVehicle(p) end
+    -- nothing the mission did to the body may outlive it: glue, drive-by pose, a (looping) animation
+    if isElementAttached(p) then detachElements(p) end
+    if isPedInVehicle(p) then setPedDoingGangDriveby(p,false); removePedFromVehicle(p) end
+    if not isPedDead(p) then setPedAnimation(p) end
     if isPedDead(p) then
         spawnPlayer(p,v.x,v.y,v.z,v.rot,v.skin,v.int,v.dim,v.team)
     else
@@ -2750,7 +2753,8 @@ addEventHandler("dyom:pedMovement",resourceRoot,function(movement)
     for ped,value in pairs(movement) do
         if count < 64 and type(value) == "number" and value >= 1 and value <= 13
             and isElement(ped) and getElementType(ped) == "ped"
-            and (own[ped] or (getElementData(ped,"dyom:police") and getElementDimension(ped) == s.dim)) then
+            and (own[ped] or ((getElementData(ped,"dyom:police") or getElementData(ped,"dyom:traffic"))
+                and getElementDimension(ped) == s.dim)) then
             local gait = value % 10
             if (gait == 1 or gait == 2 or gait == 3) and not isPedDead(ped) and not isPedInVehicle(ped)
                 and getElementSyncer(ped) == client then

@@ -10,9 +10,9 @@ local function finish(report)
     if not walk then return end
     local id = walk.id
     walk = nil
-    setPedControlState("forwards", false)
-    setPedControlState("walk", false)
-    setPedControlState("sprint", false)
+    setPedControlState(localPlayer,"forwards", false)
+    setPedControlState(localPlayer,"walk", false)
+    setPedControlState(localPlayer,"sprint", false)
     setBlocked(false)
     if report then triggerServerEvent("dyom:legacyWalkDone", resourceRoot, id) end
 end
@@ -41,9 +41,9 @@ addEventHandler("onClientPreRender", root, function()
         return
     end
     setPedRotation(localPlayer, -math.deg(math.atan2(dx, dy)) % 360)
-    setPedControlState("forwards", true)
-    setPedControlState("walk", walk.gait == 1)
-    setPedControlState("sprint", walk.gait == 3)
+    setPedControlState(localPlayer,"forwards", true)
+    setPedControlState(localPlayer,"walk", walk.gait == 1)
+    setPedControlState(localPlayer,"sprint", walk.gait == 3)
     -- stuck on something for a while: skip to the next point
     local moved = (x - walk.lx) ^ 2 + (y - walk.ly) ^ 2
     if moved > 0.0025 then walk.lastMove, walk.lx, walk.ly = getTickCount(), x, y
@@ -55,3 +55,24 @@ addEventHandler("onClientPreRender", root, function()
 end)
 
 addEventHandler("onClientResourceStop", resourceRoot, function() if walk then finish(false) end end)
+
+-- the walk ends with its objective; the end of a mission (passed, failed, /exitmission) or death always releases the
+-- player. Without this the player kept walking forward with turning disabled after leaving a mission mid-walk.
+addEvent("dyom:objective", true)
+addEvent("dyom:ended", true)
+addEvent("dyom:banner", true)
+addEventHandler("dyom:objective", resourceRoot, function() finish(false) end)
+addEventHandler("onClientPlayerWasted", localPlayer, function() finish(false) end)
+local function release()
+    finish(false)
+    -- safety net: nothing a mission pressed or disabled may outlive it
+    for _, control in ipairs({"forwards", "backwards", "left", "right", "walk", "sprint"}) do
+        setPedControlState(localPlayer, control, false)
+    end
+    if not dyomCutsceneActive then
+        for _, control in ipairs(BLOCKED) do toggleControl(control, true) end
+        for _, control in ipairs({"forwards", "backwards", "sprint", "walk"}) do toggleControl(control, true) end
+    end
+end
+addEventHandler("dyom:ended", resourceRoot, release)
+addEventHandler("dyom:banner", resourceRoot, release)

@@ -2,10 +2,12 @@
 -- Ensures shots, melee hits, explosions, and vehicle impacts from ANY co-op player
 -- (host or guest) register reliably on mission actors without double-damage.
 
+-- mission actors and police (police have "dyom:police" instead of a group; without them here a teammate's shots on
+-- a cop synced by another player were dropped and cops seemed unkillable)
 local function isMissionPed(ped)
     return isElement(ped) and getElementType(ped) == "ped"
         and getElementDimension(ped) ~= 0
-        and getElementData(ped, "dyom:group") ~= false
+        and (getElementData(ped, "dyom:group") ~= false or getElementData(ped, "dyom:police") ~= false)
 end
 
 local function attackingPlayerOf(attacker)
@@ -34,8 +36,10 @@ addEventHandler("onClientPedDamage", resourceRoot, function(attacker, weapon, bo
         end
     else
         -- A remote co-op teammate hit a ped that we happen to sync:
-        -- cancel duplicate local damage so their authoritative relay applies damage once.
+        -- cancel duplicate local damage so their authoritative relay applies damage once,
+        -- but let the AI know who attacked it (it turns on the shooter).
         if isElementSyncer(source) then
+            if dyomProvokePed then dyomProvokePed(source, shooter) end
             cancelEvent()
         end
     end

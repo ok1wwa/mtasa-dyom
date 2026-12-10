@@ -15,10 +15,12 @@ local function clamp(v, lo, hi)
     return v
 end
 
+-- mission actors and police (police have "dyom:police" instead of a group; without them here a teammate's shots on
+-- a cop synced by another player were dropped and cops seemed unkillable)
 local function isMissionPed(ped)
     return isElement(ped) and getElementType(ped) == "ped"
         and getElementDimension(ped) ~= 0
-        and getElementData(ped, "dyom:group") ~= false
+        and (getElementData(ped, "dyom:group") ~= false or getElementData(ped, "dyom:police") ~= false)
 end
 
 local function isLivingPlayer(p)
@@ -136,8 +138,8 @@ setTimer(function()
                     end
 
                     -- Reassign syncer if current syncer is invalid/dead/different interior,
-                    -- or far out of range (>90m) while a teammate is much closer (hysteresis 25m).
-                    if not syncerValid or syncerDist > 90 then
+                    -- or far out of range (>60m) while a teammate is much closer (hysteresis 25m).
+                    if not syncerValid or syncerDist > 60 then
                         local best, bestDist = nil, math.huge
                         for _, p in ipairs(players) do
                             if getElementInterior(p) == pint then
