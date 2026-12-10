@@ -28,6 +28,24 @@ local function isLivingPlayer(p)
         and not isPedDead(p) and getElementAlpha(p) > 0 and not getElementData(p,"dyom:incapacitated")
 end
 
+-- An actor's syncer asks to hand it to the player it is fighting, so its shots happen in that player's game
+-- (client/actors.lua). Only the current syncer may ask; target must be a living player close by, at most every 3 s.
+local lastHandover = setmetatable({}, {__mode = "k"})
+addEvent("dyom:pedHandover", true)
+addEventHandler("dyom:pedHandover", resourceRoot, function(ped, target)
+    if source ~= resourceRoot or not client then return end
+    if not isMissionPed(ped) or isPedDead(ped) or isPedInVehicle(ped) or getElementSyncer(ped) ~= client then return end
+    if not isLivingPlayer(target) or target == client then return end
+    if getElementDimension(target) ~= getElementDimension(ped) or getElementInterior(target) ~= getElementInterior(ped) then return end
+    local now = getTickCount()
+    if lastHandover[ped] and now - lastHandover[ped] < 3000 then return end
+    local px, py, pz = getElementPosition(ped)
+    local tx, ty, tz = getElementPosition(target)
+    if getDistanceBetweenPoints3D(px, py, pz, tx, ty, tz) > 150 then return end
+    lastHandover[ped] = now
+    setElementSyncer(ped, target, true)
+end)
+
 -- Authoritative damage relay for co-op players shooting peds synced by a teammate
 addEvent("dyom:coopPedHit", true)
 addEventHandler("dyom:coopPedHit", resourceRoot, function(ped, weapon, bodypart, loss)
