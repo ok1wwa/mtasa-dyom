@@ -338,7 +338,10 @@ function C.startPlayback(vehicle, entry)
     setVehicleEngineState(vehicle, true)
     local aud = dimensionPlayers(getElementDimension(vehicle))
     if #aud > 0 then
-        setElementSyncer(vehicle, aud[1], true)
+        -- Every game plays the recording; let MTA pick the closest player as the syncer. A forced syncer
+        -- (the host) far from the car never moved it, so it stood still for the server and the other
+        -- players; with no player near, the watchdog below moves it.
+        setElementSyncer(vehicle, true)
         for _, p in ipairs(aud) do pb.sentTo[p] = true end
         triggerClientEvent(aud, "dyom:carrecStart", resourceRoot, vehicle, entry.routeRec, {
             loop = loop,

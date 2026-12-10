@@ -3,6 +3,13 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.6.3 - Legacy: far-away route cars and trailers (DYOM5 bug check)
+- Fixed: cars and bikes on a recorded route that were far from the player when their route started (e.g. the bikes in DYOM5's opening cutscenes, filmed far from the player) did not move. Each game ended the recording when the vehicle was not streamed in yet, because its driver was not known there, and the host was forced to be the syncer of a vehicle it did not have loaded. Now the recording keeps running and the vehicle jumps to the right spot when it streams in; MTA picks the closest player as the syncer, and with no player near, the server moves the vehicle.
+- Co-op: a route vehicle more than 150 m from every player is no longer forced onto one of them.
+- Fixed: a trailer placed right behind a truck (DYOM5's petrol tankers behind the Roadtrains) stayed behind when the truck drove off. San Andreas hitches such trailers by itself, MTA does not; the legacy player now attaches them when they appear (trailer within 15 m behind a truck that can tow it, facing about the same way).
+- DYOM5.dat added to the legacy folder as a test mission.
+- Untested in MTA.
+
 ## 0.6.2 - Photo objective uses your own camera
 - Photograph vehicle: no P key and no drawn viewfinder. The photo is taken with the camera weapon, which the objective does not give out: every player who already has a camera (pick-up, start weapons...) can take it. A player without a camera gets a chat hint when the objective starts. The server checks that the photo came from a camera.
 

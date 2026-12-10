@@ -289,7 +289,11 @@ addEventHandler("onClientPreRender", root, function(ms)
             stopCarrecLocal(vehicle, false, true)
         elseif not isElementFrozen(vehicle) then
             local driver = getVehicleOccupant(vehicle, 0)
-            if not driver or getElementType(driver) == "player" or isPedDead(driver) then
+            -- A car far from this player's camera is not streamed in: its occupants are not known here yet.
+            -- Keep its timeline running (it jumps to the right spot when it streams in) instead of ending
+            -- the recording for everyone, which left far-away cars and bikes standing still.
+            local streamed = isElementStreamedIn(vehicle)
+            if streamed and (not driver or getElementType(driver) == "player" or isPedDead(driver)) then
                 stopCarrecLocal(vehicle, false, true)
             else
                 local rawElapsed = (now - pb.startedAt) * pb.scale
