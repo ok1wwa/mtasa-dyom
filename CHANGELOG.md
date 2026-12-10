@@ -3,6 +3,37 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.6.1 - Co-op for every player, legacy gaps closed (branch 0.6-Pictures)
+Co-op objectives (editor and legacy missions):
+- Place player in vehicle: the host takes the chosen seat, every other player the free seat closest to it (players left without a seat stand next to the car).
+- Approach actor: every standing player has to come close.
+- Follow discreetly (actor / vehicle): the player closest to the target is the one who counts.
+- Remove weapons: every player loses their weapons.
+- Photograph vehicle: no camera is handed out any more. Every player sees a viewfinder and takes the photo with P while the vehicle is in the middle of the screen (a camera you already own still works).
+- Glue player to vehicle / mounted gunner: a random player is chosen.
+- Player route: only the host walks; the other players are hidden and carried with the host, then put down next to them when the route objective ends.
+- Player animation: plays on every player. A player animation right before a cutscene keeps playing through the cutscenes until they end or another player animation starts.
+- Vehicles on a route (editor routes, recordings, legacy routes and chases) are steered by the closest player's game, so they no longer stop or stutter when the host is far away. A legacy route car continues from where it is when another player takes it over.
+- Traffic appears around every player (each extra player adds half the normal amount, at most double).
+- Rewards: every player gets the full reward.
+- Security cameras: the camera is a server object, so every player sees the same camera and sweep; an alarm rests the camera for everyone.
+- Friendly followers: one follower follows a random player; several are shared out between the players.
+- Cutscenes: no more fade to black at the end of each cutscene. The "Fade" option only fades in when a cutscene sequence starts.
+- Vehicle trunk in co-op: the server now allows for the small delay with which it sees a partner and a parked car, and tells the player why a trunk did not open ("Stand right behind the vehicle..."). Please report the message if a partner still cannot open one.
+
+Legacy (DYOM 8.1) missions:
+- Moving objects: gates, doors and lifts open while any player is near and close when everyone left; objects with a permanent route move along it (once or looping, 0.1 / 1 / 5 m/s).
+- Car colours: DYOM colour numbers are converted with the San Andreas colour table.
+- Pick-up objectives with health or armour heal / give armour (bribe and jetpack pick-ups work too).
+- Effects: fires, explosions, explosion types and all 67 particle effects become Effect objects. The editor's effect list now offers every game effect and all 13 explosion types.
+- Actors keep walking / running / crouching their route or playing their animation, and only break off when a player comes within 9 m or shoots at them. Also an actor option in the editor: "Keep route / animation until a player is close or shoots".
+- Crouched routes (-10): actors crouch-walk (patrol / move speed "crouch"), the player crouch-walks on a walk route.
+- Player "enter car" / "sit in car" / "leave car" (-4 / -6 / -5): the player sits in the nearest car (seat from the route field), co-op partners take the free seats.
+- Chasing drivers pick a random player; walk routes carry co-op partners like the player route.
+- Skins: Big Bear (1001 -> 310, 1002 -> 5), Suzie (1025 -> 42) now have skins; fixed wrong skins for Janitor (1009 -> 309), Ryder 2 / 3 (1020 / 1021 -> 300 / 301) and Smoke in vest (1024 -> 311, was the invalid 149). Model 289 is DYOM's "random actor" and now picks a random ped like DYOM.
+- Random (online) and the legacy list start the mission for the whole co-op lobby (players who accepted the invitation).
+- Untested in MTA; the three test missions still translate and validate, the trunk test passes.
+
 ## 0.6.0 - Pictures on screen (branch 0.6-Pictures, based on experimentallegacyv2 0.5.13)
 - New objective "Show picture" (Optional: Events): shows a png or jpg picture from a web link (direct links; Google Drive and Dropbox share links are converted to direct downloads).
 - Settings: position (centre, top, bottom, left, right, the four corners, or fullscreen with black bars), width in % of the screen (the picture keeps its proportions), seconds on screen, fade in / out, and "Wait until it ends" (on: the objective ends with the picture; off: the next objective starts at once and the picture stays up for its seconds). The objective text is shown as a caption.

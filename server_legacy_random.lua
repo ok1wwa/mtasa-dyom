@@ -87,7 +87,7 @@ local function playLocal(p,reason)
         local mission = DyomLegacy.load(key)
         if mission then
             say(p,reason .. " Playing a random local mission instead: " .. mission.name)
-            return DyomCore.start(p,mission,false)
+            return (DyomCore.startForLobby or DyomCore.start)(p,mission,false)
         end
     end
     say(p,reason .. " No local .dat mission could be loaded.")
@@ -125,7 +125,8 @@ local function useMission(p,id,data)
     if #entry.skipped > 0 then
         say(p,("%d feature(s) of this mission are not supported yet (/dyomlegacycheck lists them)."):format(#entry.skipped))
     end
-    DyomCore.start(p,mission,false)
+    -- a co-op lobby plays the random mission together
+    ;(DyomCore.startForLobby or DyomCore.start)(p,mission,false)
     return true
 end
 

@@ -111,19 +111,24 @@ end
 
 local function distance(trunk, player)
     local mission,vehicle = trunk.mission,trunk.vehicle
-    if not trunk.canUse(mission,player) or isPedInVehicle(player)
+    if not trunk.canUse(mission,player) then return nil,nil,nil,nil,"You cannot use the trunk right now." end
+    if isPedInVehicle(player)
         or getElementDimension(player) ~= getElementDimension(vehicle)
         or getElementInterior(player) ~= getElementInterior(vehicle) then return end
     local matrix = getElementMatrix(vehicle)
-    if not T.vehicleAvailable(vehicle,matrix,trunk.spec)
-        or (trunk.player and T.vehicleMoved(matrix,trunk.origin)) then return end
+    -- an unavailable car (moving, overturned, lid missing) is already shown by the client's prompt
+    if not T.vehicleAvailable(vehicle,matrix,trunk.spec) then return end
+    if trunk.player and T.vehicleMoved(matrix,trunk.origin) then return end
     local x,y,z = T.point(matrix,trunk.spec)
     local px,py,pz = getElementPosition(player)
-    return getDistanceBetweenPoints3D(x,y,z,px,py,pz),matrix,px,py
+    -- Ground distance: an unsynced parked car can still sit at its spawn height on the server.
+    local range = getDistanceBetweenPoints2D(x,y,px,py)
+    if math.abs(z-pz) > 2.5 then range = range+math.abs(z-pz)-2.5 end
+    return range,matrix,px,py
 end
 
 local function outOfReach(trunk, range, x, y)
-    if range > T.leaveRadius then return true end
+    if range > T.leaveRadius+T.serverSlack then return true end
     if not trunk.autoClose then return false end
     if getTickCount() < trunk.openedAt+T.openDuration then
         trunk.playerStart[1],trunk.playerStart[2] = x,y
@@ -145,10 +150,16 @@ function T.open(player, vehicle)
     local now = getTickCount()
     if lastOpen[player] and now-lastOpen[player] < 300 then return end
     lastOpen[player] = now
-    local range,matrix,px,py = distance(trunk,player)
-    -- The request can arrive after the player or vehicle has moved. The client
-    -- refreshes its contextual prompt once the server rejects the request.
-    if not range or range > T.openRadius or not T.isBehind(matrix,trunk.spec,px,py) then return end
+    local range,matrix,px,py,reason = distance(trunk,player)
+    -- The request can arrive after the player or vehicle has moved, and in co-op the
+    -- server's copy of a guest and of an unoccupied car lags their own game a little.
+    -- The client already checked the exact spot, so the server only allows some slack.
+    if reason then return tell(player,reason) end
+    if not range then return end
+    if range > T.openRadius+T.serverSlack
+        or not T.isBehind(matrix,trunk.spec,px,py,T.serverSlack) then
+        return tell(player,"Stand right behind the vehicle to open the trunk.")
+    end
     if trunk.locked then return tell(player,"The trunk is locked.") end
     if trunk.player then return tell(player,"Someone is already using this trunk.") end
 

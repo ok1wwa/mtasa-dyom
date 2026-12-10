@@ -19,6 +19,7 @@ function getElementDimension(element) return element.dim end
 function getElementInterior() return 0 end
 function isPedInVehicle() return false end
 function getDistanceBetweenPoints3D(x,y,z,a,b,c) return math.sqrt((x-a)^2+(y-b)^2+(z-c)^2) end
+function getDistanceBetweenPoints2D(x,y,a,b) return math.sqrt((x-a)^2+(y-b)^2) end
 function setElementData(vehicle,key,value) vehicle[key] = value end
 function getVehicleDoorOpenRatio(vehicle) return vehicle.lid or 0 end
 function setVehicleDoorOpenRatio(vehicle,_,value) vehicle.lid = value end

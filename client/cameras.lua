@@ -6,10 +6,12 @@ local cams = {}
 
 addEvent("dyom:cameraSet",true)
 addEvent("dyom:cameraClear",true)
+addEvent("dyom:cameraCooldown",true)
 
 local function destroyCam(id)
     local cam = cams[id]
-    if cam and isElement(cam.object) then destroyElement(cam.object) end
+    -- the camera body belongs to the server when it sent one
+    if cam and cam.own and isElement(cam.object) then destroyElement(cam.object) end
     cams[id] = nil
 end
 
@@ -17,16 +19,27 @@ local function clearAll()
     for id in pairs(cams) do destroyCam(id) end
 end
 
-addEventHandler("dyom:cameraSet",resourceRoot,function(id,def)
+addEventHandler("dyom:cameraSet",resourceRoot,function(id,def,elapsed)
     destroyCam(id)
     if not def then return end
-    local object = createObject(C.MODEL,def.x,def.y,def.z)
-    if isElement(object) then
-        setElementCollisionsEnabled(object,false)
-        setElementInterior(object,def.interior or 0)
-        setElementDimension(object,getElementDimension(localPlayer))
+    local object,own = def.object,false
+    if not isElement(object) then
+        object,own = createObject(C.MODEL,def.x,def.y,def.z),true
+        if isElement(object) then
+            setElementCollisionsEnabled(object,false)
+            setElementInterior(object,def.interior or 0)
+            setElementDimension(object,getElementDimension(localPlayer))
+        end
     end
-    cams[id] = {def=def,object=object,t0=getTickCount(),seen=0,cooldownUntil=0}
+    -- same sweep phase as every other player of the mission
+    cams[id] = {def=def,object=object,own=own,t0=getTickCount()-(tonumber(elapsed) or 0),seen=0,cooldownUntil=0}
+end)
+addEventHandler("dyom:cameraCooldown",resourceRoot,function(id,ms)
+    local cam = cams[id]
+    if cam then
+        cam.seen = 0
+        cam.cooldownUntil = math.max(cam.cooldownUntil,getTickCount()+(tonumber(ms) or 0))
+    end
 end)
 addEventHandler("dyom:cameraClear",resourceRoot,clearAll)
 for _,name in ipairs({"dyom:started","dyom:ended","dyom:banner"}) do
@@ -72,7 +85,7 @@ addEventHandler("onClientRender",root,function()
     local tick = now()
     for id,cam in pairs(cams) do
         local def = cam.def
-        if isElement(cam.object) then setElementDimension(cam.object,dimension) end
+        if cam.own and isElement(cam.object) then setElementDimension(cam.object,dimension) end
         if (def.interior or 0) == interior then
             local yaw = C.yaw(def,(tick-cam.t0)/1000)
             if isElement(cam.object) then
