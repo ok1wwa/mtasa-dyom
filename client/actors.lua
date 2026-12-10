@@ -19,6 +19,25 @@ local lead,partners = localPlayer,{}
 -- an actor hit by a player turns on that player for a while, even from outside its attack radius
 local provoked = setmetatable({},{__mode="k"})   -- [ped] = {by=player, untilT=tick}
 local PROVOKE_MS,PROVOKE_RADIUS = 15000,60
+-- NPC gunfire is only simulated in the game that syncs the ped, and damage to a player is decided in that player's
+-- own game. So an actor fighting another player is handed to that player's game (after 0.8 s on the same target).
+local handover = setmetatable({},{__mode="k"})   -- [ped] = {target=player, since=tick, sent=tick}
+local function checkHandover(ped,target)
+    if not isElement(target) or getElementType(target) ~= "player" or target == localPlayer then
+        handover[ped] = nil
+        return
+    end
+    local now = getTickCount()
+    local h = handover[ped]
+    if not h or h.target ~= target then
+        handover[ped] = {target=target,since=now,sent=0}
+        return
+    end
+    if now-h.since >= 800 and now-h.sent >= 3000 then
+        h.sent = now
+        triggerServerEvent("dyom:pedHandover",resourceRoot,ped,target)
+    end
+end
 function dyomProvokePed(ped,player)
     if isElement(ped) and isElement(player) and getElementType(player) == "player" then
         provoked[ped] = {by=player,untilT=getTickCount()+PROVOKE_MS}
@@ -491,6 +510,7 @@ setTimer(function()
                 C.release(ped)
                 crouch(ped,false)
             end
+            if #partners > 0 then checkHandover(ped,target) end
             if useTactics then
                 updateTactical(ped,ai,target,task)
             elseif target then

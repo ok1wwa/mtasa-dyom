@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5.11 - Co-op: actors fight the player in that player's own game
+- An actor targets the closest player (the one who just shot it counts as closer). MTA simulates an actor's gunfire only in the game that syncs it, and damage to a player is decided in that player's own game, so an actor aiming at the second player used to fire only on the host's screen: the partner saw no shots and took no damage.
+- Now, when an actor has fought another player for 0.8 s, its syncer hands it to that player's game (server-checked: only the current syncer may ask, the target must be a living player within 150 m in the same dimension and interior, at most every 3 s per actor). Its shots then happen where they can hit. Movement is still mirrored to the other players.
+- Actors in vehicles are not handed over (the vehicle's sync stays with its driver logic).
+
 ## 0.5.10 - Co-op and police fixes (regular and legacy)
 - Fixed: after a mission ended (passed, failed, /exitmission) during a legacy walk route, the player kept walking forward with turning disabled. The walk now stops with its objective, the end of the mission and death, and the end of every mission releases forward / turn / sprint controls as a safety net. The legacy walk also called setPedControlState without the player argument.
 - The end of a mission also clears any animation left on the player, detaches a glued player and ends a drive-by pose.
