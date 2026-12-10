@@ -265,6 +265,13 @@ local WALK_SPEED = {[-2]="walk",[-3]="run",[-9]="sprint",[-10]="crouch"}
 local CUTSCENE_MODES = {[0]="static","linear","linear","follow actor","actor first person","actor third person",
     "follow player","player first person","player third person"}
 local DRIVER_STYLES = {{lo=-1500,hi=-500,add=1000,kmh=72},{lo=-2500,hi=-1500,add=2000,kmh=108},{lo=-3500,hi=-2500,add=3000,kmh=144}}
+-- trailer model -> models that can tow it
+local TRAILER_TOWS = {}
+for _,pair in ipairs({{{435,450,584,591},{403,514,515}},{{606,607,608},{485}},{{610},{531}},{{611},{552}}}) do
+    local tows = {}
+    for _,model in ipairs(pair[2]) do tows[model] = true end
+    for _,model in ipairs(pair[1]) do TRAILER_TOWS[model] = tows end
+end
 local NON_ROUTE = {}
 for _,model in ipairs({430,446,452,453,454,472,473,484,493,595,449,537,538,569,570,590,435,450,591,606,607,608,610,611,
     441,464,465,501,564,594}) do NON_ROUTE[model] = true end
@@ -792,6 +799,27 @@ function DyomLegacy.translate(m,fileKey)
         if not stageOf(row,c.spawnWith,mapHide(c.hideWith)) then hideForever(row)
         elseif c.mustLive ~= 0 then row.survive = row.hide > 0 and row.hide or kept end
         vehicles[#vehicles+1] = row
+    end
+    -- San Andreas hitches a trailer that stands right behind a truck (the game's physics does it); MTA
+    -- does not, so the truck drove off without it. Pair each trailer with the truck it was placed behind.
+    info.tow = {}
+    for i,c in ipairs(m.cars) do
+        local tows = TRAILER_TOWS[c.model]
+        if tows and vehicles[i].interior ~= 250 then   -- 250: never shown (hideForever)
+            local best,bestDist
+            for j,t in ipairs(m.cars) do
+                if j ~= i and tows[t.model] and vehicles[j].spawn == vehicles[i].spawn then
+                    local rad = math.rad(t.a)
+                    local fx,fy = -math.sin(rad),math.cos(rad)
+                    local dx,dy = c.x-t.x,c.y-t.y
+                    local d = math.sqrt(dx*dx+dy*dy)
+                    local behind = dx*fx+dy*fy < 0
+                    local turn = math.abs((c.a-t.a+180)%360-180)
+                    if behind and d < 15 and turn < 60 and (not bestDist or d < bestDist) then best,bestDist = j,d end
+                end
+            end
+            if best then info.tow[i] = best end
+        end
     end
 
     local pickups = {}
@@ -1419,6 +1447,13 @@ function DyomLegacy.stageBuilt(s,index)
     if index == 0 and info.playerJetpack and isElement(s.player) then
         setPedWearingJetpack(s.player,true)
         for _,guest in ipairs(s.members or {}) do if isElement(guest) then setPedWearingJetpack(guest,true) end end
+    end
+    for trailerId,truckId in pairs(info.tow or {}) do
+        local trailer,truck = s.vehs[trailerId],s.vehs[truckId]
+        local row = s.m.vehicles[trailerId]
+        if row and row.spawn == index and isElement(trailer) and isElement(truck) and not getVehicleTowedByVehicle(truck) then
+            attachTrailerToVehicle(truck,trailer)
+        end
     end
     s.legacyPending = s.legacyPending or {}
     local waitingDriver = {}

@@ -3472,7 +3472,10 @@ setTimer(function()
                             currentRange = distanceTo(current,vehicle)
                         end
                         local best,range = nearestPlayer(s,vehicle)
-                        if best and best ~= current and range < math.huge
+                        if range > 150 then
+                            -- nobody can have it streamed in: let MTA choose (or the server moves a recording)
+                            if current and currentRange > 150 then setElementSyncer(vehicle,true) end
+                        elseif best and best ~= current
                             and (range+25 < currentRange or (currentRange > 150 and range < currentRange)) then
                             setElementSyncer(vehicle,best,true)
                             if driver and getElementType(driver) == "ped" then setElementSyncer(driver,best,true) end
