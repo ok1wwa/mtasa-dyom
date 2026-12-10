@@ -230,7 +230,7 @@ addEventHandler("dyom:legacyRandomData",resourceRoot,function(id,encoded)
     if source ~= resourceRoot or not client or not clientJobs[client] then return end
     id = tonumber(id)
     if not id or id < 1 or id % 1 ~= 0 or type(encoded) ~= "string" or #encoded > RANDOM.MAX_BYTES*4/3+8 then return end
-    local data = base64Decode(encoded)
+    local data = decodeString("base64",encoded)
     local p = client
     if not data or #data < 64 or data:sub(1,1) == "<" then return triggerClientEvent(p,"dyom:legacyRandomRetry",resourceRoot) end
     local ok = useMission(p,tostring(id),data)

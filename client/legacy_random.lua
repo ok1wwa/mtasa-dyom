@@ -41,7 +41,7 @@ local function nextMission()
             return nextMission()
         end
         say(("Downloaded mission #%d, sending it to the server..."):format(id))
-        triggerLatentServerEvent("dyom:legacyRandomData",50000,false,resourceRoot,id,base64Encode(data))
+        triggerLatentServerEvent("dyom:legacyRandomData",50000,false,resourceRoot,id,encodeString("base64",data))
     end)
     if not started then giveUp("Your game refused the download (is "..DOMAIN.." allowed?).") end
 end

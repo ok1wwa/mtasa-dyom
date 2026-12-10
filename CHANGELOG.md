@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5.9.5 - Random mission: base64 fix
+- The client -> server transfer used base64Encode / base64Decode, which current MTA versions no longer allow; now encodeString / decodeString ("base64").
+- Note for servers hosted over Radmin VPN (or any LAN-only adapter): if `<serverip>` in mtaserver.conf is the VPN address, MTA sends all outgoing requests through that adapter, which has no internet (status 28 timeouts). Leave `<serverip>` empty; players can still join through the VPN address.
+
 ## 0.5.9.4 - Random mission downloaded by the player's game
 - Servers without internet access (or without the fetchRemote ACL right) can still play random online missions: the player's game downloads the mission instead. The first time, MTA shows a one-time prompt asking the player to allow dyom.gtagames.nl (the same kind of prompt as YouTube audio). The file is sent to the server, checked and played exactly like a server download (saved as `legacy/random_<id>.dat`, retry and co-op work).
 - The server tries itself first; after one connection failure it remembers that and lets the players' games download from then on (until the resource restarts).
