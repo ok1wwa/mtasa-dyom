@@ -2067,7 +2067,7 @@ function beginObjective(s)
         end)
     elseif kind == "photo" then
         if not liveVehicle() then return end
-        -- no camera is handed out: every player can take the picture with the photo key
+        -- the objective hands out no camera: any player who has one can take the picture
         mark(car,100,210,255,2.5)
         triggerClientEvent(audience(s),"dyom:photoTarget",resourceRoot,car,s.idx,o.maximum)
         monitor(s,o,function() return liveVehicle() and s.photoTaken == s.idx end)
@@ -2962,7 +2962,7 @@ addEventHandler("dyom:photographed",resourceRoot,function(vehicle,stage)
     local o = s and s.m.objectives[s.idx]
     if not o or s.failed or s.done or o.type ~= "photo" or stage ~= s.idx or not activeMember(s,client)
         or not isElement(vehicle) or vehicle ~= s.vehs[o.target]
-        or getElementDimension(client) ~= s.dim
+        or getPedWeapon(client) ~= 43 or getElementDimension(client) ~= s.dim
         or getElementInterior(client) ~= getElementInterior(vehicle) then return end
     if distanceTo(client,vehicle) <= o.maximum then s.photoTaken = s.idx end
 end)

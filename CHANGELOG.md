@@ -3,13 +3,16 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.6.2 - Photo objective uses your own camera
+- Photograph vehicle: no P key and no drawn viewfinder. The photo is taken with the camera weapon, which the objective does not give out: every player who already has a camera (pick-up, start weapons...) can take it. A player without a camera gets a chat hint when the objective starts. The server checks that the photo came from a camera.
+
 ## 0.6.1 - Co-op for every player, legacy gaps closed (branch 0.6-Pictures)
 Co-op objectives (editor and legacy missions):
 - Place player in vehicle: the host takes the chosen seat, every other player the free seat closest to it (players left without a seat stand next to the car).
 - Approach actor: every standing player has to come close.
 - Follow discreetly (actor / vehicle): the player closest to the target is the one who counts.
 - Remove weapons: every player loses their weapons.
-- Photograph vehicle: no camera is handed out any more. Every player sees a viewfinder and takes the photo with P while the vehicle is in the middle of the screen (a camera you already own still works).
+- Photograph vehicle: no camera is handed out any more. Every player sees a viewfinder and takes the photo with P while the vehicle is in the middle of the screen (a camera you already own still works). (Replaced in 0.6.2.)
 - Glue player to vehicle / mounted gunner: a random player is chosen.
 - Player route: only the host walks; the other players are hidden and carried with the host, then put down next to them when the route objective ends.
 - Player animation: plays on every player. A player animation right before a cutscene keeps playing through the cutscenes until they end or another player animation starts.
