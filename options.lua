@@ -1,6 +1,7 @@
 -- Shared field definitions for the inspector and server-side validation.
 DyomOptions = {}
 local D = DyomOptions
+D.picturePositions = {"center","top","bottom","left","right","top left","top right","bottom left","bottom right","fullscreen"}
 local function n(key, label, default, min, max, float)
     return {key=key,label=label,default=default,min=min,max=max,float=float}
 end
@@ -243,7 +244,7 @@ D.types = {
     {"actorTask","Sequence"},{"actorAnimation","Animation"},{"modifyVehicle","Modify vehicle"},{"vehicleRoute","Drive route"},
     {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},
     {"missionItemCollect","Collect mission item"},{"missionItemDeliver","Deliver mission item"},
-    {"glue","Glue player to vehicle"},{"gunner","Mounted gunner"},{"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"money","Give / take money"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
+    {"glue","Glue player to vehicle"},{"gunner","Mounted gunner"},{"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"money","Give / take money"},{"picture","Show picture"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
 }
 D.names = {collect="Placed pick-up",wait="Timeout"}
 for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
@@ -368,6 +369,10 @@ local extra = {
     missionTimer={c("timerAction","Action","add",{"add","remove","set","stopwatch","off"}),n("timerSeconds","Seconds (add / remove / set)",30,1,3600)},
     -- money is added to / subtracted from the mission payout; real money is only ever paid at the end of a rewarded mission
     money={c("moneyAction","Action","give",{"give","take"}),n("moneyAmount","Amount ($)",500,1,1000000)},
+    picture={t("image","Picture link (png / jpg; Drive and Dropbox links work)","",400),
+        c("picturePos","Position","center",D.picturePositions),n("pictureSize","Width (% of screen)",40,5,100),
+        n("seconds","Seconds on screen",5,1,120),b("pictureWait","Wait until it ends (off: next objective starts at once)",true),
+        b("pictureFade","Fade in and out",true)},
     gunner=fields(targetCar,{c("gunnerAction","Action","mount",{"mount","dismount"}),
         c("gunnerAnchor","Mount on","vehicle",{"vehicle","ground"}),
         f("gunnerGX","Ground position X",0,-8100,8100),f("gunnerGY","Ground position Y",0,-8100,8100),
@@ -475,6 +480,16 @@ function D.youtubeId(text)
     if not id or #id ~= 11 then return nil end
     local start = tonumber(text:match("[?&]t=(%d+)")) or tonumber(text:match("[?&]start=(%d+)")) or 0
     return id,math.min(start,86400)
+end
+
+-- Picture links: direct png / jpg links, Google Drive and Dropbox share links (converted to direct downloads)
+function D.pictureUrl(text)
+    text = tostring(text or ""):gsub("^%s+",""):gsub("%s+$","")
+    if text == "" then return nil,"Enter a picture link." end
+    if D.youtubeId(text) then return nil,"That is a YouTube link, not a picture." end
+    local url,err = D.musicUrl(text)
+    if not url then return nil,(err:gsub("audio","picture")) end
+    return url
 end
 
 function D.musicUrl(text)

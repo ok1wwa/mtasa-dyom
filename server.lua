@@ -399,6 +399,11 @@ local function cleanMission(m,legacyLimits)
         local ok, err = D.apply(D.objective(o.type),o,row)
         if not ok then return nil,("Objective #%d. %s"):format(i,err) end
         row.timeLimit = row.timeLimit or 0
+        if row.type == "picture" then
+            local image,imageError = D.pictureUrl(row.image)
+            if not image then return nil,("Objective #%d. %s"):format(i,imageError) end
+            row.image = image
+        end
         local sound,soundError = D.musicUrl(row.sound)
         if not sound then return nil,("Objective #%d. %s"):format(i,soundError) end
         row.sound = sound ~= "" and sound or nil
@@ -2173,6 +2178,11 @@ function beginObjective(s)
             if not playPlayerAnimation(s,animation) then return end
         end
         after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
+    elseif kind == "picture" then
+        -- "wait": the objective ends with the picture; otherwise the next objective starts and the picture stays up
+        DyomPictures.show(audience(s),o.image,{pos=o.picturePos,size=o.pictureSize,seconds=o.seconds,
+            fade=o.pictureFade,bound=o.pictureWait and true or false,objective=s.idx})
+        after(s,o.pictureWait and o.seconds*1000 or 50,function() advance(p) end,s.objTimers)
     elseif kind == "wait" or kind == "message" or kind == "countdown" then
         if kind ~= "countdown" then triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,text,o.seconds*1000) end
         after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
@@ -2669,6 +2679,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt)
     -- The traffic, wanted, object and carrec modules learn which mission starts from the last validation. Legacy
     -- missions are cached (and the /dyomlegacy list validates all of them), so validate this one again right here.
     if m.legacy then D.checkMission(m) end
+    DyomPictures.prefetch(m)
     DyomObjects.prepareRun(p,m)
     triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members)
     if (m.music or "") ~= "" then triggerClientEvent(audience(s),"dyom:music",resourceRoot,m.music,m.musicVolume or 60) end
