@@ -72,7 +72,7 @@ local objectiveCategories = {
     {name="Original: Player",label="Player",types={teleport=true,stripWeapons=true,animation=true,money=true}},
     {name="Original: Actors",label="Actors",types={kill=true}},
     {name="Original: Vehicles",label="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true}},
-    {name="Optional: Events",label="Events",types={parallel=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true}},
+    {name="Optional: Events",label="Events",types={parallel=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true,picture=true}},
     {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true,playerRoute=true,gunner=true}},
     {name="Optional: Actors",label="Actors",types={stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
     {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true}},
@@ -1143,6 +1143,12 @@ function editObjective(index, draft)
                     reopen()
                 end
             end
+        end}
+    end
+    if row.type == "picture" then
+        cameraAction = {label="Preview picture",run=function(values)
+            triggerServerEvent("dyom:picturePreview",resourceRoot,values.image,{pos=values.picturePos,
+                size=values.pictureSize,seconds=values.seconds,fade=values.pictureFade})
         end}
     end
     dyomOpenInspector(("Objective ID %d – %s"):format(i,D.names[row.type]),D.inspector(row.type),draft or row,function(values)

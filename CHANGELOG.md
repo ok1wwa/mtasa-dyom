@@ -3,6 +3,14 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.6.0 - Pictures on screen (branch 0.6-Pictures, based on experimentallegacyv2 0.5.13)
+- New objective "Show picture" (Optional: Events): shows a png or jpg picture from a web link (direct links; Google Drive and Dropbox share links are converted to direct downloads).
+- Settings: position (centre, top, bottom, left, right, the four corners, or fullscreen with black bars), width in % of the screen (the picture keeps its proportions), seconds on screen, fade in / out, and "Wait until it ends" (on: the objective ends with the picture; off: the next objective starts at once and the picture stays up for its seconds). The objective text is shown as a caption.
+- "Preview picture" in the objective window shows it with the current settings over the editor; `/dyompicture <link>` previews any link for 5 seconds.
+- The server downloads each picture once (up to 2 MB, checked to really be a png / jpg), caches it, starts downloading a mission's pictures when the mission starts, and sends them to every co-op player. If the server has no internet (or no fetchRemote ACL right), each player's game downloads the picture after MTA's one-time permission prompt for that website.
+- GIF animation is not supported yet (MTA textures are still images).
+- Untested in MTA; checked with simulations of the download, delivery and drawing.
+
 ## 0.5.13 - Co-op audio diagnostics
 - 3D sounds (sound objects) are moved into the player's mission dimension; MTA creates them in dimension 0.
 - New command `/dyomaudiostatus`: lists the mission audio playing in your game (link, playing / waiting for the YouTube permission / muted / silenced) and whether YouTube is allowed. Run it on each co-op player to find out why one hears nothing.
