@@ -25,6 +25,31 @@ local function isLivingPlayer(p)
         and not isPedDead(p) and getElementAlpha(p) > 0
 end
 
+-- Co-op: traffic lives around every player of the mission, not only the host.
+local function trafficPlayers(s)
+    local list = {}
+    local function add(player)
+        if isLivingPlayer(player) and getElementInterior(player) == 0
+            and (not s.dim or getElementDimension(player) == s.dim) then list[#list + 1] = player end
+    end
+    add(s.host)
+    for _, guest in ipairs(s.members or {}) do add(guest) end
+    return list
+end
+
+local function nearAnyone(players, x, y, z, radius)
+    for _, player in ipairs(players) do
+        local px, py, pz = getElementPosition(player)
+        if getDistanceBetweenPoints3D(px, py, pz, x, y, z) <= radius then return true end
+    end
+    return false
+end
+
+-- one player: the normal amount; every extra player adds half of it (at most double)
+local function trafficScale(players)
+    return math.min(2, 1 + 0.5 * math.max(0, #players - 1))
+end
+
 local function randomChoice(list)
     return list[math.random(1, #list)]
 end
@@ -144,37 +169,41 @@ local function spawnTrafficPedAt(s, target, sx, sy, sz, rot, curNode, nextNode)
     return { ped = ped }
 end
 
-local function requestClientSpawn(s, kind)
-    if not isElement(s.host) or not s.dim or getElementInterior(s.host) ~= 0 then return end
+local function requestClientSpawn(s, kind, player)
+    player = player or s.host
+    if not isElement(player) or not s.dim or getElementInterior(player) ~= 0 then return end
     spawnReqId = spawnReqId + 1
     pendingSpawns[spawnReqId] = {
         host = s.host,
+        player = player,
         kind = kind,
         expires = getTickCount() + 3000,
     }
-    rawTriggerClient(s.host, "dyom:trafficFindSpawn", resourceRoot, spawnReqId, kind)
+    -- the spawn point is found around this player, whose game then drives the new traffic
+    rawTriggerClient(player, "dyom:trafficFindSpawn", resourceRoot, spawnReqId, kind)
 end
 
 addEvent("dyom:trafficSpawnPoint", true)
 addEventHandler("dyom:trafficSpawnPoint", resourceRoot, function(reqId, sx, sy, sz, rot, curNode, nextNode, lane)
     if source ~= resourceRoot or not client then return end
     local req = pendingSpawns[reqId]
-    if not req or req.host ~= client then return end
+    if not req or (req.player or req.host) ~= client then return end
     pendingSpawns[reqId] = nil
 
-    local s = sessions[client]
+    local s = sessions[req.host]
     if not s or not s.enabled or not s.dim then return end
+    local scale = trafficScale(trafficPlayers(s))
     sx, sy, sz, rot = tonumber(sx), tonumber(sy), tonumber(sz), tonumber(rot) or 0
     if not (sx and sy and sz) then return end
 
     if req.kind == "vehicle" then
-        local maxCars = math.floor(clamp(s.carDensity, 0, 2.0) * 8 + 0.5)
+        local maxCars = math.floor(clamp(s.carDensity, 0, 2.0) * 8 * scale + 0.5)
         if #s.vehicles < maxCars then
             local u = spawnTrafficCarAt(s, client, sx, sy, sz, rot, tonumber(curNode), tonumber(nextNode), tonumber(lane) or 0)
             if u then s.vehicles[#s.vehicles + 1] = u end
         end
     elseif req.kind == "ped" then
-        local maxPeds = math.floor(clamp(s.pedDensity, 0, 2.0) * 10 + 0.5)
+        local maxPeds = math.floor(clamp(s.pedDensity, 0, 2.0) * 10 * scale + 0.5)
         if #s.peds < maxPeds then
             local u = spawnTrafficPedAt(s, client, sx, sy, sz, rot, tonumber(curNode), tonumber(nextNode))
             if u then s.peds[#s.peds + 1] = u end
@@ -187,6 +216,13 @@ addEvent("dyom:trafficGone", true)
 addEventHandler("dyom:trafficGone", resourceRoot, function(ped, veh)
     if source ~= resourceRoot or not client then return end
     local s = sessions[client]
+    if not s then
+        for _, session in pairs(sessions) do
+            for _, guest in ipairs(session.members or {}) do
+                if guest == client then s = session end
+            end
+        end
+    end
     if not s then return end
     for i = #s.vehicles, 1, -1 do
         local u = s.vehicles[i]
@@ -210,18 +246,16 @@ setTimer(function()
             sessions[host] = nil
             syncExternalTrafficResource()
         elseif s.enabled and s.dim then
-            local target = isLivingPlayer(host) and host or nil
-            if target and getElementInterior(target) == 0 then
-                local tx, ty, tz = getElementPosition(target)
-
-                -- Prune far-away or destroyed traffic vehicles
+            local players = trafficPlayers(s)
+            if #players > 0 then
+                -- Prune traffic that is far from every player, or destroyed
                 for i = #s.vehicles, 1, -1 do
                     local u = s.vehicles[i]
                     local alive = isElement(u.vehicle) and not isVehicleBlown(u.vehicle)
                     local tooFar = false
                     if alive then
                         local vx, vy, vz = getElementPosition(u.vehicle)
-                        tooFar = getDistanceBetweenPoints3D(tx, ty, tz, vx, vy, vz) > 175
+                        tooFar = not nearAnyone(players, vx, vy, vz, 175)
                     end
                     if not alive or tooFar then
                         destroyTrafficUnit(u)
@@ -229,14 +263,13 @@ setTimer(function()
                     end
                 end
 
-                -- Prune far-away or dead traffic peds
                 for i = #s.peds, 1, -1 do
                     local u = s.peds[i]
                     local alive = isElement(u.ped) and not isPedDead(u.ped)
                     local tooFar = false
                     if alive then
                         local fx, fy, fz = getElementPosition(u.ped)
-                        tooFar = getDistanceBetweenPoints3D(tx, ty, tz, fx, fy, fz) > 120
+                        tooFar = not nearAnyone(players, fx, fy, fz, 120)
                     end
                     if not alive or tooFar then
                         destroyTrafficUnit(u)
@@ -244,17 +277,21 @@ setTimer(function()
                     end
                 end
 
-                local maxCars = math.floor(clamp(s.carDensity, 0, 2.0) * 8 + 0.5)
-                local maxPeds = math.floor(clamp(s.pedDensity, 0, 2.0) * 10 + 0.5)
+                local scale = trafficScale(players)
+                local maxCars = math.floor(clamp(s.carDensity, 0, 2.0) * 8 * scale + 0.5)
+                local maxPeds = math.floor(clamp(s.pedDensity, 0, 2.0) * 10 * scale + 0.5)
 
+                -- take turns between the players, so traffic appears around each of them
                 if #s.vehicles < maxCars and (now - (s.lastCarAt or 0)) >= 900 then
                     s.lastCarAt = now
-                    requestClientSpawn(s, "vehicle")
+                    s.carTurn = (s.carTurn or 0) % #players + 1
+                    requestClientSpawn(s, "vehicle", players[s.carTurn])
                 end
 
                 if #s.peds < maxPeds and (now - (s.lastPedAt or 0)) >= 800 then
                     s.lastPedAt = now
-                    requestClientSpawn(s, "ped")
+                    s.pedTurn = (s.pedTurn or 0) % #players + 1
+                    requestClientSpawn(s, "ped", players[s.pedTurn])
                 end
             end
         end

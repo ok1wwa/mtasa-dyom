@@ -1,14 +1,30 @@
 -- Legacy DYOM: the player walks, runs or sprints along a route by itself (objective type "legacyWalk").
 local walk
+local lastDuckTap
 local BLOCKED = {"left", "right", "backwards", "jump", "fire", "aim_weapon", "crouch", "enter_exit"}
 
 local function setBlocked(blocked)
     for _, control in ipairs(BLOCKED) do toggleControl(control, not blocked) end
 end
 
+-- crouch is a toggle: tap it until the wanted state is reached (one tap per few frames)
+local function duck(wanted)
+    if isPedDucked(localPlayer) == wanted then
+        setPedControlState(localPlayer, "crouch", false)
+        return
+    end
+    local now = getTickCount()
+    if now - (lastDuckTap or 0) > 250 then
+        lastDuckTap = now
+        setPedControlState(localPlayer, "crouch", true)
+        setTimer(function() setPedControlState(localPlayer, "crouch", false) end, 60, 1)
+    end
+end
+
 local function finish(report)
     if not walk then return end
     local id = walk.id
+    if walk.gait == 4 and isPedDucked(localPlayer) then lastDuckTap = 0; duck(false) end
     walk = nil
     setPedControlState(localPlayer,"forwards", false)
     setPedControlState(localPlayer,"walk", false)
@@ -24,6 +40,7 @@ addEventHandler("dyom:legacyWalk", resourceRoot, function(points, gait, id, time
     walk = {points = points, index = 1, gait = gait, id = id, deadline = getTickCount() + (timeout or 30000),
         lastMove = getTickCount(), lx = 0, ly = 0}
     setBlocked(true)
+    if gait == 4 then toggleControl("crouch", true) end   -- the script taps crouch itself
 end)
 
 addEventHandler("onClientPreRender", root, function()
@@ -44,6 +61,7 @@ addEventHandler("onClientPreRender", root, function()
     setPedControlState(localPlayer,"forwards", true)
     setPedControlState(localPlayer,"walk", walk.gait == 1)
     setPedControlState(localPlayer,"sprint", walk.gait == 3)
+    if walk.gait == 4 then duck(true) end   -- crouched walk (DYOM -10)
     -- stuck on something for a while: skip to the next point
     local moved = (x - walk.lx) ^ 2 + (y - walk.ly) ^ 2
     if moved > 0.0025 then walk.lastMove, walk.lx, walk.ly = getTickCount(), x, y

@@ -62,20 +62,72 @@ addEventHandler("dyom:tail",resourceRoot,function(suspicion,progress,message)
     tail = {suspicion/100,progress,message}
 end)
 
+-- Photograph objective: no camera is handed out. Every player of the mission can take the
+-- picture with the photo key while the vehicle is in the middle of the screen.
+local PHOTO_KEY = "p"
+local flashUntil = 0
 addEvent("dyom:photoTarget",true)
-addEventHandler("dyom:photoTarget",resourceRoot,function(vehicle,stage)
-    photo = {vehicle=vehicle,stage=stage}
+addEventHandler("dyom:photoTarget",resourceRoot,function(vehicle,stage,maximum)
+    photo = {vehicle=vehicle,stage=stage,maximum=tonumber(maximum) or 35}
 end)
 
-addEventHandler("onClientPlayerWeaponFire",localPlayer,function(weapon,_,_,_,_,_,hit)
-    if weapon ~= 43 or not photo or not isElement(photo.vehicle) then return end
+-- the element in the centre of the screen, if it is the photo target (or someone in it)
+local function photoAim()
+    if not photo or not isElement(photo.vehicle) then return end
     local x,y,z = getCameraMatrix()
-    local tx,ty,tz = getWorldFromScreenPosition(sw/2,sh/2,105)
-    if tx then
-        local collided,_,_,_,element = processLineOfSight(x,y,z,tx,ty,tz,true,true,true,true,false,false,false,false,localPlayer)
-        if collided and element == photo.vehicle then hit = element else hit = nil end
+    local tx,ty,tz = getWorldFromScreenPosition(sw/2,sh/2,photo.maximum+40)
+    if not tx then return end
+    local collided,_,_,_,element = processLineOfSight(x,y,z,tx,ty,tz,true,true,true,true,false,false,false,false,localPlayer)
+    if not collided or not element then return end
+    if element ~= photo.vehicle and not (getElementType(element) == "ped" and getPedOccupiedVehicle(element) == photo.vehicle) then return end
+    local px,py,pz = getElementPosition(localPlayer)
+    local vx,vy,vz = getElementPosition(photo.vehicle)
+    return true,getDistanceBetweenPoints3D(px,py,pz,vx,vy,vz) <= photo.maximum
+end
+
+local function takePhoto()
+    if not photo or getElementData(localPlayer,"dyom:incapacitated") then return end
+    flashUntil = getTickCount()+220
+    local aimed,inRange = photoAim()
+    if aimed and inRange then
+        triggerServerEvent("dyom:photographed",resourceRoot,photo.vehicle,photo.stage)
+    elseif aimed then
+        outputChatBox("Too far away for a usable photo - get closer.",255,200,80)
     end
-    if hit == photo.vehicle then triggerServerEvent("dyom:photographed",resourceRoot,hit,photo.stage) end
+end
+
+addEventHandler("onClientKey",root,function(key,down)
+    if key ~= PHOTO_KEY or not down or not photo or isMTAWindowActive() or guiGetInputEnabled() or isCursorShowing() then return end
+    takePhoto()
+end)
+
+-- a camera the player owns still works as well
+addEventHandler("onClientPlayerWeaponFire",localPlayer,function(weapon)
+    if weapon == 43 and photo then
+        local aimed,inRange = photoAim()
+        if aimed and inRange then triggerServerEvent("dyom:photographed",resourceRoot,photo.vehicle,photo.stage) end
+    end
+end)
+
+addEventHandler("onClientRender",root,function()
+    if not photo or not isElement(photo.vehicle) or dyomCutsceneActive then return end
+    local aimed,inRange = photoAim()
+    local size = math.floor(sh*0.12)
+    local x,y = sw/2-size,sh/2-size*0.7
+    local w,h = size*2,size*1.4
+    local color = aimed and (inRange and tocolor(110,230,120,230) or tocolor(255,200,80,230)) or tocolor(240,240,240,170)
+    local c = math.floor(size*0.25)
+    for _,corner in ipairs({{x,y,1,1},{x+w,y,-1,1},{x,y+h,1,-1},{x+w,y+h,-1,-1}}) do
+        local cx,cy,dx,dy = corner[1],corner[2],corner[3],corner[4]
+        dxDrawLine(cx,cy,cx+c*dx,cy,color,2)
+        dxDrawLine(cx,cy,cx,cy+c*dy,color,2)
+    end
+    local label = aimed and (inRange and "Press P to take the photo" or "Too far - get closer") or "Aim at the vehicle and press P"
+    dxDrawText(label,0,y+h+8,sw,y+h+30,color,1,"default-bold","center","top")
+    local now = getTickCount()
+    if now < flashUntil then
+        dxDrawRectangle(0,0,sw,sh,tocolor(255,255,255,math.floor(200*(flashUntil-now)/220)))
+    end
 end)
 
 addEventHandler("onClientVehicleDamage",resourceRoot,function(_,weapon,_,_,_,_,tyre)

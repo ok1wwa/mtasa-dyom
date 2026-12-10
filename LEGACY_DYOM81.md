@@ -23,7 +23,8 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | DYOM 8.1 | MTA DYOM | Status |
 |---|---|---|
 | Start position, angle, interior | Objective 0 (start point) | Done |
-| Skin, special actors 1000-1032 | Skin; story characters mapped to MTA story skins (Big Bear, Suzie have none → skin 0) | Done |
+| Skin, special actors 1000-1032 | Skin; every story character has an MTA skin (Big Bear 310 / 5, Suzie 42, Smoke in vest 311, Ryder 2 / 3 300 / 301, Janitor 309) | Done |
+| Model 289 "random actor" | A random ped or story character, picked like DYOM does | Done |
 | Weapon + ammo (weapon IDs = MTA IDs) | Player weapon | Done |
 | Weapon 47 = jetpack | Player starts with a jetpack | Done |
 | Weapon 48 = unarmed | Weapon 0 | Done |
@@ -43,8 +44,9 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | Prop bit 4 headshot | Headshot: instant kill | Done |
 | Prop bit 6 health bar | Show name and health | Done |
 | Animation ≥ 0 | Actor animation (DYOM animation table) | Done |
+| Routes and animations come first | "Keep route / animation until a player is close or shoots": the actor only breaks off when a player is within 9 m or shoots at it | Done |
 | -2 walk / -3 run / -9 sprint route | Enemies: PATROL route; others: "move" action (loops when the route loops) | Done |
-| -10 crouched walk route | Walk route | Approx. |
+| -10 crouched walk route | Crouched route (patrol / move speed "crouch") | Done |
 | -4 enter car / -6 sit in car | Nearest car (< 999 m) like DYOM; friends run to the car and get in, enemies start seated | Done |
 | -4/-6 driver route (distance -500 to -3500 → 72 / 108 / 144 km/h) | **Robotic recorded route** (carrec built from the DYOM points, same as routes drawn in the editor) | Done |
 | Driver distance -4 / -5: attack / follow the player | Robotic chase toward the player | Done |
@@ -58,7 +60,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 
 | DYOM 8.1 | MTA DYOM | Status |
 |---|---|---|
-| Model, position, interior, colours | Vehicle | Done (colours: default) |
+| Model, position, interior, colours | Vehicle; DYOM colour numbers → San Andreas colour table → RGB | Done |
 | Health (1000 = undamaged) | Starting integrity 20/50/100/200 % | Done |
 | Prop bits 1 bulletproof, 2 explosion proof, 3 tyre proof, 4 damage proof | Bulletproof, explosions, tyres, invulnerable | Done |
 | Prop bit 5 locked | Locked | Done |
@@ -83,7 +85,11 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 |---|---|---|
 | Objects (DYOM object table, -17 and lower) | Placed objects (`legacy_data.lua` names → MTA models) | Done |
 | Script objects -1 to -15 (money, briefcase, health...) | Placed objects with the real model | Done |
-| Effects (-16 cigar glow, ≤ -388) | — | Missing |
+| -16 fire, -15 explosion | Effect objects (burning fire that keeps burning, explosion when it appears) | Done |
+| -388 to -454 particle effects | Effect objects with the same game effect (the editor's effect list now has all of them) | Done |
+| -455 and lower: explosion types | Effect object, explosion of that type | Done |
+| Moving objects: proximity gates / doors / lifts (interior value 1xxxxxx) | Open while any player is within the trigger distance, close again when everyone left (server-moved, all players see it) | Done |
+| Moving objects: permanent routes 0.1 / 1 / 5 m/s (interior value 2-4xxxxxx) | Object route (once / loop) with the rotation of every point | Done |
 
 ## Objectives (types 1-22)
 
@@ -91,7 +97,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 |---|---|---|---|
 | 1 | Car (enter) / prop bit 8 must destroy | Enter vehicle (drive-by from bit 9) / Destroy vehicle | Done |
 | 2 | Marker | Checkpoint | Done |
-| 3 | Pick-up | Placed pick-up (weapon models give the weapon) | Done |
+| 3 | Pick-up | Placed pick-up (weapon models give the weapon, health heals, armour gives armour) | Done |
 | 3 | Pick-up, prop bit 1 "pick all", bit 2 counter | Collect pick-ups: this one + all with the same model, optional counter | Done |
 | 4 | Checkpoint (in a vehicle) | Checkpoint, driver in a vehicle | Done |
 | 5 | Actor (kill), prop bit 5 all enemies | Kill (target actor or every enemy); target gets the actor props and route | Done |
@@ -99,7 +105,8 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | 6 | Cutscene linear / smooth | Cutscene linear from the previous cutscene's camera (static when none) | Done |
 | 6 | Cutscene follow actor / actor POV / actor 3rd person | Same modes, actor from the animation field | Done |
 | 6 | Cutscene follow player / player POV / player 3rd person | Same modes | Done |
-| 6 | Bit 9 shake / 10 no fade / 11 no widescreen | Shake / "Fade in and out" off / cinematic bars off | Done |
+| 6 | Bit 9 shake / 10 no fade / 11 no widescreen | Shake / (no fade: the black fade between cutscenes is not used) / cinematic bars off | Done |
+| 6 | Player animation before a cutscene | Keeps playing through the cutscenes that follow until the cutscenes end or another player animation starts | Done |
 | 6 | Bit 8 slow motion | — | Missing |
 | 7 | Teleport | Teleport player | Done |
 | 8 | Countdown | Countdown | Done |
@@ -118,9 +125,15 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | 20 | Add money | Give money (added to the payout) | Done |
 | 21 | Subtract money | Take money (taken from the payout) | Done |
 | 22 | Player animation | Player animation | Done |
-| 22 | -2 / -3 / -9 / -10 walk, run, sprint, crouched walk route | Walk route (legacy-only objective) | Done |
+| 22 | -2 / -3 / -9 / -10 walk, run, sprint, crouched walk route | Walk route (legacy-only objective); in co-op the other players are hidden and carried with the host | Done |
+| 22 | -4 enter car / -6 sit in car / -5 leave car | The player sits in the nearest car (seat from the route field); co-op partners take the free seats | Done |
 | 22 | -11 hide | Teleport to a random route point | Done |
 | 22 | -12 aim | Aim animation | Done |
+
+## Co-op
+
+All players take part: player animations play on everyone, a chasing driver hunts a random player, walk routes carry the
+other players along hidden, followers are shared out, and the Random button starts the mission for the whole lobby.
 
 ## Limits
 

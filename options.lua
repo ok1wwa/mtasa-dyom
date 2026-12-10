@@ -127,6 +127,8 @@ function D.equipmentWeapons(value)
     return result
 end
 
+-- an actor that keeps its route or animation first breaks off when a player comes this close (or shoots at it)
+D.routeBreakRadius = 9
 D.attackRadius = {key="attackRadius",label="Attack radius (m)",default=5,min=1,max=100,float=true,slider=true}
 local patrolSpeeds = {"walk","run","sprint","crouch"}
 D.maxActorActions = 12
@@ -176,6 +178,7 @@ D.peds = fields(stage(true),position,{
     t("patrolPath","Patrol waypoints","",D.maxPath),
     b("patrolLoop","Loop patrol",true),
     c("patrolSpeed","Patrol speed","walk",patrolSpeeds),
+    b("routeFirst","Keep route / animation until a player is close or shoots",false),
     n("shoot","Weapon skill",300,0,1000),preset("shootPreset","Weapon skill preset"),
     n("follow","Follow radius (m)",5,3,100),
     b("vehicleFire","Shoot from vehicle",true),
@@ -295,7 +298,7 @@ local cutsceneOptions = {
     f("fov","Field of view",70,20,120),
     b("smooth","Smooth (Linear)",true),
     b("bars","Cinematic bars",true),
-    b("fade","Fade in and out",false),
+    b("fade","Fade in when the cutscene starts",false),
     f("shake","Camera shake strength (0 = off, 10 = violent)",0,0,10),
     f("shakeSeconds","Shake duration (0 = whole cutscene)",0,0,120),
 }
