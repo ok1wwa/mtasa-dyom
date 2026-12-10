@@ -90,6 +90,8 @@ local function openDirect(h)
     if h.pos then
         sound = playSound3D(h.url,h.pos[1],h.pos[2],h.pos[3],h.loop)
         if isElement(sound) then
+            -- 3D sounds start in dimension 0; missions run in their own dimension
+            setElementDimension(sound,getElementDimension(localPlayer))
             setSoundMaxDistance(sound,h.radius)
             setSoundMinDistance(sound,math.max(2,h.radius*0.12))
         end
@@ -183,9 +185,34 @@ end
 
 -- browsers have no 3D sound and may report their volume late: keep their volume current
 setTimer(function()
+    local dimension = getElementDimension(localPlayer)
     for h in pairs(handles) do
         if h.browser then apply(h) end
+        if h.pos and isElement(h.sound) and getElementDimension(h.sound) ~= dimension then
+            setElementDimension(h.sound,dimension)
+        end
     end
 end,200,0)
+
+-- /dyomaudiostatus: what this player's game is playing (to find out why a co-op partner hears nothing)
+addCommandHandler("dyomaudiostatus",function()
+    local say = function(text) outputChatBox("[Audio] "..text,120,220,255) end
+    local count = 0
+    for h in pairs(handles) do
+        count = count+1
+        local state
+        if h.kind == "youtube" then
+            state = isElement(h.browser) and "YouTube player running" or "waiting for the YouTube domain permission"
+        else
+            state = isElement(h.sound) and ("playing, sound volume "..math.floor(getSoundVolume(h.sound)*100).."%") or "not started"
+        end
+        say(("%s - %s%s%s%s"):format(tostring(h.url):sub(1,45),state,h.muted and ", muted by the mission" or "",
+            h.silenced and ", silenced (other interior)" or "",(A.globalMuted and not h.preview) and ", muted by /dyommusic" or ""))
+    end
+    if count == 0 then say("No mission audio is playing in your game.") end
+    if isBrowserDomainBlocked then
+        say("YouTube allowed: "..(isBrowserDomainBlocked("www.youtube.com",false) and "no (accept the domain request)" or "yes"))
+    end
+end)
 
 addEventHandler("onClientResourceStop",resourceRoot,A.stopAll)

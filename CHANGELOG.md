@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.5.13 - Co-op audio diagnostics
+- 3D sounds (sound objects) are moved into the player's mission dimension; MTA creates them in dimension 0.
+- New command `/dyomaudiostatus`: lists the mission audio playing in your game (link, playing / waiting for the YouTube permission / muted / silenced) and whether YouTube is allowed. Run it on each co-op player to find out why one hears nothing.
+- Checked: the server sends music, objective sounds and sound objects to every co-op participant, and nothing in the client limits audio to the host.
+
 ## 0.5.12 - Legacy: weaker enemies
 - Legacy actor health: up to 100 stays as set; health above 100 counts a quarter, at most 150 (DYOM 250 -> 138, 500 -> 150; was capped at 200). Applies to actors and kill targets.
 - Legacy actors deal half damage to players (also in co-op: each player's game reduces the damage it takes). Police keep their own scaling.
