@@ -873,6 +873,9 @@ local function startActor(s, data)
     if not ped then return nil end
     setElementSyncer(ped,s.player,true)
     setStartHealth(ped,data.health)
+    -- legacy missions: actors deal reduced damage to players (client/legacy_player.lua applies it)
+    local damageScale = s.m.legacyInfo and tonumber(s.m.legacyInfo.damageScale)
+    if damageScale and damageScale < 1 then setElementData(ped,"dyom:damageScale",damageScale,true,"deny") end
     if data.weapon > 0 and data.ammo > 0 then
         giveWeapon(ped,data.weapon,data.ammo,true)
         setPedWeaponSlot(ped,getSlotFromWeapon(data.weapon))

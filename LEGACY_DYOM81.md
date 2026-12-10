@@ -34,7 +34,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | DYOM 8.1 | MTA DYOM | Status |
 |---|---|---|
 | Gang 24 enemy / 26 second enemy / 25 friend / 4 neutral | Groups enemy1 / enemy2 / friend / neutral | Done |
-| Weapon, ammo, accuracy, health | Same fields (weapon 47 / 48 → unarmed) | Done |
+| Weapon, ammo, accuracy, health | Same fields (weapon 47 / 48 → unarmed); health above 100 counts a quarter (max 150) and actors deal half damage, adjustable in server_legacy.lua | Approx. |
 | Spawn with / hide with (0-based objective; hide values past the last objective, e.g. 999, mean never) | Spawn / hide stages | Done |
 | Must live | Must survive | Done |
 | Prop bit 1 hold | GUARD (enemy) / ALLY_HOLD (friend) | Done |
