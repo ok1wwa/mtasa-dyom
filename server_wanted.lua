@@ -9,6 +9,7 @@ local missionByHost = {}   -- [host] = last validated mission
 local recentValidated = nil
 local pendingAdvance = {}  -- [host] = { obj = o, origType = str, idx = n }
 local copToSession = {}    -- [ped] = session
+local crimeTick = {}       -- [player][kind] = last tick a crime report counted
 local spawnReqId = 0
 local pendingSpawns = {}   -- [reqId] = { host, kind, expires }
 
@@ -144,7 +145,11 @@ local function addCrimeHeat(s, amount, minStars)
     newStars = math.min(newStars, s.maxStars or 6)
     s.heat = math.min(s.heat, heatCap(s))
     if newStars > s.stars then
-        s.stars = newStars
+        -- at most one star at a time, and not more often than every 15 s (heat keeps building meanwhile)
+        if s.stars > 0 and now - (s.lastRaise or 0) < 15000 and newStars > (minStars or 0) then return end
+        s.stars = math.max(s.stars + 1, minStars or 0, s.minStars or 0)
+        s.stars = math.min(s.stars, newStars)
+        s.lastRaise = now
         syncWantedToClients(s)
     end
 end
@@ -395,10 +400,13 @@ addEventHandler("onPedWasted", root, function(_, killer)
     if not s or s.disabled or getElementDimension(source) ~= s.dim then return end
 
     if copToSession[source] == s then
-        -- Killing a police officer adds moderate heat (at least 1 star)
-        addCrimeHeat(s, 30, math.max(1, s.stars))
+        -- the first cop killed gives 1 star; after that each kill adds heat (about 4 kills for the next star)
+        if s.stars == 0 then addCrimeHeat(s, W.STAR_HEAT[1], 1) else addCrimeHeat(s, 22, nil) end
     else
-        addCrimeHeat(s, 12, nil)
+        -- mission enemies and friends are part of the mission: no heat. Bystanders (neutral actors, traffic) a little.
+        local group = getElementData(source, "dyom:group")
+        if group and group ~= "neutral" then return end
+        addCrimeHeat(s, 8, nil)
     end
 end)
 
@@ -412,7 +420,7 @@ addEventHandler("onVehicleExplode", root, function()
                 if isLivingPlayer(p) then
                     local px, py, pz = getElementPosition(p)
                     if getDistanceBetweenPoints3D(px, py, pz, vx, vy, vz) <= 65 then
-                        addCrimeHeat(s, 18, nil)
+                        addCrimeHeat(s, 6, nil)   -- low: missions often ask to destroy vehicles
                         break
                     end
                 end
@@ -426,13 +434,21 @@ addEventHandler("dyom:wantedCrime", resourceRoot, function(kind)
     if source ~= resourceRoot or not client then return end
     local s = playerSession(client)
     if not s or s.disabled or not isLivingPlayer(client) then return end
+    -- throttled per player so automatic fire does not stack up stars
+    local now = getTickCount()
+    crimeTick[client] = crimeTick[client] or {}
+    local last = crimeTick[client][kind] or 0
     if kind == "shoot" then
-        addCrimeHeat(s, 2, nil)
+        if now - last < 3000 then return end
+        addCrimeHeat(s, 1, nil)
     elseif kind == "hitCop" then
-        addCrimeHeat(s, 12, nil)
+        if now - last < 2000 then return end
+        addCrimeHeat(s, 4, nil)
     elseif kind == "explosion" then
-        addCrimeHeat(s, 18, nil)
-    end
+        if now - last < 2000 then return end
+        addCrimeHeat(s, 12, nil)
+    else return end
+    crimeTick[client][kind] = now
 end)
 
 addEvent("dyom:wantedSpotted", true)
@@ -683,6 +699,7 @@ function W.bribe(host)
 end
 
 addEventHandler("onPlayerQuit", root, function()
+    crimeTick[source] = nil
     cleanupSession(source)
     missionByHost[source] = nil
 end)

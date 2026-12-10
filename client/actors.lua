@@ -16,6 +16,19 @@ local alarmState = setmetatable({},{__mode="k"})
 local tactical = {}
 local legacy = {}
 local lead,partners = localPlayer,{}
+-- an actor hit by a player turns on that player for a while, even from outside its attack radius
+local provoked = setmetatable({},{__mode="k"})   -- [ped] = {by=player, untilT=tick}
+local PROVOKE_MS,PROVOKE_RADIUS = 15000,60
+function dyomProvokePed(ped,player)
+    if isElement(ped) and isElement(player) and getElementType(player) == "player" then
+        provoked[ped] = {by=player,untilT=getTickCount()+PROVOKE_MS}
+    end
+end
+addEventHandler("onClientPedDamage",resourceRoot,function(attacker)
+    if not isElementSyncer(source) or not isElement(attacker) then return end
+    local player = getElementType(attacker) == "vehicle" and getVehicleController(attacker) or attacker
+    if isElement(player) and getElementType(player) == "player" then dyomProvokePed(source,player) end
+end)
 local remoteMovement = {}
 local sentMovement = false
 local function clearMovement(ped)
@@ -301,6 +314,11 @@ setTimer(function()
         local group = getElementData(ped, "dyom:group")
         local ai = getElementData(ped,"dyom:ai") or {}
         local attackRadius = ai.attackRadius or D.attackRadius.default
+        local anger = provoked[ped]
+        if anger and getTickCount() < anger.untilT then
+            attackRadius = math.max(attackRadius,PROVOKE_RADIUS)
+            alertUntil[ped] = math.max(alertUntil[ped] or 0,anger.untilT)
+        else provoked[ped] = nil end
         local alarm = getElementData(ped,"dyom:alarm")
         if type(alarm) == "table" then
             -- a security camera raised the alarm: wider sight radius and alert state for the alarm duration
@@ -446,8 +464,10 @@ setTimer(function()
                         alertUntil[ped] = now+(tonumber(ai.alertSeconds) or 10)*1000
                     end
                 end
-                if visible and d < best and d <= attackRadius and (not useTactics or clearPath(ped,x,y,z+0.75,tx,ty,tz+0.45)) then
-                    target,best = other,d
+                -- the player who just shot it counts as closer: it answers its attacker first
+                local rank = (anger and anger.by == other) and d*0.5 or d
+                if visible and rank < best and d <= attackRadius and (not useTactics or clearPath(ped,x,y,z+0.75,tx,ty,tz+0.45)) then
+                    target,best = other,rank
                 end
             end
             if D.enemy(group) then
