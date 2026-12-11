@@ -74,7 +74,7 @@ function dyomOpenVehicleWorkshop(row,basePalette,onApply,onClose,applyLabel)
     local w = {
         vehicle=car,window=window,sw=sw,sh=sh,left=left,x=x,y=y,z=z,yaw=35,zoom=1,distance=11,
         camera={getCameraMatrix()},target=getCameraTarget(),cameraInterior=getCameraInterior(),
-        wasVisible=guiGetVisible(layout.window),onClose=onClose,draft=draft,hotspots={},doors={},
+        wasVisible=guiGetVisible(layout.window),onClose=onClose,draft=draft,hotspots={},doors=D.readOpenVehiclePanels(draft.openDoors),
     }
     workshop = w
     layout.setVisible(false)
@@ -216,6 +216,7 @@ function dyomOpenVehicleWorkshop(row,basePalette,onApply,onClose,applyLabel)
             paintPrimaryHex=draft.paintPrimaryHex,paintSecondaryHex=draft.paintSecondaryHex,
             headlightHex=draft.headlightHex,paintjob=draft.paintjob or -1,
             upgrades=D.vehicleUpgradeList(installed),rims=0,plateText=value,
+            openDoors=D.writeOpenVehiclePanels(w.doors),
         }
         local ok,reason = onApply(changes)
         if ok == false then return guiSetText(status,reason or "Could not apply the changes.") end

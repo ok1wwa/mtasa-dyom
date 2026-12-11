@@ -347,6 +347,12 @@ local function startMapEditor(spec, editIndex)
         or ("Map Editor placement (%s). Aim + LMB/Enter to place, [G] toggle surface follow, [F] snap ground, [%s] return."):format(obj.name, dyomEditorMenuKey():upper()))
 end
 
+function E.move(index)
+    local obj = objects[index]
+    if not obj then return say("Select a placed object first.") end
+    startMapEditor(obj,index)
+end
+
 local function placeCurrentObject()
     local s = mapEd
     if not s then return end
@@ -766,11 +772,7 @@ local function buildObjectsTab()
     end)
 
     btn("Move / Rotate in 3D", 202, 214, 184, 28, function()
-        local idx = guiGridListGetSelectedItem(placedGrid) + 1
-        local obj = objects[idx]
-        if not obj then return say("Select a placed object first.") end
-        local clone = O.normalize(obj)
-        startMapEditor(clone, idx)
+        E.move(guiGridListGetSelectedItem(placedGrid) + 1)
     end)
 
     btn("Place security camera", 202, 280, 184, 26, function()

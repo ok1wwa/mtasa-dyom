@@ -351,6 +351,7 @@ local function cleanMission(m,legacyLimits)
             return nil,("Vehicle #%d has an invalid plate. Use up to 8 letters, digits, spaces or hyphens."):format(i)
         end
         row.plateText = v.plateText or ""
+        row.openDoors = D.writeOpenVehiclePanels(D.readOpenVehiclePanels(row.openDoors))
         c.vehicles[i] = row
     end
 
@@ -1026,10 +1027,6 @@ local function startVehicle(s, data)
     end
     D.applyVehiclePaint(vehicle,data)
     D.applyVehicleParts(vehicle,data)
-    -- doors, hood and trunk opened in the editor
-    for door in tostring(data.openDoors or ""):gmatch("%d") do
-        setVehicleDoorOpenRatio(vehicle,tonumber(door),1)
-    end
     DyomTrunk.register(s,vehicle,data,canUseTrunk)
     return vehicle
 end

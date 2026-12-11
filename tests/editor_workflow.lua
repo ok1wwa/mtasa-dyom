@@ -1,5 +1,6 @@
 -- Run from the repository root with Lua 5.1.
 dofile("options.lua")
+dofile("vehicle_customization.lua")
 dofile("objects.lua")
 dofile("client/editor_workflow.lua")
 
@@ -91,3 +92,20 @@ assert(not W.splice(m,"objects",1,{object()},{}))
 assert(#m.objects == 1)
 
 print("Mission workflow reference and transaction checks passed.")
+
+
+local doorRatios = {}
+function setVehicleDoorOpenRatio(_,door,ratio) doorRatios[door] = ratio end
+local open = DyomOptions.readOpenVehiclePanels("5,0,5,9")
+assert(DyomOptions.writeOpenVehiclePanels(open) == "0,5")
+open[5],open[1] = false,true
+local draft = {openDoors=DyomOptions.writeOpenVehiclePanels(open)}
+local placed = W.copy(draft)
+DyomOptions.applyVehicleParts({},placed)
+assert(placed.openDoors == "0,1" and doorRatios[0] == 1 and doorRatios[1] == 1 and doorRatios[5] == 0)
+DyomOptions.applyVehicleParts({},{openDoors=""})
+for door=0,5 do assert(doorRatios[door] == 0) end
+doorRatios[0] = 1
+DyomOptions.applyVehicleParts({}, {})
+assert(doorRatios[0] == 1)
+print("Vehicle panel state remains intact through placement, reopening and clearing.")
