@@ -8,6 +8,8 @@ T.slotCount = 6
 T.openDuration = 650
 T.walkAwayDistance = 0.04
 T.syncAwayDistance = 0.18
+-- The server sees a co-op player's and a parked vehicle's position up to a sync step late.
+T.serverSlack = 0.9
 
 -- Native GTA pickup models corresponding to the weapon IDs.
 local weaponModels = {
@@ -55,9 +57,9 @@ function T.point(matrix, spec)
     return T.world(matrix,0,-spec.rear-0.65,0)
 end
 
-function T.isBehind(matrix, spec, x, y)
+function T.isBehind(matrix, spec, x, y, slack)
     local f,p = matrix[2],matrix[4]
-    return (x-p[1])*f[1]+(y-p[2])*f[2] <= -spec.rear+0.25
+    return (x-p[1])*f[1]+(y-p[2])*f[2] <= -spec.rear+0.25+(slack or 0)
 end
 
 function T.playerMoved(x, y, start, distance)

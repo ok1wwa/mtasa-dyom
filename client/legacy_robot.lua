@@ -21,7 +21,56 @@ local function build(vehicle, route)
         cum[i] = cum[i - 1] + math.sqrt(dx * dx + dy * dy + dz * dz)
     end
     return {route = route, poly = poly, cum = cum, s = 0, speed = 0, heading = select(3, getElementRotation(vehicle)),
-        total = cum[#cum], base = route.air and 0 or (getElementDistanceFromCentreOfMassToBaseOfModel(vehicle) or 0.6)}
+        total = cum[#cum], base = route.air and 0 or (getElementDistanceFromCentreOfMassToBaseOfModel(vehicle) or 0.6),
+        built = getTickCount()}
+end
+
+-- Co-op: another player's game took over this vehicle (the server hands it to the closest
+-- player). Continue from the route segment nearest to the car instead of the route start.
+local function resume(vehicle, r)
+    local route = r.route
+    local points = route.points
+    local x, y = getElementPosition(vehicle)
+    local best, bestDist, bestU = 1, math.huge, 0
+    local count = #points
+    for i = 1, count do
+        local a = points[i]
+        local b = points[i + 1] or (route.loop and points[1])
+        local d
+        if b then
+            local dx, dy = b[1] - a[1], b[2] - a[2]
+            local len = dx * dx + dy * dy
+            local u = len > 0.0001 and clamp(((x - a[1]) * dx + (y - a[2]) * dy) / len, 0, 1) or 0
+            local px, py = a[1] + dx * u, a[2] + dy * u
+            d = (x - px) ^ 2 + (y - py) ^ 2
+            if d < bestDist then best, bestDist, bestU = i, d, u end
+        else
+            d = (x - a[1]) ^ 2 + (y - a[2]) ^ 2
+            if d < bestDist then best, bestDist, bestU = i, d, 0 end
+        end
+    end
+    -- before the start of the nearest segment: drive to its first point, otherwise to its end
+    local first = bestU < 0.05 and best - 1 or best
+    local ordered = {}
+    for k = 1, count do
+        local i = first + k
+        if i > count then
+            if not route.loop then break end
+            i = i - count
+        end
+        ordered[#ordered + 1] = points[i]
+    end
+    if #ordered == 0 then ordered[1] = points[count] end
+    local copy = {}
+    for key, value in pairs(route) do copy[key] = value end
+    copy.points = ordered
+    local fresh = build(vehicle, copy)
+    local vx, vy, vz = getElementVelocity(vehicle)
+    fresh.speed = math.sqrt(vx * vx + vy * vy + (route.air and vz * vz or 0)) * 50
+    fresh.route = route
+    fresh.built = 0
+    robots[vehicle] = fresh
+    return fresh
 end
 
 local function track(vehicle)
@@ -41,7 +90,8 @@ addEventHandler("onClientElementDataChange", resourceRoot, function(key)
     if key == "dyom:vehiclePath" and getElementType(source) == "vehicle" then track(source) end
 end)
 addEventHandler("onClientElementStreamIn", resourceRoot, function()
-    if getElementType(source) == "vehicle" then track(source) end
+    -- keep the progress of a route already known; a new route arrives as an element data change
+    if getElementType(source) == "vehicle" and not robots[source] then track(source) end
 end)
 addEventHandler("onClientElementDestroy", resourceRoot, function() robots[source] = nil end)
 addEventHandler("onClientResourceStart", resourceRoot, function()
@@ -161,8 +211,15 @@ addEventHandler("onClientPreRender", root, function(ms)
     for vehicle, r in pairs(robots) do
         if not isElement(vehicle) then
             robots[vehicle] = nil
+        elseif r.owned and not isElementSyncer(vehicle) then
+            r.owned = nil
         elseif isElementStreamedIn(vehicle) and isElementSyncer(vehicle) and not isVehicleBlown(vehicle)
             and not isElementFrozen(vehicle) then
+            if not r.owned then
+                -- taken over from another player mid-route
+                if not r.chase and r.route.points and getTickCount() - (r.built or 0) > 1500 then r = resume(vehicle, r) end
+                r.owned = true
+            end
             local driver = getVehicleOccupant(vehicle, 0)
             if not driver or getElementType(driver) ~= "player" then
                 if r.chase then driveChase(vehicle, r, dt) else driveRoute(vehicle, r, dt) end

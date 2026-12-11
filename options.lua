@@ -1,6 +1,7 @@
 -- Shared field definitions for the inspector and server-side validation.
 DyomOptions = {}
 local D = DyomOptions
+D.picturePositions = {"center","top","bottom","left","right","top left","top right","bottom left","bottom right","fullscreen"}
 local function n(key, label, default, min, max, float)
     return {key=key,label=label,default=default,min=min,max=max,float=float}
 end
@@ -126,6 +127,8 @@ function D.equipmentWeapons(value)
     return result
 end
 
+-- an actor that keeps its route or animation first breaks off when a player comes this close (or shoots at it)
+D.routeBreakRadius = 9
 D.attackRadius = {key="attackRadius",label="Attack radius (m)",default=5,min=1,max=100,float=true,slider=true}
 local patrolSpeeds = {"walk","run","sprint","crouch"}
 D.maxActorActions = 12
@@ -175,6 +178,7 @@ D.peds = fields(stage(true),position,{
     t("patrolPath","Patrol waypoints","",D.maxPath),
     b("patrolLoop","Loop patrol",true),
     c("patrolSpeed","Patrol speed","walk",patrolSpeeds),
+    b("routeFirst","Keep route / animation until a player is close or shoots",false),
     n("shoot","Weapon skill",300,0,1000),preset("shootPreset","Weapon skill preset"),
     n("follow","Follow radius (m)",5,3,100),
     b("vehicleFire","Shoot from vehicle",true),
@@ -243,7 +247,7 @@ D.types = {
     {"actorTask","Sequence"},{"actorAnimation","Animation"},{"modifyVehicle","Modify vehicle"},{"vehicleRoute","Drive route"},
     {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},
     {"missionItemCollect","Collect mission item"},{"missionItemDeliver","Deliver mission item"},
-    {"glue","Glue player to vehicle"},{"gunner","Mounted gunner"},{"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"money","Give / take money"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
+    {"glue","Glue player to vehicle"},{"gunner","Mounted gunner"},{"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"money","Give / take money"},{"picture","Show picture"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
 }
 D.names = {collect="Placed pick-up",wait="Timeout"}
 for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
@@ -294,7 +298,7 @@ local cutsceneOptions = {
     f("fov","Field of view",70,20,120),
     b("smooth","Smooth (Linear)",true),
     b("bars","Cinematic bars",true),
-    b("fade","Fade in and out",false),
+    b("fade","Fade in when the cutscene starts",false),
     f("shake","Camera shake strength (0 = off, 10 = violent)",0,0,10),
     f("shakeSeconds","Shake duration (0 = whole cutscene)",0,0,120),
 }
@@ -368,6 +372,10 @@ local extra = {
     missionTimer={c("timerAction","Action","add",{"add","remove","set","stopwatch","off"}),n("timerSeconds","Seconds (add / remove / set)",30,1,3600)},
     -- money is added to / subtracted from the mission payout; real money is only ever paid at the end of a rewarded mission
     money={c("moneyAction","Action","give",{"give","take"}),n("moneyAmount","Amount ($)",500,1,1000000)},
+    picture={t("image","Picture link (png / jpg; Drive and Dropbox links work)","",400),
+        c("picturePos","Position","center",D.picturePositions),n("pictureSize","Width (% of screen)",40,5,100),
+        n("seconds","Seconds on screen",5,1,120),b("pictureWait","Wait until it ends (off: next objective starts at once)",true),
+        b("pictureFade","Fade in and out",true)},
     gunner=fields(targetCar,{c("gunnerAction","Action","mount",{"mount","dismount"}),
         c("gunnerAnchor","Mount on","vehicle",{"vehicle","ground"}),
         f("gunnerGX","Ground position X",0,-8100,8100),f("gunnerGY","Ground position Y",0,-8100,8100),
@@ -378,7 +386,9 @@ local extra = {
         n("gunnerWeapon","Weapon (0 = keep current)",30,0,46),n("gunnerAmmo","Ammo",500,1,9999)}),
     glue=fields(targetCar,{c("glueAction","Action","attach",{"attach","detach"}),b("glueLock","Lock player controls",true)},
         glueOffsets,anim),
-    teleport=fields(interior,{n("rot","Facing (degrees)",0,0,360),n("skin","Player skin ID (-1 = unchanged)",-1,-1,312)}),
+    teleport=fields(interior,{n("rot","Facing (degrees)",0,0,360),n("skin","Player skin ID (-1 = unchanged)",-1,-1,312),
+        n("teleportWeapon","Give weapon (0 = none)",0,0,46),n("teleportAmmo","Ammo",100,1,9999),
+        n("teleportHealth","Set health (0 = unchanged)",0,0,200)}),
     animation=fields(anim,seconds,{b("animationLoop","Loop animation",true),b("waitForAnimation","Wait for animation")}),
     actorAnimation=fields(targetActor,anim,seconds,{b("animationLoop","Loop animation",true)}),
 }
@@ -475,6 +485,16 @@ function D.youtubeId(text)
     if not id or #id ~= 11 then return nil end
     local start = tonumber(text:match("[?&]t=(%d+)")) or tonumber(text:match("[?&]start=(%d+)")) or 0
     return id,math.min(start,86400)
+end
+
+-- Picture links: direct png / jpg links, Google Drive and Dropbox share links (converted to direct downloads)
+function D.pictureUrl(text)
+    text = tostring(text or ""):gsub("^%s+",""):gsub("%s+$","")
+    if text == "" then return nil,"Enter a picture link." end
+    if D.youtubeId(text) then return nil,"That is a YouTube link, not a picture." end
+    local url,err = D.musicUrl(text)
+    if not url then return nil,(err:gsub("audio","picture")) end
+    return url
 end
 
 function D.musicUrl(text)
