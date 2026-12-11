@@ -1,11 +1,12 @@
 DyomPackages = {}
 local P = DyomPackages
 
-local audioLimit = 12 * 1024 * 1024
+local audioLimits = DyomOptions.audioLimits
+local audioLimit = audioLimits.fileBytes
 local coverLimit = 512 * 1024
 local textLimit = 64 * 1024
-local packageLimit = 64 * 1024 * 1024
-local maxTracks = 128
+local packageLimit = audioLimits.totalBytes
+local maxTracks = audioLimits.files
 local chunkSize = 512 * 1024
 local formats = {mp3=true,ogg=true,wav=true}
 local grants = setmetatable({},{__mode="k"})

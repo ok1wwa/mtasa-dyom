@@ -1273,47 +1273,57 @@ local function stageText(row)
     return tostring(row.spawn or 0)
 end
 
+local function refreshStats()
+    if not gui.stats then return end
+    local lines = {("Objects: %d / %d"):format(#DyomObjectsEditor.rows(),O.MAX_OBJECTS),("Actors: %d / 100"):format(#M.peds),("Vehicles: %d / 50"):format(#M.vehicles),
+        ("Pick-ups: %d / 20"):format(#M.pickups),("Objectives: %d / 100"):format(#M.objectives)}
+    local files,bytes = PackageEditor.audioUsage()
+    local limits,mib = D.audioLimits,1024*1024
+    lines[#lines+1] = ("Audio files: %d / %d"):format(files,limits.files)
+    lines[#lines+1] = ("Audio size: %.2f / %g MiB"):format(bytes/mib,limits.totalBytes/mib)
+    lines[#lines+1] = ("Per audio file: %g MiB"):format(limits.fileBytes/mib)
+    local routeLines,totalPoints = {},0
+    for _, group in ipairs({{"Actor",M.peds,"patrolPath"},{"Vehicle",M.vehicles,"drivePath"},
+        {"Objective",M.objectives,"path"},{"Objective",M.objectives,"drivePath"}}) do
+        for id,row in ipairs(group[2]) do
+            local path = row[group[3]]
+            if path and path~="" then
+                local count = #(D.waypoints(path) or {})
+                totalPoints = totalPoints + count
+                routeLines[#routeLines+1] = ("%s ID %d: %d points · %d / %d chars"):format(group[1],id,count,#path,D.maxPath)
+            end
+        end
+    end
+    for id,actor in ipairs(M.peds) do
+        for stepIndex,step in ipairs(actor.actions or {}) do
+            if step.kind=="move" and step.path and step.path~="" then
+                local count = #(D.waypoints(step.path) or {})
+                totalPoints = totalPoints+count
+                routeLines[#routeLines+1] = ("Actor ID %d step %d: %d points · %d / %d chars"):format(id,stepIndex,count,#step.path,D.maxPath)
+            end
+        end
+    end
+    lines[#lines+1] = ("Waypoints in mission: %d"):format(totalPoints)
+    lines[#lines+1] = ("Per route: %d characters (about %d placed points)"):format(D.maxPath,math.floor(D.maxPath/26))
+    lines[#lines+1] = "Up to 120 standalone routes and 12 actions per actor"
+    lines[#lines+1] = ("Theoretical mission limit: up to %d placed points"):format(math.floor(D.maxPath/26)*600)
+    for _, line in ipairs(routeLines) do lines[#lines+1] = line end
+    for _, group in ipairs({{"Actor",M.peds},{"Vehicle",M.vehicles},{"Pick-up",M.pickups}}) do
+        for i, row in ipairs(group[2]) do
+            lines[#lines+1] = ("%s ID %d  ·  spawn %s  ·  hide %s"):format(group[1],i,row.spawn or 0,row.hide or 0)
+        end
+    end
+    guiSetText(gui.stats,table.concat(lines,"\n"))
+    guiGridListClear(gui.statsPaper)
+    for _,line in ipairs(lines) do addRow(gui.statsPaper,line) end
+end
+
+addEventHandler("dyom:missionAudioStatsChanged",resourceRoot,refreshStats)
+
 function refresh()
     DyomObjectsEditor.sync(M)
     record()
-    if gui.stats then
-        local lines = {("Objects: %d / %d"):format(#DyomObjectsEditor.rows(),O.MAX_OBJECTS),("Actors: %d / 100"):format(#M.peds),("Vehicles: %d / 50"):format(#M.vehicles),
-            ("Pick-ups: %d / 20"):format(#M.pickups),("Objectives: %d / 100"):format(#M.objectives)}
-        local routeLines,totalPoints = {},0
-        for _, group in ipairs({{"Actor",M.peds,"patrolPath"},{"Vehicle",M.vehicles,"drivePath"},
-            {"Objective",M.objectives,"path"},{"Objective",M.objectives,"drivePath"}}) do
-            for id,row in ipairs(group[2]) do
-                local path = row[group[3]]
-                if path and path~="" then
-                    local count = #(D.waypoints(path) or {})
-                    totalPoints = totalPoints + count
-                    routeLines[#routeLines+1] = ("%s ID %d: %d points · %d / %d chars"):format(group[1],id,count,#path,D.maxPath)
-                end
-            end
-        end
-        for id,actor in ipairs(M.peds) do
-            for stepIndex,step in ipairs(actor.actions or {}) do
-                if step.kind=="move" and step.path and step.path~="" then
-                    local count = #(D.waypoints(step.path) or {})
-                    totalPoints = totalPoints+count
-                    routeLines[#routeLines+1] = ("Actor ID %d step %d: %d points · %d / %d chars"):format(id,stepIndex,count,#step.path,D.maxPath)
-                end
-            end
-        end
-        lines[#lines+1] = ("Waypoints in mission: %d"):format(totalPoints)
-        lines[#lines+1] = ("Per route: %d characters (about %d placed points)"):format(D.maxPath,math.floor(D.maxPath/26))
-        lines[#lines+1] = "Up to 120 standalone routes and 12 actions per actor"
-        lines[#lines+1] = ("Theoretical mission limit: up to %d placed points"):format(math.floor(D.maxPath/26)*600)
-        for _, line in ipairs(routeLines) do lines[#lines+1] = line end
-        for _, group in ipairs({{"Actor",M.peds},{"Vehicle",M.vehicles},{"Pick-up",M.pickups}}) do
-            for i, row in ipairs(group[2]) do
-                lines[#lines+1] = ("%s ID %d  ·  spawn %s  ·  hide %s"):format(group[1],i,row.spawn or 0,row.hide or 0)
-            end
-        end
-        guiSetText(gui.stats,table.concat(lines,"\n"))
-        guiGridListClear(gui.statsPaper)
-        for _,line in ipairs(lines) do addRow(gui.statsPaper,line) end
-    end
+    refreshStats()
     guiGridListClear(gui.actors)
     for i, p in ipairs(M.peds) do
         addRow(gui.actors,i,stageText(p),("%s  /  skin %d  /  HP %d"):format(p.name or "Actor",p.model,p.health or 100),

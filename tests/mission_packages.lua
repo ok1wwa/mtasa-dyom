@@ -60,6 +60,9 @@ function hash(_,data)
 end
 function addEvent() end
 function addEventHandler(name,_,handler) events[name] = handler end
+function triggerEvent(name,element,...)
+    if events[name] then events[name](...) end
+end
 function encodeString(_,data) return data end
 function triggerClientEvent(_,event,_,token) sent[#sent+1] = {event,token} end
 function triggerLatentClientEvent(_,event,_,_,_,token,offset,total,data)
@@ -195,7 +198,14 @@ dofile("client/cutscene.lua")
 DyomMissionPackageEditor.setMission(folder,folder)
 local clip = "OggS-preview"
 local clipToken = "asset:ogg:" .. hash("sha256",clip)
-events["dyom:missionPackageCatalog"](folder,{{id="intro.ogg",token=clipToken}},{})
+local statsUpdates = 0
+events["dyom:missionAudioStatsChanged"] = function() statsUpdates = statsUpdates+1 end
+events["dyom:missionPackageCatalog"](folder,{{id="intro.ogg",token=clipToken,size=#clip}},{})
+local tracks,bytes = DyomMissionPackageEditor.audioUsage()
+assert(statsUpdates == 1 and tracks == 1 and bytes == #clip)
+DyomMissionPackageEditor.setMission(folder,folder)
+assert(statsUpdates == 2 and DyomMissionPackageEditor.audioUsage() == 0)
+events["dyom:missionPackageCatalog"](folder,{{id="intro.ogg",token=clipToken,size=#clip}},{})
 local shot = {mode="static",seconds=1,cx=0,cy=0,cz=0,lx=1,ly=0,lz=0,
     sound="audio:intro.ogg",soundVolume=43,soundLoop=true}
 assert(dyomStartCutscene(shot,nil,{preview=true}))
@@ -241,7 +251,7 @@ assert(status == "Preview stopped." and not loading and #sounds == 2)
 
 local cancelClip = "OggS-cancelled"
 local cancelToken = "asset:ogg:" .. hash("sha256",cancelClip)
-events["dyom:missionPackageCatalog"](folder,{{id="intro.ogg",token=cancelToken}},{})
+events["dyom:missionPackageCatalog"](folder,{{id="intro.ogg",token=cancelToken,size=#cancelClip}},{})
 assert(dyomStartCutscene(shot,nil,{preview=true}))
 dyomStopCutscene()
 events["dyom:missionAsset"](cancelToken,0,#cancelClip,cancelClip)
