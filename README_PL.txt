@@ -114,8 +114,10 @@ Foldery misji i import
   Zapis własnej starszej misji przenosi ją do nowego układu.
 - W Saved missions przycisk Refresh wykrywa skopiowane foldery i starsze
   pliki. Biblioteka skanuje je także przy starcie i co 10 sekund.
-  Zaimportowaną misję może edytować administrator. Możesz otworzyć ją,
-  zmienić tytuł, a potem użyć Mission files → Save copy.
+  Powrót folderu do tej samej lokalizacji przywraca misję z jej wpisem
+  i właścicielem. Zaimportowany folder może edytować administrator albo
+  konto autora zapisane w mission.json, gdy folder zaczyna się od nazwy
+  tego konta. Kopię możesz zapisać przez Mission files → Save copy.
 - Do folderu audio/ danej misji skopiuj pliki .mp3, .ogg lub .wav.
   Użyj Mission files → Refresh audio. Serwer wygeneruje audio/audio.xml.
   Przycisk Files obok pola dźwięku pozwala wybrać nagranie do muzyki,
