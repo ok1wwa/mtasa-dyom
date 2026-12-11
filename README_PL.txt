@@ -67,6 +67,10 @@ Warsztat pojazdu
   samo jak w pozostałych listach edytora. Kliknij pojazd prawym przyciskiem,
   wybierz Copy, a potem Paste pod wierszem, za którym chcesz wstawić kopię.
   W miejscu dawnego przycisku jest teraz Draw route (freecam).
+- Przycisk Clone actor w zakładce Actors usunięto z tego samego powodu.
+  Aby skopiować aktora, wybierz Copy w menu prawego przycisku, a następnie
+  Paste na wierszu, po którym ma się pojawić kopia. Możesz też użyć Ctrl+C
+  i Ctrl+V.
 
 Ekwipunek w bagażniku
 - W Vehicles > Edit selected przewiń do sekcji Trunk i zaznacz Enable trunk.
