@@ -106,7 +106,7 @@ T.settingCount = #T.fields
 for i=1,T.slotCount do
     T.fields[#T.fields+1] = {key="trunkItem"..i,label="Slot "..i,default="empty",
         values=itemChoices,optionLabel=T.itemName,trunk=true,slot=i}
-    T.fields[#T.fields+1] = {key="trunkAmount"..i,label="Slot "..i.." ammo / points",
+    T.fields[#T.fields+1] = {key="trunkAmount"..i,label="Slot "..i.." ammo",
         default=50,min=1,max=9999,trunk=true,slot=i}
 end
 for _,field in ipairs(T.fields) do D.vehicles[#D.vehicles+1] = field end
