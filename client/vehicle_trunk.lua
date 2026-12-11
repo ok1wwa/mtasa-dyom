@@ -152,7 +152,7 @@ local function findTrunk()
                     if available and not clearPath(px,py,pz,bx,by,bz,vehicle) then
                         available,reason = false,"No room to open the trunk"
                     end
-                    candidate = {vehicle=vehicle,data=data,x=bx,y=by,z=bz,available=available,reason=reason}
+                    candidate = {vehicle=vehicle,data=data,matrix=matrix,spec=spec,available=available,reason=reason}
                     limit = range
                 end
             end
@@ -171,7 +171,11 @@ local function drawPrompt(sw,sh)
     local c = candidate
     local prompt = c.reason or (c.data.locked and "Locked trunk [E]" or "Open trunk [E]")
     if c.data.marker then
-        local x,y = getScreenFromWorldPosition(c.x,c.y,c.z)
+        local _,rear = getElementBoundingBox(c.vehicle)
+        local bootX,_,bootZ = getVehicleComponentPosition(c.vehicle,"boot_dummy","root")
+        local height = math.min(bootZ or c.spec.height,c.spec.height)-0.24
+        local bx,by,bz = T.world(c.matrix,bootX or 0,(rear or -c.spec.rear)-0.08,height)
+        local x,y = getScreenFromWorldPosition(bx,by,bz)
         if x then
             textAt("▼",x-18,y-12,36,24,yellow,1.3,"center")
             textAt(prompt,x-125,y+11,250,24,white,1,"center")
