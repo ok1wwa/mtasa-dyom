@@ -609,7 +609,9 @@ setTimer(function()
                     local x,y,z = getElementPosition(actor)
                     local dx,dy = x-data.x,y-data.y
                     local distance = math.sqrt(dx*dx+dy*dy)
-                    if distance > D.holdRadius then
+                    -- only a real break-out (pushed far, or a lost sync) is put back: the actor's own AI
+                    -- keeps it inside the radius, and a teleport at the edge looked like a snap back
+                    if distance > D.holdRadius+6 then
                         local scale = (D.holdRadius-0.5)/distance
                         setElementPosition(actor,data.x+dx*scale,data.y+dy*scale,z)
                         setElementVelocity(actor,0,0,0)
@@ -700,10 +702,11 @@ end
 
 -- "Place player in vehicle" in co-op: the host takes the chosen seat, every guest the
 -- free seat closest to it; guests left without a seat stand next to the vehicle.
-local function seatGuests(s, car, hostSeat)
+local function seatGuests(s, car, hostSeat, noDriver)
     if not s.members or #s.members == 0 or not isElement(car) then return end
     local seats = {}
-    for seat=0,(getVehicleMaxPassengers(car) or 0) do
+    -- noDriver: the guests only take passenger seats (legacy: the mission's driver is an actor)
+    for seat=noDriver and 1 or 0,(getVehicleMaxPassengers(car) or 0) do
         if seat ~= hostSeat and not getVehicleOccupant(car,seat) then seats[#seats+1] = seat end
     end
     table.sort(seats,function(a,b)
@@ -1493,8 +1496,57 @@ local function attachRouteFollowers(s)
     end
 end
 
+-- Cutscenes in co-op: the other players are hidden AND moved to the camera, so the world around
+-- the shot loads in their game too. When the cutscenes end they are put down next to the host.
+local function parkGuestsAtCamera(s, x, y, z, interior)
+    if not x or not s.members or #s.members == 0 then return end
+    s.parked = s.parked or {}
+    for i,guest in ipairs(s.members) do
+        local hidden = s.hidden[guest]
+        if hidden and activeMember(s,guest) and not (s.routeFollowers and s.routeFollowers[guest])
+            and not (s.glue and s.glue.player == guest) then
+            if not s.parked[guest] then
+                -- leave a car in place (its freeze undone); the player is unfrozen when revealed
+                if isElement(hidden.body) and hidden.body ~= guest then setElementFrozen(hidden.body,hidden.frozen) end
+                if isPedInVehicle(guest) then removePedFromVehicle(guest) end
+                hidden.body,hidden.frozen = guest,false
+                s.parked[guest] = true
+            end
+            setElementCollisionsEnabled(guest,false)
+            setElementFrozen(guest,true)
+            setElementInterior(guest,interior or 0)
+            setElementPosition(guest,x+i*0.5,y,z,true)
+        end
+    end
+end
+
+local function returnParkedGuests(s)
+    if not s.parked then return end
+    local host = s.player
+    local hostCar = isElement(host) and getPedOccupiedVehicle(host)
+    local i = 0
+    for guest in pairs(s.parked) do
+        s.parked[guest] = nil
+        if isElement(guest) and busy(guest) == s then
+            i = i+1
+            setElementCollisionsEnabled(guest,true)
+            setElementFrozen(guest,false)
+            if isElement(host) then
+                local x,y,z = getElementPosition(host)
+                local _,_,rz = getElementRotation(host)
+                local side = math.rad(rz+90+i*35)
+                setElementInterior(guest,getElementInterior(host))
+                setElementPosition(guest,x+math.cos(side)*1.5,y+math.sin(side)*1.5,z+0.3,true)
+            end
+        end
+    end
+    -- host in a car: the others take its free passenger seats (the rest stand next to it)
+    if hostCar then seatGuests(s,hostCar,getPedOccupiedVehicleSeat(host),true) end
+end
+
 local function revealGuests(s)
     for guest in pairs(s.hidden or {}) do revealGuest(s,guest) end
+    returnParkedGuests(s)
     releaseRouteFollowers(s)
 end
 
@@ -2214,18 +2266,51 @@ function beginObjective(s)
         end
         after(s,100,function() advance(p) end,s.objTimers)
     elseif kind == "teleport" then
+        -- every player: host on the spot, the others beside it (to the host's right, then left)
+        local function spot(i)
+            if i == 0 then return o.x,o.y,o.z end
+            local r = math.rad(o.rot)
+            local d = 1.4*math.ceil(i/2)*((i % 2 == 1) and 1 or -1)   -- right of the facing, then left
+            return o.x+math.cos(r)*d,o.y+math.sin(r)*d,o.z
+        end
+        local function place(player,i)
+            if not isElement(player) then return end
+            if s.glue and s.glue.player == player then releaseGlue(s) end
+            releaseRouteFollower(s,player)
+            if isElementAttached(player) then detachElements(player) end
+            if isPedInVehicle(player) then removePedFromVehicle(player) end
+            local x,y,z = spot(i)
+            setElementInterior(player,interior,x,y,z)
+            setElementPosition(player,x,y,z,true)
+            setElementRotation(player,0,0,o.rot,"default",true)
+        end
+        local function placeAll()
+            place(p,0)
+            for i,guest in ipairs(s.members or {}) do place(guest,i) end
+        end
         after(s,150,function()
             if not isCurrent(s,o) then return end
-            if isPedInVehicle(p) then removePedFromVehicle(p) end
-            setElementInterior(p,interior,o.x,o.y,o.z)
-            setElementPosition(p,o.x,o.y,o.z)
-            setElementRotation(p,0,0,o.rot)
+            placeAll()
             if (o.skin or -1) >= 0 and getElementModel(p) ~= o.skin then setElementModel(p,o.skin) end
-            for i,guest in ipairs(s.members or {}) do
-                if isPedInVehicle(guest) then removePedFromVehicle(guest) end
-                setElementInterior(guest,interior)
-                setElementPosition(guest,o.x+1.5*i,o.y,o.z)
-            end
+            -- DYOM's teleport also hands out a weapon and sets the health, for every player here
+            eachParticipant(s,function(player)
+                if not isElement(player) or isPedDead(player) then return end
+                if (o.teleportWeapon or 0) > 0 then giveWeapon(player,o.teleportWeapon,o.teleportAmmo or 100,true) end
+                if (o.teleportHealth or 0) > 0 then setElementHealth(player,o.teleportHealth) end
+            end)
+            -- a second pass for anyone the first one missed (a player leaving a car can ignore a move
+            -- sent in the same moment)
+            after(s,450,function()
+                for i,guest in ipairs(s.members or {}) do
+                    if isElement(guest) and activeMember(s,guest) then
+                        local x,y,z = spot(i)
+                        local gx,gy,gz = getElementPosition(guest)
+                        if getElementInterior(guest) ~= interior or getDistanceBetweenPoints3D(x,y,z,gx,gy,gz) > 6 then
+                            place(guest,i)
+                        end
+                    end
+                end
+            end,s.timers)
             advance(p)
         end,s.objTimers)
     elseif kind == "actorAnimation" then
@@ -2374,6 +2459,14 @@ function beginObjective(s)
         if s.cinematicRoute then releaseCutsceneMotion(s) else stopCutsceneMotion(s) end   -- a filmed walk must not freeze the player
         hideGuests(s)
         local subject = D.cameraActorModes[o.mode] and s.peds[o.target] or nil
+        -- the other players wait (hidden) at the camera, so their game loads the filmed area
+        local filmed = subject or ((o.mode == "player first person" or o.mode == "player third person") and p) or nil
+        if isElement(filmed) then
+            local x,y,z = getElementPosition(filmed)
+            parkGuestsAtCamera(s,x,y,z+2,getElementInterior(filmed))
+        elseif tonumber(o.cx) and (math.abs(o.cx)+math.abs(o.cy or 0)) > 0 then
+            parkGuestsAtCamera(s,o.cx,o.cy,o.cz,(o.cameraInterior or -1) >= 0 and o.cameraInterior or getElementInterior(p))
+        end
         triggerClientEvent(audience(s),"dyom:cutscene",resourceRoot,{
             mode=o.mode,seconds=o.seconds,fov=o.fov,smooth=o.smooth,bars=o.bars,fade=o.fade,shake=o.shake,shakeSeconds=o.shakeSeconds,text=o.text,objective=s.idx,
             cx=o.cx,cy=o.cy,cz=o.cz,lx=o.lx,ly=o.ly,lz=o.lz,
@@ -2761,6 +2854,10 @@ end
 
 local function leaveGuest(s,p,restore,notify)
     revealGuest(s,p)
+    if s.parked and s.parked[p] then
+        s.parked[p] = nil
+        if isElement(p) then setElementCollisionsEnabled(p,true); setElementFrozen(p,false) end
+    end
     if s.glue and s.glue.player == p then releaseGlue(s) end
     if s.routeFollowers then releaseRouteFollower(s,p) end
     if not s.failed and not s.done and isElement(p) then
@@ -2810,6 +2907,7 @@ function stopMission(p, restore, silent)
     for _, timer in ipairs(s.timers) do if isTimer(timer) then killTimer(timer) end end
     clearCur(s)
     DyomCameras.stop(s)
+    if DyomEnex then DyomEnex.stop(s) end
     if isElement(p) and (restore or silent and s.prev) then
         if s.playerAnimation then setPedAnimation(p) end
         if isPedInVehicle(p) then removePedFromVehicle(p) end
@@ -2897,6 +2995,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt)
     if m.legacy then D.checkMission(m) end
     DyomPictures.prefetch(m)
     DyomObjects.prepareRun(p,m)
+    if DyomEnex then DyomEnex.start(s) end   -- single-player entrances inside the mission's dimension
     triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members)
     if (m.music or "") ~= "" then triggerClientEvent(audience(s),"dyom:music",resourceRoot,m.music,m.musicVolume or 60) end
     local ok,reason = spawnParticipant(s,p,0)

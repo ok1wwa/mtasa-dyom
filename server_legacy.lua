@@ -976,8 +976,16 @@ function DyomLegacy.translate(m,fileKey)
                 objectives[#objectives+1] = row
                 cutsceneCam = cam
             elseif t == 7 then
+                -- DYOM's teleport also sets the player's skin, gives a weapon (48 = a random one) and sets the health
+                local weapon = o.data
+                if weapon == 48 then
+                    weapon = math.random(1,42)
+                    if weapon > 18 then weapon = weapon+3 end
+                end
                 objectives[#objectives+1] = {type="teleport",text=text,timeLimit=limit,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_PED),
-                    interior=o.interior,rot=round(o.a)}
+                    interior=o.interior,rot=round(o.a),skin=toSkin(o.model,"Objective " .. newNum .. " player"),
+                    teleportWeapon=weaponId(weapon),teleportAmmo=math.max(1,math.min(9999,o.ammo > 0 and o.ammo or 100)),
+                    teleportHealth=math.max(0,math.min(200,o.health or 0))}
             elseif t == 8 then
                 objectives[#objectives+1] = {type="countdown",text=text,timeLimit=limit,seconds=math.max(1,math.floor((o.data > 0 and o.data or 5000)/1000+0.5))}
             elseif t == 9 then
@@ -1066,10 +1074,11 @@ function DyomLegacy.translate(m,fileKey)
                         z=round(p.z+LEGACY.Z_PED),interior=o.interior,rot=round(headingTo(p.x,p.y,o.x,o.y))}
                 end
             elseif t == 22 and PLAYER_SEAT[o.anim] then
-                -- DYOM stores the seat in the distance field: 0 or less = driver, n = passenger seat n
-                -- (a driver's route or chase set there for the player is not used: the player drives)
+                -- DYOM stores the seat in the distance field: n > 0 = passenger seat n, below 0 = driver with a
+                -- driving behaviour (the player drives it himself). 0 = driver seat without any driving set:
+                -- the player is not put behind the wheel then, he takes a passenger seat.
                 objectives[#objectives+1] = {type="legacySeat",text=text,timeLimit=limit,
-                    seatAction=o.anim == -5 and 0 or 1,seat=o.distInt > 0 and math.min(8,o.distInt) or 0}
+                    seatAction=o.anim == -5 and 0 or 1,seat=o.distInt > 0 and math.min(8,o.distInt) or (o.distInt < 0 and 0 or 1)}
             elseif t == 22 and PLAYER_POSE[o.anim] then
                 local pose = PLAYER_POSE[o.anim]
                 objectives[#objectives+1] = {type="animation",text=text,timeLimit=limit,block=pose.block,anim=pose.anim,
@@ -1384,9 +1393,10 @@ DyomLegacy.objective.legacySeat = function(s,o,p)
         local seat = o.seat
         local occupant = getVehicleOccupant(best,seat)
         if occupant and occupant ~= p then
-            -- the chosen seat is taken: use the first free one
+            -- the chosen seat is taken: another free PASSENGER seat. The driver's seat only when the
+            -- mission chose it: a player who picked a passenger seat never ends up driving.
             seat = nil
-            for i=0,getVehicleMaxPassengers(best) or 0 do
+            for i=1,getVehicleMaxPassengers(best) or 0 do
                 if not getVehicleOccupant(best,i) then seat = i; break end
             end
         end
@@ -1397,7 +1407,7 @@ DyomLegacy.objective.legacySeat = function(s,o,p)
         end
     end
     local seat = getPedOccupiedVehicleSeat(p)
-    if DyomCore.seatGuests and seat then DyomCore.seatGuests(s,best,seat) end
+    if DyomCore.seatGuests and seat then DyomCore.seatGuests(s,best,seat,true) end
     done()
 end
 
@@ -1464,10 +1474,24 @@ function DyomLegacy.stageBuilt(s,index)
             if e.seat == 0 then waitingDriver[e.veh] = true end
         end
     end
+    -- A driver with a route starts it when the car or the driver appears. The driver can appear in a
+    -- car that was already there (an actor who "sits in car" at a later objective).
+    local starting = {}
     for vehId,row in ipairs(s.m.vehicles) do
-        if row.spawn == index and (info.routes[vehId] or info.chase[vehId]) and not waitingDriver[vehId] then
-            local driver = isElement(s.vehs[vehId]) and getVehicleOccupant(s.vehs[vehId],0)
-            if driver and getElementType(driver) == "ped" then startMovement(s,vehId) end
+        if row.spawn == index then starting[vehId] = true end
+    end
+    for pedId,row in ipairs(s.m.peds) do
+        if row.spawn == index and row.vehicle > 0 and row.seat == 0 then starting[row.vehicle] = true end
+    end
+    s.legacyMoving = s.legacyMoving or {}
+    for vehId in pairs(starting) do
+        if (info.routes[vehId] or info.chase[vehId]) and not waitingDriver[vehId] then
+            local vehicle = s.vehs[vehId]
+            local driver = isElement(vehicle) and getVehicleOccupant(vehicle,0)
+            if driver and getElementType(driver) == "ped" and s.legacyMoving[vehId] ~= driver then
+                s.legacyMoving[vehId] = driver
+                startMovement(s,vehId)
+            end
         end
     end
 end
@@ -1489,6 +1513,8 @@ setTimer(function()
                         table.remove(list,i)
                         if not getVehicleOccupant(vehicle,entry.seat) and warpPedIntoVehicle(entry.ped,vehicle,entry.seat)
                             and entry.seat == 0 then
+                            s.legacyMoving = s.legacyMoving or {}
+                            s.legacyMoving[entry.veh] = entry.ped
                             startMovement(s,entry.veh)
                         end
                     end

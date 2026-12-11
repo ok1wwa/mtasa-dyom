@@ -130,6 +130,10 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | 22 | -11 hide | Teleport to a random route point | Done |
 | 22 | -12 aim | Aim animation | Done |
 
+## Entrances
+
+The single-player entrances come from MTA's "interiors" resource and are copied into each mission's dimension.
+
 ## Co-op
 
 All players take part: player animations play on everyone, a chasing driver hunts a random player, walk routes carry the
