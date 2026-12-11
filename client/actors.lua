@@ -64,12 +64,16 @@ addEventHandler("onClientPedDamage",resourceRoot,function(attacker)
 end)
 local remoteMovement = {}
 local sentMovement = false
+-- Co-op: an actor steered by another player's game is only moved by MTA's position updates here.
+-- Pressing "forwards" on this copy (as before) made it run ahead on its own and then jump back to
+-- where the other game had it. Now this copy only plays the walk / run animation in place, while its
+-- position keeps coming from the other game, so it no longer slides or snaps back.
+local MOVE_ANIM = {[1]="walk_civi",[2]="run_civi",[3]="sprint_civi"}
 local function clearMovement(ped)
+    local state = remoteMovement[ped]
     if isElement(ped) and not isElementSyncer(ped) then
-        setPedControlState(ped,"forwards",false)
-        setPedControlState(ped,"walk",false)
-        setPedControlState(ped,"sprint",false)
         setPedControlState(ped,"fire",false)
+        if state and state.anim and not getElementData(ped,"dyom:scriptedAnim") then setPedAnimation(ped) end
     end
     remoteMovement[ped] = nil
 end
@@ -103,13 +107,19 @@ addEventHandler("dyom:pedMovement",resourceRoot,function(owner,movement)
         if isElement(ped) and isElementStreamedIn(ped) and not isElementSyncer(ped)
             and not isPedDead(ped) and not isPedInVehicle(ped)
             and not getElementData(ped,"dyom:scriptedAnim") then
-            remoteMovement[ped] = {owner=owner,expires=getTickCount()+900}
+            local state = remoteMovement[ped] or {}
+            state.owner,state.expires = owner,getTickCount()+900
+            remoteMovement[ped] = state
             local gait = speed%10
-            setPedControlState(ped,"walk",gait == 1)
-            setPedControlState(ped,"sprint",gait == 3)
-            setPedControlState(ped,"forwards",true)
+            local punching = speed >= 10 and getPedWeapon(ped) <= 15
+            local anim = not punching and MOVE_ANIM[gait] or nil
+            if anim ~= state.anim then
+                if anim then setPedAnimation(ped,"ped",anim,-1,true,false,true,false)   -- in place: no root motion
+                elseif state.anim then setPedAnimation(ped) end
+                state.anim = anim
+            end
             -- fist fights: mirror the swing so co-op partners see the punches (never mirror gunfire)
-            setPedControlState(ped,"fire",speed >= 10 and getPedWeapon(ped) <= 15)
+            setPedControlState(ped,"fire",punching)
         end
     end
 end)
