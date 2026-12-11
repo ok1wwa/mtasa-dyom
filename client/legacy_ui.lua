@@ -37,7 +37,7 @@ local function openWindow()
     guiGridListAddColumn(missions, "Obj.", 0.12)
     players = guiCreateGridList(380, 28, 170, 300, false, win)
     guiGridListAddColumn(players, "Co-op partner", 0.9)
-    info = guiCreateLabel(10, 336, 540, 20, "Select a mission. For co-op: pick a player, Invite, then they /dyomjoin and you /dyomstart.", false, win)
+    info = guiCreateLabel(10, 336, 540, 20, "Co-op: pick a player, Invite (no mission selected = random mission), they /dyomjoin, you /dyomstart.", false, win)
     local play = guiCreateButton(10, 364, 100, 40, "Play", false, win)
     local random = guiCreateButton(118, 364, 100, 40, "Random (online)", false, win)
     local invite = guiCreateButton(226, 364, 100, 40, "Invite", false, win)
@@ -63,13 +63,16 @@ local function openWindow()
     addEventHandler("onClientGUIClick", invite, function()
         local key = selectedKey()
         local row = guiGridListGetSelectedItem(players)
-        if not key or key == "" or not row or row < 0 then
-            return guiSetText(info, "Select a mission and a player first.")
+        if not row or row < 0 then
+            return guiSetText(info, "Select a player first (and a mission, or none for a random one).")
         end
+        -- no mission selected: invite to a random DYOM mission, picked when the host starts
+        local random = not key or key == ""
         local guest = guiGridListGetItemData(players, row, 1)
         if isElement(guest) then
-            triggerServerEvent("dyom:invite", resourceRoot, key, guest, false)
-            guiSetText(info, "Invitation sent. When they accepted (/dyomjoin) type /dyomstart.")
+            triggerServerEvent("dyom:invite", resourceRoot, random and "legacy-random:online" or key, guest, false)
+            guiSetText(info, random and "Invited to a random mission. When they /dyomjoin, press Random or type /dyomstart."
+                or "Invitation sent. When they accepted (/dyomjoin) type /dyomstart.")
         end
     end, false)
     addEventHandler("onClientGUIClick", refresh, function()

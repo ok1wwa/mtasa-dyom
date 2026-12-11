@@ -3300,7 +3300,10 @@ addEventHandler("dyom:invite",resourceRoot,function(key,guest,randomSkins)
     local count = 0
     if lobby then for _ in pairs(lobby.members) do count = count+1 end end
     if count >= MAX_GUESTS then return msg(host,"The lobby has reached the four-player limit.") end
-    local m,reason = loadMission(key)
+    -- RANDOM_KEY: a lobby for a random DYOM mission, picked when the host starts it
+    local m,reason
+    if key == DyomCore.RANDOM_KEY and DyomLegacy and DyomLegacy.playRandom then m = {name="a random DYOM mission"}
+    else m,reason = loadMission(key) end
     if not m then return msg(host,reason or "Mission not found.") end
     lobby = lobby or {key=key,members={}}
     if type(randomSkins) == "boolean" then lobby.randomSkins = randomSkins end
@@ -3370,6 +3373,11 @@ local function startCoop(host)
         end
     end
     if #members == 0 then return msg(host,"Wait for at least one player to accept.") end
+    if lobby.key == DyomCore.RANDOM_KEY then
+        -- the download picks the mission, then it starts for this lobby (DyomCore.startForLobby)
+        for _,member in ipairs(members) do msg(member,"The host is looking for a random DYOM mission...") end
+        return DyomLegacy.playRandom(host)
+    end
     local m,reason,pays = loadMission(lobby.key)
     if not m then return msg(host,reason or "Mission not found.") end
     for member,invite in pairs(lobby.members) do
@@ -3381,6 +3389,18 @@ addCommandHandler("dyomstart",startCoop)
 
 -- Starts a mission that was not picked from the lobby (legacy list, random DYOM mission) for the host
 -- and everyone in their co-op lobby who accepted the invitation and is free.
+DyomCore.RANDOM_KEY = "legacy-random:online"
+
+-- before a random mission is looked for: players invited but not answered yet hold it back
+function DyomCore.lobbyPending(host)
+    local lobby = lobbies[host]
+    local waiting = {}
+    for member,invite in pairs(lobby and lobby.members or {}) do
+        if not invite.accepted and isElement(member) then waiting[#waiting+1] = getPlayerName(member) end
+    end
+    return #waiting > 0 and table.concat(waiting,", ") or nil,lobby ~= nil
+end
+
 function DyomCore.startForLobby(host, m, pays)
     local lobby = lobbies[host]
     local members = {}

@@ -3,6 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.6.4 - Random mission for a co-op lobby
+- The random button only played together with a lobby made for a specific mission (Invite needed a mission selected), so in practice it always started for the host alone. Now, in /dyomlegacy, Invite with no mission selected invites players to a random DYOM mission; when they /dyomjoin, the host presses Random (online) or types /dyomstart, and the downloaded mission starts for everyone who joined.
+- Random (online) waits while an invited player has not answered yet (and says who), instead of starting without them.
+- With other players on the server and no lobby, Random says it is playing alone and how to invite.
+- Untested in MTA.
+
 ## 0.6.3 - Legacy: far-away route cars and trailers (DYOM5 bug check)
 - Fixed: cars and bikes on a recorded route that were far from the player when their route started (e.g. the bikes in DYOM5's opening cutscenes, filmed far from the player) did not move. Each game ended the recording when the vehicle was not streamed in yet, because its driver was not known there, and the host was forced to be the syncer of a vehicle it did not have loaded. Now the recording keeps running and the vehicle jumps to the right spot when it streams in; MTA picks the closest player as the syncer, and with no player near, the server moves the vehicle.
 - Co-op: a route vehicle more than 150 m from every player is no longer forced onto one of them.
