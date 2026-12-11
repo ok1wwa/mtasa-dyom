@@ -106,8 +106,12 @@ addEventHandler("dyom:missionPackageCatalog",resourceRoot,function(key,rows,issu
         guiGridListSetItemText(grid,index,1,entry.name,false,false)
         guiGridListSetItemText(grid,index,2,("%.1f"):format(entry.size/1024),false,true)
     end
-    local summary = action == "check" and (#issues == 0 and "All referenced files are available." or "Mission file check:")
-        or ("%d audio files in the catalog."):format(#rows)
+    local summary = ("%d audio files in the catalog."):format(#rows)
+    if action == "refresh" then
+        summary = "Audio refreshed. " .. summary
+    elseif action == "check" then
+        summary = #issues == 0 and "All referenced files are available." or "Mission file check:"
+    end
     guiSetText(window.status,summary .. (#issues > 0 and "\n" .. table.concat(issues,"\n") or ""))
 end)
 

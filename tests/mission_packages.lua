@@ -18,13 +18,17 @@ function fileRename(path,target)
     return true
 end
 function pathIsFile(path) return fileExists(path) end
+local unreadableDirectory
 function pathIsDirectory(path)
-    local prefix = path:gsub("/$","") .. "/"
+    assert(path:sub(-1) ~= "/", "MTA rejects directory paths with a trailing slash")
+    local prefix = path .. "/"
     for file in pairs(files) do if file:sub(1,#prefix) == prefix then return true end end
     return false
 end
 function pathListDir(path)
-    local prefix,rows = path:gsub("/$","") .. "/",{}
+    assert(path:sub(-1) ~= "/", "MTA rejects directory paths with a trailing slash")
+    if path == unreadableDirectory then return false end
+    local prefix,rows = path .. "/",{}
     for file in pairs(files) do
         if file:sub(1,#prefix) == prefix then
             local name = file:sub(#prefix+1)
@@ -89,6 +93,19 @@ local rows,issues = assert(P.refresh(folder))
 assert(#rows == 3 and #issues == 1)
 assert(files[dir .. "audio/audio.xml"]:find("Intro &amp; Main.OGG",1,true))
 assert(#P.catalog(folder) == 3)
+
+local catalog = files[dir .. "audio/audio.xml"]
+unreadableDirectory = dir .. "audio"
+local failed,reason = P.refresh(folder)
+assert(not failed and reason:find(unreadableDirectory,1,true))
+assert(files[dir .. "audio/audio.xml"] == catalog)
+local cannotExport,exportReason = P.files(folder,'{"name":"Nocna zmiana"}')
+assert(not cannotExport and exportReason == reason)
+unreadableDirectory = nil
+
+local emptyFolder = "Autor_Nowa_misja"
+assert(#assert(P.refresh(emptyFolder)) == 0)
+assert(fileExists(P.root(emptyFolder) .. "audio/audio.xml"))
 local m = {packageFolder=folder,music="audio:poscig.mp3",player={},objectives={
     {sound="audio:intro & main.ogg",subtitleKey="intro"},{sound="audio:missing.ogg"},
 }}
