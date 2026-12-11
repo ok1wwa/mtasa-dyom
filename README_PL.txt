@@ -157,7 +157,7 @@ Pierwsza misja
 2. Umieść aktorów, pojazdy i pick-upy w ich zakładkach.
    Zaznacz wiersz i wybierz Edit selected, żeby ustawić szczegóły.
    W Vehicles wpisz nazwę lub ID w Search i wybierz Search albo Enter.
-   Opcja Arrow colour wybiera kolor strzałki. Włącz Show a mission arrow,
+   Opcja Arrow colour wybiera kolor strzałki. Włącz Show marker,
    aby ją pokazać. Default przywraca domyślny kolor danego typu elementu.
 3. W Objectives wybierz typ z listy i wybierz Add objective.
    Go to objective przenosi do celu albo w pobliże powiązanego elementu.
