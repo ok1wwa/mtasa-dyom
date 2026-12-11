@@ -168,3 +168,65 @@ side,size = DyomAssetPreview.besidePanel(50,830)
 assert(side > 0 and size > 0)
 assert(not DyomAssetPreview.besidePanel(15,2035))
 print("Client audio chunks, cache reuse, and preview placement passed.")
+
+local now,sounds,messages = 0,{},{}
+function getTickCount() return now end
+function isElement(element) return type(element) == "table" and not element.destroyed end
+function destroyElement(element) element.destroyed = true end
+function playSound(path,loop)
+    assert(fileExists(path))
+    local sound = {path=path,loop=loop}
+    sounds[#sounds+1] = sound
+    return sound
+end
+function setSoundVolume(sound,volume) sound.volume = volume end
+function outputChatBox(text) messages[#messages+1] = text end
+function isPlayerHudComponentVisible() return true end
+function setPlayerHudComponentVisible() end
+function toggleAllControls() end
+function setCameraTarget() end
+function setCameraMatrix() end
+function bindKey() end
+
+dofile("client/mission_package_editor.lua")
+dofile("client/audio.lua")
+dofile("client/music.lua")
+dofile("client/cutscene.lua")
+DyomMissionPackageEditor.setMission(folder,folder)
+local clip = "OggS-preview"
+local clipToken = "asset:ogg:" .. hash("sha256",clip)
+events["dyom:missionPackageCatalog"](folder,{{id="intro.ogg",token=clipToken}},{})
+local shot = {mode="static",seconds=1,cx=0,cy=0,cz=0,lx=1,ly=0,lz=0,
+    sound="audio:intro.ogg",soundVolume=43,soundLoop=true}
+assert(dyomStartCutscene(shot,nil,{preview=true}))
+assert(requests[#requests][1] == clipToken)
+now = 2000
+events.onClientPreRender(16)
+assert(dyomCutsceneActive and #sounds == 0)
+events["dyom:missionAsset"](clipToken,0,#clip,clip)
+assert(#sounds == 1 and sounds[1].loop and sounds[1].volume == 0.43)
+now = 2500
+events.onClientPreRender(16)
+assert(dyomCutsceneActive)
+now = 3500
+events.onClientPreRender(16)
+assert(not dyomCutsceneActive and sounds[1].destroyed)
+
+local status
+local other = "OggS-preview-standalone"
+local otherToken = "asset:ogg:" .. hash("sha256",other)
+assert(DyomMusic.preview(otherToken,70,function(text) status = text end))
+assert(status:match("^Downloading") and #sounds == 1)
+events["dyom:missionAsset"](otherToken,0,#other,other)
+assert(status:match("^Preview started") and #sounds == 2 and not sounds[2].loop)
+assert(not DyomMusic.preview(otherToken,70,function(text) status = text end))
+assert(status == "Preview stopped." and sounds[2].destroyed)
+
+local cancelClip = "OggS-cancelled"
+local cancelToken = "asset:ogg:" .. hash("sha256",cancelClip)
+events["dyom:missionPackageCatalog"](folder,{{id="intro.ogg",token=cancelToken}},{})
+assert(dyomStartCutscene(shot,nil,{preview=true}))
+dyomStopCutscene()
+events["dyom:missionAsset"](cancelToken,0,#cancelClip,cancelClip)
+assert(not dyomCutsceneActive and #sounds == 2)
+print("Cutscene audio loading, timing, cancellation, and standalone preview status passed.")

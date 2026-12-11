@@ -52,6 +52,10 @@ function A.stop(h)
     h.sound,h.browser = nil,nil
 end
 
+function A.isActive(h)
+    return h ~= nil and not h.stopped and (h.loading or h.kind == "youtube" or isElement(h.sound))
+end
+
 function A.stopAll()
     for h in pairs(handles) do A.stop(h) end
 end
@@ -104,6 +108,7 @@ local function openDirect(h)
         if not success then fail(h,tostring(reason or "no reason given")) end
     end,false)
     apply(h)
+    if h.onReady then h.onReady() end
     return true
 end
 
@@ -166,7 +171,7 @@ end
 -- Returns a handle (pass it to the A.* functions) or nil, reason.
 function A.open(spec)
     local h = {url = spec.url,volume = clamp01((tonumber(spec.volume) or 80)/100),loop = spec.loop and true or false,
-        muted = spec.muted and true or false,preview = spec.preview and true or false,onFail = spec.onFail}
+        muted = spec.muted and true or false,preview = spec.preview and true or false,onFail = spec.onFail,onReady = spec.onReady}
     if spec.x and spec.y and spec.z then
         h.pos = {spec.x,spec.y,spec.z}
         h.radius = math.max(5,tonumber(spec.radius) or 40)
@@ -178,9 +183,10 @@ function A.open(spec)
         h.url = token
     end
     if type(h.url) == "string" and h.url:sub(1,6) == "asset:" then
-        h.kind = "local"
+        h.kind,h.loading = "local",true
         DyomMissionAssets.fetch(h.url,function(path,reason)
             if h.stopped then return end
+            h.loading = false
             if not path then return fail(h,reason) end
             h.url = path
             if not openDirect(h) then fail(h,"The downloaded audio could not be decoded.") end

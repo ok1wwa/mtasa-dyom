@@ -68,7 +68,11 @@ function E.open(draft,choose,onClose)
     local col = (w-30)/3
     if folder then
         button("Refresh audio",12,h-61,col,function() request("refresh") end)
-        button("Preview / stop",15+col,h-61,col,selected(function(row) DyomMusic.preview(row.token,70) end))
+        button("Preview / stop",15+col,h-61,col,selected(function(row)
+            DyomMusic.preview(row.token,70,function(message)
+                if isElement(status) then guiSetText(status,message) end
+            end)
+        end))
     end
     if choose then
         button("Use selected",18+col*2,h-61,col,selected(function(row)

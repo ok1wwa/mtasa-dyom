@@ -3308,6 +3308,13 @@ addEventHandler("dyom:editor", resourceRoot, function(state)
 end)
 
 local packageEditorKeys = setmetatable({},{__mode="k"})
+local function sendPackageCatalog(player,key,rows,issues,action)
+    Packages.grant(player,"editor",rows)
+    local listed = {}
+    for _,row in ipairs(rows) do listed[#listed+1] = {id=row.id,name=row.name,token=row.token,size=row.size} end
+    triggerClientEvent(player,"dyom:missionPackageCatalog",resourceRoot,key,listed,issues or {},action)
+end
+
 local function editablePackage(player,info)
     if type(info) ~= "table" or info.hiddenLegacy then return false end
     local author = accountOf(player)
@@ -3316,7 +3323,13 @@ end
 
 for _,event in ipairs({"onPlayerLogin","onPlayerLogout"}) do
     addEventHandler(event,root,function()
-        Packages.clear(source,"editor")
+        local key = packageEditorKeys[source]
+        local info = key and loadIndex()[key]
+        if info and validLibraryKey(info.folder) then
+            sendPackageCatalog(source,key,Packages.catalog(info.folder))
+        else
+            Packages.clear(source,"editor")
+        end
     end)
 end
 
@@ -3395,6 +3408,7 @@ addEventHandler("dyom:save", resourceRoot, function(m)
     if oldPath and fileExists(oldPath .. ".bak") then fileDelete(oldPath .. ".bak") end
     packageEditorKeys[p] = key
     triggerClientEvent(p,"dyom:missionPackageSaved",resourceRoot,key,folder)
+    sendPackageCatalog(p,key,Packages.catalog(folder))
     outputChatBox(("[Missions] Saved as %s/mission.json."):format(folder),p,120,225,140,false)
     if c.reward > 0 and not c.rewardApproved then msg(p,"Reward saved as a draft. An approved account must save to enable payouts.") end
 end)
@@ -3474,10 +3488,7 @@ addEventHandler("dyom:missionPackageFiles",resourceRoot,function(key,action,draf
         if not mission then return triggerClientEvent(p,"dyom:missionPackageError",resourceRoot,key,reason) end
         issues = Packages.check(folder,mission,rows)
     end
-    Packages.grant(p,"editor",rows)
-    local listed = {}
-    for _,row in ipairs(rows) do listed[#listed+1] = {id=row.id,name=row.name,token=row.token,size=row.size} end
-    triggerClientEvent(p,"dyom:missionPackageCatalog",resourceRoot,key,listed,issues,action)
+    sendPackageCatalog(p,key,rows,issues,action)
 end)
 
 addEvent("dyom:missionPackageCover",true)
@@ -3570,8 +3581,8 @@ addEventHandler("dyom:copyMissionPackage",resourceRoot,function(draft)
     index[folder] = {name=mission.name,author=author,objectives=#mission.objectives,folder=folder,managed=true}
     if not saveIndex(index) then rollback(); return msg(p,"Could not update the mission library.") end
     packageEditorKeys[p] = folder
-    Packages.clear(p,"editor")
     triggerClientEvent(p,"dyom:missionPackageSaved",resourceRoot,folder,folder)
+    sendPackageCatalog(p,folder,Packages.catalog(folder))
     msg(p,"Saved a copy as " .. folder .. "/mission.json.")
 end)
 
@@ -3745,6 +3756,9 @@ addEventHandler("dyom:load", resourceRoot, function(key)
     packageEditorKeys[client] = validLibraryKey(key) and key or nil
     Packages.clear(client,"editor")
     triggerClientEvent(client, "dyom:missionData", resourceRoot, m,packageEditorKeys[client])
+    if m.packageFolder then
+        sendPackageCatalog(client,key,Packages.catalog(m.packageFolder))
+    end
 end)
 
 addEventHandler("dyom:delete", resourceRoot, function(key)

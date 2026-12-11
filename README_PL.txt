@@ -27,7 +27,7 @@ Nowe cele i kooperacja
 - Collect mission item umieszcza przedmiot na mapie. Deliver mission item
   wskazuje punkt dostawy dla tego samego ID. Tylko nosiciel może dostarczyć
   przedmiot. Upuszczony przedmiot odzyskuje się klawiszem E. Aby otworzyć
-  bramę po dostawie, ustaw jej Hide ID na numer celu dostawy.
+  bramę po dostawie, ustaw jej Hide at na numer celu dostawy.
 - W kooperacji podejdź do powalonego gracza i naciśnij E w ciągu 25 sekund.
   Jeśli nikt nie może podnieść drużyny albo minie czas na ratowanie hosta,
   misja kończy się porażką.
