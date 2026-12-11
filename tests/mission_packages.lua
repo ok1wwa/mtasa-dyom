@@ -82,6 +82,8 @@ files[dir .. "audio/Intro & Main.OGG"] = "OggS-original"
 files[dir .. "audio/Poscig.mp3"] = "ID3-track"
 files[dir .. "audio/generator.wav"] = "RIFF0000WAVE-track"
 files[dir .. "audio/broken.wav"] = "not audio"
+files[dir .. "audio/empty.mp3"] = ""
+files[dir .. "audio/oversize.mp3"] = string.rep("x",DyomOptions.audioLimits.fileBytes+1)
 files[dir .. "text/pl.json"] = '{"intro":"Czesc"}'
 files[dir .. "cover.jpg"] = "\255\216-picture"
 
@@ -93,7 +95,10 @@ assert(DyomOptions.musicUrl("https://example.com/song.ogg") == "https://example.
 assert(DyomOptions.names.retryPoint == "Set respawn")
 
 local rows,issues = assert(P.refresh(folder))
-assert(#rows == 3 and #issues == 1)
+assert(#rows == 3 and #issues == 3)
+assert(issues[1]:find("file header does not match .wav",1,true))
+assert(issues[2]:find("file is empty",1,true))
+assert(issues[3]:find("limit: 12 MiB",1,true))
 assert(files[dir .. "audio/audio.xml"]:find("Intro &amp; Main.OGG",1,true))
 assert(#P.catalog(folder) == 3)
 
@@ -137,6 +142,8 @@ assert(sent[#sent][1] == "dyom:missionAssetFailed")
 
 assert(not P.files(folder,'{"name":"Nocna zmiana"}'))
 files[dir .. "audio/broken.wav"] = nil
+files[dir .. "audio/empty.mp3"] = nil
+files[dir .. "audio/oversize.mp3"] = nil
 local package = assert(P.files(folder,'{"name":"Nocna zmiana"}'))
 assert(#package == 7 and package[1].name == "mission.json")
 assert(P.cover(folder).ext == "jpg")
