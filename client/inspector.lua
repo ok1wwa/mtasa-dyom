@@ -401,7 +401,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    DyomPicker.dropdown(combo,nil,field.label)
    return combo
   end
-  local label = guiCreateLabel(x,y+51,width-45,24,"Ammo / points",false,trunkPane)
+  local label = guiCreateLabel(x,y+51,width-45,24,"Ammo",false,trunkPane)
   guiLabelSetVerticalAlign(label,"center")
   local edit = guiCreateEdit(x+width-45,y+49,45,24,tostring(value),false,trunkPane)
   guiEditSetMaxLength(edit,4)
