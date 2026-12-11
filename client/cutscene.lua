@@ -140,19 +140,19 @@ end
 -------------------------------------------------------------------------------
 -- Starting / stopping a cutscene
 -------------------------------------------------------------------------------
+local lastCutsceneEnd
+
 function dyomStartCutscene(o, actor, opts)
     if free or type(o) ~= "table" then return false end
     opts = opts or {}
     cut = { o = o, actor = actor, lead = opts.lead or localPlayer, t0 = getTickCount(), preview = opts.preview, onFinish = opts.onFinish }
     dyomCutsceneActive = true
     engage()
-    if o.fade then
-        local this = cut
+    -- "Fade in": only a short fade in when a cutscene sequence begins. There is no fade out and no
+    -- black flash between consecutive cutscenes (that blinking was distracting).
+    if o.fade and not opts.preview and getTickCount()-(lastCutsceneEnd or 0) > 400 then
         fadeCamera(false,0)
         fadeCamera(true,0.6)
-        this.fadeTimer = setTimer(function()
-            if cut == this then fadeCamera(false,0.6) end
-        end,math.max(100,((tonumber(o.seconds) or 4)-0.6)*1000),1)
     end
     return true
 end
@@ -162,8 +162,8 @@ function dyomStopCutscene()
     if not c then return end
     cut = nil
     dyomCutsceneActive = false
-    if isTimer(c.fadeTimer) then killTimer(c.fadeTimer) end
-    if c.o and c.o.fade then fadeCamera(true,0.5) end
+    if not c.preview then lastCutsceneEnd = getTickCount() end
+    if c.o and c.o.fade then fadeCamera(true,0) end
     if not free then
         setCameraTarget(localPlayer)
         disengage()

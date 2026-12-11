@@ -6,6 +6,81 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 ## Unreleased
 - Browse skins displays and searches the MTA:SA model names for player and actor skins (for example, `swmotr1` for ID 77 and `fam2` for ID 106).
 
+## 0.6.6 - Seats: only a chosen driver's seat makes a player drive
+- Reverted 0.6.5's change for legacy "sit in car / enter car": a driver's seat chosen in DYOM (with or without driving behaviour) puts the player behind the wheel again, as in DYOM.
+- A player whose seat is a passenger seat is never put in the driver's seat: a taken passenger seat falls back to another passenger seat only, for the host and for co-op partners.
+- Co-op partners never get the driver's seat from the game, in editor missions too ("Place player in vehicle", cutscene return); only the host's own seat choice can be the driver's seat. A partner who got behind the wheel himself stays there.
+
+## 0.6.5 - Known-bugs pass (teleport, actors, cars, cutscenes, entrances)
+- Teleport player: every player is moved (host on the spot, the others to its right and left). Anyone glued, carried on a player route or in a car is freed first, and a second pass half a second later moves any player the first one missed.
+- Teleport player can now also give a weapon and set the health ("Give weapon", "Ammo", "Set health" in the editor). Legacy missions use it: DYOM's teleport objectives set the player's skin, weapon (48 = random) and health, which were dropped before. The start weapon was already given to every player.
+- Actors no longer run ahead and jump back in co-op: the copy of an actor steered by another player's game only plays the walk / run animation in place, its position comes from that game. A "hold position" actor is only put back when it is more than 12 m away (was 6 m, which looked like a snap back).
+- Legacy "sit in car / enter car" for the player: a driver's seat with no driving behaviour set puts the player in a passenger seat, and a taken seat falls back to another passenger seat, never to the driver's seat. Co-op partners only take passenger seats in legacy missions. (First part reverted in 0.6.6.)
+- Legacy actors who sit in or enter a car as its driver and have a route now drive it also when the car was already there before they appeared.
+- Cutscenes in co-op: the other players wait hidden at the camera (or at the filmed actor / host), so the world loads in their game too. When the cutscenes end they are put next to the host, or in the host's car's free passenger seats.
+- Entrances (yellow arrows): missions get the warp points of MTA's "interiors" resource inside their own dimension, for every player. /dyomenex says how many were found; the "interiors" resource has to be running.
+- Untested in MTA.
+
+## 0.6.4 - Random mission for a co-op lobby
+- The random button only played together with a lobby made for a specific mission (Invite needed a mission selected), so in practice it always started for the host alone. Now, in /dyomlegacy, Invite with no mission selected invites players to a random DYOM mission; when they /dyomjoin, the host presses Random (online) or types /dyomstart, and the downloaded mission starts for everyone who joined.
+- Random (online) waits while an invited player has not answered yet (and says who), instead of starting without them.
+- With other players on the server and no lobby, Random says it is playing alone and how to invite.
+- Untested in MTA.
+
+## 0.6.3 - Legacy: far-away route cars and trailers (DYOM5 bug check)
+- Fixed: cars and bikes on a recorded route that were far from the player when their route started (e.g. the bikes in DYOM5's opening cutscenes, filmed far from the player) did not move. Each game ended the recording when the vehicle was not streamed in yet, because its driver was not known there, and the host was forced to be the syncer of a vehicle it did not have loaded. Now the recording keeps running and the vehicle jumps to the right spot when it streams in; MTA picks the closest player as the syncer, and with no player near, the server moves the vehicle.
+- Co-op: a route vehicle more than 150 m from every player is no longer forced onto one of them.
+- Fixed: a trailer placed right behind a truck (DYOM5's petrol tankers behind the Roadtrains) stayed behind when the truck drove off. San Andreas hitches such trailers by itself, MTA does not; the legacy player now attaches them when they appear (trailer within 15 m behind a truck that can tow it, facing about the same way).
+- DYOM5.dat added to the legacy folder as a test mission.
+- Untested in MTA.
+
+## 0.6.2 - Photo objective uses your own camera
+- Photograph vehicle: no P key and no drawn viewfinder. The photo is taken with the camera weapon, which the objective does not give out: every player who already has a camera (pick-up, start weapons...) can take it. A player without a camera gets a chat hint when the objective starts. The server checks that the photo came from a camera.
+
+## 0.6.1 - Co-op for every player, legacy gaps closed (branch 0.6-Pictures)
+Co-op objectives (editor and legacy missions):
+- Place player in vehicle: the host takes the chosen seat, every other player the free seat closest to it (players left without a seat stand next to the car).
+- Approach actor: every standing player has to come close.
+- Follow discreetly (actor / vehicle): the player closest to the target is the one who counts.
+- Remove weapons: every player loses their weapons.
+- Photograph vehicle: no camera is handed out any more. Every player sees a viewfinder and takes the photo with P while the vehicle is in the middle of the screen (a camera you already own still works). (Replaced in 0.6.2.)
+- Glue player to vehicle / mounted gunner: a random player is chosen.
+- Player route: only the host walks; the other players are hidden and carried with the host, then put down next to them when the route objective ends.
+- Player animation: plays on every player. A player animation right before a cutscene keeps playing through the cutscenes until they end or another player animation starts.
+- Vehicles on a route (editor routes, recordings, legacy routes and chases) are steered by the closest player's game, so they no longer stop or stutter when the host is far away. A legacy route car continues from where it is when another player takes it over.
+- Traffic appears around every player (each extra player adds half the normal amount, at most double).
+- Rewards: every player gets the full reward.
+- Security cameras: the camera is a server object, so every player sees the same camera and sweep; an alarm rests the camera for everyone.
+- Friendly followers: one follower follows a random player; several are shared out between the players.
+- Cutscenes: no more fade to black at the end of each cutscene. The "Fade" option only fades in when a cutscene sequence starts.
+- Vehicle trunk in co-op: the server now allows for the small delay with which it sees a partner and a parked car, and tells the player why a trunk did not open ("Stand right behind the vehicle..."). Please report the message if a partner still cannot open one.
+
+Legacy (DYOM 8.1) missions:
+- Moving objects: gates, doors and lifts open while any player is near and close when everyone left; objects with a permanent route move along it (once or looping, 0.1 / 1 / 5 m/s).
+- Car colours: DYOM colour numbers are converted with the San Andreas colour table.
+- Pick-up objectives with health or armour heal / give armour (bribe and jetpack pick-ups work too).
+- Effects: fires, explosions, explosion types and all 67 particle effects become Effect objects. The editor's effect list now offers every game effect and all 13 explosion types.
+- Actors keep walking / running / crouching their route or playing their animation, and only break off when a player comes within 9 m or shoots at them. Also an actor option in the editor: "Keep route / animation until a player is close or shoots".
+- Crouched routes (-10): actors crouch-walk (patrol / move speed "crouch"), the player crouch-walks on a walk route.
+- Player "enter car" / "sit in car" / "leave car" (-4 / -6 / -5): the player sits in the nearest car (seat from the route field), co-op partners take the free seats.
+- Chasing drivers pick a random player; walk routes carry co-op partners like the player route.
+- Skins: Big Bear (1001 -> 310, 1002 -> 5), Suzie (1025 -> 42) now have skins; fixed wrong skins for Janitor (1009 -> 309), Ryder 2 / 3 (1020 / 1021 -> 300 / 301) and Smoke in vest (1024 -> 311, was the invalid 149). Model 289 is DYOM's "random actor" and now picks a random ped like DYOM.
+- Random (online) and the legacy list start the mission for the whole co-op lobby (players who accepted the invitation).
+- Untested in MTA; the three test missions still translate and validate, the trunk test passes.
+
+## 0.6.0 - Pictures on screen (branch 0.6-Pictures, based on experimentallegacyv2 0.5.13)
+- New objective "Show picture" (Optional: Events): shows a png or jpg picture from a web link (direct links; Google Drive and Dropbox share links are converted to direct downloads).
+- Settings: position (centre, top, bottom, left, right, the four corners, or fullscreen with black bars), width in % of the screen (the picture keeps its proportions), seconds on screen, fade in / out, and "Wait until it ends" (on: the objective ends with the picture; off: the next objective starts at once and the picture stays up for its seconds). The objective text is shown as a caption.
+- "Preview picture" in the objective window shows it with the current settings over the editor; `/dyompicture <link>` previews any link for 5 seconds.
+- The server downloads each picture once (up to 2 MB, checked to really be a png / jpg), caches it, starts downloading a mission's pictures when the mission starts, and sends them to every co-op player. If the server has no internet (or no fetchRemote ACL right), each player's game downloads the picture after MTA's one-time permission prompt for that website.
+- GIF animation is not supported yet (MTA textures are still images).
+- Untested in MTA; checked with simulations of the download, delivery and drawing.
+
+## 0.5.13 - Co-op audio diagnostics
+- 3D sounds (sound objects) are moved into the player's mission dimension; MTA creates them in dimension 0.
+- New command `/dyomaudiostatus`: lists the mission audio playing in your game (link, playing / waiting for the YouTube permission / muted / silenced) and whether YouTube is allowed. Run it on each co-op player to find out why one hears nothing.
+- Checked: the server sends music, objective sounds and sound objects to every co-op participant, and nothing in the client limits audio to the host.
+
 ## 0.5.12 - Legacy: weaker enemies
 - Legacy actor health: up to 100 stays as set; health above 100 counts a quarter, at most 150 (DYOM 250 -> 138, 500 -> 150; was capped at 200). Applies to actors and kill targets.
 - Legacy actors deal half damage to players (also in co-op: each player's game reduces the damage it takes). Police keep their own scaling.

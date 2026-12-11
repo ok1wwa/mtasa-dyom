@@ -16,6 +16,13 @@ local alarmState = setmetatable({},{__mode="k"})
 local tactical = {}
 local legacy = {}
 local lead,partners = localPlayer,{}
+
+-- the player this follower walks after (co-op shares the followers out, see server.lua)
+local function followLead(ped)
+    local player = getElementData(ped,"dyom:followPlayer")
+    if isElement(player) and not getElementData(player,"dyom:incapacitated") then return player end
+    return lead
+end
 -- an actor hit by a player turns on that player for a while, even from outside its attack radius
 local provoked = setmetatable({},{__mode="k"})   -- [ped] = {by=player, untilT=tick}
 local PROVOKE_MS,PROVOKE_RADIUS = 15000,60
@@ -38,9 +45,16 @@ local function checkHandover(ped,target)
         triggerServerEvent("dyom:pedHandover",resourceRoot,ped,target)
     end
 end
+local routeBroken = setmetatable({},{__mode="k"})   -- [ped] = true once a route-first actor broke off its route / animation
 function dyomProvokePed(ped,player)
     if isElement(ped) and isElement(player) and getElementType(player) == "player" then
         provoked[ped] = {by=player,untilT=getTickCount()+PROVOKE_MS}
+        local ai = getElementData(ped,"dyom:ai")
+        if type(ai) == "table" and ai.routeFirst and not routeBroken[ped] then
+            -- shot at: it stops its route or animation now (the server ends an action sequence)
+            routeBroken[ped] = true
+            triggerServerEvent("dyom:actorNoticed",resourceRoot,ped)
+        end
     end
 end
 addEventHandler("onClientPedDamage",resourceRoot,function(attacker)
@@ -50,12 +64,16 @@ addEventHandler("onClientPedDamage",resourceRoot,function(attacker)
 end)
 local remoteMovement = {}
 local sentMovement = false
+-- Co-op: an actor steered by another player's game is only moved by MTA's position updates here.
+-- Pressing "forwards" on this copy (as before) made it run ahead on its own and then jump back to
+-- where the other game had it. Now this copy only plays the walk / run animation in place, while its
+-- position keeps coming from the other game, so it no longer slides or snaps back.
+local MOVE_ANIM = {[1]="walk_civi",[2]="run_civi",[3]="sprint_civi"}
 local function clearMovement(ped)
+    local state = remoteMovement[ped]
     if isElement(ped) and not isElementSyncer(ped) then
-        setPedControlState(ped,"forwards",false)
-        setPedControlState(ped,"walk",false)
-        setPedControlState(ped,"sprint",false)
         setPedControlState(ped,"fire",false)
+        if state and state.anim and not getElementData(ped,"dyom:scriptedAnim") then setPedAnimation(ped) end
     end
     remoteMovement[ped] = nil
 end
@@ -89,13 +107,19 @@ addEventHandler("dyom:pedMovement",resourceRoot,function(owner,movement)
         if isElement(ped) and isElementStreamedIn(ped) and not isElementSyncer(ped)
             and not isPedDead(ped) and not isPedInVehicle(ped)
             and not getElementData(ped,"dyom:scriptedAnim") then
-            remoteMovement[ped] = {owner=owner,expires=getTickCount()+900}
+            local state = remoteMovement[ped] or {}
+            state.owner,state.expires = owner,getTickCount()+900
+            remoteMovement[ped] = state
             local gait = speed%10
-            setPedControlState(ped,"walk",gait == 1)
-            setPedControlState(ped,"sprint",gait == 3)
-            setPedControlState(ped,"forwards",true)
+            local punching = speed >= 10 and getPedWeapon(ped) <= 15
+            local anim = not punching and MOVE_ANIM[gait] or nil
+            if anim ~= state.anim then
+                if anim then setPedAnimation(ped,"ped",anim,-1,true,false,true,false)   -- in place: no root motion
+                elseif state.anim then setPedAnimation(ped) end
+                state.anim = anim
+            end
             -- fist fights: mirror the swing so co-op partners see the punches (never mirror gunfire)
-            setPedControlState(ped,"fire",speed >= 10 and getPedWeapon(ped) <= 15)
+            setPedControlState(ped,"fire",punching)
         end
     end
 end)
@@ -318,8 +342,8 @@ local function updateTactical(ped,ai,target,task)
         end
     elseif mode=="PATROL" then
         state.waypoint = followWaypoints(ped,ai.path,state.waypoint,ai.patrolLoop~=false,ai.patrolSpeed or "walk",x,y,z)
-    elseif mode=="ALLY_FOLLOW" and not isPedDead(lead) then
-        local tx,ty,tz = getElementPosition(lead)
+    elseif mode=="ALLY_FOLLOW" and not isPedDead(followLead(ped)) then
+        local tx,ty,tz = getElementPosition(followLead(ped))
         local distance = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
         if distance>5 and math.abs(tz-z)<3 then move(tx,ty,distance<8,distance>18) end
     end
@@ -483,6 +507,11 @@ setTimer(function()
                         alertUntil[ped] = now+(tonumber(ai.alertSeconds) or 10)*1000
                     end
                 end
+                -- route / animation first: ignore players until one is close (or someone shot at it)
+                if ai.routeFirst and not routeBroken[ped] then
+                    if d > D.routeBreakRadius and not anger then return end
+                    routeBroken[ped] = true
+                end
                 -- the player who just shot it counts as closer: it answers its attacker first
                 local rank = (anger and anger.by == other) and d*0.5 or d
                 if visible and rank < best and d <= attackRadius and (not useTactics or clearPath(ped,x,y,z+0.75,tx,ty,tz+0.45)) then
@@ -496,7 +525,8 @@ setTimer(function()
                 end
             end
             for _, other in ipairs(peds) do
-                if other ~= ped and D.hostile(group,getElementData(other,"dyom:group"),ai.fightRivals)
+                if other ~= ped and (not ai.routeFirst or routeBroken[ped])
+                    and D.hostile(group,getElementData(other,"dyom:group"),ai.fightRivals)
                     and not isPedDead(other) and getElementInterior(other) == interior
                     and getElementDimension(other) == dimension then
                     local d = distance(other)
@@ -538,10 +568,11 @@ setTimer(function()
                 end
             elseif group == "follow" then
                 idle(ped)
-                local tx,ty,tz = getElementPosition(lead)
-                local d = distance(lead)
+                local leader = followLead(ped)
+                local tx,ty,tz = getElementPosition(leader)
+                local d = distance(leader)
                 local radius = tonumber(getElementData(ped,"dyom:follow")) or 20
-                if d > 2.8 and d <= radius and not isPedDead(lead) then
+                if d > 2.8 and d <= radius and not isPedDead(leader) then
                     setPedRotation(ped,findRotation(x,y,tx,ty))
                     setPedControlState(ped,"forwards",true)
                     setPedControlState(ped,"sprint",d > 10)

@@ -16,19 +16,33 @@ function C.install(objectSession,id,spec)
     local def = {id=id,x=spec.x,y=spec.y,z=spec.z,rot=spec.rz,interior=spec.interior}
     for key,value in pairs(spec.camera) do def[key] = value end
     if not def.interior or def.interior < 0 then def.interior = mission.m.start.int or 0 end
+    if mission.cameras[id] and isElement(mission.cameras[id].object) then destroyElement(mission.cameras[id].object) end
+    -- the camera body is a server object, so every co-op player sees the same camera, and the sweep
+    -- starts from the same moment for everyone (clients get the time elapsed since it was installed)
+    local object = createObject(C.MODEL,def.x,def.y,def.z,-(def.pitch or 0),0,def.rot or 0)
+    if object then
+        setElementCollisionsEnabled(object,false)
+        setElementInterior(object,def.interior)
+        setElementDimension(object,mission.dim or 0)
+    end
+    def.object,def.installedAt = object,getTickCount()
     mission.cameras[id] = def
-    triggerClientEvent(DyomCore.audience(mission),"dyom:cameraSet",resourceRoot,id,def)
+    triggerClientEvent(DyomCore.audience(mission),"dyom:cameraSet",resourceRoot,id,def,0)
 end
 
 function C.remove(objectSession,id)
     local mission = missionOf(objectSession)
     if not mission or not mission.cameras or not mission.cameras[id] then return end
+    if isElement(mission.cameras[id].object) then destroyElement(mission.cameras[id].object) end
     mission.cameras[id] = nil
     triggerClientEvent(DyomCore.audience(mission),"dyom:cameraSet",resourceRoot,id,false)
 end
 
 function C.stop(mission)
     if not mission.cameras then return end
+    for _,def in pairs(mission.cameras) do
+        if isElement(def.object) then destroyElement(def.object) end
+    end
     mission.cameras = nil
     local ok,audience = pcall(DyomCore.audience,mission)
     if ok and audience then triggerClientEvent(audience,"dyom:cameraClear",resourceRoot) end
@@ -55,7 +69,9 @@ addEventHandler("dyom:cameraSpotted",resourceRoot,function(id)
                         end
                     end
                 end
-                outputChatBox("A security camera raised the alarm!",s.player,255,120,60)
+                outputChatBox("A security camera raised the alarm!",DyomCore.audience(s),255,120,60)
+                -- the camera rests for everyone, not only for the player it saw
+                triggerClientEvent(DyomCore.audience(s),"dyom:cameraCooldown",resourceRoot,id,seconds*1000)
             else
                 DyomCore.fail(s,"Spotted by a security camera.")
             end

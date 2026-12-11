@@ -284,12 +284,22 @@ end
 -- Effect objects: an invisible placed point that runs a fire / explosion / smoke effect while it is active
 -- (between its Spawn and Hide objective). No server object; fires and visual effects run on the clients.
 O.EFFECT_MODEL = 1318   -- arrow, only a marker for the editor
-O.EXPLOSION_NAMES = { "grenade", "molotov", "rocket", "car", "small", "tiny" }
-O.EXPLOSION_TYPES = { grenade = 0, molotov = 1, rocket = 2, car = 4, small = 11, tiny = 12 }
+O.EXPLOSION_NAMES = { "grenade", "molotov", "rocket", "rocket_weak", "car", "car_quick", "boat", "heli", "mine",
+    "object", "tank_grenade", "small", "tiny" }
+O.EXPLOSION_TYPES = { grenade = 0, molotov = 1, rocket = 2, rocket_weak = 3, car = 4, car_quick = 5, boat = 6, heli = 7,
+    mine = 8, object = 9, tank_grenade = 10, small = 11, tiny = 12 }
 O.EFFECT_KINDS = { "explosion", "burning_fire", "fire", "flame", "fire_med", "fire_large", "explosion_small",
     "explosion_medium", "explosion_large", "explosion_fuel_car", "smoke30lit", "smoke30m", "smoke50lit", "smoke_flare",
     "riot_smoke", "teargas", "vent", "water_hydrant", "water_splash_big", "shootlight", "heli_dust", "extinguisher",
-    "blood_heli", "insects" }
+    "blood_heli", "insects",
+    -- the rest of the game's effects (DYOM 8.1 offers all of them; legacy missions use them too)
+    "camflash", "coke_puff", "explosion_crate", "explosion_door", "exhale", "gunflash", "gunsmoke", "puke",
+    "tank_fire", "tree_hit_fir", "tree_hit_palm", "water_splash", "water_splsh_sml", "water_swim", "wallbust",
+    "boat_prop", "carwashspray", "cement", "cloudfast", "coke_trail", "cigarette_smoke", "flamethrower", "fire_bike",
+    "fire_car", "jetpack", "jetthrust", "nitro", "molotov_flame", "overheat_car", "prt_boatsplash", "prt_gunshell",
+    "prt_sand", "prt_sand2", "prt_smoke_huge", "prt_spark", "prt_spark_2", "prt_splash", "prt_watersplash",
+    "prt_wheeldirt", "petrolcan", "spraycan", "teargasAD", "vent2", "water_ripples", "water_speed", "waterfall_end",
+    "water_fnt_tme", "water_fountain", "WS_factorysmoke" }
 O.EFFECT_FIELDS = {
     { key = "kind",          label = "Effect: type",                              default = "smoke30m", values = O.EFFECT_KINDS },
     { key = "explosionType", label = "Effect: explosion type (explosion only)",   default = "grenade",  values = O.EXPLOSION_NAMES },

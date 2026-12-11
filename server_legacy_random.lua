@@ -87,7 +87,7 @@ local function playLocal(p,reason)
         local mission = DyomLegacy.load(key)
         if mission then
             say(p,reason .. " Playing a random local mission instead: " .. mission.name)
-            return DyomCore.start(p,mission,false)
+            return (DyomCore.startForLobby or DyomCore.start)(p,mission,false)
         end
     end
     say(p,reason .. " No local .dat mission could be loaded.")
@@ -125,7 +125,8 @@ local function useMission(p,id,data)
     if #entry.skipped > 0 then
         say(p,("%d feature(s) of this mission are not supported yet (/dyomlegacycheck lists them)."):format(#entry.skipped))
     end
-    DyomCore.start(p,mission,false)
+    -- a co-op lobby plays the random mission together
+    ;(DyomCore.startForLobby or DyomCore.start)(p,mission,false)
     return true
 end
 
@@ -184,6 +185,13 @@ function DyomLegacy.playRandom(p)
     if not isElement(p) or busy[p] then return end
     if DyomCore.running[p] then return say(p,"Finish your current mission first.") end
     if isPedInVehicle(p) then return say(p,"Exit your vehicle before starting a mission.") end
+    local waiting,hasLobby = DyomCore.lobbyPending(p)
+    if waiting then
+        return say(p,"Waiting for " .. waiting .. " to accept the invitation (/dyomjoin) - or cancel with /dyomdecline.")
+    end
+    if not hasLobby and #getElementsByType("player") > 1 then
+        say(p,"Playing alone. To play together: /dyomlegacy, pick a player, Invite (no mission selected = random), they /dyomjoin, then press Random or /dyomstart.")
+    end
     -- without the ACL right, or without internet on the server, the player's game downloads the mission
     if serverOffline or not hasObjectPermissionTo(getThisResource(),"function.fetchRemote",false) then
         return askClient(p)

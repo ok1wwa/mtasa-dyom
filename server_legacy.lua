@@ -225,7 +225,7 @@ function DyomLegacy.parse(data)
         local obInt,obSp,obHd = r:ints(100),r:ints(100),r:ints(100)
         for i=1,math.max(0,math.min(100,objectCount)) do
             objects[i] = {model=obMod[i],x=obX[i],y=obY[i],z=obZ[i],rx=obRX[i],ry=obRY[i],rz=obRZ[i],
-                interior=math.abs(obInt[i])%1000,spawnWith=obSp[i],hideWith=obHd[i] == -1 and 1000 or obHd[i]}
+                interior=math.abs(obInt[i])%1000,rawInterior=obInt[i],spawnWith=obSp[i],hideWith=obHd[i] == -1 and 1000 or obHd[i]}
         end
     end
 
@@ -252,25 +252,55 @@ end
 local MTA_SKIPPED = {}
 -- player "animations" that are really movement along a route
 -- (scr.txt anim_req: -2 walk, -3 run, -9 sprint, -10 crouched walk; all follow a route)
-local PLAYER_WALK = {[-2]=1,[-3]=2,[-9]=3,[-10]=1}
+local PLAYER_WALK = {[-2]=1,[-3]=2,[-9]=3,[-10]=4}
 -- special actions mapped to ordinary animations: -12 aim forward, -7 dies on the spot (actors only)
 local PLAYER_POSE = {[-12]={block="SHOP",anim="SHP_Gun_Aim",loop=true}}
+-- player car actions: -4 enter car, -6 sit in car (both put the player in the nearest car), -5 leave car
+local PLAYER_SEAT = {[-4]=true,[-5]=true,[-6]=true}
 local ACTOR_POSE = {[-12]={block="SHOP",anim="SHP_Gun_Aim",loop=true},[-7]={block="CRACK",anim="crckdeth2",loop=true}}
 local function headingTo(fromX,fromY,toX,toY) return (-math.deg(math.atan2(toX-fromX,toY-fromY)))%360 end
 local MTA_COLORS = {[0]="default","red","green","blue","yellow","white"}
 local HP_STEPS = {20,50,100,200}
-local WALK_SPEED = {[-2]="walk",[-3]="run",[-9]="sprint",[-10]="walk"}
+local WALK_SPEED = {[-2]="walk",[-3]="run",[-9]="sprint",[-10]="crouch"}
 local CUTSCENE_MODES = {[0]="static","linear","linear","follow actor","actor first person","actor third person",
     "follow player","player first person","player third person"}
 local DRIVER_STYLES = {{lo=-1500,hi=-500,add=1000,kmh=72},{lo=-2500,hi=-1500,add=2000,kmh=108},{lo=-3500,hi=-2500,add=3000,kmh=144}}
+-- trailer model -> models that can tow it
+local TRAILER_TOWS = {}
+for _,pair in ipairs({{{435,450,584,591},{403,514,515}},{{606,607,608},{485}},{{610},{531}},{{611},{552}}}) do
+    local tows = {}
+    for _,model in ipairs(pair[2]) do tows[model] = true end
+    for _,model in ipairs(pair[1]) do TRAILER_TOWS[model] = tows end
+end
 local NON_ROUTE = {}
 for _,model in ipairs({430,446,452,453,454,472,473,484,493,595,449,537,538,569,570,590,435,450,591,606,607,608,610,611,
     441,464,465,501,564,594}) do NON_ROUTE[model] = true end
--- DYOM special actors (load_special_actor, model 1000-1032) -> MTA story character skins. 1001/1002 (Big Bear) and
--- 1025 (Suzie) have no MTA skin.
-local SPECIAL_SKIN = {[1000]=303,[1003]=298,[1004]=292,[1005]=299,[1006]=268,[1007]=302,[1008]=272,[1009]=294,[1010]=305,
-    [1011]=296,[1012]=267,[1013]=304,[1014]=2,[1015]=297,[1016]=293,[1017]=291,[1018]=266,[1019]=290,[1020]=271,[1021]=271,
-    [1022]=308,[1023]=269,[1024]=149,[1026]=270,[1027]=307,[1028]=265,[1029]=295,[1030]=1,[1031]=294,[1032]=306}
+-- DYOM special actors 1000-1032 (scr.txt generic_actor_load, load_special_actor names) -> MTA skin IDs
+-- (MTA wiki "All Skins Page": the cutscene characters have their own IDs in MTA)
+local SPECIAL_SKIN = {[1000]=303,[1001]=310,[1002]=5,[1003]=298,[1004]=292,[1005]=299,[1006]=268,[1007]=302,
+    [1008]=272,[1009]=309,[1010]=305,[1011]=296,[1012]=267,[1013]=304,[1014]=2,[1015]=297,[1016]=293,[1017]=291,
+    [1018]=266,[1019]=290,[1020]=300,[1021]=301,[1022]=308,[1023]=269,[1024]=311,[1025]=42,[1026]=270,[1027]=307,
+    [1028]=265,[1029]=295,[1030]=1,[1031]=294,[1032]=306}
+-- 289 is DYOM's "random actor": DYOM picks one of its regular peds or special actors each time
+local RANDOM_ACTOR = 289
+-- IDs San Andreas and MTA have no ped model for
+local NO_SKIN = {[74]=true,[149]=true,[208]=true}
+local function randomSkin()
+    -- DYOM's own pick (scr.txt): 0, 7, 9-41, 43-64, 66-73, 75-85, 87-118, 120-148, 150-207, 209-264, 274-288, specials
+    local r = math.random(0,298)
+    if r > 0 then r = r+6 end
+    if r > 7 then r = r+1 end
+    if r > 41 then r = r+1 end
+    if r > 64 then r = r+1 end
+    if r > 73 then r = r+1 end
+    if r > 85 then r = r+1 end
+    if r > 207 then r = r+1 end
+    if r > 118 then r = r+1 end
+    if r > 148 then r = r+1 end
+    if r > 264 then r = r+9 end
+    if r > 288 then r = r+711 end
+    return SPECIAL_SKIN[r] or (r <= 312 and not NO_SKIN[r] and r) or 0
+end
 
 -- Weapons --------------------------------------------------------------------------------------------------------
 -- DYOM stores actor / player / target weapons as San Andreas weapon type IDs, which are the same in MTA (0-46).
@@ -336,6 +366,25 @@ local function mtaAnim(id)
     return animTable[id]
 end
 
+-- DYOM 8.1 effect "objects" (scr.txt EFFECT_GETNAME / OBJECT_APPEAR): -16 fire, -15 explosion,
+-- -388 to -454 particle effects, -455 and below explosions of type (-455 - model).
+-- They become the editor's Effect objects (objects.lua), which every co-op player sees.
+local EFFECT_NAMES,effectCount = {},0
+for name in ("blood_heli camflash coke_puff explosion_crate explosion_door exhale gunflash gunsmoke puke riot_smoke shootlight tank_fire tree_hit_fir tree_hit_palm water_hydrant water_splash water_splash_big water_splsh_sml water_swim wallbust boat_prop carwashspray cement cloudfast coke_trail cigarette_smoke extinguisher flame fire fire_med fire_large flamethrower fire_bike fire_car insects heli_dust jetpack jetthrust nitro molotov_flame overheat_car prt_boatsplash prt_gunshell prt_sand prt_sand2 prt_smoke_huge prt_spark prt_spark_2 prt_splash prt_watersplash prt_wheeldirt petrolcan spraycan smoke30lit smoke30m smoke50lit smoke_flare teargas teargasAD vent vent2 water_ripples water_speed waterfall_end water_fnt_tme water_fountain WS_factorysmoke"):gmatch("%S+") do EFFECT_NAMES[-388-effectCount] = name; effectCount = effectCount+1 end
+local EXPLOSION_BY_TYPE = {[0]="grenade","molotov","rocket","rocket_weak","car","car_quick","boat","heli","mine",
+    "object","tank_grenade","small","tiny"}
+local function legacyEffect(model)
+    local n = tonumber(model)
+    if not n then return nil end
+    if n == -16 then return {kind="burning_fire",explosionType="grenade",fireSize=1.0,repeatSeconds=25},"fire" end
+    if n == -15 then return {kind="explosion",explosionType="boat",fireSize=1.8,repeatSeconds=0},"explosion" end
+    if EFFECT_NAMES[n] then return {kind=EFFECT_NAMES[n],explosionType="grenade",fireSize=1.8,repeatSeconds=0},EFFECT_NAMES[n] end
+    if n <= -455 then
+        local kind = EXPLOSION_BY_TYPE[-455-n] or "grenade"
+        return {kind="explosion",explosionType=kind,fireSize=1.8,repeatSeconds=0},"explosion " .. kind
+    end
+end
+
 local function mtaObject(model)
     local n = tonumber(model)
     if not n then return nil,"invalid model ID" end
@@ -392,6 +441,22 @@ local function round(v,places)
     return math.floor((v or 0)*m+0.5)/m
 end
 
+-- GTA San Andreas car colour table (carcols.dat "col", indices 0-126). DYOM stores car colours as
+-- these indices; MTA sets vehicle colours as RGB, so they become the editor's hex colour fields.
+local SA_PALETTE = {}
+for rgb in ("0,0,0;245,245,245;42,119,161;132,4,16;38,55,57;134,68,110;215,142,16;76,117,183;189,190,198;94,112,114;70,89,122;101,106,121;93,126,141;88,89,90;214,218,214;156,161,163;51,95,63;115,14,26;123,10,42;159,157,148;59,78,120;115,46,62;105,30,59;150,145,140;81,84,89;63,62,69;165,169,167;99,92,90;61,74,104;151,149,146;66,31,33;95,39,43;132,148,171;118,123,124;100,100,100;90,87,82;37,37,39;45,58,53;147,163,150;109,122,136;34,25,24;111,103,95;124,28,42;95,10,21;25,56,38;93,27,32;157,152,114;122,117,96;152,149,134;173,176,176;132,137,136;48,79,69;77,98,104;22,34,72;39,47,75;125,98,86;158,164,171;156,141,113;109,24,34;78,104,129;156,156,152;145,115,71;102,28,38;148,157,159;164,167,165;142,140,70;52,26,30;106,122,140;170,173,142;171,152,143;133,31,46;111,130,151;88,88,83;154,167,144;96,26,35;32,32,44;164,160,150;170,157,132;120,34,43;14,49,109;114,42,63;123,113,94;116,29,40;30,46,50;77,50,47;124,27,68;46,91,32;57,90,131;109,40,55;167,162,143;175,177,177;54,65,85;109,108,110;15,106,137;32,75,107;43,62,87;155,159,157;108,132,149;77,93,96;174,155,127;64,108,143;31,37,59;171,146,118;19,69,115;150,129,108;100,104,106;16,80,130;161,153,131;56,86,148;82,86,97;127,105,86;140,146,154;89,110,135;71,53,50;68,98,79;115,10,39;34,52,87;100,13,27;163,173,198;105,88,83;155,139,128;98,11,28;91,93,94;98,68,40;115,24,39;27,55,109;236,106,174"):gmatch("[^;]+") do
+    local r,g,b = rgb:match("(%d+),(%d+),(%d+)")
+    SA_PALETTE[#SA_PALETTE+1] = ("#%02X%02X%02X"):format(tonumber(r),tonumber(g),tonumber(b))
+end
+local function paletteHex(index)
+    index = tonumber(index)
+    return index and index >= 0 and SA_PALETTE[index+1] or ""
+end
+local function carColors(row, c1, c2)
+    row.paintPrimaryHex,row.paintSecondaryHex = paletteHex(c1),paletteHex(c2)
+    return row
+end
+
 local function hex(text)
     return (tostring(text):gsub(".",function(ch) return ("%02x"):format(ch:byte()) end))
 end
@@ -401,7 +466,7 @@ local function pedRow(o)
         mustSurvive=false,name="Actor",bar=false,model=0,health=100,weapon=0,ammo=500,dropWeapon=true,accuracy=50,
         group="neutral",behaviour="Legacy",followVehicle=true,attackRadius=45.0,showAttackRadius=true,fightRivals=true,
         patrolPath="",patrolLoop=true,patrolSpeed="walk",shoot=500,shootPreset="manual",follow=20,vehicleFire=true,dual=false,
-        vehicle=0,seat=0,block="",anim="",actions={}}
+        vehicle=0,seat=0,block="",anim="",actions={},routeFirst=false}
     for k,v in pairs(o) do row[k] = v end
     return row
 end
@@ -450,6 +515,55 @@ local function routePath(pts)
     return join(use),#use
 end
 
+-- DYOM 8.1 moving objects (scr.txt PROX_MOVE / PERM_MOVE). The object's interior value is
+-- M*1000000 + P*1000 + interior:
+--   M = 1: a gate, door or lift that opens while the player is near. Point P holds the open position,
+--          the point it links to the open rotation, and the next one the time (x) and trigger distance (y).
+--   M = 2, 3, 4: moves all the time at 0.1, 1 or 5 m/s through pairs of points from P on
+--          (position, then rotation); the chain ends with -1 (stop) or -2 (start again).
+-- DYOM moves 20 steps per "second", one step per 30 ms wait (about 33 ms in game).
+local STEP_MS = 33
+local PERM_SPEED = {[2]=0.1,[3]=1.0,[4]=5.0}
+local function movingObject(points,ob,index,skip)
+    local raw = math.abs(tonumber(ob.rawInterior) or 0)
+    local mode = math.floor(raw/1000000)
+    local first = math.floor(raw/1000)%1000
+    if mode == 1 then
+        local open = points[first]
+        local angles = open and open.link > 0 and points[open.link]
+        local timing = angles and angles.link > 0 and points[angles.link]
+        if not timing then
+            skip(("Object %d: the opening points of the moving object were not found"):format(index))
+            return
+        end
+        return "proximity",{
+            closed={ob.x,ob.y,ob.z,ob.rx,ob.ry,ob.rz},
+            open={open.x,open.y,open.z,angles.x,angles.y,angles.z},
+            ms=math.max(100,math.floor(timing.x*20*STEP_MS+0.5)),
+            distance=math.max(0.5,timing.y)}
+    elseif PERM_SPEED[mode] then
+        local legs,loop = {},false
+        local i,seen = first,{}
+        while points[i] and not seen[i] and #legs < 14 do
+            seen[i] = true
+            local position = points[i]
+            local rotation = position.link > 0 and points[position.link]
+            if not rotation then break end
+            legs[#legs+1] = ("%.2f:%.2f:%.2f:%.1f:%.1f:%.1f"):format(position.x,position.y,position.z,
+                rotation.x%360,rotation.y%360,rotation.z%360)
+            seen[position.link] = true
+            if rotation.link > 0 then i = rotation.link else loop = rotation.link == -2; break end
+        end
+        if #legs == 0 then
+            skip(("Object %d: the route of the moving object was not found"):format(index))
+            return
+        end
+        -- speed!mode!face!yawOffset!spin!pause!zOffset!points (objects.lua route movement)
+        return "route",("%.2f!%s!0!0.0!0.0!0.0!0.00!%s"):format(math.max(0.2,PERM_SPEED[mode]),
+            loop and "loop" or "once",table.concat(legs,"/"))
+    end
+end
+
 local function driverInfo(distance)
     for _,style in ipairs(DRIVER_STYLES) do
         if distance < style.hi and distance > style.lo then return distance+style.add,style.kmh end
@@ -482,6 +596,11 @@ function DyomLegacy.translate(m,fileKey)
     local function skip(text) skipped[#skipped+1] = text end
     local function toSkin(raw,label)
         local n = tonumber(raw) or 0
+        if n == RANDOM_ACTOR then return randomSkin() end
+        if NO_SKIN[n] then
+            skip(label .. ": model " .. n .. " is not a ped model, replaced with skin 0")
+            return 0
+        end
         if n >= 0 and n <= 312 then return n end
         if SPECIAL_SKIN[n] then return SPECIAL_SKIN[n] end
         skip(label .. ": special actor model " .. n .. " has no MTA skin, replaced with skin 0")
@@ -506,7 +625,7 @@ function DyomLegacy.translate(m,fileKey)
     local oldToNew,kept = {},0
     for i,o in ipairs(m.objectives) do
         if MTA_SKIPPED[o.type] then skip(("Objective %d: %s (type %d) is not implemented"):format(i,MTA_SKIPPED[o.type],o.type))
-        elseif o.type == 22 and not (mtaAnim(o.anim) or PLAYER_WALK[o.anim] or PLAYER_POSE[o.anim] or o.anim == -11) then
+        elseif o.type == 22 and not (mtaAnim(o.anim) or PLAYER_WALK[o.anim] or PLAYER_POSE[o.anim] or PLAYER_SEAT[o.anim] or o.anim == -11) then
             skip(("Objective %d: player action %d has no equivalent, skipped"):format(i,o.anim))
         else kept = kept+1; oldToNew[i] = kept end
     end
@@ -554,7 +673,7 @@ function DyomLegacy.translate(m,fileKey)
         end
     end
 
-    local info = {leave={},chase={},routes={},enter={}}
+    local info = {leave={},chase={},routes={},enter={},prox={}}
     local carRoutes,actorCar,seatUse = {},{},{}
     for i,a in ipairs(m.actors) do
         local an = a.anim
@@ -619,7 +738,6 @@ function DyomLegacy.translate(m,fileKey)
         elseif an < -1 and not WALK_SPEED[an] and not ACTOR_POSE[an] and an ~= -11 and an ~= -5 and an ~= -4 and an ~= -6 then
             skip(("Actor %d: special animation %d is not mapped"):format(i-1,an))
         end
-        if an == -10 then skip(("Actor %d: crouched walk plays as a normal walk"):format(i-1)) end
         local pose = ACTOR_POSE[an]
         if pose then anim = pose end
         -- "hide": the actor starts at a random point of its route, facing the place it was put
@@ -657,6 +775,9 @@ function DyomLegacy.translate(m,fileKey)
             block=anim and anim.block or "",anim=anim and anim.anim or ""})
         actorTraits(a.props,a.gang,row)
         for k,v in pairs(extra) do row[k] = v end
+        -- DYOM actors walk their route or play their animation first; they only break off when a player
+        -- comes close or shoots at them
+        if row.behaviour == "PATROL" or #(row.actions or {}) > 0 or row.block ~= "" then row.routeFirst = true end
         if hidePoint then row.x,row.y,row.z,row.rot = hidePoint.x,hidePoint.y,hidePoint.z,hidePoint.rot end
         if stageOf(row,a.spawnWith,mapHide(a.hideWith)) then
             peds[#peds+1] = row
@@ -673,11 +794,32 @@ function DyomLegacy.translate(m,fileKey)
 
     local vehicles = {}
     for i,c in ipairs(m.cars) do
-        local row = carTraits(c.props,vehRow({survive=0,x=round(c.x),y=round(c.y),z=round(c.z+LEGACY.Z_CAR),
-            rot=round(c.a),interior=c.interior,name="Car " .. (i-1),model=validCar(c.model),hp=carIntegrity(c.health)}))
+        local row = carColors(carTraits(c.props,vehRow({survive=0,x=round(c.x),y=round(c.y),z=round(c.z+LEGACY.Z_CAR),
+            rot=round(c.a),interior=c.interior,name="Car " .. (i-1),model=validCar(c.model),hp=carIntegrity(c.health)})),c.color1,c.color2)
         if not stageOf(row,c.spawnWith,mapHide(c.hideWith)) then hideForever(row)
         elseif c.mustLive ~= 0 then row.survive = row.hide > 0 and row.hide or kept end
         vehicles[#vehicles+1] = row
+    end
+    -- San Andreas hitches a trailer that stands right behind a truck (the game's physics does it); MTA
+    -- does not, so the truck drove off without it. Pair each trailer with the truck it was placed behind.
+    info.tow = {}
+    for i,c in ipairs(m.cars) do
+        local tows = TRAILER_TOWS[c.model]
+        if tows and vehicles[i].interior ~= 250 then   -- 250: never shown (hideForever)
+            local best,bestDist
+            for j,t in ipairs(m.cars) do
+                if j ~= i and tows[t.model] and vehicles[j].spawn == vehicles[i].spawn then
+                    local rad = math.rad(t.a)
+                    local fx,fy = -math.sin(rad),math.cos(rad)
+                    local dx,dy = c.x-t.x,c.y-t.y
+                    local d = math.sqrt(dx*dx+dy*dy)
+                    local behind = dx*fx+dy*fy < 0
+                    local turn = math.abs((c.a-t.a+180)%360-180)
+                    if behind and d < 15 and turn < 60 and (not bestDist or d < bestDist) then best,bestDist = j,d end
+                end
+            end
+            if best then info.tow[i] = best end
+        end
     end
 
     local pickups = {}
@@ -698,7 +840,18 @@ function DyomLegacy.translate(m,fileKey)
     local entries = {}
     for i,ob in ipairs(m.objects) do
         local id,name,reason = mtaObject(ob.model)
-        if not id then skip(("Object %d: %s"):format(i-1,reason))
+        local effect,effectName = legacyEffect(ob.model)
+        if effect then
+            local hd = mapHide(ob.hideWith)
+            local sp = mapSpawn(ob.spawnWith)
+            if hd == nil or (hd ~= 0 and sp > hd) then skip(("Object %d: never visible"):format(i-1))
+            else
+                -- an Effect object: invisible marker model, no collisions, the effect runs while it is active
+                entries[#entries+1] = ("%d,%s,%s,%s,0,0,0,1,%d,%d,%d,16,100,1,default,%s,,,%s~%s~%s~%s"):format(
+                    DyomObjects.EFFECT_MODEL,round(ob.x),round(ob.y),round(ob.z),ob.interior,sp,hd,hex("Effect " .. effectName),
+                    effect.kind,effect.explosionType,effect.fireSize,effect.repeatSeconds)
+            end
+        elseif not id then skip(("Object %d: %s"):format(i-1,reason))
         else
             local hd = mapHide(ob.hideWith)
             local sp = mapSpawn(ob.spawnWith)
@@ -706,6 +859,13 @@ function DyomLegacy.translate(m,fileKey)
             else
                 entries[#entries+1] = ("%d,%s,%s,%s,%s,%s,%s,1,%d,%d,%d,20,100,1,default,%s"):format(id,round(ob.x),round(ob.y),
                     round(ob.z),round(ob.rx),round(ob.ry),round(ob.rz),ob.interior,sp,hd,hex(name))
+                -- moving objects: the interior field also holds the kind of movement (DYOM 8.1)
+                local kind,move = movingObject(m.points,ob,i-1,skip)
+                if kind == "proximity" then
+                    info.prox[#entries] = move
+                elseif kind == "route" then
+                    entries[#entries] = entries[#entries] .. ",," .. move
+                end
             end
         end
     end
@@ -727,6 +887,7 @@ function DyomLegacy.translate(m,fileKey)
             if t == 1 then
                 vehicles[#vehicles+1] = carTraits(props,vehRow({spawn=newNum,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_CAR),rot=round(o.a),
                     interior=o.interior,name="Obj " .. newNum .. " Car",model=validCar(o.model),hp=carIntegrity(o.health)}))
+                carColors(vehicles[#vehicles],o.data,o.accuracy)   -- car objective colours: data / accuracy
                 objectives[#objectives+1] = flag8 and {type="destroy",text=text,timeLimit=limit,target=#vehicles,markerColor=color}
                     or {type="enter",text=text,timeLimit=limit,target=#vehicles,stay=false,driveby=bit(props,9),markerColor=color}
                 if not flag8 then vehicles[#vehicles].locked = false end   -- the player has to get in
@@ -768,17 +929,19 @@ function DyomLegacy.translate(m,fileKey)
                     if #pts > 0 then
                         if #pts < 2 then table.insert(pts,1,{x=o.x,y=o.y,z=o.z}) end
                         target.behaviour,target.patrolPath,target.patrolLoop,target.patrolSpeed = "PATROL",routePath(pts),loop and #pts > 1,WALK_SPEED[o.anim]
+                        target.routeFirst = true
                     end
                 end
                 peds[#peds+1] = target
                 objectives[#objectives+1] = {type="kill",text=text,timeLimit=limit,target=flag5 and 0 or #peds,actors="",enemyGroup="all",markerColor=color}
             elseif t == 6 then
                 -- camera mode = property value without the flag bits 8 slow motion, 9 shake, 10 no fade, 11 no widescreen
+                -- (DYOM's black fade between cutscenes is not used: it was distracting in MTA)
                 local mode = props%256
                 local cam = {x=round(o.x),y=round(o.y),z=round(o.a),lx=round(o.modelFloat),ly=round(o.markerColorFloat),lz=round(o.ammoFloat)}
                 local row = {type="cutscene",text=text,mode=CUTSCENE_MODES[mode] or "static",target=1,
                     seconds=math.max(1,math.min(120,math.floor((o.data > 0 and o.data or 4000)/1000+0.5))),
-                    fov=70.0,smooth=mode == 2,bars=not bit(props,11),fade=not bit(props,10),
+                    fov=70.0,smooth=mode == 2,bars=not bit(props,11),fade=false,
                     shake=bit(props,9) and 3 or 0,shakeSeconds=0,cameraInterior=o.interior,endCameraInterior=o.interior,
                     cx=cam.x,cy=cam.y,cz=cam.z,lx=cam.lx,ly=cam.ly,lz=cam.lz,
                     ex=cam.x,ey=cam.y,ez=cam.z,elx=cam.lx,ely=cam.ly,elz=cam.lz}
@@ -813,13 +976,22 @@ function DyomLegacy.translate(m,fileKey)
                 objectives[#objectives+1] = row
                 cutsceneCam = cam
             elseif t == 7 then
+                -- DYOM's teleport also sets the player's skin, gives a weapon (48 = a random one) and sets the health
+                local weapon = o.data
+                if weapon == 48 then
+                    weapon = math.random(1,42)
+                    if weapon > 18 then weapon = weapon+3 end
+                end
                 objectives[#objectives+1] = {type="teleport",text=text,timeLimit=limit,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_PED),
-                    interior=o.interior,rot=round(o.a)}
+                    interior=o.interior,rot=round(o.a),skin=toSkin(o.model,"Objective " .. newNum .. " player"),
+                    teleportWeapon=weaponId(weapon),teleportAmmo=math.max(1,math.min(9999,o.ammo > 0 and o.ammo or 100)),
+                    teleportHealth=math.max(0,math.min(200,o.health or 0))}
             elseif t == 8 then
                 objectives[#objectives+1] = {type="countdown",text=text,timeLimit=limit,seconds=math.max(1,math.floor((o.data > 0 and o.data or 5000)/1000+0.5))}
             elseif t == 9 then
                 vehicles[#vehicles+1] = carTraits(props,vehRow({spawn=newNum,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_CAR),rot=round(o.a),
                     interior=o.interior,name="Telecar Obj " .. newNum,model=validCar(o.model),hp=carIntegrity(o.health)}))
+                carColors(vehicles[#vehicles],o.data,o.accuracy)
                 objectives[#objectives+1] = {type="warp",text=text,timeLimit=limit,target=#vehicles,seat=0,stay=false,driveby=bit(props,9)}
                 vehicles[#vehicles].locked = false
             elseif t == 10 then
@@ -901,6 +1073,12 @@ function DyomLegacy.translate(m,fileKey)
                     objectives[#objectives+1] = {type="teleport",text=text,timeLimit=limit,x=round(p.x),y=round(p.y),
                         z=round(p.z+LEGACY.Z_PED),interior=o.interior,rot=round(headingTo(p.x,p.y,o.x,o.y))}
                 end
+            elseif t == 22 and PLAYER_SEAT[o.anim] then
+                -- DYOM stores the seat in the distance field: 0 or less = driver (a driving behaviour set there
+                -- is not used: the player drives himself), n > 0 = passenger seat n. Only the driver choice
+                -- puts a player behind the wheel (see legacySeat and seatGuests).
+                objectives[#objectives+1] = {type="legacySeat",text=text,timeLimit=limit,
+                    seatAction=o.anim == -5 and 0 or 1,seat=o.distInt > 0 and math.min(8,o.distInt) or 0}
             elseif t == 22 and PLAYER_POSE[o.anim] then
                 local pose = PLAYER_POSE[o.anim]
                 objectives[#objectives+1] = {type="animation",text=text,timeLimit=limit,block=pose.block,anim=pose.anim,
@@ -1103,7 +1281,7 @@ addEventHandler("dyom:legacyPlay",resourceRoot,function(key)
     if entry and #entry.skipped > 0 then
         outputChatBox(("[Legacy] %d feature(s) of this mission are not supported yet (see the server log)."):format(#entry.skipped),client,255,220,120)
     end
-    DyomCore.start(client,mission,false)
+    ;(DyomCore.startForLobby or DyomCore.start)(client,mission,false)
 end)
 
 -- Called by server_carrec.lua when a recorded legacy route ends.
@@ -1142,25 +1320,33 @@ if D then
     local walkFields = {
         {key="text",label="Objective text",default="",length=100},
         {key="timeLimit",label="Time limit",default=0,min=0,max=3600},
-        {key="gait",label="Gait (1 walk, 2 run, 3 sprint)",default=1,min=1,max=3},
+        {key="gait",label="Gait (1 walk, 2 run, 3 sprint, 4 crouch)",default=1,min=1,max=4},
         {key="path",label="Waypoints",default="",length=1800},
     }
+    D.names.legacySeat = "Sit in car"
+    local seatFields = {
+        {key="text",label="Objective text",default="",length=100},
+        {key="timeLimit",label="Time limit",default=0,min=0,max=3600},
+        {key="seatAction",label="Action (0 leave, 1 sit in the nearest car)",default=1,min=0,max=1},
+        {key="seat",label="Seat (0 driver)",default=0,min=0,max=8},
+    }
+    local legacyFields = {legacyWalk=walkFields,legacySeat=seatFields}
     local originalObjective = D.objective
     D.objective = function(kind)
-        if kind == "legacyWalk" then return walkFields end
+        if legacyFields[kind] then return legacyFields[kind] end
         return originalObjective(kind)
     end
     if D.inspector then
         local originalInspector = D.inspector
         D.inspector = function(kind)
-            if kind == "legacyWalk" then return walkFields end
+            if legacyFields[kind] then return legacyFields[kind] end
             return originalInspector(kind)
         end
     end
 end
 
 DyomLegacy.objective = {}
-local GAIT_SPEED = {1.6,4.5,7}
+local GAIT_SPEED = {1.6,4.5,7,1.2}
 
 DyomLegacy.objective.legacyWalk = function(s,o,p)
     local points = D and D.waypoints(o.path)
@@ -1176,9 +1362,53 @@ DyomLegacy.objective.legacyWalk = function(s,o,p)
     end
     local timeout = math.floor(length/GAIT_SPEED[o.gait]*2500)+8000
     triggerClientEvent(p,"dyom:legacyWalk",resourceRoot,points,o.gait,id,timeout)
+    -- co-op: the other players are hidden and carried along with the host, like the player route
+    if DyomCore.attachRouteFollowers then DyomCore.attachRouteFollowers(s) end
     DyomCore.after(s,timeout+1000,function()
         if s.legacyWalkId == id then s.legacyWalkId = nil; DyomCore.advance(p) end
     end,s.objTimers)
+end
+
+-- "Sit in car" / "Enter car" / "Leave car" player actions. DYOM picks the nearest car of the
+-- current stage; the other co-op players take the free seats next to the host.
+DyomLegacy.objective.legacySeat = function(s,o,p)
+    local function done() DyomCore.after(s,150,function() DyomCore.advance(p) end,s.objTimers) end
+    if o.seatAction == 0 then
+        for _,player in ipairs({p,unpack(s.members or {})}) do
+            if isElement(player) and isPedInVehicle(player) then removePedFromVehicle(player) end
+        end
+        return done()
+    end
+    local x,y,z = getElementPosition(p)
+    local best,range
+    for _,vehicle in pairs(s.vehs) do
+        if isElement(vehicle) and not isVehicleBlown(vehicle) and getElementDimension(vehicle) == s.dim then
+            local vx,vy,vz = getElementPosition(vehicle)
+            local d = getDistanceBetweenPoints3D(x,y,z,vx,vy,vz)
+            if not range or d < range then best,range = vehicle,d end
+        end
+    end
+    if not best then return done() end
+    if getPedOccupiedVehicle(p) ~= best then
+        local seat = o.seat
+        local occupant = getVehicleOccupant(best,seat)
+        if occupant and occupant ~= p then
+            -- the chosen seat is taken: another free PASSENGER seat. The driver's seat only when the
+            -- mission chose it: a player who picked a passenger seat never ends up driving.
+            seat = nil
+            for i=1,getVehicleMaxPassengers(best) or 0 do
+                if not getVehicleOccupant(best,i) then seat = i; break end
+            end
+        end
+        if seat then
+            if isPedInVehicle(p) then removePedFromVehicle(p) end
+            setElementInterior(p,getElementInterior(best))
+            warpPedIntoVehicle(p,best,seat)
+        end
+    end
+    local seat = getPedOccupiedVehicleSeat(p)
+    if DyomCore.seatGuests and seat then DyomCore.seatGuests(s,best,seat) end
+    done()
 end
 
 addEvent("dyom:legacyWalkDone",true)
@@ -1206,11 +1436,13 @@ local function startMovement(s,vehId)
         end
     elseif chase then
         local air = D.isAircraft(getElementModel(vehicle)) or nil
-        local entry = {robot=true,chase=chase.mode,target=s.player,loop=true,points={},index=1,
+        -- co-op: the driver chases a random player, whose game also steers the car
+        local target = DyomCore.randomPlayer and DyomCore.randomPlayer(s) or s.player
+        local entry = {robot=true,chase=chase.mode,target=target,loop=true,points={},index=1,
             limit=chase.mode == "attack" and 25 or 18,air=air}
         s.vehicleRoutes[vehicle] = entry
         setVehicleEngineState(vehicle,true)
-        if isElement(s.player) then setElementSyncer(vehicle,s.player,true) end
+        if isElement(target) then setElementSyncer(vehicle,target,true) end
         DyomCore.publishVehicleSegment(vehicle,entry)
     end
 end
@@ -1226,6 +1458,13 @@ function DyomLegacy.stageBuilt(s,index)
         setPedWearingJetpack(s.player,true)
         for _,guest in ipairs(s.members or {}) do if isElement(guest) then setPedWearingJetpack(guest,true) end end
     end
+    for trailerId,truckId in pairs(info.tow or {}) do
+        local trailer,truck = s.vehs[trailerId],s.vehs[truckId]
+        local row = s.m.vehicles[trailerId]
+        if row and row.spawn == index and isElement(trailer) and isElement(truck) and not getVehicleTowedByVehicle(truck) then
+            attachTrailerToVehicle(truck,trailer)
+        end
+    end
     s.legacyPending = s.legacyPending or {}
     local waitingDriver = {}
     for pedId,e in pairs(info.enter) do
@@ -1235,10 +1474,24 @@ function DyomLegacy.stageBuilt(s,index)
             if e.seat == 0 then waitingDriver[e.veh] = true end
         end
     end
+    -- A driver with a route starts it when the car or the driver appears. The driver can appear in a
+    -- car that was already there (an actor who "sits in car" at a later objective).
+    local starting = {}
     for vehId,row in ipairs(s.m.vehicles) do
-        if row.spawn == index and (info.routes[vehId] or info.chase[vehId]) and not waitingDriver[vehId] then
-            local driver = isElement(s.vehs[vehId]) and getVehicleOccupant(s.vehs[vehId],0)
-            if driver and getElementType(driver) == "ped" then startMovement(s,vehId) end
+        if row.spawn == index then starting[vehId] = true end
+    end
+    for pedId,row in ipairs(s.m.peds) do
+        if row.spawn == index and row.vehicle > 0 and row.seat == 0 then starting[row.vehicle] = true end
+    end
+    s.legacyMoving = s.legacyMoving or {}
+    for vehId in pairs(starting) do
+        if (info.routes[vehId] or info.chase[vehId]) and not waitingDriver[vehId] then
+            local vehicle = s.vehs[vehId]
+            local driver = isElement(vehicle) and getVehicleOccupant(vehicle,0)
+            if driver and getElementType(driver) == "ped" and s.legacyMoving[vehId] ~= driver then
+                s.legacyMoving[vehId] = driver
+                startMovement(s,vehId)
+            end
         end
     end
 end
@@ -1260,6 +1513,8 @@ setTimer(function()
                         table.remove(list,i)
                         if not getVehicleOccupant(vehicle,entry.seat) and warpPedIntoVehicle(entry.ped,vehicle,entry.seat)
                             and entry.seat == 0 then
+                            s.legacyMoving = s.legacyMoving or {}
+                            s.legacyMoving[entry.veh] = entry.ped
                             startMovement(s,entry.veh)
                         end
                     end
@@ -1268,3 +1523,65 @@ setTimer(function()
         end
     end
 end,250,0)
+
+-------------------------------------------------------------------------------
+-- Legacy moving objects: gates, doors and lifts that open while a player is near
+-------------------------------------------------------------------------------
+local function lerp(a,b,t) return a+(b-a)*t end
+
+local function proxProgress(state,now)
+    if state.dir == 0 then return state.from end
+    local t = state.from+state.dir*(now-state.start)/state.ms
+    return math.max(0,math.min(1,t))
+end
+
+setTimer(function()
+    if not DyomCore or not DyomCore.running or not DyomObjects or not DyomObjects.runEntry then return end
+    local now = getTickCount()
+    for host,s in pairs(DyomCore.running) do
+        local info = s.legacy and s.m and s.m.legacyInfo
+        if info and info.prox and next(info.prox) and not s.failed and not s.done then
+            s.proxState = s.proxState or {}
+            local players = DyomCore.activePlayers and DyomCore.activePlayers(s) or {host}
+            for id,prox in pairs(info.prox) do
+                local entry = DyomObjects.runEntry(host,id)
+                local object = entry and entry.el
+                if isElement(object) and not entry.broken then
+                    local state = s.proxState[id]
+                    if not state or state.object ~= object then
+                        state = {object=object,from=0,dir=0,start=now,ms=prox.ms}
+                        s.proxState[id] = state
+                    end
+                    -- open while any player of the mission stands within the trigger distance (on the ground plane)
+                    local near = false
+                    local cx,cy = prox.closed[1],prox.closed[2]
+                    for _,player in ipairs(players) do
+                        if isElement(player) and getElementDimension(player) == getElementDimension(object)
+                            and getElementInterior(player) == getElementInterior(object) then
+                            local px,py = getElementPosition(player)
+                            if getDistanceBetweenPoints2D(px,py,cx,cy) < prox.distance then near = true; break end
+                        end
+                    end
+                    local want = near and 1 or -1
+                    local current = proxProgress(state,now)
+                    local goal = want > 0 and 1 or 0
+                    if state.dir ~= want and current ~= goal then
+                        local c,o = prox.closed,prox.open
+                        local remaining = math.max(50,math.floor(math.abs(goal-current)*prox.ms+0.5))
+                        -- DYOM turns the angles linearly from the closed to the open values
+                        stopObject(object)
+                        setElementPosition(object,lerp(c[1],o[1],current),lerp(c[2],o[2],current),lerp(c[3],o[3],current))
+                        setElementRotation(object,lerp(c[4],o[4],current),lerp(c[5],o[5],current),lerp(c[6],o[6],current))
+                        moveObject(object,remaining,lerp(c[1],o[1],goal),lerp(c[2],o[2],goal),lerp(c[3],o[3],goal),
+                            (o[4]-c[4])*(goal-current),(o[5]-c[5])*(goal-current),(o[6]-c[6])*(goal-current))
+                        state.from,state.dir,state.start = current,want,now
+                    elseif state.dir ~= 0 and proxProgress(state,now) == goal then
+                        state.from,state.dir = goal,0
+                    end
+                end
+            end
+        elseif s.proxState and (s.failed or s.done) then
+            s.proxState = nil
+        end
+    end
+end,150,0)
