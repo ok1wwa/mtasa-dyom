@@ -2705,7 +2705,7 @@ captureRetryPoint = function(s,o)
         point.players[player] = state
     end)
     s.retryPoint = point
-    msg(audience(s),"Retry point set – "..point.name..".")
+    msg(audience(s),("Respawn set at objective number %d."):format(point.index))
 end
 
 restoreRetryPoint = function(s,point)
