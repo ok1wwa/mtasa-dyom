@@ -34,9 +34,10 @@ end
 local pickupModels = {health=1240,armour=1242}
 
 -- Distances are in vehicle-local units. Each model can independently override
--- the tray depth and height, slot spacing, and camera position.
+-- the tray depth and height, slot spacing, prop size, and camera position.
 local modelLayouts = {
     [404]={trayDepth=0.62, rowGap=0.40, cameraHeight=1.75}, -- Perennial
+    [405]={trayDepth=0.88, rowGap=0.28, columnOffset=0.31, propSize=0.30}, -- Sentinel
     [409]={trayDepth=0.72, columnOffset=0.34, cameraDistance=2.95}, -- Stretch
     [458]={trayDepth=0.64, rowGap=0.42, cameraHeight=1.75}, -- Solair
     [489]={trayDepth=0.66, columnOffset=0.36, floorOffset=0.34, cameraHeight=1.80}, -- Rancher
@@ -74,11 +75,11 @@ local function syncTrunkProps(state)
                 setElementInterior(object,getElementInterior(vehicle))
                 setElementCollisionsEnabled(object,false)
                 local minX,minY,minZ,maxX,maxY,maxZ = getElementBoundingBox(object)
-                local scale,pitch,yaw = 0.55,0,i%2 == 1 and -12 or 12
+                local scale,pitch,yaw = state.propSize or 0.55,0,i%2 == 1 and -12 or 12
                 if minX then
                     local width,length,height = maxX-minX,maxY-minY,maxZ-minZ
                     local size = math.max(width,length,height)
-                    if size > 0 then scale = math.min(1,0.34/size) end
+                    if size > 0 then scale = math.min(1,(state.propSize or 0.34)/size) end
                     if not pickup then
                         -- Orient long weapons down the tray to keep both columns clear.
                         if width > length and width >= height then yaw = yaw+90
@@ -395,7 +396,7 @@ addEventHandler("dyom:trunkOpened",resourceRoot,function(vehicle,token)
     view = {vehicle=vehicle,token=token,spec=spec,start=getTickCount(),slots={},camera=camera,
         standard={getCameraMatrix()},target={cx,cy,cz,lx,ly,lz},origin=matrix[4],controls={},
         playerStart={px,py},bootY=trayY,bootZ=trayZ,props={},
-        columnOffset=layout.columnOffset or spec.width*0.66,rowGap=layout.rowGap or 0.36}
+        columnOffset=layout.columnOffset or spec.width*0.66,rowGap=layout.rowGap or 0.36,propSize=layout.propSize}
     for _,control in ipairs(panelControls) do
         view.controls[control] = isControlEnabled(control)
         toggleControl(control,false)
