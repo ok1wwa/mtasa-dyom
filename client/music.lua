@@ -41,9 +41,9 @@ function M.isPreviewing()
 end
 
 -- Toggle a standalone audio preview while keeping the editor open.
-function M.preview(url,volume,onStatus)
-    local function status(text)
-        if onStatus then onStatus(text) else outputChatBox("[Audio] "..text,120,220,255) end
+function M.preview(url,volume,onStatus,onProgress)
+    local function status(text,loading)
+        if onStatus then onStatus(text,loading == true) else outputChatBox("[Audio] "..text,120,220,255) end
     end
     if M.isPreviewing() then stopPreview(); status("Preview stopped."); return false end
     if (url or "") == "" then status("Choose a file or enter a link first."); return false end
@@ -51,7 +51,7 @@ function M.preview(url,volume,onStatus)
     local function started()
         status("Preview started. Press the button again to stop.")
     end
-    local handle,reason = A.open({url=url,volume=volume or 60,loop=false,preview=true,onReady=started,onFail=function(why)
+    local handle,reason = A.open({url=url,volume=volume or 60,loop=false,preview=true,onProgress=onProgress,onReady=started,onFail=function(why)
         previewHandle = nil
         status("Preview could not be played: " .. tostring(why))
     end})
@@ -59,7 +59,7 @@ function M.preview(url,volume,onStatus)
     if handle.stopped then return false end
     previewHandle = handle
     if handle.loading then
-        status("Downloading audio for preview…")
+        status("Downloading audio for preview…",true)
     elseif handle.kind == "youtube" then
         started()
     end

@@ -39,7 +39,7 @@ local function finish(token,path,reason)
     if isTimer(timeout) then killTimer(timeout) end
     local callbacks = pending[token]
     pending[token],active,timeout = nil,nil,nil
-    for _,callback in ipairs(callbacks) do callback(path,reason) end
+    for _,callback in ipairs(callbacks.done) do callback(path,reason) end
     setTimer(pump,150,1)
 end
 
@@ -57,16 +57,21 @@ pump = function()
     request()
 end
 
-function A.fetch(token,callback)
+function A.fetch(token,callback,onProgress)
     local ext,digest = tokenParts(token)
     if not ext then if callback then callback(nil,"Invalid mission file.") end; return end
     local path = lookup(token,ext,digest)
     if path then if callback then callback(path) end; return end
     if not pending[token] then
-        pending[token] = {}
+        pending[token] = {done={},progress={}}
         queue[#queue+1] = token
     end
-    if callback then pending[token][#pending[token]+1] = callback end
+    local callbacks = pending[token]
+    if callback then callbacks.done[#callbacks.done+1] = callback end
+    if onProgress then
+        callbacks.progress[#callbacks.progress+1] = onProgress
+        if active and active.token == token and active.total then onProgress(active.offset,active.total) end
+    end
     pump()
 end
 
@@ -86,6 +91,7 @@ addEventHandler("dyom:missionAsset",resourceRoot,function(token,offset,total,enc
     active.total = total
     active.chunks[#active.chunks+1] = chunk
     active.offset = offset+#chunk
+    for _,callback in ipairs(pending[token].progress) do callback(active.offset,total) end
     if active.offset < total then return request() end
     local data = table.concat(active.chunks)
     if not valid(data,ext,digest) then return finish(token,nil,"Invalid mission file.") end

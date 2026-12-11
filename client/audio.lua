@@ -184,13 +184,19 @@ function A.open(spec)
     end
     if type(h.url) == "string" and h.url:sub(1,6) == "asset:" then
         h.kind,h.loading = "local",true
+        local onProgress
+        if spec.onProgress then
+            onProgress = function(received,total)
+                if not h.stopped then spec.onProgress(received,total) end
+            end
+        end
         DyomMissionAssets.fetch(h.url,function(path,reason)
             if h.stopped then return end
             h.loading = false
             if not path then return fail(h,reason) end
             h.url = path
             if not openDirect(h) then fail(h,"The downloaded audio could not be decoded.") end
-        end)
+        end,onProgress)
         return h
     end
     local opened
