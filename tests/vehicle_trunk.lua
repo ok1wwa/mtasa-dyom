@@ -161,8 +161,8 @@ local quickCar = {dim=100}
 T.register(mission,quickCar,row({model=405,trunkEnabled=true,trunkItem1="armour"}),permit)
 advance(350)
 assert(T.open(a,quickCar))
-local _,quickToken,autoClose = received(a,"trunkOpened")
-assert(autoClose)
+local _,quickToken = received(a,"trunkOpened")
+assert(quickToken)
 -- If the opening gesture or initial sync nudges the player, rebase until the lid is open.
 a.x = 0.22
 advance(300)
@@ -224,7 +224,11 @@ assert(a.weapons[5] == 30 and a.ammo == 150)
 T.closeMission(mission)
 
 local emptyCar = {dim=100}
-T.register(mission,emptyCar,row({model=405,trunkEnabled=true,trunkHideEmpty=true,trunkAutoClose=false}),permit)
+local oldSettings = row({model=405,trunkEnabled=true,trunkHideEmpty=true,trunkAutoClose=false})
+assert(oldSettings.trunkAutoClose == nil)
+-- Legacy missions with auto-close disabled now close the lid on both network paths.
+oldSettings.trunkAutoClose = false
+T.register(mission,emptyCar,oldSettings,permit)
 assert(emptyCar[T.dataKey].marker == false)
 advance(500)
 assert(T.open(a,emptyCar))
@@ -235,7 +239,19 @@ advance(130)
 assert(emptyCar.lid == 1)
 a.y = -7
 advance(150)
-assert(received(a,"trunkClosed") == emptyToken and emptyCar.lid == 1)
+assert(received(a,"trunkClosed") == emptyToken and emptyCar.lid < 1)
+advance(350)
+assert(emptyCar.lid == 0)
+
+a.y = -3.3
+assert(T.open(a,emptyCar))
+local _,manualToken = received(a,"trunkOpened")
+advance(T.openDuration)
+a.y = -7
+event(a,"trunkClose",manualToken,true)
+assert(received(a,"trunkClosed") == manualToken)
+advance(350)
+assert(emptyCar.lid == 0)
 
 local sixSlots = {dim=100}
 T.register(mission,sixSlots,row({model=405,trunkEnabled=true,trunkItem6="armour"}),permit)

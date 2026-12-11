@@ -98,7 +98,7 @@ local function syncTrunkProps(state)
     end
 end
 
-local function closeView(smooth, notify, walkedAway)
+local function closeView(smooth, notify)
     local current = view
     if not current then
         if not smooth and returning then returning = nil; resetCamera() end
@@ -110,7 +110,7 @@ local function closeView(smooth, notify, walkedAway)
     if not cameraOwnedElsewhere() then
         for control,enabled in pairs(current.controls) do toggleControl(control,enabled) end
     end
-    if notify then triggerServerEvent("dyom:trunkClose",resourceRoot,current.token,walkedAway == true) end
+    if notify then triggerServerEvent("dyom:trunkClose",resourceRoot,current.token) end
     if not current.camera then return end
     if smooth and not cameraOwnedElsewhere() then
         returning = {from={getCameraMatrix()},target=current.standard,start=getTickCount()}
@@ -364,16 +364,16 @@ for _,name in ipairs({"trunkOpened","trunkSlots","trunkClosed","trunkRejected"})
 
 addEventHandler("dyom:trunkRejected",resourceRoot,function() pending = nil end)
 
-addEventHandler("dyom:trunkOpened",resourceRoot,function(vehicle,token,autoClose)
+addEventHandler("dyom:trunkOpened",resourceRoot,function(vehicle,token)
     local request = pending
     pending = nil
     if not request or request.vehicle ~= vehicle or blocked() or not isElement(vehicle) or isCursorShowing() then
-        return triggerServerEvent("dyom:trunkClose",resourceRoot,token,false)
+        return triggerServerEvent("dyom:trunkClose",resourceRoot,token)
     end
     local matrix = getElementMatrix(vehicle)
     local model = getElementModel(vehicle)
     local spec = T.profile(model)
-    if not matrix or not spec then return triggerServerEvent("dyom:trunkClose",resourceRoot,token,false) end
+    if not matrix or not spec then return triggerServerEvent("dyom:trunkClose",resourceRoot,token) end
     local _,rear = getElementBoundingBox(vehicle)
     rear = rear or -spec.rear
     local bootX,_,bootZ = getVehicleComponentPosition(vehicle,"boot_dummy","root")
@@ -390,7 +390,7 @@ addEventHandler("dyom:trunkOpened",resourceRoot,function(vehicle,token,autoClose
     local px,py = getElementPosition(localPlayer)
     view = {vehicle=vehicle,token=token,spec=spec,start=getTickCount(),slots={},camera=camera,
         standard={getCameraMatrix()},target={cx,cy,cz,lx,ly,lz},origin=matrix[4],controls={},
-        autoClose=autoClose,playerStart={px,py},bootY=trayY,bootZ=trayZ,props={},
+        playerStart={px,py},bootY=trayY,bootZ=trayZ,props={},
         columnOffset=layout.columnOffset or spec.width*0.66,rowGap=layout.rowGap or 0.36}
     for _,control in ipairs(panelControls) do
         view.controls[control] = isControlEnabled(control)
@@ -446,8 +446,8 @@ addEventHandler("onClientRender",root,function()
         or getPedControlState(localPlayer,"left") or getPedControlState(localPlayer,"right")
     local threshold = walking and T.walkAwayDistance or T.syncAwayDistance
     if getDistanceBetweenPoints3D(px,py,pz,x,y,z) > T.leaveRadius
-        or (view.autoClose and elapsed >= T.openDuration and T.playerMoved(px,py,view.playerStart,threshold)) then
-        return closeView(true,true,true)
+        or (elapsed >= T.openDuration and T.playerMoved(px,py,view.playerStart,threshold)) then
+        return closeView(true,true)
     end
 
     if view.camera then blend(view.standard,view.target,math.min(1,elapsed/T.openDuration)) end

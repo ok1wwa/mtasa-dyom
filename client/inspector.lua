@@ -340,11 +340,12 @@ end
 
 function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAction,onFieldChange,onMoveVehicle,preview)
  dyomCloseInspector()
- local hasCarrec,isVehicleRow,isRouteObj = false,false,false
+ local hasCarrec,isVehicleRow,isRouteObj,hasTrunk = false,false,false,false
  for _,field in ipairs(fields) do
   if field.key == "routeRec" then hasCarrec = true end
   if field.key == "model" then isVehicleRow = true end
   if field.key == "routeAction" then isRouteObj = true end
+  if field.trunk then hasTrunk = true end
  end
  local hasRecData = C and type(row.routeRec) == "string" and row.routeRec ~= ""
  local visibleFields = {}
@@ -361,7 +362,17 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  active = frame
  cancelActive = onCancel
  guiWindowSetSizable(frame,false)
- local pane = guiCreateScrollPane(12,30,w-24,h-((onMoveVehicle or (extraAction and extraAction.second)) and 138 or 105),false,frame)
+ local paneHeight = h-((onMoveVehicle or (extraAction and extraAction.second)) and 138 or 105)
+ local pane,trunkPane,tabPanel,trunkTab
+ if hasTrunk then
+  tabPanel = guiCreateTabPanel(12,30,w-24,paneHeight,false,frame)
+  local vehicleTab = guiCreateTab("Vehicle",tabPanel)
+  trunkTab = guiCreateTab("Trunk",tabPanel)
+  pane = guiCreateScrollPane(0,0,1,1,true,vehicleTab)
+  trunkPane = guiCreateScrollPane(0,0,1,1,true,trunkTab)
+ else
+  pane = guiCreateScrollPane(12,30,w-24,paneHeight,false,frame)
+ end
  local controls,weaponRows,manualValues = {},{},{}
  local animationMenus,animationLabels,readClothes = {},{},nil
  local modelControl,targetControl
@@ -373,16 +384,50 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end
  local inputX = math.floor(w*0.57)
  local sectionHeight = 0
+ local mainRows,trunkRows = 0,0
+ local function trunkSlot(field,value)
+  local gap = 9
+  local width = math.floor((w-49-2*gap)/3)
+  local x = 4+((field.slot-1)%3)*(width+gap)
+  local y = 8+DyomTrunk.settingCount*32+math.floor((field.slot-1)/3)*81
+  if field.values then
+   local label = guiCreateLabel(x,y,width,18,field.label,false,trunkPane)
+   guiSetFont(label,"default-bold-small")
+   local combo = guiCreateComboBox(x,y+20,width,25,"",false,trunkPane)
+   for _,item in ipairs(field.values) do
+    local index = guiComboBoxAddItem(combo,field.optionLabel(item))
+    if item == value then guiComboBoxSetSelected(combo,index) end
+   end
+   DyomPicker.dropdown(combo,nil,field.label)
+   return combo
+  end
+  local label = guiCreateLabel(x,y+51,width-45,24,"Ammo / points",false,trunkPane)
+  guiLabelSetVerticalAlign(label,"center")
+  local edit = guiCreateEdit(x+width-45,y+49,45,24,tostring(value),false,trunkPane)
+  guiEditSetMaxLength(edit,4)
+  return edit
+ end
  for i, field in ipairs(fields) do
- local y = 8+(i-1)*32+sectionHeight
+ local value = row[field.key]
+ if value == nil then value = field.default end
+ if field.slot then
+  controls[i] = trunkSlot(field,value)
+ else
+ local pane = field.trunk and trunkPane or pane
+ local y
+ if field.trunk then
+  y = 8+trunkRows*32
+  trunkRows = trunkRows+1
+ else
+  y = 8+mainRows*32+sectionHeight
+  mainRows = mainRows+1
+ end
  if field.section then
   local heading = guiCreateLabel(3,y,w-40,24,field.section,false,pane)
   guiSetFont(heading,"default-bold-small")
   sectionHeight = sectionHeight+28
   y = y+28
  end
- local value = row[field.key]
- if value == nil then value = field.default end
  local label = guiCreateLabel(3,y+3,field.multiline and w-40 or inputX-6,29,field.label,false,pane)
  if field.key == "block" or field.key == "anim" then animationLabels[field.key] = label end
  guiLabelSetVerticalAlign(label,"center")
@@ -550,6 +595,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end
  if field.key == "target" then targetControl = control end
  end
+ end
  local readAnimation
  if animationMenus.block and animationMenus.anim then
  local pickAnimation,browseAnimation,describeAnimation
@@ -634,6 +680,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  else raw = guiGetText(element) end
  local value = D.read(field,raw)
  if value == nil then
+ if field.trunk then guiSetSelectedTab(tabPanel,trunkTab) end
  guiLabelSetColor(status,255,190,110)
  guiSetText(status,field.multiline and ("Use plain text, up to %d characters."):format(field.length)
  or ("Check " .. field.label .. "."))

@@ -77,8 +77,10 @@ Ekwipunek w bagażniku
   bezpośrednio model 3D, aby go zabrać.
 - Pozycje kamery i przedmiotów można dostroić dla konkretnego modelu auta
   w tabeli modelLayouts w client/vehicle_trunk.lua.
-- Kliknij prawym przyciskiem myszy w dowolnym miejscu, aby zamknąć bagażnik.
-  Domyślnie można go też zamknąć, odsuwając się o około 4 cm po otwarciu klapy.
+- W edytorze pojazdu zakładka Trunk zawiera ustawienia i sześć slotów.
+  Pole pod każdym przedmiotem określa amunicję albo punkty zdrowia lub pancerza.
+- Bagażnik zamyka się po odejściu od pojazdu. Możesz go też zamknąć prawym
+  przyciskiem myszy.
 - W kooperacji wszyscy korzystają z tych samych sześciu slotów. W danej chwili
   bagażnik może przeglądać jedna osoba. Punkt wznowienia przechowuje stan slotów.
 

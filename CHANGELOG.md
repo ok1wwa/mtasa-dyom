@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1 - Trunk editor
+
+- Put trunk settings in a separate vehicle editor tab, with six slots and an ammo or points field below each item.
+- Close the trunk when the player walks away, including in missions saved with the old option disabled.
+
 ## 0.7.0 - Mission packages
 
 - Save missions in author-and-title folders with optional local audio, cover art and translations.

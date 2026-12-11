@@ -96,18 +96,18 @@ function T.itemName(item)
 end
 
 T.fields = {
-    {key="trunkEnabled",label="Enable trunk",default=false,section="Trunk"},
-    {key="trunkLocked",label="Start with the trunk locked",default=false},
-    {key="trunkAutoClose",label="Close when the player walks away",default=true},
-    {key="trunkMarker",label="Show yellow interaction marker",default=true},
-    {key="trunkHideEmpty",label="Hide marker when empty",default=false},
-    {key="trunkRefill",label="Refill delay (seconds, 0 = never)",default=0,min=0,max=3600},
+    {key="trunkEnabled",label="Enable",default=false,trunk=true},
+    {key="trunkLocked",label="Locked from the beginning",default=false,trunk=true},
+    {key="trunkMarker",label="Show marker",default=true,trunk=true},
+    {key="trunkHideEmpty",label="Hide marker when empty",default=false,trunk=true},
+    {key="trunkRefill",label="Refill delay (seconds, 0 = never)",default=0,min=0,max=3600,trunk=true},
 }
+T.settingCount = #T.fields
 for i=1,T.slotCount do
     T.fields[#T.fields+1] = {key="trunkItem"..i,label="Slot "..i,default="empty",
-        values=itemChoices,optionLabel=T.itemName}
-    T.fields[#T.fields+1] = {key="trunkAmount"..i,label="Slot "..i.." points / ammo",
-        default=50,min=1,max=9999}
+        values=itemChoices,optionLabel=T.itemName,trunk=true,slot=i}
+    T.fields[#T.fields+1] = {key="trunkAmount"..i,label="Slot "..i.." ammo / points",
+        default=50,min=1,max=9999,trunk=true,slot=i}
 end
 for _,field in ipairs(T.fields) do D.vehicles[#D.vehicles+1] = field end
 
