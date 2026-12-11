@@ -63,14 +63,11 @@ Warsztat pojazdu
   celownikiem. Lewy przycisk zatwierdza, kółko obraca, a prawy przycisk
   lub U anuluje. Przestawienie pojazdu zmienia jego pozycję startową.
   Waypointy i nagrane trasy zachowują swoje współrzędne.
-- Przycisk Clone vehicle usunięto, ponieważ kopiowanie pojazdu działa tak
-  samo jak w pozostałych listach edytora. Kliknij pojazd prawym przyciskiem,
-  wybierz Copy, a potem Paste pod wierszem, za którym chcesz wstawić kopię.
-  W miejscu dawnego przycisku jest teraz Draw route (freecam).
-- Przycisk Clone actor w zakładce Actors usunięto z tego samego powodu.
-  Aby skopiować aktora, wybierz Copy w menu prawego przycisku, a następnie
-  Paste na wierszu, po którym ma się pojawić kopia. Możesz też użyć Ctrl+C
-  i Ctrl+V.
+- Przyciski Clone vehicle i Clone actor usunięto, aby kopiowanie działało
+  tak samo w każdej liście edytora. Duplicate w menu prawego przycisku
+  wstawia kopię poniżej ostatniego zaznaczonego wiersza. Aby wybrać inne
+  miejsce, użyj Copy i Paste lub skrótów Ctrl+C i Ctrl+V.
+  W miejscu Clone vehicle jest teraz Draw route (freecam).
 
 Ekwipunek w bagażniku
 - W Vehicles > Edit selected przewiń do sekcji Trunk i zaznacz Enable trunk.

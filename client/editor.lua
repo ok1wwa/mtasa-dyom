@@ -1581,10 +1581,13 @@ local function pasteRows(group,anchor)
     if insertCopies(group,anchor,W.copy(clipboard.rows),"Pasted") and cut then clipboard = nil end
 end
 
-local function cloneSelected(group)
-    local ids = layout.rowSelection(groupPages[group])
+local function duplicateRows(group,ids,verb)
     if #ids == 0 then return say("Select a row first.") end
-    insertCopies(group,ids[#ids],captureRows(group,ids),"Cloned")
+    insertCopies(group,ids[#ids],captureRows(group,ids),verb)
+end
+
+local function cloneSelected(group)
+    duplicateRows(group,layout.rowSelection(groupPages[group]),"Cloned")
 end
 
 local function stepValue(group,ids,key)
@@ -1671,6 +1674,7 @@ function layout.rowActions(page,anchor,blank)
     add("Copy (Ctrl+C)",function() copyRows(group,ids) end)
     add("Paste (Ctrl+V)",paste)
     add("Cut (Ctrl+X)",function() copyRows(group,ids,true) end)
+    add("Duplicate",function() duplicateRows(group,ids,"Duplicated") end)
     add("Delete",function() removeRows(group,ids) end)
     if group == "peds" or group == "vehicles" or group == "objects" or group == "objectives" then
         add("Move",#ids == 1 and function() moveRow(group,anchor) end or nil)
