@@ -672,7 +672,7 @@ O.inspectorFields = {
     { key = "frozen",      label = "Frozen (static)",                default = true },
     { key = "collisions",  label = "Collisions enabled",             default = true },
     { key = "doublesided", label = "Double-sided rendering",         default = false },
-    { key = "arrow",       label = "Show a mission arrow",           default = false },
+    { key = "arrow",       label = "Show marker",           default = false },
     { key = "arrowSize",   label = "Arrow size",                     default = 1.0, min = 0.2,   max = 5.0,  float = true },
     { key = "arrowColor",  label = "Arrow colour",                   default = "default",
       values = { "default", "red", "green", "blue", "yellow", "orange", "purple", "white", "cyan", "pink" } },

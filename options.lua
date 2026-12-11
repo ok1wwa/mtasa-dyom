@@ -31,7 +31,7 @@ local function stage(survive)
     local list = {
         n("spawn","Spawn at objective (0 = start)",0,0,100),
         n("hide","Hide after objective (0 = never)",0,0,100),
-        b("arrow","Show a mission arrow"),
+        b("arrow","Show marker"),
         f("arrowSize","Arrow size",1,0.2,5),
         c("arrowColor","Arrow colour","default",{"default","red","green","blue","yellow","orange","purple","white","cyan","pink"}),
     }
