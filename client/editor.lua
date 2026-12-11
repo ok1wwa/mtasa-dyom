@@ -1278,10 +1278,10 @@ local function refreshStats()
     local lines = {("Objects: %d / %d"):format(#DyomObjectsEditor.rows(),O.MAX_OBJECTS),("Actors: %d / 100"):format(#M.peds),("Vehicles: %d / 50"):format(#M.vehicles),
         ("Pick-ups: %d / 20"):format(#M.pickups),("Objectives: %d / 100"):format(#M.objectives)}
     local files,bytes = PackageEditor.audioUsage()
-    local limits,mib = D.audioLimits,1024*1024
+    local limits,megabyte = D.audioLimits,1000000
     lines[#lines+1] = ("Audio files: %d / %d"):format(files,limits.files)
-    lines[#lines+1] = ("Audio size: %.2f / %g MiB"):format(bytes/mib,limits.totalBytes/mib)
-    lines[#lines+1] = ("Per audio file: %g MiB"):format(limits.fileBytes/mib)
+    lines[#lines+1] = ("Audio size: %.2f / %.2f MB"):format(bytes/megabyte,limits.totalBytes/megabyte)
+    lines[#lines+1] = ("Max size per audio file: %.2f MB"):format(limits.fileBytes/megabyte)
     local routeLines,totalPoints = {},0
     for _, group in ipairs({{"Actor",M.peds,"patrolPath"},{"Vehicle",M.vehicles,"drivePath"},
         {"Objective",M.objectives,"path"},{"Objective",M.objectives,"drivePath"}}) do
