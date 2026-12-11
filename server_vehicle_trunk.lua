@@ -51,15 +51,15 @@ local function moveLid(trunk, target, duration)
     end,duration-edge,1)
 end
 
-local function release(trunk, closeLid)
+local function release(trunk, smooth)
     local player = trunk.player
     if not player then return end
     sessions[player],trunk.player = nil,nil
-    if closeLid ~= false and trunks[trunk.vehicle] == trunk and isElement(trunk.vehicle) then
+    if trunks[trunk.vehicle] == trunk and isElement(trunk.vehicle) then
         moveLid(trunk,0,350)
     end
     if isElement(player) then
-        triggerClientEvent(player,"dyom:trunkClosed",resourceRoot,trunk.token,closeLid ~= nil)
+        triggerClientEvent(player,"dyom:trunkClosed",resourceRoot,trunk.token,smooth == true)
     end
 end
 
@@ -67,7 +67,7 @@ function T.register(mission, vehicle, row, canUse)
     if not row.trunkEnabled then return end
     local trunk = {
         mission=mission, vehicle=vehicle, spec=T.profile(row.model), canUse=canUse,
-        locked=row.trunkLocked, autoClose=row.trunkAutoClose,
+        locked=row.trunkLocked,
         marker=row.trunkMarker, hideEmpty=row.trunkHideEmpty, refill=row.trunkRefill,
         slots={},
     }
@@ -129,7 +129,6 @@ end
 
 local function outOfReach(trunk, range, x, y)
     if range > T.leaveRadius+T.serverSlack then return true end
-    if not trunk.autoClose then return false end
     if getTickCount() < trunk.openedAt+T.openDuration then
         trunk.playerStart[1],trunk.playerStart[2] = x,y
         return false
@@ -171,17 +170,14 @@ function T.open(player, vehicle)
     setElementRotation(player,0,0,math.deg(math.atan2(px-x,y-py))%360,"default",true)
     setPedAnimation(player,"ped","CAR_open_LHS",400,false,false,true,false)
     moveLid(trunk,1,T.openDuration)
-    triggerClientEvent(player,"dyom:trunkOpened",resourceRoot,vehicle,trunk.token,trunk.autoClose)
+    triggerClientEvent(player,"dyom:trunkOpened",resourceRoot,vehicle,trunk.token)
     sendSlots(trunk)
     return true
 end
 
-remote("trunkClose",function(player, token, walkedAway)
+remote("trunkClose",function(player, token)
     local trunk = sessions[player]
-    if not trunk or trunk.token ~= token then return end
-    local range = distance(trunk,player)
-    local leaveOpen = walkedAway == true and range and range > T.leaveRadius and not trunk.autoClose
-    release(trunk,not leaveOpen)
+    if trunk and trunk.token == token then release(trunk,true) end
 end)
 
 local function accessibleSlot(player, token, index)
@@ -191,7 +187,7 @@ local function accessibleSlot(player, token, index)
     if not slot then return end
     local range,_,x,y = distance(trunk,player)
     if not range then release(trunk); return end
-    if outOfReach(trunk,range,x,y) then release(trunk,trunk.autoClose); return end
+    if outOfReach(trunk,range,x,y) then release(trunk,true); return end
     return trunk,slot
 end
 
@@ -268,7 +264,7 @@ setTimer(function()
     for player,trunk in pairs(sessions) do
         local range,_,x,y = distance(trunk,player)
         if not range then release(trunk)
-        elseif outOfReach(trunk,range,x,y) then release(trunk,trunk.autoClose) end
+        elseif outOfReach(trunk,range,x,y) then release(trunk,true) end
     end
     for _,trunk in pairs(trunks) do
         local changed = false
