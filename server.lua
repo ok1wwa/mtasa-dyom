@@ -3558,6 +3558,7 @@ addEventHandler("dyom:exportMissionPackage",resourceRoot,function()
     if not mission then return msg(p,reason or "Could not read mission.") end
     mission.packageFolder = nil
     mission.author,mission.formatVersion = info.author,1
+    msg(p,("Exporting '%s' as ZIP..."):format(mission.name))
     local files,err = Packages.files(info.folder,toJSON(mission,false,"spaces"))
     if not files then return msg(p,err) end
     local folder = info.folder
