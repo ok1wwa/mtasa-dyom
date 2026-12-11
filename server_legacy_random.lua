@@ -185,6 +185,13 @@ function DyomLegacy.playRandom(p)
     if not isElement(p) or busy[p] then return end
     if DyomCore.running[p] then return say(p,"Finish your current mission first.") end
     if isPedInVehicle(p) then return say(p,"Exit your vehicle before starting a mission.") end
+    local waiting,hasLobby = DyomCore.lobbyPending(p)
+    if waiting then
+        return say(p,"Waiting for " .. waiting .. " to accept the invitation (/dyomjoin) - or cancel with /dyomdecline.")
+    end
+    if not hasLobby and #getElementsByType("player") > 1 then
+        say(p,"Playing alone. To play together: /dyomlegacy, pick a player, Invite (no mission selected = random), they /dyomjoin, then press Random or /dyomstart.")
+    end
     -- without the ACL right, or without internet on the server, the player's game downloads the mission
     if serverOffline or not hasObjectPermissionTo(getThisResource(),"function.fetchRemote",false) then
         return askClient(p)
