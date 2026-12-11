@@ -148,10 +148,14 @@ local function filenamePart(name)
     return keyOf(ascii):gsub("_+","_"):gsub("^_",""):gsub("_$","")
 end
 
-local function accountMissionFolder(author,name)
+local function accountFolderPrefix(author)
     local account = filenamePart(author)
+    return (account ~= "" and account or "account") .. "_"
+end
+
+local function accountMissionFolder(author,name)
     local mission = filenamePart(name)
-    return (account ~= "" and account or "account") .. "_" .. (mission ~= "" and mission or "mission")
+    return accountFolderPrefix(author) .. (mission ~= "" and mission or "mission")
 end
 
 local function validLibraryKey(key)
@@ -432,10 +436,33 @@ local function syncLibrary()
     for key,info in pairs(index) do
         if type(key) == "string" and type(info) == "table" then
             local path = importedPath(info,key)
-            if path and not fileExists(path) and not fileExists(path .. ".bak") then
+            local present = not path or fileExists(path) or fileExists(path .. ".bak")
+            if info.managed and validLibraryKey(info.folder) then
+                if not present and not info.missing then
+                    info.missing,changed = true,true
+                elseif present and info.missing then
+                    local mission,reason,raw = decodeMissionFile(path)
+                    if mission then
+                        local author = str(raw.author,40)
+                        if info.author ~= author then
+                            info.author,info.managed = author ~= "" and author or "External",nil
+                        end
+                        info.name,info.objectives,info.missing = mission.name,#mission.objectives,nil
+                        count,changed = count+1,true
+                        reportedImports[path] = nil
+                    else
+                        skipped = skipped+1
+                        if reportedImports[path] ~= reason then
+                            outputServerLog(("[DYOM] Skipped mission '%s'. %s"):format(path,reason))
+                            reportedImports[path] = reason
+                        end
+                    end
+                end
+            elseif not present then
                 index[key] = nil
                 changed = true
-            else
+            end
+            if index[key] then
                 keys[key:lower()] = key
                 if path and info.folder then indexedFolders[info.folder:lower()] = info.folder
                 elseif path then indexedFiles[info.file:lower()] = true end
@@ -3313,16 +3340,25 @@ local function sendPackageCatalog(player,key,rows,issues,action)
 end
 
 local function editablePackage(player,info)
-    if type(info) ~= "table" or info.hiddenLegacy then return false end
+    if type(info) ~= "table" or info.hiddenLegacy or info.missing then return false end
+    if canManageLibrary(player) then return true end
     local author = accountOf(player)
-    return canManageLibrary(player) or author and info.author == author and (info.managed or not info.file and not info.folder)
+    if not author or info.author ~= author then return false end
+    if info.managed or not info.file and not info.folder then return true end
+    -- A returned or exported folder may already have lost its managed index entry.
+    -- Permit edits only for its named account and original author-prefixed path.
+    if validLibraryKey(info.folder) then
+        local prefix = accountFolderPrefix(author)
+        return #info.folder > #prefix and info.folder:sub(1,#prefix):lower() == prefix:lower()
+    end
+    return false
 end
 
 for _,event in ipairs({"onPlayerLogin","onPlayerLogout"}) do
     addEventHandler(event,root,function()
         local key = packageEditorKeys[source]
         local info = key and loadIndex()[key]
-        if info and validLibraryKey(info.folder) then
+        if info and not info.missing and validLibraryKey(info.folder) then
             sendPackageCatalog(source,key,Packages.catalog(info.folder))
         else
             Packages.clear(source,"editor")
@@ -3345,7 +3381,7 @@ addEventHandler("dyom:test", resourceRoot, function(m,startAt)
     startAt = math.floor(tonumber(startAt) or 0)
     if startAt < 1 or startAt > #c.objectives then startAt = nil end
     local info = loadIndex()[packageEditorKeys[client] or ""]
-    if type(info) == "table" and validLibraryKey(info.folder) then c.packageFolder = info.folder end
+    if type(info) == "table" and not info.missing and validLibraryKey(info.folder) then c.packageFolder = info.folder end
     startMission(client,c,false,nil,nil,nil,startAt)
 end)
 
@@ -3369,6 +3405,7 @@ addEventHandler("dyom:save", resourceRoot, function(m)
     local index = refreshLibrary()
     local key = packageEditorKeys[p]
     local info = key and index[key]
+    if info and info.missing then return msg(p,"Restore the mission folder before saving, or use Save copy.") end
     if info and not editablePackage(p,info) then
         return msg(p,"Only the author or an admin can overwrite this mission. Use Save copy to keep your own version.")
     end
@@ -3381,6 +3418,9 @@ addEventHandler("dyom:save", resourceRoot, function(m)
     key = info and key or folder
     if not info and findLibraryKey(index,key) then return msg(p,"That mission ID already exists.") end
     local path = Packages.root(folder) .. "mission.json"
+    if info and info.folder and not fileExists(path) and not fileExists(path .. ".bak") then
+        return msg(p,"Restore the mission folder before saving, or use Save copy.")
+    end
     local oldPath = info and not info.folder and libraryMissionPath(info,key)
     local previous = readFile(path)
     c.formatVersion = 1
@@ -3413,7 +3453,7 @@ end)
 local function sendList(p,index)
     local out = {}
     for key, info in pairs(index or loadIndex()) do
-        if type(info) == "table" and not info.hiddenLegacy then
+        if type(info) == "table" and not info.hiddenLegacy and not info.missing then
             out[#out + 1] = { key = key, name = info.name, author = info.author, count = info.objectives, folder=info.folder }
         end
     end
@@ -3444,7 +3484,8 @@ local function loadMission(key)
     end
     if not validLibraryKey(key) then return nil end
     local info = loadIndex()[key]
-    if type(info) ~= "table" or info.hiddenLegacy then return nil end
+    if info and info.missing then info = refreshLibrary()[key] end
+    if type(info) ~= "table" or info.hiddenLegacy or info.missing then return nil end
     local path = libraryMissionPath(info,key)
     local mission,reason,raw = decodeMissionFile(path)
     if mission then
@@ -3467,9 +3508,14 @@ addEvent("dyom:missionPackageFiles",true)
 addEventHandler("dyom:missionPackageFiles",resourceRoot,function(key,action,draft)
     local p = client
     if not packageRequest(p) or not validLibraryKey(key) or packageEditorKeys[p] ~= key then return end
-    local info = loadIndex()[key]
+    local index = action == "refresh" and refreshLibrary() or loadIndex()
+    local info = index[key]
     if not info or not validLibraryKey(info.folder) then return end
     local folder = info.folder
+    local manifest = Packages.root(folder) .. "mission.json"
+    if info.missing or not fileExists(manifest) and not fileExists(manifest .. ".bak") then
+        return triggerClientEvent(p,"dyom:missionPackageError",resourceRoot,key,"Restore the mission folder before refreshing audio.")
+    end
     local rows,issues
     if action == "refresh" then
         if not editablePackage(p,info) then
@@ -3493,7 +3539,7 @@ addEventHandler("dyom:missionPackageCover",resourceRoot,function(key)
     local p = client
     if source ~= resourceRoot or not p or busy(p) or not validLibraryKey(key) then return end
     local info = loadIndex()[key]
-    local cover = info and not info.hiddenLegacy and validLibraryKey(info.folder) and Packages.cover(info.folder)
+    local cover = info and not info.hiddenLegacy and not info.missing and validLibraryKey(info.folder) and Packages.cover(info.folder)
     Packages.grant(p,"cover",cover and {cover} or {})
     triggerClientEvent(p,"dyom:missionPackageCover",resourceRoot,key,cover and cover.token or false)
 end)
@@ -3763,9 +3809,8 @@ addEventHandler("dyom:delete", resourceRoot, function(key)
     if source ~= resourceRoot or not p or busy(p) or not validLibraryKey(key) then return end
     local index = loadIndex()
     local info = index[key]
-    if not info or info.hiddenLegacy then return end
-    local author = accountOf(p)
-    if not (author and info.author == author and (info.managed or not info.file and not info.folder)) and not canManageLibrary(p) then
+    if not info or info.hiddenLegacy or info.missing then return end
+    if not editablePackage(p,info) then
         return msg(p, "You can only delete your own missions.")
     end
     local path = libraryMissionPath(info,key)
