@@ -1074,11 +1074,11 @@ function DyomLegacy.translate(m,fileKey)
                         z=round(p.z+LEGACY.Z_PED),interior=o.interior,rot=round(headingTo(p.x,p.y,o.x,o.y))}
                 end
             elseif t == 22 and PLAYER_SEAT[o.anim] then
-                -- DYOM stores the seat in the distance field: n > 0 = passenger seat n, below 0 = driver with a
-                -- driving behaviour (the player drives it himself). 0 = driver seat without any driving set:
-                -- the player is not put behind the wheel then, he takes a passenger seat.
+                -- DYOM stores the seat in the distance field: 0 or less = driver (a driving behaviour set there
+                -- is not used: the player drives himself), n > 0 = passenger seat n. Only the driver choice
+                -- puts a player behind the wheel (see legacySeat and seatGuests).
                 objectives[#objectives+1] = {type="legacySeat",text=text,timeLimit=limit,
-                    seatAction=o.anim == -5 and 0 or 1,seat=o.distInt > 0 and math.min(8,o.distInt) or (o.distInt < 0 and 0 or 1)}
+                    seatAction=o.anim == -5 and 0 or 1,seat=o.distInt > 0 and math.min(8,o.distInt) or 0}
             elseif t == 22 and PLAYER_POSE[o.anim] then
                 local pose = PLAYER_POSE[o.anim]
                 objectives[#objectives+1] = {type="animation",text=text,timeLimit=limit,block=pose.block,anim=pose.anim,
@@ -1407,7 +1407,7 @@ DyomLegacy.objective.legacySeat = function(s,o,p)
         end
     end
     local seat = getPedOccupiedVehicleSeat(p)
-    if DyomCore.seatGuests and seat then DyomCore.seatGuests(s,best,seat,true) end
+    if DyomCore.seatGuests and seat then DyomCore.seatGuests(s,best,seat) end
     done()
 end
 

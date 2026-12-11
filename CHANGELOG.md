@@ -3,11 +3,16 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.6.6 - Seats: only a chosen driver's seat makes a player drive
+- Reverted 0.6.5's change for legacy "sit in car / enter car": a driver's seat chosen in DYOM (with or without driving behaviour) puts the player behind the wheel again, as in DYOM.
+- A player whose seat is a passenger seat is never put in the driver's seat: a taken passenger seat falls back to another passenger seat only, for the host and for co-op partners.
+- Co-op partners never get the driver's seat from the game, in editor missions too ("Place player in vehicle", cutscene return); only the host's own seat choice can be the driver's seat. A partner who got behind the wheel himself stays there.
+
 ## 0.6.5 - Known-bugs pass (teleport, actors, cars, cutscenes, entrances)
 - Teleport player: every player is moved (host on the spot, the others to its right and left). Anyone glued, carried on a player route or in a car is freed first, and a second pass half a second later moves any player the first one missed.
 - Teleport player can now also give a weapon and set the health ("Give weapon", "Ammo", "Set health" in the editor). Legacy missions use it: DYOM's teleport objectives set the player's skin, weapon (48 = random) and health, which were dropped before. The start weapon was already given to every player.
 - Actors no longer run ahead and jump back in co-op: the copy of an actor steered by another player's game only plays the walk / run animation in place, its position comes from that game. A "hold position" actor is only put back when it is more than 12 m away (was 6 m, which looked like a snap back).
-- Legacy "sit in car / enter car" for the player: a driver's seat with no driving behaviour set puts the player in a passenger seat, and a taken seat falls back to another passenger seat, never to the driver's seat. Co-op partners only take passenger seats in legacy missions.
+- Legacy "sit in car / enter car" for the player: a driver's seat with no driving behaviour set puts the player in a passenger seat, and a taken seat falls back to another passenger seat, never to the driver's seat. Co-op partners only take passenger seats in legacy missions. (First part reverted in 0.6.6.)
 - Legacy actors who sit in or enter a car as its driver and have a route now drive it also when the car was already there before they appeared.
 - Cutscenes in co-op: the other players wait hidden at the camera (or at the filmed actor / host), so the world loads in their game too. When the cutscenes end they are put next to the host, or in the host's car's free passenger seats.
 - Entrances (yellow arrows): missions get the warp points of MTA's "interiors" resource inside their own dimension, for every player. /dyomenex says how many were found; the "interiors" resource has to be running.

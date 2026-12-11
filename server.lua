@@ -700,19 +700,19 @@ local function eachParticipant(s,fn)
     for _,guest in ipairs(s.members or {}) do fn(guest) end
 end
 
--- "Place player in vehicle" in co-op: the host takes the chosen seat, every guest the
--- free seat closest to it; guests left without a seat stand next to the vehicle.
-local function seatGuests(s, car, hostSeat, noDriver)
+-- "Place player in vehicle" in co-op (and legacy "sit in car"): the host takes the chosen seat, every
+-- guest a free PASSENGER seat, the one closest to the host's. A guest is never put in the driver's
+-- seat (only the host's own choice can do that); guests left without a seat stand next to the vehicle.
+local function seatGuests(s, car, hostSeat)
     if not s.members or #s.members == 0 or not isElement(car) then return end
     local seats = {}
-    -- noDriver: the guests only take passenger seats (legacy: the mission's driver is an actor)
-    for seat=noDriver and 1 or 0,(getVehicleMaxPassengers(car) or 0) do
+    for seat=1,(getVehicleMaxPassengers(car) or 0) do
         if seat ~= hostSeat and not getVehicleOccupant(car,seat) then seats[#seats+1] = seat end
     end
     table.sort(seats,function(a,b)
         local da,db = math.abs(a-hostSeat),math.abs(b-hostSeat)
         if da ~= db then return da < db end
-        return a > b   -- passenger seats before the driver's seat
+        return a < b
     end)
     local x,y,z = getElementPosition(car)
     for i,guest in ipairs(s.members) do
@@ -1541,7 +1541,7 @@ local function returnParkedGuests(s)
         end
     end
     -- host in a car: the others take its free passenger seats (the rest stand next to it)
-    if hostCar then seatGuests(s,hostCar,getPedOccupiedVehicleSeat(host),true) end
+    if hostCar then seatGuests(s,hostCar,getPedOccupiedVehicleSeat(host)) end
 end
 
 local function revealGuests(s)
