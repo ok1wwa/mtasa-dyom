@@ -169,9 +169,9 @@ end
 local function drawPrompt(sw,sh)
     if not candidate then return end
     local c = candidate
-    local prompt = c.reason or (c.data.locked and "E  Locked trunk" or "E  Open trunk")
+    local prompt = c.reason or (c.data.locked and "Locked trunk [E]" or "Open trunk [E]")
     if c.data.marker then
-        local x,y = getScreenFromWorldPosition(c.x,c.y,c.z+0.38)
+        local x,y = getScreenFromWorldPosition(c.x,c.y,c.z)
         if x then
             textAt("▼",x-18,y-12,36,24,yellow,1.3,"center")
             textAt(prompt,x-125,y+11,250,24,white,1,"center")
