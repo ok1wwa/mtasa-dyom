@@ -148,6 +148,24 @@ function dyomStartCutscene(o, actor, opts)
     cut = { o = o, actor = actor, lead = opts.lead or localPlayer, t0 = getTickCount(), preview = opts.preview, onFinish = opts.onFinish }
     dyomCutsceneActive = true
     engage()
+    if opts.preview and type(o.sound) == "string" and o.sound ~= "" then
+        local c = cut
+        c.waitingAudio = DyomOptions.audioFileId(o.sound) ~= nil
+        local function resume()
+            if cut == c and c.waitingAudio then
+                c.waitingAudio = false
+                c.t0 = getTickCount()
+            end
+        end
+        local function failed(reason)
+            resume()
+            outputChatBox("[Audio] Cutscene preview: " .. tostring(reason),255,170,90)
+        end
+        local handle,reason = DyomAudio.open({url=o.sound,volume=o.soundVolume or 80,
+            loop=o.soundLoop == true,preview=true,onReady=resume,onFail=failed})
+        c.audio = handle
+        if not handle then failed(reason) end
+    end
     -- "Fade in": only a short fade in when a cutscene sequence begins. There is no fade out and no
     -- black flash between consecutive cutscenes (that blinking was distracting).
     if o.fade and not opts.preview and getTickCount()-(lastCutsceneEnd or 0) > 400 then
@@ -161,6 +179,7 @@ function dyomStopCutscene()
     local c = cut
     if not c then return end
     cut = nil
+    DyomAudio.stop(c.audio)
     dyomCutsceneActive = false
     if not c.preview then lastCutsceneEnd = getTickCount() end
     if c.o and c.o.fade then fadeCamera(true,0) end
@@ -332,7 +351,7 @@ end)
 addEventHandler("onClientPreRender", root, function(msec)
     local dt = (msec or 16) / 1000
     if cut then
-        local now = getTickCount()
+        local now = cut.waitingAudio and cut.t0 or getTickCount()
         local x, y, z, lx, ly, lz = computeShot(cut, dt, now)
         local roll = 0
         local strength = tonumber(cut.o.shake) or 0
@@ -383,7 +402,8 @@ addEventHandler("onClientRender", root, function()
             outlined(text, sw * 0.15, bottom - 110, sw * 0.85, bottom, white, 1.35, "default-bold", "center", "bottom")
         end
         if cut.preview then
-            outlined("CUTSCENE PREVIEW  |  Backspace stops", 0, 24, sw, 50, tocolor(255, 215, 80, 255),
+            local hint = cut.waitingAudio and "LOADING AUDIO  |  Backspace stops" or "CUTSCENE PREVIEW  |  Backspace stops"
+            outlined(hint, 0, 24, sw, 50, tocolor(255, 215, 80, 255),
                 1.1, "default-bold", "center", "top")
         end
     end

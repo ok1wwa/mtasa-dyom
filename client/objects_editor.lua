@@ -736,9 +736,9 @@ local function buildObjectsTab()
         x=10,y=62,w=376,h=112,rowHeight=16,select=selectCatalogRow,
     })
 
-    fieldLabel("Spawn ID", 10, 181, 60)
+    fieldLabel("Spawn at", 10, 181, 60)
     spawnEdit = guiCreateEdit(72 * sc, 181 * sc, 48 * sc, fieldHeight * sc, "0", false, objectsPage)
-    fieldLabel("Hide ID", 130, 181, 50)
+    fieldLabel("Hide at", 130, 181, 50)
     hideEdit = guiCreateEdit(182 * sc, 181 * sc, 48 * sc, fieldHeight * sc, "0", false, objectsPage)
     brkCheck = guiCreateCheckBox(244 * sc, 181 * sc, 18 * sc, fieldHeight * sc, "", true, false, objectsPage)
     brkLabel = fieldLabel("Breakable", 266, 181, 110)
@@ -850,7 +850,7 @@ local function buildObjectsTab()
         dyomOpenInspector(("Object ID %d"):format(idx), fields, draft,
             function(result)
                 if result.hide > 0 and result.hide < result.spawn then
-                    return false, "Hide objective ID must be 0 or >= Spawn ID."
+                    return false, "Hide at must be 0 or at least the Spawn at objective number."
                 end
                 applyResult(result)
             end,
@@ -863,7 +863,7 @@ local function buildObjectsTab()
                 label = "Free camera: edit route",
                 run = function(result)
                     if result.hide > 0 and result.hide < result.spawn then
-                        return false, "Hide objective ID must be 0 or >= Spawn ID."
+                        return false, "Hide at must be 0 or at least the Spawn at objective number."
                     end
                     applyResult(result)
                     local current = objects[idx]
@@ -908,7 +908,7 @@ local function buildObjectsTab()
                     label = "Free camera: place on vehicle",
                     run = function(result)
                         if result.hide > 0 and result.hide < result.spawn then
-                            return false, "Hide objective ID must be 0 or >= Spawn ID."
+                            return false, "Hide at must be 0 or at least the Spawn at objective number."
                         end
                         local attachTo = result.car or 0
                         if attachTo <= 0 then return false, "Set \"Attach to vehicle\" to a vehicle ID first." end
@@ -988,7 +988,7 @@ local function buildObjectsTab()
             dyomOpenInspector(("Sound ID %d"):format(idx), fields, draft,
                 function(result)
                     if result.hide > 0 and result.hide < result.spawn then
-                        return false, "Hide objective ID must be 0 or >= Spawn ID."
+                        return false, "Hide at must be 0 or at least the Spawn at objective number."
                     end
                     local url, reason = DyomOptions.musicUrl(result.snd_url)
                     if not url then return false, reason end
@@ -1034,7 +1034,7 @@ local function buildObjectsTab()
             dyomOpenInspector(("Effect ID %d"):format(idx), fields, draft,
                 function(result)
                     if result.hide > 0 and result.hide < result.spawn then
-                        return false, "Hide objective ID must be 0 or >= Spawn ID."
+                        return false, "Hide at must be 0 or at least the Spawn at objective number."
                     end
                     for key, value in pairs(result) do
                         if key:sub(1, 3) == "fx_" then obj.effect[key:sub(4)] = value else obj[key] = value end
@@ -1069,7 +1069,7 @@ local function buildObjectsTab()
             dyomOpenInspector(("Security camera ID %d"):format(idx), fields, draft,
                 function(result)
                     if result.hide > 0 and result.hide < result.spawn then
-                        return false, "Hide objective ID must be 0 or >= Spawn ID."
+                        return false, "Hide at must be 0 or at least the Spawn at objective number."
                     end
                     for key, value in pairs(result) do
                         if key:sub(1, 4) == "cam_" then obj.camera[key:sub(5)] = value else obj[key] = value end
