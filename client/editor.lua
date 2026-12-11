@@ -2039,13 +2039,13 @@ local function buildGui()
     button(tActors,"Delete",260,104,120,function() removeSelected("peds") end)
     rowLabel(tActors,"Spawn at objective ID (0 = start)",10,143,225)
     gui.aSpawn = edit(tActors,0,240,143,70)
-    button(tActors,"Place patrol waypoints",10,181,180,function()
+    button(tActors,"Place patrol waypoints",10,215,180,function()
         local actor = M.peds[selectedIndex(gui.actors) or 0]
         if not actor then return say("Select an actor first.") end
         if actor.behaviour ~= "PATROL" then return say("Set Behaviour to Patrol first.") end
         beginWaypoints(actor,"patrolPath",actor)
     end)
-    button(tActors,"Glue position...",199,215,181,function()
+    button(tActors,"Glue position...",199,181,181,function()
         local index = selectedIndex(gui.actors)
         local row = index and M.peds[index]
         if not row then return say("Select an actor first.") end
@@ -2067,7 +2067,7 @@ local function buildGui()
         end)
         if not started then showEditor(); say("Finish the current camera or route tool first.") end
     end)
-    button(tActors,"Browse skins",10,215,180,function()
+    button(tActors,"Browse skins",10,181,180,function()
         P.browseActorSkins(fieldNum(gui.aSkin),function(item)
             guiSetText(gui.aSkin,tostring(item.model))
             setTool("actor")
