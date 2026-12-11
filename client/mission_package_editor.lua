@@ -27,7 +27,7 @@ function E.isOpen()
     return window ~= nil
 end
 
-function E.open(draft,choose,onClose)
+function E.open(draft,choose,onClose,soundSource)
     if not missionKey or (not folder and not draft) then
         outputChatBox("[DYOM] Save the mission in a folder before adding local audio.",255,190,110)
         return false
@@ -45,7 +45,7 @@ function E.open(draft,choose,onClose)
     guiGridListAddColumn(grid,"KiB",0.20)
     local status = guiCreateMemo(12,h-119,w-24,52,"Reading audio catalog…",false,frame)
     guiMemoSetReadOnly(status,true)
-    window = {frame=frame,grid=grid,status=status,onClose=onClose,draft=draft}
+    window = {frame=frame,grid=grid,status=status,onClose=onClose,draft=draft,selectedId=DyomOptions.audioFileId(soundSource)}
     local function button(label,x,y,width,fn)
         local control = guiCreateButton(x,y,width,23,label,false,frame)
         addEventHandler("onClientGUIClick",control,function(button)
@@ -79,6 +79,12 @@ function E.open(draft,choose,onClose)
             choose("audio:" .. row.id)
             E.close()
         end))
+        if soundSource and soundSource ~= "" then
+            button("Clear selection",12,h-34,col,function()
+                choose("")
+                E.close()
+            end)
+        end
     elseif draft then
         if folder then
             button("Check mission files",18+col*2,h-61,col,function() request("check") end)
@@ -109,6 +115,7 @@ addEventHandler("dyom:missionPackageCatalog",resourceRoot,function(key,rows,issu
         local index = guiGridListAddRow(grid)
         guiGridListSetItemText(grid,index,1,entry.name,false,false)
         guiGridListSetItemText(grid,index,2,("%.1f"):format(entry.size/1024),false,true)
+        if entry.id == window.selectedId then guiGridListSetSelectedItem(grid,index,1) end
     end
     local summary = ("%d audio files in the catalog."):format(#rows)
     if action == "refresh" then
