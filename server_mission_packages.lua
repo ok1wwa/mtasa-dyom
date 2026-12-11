@@ -27,14 +27,23 @@ function P.root(folder)
     return "missions/" .. folder .. "/"
 end
 
-local function read(path,limit)
-    if not fileExists(path) then return nil end
+local function read(path,limit,remaining)
+    if not fileExists(path) then return nil,"file is unavailable" end
     local file = fileOpen(path,true)
-    if not file then return nil end
+    if not file then return nil,"server could not open the file" end
     local size = fileGetSize(file)
-    local data = size > 0 and size <= limit and fileRead(file,size)
+    local reason
+    if not size or size <= 0 then
+        reason = "file is empty or its size could not be read"
+    elseif size > limit then
+        reason = ("file is %.2f MiB (limit: %g MiB)"):format(size/1048576,limit/1048576)
+    elseif remaining and size > remaining then
+        reason = ("mission audio would exceed %g MiB"):format(packageLimit/1048576)
+    end
+    local data = not reason and fileRead(file,size)
     fileClose(file)
     if type(data) == "string" and #data == size then return data end
+    return nil,reason or "server could not read the entire file"
 end
 
 function P.write(path,data)
@@ -89,15 +98,28 @@ local function scan(folder)
     for _,name in ipairs(files) do
         local ext = name:lower():match("%.([a-z0-9]+)$")
         local id = DyomOptions.audioFileId("audio:" .. name:lower())
-        if formats[ext] and id and pathIsFile(dir .. name) then
-            local data = #rows < maxTracks and not seen[id] and read(dir .. name,math.min(audioLimit,packageLimit-total))
-            if data and compatible(data,ext) then
-                local entry = asset(dir .. name,ext,data)
+        local path = dir .. name
+        if formats[ext] and not pathIsDirectory(path) then
+            local data,reason
+            if not id then
+                reason = "unsupported file name"
+            elseif seen[id] then
+                reason = "another file has the same name when case is ignored"
+            elseif #rows >= maxTracks then
+                reason = ("catalog supports up to %d audio files"):format(maxTracks)
+            else
+                data,reason = read(path,audioLimit,packageLimit-total)
+                if data and not compatible(data,ext) then
+                    reason = ("file header does not match .%s"):format(ext)
+                end
+            end
+            if reason then
+                issues[#issues+1] = ("Skipped audio file: %s (%s)"):format(name,reason)
+            else
+                local entry = asset(path,ext,data)
                 entry.name,entry.id = name,id
                 rows[#rows+1],seen[id] = entry,true
                 total = total + #data
-            else
-                issues[#issues+1] = "Skipped audio file: " .. name
             end
         end
     end
