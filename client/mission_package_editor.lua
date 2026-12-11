@@ -2,6 +2,8 @@ DyomMissionPackageEditor = {}
 local E = DyomMissionPackageEditor
 local missionKey,folder,catalog,window = nil,nil,{},nil
 
+addEvent("dyom:missionAudioStatsChanged",false)
+
 function E.close()
     if not window then return end
     local old = window
@@ -14,6 +16,13 @@ end
 function E.setMission(key,path)
     E.close()
     missionKey,folder,catalog = key,path,{}
+    triggerEvent("dyom:missionAudioStatsChanged",resourceRoot)
+end
+
+function E.audioUsage()
+    local bytes = 0
+    for _,entry in ipairs(catalog) do bytes = bytes + entry.size end
+    return #catalog,bytes
 end
 
 function E.token(source)
@@ -122,6 +131,7 @@ addEvent("dyom:missionPackageCatalog",true)
 addEventHandler("dyom:missionPackageCatalog",resourceRoot,function(key,rows,issues,action)
     if key ~= missionKey then return end
     catalog = rows
+    triggerEvent("dyom:missionAudioStatsChanged",resourceRoot)
     if not window then return end
     local grid = window.grid
     guiGridListClear(grid)
