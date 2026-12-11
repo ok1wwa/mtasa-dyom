@@ -377,7 +377,7 @@ addEventHandler("onClientRender", root, function()
     end
 
     if cut then
-        local text = cut.o.text
+        local text = DyomMissionAssets.translate(cut.o.text,cut.o.translations)
         if text and text ~= "" then
             local bottom = sh - sh * 0.11 * barsAmount - 18
             outlined(text, sw * 0.15, bottom - 110, sw * 0.85, bottom, white, 1.35, "default-bold", "center", "bottom")

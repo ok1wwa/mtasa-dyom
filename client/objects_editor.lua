@@ -597,7 +597,7 @@ end)
 -------------------------------------------------------------------------------
 -- Build the "Objects" Tab UI & Objectives Tab "Objects" Category on start
 -------------------------------------------------------------------------------
--- Spinning model preview on the left side of the screen for the selected catalogue model.
+-- Show the selected catalogue model in the free space beside the editor.
 local modelPreview = {}
 local previewTimer, failedModel
 
@@ -614,13 +614,15 @@ addEventHandler("onClientPreRender",root,function()
         and L.selectedPage() == objectsPage and not (L.blocked and L.blocked())
     local model = modelPreview.model
     if not model or not visible then return P.destroy(modelPreview) end
+    local side,size = P.besidePanel(L.horizontalBounds())
+    if not side then return P.destroy(modelPreview) end
     if not isElement(modelPreview.element) and failedModel ~= model then
         if not P.model(modelPreview,"object",model) then failedModel = model end
     end
     if isElement(modelPreview.element) then
         setElementInterior(modelPreview.element,getElementInterior(localPlayer))
         setElementDimension(modelPreview.element,getElementDimension(localPlayer))
-        P.draw(modelPreview,-0.62,0.32,true)
+        P.draw(modelPreview,side,size,true)
     end
 end)
 

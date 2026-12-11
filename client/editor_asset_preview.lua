@@ -77,6 +77,15 @@ function P.draw(asset,side,size,spin)
     setElementRotation(el,0,0,heading,"default",asset.kind=="ped")
 end
 
+function P.besidePanel(left,right)
+    local freeLeft,freeRight = math.max(0,left),math.max(0,sw-right)
+    local useLeft = freeLeft >= freeRight
+    local room = useLeft and freeLeft or freeRight
+    if room < 48 then return nil end
+    local x = useLeft and room/2 or sw-room/2
+    return 2*x/sw-1,math.min(0.32,room/sh*0.65)
+end
+
 function P.workshopWindow(title,raise)
     local w,h = math.min(390,math.floor(sw*0.46)),math.min(525,sh-28)
     local left,top = sw-w-14,math.max(14,math.floor((sh-h)/2)-(raise or 0))

@@ -322,6 +322,12 @@ function L.createFieldLabel(page,text,x,y,w,h)
     return label
 end
 
+function L.horizontalBounds()
+    if nativeMode then return left+nativeX*scale,left+(nativeX+nativeWidth)*scale end
+    if theme == "neon" then return left+neonFrame.x*scale,left+(neonFrame.x+neonFrame.w)*scale end
+    return left,left+width*scale
+end
+
 function L.isNative() return nativeMode end
 function L.themeName(id) return themes[id or theme] end
 function L.currentTheme() return theme end

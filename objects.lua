@@ -350,7 +350,7 @@ end
 -- its radius. No server object; the sound is played on the clients.
 O.SOUND_MODEL = 1318   -- arrow, only a marker for the editor
 O.SOUND_FIELDS = {
-    { key = "url",    label = "Sound: link (mp3 / ogg / YouTube)",   default = "",  length = 400 },
+    { key = "url",    label = "Sound link or mission file",   default = "",  length = 400 },
     { key = "volume", label = "Sound: volume %",                     default = 80, min = 0, max = 100 },
     { key = "radius", label = "Sound: audible radius (m)",           default = 40, min = 5, max = 300, float = true },
     { key = "loop",   label = "Sound: loop",                         default = true },

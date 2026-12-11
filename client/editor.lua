@@ -204,6 +204,8 @@ local function describe(o)
     return d
 end
 
+local PackageEditor = DyomMissionPackageEditor
+
 local function restoreEditorCursor()
     showCursor(editor.active and isElement(gui.window) and guiGetVisible(gui.window))
 end
@@ -1836,6 +1838,12 @@ local function buildGui()
             refresh()
         end)
     end)
+    button(tMission,"Mission files",10,116,116,function()
+        PackageEditor.open(function()
+            syncMeta()
+            return M
+        end)
+    end)
     button(tMission,"Undo",132,84,64,function() history(true) end)
     button(tMission,"Redo",202,84,64,function() history(false) end)
     button(tMission,"Freecam",272,84,102,function()
@@ -1939,7 +1947,7 @@ local function buildGui()
         local draft = {music=M.music or "",musicVolume=M.musicVolume or 60,
             musicMuteFrom=M.musicMuteFrom or 0,musicMuteTo=M.musicMuteTo or 0}
         dyomOpenInspector("Mission audio",{
-            {key="music",label="Music link (mp3 / ogg / YouTube / Drive / Dropbox)",default="",length=400},
+            {key="music",label="Music link or mission file",default="",length=400},
             {key="musicVolume",label="Music volume %",default=60,min=0,max=100},
             {key="musicMuteFrom",label="Mute the music from objective (0 = never)",default=0,min=0,max=100},
             {key="musicMuteTo",label="Resume the music at objective (0 = stay muted)",default=0,min=0,max=100},
@@ -2254,7 +2262,7 @@ local function buildGui()
 end
 
 function layout.blocked()
-    return invitePrompt ~= nil or P.isOpen() or editor.vehicleMove ~= nil or dyomVehicleWorkshopOpen() or dyomInspectorOpen()
+    return invitePrompt ~= nil or P.isOpen() or PackageEditor.isOpen() or editor.vehicleMove ~= nil or dyomVehicleWorkshopOpen() or dyomInspectorOpen()
         or (isElement(listGui.window) and guiGetVisible(listGui.window))
 end
 
@@ -2264,7 +2272,9 @@ local function buildList()
     listGui.window = guiCreateWindow((sw - W) / 2, (sh - H) / 2, W, H, "Saved missions", false)
     guiWindowSetSizable(listGui.window, false)
     local w = listGui.window
-    listGui.grid = guiCreateGridList(10, 30, 420, 202, false, w)
+    listGui.grid = guiCreateGridList(10, 30, 298, 202, false, w)
+    listGui.coverCaption = guiCreateLabel(315,101,114,42,"No cover",false,w)
+    guiLabelSetHorizontalAlign(listGui.coverCaption,"center")
     guiGridListSetSortingEnabled(listGui.grid,false)
     guiGridListAddColumn(listGui.grid, "Name", 0.5)
     guiGridListAddColumn(listGui.grid, "Author", 0.3)
@@ -2276,6 +2286,7 @@ local function buildList()
     end
     local function closeList()
         guiSetVisible(listGui.window, false)
+        listGui.coverKey = nil
         restoreEditorCursor()
     end
 
@@ -2305,10 +2316,18 @@ local function buildList()
     addEventHandler("onClientGUIClick",listGui.grid,function()
         pending = nil
         guiSetText(confirm,"Delete")
+        local selected = current()
+        listGui.coverKey = selected and selected.folder and selected.key or nil
+        if isElement(listGui.cover) then destroyElement(listGui.cover) end
+        guiSetText(listGui.coverCaption,listGui.coverKey and "Loading cover…" or "No cover")
+        guiSetVisible(listGui.coverCaption,true)
+        if listGui.coverKey then triggerServerEvent("dyom:missionPackageCover",resourceRoot,listGui.coverKey) end
     end,false)
     button(w, "New", 78, 242, 61, function()
         closeList()
         editor.tool,editor.placement = nil,nil
+        PackageEditor.setMission()
+        triggerServerEvent("dyom:newMissionPackage",resourceRoot)
         M = newMission()
         if not editor.active then executeCommandHandler("dyom") end
         applyMissionToGui()
@@ -2344,7 +2363,7 @@ local function buildList()
 end
 
 addEventHandler("onClientGUIClick", resourceRoot, function(btn)
-    if invitePrompt or P.isOpen() or layout.rowMenuOpen() or (btn ~= "left" and btn ~= "right") or dyomInspectorOpen() then return end
+    if invitePrompt or P.isOpen() or PackageEditor.isOpen() or layout.rowMenuOpen() or (btn ~= "left" and btn ~= "right") or dyomInspectorOpen() then return end
     if isElement(listGui.window) and guiGetVisible(listGui.window)
         and getElementParent(source) ~= listGui.window then return end
     local fn = btn == "right" and reverseClicks[source] or (btn == "left" and clicks[source])
@@ -2444,8 +2463,28 @@ addEventHandler("dyom:closeInvitePrompt",resourceRoot,function(id)
     if invitePrompt and invitePrompt.id == id then closeInvitePrompt() end
 end)
 
+addEvent("dyom:missionPackageCover",true)
+addEventHandler("dyom:missionPackageCover",resourceRoot,function(key,token)
+    if key ~= listGui.coverKey or not isElement(listGui.coverCaption) then return end
+    if not token then return guiSetText(listGui.coverCaption,"No cover") end
+    DyomMissionAssets.fetch(token,function(path)
+        if listGui.coverKey ~= key or not isElement(listGui.coverCaption) then return end
+        if not path then return guiSetText(listGui.coverCaption,"No cover") end
+        if isElement(listGui.cover) then destroyElement(listGui.cover) end
+        listGui.cover = guiCreateStaticImage(315,48,114,114,path,false,listGui.window)
+        if not isElement(listGui.cover) then return guiSetText(listGui.coverCaption,"No cover") end
+        guiSetVisible(listGui.coverCaption,false)
+    end)
+end)
+
+addEvent("dyom:missionPackageSaved",true)
+addEventHandler("dyom:missionPackageSaved",resourceRoot,function(key,folder)
+    PackageEditor.setMission(key,folder)
+end)
+
 addEvent("dyom:missionData", true)
-addEventHandler("dyom:missionData", resourceRoot, function(m)
+addEventHandler("dyom:missionData", resourceRoot, function(m,key)
+    PackageEditor.setMission(key,m.packageFolder)
     m.peds,m.vehicles,m.pickups,m.objectives = m.peds or {},m.vehicles or {},m.pickups or {},m.objectives or {}
     editor.tool,editor.placement,editor.vehicleMove = nil,nil,nil
     P.close()
@@ -2462,6 +2501,7 @@ end)
 addEvent("dyom:started",true)
 addEventHandler("dyom:started",resourceRoot,function()
     editor.testing = true
+    PackageEditor.close()
     P.close(false)
     if editor.vehicleMove then editor.tool,editor.vehicleMove = nil,nil end
     dyomCloseInspector()
@@ -2498,6 +2538,7 @@ addCommandHandler("dyompreviews", function()
 end)
 
 addCommandHandler("dyom", function()
+    if PackageEditor.isOpen() then return PackageEditor.close() end
     if P.isOpen() then return P.close() end
     if dyomVehicleWorkshopOpen() then return end
     if editor.vehicleMove then return finishVehicleMove() end

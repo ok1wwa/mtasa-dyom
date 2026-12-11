@@ -1,3 +1,4 @@
+local Packages = DyomPackages
 -- Mission Creator (DYOM-style) for MTA:SA  |  SERVER
 -- Stores missions as JSON in the resource folder and runs them in a private
 -- dimension per session, so many people can play/test at the same time.
@@ -120,26 +121,7 @@ local function readFile(path,maxBytes)
     return data
 end
 
-local function writeFile(path, content)
-    if type(content) ~= "string" then return false end
-    local temporary, backup = path .. ".tmp",path .. ".bak"
-    if fileExists(temporary) then fileDelete(temporary) end
-    local f = fileCreate(temporary)
-    if not f then return false end
-    local bytes = fileWrite(f, content)
-    fileClose(f)
-    if bytes ~= #content then fileDelete(temporary); return false end
-    local replacing = fileExists(path)
-    if fileExists(backup) then fileDelete(backup) end
-    if replacing and not fileRename(path,backup) then fileDelete(temporary); return false end
-    if not fileRename(temporary,path) then
-        if replacing then fileRename(backup,path) end
-        fileDelete(temporary)
-        return false
-    end
-    if replacing then fileDelete(backup) end
-    return true
-end
+local writeFile = Packages.write
 
 local function loadIndex()
     local data = readFile("mission_library_v2.json") or readFile("index.json")
@@ -166,10 +148,10 @@ local function filenamePart(name)
     return keyOf(ascii):gsub("_+","_"):gsub("^_",""):gsub("_$","")
 end
 
-local function accountMissionFilename(author,name)
+local function accountMissionFolder(author,name)
     local account = filenamePart(author)
     local mission = filenamePart(name)
-    return (account ~= "" and account or "account") .. "_" .. (mission ~= "" and mission or "mission") .. ".json"
+    return (account ~= "" and account or "account") .. "_" .. (mission ~= "" and mission or "mission")
 end
 
 local function validLibraryKey(key)
@@ -193,9 +175,10 @@ local function findLibraryKey(index,key)
 end
 
 local function importedPath(info,key)
+    if validLibraryKey(info.folder) then return Packages.root(info.folder) .. "mission.json" end
     local fileKey = splitMissionFilename(info.file)
     if fileKey and (fileKey:lower() == key:lower()
-        or (info.managed and info.file:lower() == accountMissionFilename(info.author,info.name):lower())) then
+        or (info.managed and info.file:lower() == (accountMissionFolder(info.author,info.name) .. ".json"):lower())) then
         return "missions/" .. info.file
     end
 end
@@ -208,13 +191,13 @@ local function libraryMissionPath(info,key)
     return legacyMissionPath(key)
 end
 
-local function missionFilenameTaken(filename)
-    local path = "missions/" .. filename
-    if fileExists(path) or fileExists(path .. ".bak") then return true end
-    local folded = filename:lower()
-    for _,file in ipairs(pathListDir("missions") or {}) do
-        local name = file:lower()
-        if name == folded or name == folded .. ".bak" then return true end
+local function folderTaken(folder)
+    for _,entry in ipairs(pathListDir("missions") or {}) do
+        if entry:lower() == folder:lower() then
+            local manifest = Packages.root(entry) .. "mission.json"
+            return entry ~= folder or not pathIsDirectory("missions/" .. entry)
+                or fileExists(manifest) or fileExists(manifest .. ".bak")
+        end
     end
     return false
 end
@@ -404,6 +387,10 @@ local function cleanMission(m,legacyLimits)
             if not image then return nil,("Objective #%d. %s"):format(i,imageError) end
             row.image = image
         end
+        if row.subtitleKey == "" then row.subtitleKey = nil end
+        if row.subtitleKey and not D.subtitleKey(row.subtitleKey) then
+            return nil,("Objective #%d has an invalid translation key."):format(i)
+        end
         local sound,soundError = D.musicUrl(row.sound)
         if not sound then return nil,("Objective #%d. %s"):format(i,soundError) end
         row.sound = sound ~= "" and sound or nil
@@ -440,7 +427,7 @@ local function syncLibrary()
         return index,0,0,"For automatic imports, use the unpacked resource with a missions directory."
     end
     local count,skipped,changed = 0,0,false
-    local keys, indexedFiles = {}, {}
+    local keys, indexedFiles, indexedFolders = {}, {}, {}
     for key,info in pairs(index) do
         if type(key) == "string" and type(info) == "table" then
             local path = importedPath(info,key)
@@ -449,7 +436,8 @@ local function syncLibrary()
                 changed = true
             else
                 keys[key:lower()] = key
-                if path then indexedFiles[info.file:lower()] = true end
+                if path and info.folder then indexedFolders[info.folder:lower()] = info.folder
+                elseif path then indexedFiles[info.file:lower()] = true end
             end
         end
     end
@@ -457,11 +445,26 @@ local function syncLibrary()
     local candidates = {}
     for _,filename in ipairs(files) do
         local key,versioned = splitMissionFilename(filename)
-        if key and not indexedFiles[filename:lower()] and pathIsFile("missions/" .. filename) then
+        local manifest = Packages.root(filename) .. "mission.json"
+        local folded = filename:lower()
+        if validLibraryKey(filename) and indexedFolders[folded] ~= filename
+            and pathIsDirectory("missions/" .. filename) and pathIsFile(manifest) then
+            local existing = keys[folded] and index[keys[folded]]
+            local previous = indexedFolders[folded] or candidates[folded] and candidates[folded].folder
+            local reason = previous and "mission folder differs only in case"
+                or existing and not existing.hiddenLegacy and "mission ID already exists"
+            if reason then
+                if reportedImports[manifest] ~= reason then outputServerLog("[DYOM] " .. manifest .. ": " .. reason) end
+                reportedImports[manifest] = reason
+                skipped = skipped+1
+            else
+                candidates[folded] = {key=filename,folder=filename,path=manifest,versioned=true}
+            end
+        elseif key and not indexedFiles[filename:lower()] and pathIsFile("missions/" .. filename) then
             local folded = key:lower()
             local candidate = candidates[folded]
             if not candidate or (versioned and not candidate.versioned) then
-                candidates[folded] = {key=key,file=filename,versioned=versioned}
+                candidates[folded] = {key=key,file=filename,path="missions/" .. filename,versioned=versioned}
             end
         end
     end
@@ -469,18 +472,18 @@ local function syncLibrary()
         local key = keys[folded] or candidate.key
         local entry = index[key]
         if not entry or (entry.hiddenLegacy and candidate.versioned) then
-            local mission,reason,raw = decodeMissionFile("missions/" .. candidate.file)
+            local mission,reason,raw = decodeMissionFile(candidate.path)
             if mission then
                 local author = str(raw.author,40)
                 index[key] = {name=mission.name,author=author ~= "" and author or "External",
-                    objectives=#mission.objectives,file=candidate.file}
+                    objectives=#mission.objectives,file=candidate.file,folder=candidate.folder}
                 count,changed = count+1,true
-                reportedImports[candidate.file] = nil
+                reportedImports[candidate.path] = nil
             else
                 skipped = skipped+1
-                if reportedImports[candidate.file] ~= reason then
-                    outputServerLog(("[DYOM] Skipped mission '%s'. %s"):format(candidate.file,reason))
-                    reportedImports[candidate.file] = reason
+                if reportedImports[candidate.path] ~= reason then
+                    outputServerLog(("[DYOM] Skipped mission '%s'. %s"):format(candidate.path,reason))
+                    reportedImports[candidate.path] = reason
                 end
             end
         end
@@ -1907,7 +1910,7 @@ function beginObjective(s)
         triggerClientEvent(audience(s),"dyom:musicGate",resourceRoot,s.idx >= from and (to == 0 or s.idx < to))
     end
     if (o.sound or "") ~= "" then
-        triggerClientEvent(audience(s),"dyom:objectiveSound",resourceRoot,o.sound,o.soundVolume or 80,o.soundLoop == true)
+        triggerClientEvent(audience(s),"dyom:objectiveSound",resourceRoot,Packages.source(s.package,o.sound),o.soundVolume or 80,o.soundLoop == true)
     end
     local function markPickups(ids)
         for _,id in ipairs(ids) do
@@ -2356,11 +2359,11 @@ function beginObjective(s)
             end
         end
         if isPedInVehicle(p) then
-            triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,who..(o.text or ""),o.seconds*1000)
+            triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,who..(o.text or ""),o.seconds*1000,Packages.subtitle(s.package,o.subtitleKey),who)
             after(s,o.seconds*1000,function() if isCurrent(s,o) then advance(p) end end,s.objTimers)
         else
             local lead = s.phoneUp and 0 or 1400
-            triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,who..(o.text or ""),(o.seconds+lead/1000)*1000)
+            triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,who..(o.text or ""),(o.seconds+lead/1000)*1000,Packages.subtitle(s.package,o.subtitleKey),who)
             if s.animatedPlayers then stopPlayerAnimation(s) end
             s.playerAnimation = o
             s.phoneUp = true
@@ -2399,12 +2402,12 @@ function beginObjective(s)
         eachParticipant(s,function(player) if isElement(player) then takeAllWeapons(player) end end)
         after(s,150,function() advance(p) end,s.objTimers)
     elseif kind == "playerDialogue" then
-        triggerClientEvent(audience(s),"dyom:actorDialogue",resourceRoot,p,o.text,o.seconds)
+        triggerClientEvent(audience(s),"dyom:actorDialogue",resourceRoot,p,o.text,o.seconds,Packages.subtitle(s.package,o.subtitleKey))
         after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
     elseif kind == "dialogue" or kind == "actorTask" then
         if not isElement(actor) or isPedDead(actor) then return failForActor(s,actor) end
         if kind == "dialogue" then
-            triggerClientEvent(audience(s),"dyom:actorDialogue",resourceRoot,actor,o.text,o.seconds)
+            triggerClientEvent(audience(s),"dyom:actorDialogue",resourceRoot,actor,o.text,o.seconds,Packages.subtitle(s.package,o.subtitleKey))
         else
             if tostring(o.task):sub(1,5) == "drive" then
                 local car = getPedOccupiedVehicle(actor)
@@ -2468,7 +2471,7 @@ function beginObjective(s)
             parkGuestsAtCamera(s,o.cx,o.cy,o.cz,(o.cameraInterior or -1) >= 0 and o.cameraInterior or getElementInterior(p))
         end
         triggerClientEvent(audience(s),"dyom:cutscene",resourceRoot,{
-            mode=o.mode,seconds=o.seconds,fov=o.fov,smooth=o.smooth,bars=o.bars,fade=o.fade,shake=o.shake,shakeSeconds=o.shakeSeconds,text=o.text,objective=s.idx,
+            mode=o.mode,seconds=o.seconds,fov=o.fov,smooth=o.smooth,bars=o.bars,fade=o.fade,shake=o.shake,shakeSeconds=o.shakeSeconds,text=o.text,translations=Packages.subtitle(s.package,o.subtitleKey),objective=s.idx,
             cx=o.cx,cy=o.cy,cz=o.cz,lx=o.lx,ly=o.ly,lz=o.lz,
             ex=o.ex,ey=o.ey,ez=o.ez,elx=o.elx,ely=o.ely,elz=o.elz,
         },subject or false,p)
@@ -2489,7 +2492,7 @@ function beginObjective(s)
             fade=o.pictureFade,bound=o.pictureWait and true or false,objective=s.idx})
         after(s,o.pictureWait and o.seconds*1000 or 50,function() advance(p) end,s.objTimers)
     elseif kind == "wait" or kind == "message" or kind == "countdown" then
-        if kind ~= "countdown" then triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,text,o.seconds*1000) end
+        if kind ~= "countdown" then triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,text,o.seconds*1000,Packages.subtitle(s.package,o.subtitleKey)) end
         after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
     elseif s.legacy and DyomLegacy and DyomLegacy.objective[kind] then
         DyomLegacy.objective[kind](s,o,p)
@@ -2853,6 +2856,8 @@ local function tryRescue(s,helper)
 end
 
 local function leaveGuest(s,p,restore,notify)
+    Packages.clear(p,"run")
+    if s.waitForAudio then s.waitForAudio[p] = nil end
     revealGuest(s,p)
     if s.parked and s.parked[p] then
         s.parked[p] = nil
@@ -2897,6 +2902,7 @@ function stopMission(p, restore, silent)
     local s = running[p]
     if not s then return end
     running[p] = nil
+    Packages.clear(p,"run")
     if isElement(p) then removeElementData(p,"dyom:incapacitated") end
     releaseCutsceneMotion(s)
     stopVehicleRoutes(s)
@@ -2953,7 +2959,7 @@ local function spawnParticipant(s,p,offset)
     return true
 end
 
-function startMission(p,m,pays,members,randomSkins,point,startAt)
+function startMission(p,m,pays,members,randomSkins,point,startAt,package)
     local participants = {}
     for _,member in ipairs(members or {}) do
         if isElement(member) then participants[#participants+1] = member end
@@ -2964,6 +2970,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt)
         prev,guestPrevious,guestSkins = old.prev,old.guestPrevious,old.guestSkins
         revealGuests(old)
         for _,guest in ipairs(old.members) do
+            Packages.clear(guest,"run")
             guests[guest] = nil
             removeElementData(guest,"dyom:incapacitated")
         end
@@ -2971,7 +2978,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt)
         stopMission(p,false,true)
     end
     clearLobby(p)
-    local s = {legacy=m.legacy,player=p,m=m,dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
+    local s = {legacy=m.legacy,player=p,m=m,package=package or m.packageFolder and Packages.prepare(m),dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
         members=participants,guestPrevious=guestPrevious or {},guestSkins=guestSkins or {},hidden={},movementTick={},downed={},
         personalPickups=#participants > 0 or (point and point.personalPickups),pickupPointers={},followBoard={},followPassengers={},
         moneyNet=point and point.moneyNet or 0,items={},rescues={},env=point and copyFields(point.env) or {weather=m.weather,hour=m.hour,minute=m.player.minute},
@@ -2997,7 +3004,25 @@ function startMission(p,m,pays,members,randomSkins,point,startAt)
     DyomObjects.prepareRun(p,m)
     if DyomEnex then DyomEnex.start(s) end   -- single-player entrances inside the mission's dimension
     triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members)
-    if (m.music or "") ~= "" then triggerClientEvent(audience(s),"dyom:music",resourceRoot,m.music,m.musicVolume or 60) end
+    if s.package then
+        local first = m.objectives[startAt or (point and point.index + 1) or 1]
+        local priority = first and Packages.source(s.package,first.sound)
+        local background = Packages.source(s.package,m.music)
+        local preload = {}
+        if priority and priority:match("^asset:") then
+            preload[#preload+1] = priority
+            s.waitForAudio,s.openingAudio = {},priority
+        end
+        if background and background:match("^asset:") and background ~= priority then preload[#preload+1] = background end
+        eachParticipant(s,function(player)
+            Packages.grant(player,"run",s.package.used)
+            if s.waitForAudio then s.waitForAudio[player] = true end
+            triggerClientEvent(player,"dyom:preloadMissionAudio",resourceRoot,preload,s.openingAudio,s.dim)
+        end)
+    end
+    if (m.music or "") ~= "" then
+        triggerClientEvent(audience(s),"dyom:music",resourceRoot,Packages.source(s.package,m.music),m.musicVolume or 60)
+    end
     local ok,reason = spawnParticipant(s,p,0)
     for i,guest in ipairs(s.members) do
         if not ok then break end
@@ -3027,13 +3052,26 @@ function startMission(p,m,pays,members,randomSkins,point,startAt)
         s.idx = startAt-1
         msg(p,("Testing from objective %d."):format(startAt))
     end
-    after(s,point and 100 or 1200,function()
+    local pendingSince = getTickCount()
+    local function openObjectives()
         if s.failed then return end
+        if s.waitForAudio and next(s.waitForAudio) and (getTickCount()-pendingSince) % 4294967296 < 25000 then
+            return after(s,200,openObjectives)
+        end
+        s.waitForAudio = nil
         initClock(s,point and point.clock or nil)
         s.idx = s.idx + 1
         beginObjective(s)
-    end)
+    end
+    after(s,point and 100 or 1200,openObjectives)
 end
+
+addEvent("dyom:openingAudioReady",true)
+addEventHandler("dyom:openingAudioReady",resourceRoot,function(dimension,token)
+    if source ~= resourceRoot or not client then return end
+    local s = busy(client)
+    if s and s.waitForAudio and s.dim == dimension and s.openingAudio == token then s.waitForAudio[client] = nil end
+end)
 
 addEventHandler("onVehicleStartExit",root,function(player)
     local s = busy(player)
@@ -3205,7 +3243,7 @@ addEventHandler("dyom:retryDecision",resourceRoot,function(ticket,retry,restart)
     local s = running[client]
     if not s or not s.retryTicket or ticket ~= s.retryTicket then return end
     s.retryTicket = nil
-    if retry then startMission(client,s.m,s.pays,s.members,false,not restart and s.retryPoint or nil)
+    if retry then startMission(client,s.m,s.pays,s.members,false,not restart and s.retryPoint or nil,nil,s.package)
     else stopMission(client,true) end
 end)
 
@@ -3269,6 +3307,26 @@ addEventHandler("dyom:editor", resourceRoot, function(state)
     end
 end)
 
+local packageEditorKeys = setmetatable({},{__mode="k"})
+local function editablePackage(player,info)
+    if type(info) ~= "table" or info.hiddenLegacy then return false end
+    local author = accountOf(player)
+    return canManageLibrary(player) or author and info.author == author and (info.managed or not info.file and not info.folder)
+end
+
+for _,event in ipairs({"onPlayerLogin","onPlayerLogout"}) do
+    addEventHandler(event,root,function()
+        Packages.clear(source,"editor")
+    end)
+end
+
+addEvent("dyom:newMissionPackage",true)
+addEventHandler("dyom:newMissionPackage",resourceRoot,function()
+    if source ~= resourceRoot or not client or busy(client) then return end
+    packageEditorKeys[client] = nil
+    Packages.clear(client,"editor")
+end)
+
 addEventHandler("dyom:test", resourceRoot, function(m,startAt)
     if source ~= resourceRoot or not client or busy(client) then return end
     if isPedInVehicle(client) then return msg(client,"Exit your vehicle before starting a mission.") end
@@ -3276,6 +3334,8 @@ addEventHandler("dyom:test", resourceRoot, function(m,startAt)
     if not c then return msg(client, err or "Invalid mission.") end
     startAt = math.floor(tonumber(startAt) or 0)
     if startAt < 1 or startAt > #c.objectives then startAt = nil end
+    local info = loadIndex()[packageEditorKeys[client] or ""]
+    if type(info) == "table" and validLibraryKey(info.folder) then c.packageFolder = info.folder end
     startMission(client,c,false,nil,nil,nil,startAt)
 end)
 
@@ -3296,48 +3356,46 @@ addEventHandler("dyom:save", resourceRoot, function(m)
     local c, err = cleanMission(m)
     if not c then return msg(p, err or "Invalid mission.") end
     c.rewardApproved = c.reward > 0 and hasObjectPermissionTo(p,"resource.dyom_mta.reward",false)
-    local key = keyOf(c.name)
     local index = refreshLibrary()
-    key = findLibraryKey(index,key) or key
-    local info = index[key]
-    if info and not info.hiddenLegacy then
-        if info.file and not info.managed and not canManageLibrary(p) then
-            return msg(p,"An imported mission already uses that name. Save a copy with a different name.")
-        end
-        if info.author ~= author and not (info.file and canManageLibrary(p)) then
-            return msg(p, "A mission with that name already belongs to someone else.")
-        end
+    local key = packageEditorKeys[p]
+    local info = key and index[key]
+    if info and not editablePackage(p,info) then
+        return msg(p,"Only the author or an admin can overwrite this mission. Use Save copy to keep your own version.")
     end
-    c.author = info and not info.hiddenLegacy and info.author or author
-    local filename = accountMissionFilename(c.author,c.name)
-    local current = info and not info.hiddenLegacy and libraryMissionPath(info,key)
-    if current and current:lower() == ("missions/" .. filename):lower() then
-        filename = current:sub(#"missions/" + 1)
+    c.author = info and info.author or author
+    local folder = info and info.folder or accountMissionFolder(c.author,c.name)
+    if not validLibraryKey(folder) then return msg(p,"Invalid mission folder.") end
+    if not (info and info.folder) and folderTaken(folder) then
+        return msg(p,"That mission folder already exists. Choose a different mission name.")
     end
-    local path = "missions/" .. filename
-    local oldPath
-    if current ~= path then
-        if missionFilenameTaken(filename) then
-            return msg(p,"That filename is already in use. Choose a different mission name.")
-        end
-        if current and (fileExists(current) or fileExists(current .. ".bak")) then oldPath = current end
-    end
+    key = info and key or folder
+    if not info and findLibraryKey(index,key) then return msg(p,"That mission ID already exists.") end
+    local path = Packages.root(folder) .. "mission.json"
+    local oldPath = info and not info.folder and libraryMissionPath(info,key)
     local previous = readFile(path)
+    c.formatVersion = 1
     if not writeLibraryJSON(path,c) then return msg(p,"Could not write mission file.") end
-    index[key] = {name=c.name,author=c.author,objectives=#c.objectives,file=filename,managed=true}
+    if not (info and info.folder) then
+        local rows,reason = Packages.refresh(folder)
+        if not rows then
+            fileDelete(path)
+            return msg(p,reason)
+        end
+    end
+    index[key] = {name=c.name,author=c.author,objectives=#c.objectives,folder=folder,managed=true}
     if not saveIndex(index) then
         if previous then writeFile(path,previous) else fileDelete(path) end
         return msg(p,"Could not update the mission library.")
     end
-    if oldPath then
-        local backup = oldPath .. ".bak"
-        if (fileExists(backup) and not fileDelete(backup)) or (fileExists(oldPath) and not fileDelete(oldPath)) then
-            index[key] = info
-            if saveIndex(index) then fileDelete(path) end
-            return msg(p,"Could not remove the previous mission file.")
-        end
+    if oldPath and fileExists(oldPath) and not fileDelete(oldPath) then
+        index[key] = info
+        if saveIndex(index) then fileDelete(path) end
+        return msg(p,"Could not migrate the previous mission file.")
     end
-    outputChatBox(("[Missions] Saved as %s."):format(filename),p,120,225,140,false)
+    if oldPath and fileExists(oldPath .. ".bak") then fileDelete(oldPath .. ".bak") end
+    packageEditorKeys[p] = key
+    triggerClientEvent(p,"dyom:missionPackageSaved",resourceRoot,key,folder)
+    outputChatBox(("[Missions] Saved as %s/mission.json."):format(folder),p,120,225,140,false)
     if c.reward > 0 and not c.rewardApproved then msg(p,"Reward saved as a draft. An approved account must save to enable payouts.") end
 end)
 
@@ -3345,7 +3403,7 @@ local function sendList(p,index)
     local out = {}
     for key, info in pairs(index or loadIndex()) do
         if type(info) == "table" and not info.hiddenLegacy then
-            out[#out + 1] = { key = key, name = info.name, author = info.author, count = info.objectives }
+            out[#out + 1] = { key = key, name = info.name, author = info.author, count = info.objectives, folder=info.folder }
         end
     end
     table.sort(out, function(a, b) return tostring(a.name):lower() < tostring(b.name):lower() end)
@@ -3378,8 +3436,144 @@ local function loadMission(key)
     if type(info) ~= "table" or info.hiddenLegacy then return nil end
     local path = libraryMissionPath(info,key)
     local mission,reason,raw = decodeMissionFile(path)
-    return mission,reason,mission and raw.rewardApproved == true and (not info.file or info.managed == true)
+    if mission then
+        mission.author = info.author
+        if validLibraryKey(info.folder) then mission.packageFolder = info.folder end
+    end
+    return mission,reason,mission and raw.rewardApproved == true and (info.managed == true or not info.file and not info.folder)
 end
+
+local lastPackageRequest = setmetatable({},{__mode="k"})
+local function packageRequest(player)
+    if source ~= resourceRoot or not player or busy(player) then return false end
+    local now = getTickCount()
+    if lastPackageRequest[player] and (now-lastPackageRequest[player]) % 4294967296 < 400 then return false end
+    lastPackageRequest[player] = now
+    return true
+end
+
+addEvent("dyom:missionPackageFiles",true)
+addEventHandler("dyom:missionPackageFiles",resourceRoot,function(key,action,draft)
+    local p = client
+    if not packageRequest(p) or not validLibraryKey(key) or packageEditorKeys[p] ~= key then return end
+    local info = loadIndex()[key]
+    if not info or not validLibraryKey(info.folder) then return end
+    local folder = info.folder
+    local rows,issues
+    if action == "refresh" then
+        if not editablePackage(p,info) then
+            return triggerClientEvent(p,"dyom:missionPackageError",resourceRoot,key,"Only the author or an admin can refresh the catalog.")
+        end
+        rows,issues = Packages.refresh(folder)
+        if not rows then return triggerClientEvent(p,"dyom:missionPackageError",resourceRoot,key,issues) end
+    else
+        rows,issues = Packages.catalog(folder),{}
+    end
+    if action == "check" then
+        local mission,reason = cleanMission(draft)
+        if not mission then return triggerClientEvent(p,"dyom:missionPackageError",resourceRoot,key,reason) end
+        issues = Packages.check(folder,mission,rows)
+    end
+    Packages.grant(p,"editor",rows)
+    local listed = {}
+    for _,row in ipairs(rows) do listed[#listed+1] = {id=row.id,name=row.name,token=row.token,size=row.size} end
+    triggerClientEvent(p,"dyom:missionPackageCatalog",resourceRoot,key,listed,issues,action)
+end)
+
+addEvent("dyom:missionPackageCover",true)
+addEventHandler("dyom:missionPackageCover",resourceRoot,function(key)
+    local p = client
+    if source ~= resourceRoot or not p or busy(p) or not validLibraryKey(key) then return end
+    local info = loadIndex()[key]
+    local cover = info and not info.hiddenLegacy and validLibraryKey(info.folder) and Packages.cover(info.folder)
+    Packages.grant(p,"cover",cover and {cover} or {})
+    triggerClientEvent(p,"dyom:missionPackageCover",resourceRoot,key,cover and cover.token or false)
+end)
+
+local packageJobs = setmetatable({},{__mode="k"})
+addEvent("dyom:exportMissionPackage",true)
+addEventHandler("dyom:exportMissionPackage",resourceRoot,function()
+    local p = client
+    if not packageRequest(p) or packageJobs[p] then return end
+    local key = packageEditorKeys[p]
+    local info = key and loadIndex()[key]
+    if not editablePackage(p,info) or not validLibraryKey(info.folder) then
+        return msg(p,"Save the mission before exporting. Only its author or an admin can export it.")
+    end
+    local mission,reason = loadMission(key)
+    if not mission then return msg(p,reason or "Could not read mission.") end
+    mission.packageFolder = nil
+    mission.author,mission.formatVersion = info.author,1
+    local files,err = Packages.files(info.folder,toJSON(mission,false,"spaces"))
+    if not files then return msg(p,err) end
+    local folder = info.folder
+    local job = coroutine.create(function()
+        local data = DyomMissionZip.build(folder,files,function() coroutine.yield() end)
+        local path = "exports/" .. folder .. ".zip"
+        if Packages.write(path,data) then
+            if isElement(p) then msg(p,"Exported to " .. path .. " on the server.") end
+        elseif isElement(p) then
+            msg(p,"Could not write " .. path)
+        end
+    end)
+    packageJobs[p] = job
+    local function step()
+        local ok,err = coroutine.resume(job)
+        if not ok then
+            outputServerLog("[DYOM] ZIP export failed: " .. tostring(err))
+            if isElement(p) then msg(p,"ZIP export failed.") end
+        end
+        if ok and coroutine.status(job) ~= "dead" then setTimer(step,50,1)
+        else packageJobs[p] = nil end
+    end
+    step()
+end)
+
+addEvent("dyom:copyMissionPackage",true)
+addEventHandler("dyom:copyMissionPackage",resourceRoot,function(draft)
+    local p = client
+    if not packageRequest(p) then return end
+    local author = accountOf(p)
+    if not author then return msg(p,"Log in to copy missions.") end
+    local mission,reason = cleanMission(draft)
+    if not mission then return msg(p,reason) end
+    local index = refreshLibrary()
+    local info = index[packageEditorKeys[p] or ""]
+    local folder = accountMissionFolder(author,mission.name)
+    if folderTaken(folder) or findLibraryKey(index,folder) then
+        return msg(p,"Choose a different name for the copy.")
+    end
+    mission.author,mission.formatVersion = author,1
+    local manifest = toJSON(mission,false,"spaces")
+    local files,err = {},nil
+    if info and validLibraryKey(info.folder) then files,err = Packages.files(info.folder,manifest) end
+    if not files then return msg(p,err) end
+    local dir = Packages.root(folder)
+    local written = {}
+    local function rollback()
+        for _,path in ipairs(written) do fileDelete(path) end
+    end
+    for _,entry in ipairs(files) do
+        if entry.name ~= "mission.json" then
+            local path = dir .. entry.name
+            if not Packages.write(path,entry.data) then rollback(); return msg(p,"Could not copy " .. entry.name) end
+            written[#written+1] = path
+        end
+    end
+    if #files == 0 then
+        local rows,reason = Packages.refresh(folder)
+        if not rows then return msg(p,reason) end
+        written[#written+1] = dir .. "audio/audio.xml"
+    end
+    if not Packages.write(dir .. "mission.json",manifest) then rollback(); return msg(p,"Could not write the copy.") end
+    written[#written+1] = dir .. "mission.json"
+    index[folder] = {name=mission.name,author=author,objectives=#mission.objectives,folder=folder,managed=true}
+    if not saveIndex(index) then rollback(); return msg(p,"Could not update the mission library.") end
+    packageEditorKeys[p] = folder
+    Packages.clear(p,"editor")
+    triggerClientEvent(p,"dyom:missionPackageSaved",resourceRoot,folder,folder)
+    msg(p,"Saved a copy as " .. folder .. "/mission.json.")
+end)
 
 local function available(p)
     return isElement(p) and getElementType(p) == "player" and not busy(p)
@@ -3548,7 +3742,9 @@ addEventHandler("dyom:load", resourceRoot, function(key)
         setElementRotation(client,0,0,start.rot)
         setElementVelocity(client,0,0,0)
     end
-    triggerClientEvent(client, "dyom:missionData", resourceRoot, m)
+    packageEditorKeys[client] = validLibraryKey(key) and key or nil
+    Packages.clear(client,"editor")
+    triggerClientEvent(client, "dyom:missionData", resourceRoot, m,packageEditorKeys[client])
 end)
 
 addEventHandler("dyom:delete", resourceRoot, function(key)
@@ -3558,17 +3754,24 @@ addEventHandler("dyom:delete", resourceRoot, function(key)
     local info = index[key]
     if not info or info.hiddenLegacy then return end
     local author = accountOf(p)
-    if not (author and info.author == author and (not info.file or info.managed)) and not canManageLibrary(p) then
+    if not (author and info.author == author and (info.managed or not info.file and not info.folder)) and not canManageLibrary(p) then
         return msg(p, "You can only delete your own missions.")
     end
     local path = libraryMissionPath(info,key)
     local legacy = legacyMissionPath(key)
-    index[key] = path ~= legacy and fileExists(legacy) and {hiddenLegacy=true} or nil
-    if not saveIndex(index) then return msg(p,"Could not update the mission library.") end
-    if fileExists(path) and not fileDelete(path) then
-        index[key] = info
-        saveIndex(index)
+    local previous = readFile(path)
+    if fileExists(path .. ".bak") and not fileDelete(path .. ".bak") or fileExists(path) and not fileDelete(path) then
         return msg(p,"Could not delete the mission file.")
+    end
+    index[key] = path ~= legacy and fileExists(legacy) and {hiddenLegacy=true} or nil
+    if not saveIndex(index) then
+        if previous then writeFile(path,previous) end
+        return msg(p,"Could not update the mission library.")
+    end
+    if packageEditorKeys[p] == key then
+        packageEditorKeys[p] = nil
+        Packages.clear(p,"editor")
+        triggerClientEvent(p,"dyom:missionPackageSaved",resourceRoot,false,false)
     end
     msg(p, "Deleted '" .. tostring(info.name) .. "'.")
     sendList(p)   -- refresh the list on the client
