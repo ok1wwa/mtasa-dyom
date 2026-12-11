@@ -5,6 +5,7 @@ local L = DyomLayout
 local sw,sh = guiGetScreenSize()
 local session
 local skinModels
+local policeSkinNumbers = {[280]=1, [281]=2, [282]=3, [283]=4, [284]=5, [288]=6}
 
 function P.skins()
     if skinModels then return skinModels end
@@ -13,8 +14,8 @@ function P.skins()
     skinModels = {}
     for _,id in ipairs(models) do
         local name = DyomSkinNames[id] or ("Skin "..id)
-        local cop = name:match("^Cop (%d+)$")
-        local keywords = cop and ("police"..cop.." police "..cop)
+        local cop = policeSkinNumbers[id]
+        local keywords = cop and ("cop %d police%d police %d"):format(cop,cop,cop)
         skinModels[#skinModels+1] = {model=id,name=name,keywords=keywords}
     end
     return skinModels
