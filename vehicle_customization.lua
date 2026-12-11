@@ -47,9 +47,29 @@ function D.vehicleUpgradeList(bySlot)
     return result
 end
 
+function D.readOpenVehiclePanels(raw)
+    local open = {}
+    if type(raw) == "string" then
+        for door in raw:gmatch("[0-5]") do open[tonumber(door)] = true end
+    end
+    return open
+end
+
+function D.writeOpenVehiclePanels(open)
+    local doors = {}
+    for door=0,5 do
+        if open[door] then doors[#doors+1] = tostring(door) end
+    end
+    return table.concat(doors,",")
+end
+
 function D.applyVehicleParts(vehicle,row)
     if row.paintjob and row.paintjob >= 0 then setVehiclePaintjob(vehicle,row.paintjob) end
     if row.rims and row.rims > 0 then addVehicleUpgrade(vehicle,row.rims) end
     for _,id in ipairs(row.upgrades or {}) do addVehicleUpgrade(vehicle,id) end
     if row.plateText and row.plateText ~= "" then setVehiclePlateText(vehicle,row.plateText) end
+    if row.openDoors ~= nil then
+        local open = D.readOpenVehiclePanels(row.openDoors)
+        for door=0,5 do setVehicleDoorOpenRatio(vehicle,door,open[door] and 1 or 0) end
+    end
 end

@@ -243,30 +243,34 @@ local function insertObjective(objective,anchor)
     return ids and ids[1]
 end
 
-local mousePlacement = {actor=true,vehicle=true,moveVehicle=true,start=true,pickup=true,checkpoint=true,patrolWaypoints=true}
+local mousePlacement = {actor=true,vehicle=true,moveEntity=true,start=true,pickup=true,checkpoint=true,patrolWaypoints=true}
 for kind in pairs(D.itemObjectives) do mousePlacement[kind] = true end
 local function groundPlacement(kind)
     return kind == "checkpoint" or kind == "patrolWaypoints" or D.itemObjectives[kind]
+        or kind == "moveEntity" and editor.entityMove and editor.entityMove.group == "objectives"
 end
 
-local function finishVehicleMove(position)
-    local move = editor.vehicleMove
-    editor.tool,editor.vehicleMove = nil,nil
+local function finishEntityMove(position)
+    local move = editor.entityMove
+    editor.tool,editor.entityMove = nil,nil
     if isElement(placementVehicle) then destroyElement(placementVehicle) end
     placementVehicle = nil
     layout.setVisible(true)
     showCursor(true)
-    if move and M.vehicles[move.index] == move.row then move.onFinish(position) end
+    if move and M[move.group][move.index] == move.row then move.onFinish(position) end
 end
 
-local function beginVehicleMove(index,draft,onFinish)
-    local row = index and M.vehicles[index]
-    if not row then return false,"Select a placed vehicle first." end
+local function beginEntityMove(group,index,draft,onFinish)
+    local row = index and M[group][index]
+    if not row then return false,"Select a placed row first." end
+    if group == "peds" and (row.vehicle or 0) > 0 then
+        return false,"Remove the actor from its vehicle seat before moving it."
+    end
     if dyomCameraBusy() or dyomVehicleWorkshopOpen() then return false,"Close the camera preview first." end
     if isElement(placementVehicle) then destroyElement(placementVehicle) end
     placementVehicle = nil
-    editor.tool,editor.placement = "moveVehicle",nil
-    editor.vehicleMove = {index=index,row=row,draft=draft or row,onFinish=onFinish or function(position)
+    editor.tool,editor.placement = "moveEntity",nil
+    editor.entityMove = {group=group,index=index,row=row,draft=draft or row,onFinish=onFinish or function(position)
         if not position then return end
         for key,value in pairs(position) do row[key] = value end
         refresh()
@@ -285,10 +289,12 @@ local function placeObject()
     local _, _, rot = getElementRotation(localPlayer)
     local interior = getElementInterior(localPlayer)
     local t = editor.tool
-    if t == "moveVehicle" then
-        if not isElement(placementVehicle) then return end
+    if t == "moveEntity" then
+        local move = editor.entityMove
+        if not move or not isElement(placementVehicle) then return end
         x,y,z = getElementPosition(placementVehicle)
-        return finishVehicleMove({x=x,y=y,z=z,rot=placementRotation,interior=getElementInterior(placementVehicle)})
+        return finishEntityMove({x=x,y=y,z=z,rot=move.group ~= "objectives" and placementRotation or nil,
+            interior=getElementInterior(placementVehicle)})
     end
     if t == "patrolWaypoints" then
         local row = editor.patrolRow
@@ -529,10 +535,6 @@ function rebuildPreview()
             previewElements.vehicles[i] = e
             setElementFrozen(e,true)
             setElementCollisionsEnabled(e,false)
-            local openDoors = tostring(v.openDoors or "")
-            if openDoors ~= "" then
-                for door=0,5 do setVehicleDoorOpenRatio(e,door,openDoors:find(tostring(door),1,true) and 1 or 0) end
-            end
         end
     end
     for i, o in ipairs(M.objectives) do
@@ -662,7 +664,8 @@ addEventHandler("onClientRender", root, function()
     else
         if not isElement(placementVehicle) then
             placementKind = editor.tool
-            if placementKind == "moveVehicle" then placementModel = editor.vehicleMove.draft.model
+            local move = placementKind == "moveEntity" and editor.entityMove
+            if move then placementModel = move.draft.model
             elseif placementKind == "vehicle" then placementModel = editor.placement and editor.placement.row.model
                 or fieldNum(gui.vModel,defaultVehicleModel)
             elseif placementKind == "start" then placementModel = M.player.skin
@@ -673,9 +676,8 @@ addEventHandler("onClientRender", root, function()
             else placementModel = fieldNum(gui.aSkin,0) end
             local _,_,rot = getElementRotation(localPlayer)
             placementRotation = placementRotation or rot
-            if placementKind == "vehicle" or placementKind == "moveVehicle" then
+            if placementKind == "vehicle" or move and move.group == "vehicles" then
                 placementVehicle = createVehicle(placementModel,0,0,0)
-                local move = placementKind == "moveVehicle" and editor.vehicleMove
                 local preset = placementKind == "vehicle" and editor.placement
                 local appearance = move and move.draft or preset and preset.row
                 if appearance and isElement(placementVehicle) then
@@ -684,8 +686,9 @@ addEventHandler("onClientRender", root, function()
                     D.applyVehiclePaint(placementVehicle,appearance)
                     D.applyVehicleParts(placementVehicle,appearance)
                 end
-            elseif placementKind == "checkpoint" or D.itemObjectives[placementKind] then
-                placementVehicle = createMarker(0,0,0,"cylinder",editor.placement.size or 3,255,200,0,100)
+            elseif placementKind == "checkpoint" or D.itemObjectives[placementKind] or move and move.group == "objectives" then
+                local objective = move and move.draft or editor.placement
+                placementVehicle = createMarker(0,0,0,"cylinder",objective.size or 3,255,200,0,100)
             elseif placementKind == "patrolWaypoints" then
                 placementVehicle = createMarker(0,0,0,"cylinder",0.7,70,200,255,100)
             elseif placementKind == "pickup" then
@@ -708,7 +711,10 @@ addEventHandler("onClientRender", root, function()
             local x,y,z = crosshairPos()
             local groundMarker = groundPlacement(placementKind)
             setElementPosition(placementVehicle,x,y,z+(groundMarker and 0 or 1))
-            if not groundMarker then setElementRotation(placementVehicle,0,0,placementRotation,"default",placementKind == "actor" or placementKind == "start") end
+            if not groundMarker then
+                local ped = getElementType(placementVehicle) == "ped"
+                setElementRotation(placementVehicle,0,0,placementRotation,"default",ped)
+            end
             setElementDimension(placementVehicle,getElementDimension(localPlayer))
             setElementInterior(placementVehicle,getElementInterior(localPlayer))
         end
@@ -804,7 +810,8 @@ addEventHandler("onClientRender", root, function()
             1.6, "default-bold", "center", "center")
         local hint = editor.tool == "patrolWaypoints"
             and "Waypoints: [LMB] add   [Backspace] remove last   [RMB / " .. menuKey:upper() .. "] finish"
-            or editor.tool == "moveVehicle" and "Move vehicle: [LMB] confirm   [Wheel] rotate   [RMB / " .. menuKey:upper() .. "] cancel"
+            or editor.tool == "moveEntity" and ("Move: [LMB] confirm%s   [RMB / %s] cancel"):format(
+                groundPlacement(editor.tool) and "" or "   [Wheel] rotate",menuKey:upper())
             or editor.tool == "checkpoint" and "Checkpoints: [LMB] add   [RMB / " .. menuKey:upper() .. "] finish"
             or (D.itemObjectives[editor.tool] and "Place with LMB\nRMB: editor"
                 or ((editor.tool == "vehicle" or editor.tool == "actor" or editor.tool == "start" or editor.tool == "pickup") and "Place with LMB\nRotate with mouse wheel"
@@ -881,7 +888,7 @@ local function editEntity(group,index,title)
         if key == "sightMode" then attackRadiusPreview.mode = value end
         if key == "coneAngle" then attackRadiusPreview.angle = value end
     end,group=="vehicles" and function(draft,onFinish)
-        return beginVehicleMove(index,draft,onFinish)
+        return beginEntityMove("vehicles",index,draft,onFinish)
     end,{catalogue=catalogue})
     if group == "peds" then
         attackRadiusPreview = {index=index,radius=row.attackRadius or D.attackRadius.default,visible=row.showAttackRadius~=false,mode=row.sightMode,angle=row.coneAngle}
@@ -1634,6 +1641,24 @@ function layout.rowSelectionChanged(page,count)
     if page == layout.objects then DyomObjectsEditor.selectionChanged(count) end
 end
 
+local function moveRow(group,index)
+    if group == "objects" then return DyomObjectsEditor.move(index) end
+    if group == "objectives" then
+        local objective = M.objectives[index]
+        if not objective then return end
+        if objective.type == "cutscene" then return setCutsceneCamera(index) end
+        if not D.positions[objective.type] then
+            local fields = {{key="destination",label="Objective number",default=index,min=1,max=#M.objectives}}
+            return dyomOpenInspector("Move objective",fields,{},function(values)
+                local dest = values.destination
+                if dest ~= index then layout.onRowMove(layout.objectives,index,dest > index and dest or dest-1) end
+            end)
+        end
+    end
+    local ok,reason = beginEntityMove(group,index)
+    if not ok then say(reason) end
+end
+
 function layout.rowActions(page,anchor,blank)
     local group = rowGroups[page]
     if not group then return end
@@ -1647,6 +1672,9 @@ function layout.rowActions(page,anchor,blank)
     add("Paste (Ctrl+V)",paste)
     add("Cut (Ctrl+X)",function() copyRows(group,ids,true) end)
     add("Delete",function() removeRows(group,ids) end)
+    if group == "peds" or group == "vehicles" or group == "objects" or group == "objectives" then
+        add("Move",#ids == 1 and function() moveRow(group,anchor) end or nil)
+    end
     if #ids == 1 then add("Go to",function() goToRow(page,anchor) end) end
     if group == "objectives" and #ids == 1 then add("Play from this objective",function() testMission(anchor) end) end
     if group ~= "objectives" then
@@ -2088,11 +2116,11 @@ local function buildGui()
         local labels = {"Hood","Trunk","Front left door","Front right door","Rear left door","Rear right door"}
         local fields,current = {},{}
         for i,name in ipairs(labels) do fields[i] = {key=tostring(i-1),label=name,default=false} end
-        for door in tostring(vehicle.openDoors or ""):gmatch("%d") do current[door] = true end
+        for door in pairs(D.readOpenVehiclePanels(vehicle.openDoors)) do current[tostring(door)] = true end
         dyomOpenInspector("Open vehicle panels (kept in the mission)",fields,current,function(values)
             local open = {}
-            for door=0,5 do if values[tostring(door)] then open[#open+1] = tostring(door) end end
-            vehicle.openDoors = table.concat(open,",")
+            for door=0,5 do open[door] = values[tostring(door)] end
+            vehicle.openDoors = D.writeOpenVehiclePanels(open)
             record()
             rebuildPreview()
         end)
@@ -2101,7 +2129,7 @@ local function buildGui()
     rowLabel(tVehicles,"Spawn at objective ID (0 = start)",10,113,225)
     gui.vSpawn = edit(tVehicles,0,240,113,70)
     button(tVehicles,"Move vehicle",10,151,181,function()
-        local ok,reason = beginVehicleMove(selectedIndex(gui.vehicles))
+        local ok,reason = beginEntityMove("vehicles",selectedIndex(gui.vehicles))
         if not ok then say(reason) end
     end)
     button(tVehicles,"Vehicle workshop",199,151,181,function()
@@ -2121,8 +2149,7 @@ local function buildGui()
         if not D.canDriveRoute(vehicle.model) then return say("Routes require a supported road vehicle.") end
         beginWaypoints(vehicle,"drivePath",vehicle)
     end)
-    button(tVehicles,"Clone vehicle",10,261,181,function() cloneSelected("vehicles") end)
-    button(tVehicles,"Draw route (free camera)",10,296,181,function()
+    button(tVehicles,"Draw route (freecam)",10,261,181,function()
         local index = selectedIndex(gui.vehicles)
         local vehicle = index and M.vehicles[index]
         if not vehicle then return say("Select a vehicle first.") end
@@ -2272,7 +2299,7 @@ local function buildGui()
 end
 
 function layout.blocked()
-    return invitePrompt ~= nil or P.isOpen() or PackageEditor.isOpen() or editor.vehicleMove ~= nil or dyomVehicleWorkshopOpen() or dyomInspectorOpen()
+    return invitePrompt ~= nil or P.isOpen() or PackageEditor.isOpen() or editor.entityMove ~= nil or dyomVehicleWorkshopOpen() or dyomInspectorOpen()
         or (isElement(listGui.window) and guiGetVisible(listGui.window))
 end
 
@@ -2496,7 +2523,7 @@ addEvent("dyom:missionData", true)
 addEventHandler("dyom:missionData", resourceRoot, function(m,key)
     PackageEditor.setMission(key,m.packageFolder)
     m.peds,m.vehicles,m.pickups,m.objectives = m.peds or {},m.vehicles or {},m.pickups or {},m.objectives or {}
-    editor.tool,editor.placement,editor.vehicleMove = nil,nil,nil
+    editor.tool,editor.placement,editor.entityMove = nil,nil,nil
     P.close()
     dyomCloseInspector()
     M = m
@@ -2513,7 +2540,7 @@ addEventHandler("dyom:started",resourceRoot,function()
     editor.testing = true
     PackageEditor.close()
     P.close(false)
-    if editor.vehicleMove then editor.tool,editor.vehicleMove = nil,nil end
+    if editor.entityMove then editor.tool,editor.entityMove = nil,nil end
     dyomCloseInspector()
     if isElement(gui.window) then layout.setVisible(false) end
     if isElement(listGui.window) then guiSetVisible(listGui.window,false) end
@@ -2551,7 +2578,7 @@ addCommandHandler("dyom", function()
     if PackageEditor.isOpen() then return PackageEditor.close() end
     if P.isOpen() then return P.close() end
     if dyomVehicleWorkshopOpen() then return end
-    if editor.vehicleMove then return finishVehicleMove() end
+    if editor.entityMove then return finishEntityMove() end
     if editor.testing then return say("Use /exitmission to return to the editor.") end
     if dyomCameraBusy() then return say("Finish or cancel the camera session first (Enter / Backspace).") end
     if not gui.window then buildGui() end
@@ -2584,7 +2611,7 @@ end
 bindKey("f7","down",openEditorWithKey)
 
 addCommandHandler("missions", function()
-    if P.isOpen() or dyomVehicleWorkshopOpen() or editor.vehicleMove then return end
+    if P.isOpen() or dyomVehicleWorkshopOpen() or editor.entityMove then return end
     triggerServerEvent("dyom:requestList", resourceRoot)
 end)
 
@@ -2626,7 +2653,7 @@ end
 local function toggleEditorMenu()
     if choosingMenuKey or P.isOpen() or isMTAWindowActive() or guiGetInputEnabled() then return end
     if not editor.active or editor.testing or dyomVehicleWorkshopOpen() or (dyomCameraBusy() and not dyomFreeCamActive()) then return end
-    if editor.vehicleMove then return finishVehicleMove() end
+    if editor.entityMove then return finishEntityMove() end
     if dyomInspectorOpen() then dyomCloseInspector(); return end
     if isElement(listGui.window) and guiGetVisible(listGui.window) then return end
     local show = not guiGetVisible(gui.window)
@@ -2718,7 +2745,7 @@ end,true,"high")
 
 bindKey("delete","down",function()
     if not editor.active or editor.testing or not isElement(gui.window)
-        or editor.vehicleMove or dyomCameraBusy() or layout.blocked() or isMTAWindowActive() or guiGetInputEnabled() then return end
+        or editor.entityMove or dyomCameraBusy() or layout.blocked() or isMTAWindowActive() or guiGetInputEnabled() then return end
     if guiGetVisible(gui.window) then
         if layout.rowMenuOpen() then return end
         local page = layout.selectedPage()
@@ -2778,8 +2805,8 @@ addEventHandler("onClientKey",root,function(key,down)
     if not down or not editor.active or editor.testing or not mousePlacement[editor.tool]
         or guiGetVisible(gui.window) or dyomCameraBusy() or isCursorShowing() or isMTAWindowActive() then return end
     if key == "mouse2" then
-        if editor.vehicleMove then
-            finishVehicleMove()
+        if editor.entityMove then
+            finishEntityMove()
             cancelEvent()
             return
         end
@@ -2795,7 +2822,7 @@ addEventHandler("onClientKey",root,function(key,down)
     elseif not groundPlacement(editor.tool)
         and (key == "mouse_wheel_up" or key == "mouse_wheel_down") and isElement(placementVehicle) then
         placementRotation = (placementRotation + (key == "mouse_wheel_up" and 5 or -5)) % 360
-        setElementRotation(placementVehicle,0,0,placementRotation,"default",placementKind == "actor" or placementKind == "start")
+        setElementRotation(placementVehicle,0,0,placementRotation,"default",getElementType(placementVehicle) == "ped")
         cancelEvent()
     end
 end)

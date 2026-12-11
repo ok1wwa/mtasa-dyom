@@ -50,7 +50,8 @@ Warsztat pojazdu
   selected dostępny jest też przycisk Workshop.
 - Przeciągnij myszą, aby obrócić model. Kółko przybliża i oddala widok.
   Możesz też włączyć Auto rotate. Punkty na modelu wybierają kategorię
-  lub otwierają maskę, bagażnik lub drzwi w podglądzie.
+  lub otwierają maskę, bagażnik albo drzwi. Zatwierdzenie zachowuje ich stan
+  po edycji istniejącego auta i po postawieniu nowego.
 - Body paint, Accent paint i Headlights pokazują próbki kolorów.
   Custom RGB pozwala podać własny kolor. Paintjobs zawiera malowania
   dostępne dla danego modelu.
@@ -62,6 +63,10 @@ Warsztat pojazdu
   celownikiem. Lewy przycisk zatwierdza, kółko obraca, a prawy przycisk
   lub U anuluje. Przestawienie pojazdu zmienia jego pozycję startową.
   Waypointy i nagrane trasy zachowują swoje współrzędne.
+- Przycisk Clone vehicle usunięto, ponieważ kopiowanie pojazdu działa tak
+  samo jak w pozostałych listach edytora. Kliknij pojazd prawym przyciskiem,
+  wybierz Copy, a potem Paste pod wierszem, za którym chcesz wstawić kopię.
+  W miejscu dawnego przycisku jest teraz Draw route (freecam).
 
 Ekwipunek w bagażniku
 - W Vehicles > Edit selected przewiń do sekcji Trunk i zaznacz Enable trunk.
@@ -150,6 +155,9 @@ Instalacja
 Skróty edytora
 - F7 domylnie włącza lub wyłącza edytor (tak jak /dyom).
 - U domyślnie pokazuje lub chowa menu podczas edycji. Skrót zmienisz w Settings → Open editor.
+- Move pod Delete w menu prawego przycisku zmienia pozycję wybranego aktora,
+  pojazdu, obiektu lub celu z własną pozycją. Dla cutscenki otwiera ustawianie
+  kadru, a dla pozostałych celów pozwala zmienić numer na liście.
 
 Pierwsza misja
 1. W zakładce Mission wpisz nazwę. W zakładce Player wybierz Starting point.
