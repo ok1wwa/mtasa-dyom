@@ -375,7 +375,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end
  local controls,weaponRows,manualValues = {},{},{}
  local animationMenus,animationLabels,readClothes = {},{},nil
- local modelControl,targetControl,soundFile
+ local modelControl,targetControl
+ local audioFiles = {}
  local function restorePreview()
   if isElement(frame) then
    guiSetVisible(frame,true)
@@ -433,14 +434,14 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  guiLabelSetVerticalAlign(label,"center")
  guiLabelSetHorizontalAlign(label,"left",true)
  local control
- if field.key == "snd_url" then
- soundFile = value
+ if field.filePicker then
+ audioFiles[i] = value
  control = guiCreateButton(inputX,y,w-inputX-48,25,"Choose",false,pane)
  addEventHandler("onClientGUIClick",control,function(button)
   if button ~= "left" then return end
   if DyomMissionPackageEditor.open(nil,function(source)
-   soundFile = source
-  end,restorePreview,soundFile) then guiSetVisible(frame,false) end
+   audioFiles[i] = source
+  end,restorePreview,audioFiles[i]) then guiSetVisible(frame,false) end
  end,false)
  elseif field.multiline then
  control = guiCreateMemo(3,y+35,w-34,h-152,value,false,pane)
@@ -591,7 +592,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    end,false)
   end
  end
- if field.key == "music" or field.key == "sound" then
+ if field.key == "sound" then
   local width = w-inputX-48
   guiSetSize(control,width-53,25,false)
   local browse = guiCreateButton(inputX+width-49,y,49,25,"Files",false,pane)
@@ -672,7 +673,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  if not (ignorePosition and (field.key=="x" or field.key=="y" or field.key=="z" or field.key=="interior")) then
  local element = controls[i]
  local raw
- if field.key == "snd_url" then raw = soundFile
+ if field.filePicker then raw = audioFiles[i]
  elseif field.key=="block" and readAnimation then raw=block
  elseif field.key=="anim" and readAnimation then raw=clip
  elseif field.key=="clothes" and readClothes then raw=readClothes()
