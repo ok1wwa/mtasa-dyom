@@ -13,7 +13,13 @@ local transfers = setmetatable({},{__mode="k"})
 local blobs = setmetatable({},{__mode="v"})
 
 local function list(path)
-    return pathIsDirectory(path) and pathListDir(path) or {}
+    if not pathIsDirectory(path) then
+        if pathIsFile(path) then return nil,"Expected a directory at " .. path .. "." end
+        return {}
+    end
+    local entries = pathListDir(path)
+    if type(entries) ~= "table" then return nil,"Could not read " .. path .. "." end
+    return entries
 end
 
 function P.root(folder)
@@ -73,8 +79,10 @@ local function compatible(data,ext)
 end
 
 local function scan(folder)
-    local dir = P.root(folder) .. "audio/"
-    local files = list(dir)
+    local audioPath = P.root(folder) .. "audio"
+    local files,reason = list(audioPath)
+    if not files then return nil,reason end
+    local dir = audioPath .. "/"
     table.sort(files)
     local rows,issues,seen,total = {},{},{},0
     for _,name in ipairs(files) do
@@ -103,6 +111,7 @@ end
 
 function P.refresh(folder)
     local rows,issues,xml = scan(folder)
+    if not rows then return nil,issues end
     if not P.write(P.root(folder) .. "audio/audio.xml",xml) then
         return nil,"Could not update audio/audio.xml."
     end
@@ -142,7 +151,7 @@ end
 
 function P.texts(folder)
     local translations = {}
-    for _,name in ipairs(list(P.root(folder) .. "text")) do
+    for _,name in ipairs(list(P.root(folder) .. "text") or {}) do
         local language = name:match("^([a-z][a-z])%.json$")
         local raw = language and read(P.root(folder) .. "text/" .. name,textLimit)
         local data = raw and fromJSON((raw:gsub("^\239\187\191","")))
@@ -264,12 +273,15 @@ function P.files(folder,manifest)
         return true
     end
     if P.cover(folder) then add("cover.jpg",coverLimit) end
-    for _,name in ipairs(list(root .. "text")) do
+    local textFiles,reason = list(root .. "text")
+    if not textFiles then return nil,reason end
+    for _,name in ipairs(textFiles) do
         if name:match("^[a-z][a-z]%.json$") and not add("text/" .. name,textLimit) then
             return nil,"Could not include text/" .. name
         end
     end
     local rows,issues,xml = scan(folder)
+    if not rows then return nil,issues end
     if #issues > 0 then return nil,issues[1] .. ". Check the source files before exporting or copying." end
     entries[#entries+1] = {name="audio/audio.xml",data=xml}
     total = total + #xml
