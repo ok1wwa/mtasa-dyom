@@ -16,7 +16,7 @@ addEvent("dyom:objective",true)
 
 local function report(label)
     return function(reason)
-        outputChatBox(("[Audio] %s could not be played (%s). Use a direct mp3 / ogg link or a YouTube video link."):format(label,reason),255,170,90)
+        outputChatBox(("[Audio] %s could not be played (%s). Check the mission audio file or the link."):format(label,reason),255,170,90)
     end
 end
 
@@ -43,7 +43,7 @@ end
 -- editor: toggle a preview of a link; returns true when it started
 function M.preview(url,volume)
     if M.isPreviewing() then stopPreview(); return false end
-    if (url or "") == "" then outputChatBox("[Audio] Enter a link first.",255,190,110); return false end
+    if (url or "") == "" then outputChatBox("[Audio] Choose a file or enter a link first.",255,190,110); return false end
     local handle,reason = A.open({url = url,volume = volume or 60,loop = false,preview = true,onFail = function(why)
         previewHandle = nil
         report("The preview")(why)

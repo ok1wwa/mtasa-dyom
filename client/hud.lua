@@ -67,8 +67,8 @@ addEventHandler("onClientPlayerDamage",localPlayer,function()
     if (hud.banner and hud.banner.ticket) or getElementData(localPlayer,"dyom:incapacitated") then cancelEvent() end
 end)
 
-addEventHandler("dyom:subtitle", resourceRoot, function(text, ms)
-    hud.sub = { text = text, t0 = getTickCount(), dur = ms or 3000 }
+addEventHandler("dyom:subtitle", resourceRoot, function(text, ms, translations, prefix)
+    hud.sub = { text = DyomMissionAssets.translate(text,translations,prefix), t0 = getTickCount(), dur = ms or 3000 }
 end)
 
 addEventHandler("dyom:env", resourceRoot, function(weather, hour, minute)

@@ -31,7 +31,7 @@ Nowe cele i kooperacja
 - W kooperacji podejdź do powalonego gracza i naciśnij E w ciągu 25 sekund.
   Jeśli nikt nie może podnieść drużyny albo minie czas na ratowanie hosta,
   misja kończy się porażką.
-- Set retry point zapamiętuje stan misji przed kolejnym celem. Można to
+- Set respawn zapamiętuje stan misji przed kolejnym celem. Można to
   również włączyć dla zwykłego Checkpointa. Po porażce host naciska R, aby
   wznowić od ostatniego punktu, T, aby zacząć od początku, lub N, aby wyjść.
   Bez punktu wznowienia R uruchamia misję od początku.
@@ -99,21 +99,33 @@ Każda kolejna poprawka zwiększa ostatni człon wersji o 1. Po 0.3.4.1
 następują 0.3.4.2, 0.3.4.3 itd. Numer aktualizujemy w meta.xml i w nazwie
 katalogu wydania zawierającego paczkę dyom_mta.zip.
 
-Import zapisanych misji
-- Skopiuj plik JSON misji DYOM MTA do katalogu missions w rozpakowanym
-  resource dyom_mta na serwerze. Obsługiwane są nazwy klucz.json oraz
-  __dyom_v2_klucz.json. Klucz może mieć do 32 znaków i zawierać litery
-  ASCII, cyfry, podkreślenia lub myślniki.
-- Serwer sprawdza katalog przy starcie i co 10 sekund. Przycisk Refresh
-  w Saved missions odświeża listę i zgłasza liczbę wykrytych importów.
-  Poprawne pliki otrzymują wpis w mission_library_v2.json. W bibliotece
-  pojawiają się pod nazwą zapisaną wewnątrz JSON-a.
-- Błędy importu są wypisywane w dzienniku serwera. Import akceptuje starszy
-  zapis pozycji kamery cutscenek w polach x, y oraz z.
-- Zaimportowane misje można uruchomić i otworzyć w edytorze. Zapis pliku
-  z aktywną nagrodą wymaga konta z odpowiednim uprawnieniem.
-- Pliki misji i indeks biblioteki są zapisywane jako wielowierszowy JSON
-  z wcięciami. Starsze pliki przyjmują ten układ przy kolejnym zapisie.
+Foldery misji i import
+- Zapis w edytorze tworzy missions/nazwaAutora_nazwaMisji/mission.json
+  w rozpakowanym resource dyom_mta. Folder zachowuje nazwę po zmianie
+  tytułu w edytorze. Starsze JSON-y z missions nadal można otwierać i grać.
+  Zapis własnej starszej misji przenosi ją do nowego układu.
+- W Saved missions przycisk Refresh wykrywa skopiowane foldery i starsze
+  pliki. Biblioteka skanuje je także przy starcie i co 10 sekund.
+  Zaimportowaną misję może edytować administrator. Możesz otworzyć ją,
+  zmienić tytuł, a potem użyć Mission files → Save copy.
+- Do folderu audio/ danej misji skopiuj pliki .mp3, .ogg lub .wav.
+  Użyj Mission files → Refresh audio. Serwer wygeneruje audio/audio.xml.
+  Przycisk Files obok pola dźwięku pozwala wybrać nagranie do muzyki,
+  celu, cutscenki i obiektu 3D. Nadal można wpisać dotychczasowe linki.
+- MTA przesyła pliki graczom na żądanie i przechowuje ich kopie lokalnie.
+  Dodawanie nagrań po instalacji tej wersji działa bez restartu i osobnego
+  hostingu. Limit wynosi 12 MiB na nagranie, 128 nagrań i 64 MiB audio
+  na misję. Po podmianie nagrania odśwież katalog dla kolejnych uruchomień.
+- Opcjonalny cover.jpg (do 512 KiB) pojawia się po wybraniu misji
+  w bibliotece. Opcjonalne text/pl.json i text/en.json są obiektami JSON,
+  np. {"intro.line1":"Zaczynamy."}. Ustaw Translation key w celu
+  obsługującym napisy. /dyomlanguage pl, en lub auto zmienia język gracza.
+  Tekst z celu służy jako domyślny, jeśli brakuje tłumaczenia.
+- Check mission files zgłasza brakujące przypisania. Export ZIP zapisuje
+  paczkę na serwerze w exports/. Rozpakuj zawarty w niej folder do
+  missions na innym serwerze i użyj Refresh w Saved missions.
+  Save copy kopiuje też pliki misji. Zapis i nagrody zachowują kontrolę
+  uprawnień serwera.
 
 Instalacja
 1. Wgraj dyom_mta.zip do mods/deathmatch/resources. Możesz też rozpakować go do

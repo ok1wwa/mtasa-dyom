@@ -537,6 +537,17 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    end,false)
   end
  end
+ if field.key == "music" or field.key == "sound" or field.key == "snd_url" then
+  local width = w-inputX-48
+  guiSetSize(control,width-53,25,false)
+  local browse = guiCreateButton(inputX+width-49,y,49,25,"Files",false,pane)
+  addEventHandler("onClientGUIClick",browse,function(button)
+   if button ~= "left" then return end
+   if DyomMissionPackageEditor.open(nil,function(source)
+    if isElement(control) then guiSetText(control,source) end
+   end,restorePreview) then guiSetVisible(frame,false) end
+  end,false)
+ end
  if field.key == "target" then targetControl = control end
  end
  local readAnimation

@@ -247,7 +247,7 @@ D.types = {
     {"actorTask","Sequence"},{"actorAnimation","Animation"},{"modifyVehicle","Modify vehicle"},{"vehicleRoute","Drive route"},
     {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},
     {"missionItemCollect","Collect mission item"},{"missionItemDeliver","Deliver mission item"},
-    {"glue","Glue player to vehicle"},{"gunner","Mounted gunner"},{"retryPoint","Set retry point"},{"missionTimer","Mission timer"},{"money","Give / take money"},{"picture","Show picture"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
+    {"glue","Glue player to vehicle"},{"gunner","Mounted gunner"},{"retryPoint","Set respawn"},{"missionTimer","Mission timer"},{"money","Give / take money"},{"picture","Show picture"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
 }
 D.names = {collect="Placed pick-up",wait="Timeout"}
 for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
@@ -275,7 +275,7 @@ local interior = {n("interior","Interior ID",-1,-1,255)}
 local tail = {n("minimum","Minimum distance (m)",7,1,100),n("maximum","Maximum distance (m)",35,2,150),
     n("route","Move forward (m, 0 = stationary)",0,0,350)}
 -- Sound that starts with an objective and stops when the objective ends (mp3 / ogg link, Drive / Dropbox or YouTube).
-local audio = {t("sound","Sound link (plays during this objective)","",400),n("soundVolume","Sound volume %",80,0,100),
+local audio = {t("sound","Sound link or mission file","",400),n("soundVolume","Sound volume %",80,0,100),
     b("soundLoop","Loop the sound",false)}
 local base = {t("text","Objective text","",100),n("timeLimit","Time limit (seconds, 0 = off)",0,0,3600),
     audio[1],audio[2],audio[3]}
@@ -283,14 +283,15 @@ local markerColours = {c("markerColor","Marker colour","default",
     {"default","red","green","blue","yellow","orange","purple","white","cyan","pink"})}
 local objectivesWithMarkers = {checkpoint=true,collect=true,collectSet=true,approach=true,kill=true,
     enter=true,deliver=true,destroy=true,damage=true,photo=true,stalkVehicle=true,stalkActor=true,missionItemCollect=true,missionItemDeliver=true}
-local retryName = t("retryName","Retry point name","",40)
+local retryName = t("retryName","Respawn name","",40)
 
 -- Cutscenes: camera modes and frames. A frame is a camera position plus the point it looks at.
 D.cutsceneModes = {"static","linear","follow actor","actor first person","actor third person",
     "follow player","player first person","player third person"}
 D.cameraActorModes = {["follow actor"]=true,["actor first person"]=true,["actor third person"]=true}
 D.cameraFrameModes = {static=true,linear=true,["follow actor"]=true,["follow player"]=true}
-local cutsceneSubtitle = {t("text","Text","",160)}
+local subtitleKey = t("subtitleKey","Translation key","",64)
+local cutsceneSubtitle = {t("text","Text","",160),subtitleKey}
 local cutsceneOptions = {
     c("mode","Camera mode","static",D.cutsceneModes),
     n("target","Actor ID (actor modes)",1,1,100),
@@ -326,7 +327,7 @@ end
 local coords = {n("x","Position X",0,-8000,8000),n("y","Position Y",0,-8000,8000),n("z","Position Z",0,-8000,8000)}
 local extra = {
     checkpoint=fields(size,interior,{c("marker","Marker","cylinder",{"cylinder","corona","checkpoint","invisible"}),
-        b("inVehicle","Require driver in a vehicle"), b("saveRetryPoint","Set retry point on completion"),retryName},pickupIds),
+        b("inVehicle","Require driver in a vehicle"), b("saveRetryPoint","Set respawn on completion"),retryName},pickupIds),
     collect=fields({n("model","Object model ID",1274,300,19999),n("weapon","Weapon (0 = object)",0,0,46),
         n("ammo","Ammo",500,1,9999)},interior),
     parallel={c("taskA","Task A","Use object",taskChoices),n("refA","Target ID A",1,1,100),
@@ -396,7 +397,8 @@ function D.objective(kind)
     if kind == "cutscene" then return fields(cutsceneSubtitle,audio,cutsceneOptions,cutsceneFrames) end
     if kind == "changeEnvironment" or kind == "missionTimer" or kind == "money" then return fields({base[2]},extra[kind]) end
     if kind == "retryPoint" then return extra[kind] end
-    return fields(base,D.positions[kind] and coords or {},extra[kind] or {},
+    local translated = kind == "message" or kind == "dialogue" or kind == "playerDialogue" or kind == "phoneCall"
+    return fields(base,translated and {subtitleKey} or {},D.positions[kind] and coords or {},extra[kind] or {},
         objectivesWithMarkers[kind] and markerColours or {})
 end
 
@@ -490,16 +492,30 @@ end
 -- Picture links: direct png / jpg links, Google Drive and Dropbox share links (converted to direct downloads)
 function D.pictureUrl(text)
     text = tostring(text or ""):gsub("^%s+",""):gsub("%s+$","")
-    if text == "" then return nil,"Enter a picture link." end
+    if text == "" or D.audioFileId(text) then return nil,"Enter a picture link." end
     if D.youtubeId(text) then return nil,"That is a YouTube link, not a picture." end
     local url,err = D.musicUrl(text)
     if not url then return nil,(err:gsub("audio","picture")) end
     return url
 end
 
+function D.audioFileId(source)
+    if type(source) ~= "string" then return nil end
+    local name = source:match("^audio:(.+)$")
+    if not name or #name > 150 or name:find('[%c/\\:<>|?*"]') or name:sub(1,1) == "." then return nil end
+    local ext = name:lower():match("%.([a-z0-9]+)$")
+    if ext == "mp3" or ext == "ogg" or ext == "wav" then return name:lower() end
+end
+
+function D.subtitleKey(key)
+    return type(key) == "string" and #key <= 64 and key:match("^[%w_][%w_.%-]*$") and key or nil
+end
+
 function D.musicUrl(text)
     text = tostring(text or ""):gsub("^%s+",""):gsub("%s+$","")
     if text == "" then return "" end
+    local id = D.audioFileId(text)
+    if id then return "audio:" .. id end
     if #text > 400 then return nil,"The audio link is too long." end
     if not text:find("^https?://[%w%-%.]+") or text:find("[%c%s\"'<>]") then return nil,"The audio link must be a web address (http or https)." end
     local video,start = D.youtubeId(text)

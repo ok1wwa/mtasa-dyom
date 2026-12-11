@@ -172,6 +172,21 @@ function A.open(spec)
         h.radius = math.max(5,tonumber(spec.radius) or 40)
     end
     handles[h] = true
+    if DyomOptions.audioFileId(h.url) and h.preview then
+        local token = DyomMissionPackageEditor.token(h.url)
+        if not token then A.stop(h); return nil,"Select or refresh the mission audio file first." end
+        h.url = token
+    end
+    if type(h.url) == "string" and h.url:sub(1,6) == "asset:" then
+        h.kind = "local"
+        DyomMissionAssets.fetch(h.url,function(path,reason)
+            if h.stopped then return end
+            if not path then return fail(h,reason) end
+            h.url = path
+            if not openDirect(h) then fail(h,"The downloaded audio could not be decoded.") end
+        end)
+        return h
+    end
     local opened
     if A.isYoutube(h.url) then
         opened = openYoutube(h)

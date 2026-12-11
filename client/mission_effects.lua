@@ -33,7 +33,8 @@ addEventHandler("onClientElementDestroy",resourceRoot,function()
     if personalPickups[source] then removePersonalPickup(source) end
 end)
 addEvent("dyom:actorDialogue",true)
-addEventHandler("dyom:actorDialogue",resourceRoot,function(actor,text,seconds)
+addEventHandler("dyom:actorDialogue",resourceRoot,function(actor,text,seconds,translations)
+    text = DyomMissionAssets.translate(text,translations)
     dialogue = {actor=actor,text=text,untilTick=getTickCount()+seconds*1000}
 end)
 local bullets = {}

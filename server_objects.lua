@@ -79,8 +79,10 @@ local function installSound(s, id, spec)
     local entry = { id = id, spec = spec, hp = 1, maxHp = 1, broken = false, effect = true, sound = true }
     s.objects[id] = entry
     local snd = spec.sound
-    if snd.url ~= "" then
-        rawTriggerClient(sessionAudience(s), "dyom:soundSet", resourceRoot, id, snd.url, snd.volume,
+    local core = DyomCore.running[s.host]
+    local audioSource = DyomPackages.source(core and core.package,snd.url)
+    if audioSource ~= "" then
+        rawTriggerClient(sessionAudience(s), "dyom:soundSet", resourceRoot, id, audioSource, snd.volume,
             spec.x, spec.y, spec.z, snd.radius, snd.loop, spec.interior)
     end
     return entry

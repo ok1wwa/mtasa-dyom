@@ -1,0 +1,117 @@
+DyomMissionPackageEditor = {}
+local E = DyomMissionPackageEditor
+local missionKey,folder,catalog,window = nil,nil,{},nil
+
+function E.close()
+    if not window then return end
+    local old = window
+    window = nil
+    DyomMusic.stop()
+    destroyElement(old.frame)
+    if old.onClose then old.onClose() end
+end
+
+function E.setMission(key,path)
+    E.close()
+    missionKey,folder,catalog = key,path,{}
+end
+
+function E.token(source)
+    local id = DyomOptions.audioFileId(source)
+    for _,entry in ipairs(catalog) do
+        if entry.id == id then return entry.token end
+    end
+end
+
+function E.isOpen()
+    return window ~= nil
+end
+
+function E.open(draft,choose,onClose)
+    if not missionKey or (not folder and not draft) then
+        outputChatBox("[DYOM] Save the mission in a folder before adding local audio.",255,190,110)
+        return false
+    end
+    E.close()
+    local sw,sh = guiGetScreenSize()
+    local w,h = math.min(540,sw-16),math.min(395,sh-16)
+    local frame = guiCreateWindow((sw-w)/2,(sh-h)/2,w,h,"Mission files",false)
+    guiWindowSetSizable(frame,false)
+    local path = guiCreateEdit(12,33,w-24,24,folder and "missions/" .. folder .. "/audio/" or "Save this mission in a folder to use local audio.",false,frame)
+    guiEditSetReadOnly(path,true)
+    local grid = guiCreateGridList(12,64,w-24,h-191,false,frame)
+    guiGridListSetSortingEnabled(grid,false)
+    guiGridListAddColumn(grid,"Audio file",0.73)
+    guiGridListAddColumn(grid,"KiB",0.20)
+    local status = guiCreateMemo(12,h-119,w-24,52,"Reading audio catalog…",false,frame)
+    guiMemoSetReadOnly(status,true)
+    window = {frame=frame,grid=grid,status=status,onClose=onClose,draft=draft}
+    local function button(label,x,y,width,fn)
+        local control = guiCreateButton(x,y,width,23,label,false,frame)
+        addEventHandler("onClientGUIClick",control,function(button)
+            if button == "left" then fn() end
+        end,false)
+        return control
+    end
+    local function selected(fn)
+        return function()
+            local row = catalog[guiGridListGetSelectedItem(grid)+1]
+            if not row then return guiSetText(status,"Select an audio file.") end
+            fn(row)
+        end
+    end
+    local function request(action)
+        local data = draft and action == "check" and draft()
+        if action == "check" and not data then return end
+        triggerServerEvent("dyom:missionPackageFiles",resourceRoot,missionKey,action,data or nil)
+    end
+    local col = (w-30)/3
+    if folder then
+        button("Refresh audio",12,h-61,col,function() request("refresh") end)
+        button("Preview / stop",15+col,h-61,col,selected(function(row) DyomMusic.preview(row.token,70) end))
+    end
+    if choose then
+        button("Use selected",18+col*2,h-61,col,selected(function(row)
+            choose("audio:" .. row.id)
+            E.close()
+        end))
+    elseif draft then
+        if folder then
+            button("Check mission files",18+col*2,h-61,col,function() request("check") end)
+            button("Export ZIP",12,h-34,col,function()
+                triggerServerEvent("dyom:exportMissionPackage",resourceRoot)
+            end)
+        end
+        button("Save copy",15+col,h-34,col,function()
+            local data = draft()
+            if data then triggerServerEvent("dyom:copyMissionPackage",resourceRoot,data) end
+        end)
+    end
+    button("Close",18+col*2,h-34,col,E.close)
+    guiBringToFront(frame)
+    if folder then request("list")
+    else guiSetText(status,"Save to convert your mission, or choose Save copy. Give the copy a new title if its folder already exists.") end
+    return true
+end
+
+addEvent("dyom:missionPackageCatalog",true)
+addEventHandler("dyom:missionPackageCatalog",resourceRoot,function(key,rows,issues,action)
+    if key ~= missionKey then return end
+    catalog = rows
+    if not window then return end
+    local grid = window.grid
+    guiGridListClear(grid)
+    for _,entry in ipairs(rows) do
+        local index = guiGridListAddRow(grid)
+        guiGridListSetItemText(grid,index,1,entry.name,false,false)
+        guiGridListSetItemText(grid,index,2,("%.1f"):format(entry.size/1024),false,true)
+    end
+    local summary = action == "check" and (#issues == 0 and "All referenced files are available." or "Mission file check:")
+        or ("%d audio files in the catalog."):format(#rows)
+    guiSetText(window.status,summary .. (#issues > 0 and "\n" .. table.concat(issues,"\n") or ""))
+end)
+
+addEvent("dyom:missionPackageError",true)
+addEventHandler("dyom:missionPackageError",resourceRoot,function(key,reason)
+    if key == missionKey and window then guiSetText(window.status,tostring(reason)) end
+end)

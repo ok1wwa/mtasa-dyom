@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 - Mission packages
+
+- Save missions in author-and-title folders with optional local audio, cover art and translations.
+- Refresh the audio catalog in the editor and download selected files through MTA, including in co-op.
+- Validate, copy and export complete mission folders. Existing standalone mission JSON files still load.
+- Keep selected object previews beside the editor panel and rename the retry objective to Set respawn.
+
+
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
