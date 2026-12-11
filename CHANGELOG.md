@@ -3,6 +3,9 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## Unreleased
+- Browse skins displays and searches the MTA:SA model names for player and actor skins (for example, `swmotr1` for ID 77 and `fam2` for ID 106).
+
 ## 0.5.12 - Legacy: weaker enemies
 - Legacy actor health: up to 100 stays as set; health above 100 counts a quarter, at most 150 (DYOM 250 -> 138, 500 -> 150; was capped at 200). Applies to actors and kill targets.
 - Legacy actors deal half damage to players (also in co-op: each player's game reduces the damage it takes). Police keep their own scaling.
