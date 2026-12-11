@@ -45,6 +45,8 @@ function E.open(draft,choose,onClose,soundSource)
     guiGridListAddColumn(grid,"KiB",0.20)
     local status = guiCreateMemo(12,h-119,w-24,52,"Reading audio catalog…",false,frame)
     guiMemoSetReadOnly(status,true)
+    local progress = guiCreateProgressBar(12,h-81,w-24,12,false,frame)
+    guiSetVisible(progress,false)
     window = {frame=frame,grid=grid,status=status,onClose=onClose,draft=draft,selectedId=DyomOptions.audioFileId(soundSource)}
     local function button(label,x,y,width,fn)
         local control = guiCreateButton(x,y,width,23,label,false,frame)
@@ -68,11 +70,23 @@ function E.open(draft,choose,onClose,soundSource)
     local col = (w-30)/3
     if folder then
         button("Refresh audio",12,h-61,col,function() request("refresh") end)
-        button("Preview / stop",15+col,h-61,col,selected(function(row)
-            DyomMusic.preview(row.token,70,function(message)
-                if isElement(status) then guiSetText(status,message) end
+        local function previewStatus(message,loading)
+            if not window or window.frame ~= frame then return end
+            window.downloading = loading
+            guiSetText(status,message)
+            guiSetSize(status,w-24,loading and 34 or 52,false)
+            guiSetVisible(progress,loading)
+        end
+        local startPreview = selected(function(row)
+            guiProgressBarSetProgress(progress,0)
+            DyomMusic.preview(row.token,70,previewStatus,function(received,total)
+                if isElement(progress) then guiProgressBarSetProgress(progress,100*received/total) end
             end)
-        end))
+        end)
+        button("Preview / stop",15+col,h-61,col,function()
+            if DyomMusic.isPreviewing() then DyomMusic.preview(nil,nil,previewStatus)
+            else startPreview() end
+        end)
     end
     if choose then
         button("Use selected",18+col*2,h-61,col,selected(function(row)
@@ -123,7 +137,9 @@ addEventHandler("dyom:missionPackageCatalog",resourceRoot,function(key,rows,issu
     elseif action == "check" then
         summary = #issues == 0 and "All referenced files are available." or "Mission file check:"
     end
-    guiSetText(window.status,summary .. (#issues > 0 and "\n" .. table.concat(issues,"\n") or ""))
+    if not window.downloading then
+        guiSetText(window.status,summary .. (#issues > 0 and "\n" .. table.concat(issues,"\n") or ""))
+    end
 end)
 
 addEvent("dyom:missionPackageError",true)

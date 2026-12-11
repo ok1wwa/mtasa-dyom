@@ -212,15 +212,32 @@ now = 3500
 events.onClientPreRender(16)
 assert(not dyomCutsceneActive and sounds[1].destroyed)
 
-local status
-local other = "OggS-preview-standalone"
+local status,loading,received = nil,false,{}
+local other = "OggS-preview-standalone" .. string.rep("a",chunkSize)
 local otherToken = "asset:ogg:" .. hash("sha256",other)
-assert(DyomMusic.preview(otherToken,70,function(text) status = text end))
-assert(status:match("^Downloading") and #sounds == 1)
-events["dyom:missionAsset"](otherToken,0,#other,other)
-assert(status:match("^Preview started") and #sounds == 2 and not sounds[2].loop)
-assert(not DyomMusic.preview(otherToken,70,function(text) status = text end))
-assert(status == "Preview stopped." and sounds[2].destroyed)
+local function previewStatus(text,active)
+    status,loading = text,active
+end
+assert(DyomMusic.preview(otherToken,70,previewStatus,function(bytes,total)
+    assert(total == #other)
+    received[#received+1] = bytes
+end))
+assert(status:match("^Downloading") and loading and #sounds == 1)
+events["dyom:missionAsset"](otherToken,0,#other,other:sub(1,chunkSize))
+assert(loading and received[1] == chunkSize and #sounds == 1)
+events["dyom:missionAsset"](otherToken,chunkSize,#other,other:sub(chunkSize+1))
+assert(status:match("^Preview started") and not loading and #sounds == 2 and not sounds[2].loop)
+assert(received[2] == #other)
+assert(not DyomMusic.preview(otherToken,70,previewStatus))
+assert(status == "Preview stopped." and not loading and sounds[2].destroyed)
+
+local stoppedClip = "OggS-stopped-standalone"
+local stoppedToken = "asset:ogg:" .. hash("sha256",stoppedClip)
+assert(DyomMusic.preview(stoppedToken,70,previewStatus,function() error("Received progress after stopping") end))
+assert(loading)
+assert(not DyomMusic.preview(nil,nil,previewStatus))
+events["dyom:missionAsset"](stoppedToken,0,#stoppedClip,stoppedClip)
+assert(status == "Preview stopped." and not loading and #sounds == 2)
 
 local cancelClip = "OggS-cancelled"
 local cancelToken = "asset:ogg:" .. hash("sha256",cancelClip)
