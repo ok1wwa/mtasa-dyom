@@ -1,23 +1,33 @@
 # Changelog
 
-## 0.7.1 - Trunk editor
-
-- Put trunk settings in a separate vehicle editor tab, with six slots and an ammo or points field below each item.
-- Close the trunk when the player walks away, including in missions saved with the old option disabled.
-
-## 0.7.0 - Mission packages
-
-- Save missions in author-and-title folders with optional local audio, cover art and translations.
-- Refresh the audio catalog in the editor and download selected files through MTA, including in co-op.
-- Validate, copy and export complete mission folders. Existing standalone mission JSON files still load.
-- Keep selected object previews beside the editor panel and rename the retry objective to Set respawn.
-
-
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
 ## Unreleased
-- Browse skins displays and searches the MTA:SA model names for player and actor skins (for example, `swmotr1` for ID 77 and `fam2` for ID 106).
+
+- **Export ZIP** now announces in chat when archiving starts. The completion message gives the path to the ZIP on the server.
+- **Browse skins** displays and searches the MTA:SA model names for player and actor skins (for example, `swmotr1` for ID 77 and `fam2` for ID 106).
+
+## 0.7.1 - Mission editor and trunk refinements
+
+- Vehicle settings have a dedicated **Trunk** tab with six slots in two rows and an **Ammo** field below each item. The trunk always closes when the player walks away, including in missions that previously disabled this behaviour.
+- The **Open trunk [E]** hint sits near the rear edge of each vehicle. Sentinel trunk items sit farther inside the boot, with tighter spacing and smaller models.
+- **Vehicle Workshop** preserves the open or closed state of the doors, hood and trunk when applying changes or placing a new vehicle.
+- Right-click menus include **Duplicate** below **Cut** and **Move** below **Delete** for actors, vehicles, objects and objectives. **Duplicate** inserts copies after the selected rows without changing the clipboard. **Move** uses the position editor, camera settings or objective order as appropriate.
+- Removed the separate **Clone actor** and **Clone vehicle** buttons. Their actions are available from the right-click menus. **Draw route (freecam)** occupies the old vehicle button position.
+- Reordered the actor placement controls, aligned the objective buttons within each row and renamed **Play from here** to **Play from selected objective**. The object controls now use **Spawn at** and **Hide at**, and the mission marker setting is **Show marker**.
+- **Mission audio** and sound objects use a full-width **Choose** button for local files. Cutscene previews play the assigned sound, and local audio previews show actual download progress.
+- **Stats** shows the local audio file count, total size and maximum file size in MB. **Refresh audio** handles MTA directory paths and reports why a file was skipped.
+- The mission library remembers the owner when a folder is temporarily removed and restored. A previously imported package can also be edited by its matching author account when the folder uses that account's prefix.
+- The respawn confirmation shows the number of the objective at which the respawn was set.
+
+## 0.7.0 - Mission packages
+
+- Save missions in `missions/<author>_<title>/`, with `mission.json`, optional cover art and per-language subtitles. Older standalone mission JSON files still load.
+- Drop MP3, OGG or WAV files into a mission's `audio/` folder and use **Mission files → Refresh audio** to generate `audio.xml`. Assign local audio to mission music, objectives, cutscenes or 3D sound objects.
+- MTA transfers local audio to players on demand, including in co-op, and caches it for replay. New recordings can be added without restarting the resource or setting up separate hosting.
+- Check referenced files, save a copy of a mission and its assets, or export the whole folder as a ZIP from **Mission files**.
+- Selected object previews appear in the free space beside the editor. The retry objective is named **Set respawn**.
 
 ## 0.6.6 - Seats: only a chosen driver's seat makes a player drive
 - Reverted 0.6.5's change for legacy "sit in car / enter car": a driver's seat chosen in DYOM (with or without driving behaviour) puts the player behind the wheel again, as in DYOM.
