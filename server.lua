@@ -1235,7 +1235,54 @@ setTimer(function()
     end
 end,100,0)
 
+-- Actors standing on mission objects (a stack of hay bales, a crate, a scaffold): in a player's game the actor can
+-- appear a moment before the object's collision does, drop into it and end up stuck inside it. Such actors are
+-- held in place until a player's game reports that the ground under them is there (client/ground_fix.lua).
+local function holdOnObjects(s,peds)
+    if #peds == 0 then return end
+    for _,ped in ipairs(peds) do
+        if isElement(ped) and not isPedInVehicle(ped) then setElementFrozen(ped,true) end
+    end
+    after(s,300,function()
+        local objects = {}
+        for _,object in ipairs(getElementsByType("object",resourceRoot)) do
+            if getElementDimension(object) == s.dim then objects[#objects+1] = object end
+        end
+        for _,ped in ipairs(peds) do
+            if isElement(ped) and not isPedInVehicle(ped) then
+                local x,y,z = getElementPosition(ped)
+                local onObject = false
+                for _,object in ipairs(objects) do
+                    local ox,oy,oz = getElementPosition(object)
+                    if math.abs(ox-x) <= 4 and math.abs(oy-y) <= 4 and oz <= z+0.5 and oz >= z-7
+                        and getElementInterior(object) == getElementInterior(ped) then
+                        onObject = true
+                        break
+                    end
+                end
+                if onObject then setElementData(ped,"dyom:hold",true,true,"deny")
+                else setElementFrozen(ped,false) end
+            end
+        end
+    end)
+end
+
+local function releaseHold(ped)
+    if isElement(ped) and getElementData(ped,"dyom:hold") then
+        removeElementData(ped,"dyom:hold")
+        setElementFrozen(ped,false)
+    end
+end
+
+addEvent("dyom:holdRelease",true)
+addEventHandler("dyom:holdRelease",resourceRoot,function(ped)
+    local s = client and (running[client] or guests[client])
+    if s and isElement(ped) and getElementType(ped) == "ped" and getElementDimension(ped) == s.dim then releaseHold(ped) end
+end)
+addEventHandler("onPedDamage",root,function() releaseHold(source) end)
+
 local function updateStage(s,index,restored)
+    local created = {}
     local groups = {
         {"vehicles",s.vehs,startVehicle,2.5,{110,210,255}},
         {"peds",s.peds,startActor,2.4,{255,100,80}},
@@ -1263,6 +1310,7 @@ local function updateStage(s,index,restored)
                 element = constructor(s,spec,id)
                 if not element then return false, ("Cannot create %s #%d."):format(key,id) end
                 elements[id] = element
+                if key == "peds" then created[#created+1] = element end
                 if row.arrow then
                     local color = D.arrowColors[row.arrowColor] or rgb
                     local marker = arrow(s,s.all,element,height,color[1],color[2],color[3],row.arrowSize)
@@ -1290,6 +1338,7 @@ local function updateStage(s,index,restored)
             end
         end
     end
+    holdOnObjects(s,created)
     if restored then return true end
     for id,row in ipairs(s.m.vehicles) do
         if row.spawn==index and row.drivePath and row.drivePath~="" and not setVehicleRoute(s,s.vehs[id],row) then
