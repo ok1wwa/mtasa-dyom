@@ -538,6 +538,9 @@ function D.musicUrl(text)
     return text
 end
 
+-- share of the normal damage that mission actors deal to players (MTA peds hit much harder than in single player)
+D.actorDamage = 0.5
+
 function D.waypoints(path)
     local result = {}
     for point in (path .. ";"):gmatch("(.-);") do
@@ -547,6 +550,41 @@ function D.waypoints(path)
         result[#result+1] = {x,y,z}
     end
     return result
+end
+
+-- Has a walker reached this route point? Shared by actor routes, action steps and the player route so they all
+-- agree. Besides "close enough", a point counts as reached when the walker ran past it (it is behind, close by:
+-- no circling round it) or when it is out of reach above / below (placed in the air or under the ground).
+-- rot = the walker's heading in degrees (optional).
+function D.waypointReached(x,y,z,point,speed,rot)
+    local dx,dy = point[1]-x,point[2]-y
+    local flat = math.sqrt(dx*dx+dy*dy)
+    local dz = math.abs(z-(point[3] or z))
+    local radius = (speed == "sprint" and 2.0) or (speed == "run" and 1.6) or 1.2
+    if flat <= radius and dz <= 4 then return true end
+    if flat <= 3 and dz > 4 then return true end
+    if rot and flat <= 3.5 and flat > 0.01 then
+        local toward = -math.deg(math.atan2(dx,dy))
+        local diff = math.abs(((toward-rot+180)%360)-180)
+        if diff > 110 then return true end
+    end
+    return false
+end
+
+-- Progress watch for one walker: returns true when it has not got closer to the point for `ms` (stuck at a
+-- wall, a fence, a point it can never reach) so the caller can give that point up instead of trying forever.
+function D.waypointStuck(watch,point,flat,now,ms)
+    local paused = watch.seen and now-watch.seen > 1500   -- not walking for a while (fight, cutscene): start over
+    watch.seen = now
+    if watch.point ~= point or paused then
+        watch.point,watch.best,watch.at = point,flat,now
+        return false
+    end
+    if flat < watch.best-0.5 then
+        watch.best,watch.at = flat,now
+        return false
+    end
+    return now-watch.at > (ms or 5000)
 end
 
 function D.readActorActions(actions)

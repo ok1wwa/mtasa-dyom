@@ -62,6 +62,18 @@ function C.clearPath(ped, x, y, z, tx, ty, tz)
 end
 
 -- will a shot reach the target (and not a friend standing in between)?
+-- Can a shooter at x,y,z hit the target? The target's own car does not count as an obstacle: a player in a car
+-- is shot through it (the car takes the bullets, as in single player).
+function C.lineOfFire(shooter, target, x, y, z, tx, ty, tz)
+    local car = isElement(target) and getElementType(target) ~= "vehicle" and getPedOccupiedVehicle(target)
+    if not car then
+        return isLineOfSightClear(x, y, z, tx, ty, tz, true, true, false, true, false, false, false, shooter)
+    end
+    local hit, _, _, _, element = processLineOfSight(x, y, z, tx, ty, tz, true, true, false, true, false, false,
+        false, false, shooter)
+    return not hit or element == car or element == target
+end
+
 function C.safeShot(ped, target, x, y, z, tx, ty, tz)
     local hit, _, _, _, element = processLineOfSight(x, y, z, tx, ty, tz,
         true, true, true, true, false, false, false, false, ped)

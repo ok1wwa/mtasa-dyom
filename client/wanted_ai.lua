@@ -207,7 +207,47 @@ local function nearestLivingPlayer(x, y, z, dim, intId)
     return best, bestDist
 end
 
+-- 3+ stars: a cop in a car (the passenger, or the rider of a bike) leans out and fires bursts at the player
+-- and their car now and then, as in single player.
+local drivebys = setmetatable({}, {__mode = "k"})   -- [ped] = {fireUntil=, nextAt=}
+local function copDriveby(ped, veh, target, x, y, z, tx, ty, tz, dist, accuracy)
+    local st = drivebys[ped]
+    local seat = getPedOccupiedVehicleSeat(ped)
+    local shooter = seat ~= 0 or (getVehicleMaxPassengers(veh) or 0) == 0
+    if wantedState.stars < 3 or not shooter or dist > 45 or getPedWeapon(ped) ~= 29 then
+        if st then
+            drivebys[ped] = nil
+            setPedControlState(ped, "vehicle_fire", false)
+            setPedDoingGangDriveby(ped, false)
+        end
+        return
+    end
+    local now = getTickCount()
+    if not st then
+        st = { fireUntil = 0, nextAt = now + math.random(800, 2500) }
+        drivebys[ped] = st
+    end
+    if now >= st.nextAt then
+        st.fireUntil = now + math.random(1200, 2000)
+        st.nextAt = st.fireUntil + math.random(2500, 4500) - wantedState.stars * 250
+    end
+    local clear = C.lineOfFire(veh, target, x, y, z + 0.7, tx, ty, tz + 0.5)
+    local firing = now < st.fireUntil and clear
+    setPedDoingGangDriveby(ped, now < st.fireUntil + 600)
+    local spread = (100 - (accuracy or 25)) / 100 * 3.0
+    setPedAimTarget(ped, tx + (math.random() - 0.5) * spread, ty + (math.random() - 0.5) * spread, tz + 0.2)
+    local m = getElementMatrix(veh)
+    local side = m and ((tx - x) * m[1][1] + (ty - y) * m[1][2]) or 0
+    setPedControlState(ped, "vehicle_look_left", side < 0)
+    setPedControlState(ped, "vehicle_look_right", side >= 0)
+    setPedControlState(ped, "vehicle_fire", firing)
+end
+
 local function clearCopControls(ped)
+    if drivebys[ped] then
+        drivebys[ped] = nil
+        if isPedInVehicle(ped) then setPedDoingGangDriveby(ped, false) end
+    end
     setPedControlState(ped, "aim_weapon", false)
     setPedControlState(ped, "fire", false)
     setPedControlState(ped, "forwards", false)
@@ -457,8 +497,9 @@ setTimer(function()
                                     end
                                 end, 120, 1)
                             end
-                        elseif getVehicleOccupant(veh, 0) == ped then
-                            drivePoliceVehicle(ped, veh, target, dist)
+                        else
+                            if getVehicleOccupant(veh, 0) == ped then drivePoliceVehicle(ped, veh, target, dist) end
+                            copDriveby(ped, veh, target, x, y, z, tx, ty, tz, dist, info.accuracy)
                         end
                     end
                 else

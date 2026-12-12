@@ -1,11 +1,10 @@
 -- Entrances and exits (the yellow arrows of single player) inside missions.
 --
--- MTA has no single-player entrances of its own; servers get them from the default "interiors"
--- resource, whose markers live in the normal world (dimension 0). A mission runs in a dimension of
--- its own, so those markers were missing there and missions that send the player into a building
--- could not be finished. This file reads the interiors resource's entrance list (interiorEntry /
--- interiorReturn elements, linked by id / refid) and puts the same warp points into each mission's
--- dimension, for every player of the mission.
+-- MTA has no single-player entrances of its own. DYOM brings its own list (enex_data.lua, the same
+-- warp points as the server's "interiors" resource, which is no longer needed) and puts them into each
+-- mission's dimension, for every player of the mission. Several entrances share one room (24/7 shops,
+-- Ammu-Nations, burger bars...): the room gets one exit, and it takes each player back out through the
+-- entrance they came in by.
 
 DyomEnex = {}
 local E = DyomEnex
@@ -14,49 +13,23 @@ local COOLDOWN_MS = 2500
 local FADE_MS = 450
 local SIZE = 1.4
 
-local pairsCache          -- list of {a={x,y,z,rot,int}, b={...}|nil (one way)}
-local sessions = {}       -- [mission] = {markers = {[marker] = {to=side}}}
+local pairsCache          -- list of {id=, a={x,y,z,rot,int} outside, b={...} inside}
+local sessions = {}       -- [mission] = {markers = {[marker] = {to=side} | {exit=list of pairs}}, came={[player]=pair}}
 local cooldown = {}       -- [player] = tick
 
-local function num(element, key, default)
-    return tonumber(getElementData(element, key)) or default
+local function side(x, y, z, rot, int)
+    return {x=x, y=y, z=z, rot=rot or 0, int=int or 0}
 end
 
-local function side(element)
-    return {x=num(element,"posX"),y=num(element,"posY"),z=num(element,"posZ"),rot=num(element,"rotation",0),
-        int=math.floor(num(element,"interior",0))}
-end
-
--- the interiors resource's warp points; read again when that resource (re)starts
 local function loadPairs()
     if pairsCache then return pairsCache end
-    local returns = {}
-    for _, element in ipairs(getElementsByType("interiorReturn")) do
-        local ref = getElementData(element, "refid")
-        if ref then returns[tostring(ref)] = element end
-    end
     local list = {}
-    for _, entry in ipairs(getElementsByType("interiorEntry")) do
-        local a = side(entry)
-        local id = getElementData(entry, "id") or getElementID(entry)
-        local back = id and returns[tostring(id)]
-        -- the same rooms are offered in several dimensions of the normal world: one copy is enough
-        local dim = num(entry, "dimension", 0)
-        if a.x and a.y and a.z and back and dim == 0 then
-            local b = side(back)
-            if b.x and b.y and b.z then
-                local oneway = tostring(getElementData(entry, "oneway")) == "true"
-                list[#list+1] = {a=a, b=b, oneway=oneway}
-            end
-        end
+    for _, row in ipairs(DyomEnexData or {}) do
+        list[#list+1] = {id=row[1], a=side(row[2],row[3],row[4],row[5],row[6]), b=side(row[7],row[8],row[9],row[10],row[11])}
     end
     pairsCache = list
     return list
 end
-
-addEventHandler("onResourceStart", root, function(resource)
-    if getResourceName(resource) == "interiors" then pairsCache = nil end
-end)
 
 local function warp(mission, player, to)
     local now = getTickCount()
@@ -77,12 +50,12 @@ local function warp(mission, player, to)
     end, FADE_MS, 1)
 end
 
-local function marker(session, dim, at, to)
+local function marker(session, dim, at, info)
     local m = createMarker(at.x, at.y, at.z + 0.6, "arrow", SIZE, 255, 220, 40, 200)
     if not m then return end
     setElementInterior(m, at.int)
     setElementDimension(m, dim)
-    session.markers[m] = {to=to}
+    session.markers[m] = info
 end
 
 -- called by the mission runtime once the mission's dimension is set
@@ -90,12 +63,24 @@ function E.start(mission)
     if not mission or sessions[mission] then return end
     local list = loadPairs()
     if #list == 0 then return end
-    local session = {markers={}}
+    local session = {markers={}, came=setmetatable({},{__mode="k"})}
     sessions[mission] = session
+    -- one exit per room: inside points of the same interior closer than 2 m are the same door
+    local exits = {}
     for _, pair in ipairs(list) do
-        marker(session, mission.dim, pair.a, pair.b)
-        if not pair.oneway then marker(session, mission.dim, pair.b, pair.a) end
+        marker(session, mission.dim, pair.a, {to=pair.b, pair=pair})
+        local found
+        for _, exit in ipairs(exits) do
+            local b = exit.at
+            if b.int == pair.b.int and math.abs(b.x-pair.b.x) < 2 and math.abs(b.y-pair.b.y) < 2 and math.abs(b.z-pair.b.z) < 2 then
+                found = exit
+                break
+            end
+        end
+        if found then found.pairs[#found.pairs+1] = pair
+        else exits[#exits+1] = {at=pair.b, pairs={pair}} end
     end
+    for _, exit in ipairs(exits) do marker(session, mission.dim, exit.at, {exit=exit.pairs}) end
 end
 
 function E.stop(mission)
@@ -116,7 +101,16 @@ addEventHandler("onMarkerHit", resourceRoot, function(player, sameDimension)
             if mission.failed or mission.done or (mission.hidden and mission.hidden[player])
                 or (mission.routeFollowers and mission.routeFollowers[player]) or isElementFrozen(player) then return end
             if getElementInterior(player) ~= getElementInterior(source) then return end
-            return warp(mission, player, entry.to)
+            if entry.to then
+                session.came[player] = entry.pair
+                return warp(mission, player, entry.to)
+            end
+            -- an exit: back out through the entrance this player used, else the first one of the room
+            local back = entry.exit[1]
+            for _, pair in ipairs(entry.exit) do
+                if pair == session.came[player] then back = pair end
+            end
+            return warp(mission, player, back.a)
         end
     end
 end)
@@ -124,9 +118,5 @@ end)
 addEventHandler("onPlayerQuit", root, function() cooldown[source] = nil end)
 
 addCommandHandler("dyomenex", function(player)
-    pairsCache = nil
-    local count = #loadPairs()
-    outputChatBox(count > 0 and ("[DYOM] %d entrances found; missions started from now on get them."):format(count)
-        or "[DYOM] No entrances found: start the 'interiors' resource (it ships with the MTA server).",
-        player, 255, 220, 40)
+    outputChatBox(("[DYOM] %d entrances are built in; every mission gets them."):format(#loadPairs()), player, 255, 220, 40)
 end)

@@ -45,7 +45,8 @@ local function checkHandover(ped,target)
         triggerServerEvent("dyom:pedHandover",resourceRoot,ped,target)
     end
 end
-local jumped = setmetatable({},{__mode="k"})        -- [ped] = id of the jump step already performed
+local jumped = setmetatable({},{__mode="k"})
+local reachedStep = setmetatable({},{__mode="k"})   -- [ped] = action point already reached (stand, do not turn back)        -- [ped] = id of the jump step already performed
 local routeBroken = setmetatable({},{__mode="k"})   -- [ped] = true once a route-first actor broke off its route / animation
 function dyomProvokePed(ped,player)
     if isElement(ped) and isElement(player) and getElementType(player) == "player" then
@@ -157,8 +158,7 @@ local function attack(ped, target)
     local accuracy = getElementData(ped, "dyom:accuracy") or 50
 
     if weapon > 15 and (weapon < 22 or weapon > 34 or getPedTotalAmmo(ped) > 0) then   -- carries a usable gun
-        local clear = isLineOfSightClear(x, y, z + 0.7, tx, ty, tz + 0.7,
-            true, true, false, true, false, false, false, ped)
+        local clear = C.lineOfFire(ped, target, x, y, z + 0.7, tx, ty, tz + 0.7)
         -- lower accuracy = wider aim spread and fewer shots
         local spread = (100 - accuracy) / 100 * 2.0
         setPedAimTarget(ped,
@@ -253,12 +253,17 @@ local function seekCover(ped,home,x,y,z,tx,ty,tz)
     end
 end
 
+local walkWatch = setmetatable({},{__mode="k"})   -- [ped] = progress watch (D.waypointStuck)
 local function followWaypoints(ped,path,index,loop,speed,x,y,z)
     if not path or not path[index] then return index end
+    local _,_,rot = getElementRotation(ped)
+    local watch = walkWatch[ped] or {}
+    walkWatch[ped] = watch
     for _=1,#path do
         local point = path[index]
         local horizontal = getDistanceBetweenPoints2D(x,y,point[1],point[2])
-        if horizontal > 1.1 or math.abs(z-point[3]) > 2.5 then
+        if not D.waypointReached(x,y,z,point,speed,rot)
+            and not D.waypointStuck(watch,point,horizontal,getTickCount(),6000) then
             setElementRotation(ped,0,0,findRotation(x,y,point[1],point[2]),"default",true)
             crouch(ped,speed=="crouch")
             setPedControlState(ped,"walk",speed=="walk" or speed=="crouch" or horizontal<=2.5)
@@ -409,7 +414,7 @@ setTimer(function()
             setPedDoingGangDriveby(ped,target~=nil)
             if target then
                 local tx,ty,tz=getElementPosition(target)
-                local clear=isLineOfSightClear(x,y,z+0.7,tx,ty,tz+0.7,true,true,false,true,false,false,false,vehicle)
+                local clear=C.lineOfFire(vehicle,target,x,y,z+0.7,tx,ty,tz+0.7)
                 local matrix=getElementMatrix(vehicle)
                 local side=matrix and ((tx-x)*matrix[1][1]+(ty-y)*matrix[1][2]) or 0
                 setPedAimTarget(ped,tx,ty,tz+0.3)
@@ -482,9 +487,13 @@ setTimer(function()
             else
                 idle(ped)
             end
-            if action.kind=="move" then
+            if action.kind=="move" and type(action.path)=="table" and action.path[1] then
                 local x,y,z = getElementPosition(ped)
-                followWaypoints(ped,action.path,1,false,action.speed,x,y,z)
+                local point = action.path[1]
+                local key = ("%.2f,%.2f"):format(point[1],point[2])
+                if reachedStep[ped] ~= key then
+                    if followWaypoints(ped,action.path,1,false,action.speed,x,y,z) > 1 then reachedStep[ped] = key end
+                end
             end
         elseif getElementData(ped,"dyom:scriptedAnim") and not vehicle and isElementSyncer(ped) then
             idle(ped)
@@ -525,7 +534,7 @@ setTimer(function()
                     local alert = alertUntil[ped] and now < alertUntil[ped]
                     local _,_,rz = getElementRotation(ped)
                     visible = (alert or D.inCone(x,y,rz,tx,ty,ai.coneAngle))
-                        and isLineOfSightClear(x,y,z+0.7,tx,ty,tz+0.7,true,false,false,true,false,false,false,ped)
+                        and C.lineOfFire(ped,other,x,y,z+0.7,tx,ty,tz+0.7)
                     if visible and d <= attackRadius then
                         if not alert then triggerServerEvent("dyom:actorNoticed",resourceRoot,ped) end
                         alertUntil[ped] = now+(tonumber(ai.alertSeconds) or 10)*1000
@@ -538,7 +547,7 @@ setTimer(function()
                 end
                 -- the player who just shot it counts as closer: it answers its attacker first
                 local rank = (anger and anger.by == other) and d*0.5 or d
-                if visible and rank < best and d <= attackRadius and (not useTactics or clearPath(ped,x,y,z+0.75,tx,ty,tz+0.45)) then
+                if visible and rank < best and d <= attackRadius and (not useTactics or C.lineOfFire(ped,other,x,y,z+0.75,tx,ty,tz+0.45)) then
                     target,best = other,rank
                 end
             end
@@ -555,7 +564,7 @@ setTimer(function()
                     and getElementDimension(other) == dimension then
                     local d = distance(other)
                     local tx,ty,tz = getElementPosition(other)
-                    if d <= attackRadius and d < best and (not useTactics or clearPath(ped,x,y,z+0.75,tx,ty,tz+0.45)) then best,target = d,other end
+                    if d <= attackRadius and d < best and (not useTactics or C.lineOfFire(ped,other,x,y,z+0.75,tx,ty,tz+0.45)) then best,target = d,other end
                 end
             end
             if not target and legacy[ped] and legacy[ped].fighting then

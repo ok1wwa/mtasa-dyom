@@ -6,7 +6,8 @@ addEvent("dyom:objective", true)
 addEvent("dyom:started", true)
 addEvent("dyom:ended", true)
 
-local route          -- {points=, index=, speed=, lock=}
+local D = DyomOptions
+local route          -- {points=, index=, speed=, lock=, watch=}
 local lastDuckTap = 0
 
 local function findRotation(x1, y1, x2, y2)
@@ -29,7 +30,7 @@ end
 addEventHandler("dyom:playerRoute", resourceRoot, function(data)
     stop()
     if type(data) ~= "table" or type(data.points) ~= "table" or #data.points == 0 then return end
-    route = { points = data.points, index = 1, speed = data.speed or "walk", lock = data.lock ~= false }
+    route = { points = data.points, index = 1, speed = data.speed or "walk", lock = data.lock ~= false, objective = data.objective }
     if route.lock then toggleAllControls(false, true, false) end
 end)
 
@@ -46,13 +47,20 @@ addEventHandler("onClientPreRender", root, function()
     local x, y, z = getElementPosition(localPlayer)
     local points = route.points
     local point = points[route.index]
-    while point and getDistanceBetweenPoints2D(x, y, point[1], point[2]) <= 1.1 and math.abs(z - (point[3] or z)) <= 2.5 do
+    local _, _, rot = getElementRotation(localPlayer)
+    route.watch = route.watch or {}
+    while point and (D.waypointReached(x, y, z, point, route.speed, rot)
+        or D.waypointStuck(route.watch, point, getDistanceBetweenPoints2D(x, y, point[1], point[2]), getTickCount(), 6000)) do
         route.index = route.index + 1
         point = points[route.index]
     end
     if not point then
-        -- arrived: stand still, the server moves on
+        -- arrived: stop walking for good (the route is over; the server moves on to the next objective)
         for _, control in ipairs({ "forwards", "walk", "sprint" }) do setPedControlState(localPlayer, control, false) end
+        if not route.arrived then
+            route.arrived = true
+            triggerServerEvent("dyom:playerRouteArrived", resourceRoot, route.objective)
+        end
         return
     end
     local speed = route.speed

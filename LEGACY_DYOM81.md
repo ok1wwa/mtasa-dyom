@@ -132,7 +132,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 
 ## Entrances
 
-The single-player entrances come from MTA's "interiors" resource and are copied into each mission's dimension.
+The single-player entrances are built into DYOM (enex_data.lua, taken from MTA's "interiors" resource, which is no longer needed) and are put into each mission's dimension.
 
 ## Co-op
 
