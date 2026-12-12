@@ -52,7 +52,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | Driver distance -4 / -5: attack / follow the player | Robotic chase toward the player | Done |
 | -5 leave car | Driver steps out when the route ends | Done |
 | -7 dies | Lying "dead" animation | Approx. |
-| -8 jump | — (one-off) | Missing |
+| -8 jump | One jump forward when the actor appears ("Jump" action step) | Done |
 | -11 hide | Starts at a random point of its route, facing where it was placed | Done |
 | -12 aim forward | Aim animation | Done |
 

@@ -45,6 +45,7 @@ local function checkHandover(ped,target)
         triggerServerEvent("dyom:pedHandover",resourceRoot,ped,target)
     end
 end
+local jumped = setmetatable({},{__mode="k"})        -- [ped] = id of the jump step already performed
 local routeBroken = setmetatable({},{__mode="k"})   -- [ped] = true once a route-first actor broke off its route / animation
 function dyomProvokePed(ped,player)
     if isElement(ped) and isElement(player) and getElementType(player) == "player" then
@@ -464,7 +465,23 @@ setTimer(function()
         local board = getElementData(ped,"dyom:board") or getElementData(ped,"dyom:followBoard")
         local action = getElementData(ped,"dyom:actionStep")
         if type(action)=="table" and not vehicle and not isPedDead(ped) and isElementSyncer(ped) then
-            idle(ped)
+            if action.kind=="jump" then
+                -- one jump per step: press jump briefly (and forwards for a leap), then let go
+                if jumped[ped] ~= action.id then
+                    jumped[ped] = action.id
+                    idle(ped)
+                    setPedControlState(ped,"jump",true)
+                    if action.forward then setPedControlState(ped,"forwards",true) end
+                    setTimer(function()
+                        if isElement(ped) then setPedControlState(ped,"jump",false) end
+                    end,180,1)
+                    setTimer(function()
+                        if isElement(ped) then setPedControlState(ped,"forwards",false) end
+                    end,650,1)
+                end
+            else
+                idle(ped)
+            end
             if action.kind=="move" then
                 local x,y,z = getElementPosition(ped)
                 followWaypoints(ped,action.path,1,false,action.speed,x,y,z)

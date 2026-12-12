@@ -733,9 +733,7 @@ function DyomLegacy.translate(m,fileKey)
                 local c = actorCar[i].car
                 if c then enterCar = {veh=veh,seat=seat,x=c.x,y=c.y,z=c.z}; veh,seat = 0,0 end
             end
-        elseif an == -8 then
-            skip(("Actor %d: one-off jump is not played"):format(i-1))
-        elseif an < -1 and not WALK_SPEED[an] and not ACTOR_POSE[an] and an ~= -11 and an ~= -5 and an ~= -4 and an ~= -6 then
+        elseif an < -1 and not WALK_SPEED[an] and not ACTOR_POSE[an] and an ~= -11 and an ~= -5 and an ~= -4 and an ~= -6 and an ~= -8 then
             skip(("Actor %d: special animation %d is not mapped"):format(i-1,an))
         end
         local pose = ACTOR_POSE[an]
@@ -778,6 +776,9 @@ function DyomLegacy.translate(m,fileKey)
         -- DYOM actors walk their route or play their animation first; they only break off when a player
         -- comes close or shoots at them
         if row.behaviour == "PATROL" or #(row.actions or {}) > 0 or row.block ~= "" then row.routeFirst = true end
+        -- -8 jump: DYOM makes the actor jump once when it appears (a one-step action, the actor behaves
+        -- normally afterwards, so it does not hold its ground like a route / animation actor)
+        if an == -8 then row.actions = {{kind="jump",forward=true}} end
         if hidePoint then row.x,row.y,row.z,row.rot = hidePoint.x,hidePoint.y,hidePoint.z,hidePoint.rot end
         if stageOf(row,a.spawnWith,mapHide(a.hideWith)) then
             peds[#peds+1] = row

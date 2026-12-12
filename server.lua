@@ -582,7 +582,12 @@ local function updateActorActions(mission,actor,state,now)
     local step = state.steps[state.index]
     if not step then return stopActorActions(mission,actor) end
     state.current,state.sentPoint = step,nil
-    if step.kind=="animation" then
+    if step.kind=="jump" then
+        -- the syncing client presses the jump control once (client/actors.lua); the step ends after the landing
+        setPedAnimation(actor)
+        setElementData(actor,"dyom:actionStep",{kind="jump",forward=step.forward and true or false,id=now},true,"deny")
+        state.deadline = now+1600
+    elseif step.kind=="animation" then
         local duration = math.floor(step.seconds*1000+0.5)
         if setPedAnimation(actor,step.block,step.anim,duration,step.loop,false,false,false) then
             setElementData(actor,"dyom:actionStep",{kind="animation"},true,"deny")
