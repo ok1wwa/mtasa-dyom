@@ -1,4 +1,5 @@
--- Entrances and exits (the yellow arrows of single player) inside missions.
+-- Entrances and exits (the yellow arrows of single player) inside missions. Standing in an arrow, the player
+-- presses E to go through (client/enex.lua).
 --
 -- MTA has no single-player entrances of its own. DYOM brings its own list (enex_data.lua, the same
 -- warp points as the server's "interiors" resource, which is no longer needed) and puts them into each
@@ -55,6 +56,7 @@ local function marker(session, dim, at, info)
     if not m then return end
     setElementInterior(m, at.int)
     setElementDimension(m, dim)
+    setElementData(m, "dyom:enex", info.to and "enter" or "exit")   -- client/enex.lua shows "E" there
     session.markers[m] = info
 end
 
@@ -92,15 +94,22 @@ function E.stop(mission)
     end
 end
 
-addEventHandler("onMarkerHit", resourceRoot, function(player, sameDimension)
-    if not sameDimension or not isElement(player) or getElementType(player) ~= "player" then return end
+-- The player stands in an arrow and presses E (client/enex.lua): go through it.
+addEvent("dyom:enexUse", true)
+addEventHandler("dyom:enexUse", resourceRoot, function(marker)
+    local player = client
+    if source ~= resourceRoot or not player or not isElement(marker) then return end
     if isPedInVehicle(player) or isPedDead(player) then return end
     for mission, session in pairs(sessions) do
-        local entry = session.markers[source]
+        local entry = session.markers[marker]
         if entry then
             if mission.failed or mission.done or (mission.hidden and mission.hidden[player])
                 or (mission.routeFollowers and mission.routeFollowers[player]) or isElementFrozen(player) then return end
-            if getElementInterior(player) ~= getElementInterior(source) then return end
+            if getElementDimension(player) ~= getElementDimension(marker)
+                or getElementInterior(player) ~= getElementInterior(marker) then return end
+            local x, y, z = getElementPosition(player)
+            local mx, my, mz = getElementPosition(marker)
+            if getDistanceBetweenPoints2D(x, y, mx, my) > SIZE + 1.5 or math.abs(z - mz) > 3 then return end
             if entry.to then
                 session.came[player] = entry.pair
                 return warp(mission, player, entry.to)
