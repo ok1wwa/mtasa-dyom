@@ -123,6 +123,101 @@ local function checkPhotoTarget(el, maxRange)
     return false
 end
 
+-- mission objects that can take damage, near the player
+local function damageable(range)
+    local list = {}
+    local px, py, pz = getElementPosition(localPlayer)
+    local dim, int = getElementDimension(localPlayer), getElementInterior(localPlayer)
+    for _, obj in ipairs(getElementsByType("object", resourceRoot, true)) do
+        if getElementDimension(obj) == dim and getElementInterior(obj) == int then
+            local info = getElementData(obj, "dyom:mapObj")
+            local isShootTarget = activeObjective and activeObjective.kind == "shootObject" and activeObjective.el == obj
+            if type(info) == "table" and not info.broken and (info.breakable or isShootTarget) then
+                local ox, oy, oz = getElementPosition(obj)
+                if getDistanceBetweenPoints3D(px, py, pz, ox, oy, oz) <= range then list[#list + 1] = obj end
+            end
+        end
+    end
+    return list
+end
+
+-- the object's middle (its bounding box can sit above its origin) and a radius for hits
+local function objectBody(obj)
+    local x, y, z = getElementPosition(obj)
+    local x0, y0, z0, x1, y1, z1 = getElementBoundingBox(obj)
+    if not x0 then return x, y, z, 0.8 end
+    local radius = math.max(x1 - x0, y1 - y0, z1 - z0) * 0.5
+    return x, y, z + (z0 + z1) * 0.5, clamp(radius * 0.85, 0.5, 4)
+end
+
+-- Does the object stop bullets and blows itself? (a ray into its middle hits it) Those are handled by GTA's own
+-- hit events; only objects without collision use the checks below.
+local solid = setmetatable({}, {__mode = "k"})
+local function hasCollision(obj)
+    if solid[obj] ~= nil then return solid[obj] end
+    local cx, cy, cz = objectBody(obj)
+    local found = false
+    for _, d in ipairs({{6, 0, 0}, {-6, 0, 0}, {0, 6, 0}, {0, -6, 0}, {0, 0, 6}}) do
+        local hit, _, _, _, element = processLineOfSight(cx + d[1], cy + d[2], cz + d[3], cx, cy, cz,
+            false, false, false, true, false, false, false, false)
+        if hit and element == obj then found = true; break end
+    end
+    solid[obj] = found
+    return found
+end
+
+-- first damageable object the segment a -> b passes through (closest to a)
+local function throughObject(ax, ay, az, bx, by, bz)
+    local dx, dy, dz = bx - ax, by - ay, bz - az
+    local len2 = dx * dx + dy * dy + dz * dz
+    if len2 < 0.0001 then return nil end
+    local best, bestT
+    for _, obj in ipairs(damageable(150)) do
+        if not hasCollision(obj) then
+            local cx, cy, cz, radius = objectBody(obj)
+            local t = clamp(((cx - ax) * dx + (cy - ay) * dy + (cz - az) * dz) / len2, 0, 1)
+            local qx, qy, qz = ax + dx * t, ay + dy * t, az + dz * t
+            if getDistanceBetweenPoints3D(qx, qy, qz, cx, cy, cz) <= radius and (not bestT or t < bestT) then
+                best, bestT = obj, t
+            end
+        end
+    end
+    return best
+end
+
+-- Flames (flamethrower) and blows (fists, bats, knives...) are no bullets: they hit what is in front of the player.
+-- Plants and other objects without collision catch them this way too.
+local lastBlow, wasFiring = 0, false
+setTimer(function()
+    if not missionActive or isPedDead(localPlayer) or isPedInVehicle(localPlayer) then wasFiring = false; return end
+    local weapon = getPedWeapon(localPlayer)
+    local firing = getPedControlState(localPlayer, "fire")
+    local flame = weapon == 37 and firing and getPedTotalAmmo(localPlayer) > 0
+    local blow = weapon <= 15 and firing and not wasFiring
+    wasFiring = firing
+    if not flame and not blow then return end
+    local now = getTickCount()
+    if blow and now - lastBlow < 350 then return end
+    local reach = flame and 7.5 or 2.2
+    local px, py, pz = getElementPosition(localPlayer)
+    local _, _, rz = getElementRotation(localPlayer)
+    local facing = math.rad(rz)
+    local fx, fy = -math.sin(facing), math.cos(facing)
+    for _, obj in ipairs(damageable(reach + 4)) do
+        local cx, cy, cz, radius = objectBody(obj)
+        local dx, dy = cx - px, cy - py
+        -- flames burn every object; blows on solid objects are counted by onClientObjectDamage
+        if blow and hasCollision(obj) then dx, dy = 1e6, 1e6 end
+        local flat = math.sqrt(dx * dx + dy * dy)
+        local ahead = flat <= 0.01 or (dx * fx + dy * fy) / flat > (flame and 0.75 or 0.4)
+        if flat - radius <= reach and ahead and math.abs(cz - pz) <= radius + 2 then
+            if blow then lastBlow = now end
+            triggerServerEvent("dyom:objHit", resourceRoot, obj, flame and 10 or (WEAPON_DAMAGE[weapon] or 10), weapon)
+            if blow then break end
+        end
+    end
+end, 200, 0)
+
 addEventHandler("onClientPlayerWeaponFire", localPlayer, function(weapon, _, _, hitX, hitY, hitZ, hitEl)
     if not missionActive then return end
 
@@ -134,6 +229,22 @@ addEventHandler("onClientPlayerWeaponFire", localPlayer, function(weapon, _, _, 
             end
         end
         return
+    end
+
+    -- Bullets fly through objects without collision (plants such as the weed of DYOM missions): a shot whose path
+    -- passes through the object counts as a hit on it
+    if not isMissionObject(hitEl) and hitX then
+        local mx, my, mz = getPedWeaponMuzzlePosition(localPlayer)
+        local passed = mx and throughObject(mx, my, mz, hitX, hitY, hitZ)
+        if passed then
+            local info = getElementData(passed, "dyom:mapObj")
+            local isShootTarget = activeObjective and activeObjective.kind == "shootObject" and activeObjective.el == passed
+            if info and not info.broken and (info.breakable or isShootTarget) then
+                lastFireHit = getTickCount()
+                triggerServerEvent("dyom:objHit", resourceRoot, passed, WEAPON_DAMAGE[weapon] or 15, weapon)
+            end
+            return
+        end
     end
 
     -- Direct bullet hit on any mission object
