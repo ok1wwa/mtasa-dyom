@@ -21,7 +21,7 @@ local LEGACY = {
     -- Enemy balance for DYOM missions (DYOM authors often use 250-500 health, which MTA peds take literally):
     HEALTH_EXTRA = 0.25,   -- health above 100 counts this much (250 -> 138, 500 -> 150)
     HEALTH_MAX = 150,      -- highest actor health
-    ENEMY_DAMAGE = 0.5,    -- damage legacy actors deal to players (1 = full)
+    ENEMY_DAMAGE = 0.3,    -- damage legacy actors deal to players (1 = full)
     SPAWN_SHIFT = 1,   -- DYOM objective j (0-based) = MTA objective j+1. Try 0 if actors show up one objective late.
     HIDE_SHIFT = 0,    -- extra shift for hide numbers
     Z_PED = 1.0,       -- DYOM stores ground level, MTA places the centre
@@ -699,7 +699,7 @@ function DyomLegacy.translate(m,fileKey)
                         local head,kmh = driverInfo(d)
                         if d == -4 or d == -5 then
                             if NON_ROUTE[found.model] then skip(("Actor %d: vehicle model %d cannot chase"):format(i-1,found.model))
-                            else info.chase[found.index] = {mode = d == -4 and "attack" or "follow",actor=i} end
+                            else info.chase[found.index] = {mode = d == -4 and "attack" or "follow",actor=i,model=found.model} end
                         elseif head then
                             if NON_ROUTE[found.model] then skip(("Actor %d: vehicle model %d cannot follow a route"):format(i-1,found.model))
                             else
@@ -774,6 +774,14 @@ function DyomLegacy.translate(m,fileKey)
             block=anim and anim.block or "",anim=anim and anim.anim or ""})
         actorTraits(a.props,a.gang,row)
         for k,v in pairs(extra) do row[k] = v end
+        -- DYOM "drive follow / attack player": the same driver AI as the editor's "Driver AI" property (real
+        -- driving with the car's own physics); aircraft keep the robotic movement (startMovement)
+        for _,chase in pairs(info.chase) do
+            if chase.actor == i and not D.isAircraft(tonumber(chase.model) or 0) then
+                row.driveMode = chase.mode == "attack" and "attack player" or "follow player"
+                chase.native = true
+            end
+        end
         -- DYOM actors walk their route or play their animation first; they only break off when a player
         -- comes close or shoots at them
         if row.behaviour == "PATROL" or #(row.actions or {}) > 0 or row.block ~= "" then row.routeFirst = true end
@@ -1465,6 +1473,11 @@ local function startMovement(s,vehId)
         else
             DyomCore.setVehicleRoute(s,vehicle,{drivePath=route.path,routeLoop=route.loop,routeSpeed=route.kmh})
         end
+    elseif chase and chase.native then
+        -- driven by the actor AI (driveMode on the driver, client/actors.lua); the chased player's game steers
+        setVehicleEngineState(vehicle,true)
+        local target = DyomCore.randomPlayer and DyomCore.randomPlayer(s) or s.player
+        if isElement(target) then setElementSyncer(vehicle,target,true) end
     elseif chase then
         local air = D.isAircraft(getElementModel(vehicle)) or nil
         -- co-op: the driver chases a random player, whose game also steers the car

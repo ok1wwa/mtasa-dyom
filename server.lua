@@ -8,6 +8,7 @@ local retryTicket = 0
 local running = {}   -- [player] = mission state
 local guests = {} -- host sessions alone own the objective timers
 local MAX_GUESTS = 3
+local freeGlue = {}   -- [player] = vehicle the player glued themselves to (key J, see dyom:vehicleGlue)
 local INVITE_TIMEOUT_MS = 60000
 local invitations, lobbies = {}, {}
 local inviteId = 0
@@ -545,7 +546,7 @@ local function clearActorStep(actor,state)
     if not state.current then return end
     if state.current.kind=="animation" then setPedAnimation(actor) end
     removeElementData(actor,"dyom:actionStep")
-    state.current,state.points,state.point,state.deadline = nil,nil,nil,nil
+    state.current,state.points,state.point,state.deadline,state.watch = nil,nil,nil,nil,nil
 end
 
 local function stopActorActions(mission,actor)
@@ -561,8 +562,11 @@ local function updateActorActions(mission,actor,state,now)
     if state.deadline and now>=state.deadline then clearActorStep(actor,state) end
     if state.points then
         local x,y,z = getElementPosition(actor)
+        local _,_,rot = getElementRotation(actor)
         local point = state.points[state.point]
-        while point and getDistanceBetweenPoints2D(x,y,point[1],point[2])<=1.1 and math.abs(z-point[3])<=2.5 do
+        state.watch = state.watch or {}
+        while point and (D.waypointReached(x,y,z,point,state.current.speed,rot)
+            or D.waypointStuck(state.watch,point,getDistanceBetweenPoints2D(x,y,point[1],point[2]),now,8000)) do
             state.point = state.point+1
             point = state.points[state.point]
         end
@@ -717,6 +721,14 @@ local function track(s, list, el, interior)
     list[#list+1] = el
     setElementDimension(el,s.dim)
     setElementInterior(el,interior)
+    -- legacy missions: DYOM files do not agree on heights, so the players' games put actors, pick-ups and
+    -- checkpoints that came out under the ground or floating onto the ground (client/ground_fix.lua)
+    if s.legacy then
+        local kind = getElementType(el)
+        local snap = kind == "ped" and "ped" or kind == "pickup" and "pickup"
+            or (kind == "marker" and (getMarkerType(el) == "cylinder" or getMarkerType(el) == "checkpoint") and "marker") or nil
+        if snap then setElementData(el,"dyom:snap",snap,true,"deny") end
+    end
     return el
 end
 
@@ -981,8 +993,9 @@ local function startActor(s, data)
     if not ped then return nil end
     setElementSyncer(ped,s.player,true)
     setStartHealth(ped,data.health)
-    -- legacy missions: actors deal reduced damage to players (client/legacy_player.lua applies it)
-    local damageScale = s.m.legacyInfo and tonumber(s.m.legacyInfo.damageScale)
+    -- actors deal reduced damage to players (client/legacy_player.lua applies it): legacy missions use their own
+    -- scale (server_legacy.lua), missions from the editor D.actorDamage
+    local damageScale = s.m.legacyInfo and tonumber(s.m.legacyInfo.damageScale) or D.actorDamage
     if damageScale and damageScale < 1 then setElementData(ped,"dyom:damageScale",damageScale,true,"deny") end
     if data.weapon > 0 and data.ammo > 0 then
         giveWeapon(ped,data.weapon,data.ammo,true)
@@ -1413,7 +1426,10 @@ end,350,0)
 local function atDestination(s, element, o)
     if getElementDimension(element) ~= s.dim or getElementInterior(element) ~= o.interior then return false end
     local x,y,z = getElementPosition(element)
-    return getDistanceBetweenPoints3D(x,y,z,o.x,o.y,o.z) <= o.size
+    -- a cylinder: inside its radius and within its height (a little above, for cars and bikes); the height is
+    -- the marker's own when it was moved onto the ground (dyom:snapGround)
+    local oz = o.z+((s.zFix and s.zFix[o]) or 0)
+    return getDistanceBetweenPoints2D(x,y,o.x,o.y) <= o.size and z >= oz-math.max(2,o.size) and z <= oz+math.max(3,o.size)+1
 end
 
 local function monitor(s,o,action,ms)
@@ -1924,7 +1940,11 @@ function beginObjective(s)
         local marker = o.marker or "cylinder"
         local z = o.z - (marker == "cylinder" and 1 or 0)
         local color = D.arrowColors[o.markerColor] or {255,200,0}
-        cur(createMarker(o.x,o.y,z,marker,o.size,color[1],color[2],color[3],145,p))
+        local made = cur(createMarker(o.x,o.y,z,marker,o.size,color[1],color[2],color[3],145,p))
+        if isElement(made) then
+            s.snapObjective = s.snapObjective or {}
+            s.snapObjective[made] = {o=o,z=z}
+        end
         cur(createBlip(o.x,o.y,o.z,0,2,color[1],color[2],color[3],255,0,99999,p))
     end
     local function liveVehicle()
@@ -2473,6 +2493,7 @@ function beginObjective(s)
         monitor(s,o,function()
             if timedOut then return true end
             if isPedInVehicle(p) then return true end
+            if s.routeArrived == s.idx then return true end   -- the player's game walked the whole route
             local x,y,z = getElementPosition(p)
             return getDistanceBetweenPoints2D(x,y,last[1],last[2]) <= 2 and math.abs(z-(last[3] or z)) < 3
         end)
@@ -2960,6 +2981,10 @@ function stopMission(p, restore, silent)
 end
 
 local function spawnParticipant(s,p,offset)
+    if freeGlue[p] then
+        if isElementAttached(p) then detachElements(p) end
+        freeGlue[p] = nil
+    end
     local m = s.m
     local st, pl = m.start,m.player
     local angle = math.rad(st.rot)
@@ -3336,6 +3361,77 @@ addEventHandler("onPlayerJoin",root,function()
                 getPlayerName(s.player),REJOIN_MINUTES))
         end
     end,8000,1)
+end)
+
+-- Glue to a vehicle with a key (client/vehicle_glue.lua), in or out of a mission. Not while a mission's
+-- "Glue player to vehicle" objective holds the player (that one ends with the objective).
+addEvent("dyom:vehicleGlue",true)
+addEventHandler("dyom:vehicleGlue",resourceRoot,function(vehicle)
+    local p = client
+    if source ~= resourceRoot or not p then return end
+    local s = running[p] or guests[p]
+    if s and s.glue and s.glue.player == p then return msg(p,"You are held by the mission right now.") end
+    if vehicle == false then
+        if freeGlue[p] and isElementAttached(p) then detachElements(p) end
+        freeGlue[p] = nil
+        return
+    end
+    if isElementAttached(p) or isPedInVehicle(p) or isPedDead(p) then return end
+    if not isElement(vehicle) or getElementType(vehicle) ~= "vehicle" then return end
+    if getElementDimension(vehicle) ~= getElementDimension(p) or getElementInterior(vehicle) ~= getElementInterior(p) then return end
+    local x,y,z = getElementPosition(p)
+    local vx,vy,vz = getElementPosition(vehicle)
+    if getDistanceBetweenPoints3D(x,y,z,vx,vy,vz) > 12 then return end
+    -- the player's spot in the vehicle's own axes, so they stay where they stood
+    local m = getElementMatrix(vehicle)
+    local dx,dy,dz = x-m[4][1],y-m[4][2],z-m[4][3]
+    local ox = dx*m[1][1]+dy*m[1][2]+dz*m[1][3]
+    local oy = dx*m[2][1]+dy*m[2][2]+dz*m[2][3]
+    local oz = dx*m[3][1]+dy*m[3][2]+dz*m[3][3]
+    local _,_,prz = getElementRotation(p)
+    local _,_,vrz = getElementRotation(vehicle)
+    if attachElements(p,vehicle,ox,oy,oz,0,0,prz-vrz) then
+        freeGlue[p] = vehicle
+        msg(p,"Glued to the vehicle. Press J again to let go.")
+    end
+end)
+addEventHandler("onPlayerQuit",root,function() freeGlue[source] = nil end)
+addEventHandler("onPlayerWasted",root,function()
+    if freeGlue[source] then
+        if isElementAttached(source) then detachElements(source) end
+        freeGlue[source] = nil
+    end
+end)
+
+-- a player's game found a legacy actor / pick-up / checkpoint under the ground or floating (client/ground_fix.lua)
+addEvent("dyom:snapGround",true)
+addEventHandler("dyom:snapGround",resourceRoot,function(el,newZ)
+    local s = client and (running[client] or guests[client])
+    if not s or not isElement(el) or type(newZ) ~= "number" or not getElementData(el,"dyom:snap") then return end
+    if getElementDimension(el) ~= s.dim or isElementAttached(el) then return end
+    if getElementType(el) == "ped" and isPedInVehicle(el) then return end
+    local mine = false
+    for _,list in ipairs({s.all,s.cur}) do
+        for _,item in ipairs(list) do if item == el then mine = true; break end end
+        if mine then break end
+    end
+    if not mine then return end
+    local x,y,z = getElementPosition(el)
+    if math.abs(newZ-z) > 85 then return end
+    setElementPosition(el,x,y,newZ)
+    removeElementData(el,"dyom:snap")
+    local snap = s.snapObjective and s.snapObjective[el]
+    if snap then
+        s.zFix = s.zFix or {}
+        s.zFix[snap.o] = newZ-snap.z
+    end
+end)
+
+-- the host's game finished the player route (every point reached or given up as unreachable)
+addEvent("dyom:playerRouteArrived",true)
+addEventHandler("dyom:playerRouteArrived",resourceRoot,function(objective)
+    local s = client and running[client]
+    if s and objective == s.idx then s.routeArrived = s.idx end
 end)
 
 addEventHandler("onPlayerQuit", root, function(quitType)

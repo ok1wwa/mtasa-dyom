@@ -261,6 +261,8 @@ local function createPoliceVehicleAt(s, target, sx, sy, sz, rot)
             setElementSyncer(ped, target, true)
             local wep = randomChoice(tier.weapons)
             giveWeapon(ped, wep, 500, true)
+            -- 3+ stars: car crews carry an MP5 for drive-bys at the player's car (client/wanted_ai.lua)
+            if s.stars >= 3 then giveWeapon(ped, 29, 500, true) end
             warpPedIntoVehicle(ped, veh, seat)
             setElementData(ped, "dyom:police", {
                 tier = s.stars,
@@ -695,6 +697,15 @@ function W.bribe(host)
     local s = sessions[host]
     if not s or s.disabled or s.locked or (s.stars or 0) <= 0 then return false end
     setWantedStars(s, s.stars - 1, nil)
+    return true
+end
+
+-- Pay 'n' Spray (server_garages.lua): the wanted level goes down to the mission's minimum unless an
+-- objective locked it. Returns true when the player is in a mission with police.
+function W.payNSpray(player)
+    local s = playerSession(player)
+    if not s then return false end
+    if not s.disabled and not s.locked and (s.stars or 0) > (s.minStars or 0) then setWantedStars(s, s.minStars or 0, nil) end
     return true
 end
 

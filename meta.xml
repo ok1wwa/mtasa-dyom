@@ -27,7 +27,9 @@
  <script src="server_wanted.lua" type="server" />
  <script src="server_traffic.lua" type="server" />
  <script src="server_cameras.lua" type="server" />
+ <script src="enex_data.lua" type="server" />
  <script src="server_enex.lua" type="server" />
+ <script src="server_garages.lua" type="server" />
  <script src="client/editor_workflow.lua" type="client" />
  <script src="legacy_data.lua" type="server" />
  <script src="server_pictures.lua" type="server" />
@@ -126,6 +128,10 @@
  <script src="client/vehicle_routes.lua" type="client" />
  <script src="client/mission_effects.lua" type="client" />
  <script src="client/cameras.lua" type="client" />
+ <script src="client/garages.lua" type="client" />
+ <script src="client/vehicle_glue.lua" type="client" />
+ <script src="client/driveby.lua" type="client" />
+ <script src="client/ground_fix.lua" type="client" />
  <script src="client/cutscene.lua" type="client" />
  <script src="client/audio.lua" type="client" />
  <script src="client/music.lua" type="client" />
