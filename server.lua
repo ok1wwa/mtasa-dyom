@@ -3060,7 +3060,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
     -- The traffic, wanted, object and carrec modules learn which mission starts from the last validation. Legacy
     -- missions are cached (and the /dyomlegacy list validates all of them), so validate this one again right here.
     if m.legacy then D.checkMission(m) end
-    DyomPictures.prefetch(m)
+    DyomPictures.prefetch(m,audience(s))
     DyomObjects.prepareRun(p,m)
     if DyomEnex then DyomEnex.start(s) end   -- single-player entrances inside the mission's dimension
     triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members)
