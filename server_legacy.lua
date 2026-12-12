@@ -17,6 +17,7 @@
 -------------------------------------------------------------------------------
 
 local LEGACY = {
+    CACHE_MINUTES = 30,   -- a converted mission nobody used for this long leaves the memory cache
     -- Enemy balance for DYOM missions (DYOM authors often use 250-500 health, which MTA peds take literally):
     HEALTH_EXTRA = 0.25,   -- health above 100 counts this much (250 -> 138, 500 -> 150)
     HEALTH_MAX = 150,      -- highest actor health
@@ -1183,7 +1184,33 @@ end
 -------------------------------------------------------------------------------
 -- Library of .dat files
 -------------------------------------------------------------------------------
+-- Converted missions are kept in memory so the list and replays do not parse the .dat again; an entry nobody
+-- has used for LEGACY.CACHE_MINUTES is dropped (a mission being played keeps its entry).
 local cache = {}
+
+-- is this converted mission being played right now (solo or co-op)?
+function DyomLegacy.inUse(key)
+    local entry = cache[key]
+    if not entry then return false end
+    for _,s in pairs(DyomCore.running or {}) do
+        if s.m == entry.mission then return true end
+    end
+    return false
+end
+
+-- forget the converted copy of a .dat (the file was deleted or replaced)
+function DyomLegacy.forget(key)
+    cache[key] = nil
+end
+
+setTimer(function()
+    local now = getTickCount()
+    for key,entry in pairs(cache) do
+        if now-(entry.used or 0) > LEGACY.CACHE_MINUTES*60000 then
+            if DyomLegacy.inUse(key) then entry.used = now else cache[key] = nil end
+        end
+    end
+end,5*60000,0)
 
 local function datFiles()
     local out = {}
@@ -1218,7 +1245,10 @@ function DyomLegacy.load(key)
     local data,reason = readBinary(path)
     if not data then return nil,reason or "Could not read the file." end
     local cached = cache[key]
-    if cached and cached.size == #data then return cached.mission,nil,cached end
+    if cached and cached.size == #data then
+        cached.used = getTickCount()
+        return cached.mission,nil,cached
+    end
     local ok,parsed = pcall(DyomLegacy.parse,data)
     if not ok then return nil,"Could not read " .. key .. ".dat: " .. tostring(parsed) end
     local ok2,raw,skipped,info = pcall(DyomLegacy.translate,parsed,key)
@@ -1227,7 +1257,7 @@ function DyomLegacy.load(key)
     if not clean then return nil,key .. ".dat: " .. tostring(err) end
     clean.legacy = true
     clean.legacyInfo = info
-    cache[key] = {size=#data,mission=clean,skipped=skipped,author=parsed.author,objectives=#clean.objectives}
+    cache[key] = {size=#data,mission=clean,skipped=skipped,author=parsed.author,objectives=#clean.objectives,used=getTickCount()}
     for _,line in ipairs(skipped) do outputServerLog(("[DYOM Legacy] %s: %s"):format(key,line)) end
     return clean,nil,cache[key]
 end

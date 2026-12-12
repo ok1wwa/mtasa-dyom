@@ -21,6 +21,7 @@ local RANDOM = {
     MAX_BYTES = 2*1024*1024,
     TIMEOUT = 10000,
     KEEP = 20,                     -- downloaded missions kept in the legacy folder (oldest are deleted)
+    KEEP_MINUTES = 60,             -- a downloaded mission is deleted this long after it was downloaded (not while played)
 }
 
 local busy = {}
@@ -54,16 +55,40 @@ local function fetch(path,callback,siteIndex,lastStatus,queue)
     end
 end
 
--- keep the folder small: delete the oldest random_*.dat files beyond RANDOM.KEEP
-local downloaded = {}
-local function remember(key)
-    downloaded[#downloaded+1] = key
-    while #downloaded > RANDOM.KEEP do
-        local old = table.remove(downloaded,1)
-        local path = "legacy/" .. old .. ".dat"
-        if fileExists(path) then fileDelete(path) end
+-- keep the folder small: random_*.dat files are deleted RANDOM.KEEP_MINUTES after the download, and the oldest
+-- go early when there are more than RANDOM.KEEP. A mission someone is playing is kept until it is over.
+local downloaded = {}   -- {key=, at=tick of the download}, oldest first
+local function removeDownload(key)
+    local path = "legacy/" .. key .. ".dat"
+    if fileExists(path) then fileDelete(path) end
+    DyomLegacy.forget(key)
+end
+
+local function sweep()
+    local now = getTickCount()
+    local excess = #downloaded-RANDOM.KEEP
+    local i = 1
+    while i <= #downloaded do
+        local entry = downloaded[i]
+        local old = now-entry.at > RANDOM.KEEP_MINUTES*60000
+        if (old or excess > 0) and not DyomLegacy.inUse(entry.key) then
+            table.remove(downloaded,i)
+            removeDownload(entry.key)
+            excess = excess-1
+        else
+            i = i+1
+        end
     end
 end
+
+local function remember(key)
+    for i,entry in ipairs(downloaded) do
+        if entry.key == key then table.remove(downloaded,i); break end
+    end
+    downloaded[#downloaded+1] = {key=key,at=getTickCount()}
+    sweep()
+end
+setTimer(sweep,60000,0)
 
 local function saveMission(key,data)
     local path = "legacy/" .. key .. ".dat"
@@ -258,8 +283,8 @@ end)
 
 addEventHandler("onPlayerQuit",root,function() busy[source] = nil; clientJobs[source] = nil end)
 
--- downloads from earlier server sessions count towards the limit too
+-- downloads from earlier server sessions count towards the limit too; their time starts now (the file's age is unknown)
 for _,name in ipairs(pathListDir("legacy") or {}) do
     local key = name:match("^(random_%d+)%.dat$")
-    if key then downloaded[#downloaded+1] = key end
+    if key then downloaded[#downloaded+1] = {key=key,at=getTickCount()} end
 end
