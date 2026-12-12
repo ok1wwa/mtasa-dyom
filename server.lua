@@ -846,6 +846,11 @@ local function personalPickup(s,list,data,onCollect)
         claimed[player] = data.respawn == 0 and restored and restored[player] or nil
         visuals(player,not claimed[player])
     end)
+    -- a player rejoining the mission sees the pickup too (as not collected yet)
+    s.joinHooks = s.joinHooks or {}
+    s.joinHooks[#s.joinHooks+1] = function(player)
+        if isElement(shape) then visuals(player,not claimed[player]) end
+    end
     after(s,100,function()
         if not isElement(shape) then return end
         eachParticipant(s,function(player)
@@ -1926,8 +1931,9 @@ function beginObjective(s)
     local text = o.text or ""
     local clock = o.timeLimit
     if kind == "countdown" then clock = o.seconds end
-    triggerClientEvent(audience(s),"dyom:objective",resourceRoot,(kind == "message" or kind == "wait" or kind == "cutscene" or kind == "dialogue" or kind == "playerDialogue" or kind == "phoneCall") and "" or text,
-        clock,s.idx,#m.objectives)
+    local shown = (kind == "message" or kind == "wait" or kind == "cutscene" or kind == "dialogue" or kind == "playerDialogue" or kind == "phoneCall") and "" or text
+    triggerClientEvent(audience(s),"dyom:objective",resourceRoot,shown,clock,s.idx,#m.objectives)
+    s.lastObjective = {text=shown,clock=clock,idx=s.idx,total=#m.objectives,at=getTickCount()}   -- for a rejoining player
     if (m.music or "") ~= "" and (m.musicMuteFrom or 0) > 0 then
         -- mission music is muted for the objectives from "mute from" up to (not including) "resume at" (0 = to the end)
         local from,to = m.musicMuteFrom,m.musicMuteTo or 0
@@ -2988,10 +2994,10 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
     for _,member in ipairs(members or {}) do
         if isElement(member) then participants[#participants+1] = member end
     end
-    local prev,guestPrevious,guestSkins
+    local prev,guestPrevious,guestSkins,dropped
     if running[p] then
         local old = running[p]
-        prev,guestPrevious,guestSkins = old.prev,old.guestPrevious,old.guestSkins
+        prev,guestPrevious,guestSkins,dropped = old.prev,old.guestPrevious,old.guestSkins,old.dropped
         revealGuests(old)
         for _,guest in ipairs(old.members) do
             Packages.clear(guest,"run")
@@ -3007,7 +3013,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
         personalPickups=#participants > 0 or (point and point.personalPickups),pickupPointers={},followBoard={},followPassengers={},
         moneyNet=point and point.moneyNet or 0,items={},rescues={},env=point and copyFields(point.env) or {weather=m.weather,hour=m.hour,minute=m.player.minute},
         all={},cur={},timers={},objTimers={},peds={},vehs={},pickups={},collected={},routeDrivers={},vehicleRoutes={},actorActions={},alerted={},
-        marks={peds={},vehicles={},pickups={}}}
+        marks={peds={},vehicles={},pickups={}},dropped=dropped}   -- a retry keeps the rejoin slots
     running[p] = s
     local skinPool = {}
     if randomSkins then
@@ -3207,12 +3213,135 @@ addEventHandler("onPlayerSpawn",root,function()
     end)
 end)
 
-addEventHandler("onPlayerQuit", root, function()
+-------------------------------------------------------------------------------
+-- Co-op rejoin: a guest who crashed or lost the connection can come back into the running mission.
+-- The slot is kept by the player's serial for REJOIN_MINUTES; they come back next to the host with
+-- half health and the weapons they had, and their game is brought up to date with the mission.
+-------------------------------------------------------------------------------
+local REJOIN_MINUTES = 10
+
+local function keepRejoinSlot(s, p)
+    local weapons = {}
+    for slot=0,12 do
+        local weapon,ammo = getPedWeapon(p,slot),getPedTotalAmmo(p,slot)
+        if weapon and weapon > 0 then weapons[#weapons+1] = {weapon,math.max(ammo or 0,1)} end
+    end
+    s.dropped = s.dropped or {}
+    s.dropped[getPlayerSerial(p)] = {name=getPlayerName(p),expires=getTickCount()+REJOIN_MINUTES*60000,weapons=weapons,
+        skin=s.guestSkins[p],previous=s.guestPrevious[p],armour=getPedArmor(p)}
+end
+
+-- the running mission that kept a slot for this player, if any
+local function rejoinSlot(p)
+    local serial = getPlayerSerial(p)
+    for host,s in pairs(running) do
+        local entry = s.dropped and s.dropped[serial]
+        if entry then
+            if getTickCount() > entry.expires or s.failed or s.done or not isElement(host) then
+                s.dropped[serial] = nil
+            else
+                return s,entry,serial
+            end
+        end
+    end
+end
+
+local function rejoinGuest(s, p, entry, serial)
+    local raw = DyomObjects._rawTriggerClientEvent or triggerClientEvent
+    s.dropped[serial] = nil
+    removeInvite(p)
+    s.guestPrevious[p] = entry.previous or snapshot(p)
+    s.guestSkins[p] = entry.skin
+    guests[p] = s
+    s.members[#s.members+1] = p
+    -- this player's game starts the mission's client side (sent straight to them: the modules that watch
+    -- "dyom:started" must not start their sessions again)
+    raw(p,"dyom:started",resourceRoot,s.player,s.members)
+    if s.package then Packages.grant(p,"run",s.package.used) end
+    if (s.m.music or "") ~= "" then
+        triggerClientEvent(p,"dyom:music",resourceRoot,Packages.source(s.package,s.m.music),s.m.musicVolume or 60)
+    end
+    triggerClientEvent(p,"dyom:env",resourceRoot,s.env.weather,s.env.hour,s.env.minute)
+    local ok = spawnParticipant(s,p,0)
+    if not ok then
+        leaveGuest(s,p,true,true)
+        return msg(p,"Could not bring you back into the mission.")
+    end
+    -- next to the host, with half health and the weapons from before
+    local host = s.player
+    local x,y,z = getElementPosition(host)
+    local _,_,rz = getElementRotation(host)
+    local side = math.rad(rz+90)
+    setElementInterior(p,getElementInterior(host))
+    setElementDimension(p,s.dim)
+    setElementPosition(p,x+math.cos(side)*1.5,y+math.sin(side)*1.5,z+0.3)
+    setElementRotation(p,0,0,rz,"default",true)
+    if #entry.weapons > 0 then
+        takeAllWeapons(p)
+        for _,w in ipairs(entry.weapons) do giveWeapon(p,w[1],w[2],false) end
+    end
+    setElementHealth(p,math.max(1,D.healthLimit(p)*0.5))
+    setPedArmor(p,0)
+    -- what the others already see
+    for _,list in ipairs({s.cur,s.all}) do
+        for _,el in ipairs(list) do
+            if isElement(el) then
+                local kind = getElementType(el)
+                if kind == "marker" or kind == "blip" then setElementVisibleTo(el,p,true) end
+            end
+        end
+    end
+    for _,hook in ipairs(s.joinHooks or {}) do hook(p) end
+    if DyomObjects.syncPlayer then DyomObjects.syncPlayer(s.player,p) end
+    if DyomCameras and DyomCameras.syncPlayer then DyomCameras.syncPlayer(s,p) end
+    local last = s.lastObjective
+    if last and last.idx == s.idx then
+        local clock = last.clock
+        if clock and clock > 0 then clock = math.max(1,math.floor(clock-(getTickCount()-last.at)/1000)) end
+        triggerClientEvent(p,"dyom:objective",resourceRoot,last.text,clock,last.idx,last.total)
+    end
+    sendClock(s)
+    local o = s.m.objectives[s.idx]
+    if o and o.type == "cutscene" then hideGuests(s) end
+    if s.routeFollowers then attachRouteFollowers(s) end
+    refreshRescue(s)
+    triggerClientEvent(audience(s),"dyom:partnerJoined",resourceRoot,p)
+    for _,player in ipairs(audience(s)) do
+        outputChatBox(("[DYOM] %s rejoined the mission (half health)."):format(getPlayerName(p)),player,120,220,255)
+    end
+end
+
+addCommandHandler("dyomrejoin",function(p)
+    local s,entry,serial = rejoinSlot(p)
+    if not s then return msg(p,"There is no mission to rejoin (the slot is kept for " .. REJOIN_MINUTES .. " minutes).") end
+    if busy(p) then return msg(p,"Leave your current mission first.") end
+    if isPedInVehicle(p) then removePedFromVehicle(p) end
+    if #s.members >= MAX_GUESTS then return msg(p,"The mission is full.") end
+    rejoinGuest(s,p,entry,serial)
+end)
+
+-- tell a player who comes back that the slot is waiting
+addEventHandler("onPlayerJoin",root,function()
+    local p = source
+    setTimer(function()
+        if not isElement(p) or busy(p) then return end
+        local s = rejoinSlot(p)
+        if s then
+            msg(p,("You dropped out of %s's mission. Type /dyomrejoin to rejoin it with half health (the slot is kept for %d minutes)."):format(
+                getPlayerName(s.player),REJOIN_MINUTES))
+        end
+    end,8000,1)
+end)
+
+addEventHandler("onPlayerQuit", root, function(quitType)
     clearLobby(source)
     if guests[source] then
         local s = guests[source]
+        local canRejoin = quitType ~= "Kicked" and quitType ~= "Banned" and not s.failed and not s.done
+        if canRejoin then keepRejoinSlot(s,source) end
         leaveGuest(s,source,false,false)
-        msg(s.player,"Your partner disconnected. You can continue the mission.")
+        msg(s.player,canRejoin and ("Your partner disconnected. They can rejoin within %d minutes (/dyomrejoin); you can continue the mission."):format(REJOIN_MINUTES)
+            or "Your partner disconnected. You can continue the mission.")
     end
     stopMission(source, false, true)
     editors[source] = nil

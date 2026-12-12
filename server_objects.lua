@@ -119,6 +119,7 @@ local function clearCurrentObjective(s)
         if isElement(el) then destroyElement(el) end
     end
     s.curElements = {}
+    s.lastObjObjective = nil
     s.curObj = nil
     s.curIdx = nil
     s.curTargetId = nil
@@ -411,6 +412,39 @@ local function breakMissionObject(s, entry, killer)
     end
 end
 
+-- Co-op rejoin: a player who joins a running mission gets what the others already see from this module:
+-- blips and arrows (visible only to the mission's players), effects and 3D sounds, and the current
+-- object objective. Mission objects themselves are ordinary elements in the mission's dimension.
+function O.syncPlayer(host, player)
+    local s = sessions[host]
+    if not s or not isElement(player) then return end
+    for _, el in ipairs(s.curElements or {}) do
+        if isElement(el) then setElementVisibleTo(el, player, true) end
+    end
+    local core = DyomCore.running and DyomCore.running[host]
+    for id, entry in pairs(s.objects or {}) do
+        if isElement(entry.arrow) then setElementVisibleTo(entry.arrow, player, true) end
+        if entry.effect and not entry.broken then
+            local spec = entry.spec
+            if entry.sound then
+                local snd = spec.sound
+                local audioSource = DyomPackages.source(core and core.package, snd.url)
+                if audioSource ~= "" then
+                    rawTriggerClient(player, "dyom:soundSet", resourceRoot, id, audioSource, snd.volume,
+                        spec.x, spec.y, spec.z, snd.radius, snd.loop, spec.interior)
+                end
+            elseif spec.effect and spec.effect.kind ~= "explosion" then
+                rawTriggerClient(player, "dyom:effectSet", resourceRoot, id, spec.effect.kind,
+                    spec.x, spec.y, spec.z, spec.effect.fireSize, spec.effect.repeatSeconds)
+            end
+        end
+    end
+    local last = s.lastObjObjective
+    if last and isElement(last[2]) then
+        rawTriggerClient(player, "dyom:objObjective", resourceRoot, last[1], last[2], last[3], last[4])
+    end
+end
+
 function O.prepareRun(host,mission)
     missionByHost[host] = {m=mission,objs=O.getMissionObjects(mission)}
 end
@@ -517,15 +551,19 @@ local function beginObjectObjective(s, idx, o)
                 giveWeapon(p, 43, 12, false)
             end
         end
+        s.lastObjObjective = { "photoObject", el, idx, { maxRange = o.maximum or 35 } }
         rawTriggerClient(aud, "dyom:objObjective", resourceRoot, "photoObject", el, idx, { maxRange = o.maximum or 35 })
     elseif o.type == "shootObject" then
+        s.lastObjObjective = { "shootObject", el, idx, { hits = o.hits or 1 } }
         rawTriggerClient(aud, "dyom:objObjective", resourceRoot, "shootObject", el, idx, { hits = o.hits or 1 })
     elseif o.type == "destroyObject" then
         -- Always display healthbar during a Destroy object objective
         setElementData(el, "dyom:objHealthbar", { entry.spec.name, entry.hp, entry.maxHp }, true, "deny")
+        s.lastObjObjective = { "destroyObject", el, idx, {} }
         rawTriggerClient(aud, "dyom:objObjective", resourceRoot, "destroyObject", el, idx, {})
     elseif o.type == "touchObject" then
         local radius = clamp(tonumber(o.radius) or 2.0, 0.5, 15.0)
+        s.lastObjObjective = { "touchObject", el, idx, { radius = radius } }
         rawTriggerClient(aud, "dyom:objObjective", resourceRoot, "touchObject", el, idx, { radius = radius })
         s.touchTimer = setTimer(function()
             if not sessions[s.host] or s.curIdx ~= idx or s.curAdvancing or not isElement(el) then return end
