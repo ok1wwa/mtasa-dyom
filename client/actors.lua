@@ -89,6 +89,13 @@ addEventHandler("dyom:ended",resourceRoot,function()
     resetMovement()
     lead,partners = localPlayer,{}
 end)
+-- a partner who rejoined the running mission (/dyomrejoin)
+addEvent("dyom:partnerJoined",true)
+addEventHandler("dyom:partnerJoined",resourceRoot,function(player)
+    if player == localPlayer or not isElement(player) then return end
+    for _,partner in ipairs(partners) do if partner == player then return end end
+    partners[#partners+1] = player
+end)
 addEvent("dyom:partnerLeft",true)
 addEventHandler("dyom:partnerLeft",resourceRoot,function(player)
     for ped,state in pairs(remoteMovement) do

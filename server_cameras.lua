@@ -38,6 +38,15 @@ function C.remove(objectSession,id)
     triggerClientEvent(DyomCore.audience(mission),"dyom:cameraSet",resourceRoot,id,false)
 end
 
+-- co-op rejoin: the cameras already in place, at their current point of the sweep
+function C.syncPlayer(mission, player)
+    if not mission.cameras then return end
+    local now = getTickCount()
+    for id, def in pairs(mission.cameras) do
+        triggerClientEvent(player, "dyom:cameraSet", resourceRoot, id, def, now - (def.installedAt or now))
+    end
+end
+
 function C.stop(mission)
     if not mission.cameras then return end
     for _,def in pairs(mission.cameras) do
