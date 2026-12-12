@@ -57,27 +57,79 @@ local function download(url,callback)
     if not started then finish(nil,"server offline",true) end
 end
 
+-- Pictures reach the players' games ahead of time: every picture of a mission is sent when the mission starts
+-- (in the background), so the objective itself only sends a short "show it now". A game that does not have the
+-- picture yet shows it the moment it arrives.
+local RATE = 1000000            -- bytes per second per player for the background transfer
+local delivered = {}            -- [player] = {[url] = "sending" | "ready"}
+
+local function playersOf(to)
+    return type(to) == "table" and to or {to}
+end
+
+local function sendData(player,url,data)
+    delivered[player] = delivered[player] or {}
+    delivered[player][url] = "sending"
+    triggerLatentClientEvent(player,"dyom:picturePreload",RATE,false,resourceRoot,url,encodeString("base64",data))
+end
+
+-- the game made the texture
+addEvent("dyom:pictureReady",true)
+addEventHandler("dyom:pictureReady",resourceRoot,function(url)
+    if source ~= resourceRoot or not client or type(url) ~= "string" then return end
+    delivered[client] = delivered[client] or {}
+    delivered[client][url] = "ready"
+end)
+
+-- the game lost a picture it had (it keeps 12): send it again
+addEvent("dyom:pictureNeed",true)
+addEventHandler("dyom:pictureNeed",resourceRoot,function(url)
+    if source ~= resourceRoot or not client or type(url) ~= "string" then return end
+    local data = cache[url]
+    if data and not (delivered[client] and delivered[client][url] == "sending") then sendData(client,url,data) end
+end)
+
+addEventHandler("onPlayerQuit",root,function() delivered[source] = nil end)
+
 -- to: a player or a list of players; settings: pos, size, seconds, fade, bound (hide with the objective), objective
 function P.show(to,url,settings)
     download(url,function(data,reason,clientTry)
-        if data then
-            triggerLatentClientEvent(to,"dyom:picture",200000,false,resourceRoot,url,encodeString("base64",data),settings)
-        elseif clientTry then
-            triggerClientEvent(to,"dyom:picture",resourceRoot,url,false,settings)
-        else
-            local list = type(to) == "table" and to or {to}
-            for _,p in ipairs(list) do
-                if isElement(p) then outputChatBox("[Picture] Could not show the picture: "..tostring(reason)..".",p,255,170,90) end
+        for _,p in ipairs(playersOf(to)) do
+            if isElement(p) then
+                if data then
+                    local state = delivered[p] and delivered[p][url]
+                    if not state then sendData(p,url,data); state = "sending" end
+                    -- "ready": the game has it (asks again if it dropped it); "sending": it is on its way
+                    triggerClientEvent(p,"dyom:picture",resourceRoot,url,state,settings)
+                elseif clientTry then
+                    triggerClientEvent(p,"dyom:picture",resourceRoot,url,false,settings)
+                else
+                    outputChatBox("[Picture] Could not show the picture: "..tostring(reason)..".",p,255,170,90)
+                end
             end
         end
     end)
 end
 
--- start downloading a mission's pictures when it starts, so they are ready in time
-function P.prefetch(m)
+-- download a mission's pictures when it starts and send them to the players right away, so they are ready in time
+-- (the first 10 different pictures: a game keeps 12, later ones are sent when they are shown)
+function P.prefetch(m,players)
+    local seen,count = {},0
     for _,o in ipairs(m.objectives or {}) do
-        if o.type == "picture" and o.image then download(o.image,function() end) end
+        if o.type == "picture" and o.image and not seen[o.image] and count < 10 then
+            seen[o.image],count = true,count+1
+            P.preload(players or {},o.image)
+        end
     end
+end
+
+function P.preload(players,url)
+    download(url,function(data)
+        if not data then return end
+        for _,p in ipairs(playersOf(players)) do
+            if isElement(p) and not (delivered[p] and delivered[p][url]) then sendData(p,url,data) end
+        end
+    end)
 end
 
 -- /dyompicture <link>: preview a picture (5 s, centre) for yourself

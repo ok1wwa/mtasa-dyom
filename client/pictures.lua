@@ -8,6 +8,8 @@ local shown = {}          -- list of {texture, w, h, settings, started, ends}
 local textures = {}       -- [url] = texture (kept while the resource runs, max 12)
 local textureOrder = {}
 
+local currentObjective    -- number of the objective running now (dyom:objective)
+
 local function say(text) outputChatBox("[Picture] "..text,255,170,90) end
 
 local function textureFor(url,data)
@@ -58,13 +60,40 @@ local function downloadHere(url,settings)
     end)
 end
 
+-- pictures the server sends ahead of time (when the mission starts); a "show" that came first waits here
+local waiting = {}        -- [url] = list of settings to show once the picture is here
+
+addEvent("dyom:picturePreload",true)
+addEventHandler("dyom:picturePreload",resourceRoot,function(url,encoded)
+    if type(url) ~= "string" or type(encoded) ~= "string" then return end
+    local data = decodeString("base64",encoded)
+    if not data or not textureFor(url,data) then
+        waiting[url] = nil
+        return say("The picture could not be read (only png and jpg pictures work).")
+    end
+    triggerServerEvent("dyom:pictureReady",resourceRoot,url)
+    local list = waiting[url]
+    waiting[url] = nil
+    local now = getTickCount()
+    for _,item in ipairs(list or {}) do
+        -- a picture bound to an objective that is already over is not shown late
+        if not (item.settings.bound and item.objective ~= currentObjective) and now-item.at < 60000 then
+            display(url,nil,item.settings)
+        end
+    end
+end)
+
 addEvent("dyom:picture",true)
-addEventHandler("dyom:picture",resourceRoot,function(url,encoded,settings)
+addEventHandler("dyom:picture",resourceRoot,function(url,state,settings)
     if type(url) ~= "string" then return end
     if textures[url] and isElement(textures[url]) then return display(url,nil,settings) end
-    if type(encoded) == "string" then
-        local data = decodeString("base64",encoded)
-        if data then return display(url,data,settings) end
+    if state == "ready" or state == "sending" then
+        settings = type(settings) == "table" and settings or {}
+        waiting[url] = waiting[url] or {}
+        table.insert(waiting[url],{settings=settings,objective=settings.objective,at=getTickCount()})
+        -- the server thinks this game has it, but it was dropped: ask for it again
+        if state == "ready" then triggerServerEvent("dyom:pictureNeed",resourceRoot,url) end
+        return
     end
     downloadHere(url,settings)
 end)
@@ -115,6 +144,7 @@ end
 -- pictures that wait for their objective disappear when the next objective starts (fading out quickly)
 addEvent("dyom:objective",true)
 addEventHandler("dyom:objective",resourceRoot,function(_,_,index)
+    currentObjective = index
     local now = getTickCount()
     for _,item in ipairs(shown) do
         if item.settings.bound and item.settings.objective ~= index then
