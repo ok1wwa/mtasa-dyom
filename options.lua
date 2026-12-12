@@ -138,6 +138,8 @@ D.actorActionFields = {
     move={c("speed","Movement speed","walk",patrolSpeeds),
         n("timeout","Timeout (seconds, 0 = off)",30,0,300),
         b("loop","Loop route")},
+    -- a single jump (DYOM's "jump" actor animation); "forward" leaps ahead, otherwise straight up
+    jump={b("forward","Jump forward",true)},
 }
 -- Story characters (MTA skin IDs). Picking one sets the actor's skin and name and shows the name caption.
 D.specialActors = {
@@ -562,7 +564,7 @@ function D.readActorActions(actions)
             local points = type(path)=="string" and #path<=D.maxPath and D.waypoints(path)
             if not points or #points==0 then return nil,("Place waypoints for step %d."):format(index) end
             row.path = path
-        elseif row.block=="" or row.anim=="" then
+        elseif step.kind=="animation" and (row.block=="" or row.anim=="") then
             return nil,("Choose an animation for step %d."):format(index)
         end
         result[index] = row

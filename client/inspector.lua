@@ -34,6 +34,8 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  local label,finish
  if step.kind=="animation" then
  label,finish = step.anim,("%g s"):format(step.seconds)
+ elseif step.kind=="jump" then
+ label,finish = step.forward and "Jump forward" or "Jump up","Landing"
  else
  label = ("%s · %d waypoints"):format(step.speed:gsub("^%l",string.upper),pointCount)
  finish = step.timeout>0 and ("Arrival or %d s"):format(step.timeout) or "Arrival"
@@ -80,6 +82,7 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  changed()
  fill(math.min(i,#queue))
  end))
+ button("Add jump",227,h-37,80,function() add("jump") end)
  button("Back",w-94,h-37,82,onBack)
  fill(selection)
  guiBringToFront(frame)

@@ -5,6 +5,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+- **Actor jump:** the actor action queue in the editor has a new **Add jump** step: the actor jumps once (forward, or straight up with "Jump forward" off) and the queue goes on after the landing. Legacy DYOM missions now play the actor animation **-8 jump** the same way (one jump forward when the actor appears) instead of skipping it; the actor then behaves normally and does not hold its ground like route or animation actors.
 - **Co-op rejoin:** a partner who crashes or loses the connection keeps their place for 10 minutes. When they come back to the server, a chat message offers **/dyomrejoin**; it puts them next to the host with half health and the weapons they had, and brings their game up to date with the mission (current objective and time limit, markers and blips, pickups, effects and 3D sounds, security cameras, the clock, music and weather). A partner who was kicked or banned, or who left with /dyomdecline, gets no slot. The host is told when a partner drops out and when they rejoin. A retry keeps the slots. Untested in MTA.
 - **Export ZIP** now announces in chat when archiving starts. The completion message gives the path to the ZIP on the server.
 - **Browse skins** displays and searches the MTA:SA model names for player and actor skins (for example, `swmotr1` for ID 77 and `fam2` for ID 106).
