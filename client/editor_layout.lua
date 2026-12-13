@@ -755,13 +755,13 @@ local function drawFrame(title,subtitle)
     end
     textAt(subtitle,465,152,(selected==L.actors or selected==L.vehicles) and 125 or 368,23,white,1.06,headingFont,"left")
     if selected==L.actors then
-        for _,section in ipairs({{31,"General"},{150,"Appearance & combat"},{232,"Behavior"}}) do
+        for _,section in ipairs({{31,"General"},{145,"Appearance & combat"},{227,"Behavior"}}) do
             rect(462,pageY+section[1],376,21,colors.buttons.secondary.fill)
             textAt(section[2],471,pageY+section[1],350,21,colors.ink,1,headingFont,"left")
         end
     end
     if selected==L.vehicles then
-        for _,section in ipairs({{31,"General"},{124,"Vehicle route"}}) do
+        for _,section in ipairs({{31,"General"},{119,"Vehicle route"}}) do
             rect(462,pageY+section[1],376,21,colors.buttons.secondary.fill)
             textAt(section[2],471,pageY+section[1],350,21,colors.ink,1,headingFont,"left")
         end
