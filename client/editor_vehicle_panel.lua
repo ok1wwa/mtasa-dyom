@@ -59,10 +59,24 @@ function DyomVehiclePanel.create(parent,scale,options)
                     row.control=guiCreateCheckBox(172*scale,0,160*scale,25*scale,"Enabled",false,false,pane)
                     addEventHandler("onClientGUIClick",row.control,dirty,false)
                 else
-                    row.control=guiCreateEdit(172*scale,0,(row.slot and 65 or 175)*scale,25*scale,"",false,pane)
+                    local catalogue=key=="model" and options.catalogue
+                    row.control=guiCreateEdit(172*scale,0,(row.slot and 65 or catalogue and 107 or 175)*scale,25*scale,"",false,pane)
                     guiEditSetMaxLength(row.control,field.length or 16)
                     addEventHandler("onClientGUIChanged",row.control,dirty,false)
-                    if key=="model" and options.browse then
+                    if catalogue then
+                        row.browse=guiCreateButton(285*scale,0,62*scale,25*scale,"Browse",false,pane)
+                        addEventHandler("onClientGUIClick",row.browse,function(button,state)
+                            if button~="left" or (state and state~="up") or DyomLayout.blocked() then return end
+                            local current=panel.vehicle
+                            if not current then return end
+                            DyomAssetPreview.browse(catalogue.title,catalogue.kind,catalogue.rows(),tonumber(guiGetText(row.control)),function(item)
+                                if panel.vehicle==current and isElement(row.control) then
+                                    guiSetText(row.control,tostring(item.model))
+                                    dirty()
+                                end
+                            end)
+                        end,false)
+                    elseif key=="model" and options.browse then
                         row.background=guiCreateStaticImage(172*scale,0,175*scale,25*scale,"client/ui/panel.png",false,pane)
                         guiSetProperty(row.background,"ImageColours","tl:FF424D65 tr:FF424D65 bl:FF424D65 br:FF424D65")
                         guiSetEnabled(row.background,false)
@@ -141,6 +155,10 @@ function DyomVehiclePanel.create(parent,scale,options)
                 else
                     guiSetPosition(r.label,4*scale,(s.open and y or 0)*scale,false)
                     guiSetPosition(r.control,172*scale,(s.open and (y+(r.height-25)/2) or 0)*scale,false)
+                end
+                if r.browse then
+                    guiSetVisible(r.browse,s.open)
+                    guiSetPosition(r.browse,285*scale,(s.open and (y+(r.height-25)/2) or 0)*scale,false)
                 end
                 if r.button then
                     local ry=s.open and (y+(r.height-25)/2) or 0

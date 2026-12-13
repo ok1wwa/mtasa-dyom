@@ -701,6 +701,7 @@ local function buildObjectsTab()
     objectsPage = L.objects
     L.onTabSelected(objectsPage,fillPlacedList)
 
+    local catalogue={title="Object catalogue",kind="object",rows=function() return O.CATALOG end}
     local MOVE_PREFIX = "mv_"
     local attachment={"car","ax","ay","az","arx","ary","arz"}
     local panelFields,routeKeys,attached={},{},{}
@@ -838,7 +839,7 @@ local function buildObjectsTab()
                     elseif key == "scale" then setObjectScale(previewEntry.el, val) end
                 end
             end,
-            nil,{catalogue={title="Object catalogue",kind="object",rows=function() return O.CATALOG end}}
+            nil,{catalogue=catalogue}
         )
     end
 
@@ -1031,7 +1032,7 @@ local function buildObjectsTab()
     }
     placedGrid = L.createRightList(objectsPage)
     itemPanel = DyomItemPanel.create(objectsPage,{
-        title="objects",fields=panelFields,actions=actions,labels={name="Object name",model="Model ID",car="Attach to vehicle"},
+        title="objects",catalogue=catalogue,fields=panelFields,actions=actions,labels={name="Object name",model="Model ID",car="Attach to vehicle"},
         vehicleNames=function()
             local names={}
             for id,vehicle in ipairs(liveMission and liveMission.vehicles or {}) do
@@ -1063,6 +1064,7 @@ local function buildObjectsTab()
         end,
         onLoad=function(id,item,form)
             local enabled=item and not (item.camera or item.sound or item.effect)
+            guiSetEnabled(form.fields.model.browse,enabled==true)
             routeDraft=enabled and {id=id,object=item,points=item.move and item.move.points or {}} or nil
             local route=form.groups[#form.groups]
             for _,key in ipairs(routeKeys) do guiSetEnabled(form.fields[key].control,enabled==true) end
