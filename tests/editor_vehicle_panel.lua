@@ -48,7 +48,7 @@ panel.load(vehicle)
 local v,reason=panel.read(); assert(v,reason)
 assert(v.name=="Test car" and v.spawn==1 and v.hide==2 and v.trunkEnabled and v.trunkItem1=="empty")
 assert(panel.fields.spawn.control.items[2]=="1: Checkpoint")
-local route=panel.groups[3]
+local route=panel.groups[4]
 assert(route.name=="Vehicle route" and not route.actions[1].button.visible)
 fire(route.button,"onClientGUIClick","left","up")
 assert(route.actions[1].button.visible and route.actions[1].button.x==2 and route.actions[2].button.x==181)
@@ -57,7 +57,7 @@ assert(recorded)
 fire(route.button,"onClientGUIClick","left","up")
 assert(not route.actions[1].button.visible)
 assert(panel.fields.paintjob==nil)
-local trunk=panel.groups[4]
+local trunk=panel.groups[3]
 fire(trunk.button,"onClientGUIClick","left","up")
 assert(panel.fields.trunkItem1.control.y==panel.fields.trunkItem2.control.y and panel.fields.trunkItem2.control.y==panel.fields.trunkItem3.control.y)
 assert(panel.fields.trunkItem1.control.x<panel.fields.trunkItem2.control.x and panel.fields.trunkItem2.control.x<panel.fields.trunkItem3.control.x)

@@ -4,8 +4,8 @@ local D = DyomOptions
 local groups = {
     {name="General",keys={"name","model","spawn","hide","arrow","arrowSize","arrowColor","survive","bar","hp"}},
     {name="Protection",keys={"locked","proof","bullets","explosions","tyres"}},
-    {name="Vehicle route",keys={"routeLoop","routeSpeed","routeScale","driverSkin","driverHidden"}},
     {name="Trunk",keys={"trunkEnabled","trunkLocked","trunkMarker","trunkHideEmpty","trunkRefill","trunkItem1","trunkAmount1","trunkItem2","trunkAmount2","trunkItem3","trunkAmount3","trunkItem4","trunkAmount4","trunkItem5","trunkAmount5","trunkItem6","trunkAmount6"}},
+    {name="Vehicle route",keys={"routeLoop","routeSpeed","routeScale","driverSkin","driverHidden"}},
 }
 function DyomVehiclePanel.create(parent,scale,options)
     local pane=guiCreateScrollPane(11*scale,31*scale,376*scale,392*scale,false,parent)
