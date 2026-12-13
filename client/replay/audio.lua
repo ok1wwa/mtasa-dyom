@@ -22,7 +22,7 @@ function R.audio(p,previous)
     end
     if p.time<=previous or p.paused then return end
     local list=R.clip.sounds
-    for i=R.index(list,previous)+1,R.index(list,p.time) do
+    for i=R.index(list,previous==0 and -1 or previous)+1,R.index(list,p.time) do
         if active>=24 then break end
         local cue=list[i]
         local sound=playSound3D("client/replay/"..cue.name..".wav",cue.x,cue.y,cue.z)

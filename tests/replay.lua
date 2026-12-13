@@ -296,3 +296,61 @@ assert(flashes==1)
 R.stop()
 assert(live==0)
 print("Native particle events and HUD state restoration passed.")
+
+-- One clock for the host, a guest, an actor and a moving vehicle.
+local guest,npc={x=10},{x=20,item=24}
+localPlayer.x,car.x=0,30
+world.player,world.ped={localPlayer,guest},{npc}
+function getElementVelocity() return 0,0,0 end
+function getElementBonePosition(e,bone) return e.x,0,bone==1 and 0 or 0.3 end
+function setElementBonePosition(e,bone,x)
+    if bone==1 then e.pelvis=x end
+end
+function getPedOccupiedVehicleSeat(e) return e.seat end
+function warpPedIntoVehicle(e,v,seat)
+    v.seats=v.seats or {}
+    assert(not v.seats[seat],"seat still occupied")
+    v.seats[seat],e.car,e.seat=e,v,seat
+end
+function removePedFromVehicle(e)
+    e.car.seats[e.seat]=nil
+    e.car,e.seat=nil,nil
+end
+now=5000
+handlers["dyom:started"](localPlayer,{guest})
+now,source=5020,npc
+npc.x=20.4
+handlers.onClientPedWeaponFire(24,7,5,5,2,3)
+now=5050
+localPlayer.x,guest.x,npc.x,car.x=1,11,21,31
+handlers.onClientPedsProcessed()
+now=5100
+guest.car,guest.seat,localPlayer.car,localPlayer.seat=car,1,car,0
+handlers.onClientPedsProcessed()
+now=5150
+guest.seat,localPlayer.seat=0,1
+handlers.onClientPedsProcessed()
+now=5250
+handlers["dyom:ended"]()
+local c=R.clip
+assert(c.tracks[3][2].actionStart==20 and c.sounds[1].t==20 and c.effects[1].t==20)
+R.play()
+local function scene(ms)
+    handlers.onClientPreRender(ms)
+    handlers.onClientPedsProcessed()
+end
+scene(25)
+local copies=R.playing.elements
+assert(copies[1].pelvis==0.5 and copies[4].pelvis==10.5)
+assert(copies[2].x==30.5 and copies[3].pelvis==20.5 and copies[3].anim=="colt45_fire")
+scene(75)
+assert(copies[1].seat==0 and copies[4].seat==1 and not R.playing.poses[1])
+scene(50)
+assert(copies[1].seat==1 and copies[4].seat==0)
+R.key("space",true)
+R.seek(25)
+scene(50)
+assert(copies[1].pelvis==0.5 and copies[4].pelvis==10.5 and copies[3].pelvis==20.5)
+R.stop()
+assert(live==0)
+print("Shared pose, action and vehicle clock and same-frame seat swaps passed.")
