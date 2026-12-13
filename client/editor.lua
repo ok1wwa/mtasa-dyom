@@ -868,6 +868,7 @@ local function editEntity(group,index,title)
         attackRadiusPreview = nil
         refresh()
         if group == "vehicles" and gui.showVehicle then gui.showVehicle(true) end
+        if group == "peds" and gui.showActor then gui.showActor(true) end
     end
     local queueButton = group=="peds" and {label="Action queue",run=function(values)
         apply(values)
@@ -2022,7 +2023,11 @@ local function buildGui()
     end
     layout.registerSettingsControls(waypointGuides,scaleValue,versionLabel)
 
-    local actorFields = {}
+    local actorFields,actorActions = {},{}
+    local function actorAction(control)
+        actorActions[#actorActions+1] = control
+        return control
+    end
     local function actorField(key,title,x,y,labelWidth,w)
         rowLabel(tActors,title,x,y,labelWidth-3)
         actorFields[key] = edit(tActors,"",x+labelWidth,y,w)
@@ -2042,13 +2047,13 @@ local function buildGui()
         actorField(key,key:upper(),10+(i-1)*93,275,key=="rot" and 36 or 18,key=="rot" and 51 or 69)
     end
     actorField("survive","Protect through ID",10,329,139,62)
-    editButtons[tActors] = button(tActors,"More options",221,329,155,function() editRow("peds",selectedIndex(gui.actors)) end)
-    button(tActors,"Clone",143,0,71,function() cloneSelected("peds") end)
-    button(tActors,"Move",220,0,72,function()
+    actorAction(button(tActors,"More options",221,329,155,function() editRow("peds",selectedIndex(gui.actors)) end))
+    actorAction(button(tActors,"Edit",143,0,71,function() editRow("peds",selectedIndex(gui.actors)) end))
+    actorAction(button(tActors,"Move",220,0,72,function()
         local ok,reason = beginEntityMove("peds",selectedIndex(gui.actors))
         if not ok then say(reason) end
-    end)
-    button(tActors,"Delete",298,0,78,function() removeSelected("peds") end)
+    end))
+    actorAction(button(tActors,"Delete",298,0,78,function() removeSelected("peds") end))
     local flags = {}
     local function actorFlag(key,title,x,width)
         flags[key] = guiCreateCheckBox(x*scale,365*scale,width*scale,25*scale,title,false,false,tActors)
@@ -2072,7 +2077,7 @@ local function buildGui()
             or changes.survive>0 and changes.survive<changes.spawn then return say("Check spawn, hide and protection IDs.") end
         return changes
     end
-    button(tActors,"Apply changes",10,433,201,function()
+    actorAction(button(tActors,"Apply changes",10,433,201,function()
         local ids = layout.rowSelection(tActors)
         local actor = #ids==1 and M.peds[ids[1]]
         if not actor then return say("Select one actor to edit.") end
@@ -2080,12 +2085,13 @@ local function buildGui()
         if not changes then return end
         for key,value in pairs(changes) do actor[key]=value end
         refresh()
-    end)
-    button(tActors,"Cancel",220,433,156,function() gui.showActor(true) end)
+    end))
+    actorAction(button(tActors,"Cancel",220,433,156,function() gui.showActor(true) end))
     local currentActor
     function gui.showActor(force)
         local ids = layout.rowSelection(tActors)
         local actor = #ids==1 and M.peds[ids[1]] or nil
+        for _,control in ipairs(actorActions) do guiSetEnabled(control,actor~=nil) end
         if not force and not actor and not currentActor then return end
         currentActor = actor
         for _,field in ipairs(D.peds) do
@@ -2096,14 +2102,13 @@ local function buildGui()
         gui.aGroup.set(actor and actor.group or "neutral")
         selectNumber(gui.aWeapon,actor and actor.weapon or 0)
     end
-    gui.showActor(true)
-    button(tActors,"Patrol waypoints",10,398,131,function()
+    actorAction(button(tActors,"Patrol waypoints",10,398,131,function()
         local actor = M.peds[selectedIndex(gui.actors) or 0]
         if not actor then return say("Select an actor first.") end
         if actor.behaviour ~= "PATROL" then return say("Set Behaviour to Patrol first.") end
         beginWaypoints(actor,"patrolPath",actor)
-    end)
-    button(tActors,"Glue position...",147,398,112,function()
+    end))
+    actorAction(button(tActors,"Glue position...",147,398,112,function()
         local index = selectedIndex(gui.actors)
         local row = index and M.peds[index]
         if not row then return say("Select an actor first.") end
@@ -2124,7 +2129,8 @@ local function buildGui()
             showEditor()
         end)
         if not started then showEditor(); say("Finish the current camera or route tool first.") end
-    end)
+    end))
+    gui.showActor(true)
     button(tActors,"Browse skins",265,398,111,function()
         P.browseActorSkins(fieldNum(gui.aSkin),function(item)
             guiSetText(gui.aSkin,tostring(item.model))
