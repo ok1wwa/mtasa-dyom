@@ -224,6 +224,7 @@ function dyomStopCutscene()
 end
 
 function dyomCameraBusy()
+    if DyomReplay and DyomReplay.playing then return true end
     return cut ~= nil or free ~= nil
 end
 

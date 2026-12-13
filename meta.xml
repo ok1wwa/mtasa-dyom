@@ -148,4 +148,9 @@
  <script src="client/legacy_player.lua" type="client" />
  <script src="client/legacy_ui.lua" type="client" />
  <script src="client/legacy_random.lua" type="client" />
+ <script src="client/replay/data.lua" type="client" />
+ <script src="client/replay/camera.lua" type="client" />
+ <script src="client/replay/player.lua" type="client" />
+ <script src="client/replay/gui.lua" type="client" />
+ <script src="client/replay/recorder.lua" type="client" />
 </meta>
