@@ -14,6 +14,7 @@ function addEventHandler(event,target,callback)
 end
 function guiCreateScrollPane(x,y,w,h,relative,parent) return element("pane",parent) end
 function guiCreateButton(x,y,w,h,text,relative,parent) return element("button",parent,text) end
+function guiCreateStaticImage(x,y,w,h,path,relative,parent) return element("image",parent) end
 function guiCreateLabel(x,y,w,h,text,relative,parent) return element("label",parent,text) end
 function guiCreateEdit(x,y,w,h,text,relative,parent) return element("edit",parent,text) end
 function guiCreateComboBox(x,y,w,h,text,relative,parent) local e=element("combo",parent,text);e.items={};e.selected=-1;return e end
@@ -21,6 +22,10 @@ function guiCreateCheckBox(x,y,w,h,text,checked,relative,parent) local e=element
 function guiSetText(e,text) e.text=text; if e.kind=="edit" then fire(e,"onClientGUIChanged") end end
 function guiGetText(e) return e.text end
 function guiSetVisible(e,v) e.visible=v end
+function guiSetEnabled(e,v) e.enabled=v end
+function guiSetProperty(e,key,value) e[key]=value end
+function guiSetAlpha(e,value) e.alpha=value end
+function guiSetFont() end
 function guiSetPosition(e,x,y) e.x,e.y=x,y end
 function guiLabelSetVerticalAlign() end
 function guiLabelSetHorizontalAlign() end
