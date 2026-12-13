@@ -115,12 +115,14 @@ function DyomActorPanel.create(parent,scale,options)
         for _,key in ipairs(definition.keys) do
             local field=assert(specs[key],"Unknown actor field "..key)
             local row={field=field,values=nil,height=math.max(30,math.ceil(#field.label/25)*14+6)}
+            if definition.name=="General" then row.height=30 end
             -- This label wraps to two lines, not the three estimated from its length.
             if key=="routeFirst" then row.height=38 end
             if key=="vehicle" or key=="glue" or key=="spawn" or key=="hide" or key=="survive" or key=="bar" then row.height=30 end
             local label = key=="model" and "Skin" or key=="vehicle" and "Put in a vehicle" or key=="glue" and "Glue to vehicle"
                 or key=="spawn" and "Spawn at objective" or key=="hide" and "Hide after objective"
                 or key=="survive" and "Protect through objective"
+                or key=="bar" and "Show name and health"
                 or key=="arrowSize" and "Marker size" or key=="arrowColor" and "Marker colour" or field.label
             row.label=guiCreateLabel(4*scale,0,165*scale,(row.height-3)*scale,label,false,pane)
             guiLabelSetVerticalAlign(row.label,"center")
