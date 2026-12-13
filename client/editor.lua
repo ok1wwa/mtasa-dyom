@@ -319,14 +319,11 @@ local function placeObject()
     elseif t == "actor" then
         if #M.peds >= 100 then return say("Actor limit reached.") end
         if not isElement(placementVehicle) then return end
-        local spawn = tonumber(guiGetText(gui.aSpawn))
-        if not spawn or spawn % 1 ~= 0 or spawn < 0 or spawn > 100 then return say("Spawn objective ID must be between 0 and 100.") end
-        x,y,z = getElementPosition(placementVehicle)
-        M.peds[#M.peds + 1] = { x = x, y = y, z = z, rot = placementRotation,
-            interior = interior,
-            model = placementModel, weapon = fieldNum(gui.aWeapon, 0),
-            ammo = fieldNum(gui.aAmmo, 500), accuracy = fieldNum(gui.aAcc, 50),
-            health = tonumber(gui.aHealth.get()) or 100, group = gui.aGroup.get(),spawn=spawn }
+        local actor = gui.readActor(true)
+        if not actor then return end
+        actor.x,actor.y,actor.z = getElementPosition(placementVehicle)
+        actor.rot,actor.interior,actor.model = placementRotation,interior,placementModel
+        M.peds[#M.peds+1] = actor
     elseif t == "vehicle" then
         if #M.vehicles >= 50 then return say("Vehicle limit reached.") end
         if not isElement(placementVehicle) then return end
@@ -760,7 +757,7 @@ addEventHandler("onClientRender", root, function()
         if ((int and int >= 0 and int) or (M.start and M.start.int) or interior) ~= interior
             or getDistanceBetweenPoints3D(px, py, pz, x, y, z) > 120 then return end
         local sx, sy = getScreenFromWorldPosition(x, y, z)
-        if sx then
+        if sx and not layout.covers(sx,sy,90,12) then
             dxDrawText(text, sx - 60, sy - 10, sx + 60, sy + 10, tocolor(r, g, b, 255),
                 1, "default-bold", "center", "center")
         end
@@ -1333,10 +1330,11 @@ function refresh()
     if gui.updateLoadout then gui.updateLoadout() end
     guiGridListClear(gui.actors)
     for i, p in ipairs(M.peds) do
-        addRow(gui.actors,i,stageText(p),("%s  /  skin %d  /  HP %d"):format(p.name or "Actor",p.model,p.health or 100),
+        addRow(gui.actors,i,p.name or "Actor",p.model,stageText(p),
             D.groupLabels[p.group] or "Neutral")
     end
 
+    if gui.filterActors then gui.filterActors(false) end
     guiGridListClear(gui.vehicles)
     for i, v in ipairs(M.vehicles) do
         addRow(gui.vehicles,i,stageText(v),("%s  /  model %d"):format(v.name or "Vehicle",v.model))
@@ -1645,6 +1643,7 @@ function layout.rowSelectionChanged(page,count)
     local control = editButtons[page]
     if isElement(control) then guiSetVisible(control,count < 2) end
     if page == layout.objects then DyomObjectsEditor.selectionChanged(count) end
+    if page == layout.actors and gui.showActor then gui.showActor() end
 end
 
 local function moveRow(group,index)
@@ -1717,7 +1716,9 @@ local function rowLabel(parent,text,x,y,w)
 end
 
 local function edit(parent, text, x, y, w)
-    return guiCreateEdit(x, y, w, editHeight, tostring(text), false, parent)
+    local input = guiCreateEdit(x, y, w, editHeight, tostring(text), false, parent)
+    if layout.isPanel(parent) then layout.styleInput(input,parent) end
+    return input
 end
 
 local function numberMenu(parent,x,y,w,first,last,namer,initial)
@@ -1801,6 +1802,7 @@ local function cycleButton(parent, prefix, options, x, y, w, labels)
         state.i = (state.i - 2) % #options + 1
         guiSetText(b, caption(options[state.i]))
     end
+    state.button = b
     function state.get() return options[state.i] end
     function state.set(v)
         for k, o in ipairs(options) do
@@ -1847,7 +1849,7 @@ local function buildGui()
     rowLabel(shell.settings,"Hour",258,214,42)
     gui.hour = edit(shell.settings,M.hour,305,214,65)
 
-    rowLabel(tPlayer,"Skin",10,43,30); gui.pSkin = edit(tPlayer,0,45,43,50)
+    rowLabel(tPlayer,"Skin ID",199,72,64); gui.pSkin = edit(tPlayer,0,266,72,114)
     local function updatePlayerSkin()
         local skin = fieldNum(gui.pSkin)
         if not validPlayerSkins[skin] or skin == M.player.skin then return end
@@ -1859,16 +1861,16 @@ local function buildGui()
         updatePlayerPortrait()
     end
     addEventHandler("onClientGUIChanged",gui.pSkin,updatePlayerSkin,false)
-    rowLabel(tPlayer,"Weapon",105,43,45); gui.pWeapon = numberMenu(tPlayer,155,46,123,0,46,weaponName,0)
+    label(tPlayer,"Primary weapon",10,196,181); gui.pWeapon = numberMenu(tPlayer,10,218,181,0,46,weaponName,0)
     addEventHandler("onClientGUIComboBoxAccepted",gui.pWeapon,function()
         syncMeta()
         refresh()
     end,false)
-    rowLabel(tPlayer,"Ammo",285,43,35); gui.pAmmo = edit(tPlayer,100,325,43,55)
+    label(tPlayer,"Ammo",199,196,181); gui.pAmmo = edit(tPlayer,100,199,218,181)
     addEventHandler("onClientGUIChanged",gui.pAmmo,function() updatePlayerPortrait() end,false)
-    gui.pHealth = cycleButton(tPlayer,"Health: ",{"20","50","100","200"},10,79,181)
+    gui.pHealth = cycleButton(tPlayer,"Health: ",{"20","50","100","200"},10,146,181)
     gui.pHealth.set("100")
-    button(tPlayer,"Player options",199,79,181,function()
+    button(tPlayer,"Player options",199,146,181,function()
         syncMeta()
         local fields = {}
         for _,field in ipairs(D.player) do
@@ -1879,7 +1881,7 @@ local function buildGui()
             refresh()
         end)
     end)
-    button(tPlayer,"Equipment",10,115,370,function()
+    button(tPlayer,"Equipment selection",10,109,370,function()
         syncMeta()
         dyomOpenEquipment(M.player,function(values)
             M.player.armour,M.player.weapons = values.armour,values.weapons
@@ -1918,8 +1920,8 @@ local function buildGui()
         showCursor(false)
         if not dyomStartFreeCam("Freecam",nil,showEditor) then showEditor() end
     end)
-    button(tPlayer,"Starting point",10,151,181,function() syncMeta(); setTool("start") end)
-    button(tPlayer,"Rotate player",199,151,181,function()
+    button(tPlayer,"Starting point",10,35,181,function() syncMeta(); setTool("start") end)
+    button(tPlayer,"Rotate player",199,35,181,function()
         if not M.start then return say("Place objective 0 (player start) first.") end
         syncMeta()
         refresh()
@@ -1933,14 +1935,13 @@ local function buildGui()
                 refresh()
             end,previewRotation,function() previewRotation(start.rot or 0) end)
     end)
-    button(tPlayer,"Browse skins",10,188,181,function()
+    button(tPlayer,"Skin selection",10,72,181,function()
         P.browse("Player skins","ped",P.skins(),fieldNum(gui.pSkin),function(item)
             guiSetText(gui.pSkin,tostring(item.model))
             updatePlayerSkin()
             record()
         end,nil,{})
     end)
-    layout.alignFormTop(tPlayer,43)
     local heldX,heldY,heldWidth = layout.playerPreviewButtonPosition()
     gui.previewItem = button(tPlayer,"Held item",heldX,heldY,heldWidth,function() updatePlayerPortrait(true) end)
 
@@ -2021,26 +2022,88 @@ local function buildGui()
     end
     layout.registerSettingsControls(waypointGuides,scaleValue,versionLabel)
 
-    rowLabel(tActors,"Skin",10,37,30); gui.aSkin = edit(tActors,0,45,37,50)
-    rowLabel(tActors,"Weapon",105,37,45); gui.aWeapon = numberMenu(tActors,155,40,123,0,46,weaponName,0)
-    rowLabel(tActors,"Ammo",285,37,35); gui.aAmmo = edit(tActors,500,325,37,55)
-    rowLabel(tActors,"Accuracy",10,69,55); gui.aAcc = edit(tActors,50,68,69,45)
-    gui.aHealth = cycleButton(tActors,"Health: ",{"20","50","100","200"},125,68,120)
-    gui.aHealth.set("100")
-    gui.aGroup = cycleButton(tActors,"Group: ",D.groups,252,68,128,D.groupLabels)
-    gui.aGroup.set("neutral")
-    button(tActors,"Place actor",10,104,120,function() setTool("actor") end)
-    editButtons[tActors] = button(tActors,"Edit selected",135,104,120,function() editRow("peds",selectedIndex(gui.actors)) end)
-    button(tActors,"Delete",260,104,120,function() removeSelected("peds") end)
-    rowLabel(tActors,"Spawn at objective ID (0 = start)",10,143,225)
-    gui.aSpawn = edit(tActors,0,240,143,70)
-    button(tActors,"Place patrol waypoints",10,215,180,function()
+    local actorFields = {}
+    local function actorField(key,title,x,y,labelWidth,w)
+        rowLabel(tActors,title,x,y,labelWidth-3)
+        actorFields[key] = edit(tActors,"",x+labelWidth,y,w)
+        return actorFields[key]
+    end
+    actorField("name","Name",10,55,61,305)
+    gui.aSkin = actorField("model","Skin ID",10,84,61,77)
+    gui.aGroup = cycleButton(tActors,"Group: ",D.groups,157,83,219,D.groupLabels)
+    actorField("spawn","Spawn ID",10,136,86,87)
+    actorField("hide","Hide ID",202,136,83,91)
+    rowLabel(tActors,"Weapon",10,190,61)
+    gui.aWeapon = numberMenu(tActors,71,190,150,0,46,weaponName,0)
+    gui.aAmmo = actorField("ammo","Ammo",230,190,61,85)
+    actorField("accuracy","Accuracy",10,220,86,87)
+    actorField("health","Health",202,220,83,91)
+    for i,key in ipairs({"x","y","z","rot"}) do
+        actorField(key,key:upper(),10+(i-1)*93,275,key=="rot" and 36 or 18,key=="rot" and 51 or 69)
+    end
+    actorField("survive","Protect through ID",10,329,139,62)
+    editButtons[tActors] = button(tActors,"More options",221,329,155,function() editRow("peds",selectedIndex(gui.actors)) end)
+    button(tActors,"Clone",143,0,71,function() cloneSelected("peds") end)
+    button(tActors,"Move",220,0,72,function()
+        local ok,reason = beginEntityMove("peds",selectedIndex(gui.actors))
+        if not ok then say(reason) end
+    end)
+    button(tActors,"Delete",298,0,78,function() removeSelected("peds") end)
+    local flags = {}
+    local function actorFlag(key,title,x,width)
+        flags[key] = guiCreateCheckBox(x*scale,365*scale,width*scale,25*scale,title,false,false,tActors)
+    end
+    actorFlag("arrow","Marker",10,95)
+    actorFlag("mustSurvive","Must survive",108,126)
+    actorFlag("bar","Name & health",238,139)
+    function gui.readActor(placing)
+        local changes = {weapon=fieldNum(gui.aWeapon,0),group=gui.aGroup.get()}
+        for _,field in ipairs(D.peds) do
+            local input = actorFields[field.key]
+            if input and not (placing and (field.key=="x" or field.key=="y" or field.key=="z" or field.key=="rot")) then
+                local value = D.read(field,fieldText(input))
+                if value==nil then return say("Check "..field.label..".") end
+                changes[field.key] = value
+            end
+        end
+        for key,input in pairs(flags) do changes[key]=guiCheckBoxGetSelected(input) end
+        if not validPlayerSkins[changes.model] then return say("Choose a valid skin ID.") end
+        if changes.hide>0 and changes.hide<math.max(changes.spawn,changes.survive)
+            or changes.survive>0 and changes.survive<changes.spawn then return say("Check spawn, hide and protection IDs.") end
+        return changes
+    end
+    button(tActors,"Apply changes",10,433,201,function()
+        local ids = layout.rowSelection(tActors)
+        local actor = #ids==1 and M.peds[ids[1]]
+        if not actor then return say("Select one actor to edit.") end
+        local changes = gui.readActor(false)
+        if not changes then return end
+        for key,value in pairs(changes) do actor[key]=value end
+        refresh()
+    end)
+    button(tActors,"Cancel",220,433,156,function() gui.showActor(true) end)
+    local currentActor
+    function gui.showActor(force)
+        local ids = layout.rowSelection(tActors)
+        local actor = #ids==1 and M.peds[ids[1]] or nil
+        if not force and not actor and not currentActor then return end
+        currentActor = actor
+        for _,field in ipairs(D.peds) do
+            local input = actorFields[field.key]
+            if input then guiSetText(input,tostring(actor and actor[field.key] or field.default)) end
+        end
+        for key,input in pairs(flags) do guiCheckBoxSetSelected(input,actor and actor[key] or false) end
+        gui.aGroup.set(actor and actor.group or "neutral")
+        selectNumber(gui.aWeapon,actor and actor.weapon or 0)
+    end
+    gui.showActor(true)
+    button(tActors,"Patrol waypoints",10,398,131,function()
         local actor = M.peds[selectedIndex(gui.actors) or 0]
         if not actor then return say("Select an actor first.") end
         if actor.behaviour ~= "PATROL" then return say("Set Behaviour to Patrol first.") end
         beginWaypoints(actor,"patrolPath",actor)
     end)
-    button(tActors,"Glue position...",199,181,181,function()
+    button(tActors,"Glue position...",147,398,112,function()
         local index = selectedIndex(gui.actors)
         local row = index and M.peds[index]
         if not row then return say("Select an actor first.") end
@@ -2062,14 +2125,42 @@ local function buildGui()
         end)
         if not started then showEditor(); say("Finish the current camera or route tool first.") end
     end)
-    button(tActors,"Browse skins",10,181,180,function()
+    button(tActors,"Browse skins",265,398,111,function()
         P.browseActorSkins(fieldNum(gui.aSkin),function(item)
             guiSetText(gui.aSkin,tostring(item.model))
-            setTool("actor")
+            if #layout.rowSelection(tActors)==0 and gui.readActor(true) then setTool("actor") end
         end)
     end)
-    layout.alignFormTop(tActors,37)
+    layout.alignFormTop(tActors,25)
     gui.actors = layout.createRightList(tActors)
+    button(tActors,"Add actor",10,42,87,function() if gui.readActor(true) then setTool("actor") end end)
+    local search = guiCreateEdit(102,42,108,26,"",false,tActors)
+    layout.styleInput(search,tActors,"Search actors")
+    local groups = guiCreateComboBox(215,42,85,160,"All groups",false,tActors)
+    guiComboBoxAddItem(groups,"All groups")
+    for _,group in ipairs(D.groups) do guiComboBoxAddItem(groups,D.groupLabels[group] or group) end
+    local stages = guiCreateComboBox(305,42,75,180,"All stages",false,tActors)
+    guiComboBoxAddItem(stages,"All stages")
+    for stage=0,100 do guiComboBoxAddItem(stages,"ID "..stage) end
+    function gui.filterActors(reset)
+        local query = fieldText(search):lower()
+        local group = D.groups[guiComboBoxGetSelected(groups)]
+        local stage = guiComboBoxGetSelected(stages)-1
+        local ids
+        if query~="" or group or stage>=0 then
+            ids = {}
+            for id,actor in ipairs(M.peds) do
+                local text = table.concat({id,actor.name or "Actor",actor.model}," ")
+                if text:lower():find(query,1,true) and (not group or group==(actor.group or "neutral"))
+                    and (stage<0 or stage==(actor.spawn or 0)) then ids[#ids+1]=id end
+            end
+        end
+        layout.filterRows(tActors,ids,reset)
+    end
+    local function filter() gui.filterActors(true) end
+    addEventHandler("onClientGUIChanged",search,filter,false)
+    addEventHandler("onClientGUIComboBoxAccepted",groups,filter,false)
+    addEventHandler("onClientGUIComboBoxAccepted",stages,filter,false)
 
     rowLabel(tVehicles,"Model",10,10,40)
     gui.vModel = numberMenu(tVehicles,55,13,146,400,611,getVehicleNameFromModel,defaultVehicleModel)
@@ -2172,8 +2263,8 @@ local function buildGui()
     gui.vehicles = layout.createRightList(tVehicles)
 
     local pickupTop = layout.formTop
-    local pickupInputX = 65
-    local pickupLabelWidth = pickupInputX-10
+    local pickupInputX = 90
+    local pickupLabelWidth = pickupInputX-13
     rowLabel(tPickups,"Model",10,pickupTop,pickupLabelWidth)
     gui.oModel = edit(tPickups,1274,pickupInputX,pickupTop,84)
     rowLabel(tPickups,"Weapon",10,pickupTop+32,pickupLabelWidth)
@@ -2224,6 +2315,7 @@ local function buildGui()
     button(tPickups,"Delete",260,pickupTop+164,120,function() removeSelected("pickups") end)
     label(tPickups,"Weapon 0 places an object.",10,pickupTop+202,370)
     label(tPickups,"Edit a pick-up to change its type.",10,pickupTop+222,370)
+    layout.alignFormTop(tPickups,pickupTop)
 
     local objectiveGroups,lastObjectiveGroup = {}
     for _,entry in ipairs(objectiveCategories) do
@@ -2280,17 +2372,19 @@ local function buildGui()
     layout.alignFormTop(tObjectives,10)
     gui.objectives = layout.createRightList(tObjectives)
 
-    gui.loadout = guiCreateGridList(10,233,370,219,false,tPlayer)
-    guiGridListAddColumn(gui.loadout,"Equipment",0.67)
-    guiGridListAddColumn(gui.loadout,"Ammo",0.25)
+    gui.loadout = guiCreateGridList(407,304,370,158,false,tPlayer)
+    guiGridListAddColumn(gui.loadout,"Player information",0.4)
+    guiGridListAddColumn(gui.loadout,"Value",0.5)
     guiGridListSetSortingEnabled(gui.loadout,false)
-    layout.registerList(tPlayer,gui.loadout,{{"Equipment",246},{"Ammo",94}},
-        {x=10,y=233,w=370,h=219,rowHeight=23})
+    layout.registerList(tPlayer,gui.loadout,{{"Player information",157},{"",183}},
+        {x=407,y=304,w=370,h=158,rowHeight=22})
     local function updateLoadout()
         guiGridListClear(gui.loadout)
-        addRow(gui.loadout,"Armour: "..tostring(M.player.armour or 0),"")
-        local weapon = fieldNum(gui.pWeapon,0)
-        if weapon > 0 then addRow(gui.loadout,weaponName(weapon),fieldNum(gui.pAmmo,0)) end
+        addRow(gui.loadout,"Skin",M.player.skin or 0)
+        addRow(gui.loadout,"Health",gui.pHealth.get())
+        addRow(gui.loadout,"Weapon",weaponName(fieldNum(gui.pWeapon,0)) or "Unarmed")
+        addRow(gui.loadout,"Armour",M.player.armour or 0)
+        addRow(gui.loadout,"Ammunition",fieldNum(gui.pAmmo,0))
         for _,entry in ipairs(D.equipmentWeapons(M.player.weapons or "") or {}) do
             addRow(gui.loadout,weaponName(entry[1]) or tostring(entry[1]),entry[2])
         end
@@ -2298,12 +2392,18 @@ local function buildGui()
     gui.updateLoadout = updateLoadout
     layout.onTabSelected(tPlayer,updateLoadout)
     addEventHandler("onClientGUIChanged",gui.pAmmo,updateLoadout,false)
+    addEventHandler("onClientGUIChanged",gui.pSkin,updateLoadout,false)
+    for _,actions in ipairs({clicks,reverseClicks}) do
+        local cycle = actions[gui.pHealth.button]
+        actions[gui.pHealth.button] = function() cycle(); updateLoadout() end
+    end
     local bottom = 392
     gui.statsPaper = guiCreateGridList(417,176,363,286,false,tMission)
     guiGridListAddColumn(gui.statsPaper,"Mission statistics",0.9)
     guiGridListSetSortingEnabled(gui.statsPaper,false)
     layout.registerStats(gui.statsPaper)
     layout.onTabSelected(tMission,refreshStats)
+    layout.onTabSelected(shell.stats,refreshStats)
     button(tMission,"Play mission (F5)",10,bottom,181,testMission)
     button(tMission,"Save mission (Ctrl+S)",199,bottom,181,saveMission)
     button(tMission,"Saved missions & co-op",10,bottom+34,181,openMissions)
@@ -2829,9 +2929,7 @@ addEventHandler("onClientKey",root,function(key,down)
         elseif hover and not layout.rowMenuOpen() then
             if key == "c" or key == "x" then copyRows(group,affectedRows(page,hover),key=="x")
             elseif key == "a" then
-                local ids = {}
-                for i=1,#missionRowsByGroup()[group] do ids[i] = i end
-                layout.selectRows(page,ids,hover)
+                layout.selectAllVisible(page,hover)
             else return end
             cancelEvent()
         end

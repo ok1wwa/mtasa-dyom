@@ -1,8 +1,9 @@
 local sw,sh = guiGetScreenSize()
-local width,height = 900,675
-local scale = math.min(1.2,(sw-24)/width,(sh-24)/height)
-local defaultLeft,defaultTop = sw-width*scale-12,(sh-height*scale)/2
-local left,top = defaultLeft,defaultTop
+-- Keep the page coordinate system stable when the frame is resized or dragged.
+local frame = {x=-76,y=100,w=933,h=531,header=42}
+local scale = math.min(0.86,math.max(0.76,sh/1100),(sw-24)/frame.w,(sh-24)/frame.h)
+local left = sw-(frame.x+frame.w)*scale-16
+local top = (sh-frame.h*scale)/2-frame.y*scale
 local pageX,pageY = 58,151
 local clearImage = "client/ui/clear.png"
 local tabs,buttons = {},{}
@@ -11,9 +12,9 @@ local white = tocolor(255,255,255)
 local headingFont = "default-bold"
 local colors = {
     ink=tocolor(236,240,251), accent=tocolor(143,178,255), muted=tocolor(173,184,207),
-    hover=tocolor(53,66,100), selection=tocolor(49,79,177), rowHover=tocolor(37,47,72),
+    hover=tocolor(53,66,100), selection=tocolor(43,68,153), rowHover=tocolor(37,47,72),
     track=tocolor(35,42,60), arrow=tocolor(50,61,83), thumb=tocolor(109,131,183),
-    panel=tocolor(25,30,44), field=tocolor(16,20,31), line=tocolor(56,66,88),
+    panel=tocolor(30,34,47), field=tocolor(17,19,28), line=tocolor(56,66,88),
     blue=tocolor(81,118,255),
     buttons={
         secondary={fill=tocolor(37,44,61),line=tocolor(66,77,101)},
@@ -41,10 +42,9 @@ local iconAssets = {
 DyomLayout = {scale=scale}
 local L = DyomLayout
 L.formTop = formTop
-local frame = {x=45,y=41,w=812,h=590,header=61}
 local settingsGeometry = {x=20,menuWidth=350,sliderY=63,sliderWidth=279,waypointsY=102,versionY=432}
 L.settingsGeometry = settingsGeometry
-L.window = guiCreateStaticImage(left,top,width*scale,height*scale,clearImage,false)
+L.window = guiCreateStaticImage(left+frame.x*scale,top+frame.y*scale,frame.w*scale,frame.h*scale,clearImage,false)
 guiSetVisible(L.window,false)
 
 -- Keep native window dragging and focus, with the same panel and accent as the editor.
@@ -125,27 +125,16 @@ local function paintButton(item,mx,my,style)
     return hover
 end
 
-local tabX,tabY,tabHeight = frame.x+4,frame.y+frame.header,42
-local function layoutTabs()
-    local total,x = 0,tabX
-    for _,tab in ipairs(tabs) do total = total+tab.width end
-    for _,tab in ipairs(tabs) do
-        tab.x,tab.w = x,(frame.w-8)*tab.width/total
-        guiSetPosition(tab.element,x*scale,tab.y*scale,false)
-        guiSetSize(tab.element,tab.w*scale,tab.h*scale,false)
-        guiSetAlpha(tab.element,0)
-        x = x+tab.w
-    end
-end
-function L.registerTab(key,label,w,onSelect)
-    local page = guiCreateStaticImage(pageX*scale,pageY*scale,785*scale,468*scale,clearImage,false,L.window)
+local tabX,tabY,tabHeight = frame.x+6,157,37
+function L.registerTab(key,label,icon,onSelect)
+    local page = guiCreateStaticImage((pageX-frame.x)*scale,(pageY-frame.y)*scale,785*scale,468*scale,clearImage,false,L.window)
     L[key] = page
     if not selected then selected = page end
     guiSetVisible(page,page==selected)
-    local hit = guiCreateButton(tabX*scale,tabY*scale,w*scale,tabHeight*scale,"",false,L.window)
-    local tab = {y=tabY,h=tabHeight,width=w,label=label,page=page,element=hit,onSelect=onSelect}
-    tabs[#tabs+1] = tab
-    layoutTabs()
+    local y,w = tabY+#tabs*43,114
+    local hit = guiCreateButton((tabX-frame.x)*scale,(y-frame.y)*scale,w*scale,tabHeight*scale,"",false,L.window)
+    guiSetAlpha(hit,0)
+    tabs[#tabs+1] = {x=tabX,y=y,w=w,h=tabHeight,label=label,icon=icon,page=page,element=hit,onSelect=onSelect}
     addEventHandler("onClientGUIClick",hit,function(button,state)
         if button ~= "left" or (state and state ~= "up") or (L.blocked and L.blocked()) then return end
         L.selectPage(page)
@@ -168,13 +157,20 @@ function L.onTabSelected(page, callback)
     end
 end
 
-for _,entry in ipairs({{"mission","Mission",41},{"player","Player",40},{"objectives","Objectives",53},
-    {"actors","Actors",39},{"vehicles","Vehicles",45},{"pickups","Pick-ups",46},{"objects","Objects",43},
-    {"settings","Settings",40}}) do
-    L.registerTab(unpack(entry))
-end
+-- Small line icons in a 16 by 16 grid.
+for _,entry in ipairs({
+    {"mission","Mission",{2,3,14,3,14,13,2,13,2,3,8,9,14,3}},
+    {"player","Player",{2,15,3,11,8,9,5,6,5,3,8,1,11,3,11,6,8,9,13,11,14,15,2,15}},
+    {"objectives","Objectives",{3,15,3,2,13,2,11,5,13,8,3,8}},
+    {"actors","Actors",{1,14,2,10,5,9,3,6,5,3,7,6,5,9,8,11,11,9,9,6,11,3,13,6,11,9,14,10,15,14,1,14}},
+    {"vehicles","Vehicles",{2,14,2,8,4,3,12,3,14,8,2,8,2,12,14,12,14,8,14,14}},
+    {"pickups","Pick-ups",{8,1,15,5,8,9,1,5,8,1,15,5,15,12,8,16,8,9,8,16,1,12,1,5}},
+    {"objects","Objects",{1,4,15,4,15,7,1,7,1,4,1,7,2,7,2,14,14,14,14,7,8,7,8,10}},
+    {"stats","Stats",{2,4,2,14,6,14,6,8,6,14,10,14,10,1,10,14,14,14,14,6}},
+    {"settings","Settings",{1,4,15,4,11,4,11,1,11,7,11,4,15,4,15,12,1,12,5,12,5,9,5,15}},
+}) do L.registerTab(unpack(entry)) end
 
-local primary = {["Play mission (F5)"]=true,["Save mission (Ctrl+S)"]=true,["Starting point"]=true,
+local primary = {["Add actor"]=true,["Apply changes"]=true,["Play mission (F5)"]=true,["Save mission (Ctrl+S)"]=true,["Starting point"]=true,
     ["Place actor"]=true,["Place vehicle"]=true,["Place pick-up"]=true,["Add objective..."]=true,["Place object"]=true}
 function L.styleButton(element,parent,label,x,y,w,h)
     if not L.isPanel(parent) then return end
@@ -188,10 +184,45 @@ end
 function L.isPanel(parent)
     return parent==L.window or parent==L.mission or parent==L.actors or parent==L.vehicles
         or parent==L.pickups or parent==L.objectives or parent==L.player or parent==L.settings
-        or parent==L.objects
+        or parent==L.stats or parent==L.objects
 end
+-- The underlying edit owns keyboard focus, selection and clipboard handling.
+local inputs = {}
+function L.styleInput(element,page,placeholder)
+    local input = {element=element,page=page,placeholder=placeholder}
+    inputs[#inputs+1] = input
+    guiSetAlpha(element,0)
+    addEventHandler("onClientGUIFocus",element,function()
+        input.focused = true
+        guiSetAlpha(element,1)
+    end,false)
+    addEventHandler("onClientGUIBlur",element,function()
+        input.focused = false
+        guiSetAlpha(element,0)
+    end,false)
+end
+
+local function drawInputs(mx,my)
+    for _,input in ipairs(inputs) do
+        local e = input.element
+        if input.page==selected and not input.focused and guiGetVisible(e) then
+            local x,y = guiGetPosition(e,false)
+            local w,h = guiGetSize(e,false)
+            x,y,w,h = pageX+x/scale,pageY+y/scale,w/scale,h/scale
+            local enabled = guiGetEnabled(e)
+            local hover = enabled and contains(x,y,w,h,mx,my)
+            rounded(x,y,w,h,4,hover and colors.blue or colors.line)
+            rounded(x+1,y+1,w-2,h-2,3,colors.field)
+            local value = guiGetText(e)
+            textAt(value=="" and input.placeholder or value,x+5,y,w-10,h,
+                enabled and value~="" and colors.ink or colors.muted,1,"default","left")
+        end
+    end
+end
+
 function L.styleLabel(label)
     guiLabelSetColor(label,218,226,245)
+    guiSetFont(label,"default-small")
 end
 function L.createFieldLabel(page,text,x,y,w,h)
     local label = guiCreateLabel(x*scale,y*scale,w*scale,h*scale,text,false,page)
@@ -205,11 +236,15 @@ function L.horizontalBounds()
 end
 
 function L.selectedPage() return selected end
-local list = {x=475,y=201,w=363,h=412,rowHeight=28}
+function L.covers(x,y,halfWidth,halfHeight)
+    return guiGetVisible(L.window) and x+halfWidth>left+frame.x*scale and x-halfWidth<left+(frame.x+frame.w)*scale
+        and y+halfHeight>top+frame.y*scale and y-halfHeight<top+(frame.y+frame.h)*scale
+end
+local list = {x=68,y=230,w=370,h=382,rowHeight=26}
 local idWidth,stageWidth,detailWidth,lastWidth = 36,68,132,99
 local wideWidth = detailWidth+lastWidth
 local rightColumns = {
-    [L.actors]={{"ID",idWidth},{"Stage",stageWidth},{"Actor",detailWidth},{"Group",lastWidth}},
+    [L.actors]={{"ID",36},{"Name",108},{"Skin",49},{"Stage",60},{"Group",88}},
     [L.vehicles]={{"ID",idWidth},{"Stage",stageWidth},{"Vehicle",wideWidth}},
     [L.pickups]={{"ID",idWidth},{"Stage",stageWidth},{"Pick-up",wideWidth}},
     [L.objects]={{"ID",idWidth},{"Stage",stageWidth},{"Object",wideWidth}},
@@ -247,9 +282,34 @@ local function paperAt(mx,my)
     end
 end
 
+-- Keep selection and editing keyed by mission ID, never by filtered row number.
+local function visibleCount(paper)
+    return paper.ids and #paper.ids or guiGridListGetRowCount(paper.grid)
+end
+
+function L.filterRows(page,ids,reset)
+    local paper = rightLists[page]
+    paper.ids,paper.index = ids,nil
+    if ids then
+        paper.index = {}
+        for i,id in ipairs(ids) do paper.index[id]=i end
+    end
+    if reset then
+        paper.offset,paper.anchor,lastClick = 0,nil,nil
+        L.selectRows(page,{})
+    end
+end
+
+function L.selectAllVisible(page,primary)
+    local paper = rightLists[page]
+    local ids = {}
+    for i=1,visibleCount(paper) do ids[i]=paper.ids and paper.ids[i] or i end
+    L.selectRows(page,ids,primary)
+end
+
 local function paperScroll(paper)
     local b = paper.box
-    local count = guiGridListGetRowCount(paper.grid)
+    local count = visibleCount(paper)
     local limit = math.max(0,count-paper.visibleRows)
     paper.offset = math.min(paper.offset,limit)
     local trackHeight = b.h-52
@@ -268,7 +328,7 @@ local function rowAt(paper,mx,my)
     local box = paper.box
     paperScroll(paper)
     local row = paper.offset+math.floor((my-box.y-26)/box.rowHeight)+1
-    if row <= guiGridListGetRowCount(paper.grid) then return row end
+    if row <= visibleCount(paper) then return paper.ids and paper.ids[row] or row end
 end
 
 function L.hoveredRow()
@@ -299,12 +359,21 @@ function L.selectRows(page,rows,primary,reveal)
     local paper = rightLists[page]
     if not paper then return end
     paper.multi = {}
+    if paper.index then
+        local visible = {}
+        for _,id in ipairs(rows) do
+            if paper.index[id] then visible[#visible+1]=id end
+        end
+        rows = visible
+        if not paper.index[primary] then primary=nil end
+    end
     for _,id in ipairs(rows) do paper.multi[id] = true end
     primary = primary or rows[#rows]
     paper.primary = primary
     guiGridListSetSelectedItem(paper.grid,primary and primary-1 or -1,primary and 1 or -1)
     if paper.select then paper.select(primary and primary-1 or -1) end
     if reveal and primary then
+        primary = paper.index and paper.index[primary] or primary
         if primary <= paper.offset then paper.offset = primary-1 end
         if primary > paper.offset+paper.visibleRows then paper.offset = primary-paper.visibleRows end
     end
@@ -365,7 +434,9 @@ clickRow = function(paper,row,button,mx,my)
     elseif (getKeyState("lshift") or getKeyState("rshift")) and paper.anchor then
         local range = {}
         local anchor = math.min(paper.anchor,guiGridListGetRowCount(paper.grid))
-        for i=math.min(row,anchor),math.max(row,anchor) do range[#range+1] = i end
+        for i=math.min(row,anchor),math.max(row,anchor) do
+            if not paper.index or paper.index[i] then range[#range+1] = i end
+        end
         L.selectRows(selected,range,row)
     else
         paper.anchor = row
@@ -385,11 +456,12 @@ end
 function L.moveRowSelection(key)
     local paper = rightLists[selected]
     if not paper then return false end
-    local count = guiGridListGetRowCount(paper.grid)
+    local count = visibleCount(paper)
     if count == 0 then return false end
-    local primary = paper.primary or 0
+    local primary = (paper.index and paper.index[paper.primary]) or paper.primary or 0
     local target = key == "home" and 1 or key == "end" and count
         or math.max(1,math.min(count,primary+(key=="arrow_u" and -1 or 1)))
+    if paper.ids then target=paper.ids[target] end
     paper.anchor = target
     L.selectRows(selected,{target},target,true)
     return true
@@ -493,12 +565,16 @@ end
 
 local function syncFormInset(page,inset)
     local offset = L.formInset(page)
+    local shift = inset.shift
     for element,position in pairs(inset.positions) do
-        guiSetPosition(element,position[1],position[2]+offset*scale,false)
+        guiSetPosition(element,position[1]+shift*scale,position[2]+offset*scale,false)
     end
     for _,button in ipairs(buttons) do
         local position = inset.positions[button.element]
-        if position then button.y = pageY+position[2]/scale+offset end
+        if position then
+            button.x = pageX+position[1]/scale+shift
+            button.y = pageY+position[2]/scale+offset
+        end
     end
     if inset.catalog then inset.catalog.box.y = inset.catalogY+offset end
 end
@@ -514,11 +590,12 @@ function L.setFormPosition(page,element,x,y)
 end
 
 function L.alignFormTop(page,firstY,catalog)
-    local inset = {positions={},amount=formTop-firstY}
+    local inset = {positions={},amount=formTop-firstY,shift=396}
     for _,element in ipairs(getElementChildren(page)) do inset.positions[element] = {guiGetPosition(element,false)} end
     for _,paper in ipairs(pageLists[page] or {}) do
         if paper.grid == catalog then
             inset.catalog,inset.catalogY = paper,paper.box.y
+            paper.box.x = paper.box.x+inset.shift
             break
         end
     end
@@ -532,8 +609,9 @@ function L.registerTextSlider(element,onChange)
 end
 
 function L.registerStats(grid)
+    L.registerList(L.stats,grid,{{"Mission statistics",740}},{x=10,y=38,w=765,h=420,rowHeight=23})
     L.registerList(L.mission,grid,{{"Mission statistics",335}},{
-        x=list.x-pageX,y=327-pageY,w=list.w,h=286,rowHeight=23,
+        x=417,y=327-pageY,w=list.w,h=286,rowHeight=23,
     })
 end
 
@@ -544,7 +622,7 @@ local function drawList(paper,mx,my)
     rounded(x,y,w,h,5,colors.field)
     rect(x+2,y+2,w-4,22,colors.buttons.secondary.fill)
     local _,thumbY,thumbHeight = paperScroll(paper)
-    local count = guiGridListGetRowCount(paper.grid)
+    local count = visibleCount(paper)
     local selectedRow = guiGridListGetSelectedItem(paper.grid)
     local ink,accent = colors.ink,colors.accent
     local offsetX = x+8
@@ -556,6 +634,7 @@ local function drawList(paper,mx,my)
     for i=1,paper.visibleRows do
         local row = paper.offset+i-1
         if row >= count then break end
+        if paper.ids then row=paper.ids[row+1]-1 end
         local rowY = y+26+(i-1)*box.rowHeight
         if row == selectedRow or paper.multi[row+1] then
             fill(x+5,rowY,w-23,box.rowHeight,colors.selection)
@@ -575,8 +654,8 @@ local function drawList(paper,mx,my)
     if count == 0 then caption(paper.empty or "No entries",x+14,y+32,w-36,27,accent,0.88,"sans","left") end
     if paper.right and count > 0 then
         local n = #L.rowSelection(paper.page)
-        local status = n > 1 and ("%d selected / %d rows"):format(n,count) or ("%d rows"):format(count)
-        caption(status,x+8,y+h-17,w-27,15,accent,0.7,"default","left")
+        local status = n > 0 and ("%d selected / %d rows"):format(n,count) or ("%d rows"):format(count)
+        caption(status,x+8,y+h-17,w-27,15,colors.muted,0.94,"default","left")
     end
     fill(x+w-15,y+25,11,h-48,colors.track)
     fill(x+w-15,y+12,11,12,colors.arrow)
@@ -587,7 +666,7 @@ local function drawList(paper,mx,my)
 end
 
 function L.registerMissionSummary(nameField)
-    local memo = guiCreateMemo((list.x-pageX)*scale,(203-pageY)*scale,list.w*scale,112*scale,"",false,L.mission)
+    local memo = guiCreateMemo(417*scale,(203-pageY)*scale,list.w*scale,112*scale,"",false,L.mission)
     guiMemoSetReadOnly(memo,true)
     guiSetVisible(memo,false)
     missionSummary = {nameField=nameField,memo=memo}
@@ -613,7 +692,7 @@ local colourCodes = {
 }
 
 local function drawObjectiveColours()
-    local x,y,w,h = pageX+10,pageY+147+L.formInset(L.objectives),376,105
+    local x,y,w,h = pageX+406,pageY+147+L.formInset(L.objectives),376,105
     local ink = colors.ink
     local border = colors.line
     rect(x,y,w,h,border,false)
@@ -631,7 +710,7 @@ local function drawObjectiveColours()
     end
 end
 
-local playerPreviewX,playerPreviewWidth,playerPreviewBottom = 475,363,607
+local playerPreviewX,playerPreviewWidth,playerPreviewBottom = 475,363,437
 
 function L.playerPreviewButtonPosition()
     return playerPreviewX+70-pageX,playerPreviewBottom-33-pageY,playerPreviewWidth-140
@@ -639,7 +718,7 @@ end
 
 local function drawPlayerPreview()
     local x,w = playerPreviewX,playerPreviewWidth
-    local y = 201
+    local y = 184
     local h = playerPreviewBottom-y-40
     local bg = colors.field
     local border = colors.buttons.secondary.line
@@ -658,27 +737,56 @@ local function drawFrame(title,subtitle)
     rounded(x+3,y+6,w,h,10,tocolor(0,0,0,95))
     rounded(x,y,w,h,9,colors.line)
     rounded(x+1,y+1,w-2,h-2,8,colors.field)
-    rounded(x+18,y+15,66,31,5,colors.blue)
-    textAt("DYOM",x+18,y+15,66,31,white,1.2,headingFont,"center")
-    textAt("Mission Editor",x+98,y,230,frame.header,white,1.48,headingFont,"left")
-    textAt(missionTitle(),x+335,y,w-357,frame.header,colors.muted,1.1,headingFont,"right")
-    rect(tabX,tabY,w-8,tabHeight,colors.panel)
-    rect(tabX,tabY,w-8,1,colors.line)
-    rounded(58,151,396,468,6,colors.panel)
-    rounded(463,151,383,468,6,colors.panel)
-    textAt(title:upper(),68,152,370,22,colors.accent,0.87,headingFont,"left")
-    rect(475,167,3,17,colors.blue)
-    textAt(subtitle,487,155,347,40,white,1.22,headingFont,"left")
+    rect(x+1,y+1,w-2,frame.header,tocolor(25,28,39))
+    rounded(x+12,y+9,24,24,5,colors.blue)
+    textAt("M",x+12,y+9,24,24,white,1.1,headingFont,"center")
+    textAt("Mission Editor",x+47,y,143,42,white,1.25,headingFont,"left")
+    rect(x+192,y+10,1,22,colors.line)
+    textAt("Mission:  "..missionTitle(),x+207,y,w-304,42,colors.muted,1,"default","left")
+    rect(x+1,y+42,w-2,1,colors.line)
+    rounded(x+5,150,117,470,5,tocolor(24,27,38))
+    local function card(cx,cy,cw,ch)
+        rounded(cx,cy,cw,ch,6,colors.line)
+        rounded(cx+1,cy+1,cw-2,ch-2,5,colors.panel)
+    end
+    if selected==L.stats then
+        card(58,151,788,468)
+    else
+        card(58,151,390,selected==L.player and 273 or 468)
+        card(454,151,392,selected==L.player and 290 or 468)
+        if selected==L.player then card(454,448,392,171) end
+    end
+    local entity = rightLists[selected]
+    textAt(title,68,152,365,entity and 36 or 23,white,entity and 1.4 or 1.06,headingFont,"left")
+    if entity then
+        local id = entity.primary
+        local noun = ({[L.actors]="Actor",[L.vehicles]="Vehicle",[L.objects]="Object",[L.pickups]="Pick-up",[L.objectives]="Objective"})[selected]
+        subtitle = id and (noun.."  "..id) or noun.." properties"
+        if selected~=L.actors then
+            textAt("Select a row to edit  /  Right-click for actions",68,188,370,29,colors.muted,1,"default","left")
+        end
+    end
+    if selected~=L.stats then
+        textAt(subtitle,465,152,selected==L.actors and 125 or 368,23,white,1.06,headingFont,"left")
+    end
+    if selected==L.actors then
+        for _,section in ipairs({{31,"General"},{112,"Spawn & visibility"},{166,"Appearance & combat"},{251,"Position & rotation"},{305,"Behavior"}}) do
+            rect(462,pageY+section[1],376,21,colors.buttons.secondary.fill)
+            textAt(section[2],471,pageY+section[1],350,21,colors.ink,1,headingFont,"left")
+        end
+    end
 end
 
 local function paintTab(tab,mx,my)
     local hover = contains(tab.x,tab.y,tab.w,tab.h,mx,my)
     local active = tab.page == selected
-    if active or hover then
-        rect(tab.x,tab.y+1,tab.w,tab.h-1,active and colors.selection or colors.hover)
+    if active or hover then rounded(tab.x,tab.y,tab.w,tab.h,5,active and colors.selection or colors.hover) end
+    if active then rect(tab.x,tab.y+5,3,tab.h-10,colors.blue) end
+    local icon = tab.icon
+    for i=1,#icon-2,2 do
+        stroke(tab.x+10+icon[i],tab.y+10+icon[i+1],tab.x+10+icon[i+2],tab.y+10+icon[i+3],active and white or colors.muted,1.4)
     end
-    if active then rect(tab.x,tab.y+tab.h-3,tab.w,3,colors.blue) end
-    textAt(tab.label,tab.x,tab.y,tab.w,tab.h-3,active and white or colors.ink,1.08,headingFont,"center")
+    textAt(tab.label,tab.x+34,tab.y,tab.w-36,tab.h,active and white or colors.ink,1.05,headingFont,"left")
     return hover
 end
 
@@ -768,6 +876,8 @@ addEventHandler("onClientClick",root,function(button,state)
             return
         end
     end
+    if contains(817,101,39,40,mx,my) then executeCommandHandler("dyom"); return end
+    if contains(779,101,38,40,mx,my) then L.setVisible(false); showCursor(false); return end
     if overTitle(mx,my) then
         lastClick = nil
         windowDrag = {x=mx*scale,y=my*scale}
@@ -810,7 +920,7 @@ local function rowOrigin(paper)
 end
 local function dragBoundary(paper,my)
     local origin,stride = rowOrigin(paper)
-    local count = guiGridListGetRowCount(paper.grid)
+    local count = visibleCount(paper)
     return math.max(0,math.min(count,math.floor((my-origin)/stride+0.5))),origin,stride
 end
 addEventHandler("onClientClick",root,function(button,state)
@@ -821,7 +931,7 @@ addEventHandler("onClientClick",root,function(button,state)
     if not mx then return end
     local paper = paperAt(mx,my)
     local row = paper and paper.right and rowAt(paper,mx,my)
-    if row then rowDrag = {paper=paper,page=paper.page,row=row,x=mx,y=my} end
+    if row and not paper.ids then rowDrag = {paper=paper,page=paper.page,row=row,x=mx,y=my} end
 end)
 addEventHandler("onClientRender",root,function()
     if not rowDrag then return end
@@ -872,9 +982,9 @@ addEventHandler("onClientRender",root,function()
     local mx,my
     if not (L.blocked and L.blocked()) then mx,my = cursor() end
     if windowDrag and mx and getKeyState("mouse1") then
-        left = math.max(0,math.min(sw-width*scale,left+mx*scale-windowDrag.x))
-        top = math.max(0,math.min(sh-height*scale,top+my*scale-windowDrag.y))
-        guiSetPosition(L.window,left,top,false)
+        left = math.max(-frame.x*scale,math.min(sw-(frame.x+frame.w)*scale,left+mx*scale-windowDrag.x))
+        top = math.max(-frame.y*scale,math.min(sh-(frame.y+frame.h)*scale,top+my*scale-windowDrag.y))
+        guiSetPosition(L.window,left+frame.x*scale,top+frame.y*scale,false)
         mx,my = cursor()
     else windowDrag = nil end
     if dragging == "textSlider" and selected == L.settings and mx and getKeyState("mouse1") then
@@ -893,12 +1003,16 @@ addEventHandler("onClientRender",root,function()
         [L.pickups]="Mission pick-ups",[L.objects]="Placed objects",[L.objectives]="Objective sequence",
         [L.settings]="Text preview",[L.mission]="Mission description"}
     drawFrame(pageTitle,subtitles[selected] or pageTitle)
+    stroke(792,121,805,121,colors.ink,1.5)
+    stroke(830,115,842,127,colors.ink,1.5)
+    stroke(830,127,842,115,colors.ink,1.5)
     if selected == L.mission and missionSummary and not guiGetVisible(missionSummary.memo) then
         rounded(475,203,363,112,5,colors.field)
         textAt("Add notes in the description field.",488,203,336,112,colors.muted,1,"default","left")
     end
     if selected==L.objectives then drawObjectiveColours()
     elseif selected==L.player and not (L.blocked and L.blocked()) then drawPlayerPreview() end
+    drawInputs(mx,my)
     local hand = windowDrag ~= nil or overTitle(mx,my)
     for _,tab in ipairs(tabs) do hand = paintTab(tab,mx,my) or hand end
     for _, item in ipairs(buttons) do
