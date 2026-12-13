@@ -33,8 +33,8 @@ function R.build(page,label,button,hide,restore)
     for i,row in ipairs({
         {"Space","Play / pause"},{"PgDn / PgUp","Back 5 s / Forward 5 s"},{"Home","Restart"},
         {"- / =","Speed  0.25x to 4x"},{"Tab","Follow next element"},{"C","Free camera / follow"},
-        {"W A S D","Move camera"},{"Q / E","Lower / raise camera"},{"Arrows","Look around in free camera"},
-        {"Mouse","Look around in free camera"},{"Wheel","Adjust field of view"},
+        {"W A S D","Move camera"},{"Q / E","Lower / raise camera"},{"Mouse / Arrows","Look around in free camera"},
+        {"B / M","Slow camera / Smooth camera"},{"Wheel","Adjust field of view"},
         {"Shift / Alt","Faster / slower"},{"H","Hide / show HUD and chat"},{"Backspace","Return to editor"}
     }) do
         label(page,row[1],410,12+i*30,114)
@@ -74,6 +74,11 @@ function R.key(key,down)
     elseif key=="c" then
         p.free=not p.free
         p.centerMouse=true
+        p.velocity={}
+    elseif key=="b" and p.free then p.slow=not p.slow
+    elseif key=="m" and p.free then
+        p.smooth=not p.smooth
+        p.velocity={}
     elseif key=="h" then toggleHud(p)
     elseif key=="mouse_wheel_up" then p.fov=math.max(15,p.fov-3)
     elseif key=="mouse_wheel_down" then p.fov=math.min(100,p.fov+3)
@@ -96,6 +101,10 @@ function R.overlay()
     local clip = R.clip
     local event = clip.events[R.index(clip.events,p.time)]
     local camera = p.free and "Free" or ("Follow #"..p.target)
+    if p.free then
+        camera=camera..(p.slow and "  B Slow ON" or "  B Slow OFF")
+            ..(p.smooth and "  M Smooth ON" or "  M Smooth OFF")
+    end
     camera = camera..("   FOV %.0f"):format(p.fov)
     local line = ("%s   %s / %s    %gx    %s    %s"):format(p.paused and "Paused" or "Play",
         clock(p.time),clock(clip.duration),p.rate,camera,event and event.label or "")

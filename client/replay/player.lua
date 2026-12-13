@@ -2,6 +2,7 @@ local R = DyomReplay
 local function remove(p,id)
     local e = p.elements[id]
     if isElement(e) then destroyElement(e) end
+    p.doors[id]=nil
     p.elements[id],p.last[id],p.poses[id] = nil,nil,nil
 end
 
@@ -112,11 +113,28 @@ local function update(p,id,track)
         p.poses[id]=nil
     end
     if track.kind=="object" and old==a and #track==1 then return end
+    if track.kind=="vehicle" and a[2] then
+        local doors=p.doors[id] or {}
+        local blend=k
+        if a.hold and b~=a then
+            blend=math.max(0,(p.time-a.hold)/(b.t-a.hold))
+        end
+        for door=2,5 do
+            local ratio=a[door]
+            local nextRatio=b[door] or ratio
+            local value=ratio+(nextRatio-ratio)*blend
+            -- Send a final zero once when closing or seeking back to a closed door.
+            if value>0 or doors[door] then doors[door]=value end
+        end
+        p.doors[id]=doors
+    elseif a.broken then p.doors[id]=nil end
     if old ~= a then
         if a.look and (not old or old.look~=a.look) then dress(e,a.look) end
         setElementInterior(e,a.interior)
         setElementAlpha(e,a.alpha)
-        if track.kind=="vehicle" then
+        if track.kind=="object" and a.sx then
+            setObjectScale(e,a.sx,a.sy,a.sz)
+        elseif track.kind=="vehicle" then
             if a.broken and not (old and old.broken) then
                 setVehicleDamageProof(e,false)
                 blowVehicle(e,false)
@@ -170,6 +188,14 @@ local function render(ms)
             if (track.kind=="vehicle") == (pass==1) then update(p,id,track) end
         end
     end
+    -- Warping an occupant can close a door. Restore the sampled ratios last.
+    for id,doors in pairs(p.doors) do
+        local car=p.elements[id]
+        for door,ratio in pairs(doors) do
+            setVehicleDoorOpenRatio(car,door,ratio,0)
+            if ratio==0 then doors[door]=nil end
+        end
+    end
     R.audio(p,previous)
     R.camera(p,ms/1000)
     R.effects(p,previous)
@@ -208,7 +234,7 @@ end
 function R.play()
     if R.playing or R.inMission or dyomCameraBusy() or not R.clip then return end
     local matrix = {getCameraMatrix()}
-    R.playing = {poses={},effects={},sounds={},elements={},last={},time=0,rate=1,target=1,alpha=getElementAlpha(localPlayer),
+    R.playing = {doors={},poses={},effects={},sounds={},elements={},last={},time=0,rate=1,target=1,alpha=getElementAlpha(localPlayer),
         cursor=getCursorAlpha(),matrix=matrix,subject=getCameraTarget(),interior=getCameraInterior(),
         x=matrix[1],y=matrix[2],z=matrix[3],yaw=0,pitch=0}
     local p = R.playing

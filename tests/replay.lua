@@ -47,6 +47,8 @@ function getCursorPosition() return cx/1000,cy/600 end
 function setCursorPosition(x,y) cx,cy=x,y end
 function getElementDimension() return 1 end
 getElementInterior,getCameraInterior,getVehicleOverrideLights = getElementDimension,getElementDimension,getElementDimension
+function getVehicleDoorOpenRatio(e,door) return e[door] or 0 end
+function setVehicleDoorOpenRatio(e,door,ratio) e[door]=ratio end
 function getVehicleColor() return 1,2,3,4 end
 function getPedOccupiedVehicle(e) return e.car end
 function getPedOccupiedVehicleSeat(e) return e.car and 0 end
@@ -355,6 +357,73 @@ assert(copies[1].pelvis==0.5 and copies[4].pelvis==10.5 and copies[3].pelvis==20
 R.stop()
 assert(live==0)
 print("Shared pose, action and vehicle clock and same-frame seat swaps passed.")
+
+-- Curved local paths between the regular 50 ms samples, door timing and scale.
+local prop={x=30}
+function getObjectScale() return 0.4,0.6,0.8 end
+function setObjectScale(e,x,y,z) e.scale={x,y,z} end
+function createObject() live=live+1; return {kind="object"} end
+function getElementPosition(e) return e.x,e.y or 0,0 end
+function setElementPosition(e,x,y,z) e.x,e.y=x,y end
+function getElementVelocity() return 0,0,0 end
+world.object,world.player,world.ped={prop},{localPlayer},{}
+localPlayer.car,localPlayer.seat,localPlayer.x=nil,nil,0
+car.x,car.y=0,0
+now=6000
+handlers["dyom:started"]()
+now,localPlayer.y=6025,0.15
+handlers.onClientPedsProcessed()
+now,localPlayer.x,car[2]=6050,0.15,1
+handlers.onClientPedsProcessed()
+now,localPlayer.car,localPlayer.seat=6100,car,0
+handlers.onClientPedsProcessed()
+now,car.y,car[2]=6125,0.5,0.5
+handlers.onClientPedsProcessed()
+now,car.x,car[2]=6150,0.5,0
+handlers.onClientPedsProcessed()
+now,car.x,car[5]=6200,12,1
+handlers.onClientPedsProcessed()
+now=6300
+handlers["dyom:ended"]()
+R.play()
+local p=R.playing
+R.key("space",true)
+local function at(t)
+    R.seek(t)
+    handlers.onClientPreRender(0)
+    return p.elements[2]
+end
+local v=at(25)
+assert(p.elements[1].y==0.15 and p.elements[1].x==0)
+assert(p.elements[3].scale[1]==0.4 and p.elements[3].scale[3]==0.8)
+assert(v[2]==0.5 and at(100)[2]==1 and p.elements[1].car==v)
+at(125)
+assert(v[2]==0.5 and v.x==0 and v.y==0.5)
+assert(at(175).x==0.5 and at(200).x==12 and v[5]==1)
+at(25)
+assert(v[2]==0.5 and v[5]==0)
+R.key("c",true)
+local moving=true
+function getKeyState(key) return moving and (key=="e" or key=="arrow_l") end
+local z,yaw=p.z,p.yaw
+R.key("b",true)
+R.camera(p,0.1)
+assert(math.abs(p.z-z-0.2)<1e-6 and math.abs(p.yaw-yaw-0.04)<1e-6)
+R.key("m",true)
+z=p.z
+R.camera(p,0.1)
+assert(p.z>z and p.z<z+0.2)
+moving=false
+z=p.z
+R.camera(p,0.1)
+assert(p.z>z and p.time==25 and p.rate==1)
+R.key("m",true)
+z=p.z
+R.camera(p,0.1)
+assert(p.z==z)
+R.stop()
+assert(live==0)
+print("Local paths, door ratios, object scale and independent slow/smooth camera passed.")
 
 -- Exercise the separate object editor and its delayed post-mission rebuild.
 local pending

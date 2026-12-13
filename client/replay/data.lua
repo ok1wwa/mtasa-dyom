@@ -38,11 +38,19 @@ function R.at(track,t)
     -- Network replicas can repeat a position for several ticks before the next
     -- update. Blend across short gaps, but keep the end of genuine stops.
     local start = a.t
-    if a.hold and (track.localPlayer or a.hold-a.t>150) then start=a.hold end
+    if a.hold and (track.localPlayer or a.localCar or a.hold-a.t>150) then start=a.hold end
     if not b or b.removed or a.shot ~= b.shot or start >= t or a.interior ~= b.interior
         or a.model ~= b.model or a.vehicle ~= b.vehicle or b.t-start > 500
         or (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2 > 900 then
         return a,a,0
+    end
+    -- Do not draw a straight path through scenery across stalls or position resets.
+    if track.localPlayer or a.localCar then
+        local dt=b.t-start
+        local limit=0.6+dt*(a.localCar and 0.16 or 0.025)
+        if dt>150 or (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2>limit*limit then
+            return a,a,0
+        end
     end
     return a,b,(t-start)/(b.t-start)
 end
