@@ -81,6 +81,7 @@ function createEffect(kind)
 end
 function setEffectSpeed(e,speed) e.speed=speed end
 DyomLayout = {setVisible=noop}
+DyomObjectsEditor = {refreshPreviews=noop}
 R.clearPreview,R.restorePreview = noop,noop
 for _,file in ipairs({"camera","skeleton","audio","effects","player","gui","recorder"}) do dofile("client/replay/"..file..".lua") end
 handlers["dyom:started"]()
@@ -354,3 +355,35 @@ assert(copies[1].pelvis==0.5 and copies[4].pelvis==10.5 and copies[3].pelvis==20
 R.stop()
 assert(live==0)
 print("Shared pose, action and vehicle clock and same-frame seat swaps passed.")
+
+-- Exercise the separate object editor and its delayed post-mission rebuild.
+local pending
+function setTimer(fn) pending=fn end
+addEvent,triggerServerEvent,bindKey=noop,noop,noop
+setObjectScale,setElementDoubleSided=noop,noop
+function createObject(model) live=live+1; return {model=model} end
+function createBlip() live=live+1; return {} end
+DyomObjects={}
+dofile("client/objects_editor.lua")
+local editor=DyomObjectsEditor
+editor.rows()[1]={model=1318,sound={},x=0,y=0,z=0}
+triggerServerEvent("dyom:editor",resourceRoot,true)
+pending()
+assert(live==2)
+handlers["dyom:started"]()
+handlers["dyom:ended"]()
+pending()
+assert(live==2)
+R.clip=R.newClip()
+R.clip.duration=100
+R.clip.tracks[1]={kind="object",{t=0,model=1318,x=1,y=2,z=3,rx=0,ry=0,rz=0,alpha=255,interior=0}}
+R.play()
+pending()
+assert(live==1) -- only the replay shader
+handlers.onClientPreRender(10)
+assert(live==2 and R.playing.elements[1].model==1318)
+R.stop()
+assert(live==2)
+triggerServerEvent("dyom:editor",resourceRoot,false)
+assert(live==0)
+print("Editor sound markers and blips stay hidden during replay. Real arrow props survive.")

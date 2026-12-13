@@ -79,9 +79,13 @@ local function clearObjectPreviews()
     previewObjs = {}
 end
 
+local function previewsAllowed()
+    return editorOpen and not missionTesting and not (DyomReplay and DyomReplay.playing)
+end
+
 local function rebuildObjectPreviews()
     clearObjectPreviews()
-    if not editorOpen or missionTesting or (dyomCarrecBusy and dyomCarrecBusy()) then return end
+    if not previewsAllowed() or (dyomCarrecBusy and dyomCarrecBusy()) then return end
     local dim = getElementDimension(localPlayer)
     local fallbackInt = (liveMission and liveMission.start and liveMission.start.int) or getElementInterior(localPlayer)
 
@@ -131,6 +135,8 @@ local function writeObjectsToMission()
     lastEncoded = enc
     if E.recordMission then E.recordMission() end
 end
+
+E.refreshPreviews = rebuildObjectPreviews
 
 function E.rows() return objects end
 
@@ -1143,7 +1149,7 @@ end)
 
 -- Security camera cones in the editor (placed cameras and the one being placed)
 addEventHandler("onClientRender", root, function()
-    if not editorOpen or missionTesting or not dyomCameraDrawCone then return end
+    if not previewsAllowed() or not dyomCameraDrawCone then return end
     local px, py, pz = getElementPosition(localPlayer)
     local function draw(obj)
         if not obj or not obj.camera then return end

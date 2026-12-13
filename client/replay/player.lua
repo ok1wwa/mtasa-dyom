@@ -201,6 +201,7 @@ function R.stop(interrupted)
     if not interrupted then
         DyomLayout.setVisible(true)
         R.restorePreview()
+        DyomObjectsEditor.refreshPreviews()
     end
 end
 
@@ -215,6 +216,7 @@ function R.play()
     p.mx,p.my = getCursorPosition()
     p.light = dxCreateShader("client/ui/preview_skin.fx",0,0,false,"ped")
     R.clearPreview()
+    DyomObjectsEditor.refreshPreviews()
     DyomLayout.setVisible(false)
     setElementAlpha(localPlayer,0)
     -- Keep the editor cursor's control lock while hiding the pointer.
