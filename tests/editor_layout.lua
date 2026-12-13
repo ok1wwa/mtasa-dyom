@@ -58,7 +58,7 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     L.setVisible(true)
     assert(#tabs==9 and L.stats)
     assert(L.window.w<sw and L.window.h<sh)
-    if sw==2048 then assert(math.abs(L.scale - (864/1100)*1.05)<0.00001) end
+    if sw==2048 then assert(math.abs(L.scale - (864/1100)*1.05*1.15)<0.00001) end
     assert(L.covers(L.window.x+5,L.window.y+5,1,1))
     assert(not L.covers(0,0,1,1))
     for i,tab in ipairs(tabs) do
