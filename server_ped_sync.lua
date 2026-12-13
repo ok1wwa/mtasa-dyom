@@ -5,23 +5,15 @@
 --
 --   1. Animation state: every animation the server puts on a ped or player is also stored on it ("dyom:anim"), so
 --      a game that streams it in later (a partner arriving, a player rejoining) plays it too, from the right point.
---   2. Owner: the nearest mission player runs the actor; a player the actor is fighting close by is preferred, so
---      its shots are decided in that player's game. Owners change with a margin and a minimum time, and the new
---      owner gets the actor's AI state (route progress, alert, home spot) to continue where the old one stopped.
---      An actor no mission player is near is frozen (no one could simulate it properly) and woken on approach.
+--   2. The host owns mission AI even when another participant is closer or draws fire.
 --   3. Targets: the server keeps a threat list per enemy (who shot it, who it saw, who is close) and publishes the
 --      target ("dyom:target"); every player in the mission can draw an enemy's attention and damage it.
 
 DyomPedSync = {}
 local S = DyomPedSync
 
-local OWNER_RANGE = 150        -- metres: farther players cannot run the actor (not streamed in their game)
 local DORMANT_AT = 140         -- nobody this close: the actor is frozen
 local WAKE_AT = 125
-local SWITCH_MARGIN = 25       -- a new owner must be this much closer
-local SWITCH_HOLD_MS = 3000    -- at least this long between owner changes
-local TARGET_OWNER_RANGE = 50  -- the player being fought takes over the actor within this range
-
 -------------------------------------------------------------------------------
 -- 1. Animation state
 -------------------------------------------------------------------------------
@@ -169,6 +161,11 @@ local function updateTarget(s, ped, players, load, eligible)
         end
         best = pick and pick.p or nil
     end
+    if getElementData(ped, "dyom:police") then
+        for _, p in ipairs(players) do
+            if p == s.player and distance(ped,p) <= 120 then best = p; break end
+        end
+    end
     if not enemy then best = nil end
     if best ~= current then targetSince[ped] = now end
     if best ~= current then
@@ -180,38 +177,49 @@ end
 -------------------------------------------------------------------------------
 -- 2. Owners, AI state, dormancy
 -------------------------------------------------------------------------------
-local switchedAt = setmetatable({}, {__mode = "k"})
 local dormant = setmetatable({}, {__mode = "k"})
-local aiState = setmetatable({}, {__mode = "k"})    -- [ped] = last state reported by its owner
 
--- the owner's game reports its actors' AI state now and then: {ped, state, ped, state, ...}
-addEvent("dyom:pedState", true)
-addEventHandler("dyom:pedState", resourceRoot, function(list)
-    if source ~= resourceRoot or not client or type(list) ~= "table" or #list > 120 then return end
-    for i = 1, #list - 1, 2 do
-        local ped, state = list[i], list[i + 1]
-        if isMissionPed(ped) and getElementSyncer(ped) == client and type(state) == "table" then aiState[ped] = state end
+function S.initial(ped, s)
+    if isElement(s.player) then
+        setElementSyncer(ped, s.player, true)
     end
-end)
-
-local function giveTo(ped, player)
-    if getElementSyncer(ped) == player then return end
-    setElementSyncer(ped, player, true)
-    switchedAt[ped] = getTickCount()
-    if aiState[ped] then triggerClientEvent(player, "dyom:pedResume", resourceRoot, ped, aiState[ped]) end
 end
 
--- the first owner: the mission player closest to where the actor appears (the host when nobody is close)
-function S.initial(ped, s)
-    local best, range = s.player, math.huge
-    for _, p in ipairs(participants(s, ped)) do
-        local d = distance(ped, p)
-        if d < range then best, range = p, d end
+-- Polled by the board objective, ally followers and Legacy. The caller still
+-- validates the seat and commits the warp. No delayed callback can seat a stale actor.
+local boarding = setmetatable({}, {__mode="k"})
+function S.readyToBoard(ped, car, seat)
+    if getVehicleType(car) ~= "Automobile" or seat > 3 then return true end
+    local now = getTickCount()
+    local state = boarding[ped]
+    if state and state.car == car and state.seat == seat and now-state.start < 2000 then
+        if now-state.start < 850 then return false end
+        boarding[ped] = nil
+        local anim = getElementData(ped,"dyom:anim")
+        if anim and anim.n == state.serial then setPedAnimation(ped) end
+        return true
     end
-    if isElement(best) then
-        setElementSyncer(ped, best, true)
-        switchedAt[ped] = getTickCount()
+    local left = seat%2 == 0
+    local _,_,heading = getElementRotation(car)
+    setElementRotation(ped,0,0,(heading+(left and -90 or 90))%360,"default",true)
+    if not setPedAnimation(ped,"ped",left and "CAR_getin_LHS" or "CAR_getin_RHS",850,false,false,false,false) then
+        return true
     end
+    local entry = {car=car,seat=seat,start=now,serial=animSerial}
+    boarding[ped] = entry
+    setTimer(function()
+        if boarding[ped] ~= entry then return end
+        local anim = isElement(ped) and getElementData(ped,"dyom:anim")
+        if anim and anim.n == entry.serial then setPedAnimation(ped) end
+    end,900,1)
+    local door = seat+2
+    if getVehicleDoorState(car,door) == 0 and (getVehicleDoorOpenRatio(car,door) or 0) < 0.05 then
+        setVehicleDoorOpenRatio(car,door,0.8,220)
+        setTimer(function()
+            if isElement(car) then setVehicleDoorOpenRatio(car,door,0,250) end
+        end,650,1)
+    end
+    return false
 end
 
 -- old clients still ask to hand an actor to the player it fights: only a hint now
@@ -233,36 +241,15 @@ local function wake(ped)
     if not getElementData(ped, "dyom:hold") then setElementFrozen(ped, false) end
 end
 
-local function updateOwner(s, ped, players, target, awake)
-    local now = getTickCount()
-    local current = getElementSyncer(ped)
-    local currentRange = math.huge
-    local valid = false
-    for _, p in ipairs(players) do
-        if p == current then valid = true; currentRange = distance(ped, p) end
-    end
-    local nearest, nearestRange = nil, math.huge
-    for _, p in ipairs(players) do
-        local d = distance(ped, p)
-        if d < nearestRange then nearest, nearestRange = p, d end
-    end
-    -- nobody close enough to run it
-    if awake then wake(ped) end
-    if not nearest or nearestRange > DORMANT_AT then
-        if not awake then sleep(ped) end
-        if not nearest then return end
-    end
-    if nearestRange <= WAKE_AT then wake(ped) end
-    if not valid or currentRange > OWNER_RANGE then
-        return giveTo(ped, nearest)
-    end
-    if now - (switchedAt[ped] or 0) < SWITCH_HOLD_MS then return end
-    -- the player it fights, when close: its shots at that player are decided in that player's own game
-    if target and target ~= current and distance(ped, target) <= TARGET_OWNER_RANGE then
-        return giveTo(ped, target)
-    end
-    if target == current and currentRange <= TARGET_OWNER_RANGE then return end
-    if nearest ~= current and nearestRange + SWITCH_MARGIN < currentRange then giveTo(ped, nearest) end
+local function updateOwner(s, ped, awake)
+    if getElementSyncer(ped) ~= s.player then S.initial(ped, s) end
+    if awake or isPedInVehicle(ped) or isElementAttached(ped) then return wake(ped) end
+    local host = s.player
+    if not isElement(host) or getElementInterior(host) ~= getElementInterior(ped)
+        or getElementDimension(host) ~= s.dim then return sleep(ped) end
+    local range = distance(ped, host)
+    if range > DORMANT_AT then sleep(ped)
+    elseif range <= WAKE_AT then wake(ped) end
 end
 
 setTimer(function()
@@ -294,13 +281,8 @@ setTimer(function()
                         if previous and load[previous] then load[previous] = load[previous] - 1 end
                         if target and load[target] then load[target] = load[target] + 1 end
                     end
-                    -- peds in vehicles go with their vehicle's syncer (server.lua); nothing sleeps during a cutscene
                     local o = s.m and s.m.objectives and s.m.objectives[s.idx]
-                    local cutscene = o and (o.type == "cutscene" or o.type == "dialogue" or o.type == "phoneCall")
-                    if not isPedInVehicle(ped) and not isElementAttached(ped) then
-                        -- (players waiting hidden at the camera count: their game has the filmed place loaded)
-                        updateOwner(s, ped, players, target, cutscene)
-                    end
+                    updateOwner(s, ped, o and (o.type == "cutscene" or o.type == "dialogue" or o.type == "phoneCall"))
                 end
             end
         end
@@ -327,14 +309,14 @@ addEventHandler("dyom:pedActs", resourceRoot, function(tick, list)
     local s
     for _, session in pairs(DyomCore.running or {}) do
         if session.player == p then s = session; break end
-        for _, m in ipairs(session.members or {}) do if m == p then s = session; break end end
-        if s then break end
     end
     if not s or s.failed or s.done then return end
     local verified = {}
     for i = 1, #list - 1, 2 do
         local ped, e = list[i], list[i + 1]
-        if isMissionPed(ped) and type(e) == "table" and #e == 8 and getElementDimension(ped) == s.dim
+        local traffic=isElement(ped) and getElementType(ped)=="ped" and getElementData(ped,"dyom:traffic")
+        if (isMissionPed(ped) or (type(traffic)=="table" and traffic.kind=="ped"))
+            and type(e) == "table" and #e == 10 and getElementDimension(ped) == s.dim
             and getElementSyncer(ped) == p and not isPedDead(ped) then
             verified[#verified + 1] = ped
             verified[#verified + 1] = e

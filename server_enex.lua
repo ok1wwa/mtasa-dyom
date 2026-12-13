@@ -10,7 +10,7 @@
 DyomEnex = {}
 local E = DyomEnex
 
-local COOLDOWN_MS = 2500
+local COOLDOWN_MS = 450
 local FADE_MS = 450
 local SIZE = 1.4
 
@@ -62,11 +62,11 @@ local function warp(mission, player, to, entrance)
 end
 
 local function marker(session, dim, at, info)
-    local m = createMarker(at.x, at.y, at.z + 0.6, "arrow", SIZE, 255, 220, 40, 200)
+    local m = createMarker(at.x, at.y, at.z + 1.25, "arrow", SIZE, 255, 220, 40, 200)
     if not m then return end
     setElementInterior(m, at.int)
     setElementDimension(m, dim)
-    setElementData(m, "dyom:enex", info.to and "enter" or "exit")   -- client/enex.lua shows "E" there
+    setElementData(m, "dyom:enex", info.to and "enter" or "exit",true,"deny")   -- client/enex.lua shows "E" there
     session.markers[m] = info
 end
 

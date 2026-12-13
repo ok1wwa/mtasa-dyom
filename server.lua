@@ -573,37 +573,33 @@ end
 
 local function updateActorActions(mission,actor,state,now)
     if not isElement(actor) or isPedDead(actor) then return stopActorActions(mission,actor) end
-    if isPedInVehicle(actor) then return end
+    if isPedInVehicle(actor) or isElementFrozen(actor) then return end
     if state.deadline and now>=state.deadline then clearActorStep(actor,state) end
     if state.points then
         local x,y,z = getElementPosition(actor)
-        local _,_,rot = getElementRotation(actor)
         local point = state.points[state.point]
         state.watch = state.watch or {}
-        -- the actor walks on without stopping, so it may pass a point between two checks: a point also counts
-        -- once the actor is nearer to the point after it than that point itself is (it is past it)
-        local function passed(point,index)
-            local after = state.points[index+1]
-            if not after then return false end
-            return getDistanceBetweenPoints2D(x,y,after[1],after[2]) < getDistanceBetweenPoints2D(point[1],point[2],after[1],after[2])
-        end
-        while point and (D.waypointReached(x,y,z,point,state.current.speed,rot) or passed(point,state.point)
+        while point and (D.waypointReached(x,y,z,point,state.current.speed)
             or D.waypointStuck(state.watch,point,getDistanceBetweenPoints2D(x,y,point[1],point[2]),now,8000)) do
             state.point = state.point+1
             point = state.points[state.point]
         end
         if not point and state.current.loop and #state.points>1 then
-            state.point = 1
+            state.point,state.sentPoint = 1,nil
             point = state.points[1]
         end
-        -- (the actor's game has the whole path and walks it without stopping; the server only follows its progress)
-        if not point then clearActorStep(actor,state) end
+        if not point then
+            clearActorStep(actor,state)
+        elseif point~=state.sentPoint then
+            setElementData(actor,"dyom:actionStep",{kind="move",path={point},speed=state.current.speed},true,"deny")
+            state.sentPoint = point
+        end
     end
     if state.current then return end
     state.index = state.index+1
     local step = state.steps[state.index]
     if not step then return stopActorActions(mission,actor) end
-    state.current = step
+    state.current,state.sentPoint = step,nil
     if step.kind=="jump" then
         -- the syncing client presses the jump control once (client/actors.lua); the step ends after the landing
         actorAnimation(actor)
@@ -621,10 +617,8 @@ local function updateActorActions(mission,actor,state,now)
     else
         state.points,state.point = D.waypoints(step.path),1
         if step.timeout>0 then state.deadline = now+step.timeout*1000 end
-        -- the whole path at once: the actor walks through the points without stopping at each one, and stops at
-        -- the last one unless the step loops
-        setElementData(actor,"dyom:actionStep",{kind="move",path=state.points,loop=step.loop and #state.points>1 or nil,
-            speed=step.speed,id=now},true,"deny")
+        setElementData(actor,"dyom:actionStep",{kind="move",path={state.points[1]},speed=step.speed},true,"deny")
+        state.sentPoint = state.points[1]
     end
 end
 
@@ -1011,7 +1005,7 @@ local function startActor(s, data)
     end
     local ped = track(s,s.all,createPed(data.model,data.x,data.y,data.z,data.rot),data.interior)
     if not ped then return nil end
-    DyomPedSync.initial(ped,s)   -- the mission player closest to it (server_ped_sync.lua)
+    DyomPedSync.initial(ped,s)
     setStartHealth(ped,data.health)
     -- actors deal reduced damage to players (client/legacy_player.lua applies it): legacy missions use their own
     -- scale (server_legacy.lua), missions from the editor D.actorDamage
@@ -1135,7 +1129,7 @@ local function publishVehicleSegment(vehicle,route)
     end
     if route.robot then
         -- legacy missions: the vehicle itself is moved along the whole path by its syncer client
-        return setElementData(vehicle,"dyom:vehiclePath",{robot=true,points=route.points,loop=route.loop,
+        return setElementData(vehicle,"dyom:vehiclePath",{robot=true,points=route.points,loop=route.loop,startedAt=route.startedAt,
             limit=route.limit,air=route.air},true,"deny")
     end
     return setElementData(vehicle,"dyom:vehiclePath",{
@@ -1177,19 +1171,29 @@ local function setVehicleRoute(s,vehicle,data)
     local route = {points=distinct,index=1,from={x,y,z},loop=data.routeLoop and #distinct>1,limit=data.routeSpeed/3.6,
         driverSkin=tonumber(data.driverSkin) or 7,driverHidden=data.driverHidden and true or false,
         air=D.isAircraft(getElementModel(vehicle)) or nil,
-        -- legacy aircraft and boats without a recording: robotic movement; everything else drives with physics
-        robot=(s.legacy and not data.carrec and (D.isAircraft(getElementModel(vehicle)) or getVehicleType(vehicle) == "Boat")) or nil}
+        -- Registered recordings use server_carrec's sentinel. Only raw points need the robot.
+        robot=not (DyomCarrec and distinct[1][1]==DyomCarrec.SENTINEL_X and distinct[1][2]==DyomCarrec.SENTINEL_Y)}
     if route.robot then route.finish = distinct[#distinct] end
     route.startedAt = getTickCount()
     s.vehicleRoutes[vehicle] = route
     setVehicleEngineState(vehicle,true)
     -- the client that steers the route must be the vehicle's syncer (the driver ped already is)
-    if isElement(s.player) then setElementSyncer(vehicle,s.player,true) end
+    DyomPedSync.initial(driver,s)
+    DyomPedSync.initial(vehicle,s)
     return publishVehicleSegment(vehicle,route)
 end
 
-local ROUTE_GHOST_RANGE = 180   -- metres from every player: farther, the server moves a route car itself
-local ROUTE_GHOST_LIFT = 1.0    -- the car is kept this much above the route points (it settles when driven again)
+-- Proximity alone ends U-shaped routes too early when the last point is
+-- near the first. Wait for the host to traverse the whole polyline as well.
+addEvent("dyom:robotFinished",true)
+addEventHandler("dyom:robotFinished",resourceRoot,function(vehicle,startedAt)
+    local s=client and running[client]
+    if source~=resourceRoot or not s or s.player~=client or not isElement(vehicle) then return end
+    local route=s.vehicleRoutes and s.vehicleRoutes[vehicle]
+    if route and route.robot and not route.chase and not route.loop and route.startedAt==startedAt then
+        route.finished=true
+    end
+end)
 
 local function advanceVehicleRoute(s,vehicle,route)
     if not isElement(vehicle) or isVehicleBlown(vehicle) then return stopVehicleRoute(s,vehicle) end
@@ -1205,7 +1209,7 @@ local function advanceVehicleRoute(s,vehicle,route)
         end
         if not route.loop then
             local last = route.points[#route.points]
-            if (x-last[1])^2+(y-last[2])^2 <= 9 and getTickCount()-(route.startedAt or 0) > 1500 then
+            if route.finished and (x-last[1])^2+(y-last[2])^2 <= 9 then
                 if route.air then setElementFrozen(vehicle,true); setElementData(vehicle,"dyom:airHold",true,false) end
                 stopVehicleRoute(s,vehicle)
                 if DyomLegacy and DyomLegacy.routeEnded then DyomLegacy.routeEnded(s,vehicle) end
@@ -1213,70 +1217,8 @@ local function advanceVehicleRoute(s,vehicle,route)
         end
         return
     end
-    -- Nobody near enough to have the car loaded in their game: no game can drive it. The server moves it along
-    -- its route instead (as GTA moves far cars), on the route's height, so it is where it should be when a player
-    -- comes close and the game takes over again with real driving.
-    if not route.air then
-        local _,range = nearestPlayer(s,vehicle)
-        local now = getTickCount()
-        if range > ROUTE_GHOST_RANGE then
-            local dt = math.min(0.5,(now-(route.ghostAt or now))/1000)
-            route.ghostAt = now
-            local goal = route.points[route.index]
-            local gx,gy,gz = getElementPosition(vehicle)
-            local dx,dy = goal[1]-gx,goal[2]-gy
-            local left = math.sqrt(dx*dx+dy*dy)
-            if left > 0.05 and dt > 0 then
-                local t = math.min(1,(route.limit or 10)*dt/left)
-                local tz = (goal[3] or gz)+ROUTE_GHOST_LIFT
-                setElementPosition(vehicle,gx+dx*t,gy+dy*t,gz+(tz-gz)*t)
-                setElementRotation(vehicle,0,0,-math.deg(math.atan2(dx,dy)))
-                setElementVelocity(vehicle,0,0,0)
-            end
-        else
-            route.ghostAt = nil
-        end
-    end
-    local changed = false
-    for _=1,#route.points do
-        local point = route.points[route.index]
-        local dx,dy = x-point[1],y-point[2]
-        local distance = math.sqrt(dx*dx+dy*dy)
-        local nextIndex = route.index+1
-        if nextIndex>#route.points then nextIndex=route.loop and 1 or nil end
-        if not nextIndex then
-            local vx,vy = getElementVelocity(vehicle)
-            if route.air then
-                -- nobody keeps flying it once the route ends: hold it in place until a player gets in
-                if distance <= 6 then
-                    setElementVelocity(vehicle,0,0,0)
-                    setElementFrozen(vehicle,true)
-                    setElementData(vehicle,"dyom:airHold",true,false)
-                    stopVehicleRoute(s,vehicle)
-                end
-            elseif distance <= (s.legacy and 4 or 2.2) and vx*vx+vy*vy <= (0.8/50)^2 then
-                stopVehicleRoute(s,vehicle)
-                -- legacy: a "leave car" driver steps out at the end of its route
-                if s.legacy and DyomLegacy and DyomLegacy.routeEnded then DyomLegacy.routeEnded(s,vehicle) end
-            end
-            break
-        end
-
-        local sx,sy = point[1]-route.from[1],point[2]-route.from[2]
-        local length = math.sqrt(sx*sx+sy*sy)
-        local nextPoint = route.points[nextIndex]
-        local outgoing = math.sqrt((nextPoint[1]-point[1])^2+(nextPoint[2]-point[2])^2)
-        local arrivalRadius = clamp(math.min(length,outgoing)*0.45,0.65,3.8)
-        local crossed = length > 0.2 and dx*sx+dy*sy >= 0 and math.abs(dx*sy-dy*sx) <= length*4.5
-        if route.air then
-            -- aircraft: DYOM counts a point as reached within 5 m horizontally; altitude is flown by the client
-            arrivalRadius = 6
-            crossed = length > 0.2 and dx*sx+dy*sy >= 0 and math.abs(dx*sy-dy*sx) <= length*1.5
-        end
-        if distance > arrivalRadius and not (crossed and distance < (route.air and 18 or 8)) then break end
-        route.from,route.index,changed = point,nextIndex,true
-    end
-    if changed and s.vehicleRoutes[vehicle] == route then publishVehicleSegment(vehicle,route) end
+    -- Recorded routes are advanced by server_carrec, including when streamed out.
+    if not getElementData(vehicle,"dyom:vehiclePath") then stopVehicleRoute(s,vehicle) end
 end
 
 addEventHandler("onVehicleStartEnter",root,function()
@@ -1443,36 +1385,22 @@ local function distanceTo(a,b)
     return getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
 end
 
--- Co-op: friendly followers are shared out. One follower follows a random player; several are
--- spread over the players (the player with the fewest followers gets the next one).
+-- Keep the party together. Only redirect followers while the host is incapacitated.
 local function assignFollowers(s)
     s.followAssign = s.followAssign or {}
-    local players = activePlayers(s)
-    if #players == 0 then return end
-    local load = {}
-    for _,player in ipairs(players) do load[player] = 0 end
-    local unassigned = {}
+    local leader = activeMember(s,s.player) and s.player or activePlayers(s)[1]
+    if not leader then return end
     for id,ped in pairs(s.peds) do
         local row = s.m.peds[id]
         if isElement(ped) and not isPedDead(ped) and row
             and (row.group == "follow" or (row.group == "friend" and row.behaviour == "ALLY_FOLLOW")) then
-            local player = s.followAssign[ped]
-            if player and load[player] then load[player] = load[player]+1
-            else unassigned[#unassigned+1] = ped end
-        elseif s.followAssign[ped] then
+            if s.followAssign[ped] ~= leader then
+                s.followAssign[ped] = leader
+                setElementData(ped,"dyom:followPlayer",leader,true,"deny")
+            end
+        else
             s.followAssign[ped] = nil
         end
-    end
-    for _,ped in ipairs(unassigned) do
-        local fewest,choices = math.huge,{}
-        for _,player in ipairs(players) do
-            if load[player] < fewest then fewest,choices = load[player],{player}
-            elseif load[player] == fewest then choices[#choices+1] = player end
-        end
-        local player = choices[math.random(#choices)]
-        load[player] = load[player]+1
-        s.followAssign[ped] = player
-        setElementData(ped,"dyom:followPlayer",player,true,"deny")
     end
 end
 
@@ -1507,7 +1435,8 @@ local function updateFollowerVehicles(s)
                         if not getVehicleOccupant(vehicle,seat) then
                             target = vehicle
                             local vx,vy,vz = getElementVelocity(vehicle)
-                            if distance <= 4 and vx*vx+vy*vy+vz*vz <= 0.045^2
+                            if distance <= 3 and vx*vx+vy*vy+vz*vz <= 0.045^2
+                                and DyomPedSync.readyToBoard(ped,vehicle,seat)
                                 and warpPedIntoVehicle(ped,vehicle,seat) then
                                 s.followPassengers[ped],target = vehicle,nil
                             end
@@ -2426,13 +2355,15 @@ function beginObjective(s)
             if getElementInterior(subject) ~= getElementInterior(car) then return failMission(s,"Actor and vehicle are in different interiors.") end
             if getVehicleOccupant(car,o.seat) then return failMission(s,"The selected seat is occupied.") end
             s.boardActor = subject
-            setElementData(subject,"dyom:board",{vehicle=car,speed=o.entrySpeed},true,"deny")
+            setElementData(subject,"dyom:board",{vehicle=car,speed=o.entrySpeed,seat=o.seat},true,"deny")
             monitor(s,o,function()
                 if not liveVehicle() then return false end
                 if subjectUnavailable() then return false end
                 local x,y,z = getElementPosition(subject)
                 local vx,vy,vz = getElementPosition(car)
-                if getDistanceBetweenPoints3D(x,y,z,vx,vy,vz) <= 4 then enterVehicle() end
+                if getVehicleOccupant(car,o.seat) then return failMission(s,"The selected seat is occupied.") end
+                if getDistanceBetweenPoints3D(x,y,z,vx,vy,vz) <= 3
+                    and DyomPedSync.readyToBoard(subject,car,o.seat) then enterVehicle() end
                 return false
             end)
         elseif kind == "warp" then
@@ -3286,7 +3217,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
     DyomPictures.prefetch(m,audience(s))
     DyomObjects.prepareRun(p,m)
     if DyomEnex then DyomEnex.start(s) end   -- single-player entrances inside the mission's dimension
-    triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members)
+    triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members,m.name)
     if s.package then
         local first = m.objectives[startAt or (point and point.index + 1) or 1]
         local priority = first and Packages.source(s.package,first.sound)
@@ -3509,7 +3440,7 @@ local function rejoinGuest(s, p, entry, serial)
     s.members[#s.members+1] = p
     -- this player's game starts the mission's client side (sent straight to them: the modules that watch
     -- "dyom:started" must not start their sessions again)
-    raw(p,"dyom:started",resourceRoot,s.player,s.members)
+    raw(p,"dyom:started",resourceRoot,s.player,s.members,s.m.name)
     if s.package then Packages.grant(p,"run",s.package.used) end
     if (s.m.music or "") ~= "" then
         triggerClientEvent(p,"dyom:music",resourceRoot,Packages.source(s.package,s.m.music),s.m.musicVolume or 60)
@@ -4311,8 +4242,7 @@ end)
 
 -- Hooks for the stealth camera module (server_cameras.lua) and the legacy player (server_legacy.lua)
 DyomCore = DyomCore or {}
--- Co-op: a vehicle on a route (editor route, recording, legacy route or chase) is steered by its
--- syncer's game. Hand it to the closest player, so it never stalls because the host is far away.
+-- Keep AI drivers and their vehicles on the same host. Never override a human driver.
 setTimer(function()
     for _,s in pairs(running) do
         if s.members and #s.members > 0 and not s.failed and not s.done and s.vehicleRoutes then
@@ -4328,25 +4258,8 @@ setTimer(function()
                 if isElement(vehicle) and not isVehicleBlown(vehicle) then
                     local driver = getVehicleOccupant(vehicle,0)
                     if not driver or getElementType(driver) ~= "player" then
-                        local current = getElementSyncer(vehicle)
-                        local currentRange = math.huge
-                        if current and activeMember(s,current) and getElementInterior(current) == getElementInterior(vehicle) then
-                            currentRange = distanceTo(current,vehicle)
-                        end
-                        local best,range = nearestPlayer(s,vehicle)
-                        if range > 150 then
-                            -- nobody can have it streamed in: let MTA choose (or the server moves a recording)
-                            if current and currentRange > 150 then setElementSyncer(vehicle,true) end
-                        elseif best and best ~= current
-                            and (range+25 < currentRange or (currentRange > 150 and range < currentRange)) then
-                            setElementSyncer(vehicle,best,true)
-                        end
-                        -- the driver always goes with its car (its AI steers in the game that moves the car)
-                        local owner = getElementSyncer(vehicle)
-                        if driver and getElementType(driver) == "ped" and isElement(owner) and getElementType(owner) == "player"
-                            and getElementSyncer(driver) ~= owner then
-                            setElementSyncer(driver,owner,true)
-                        end
+                        if getElementSyncer(vehicle) ~= s.player then DyomPedSync.initial(vehicle,s) end
+                        if driver and getElementSyncer(driver) ~= s.player then DyomPedSync.initial(driver,s) end
                     end
                 end
             end

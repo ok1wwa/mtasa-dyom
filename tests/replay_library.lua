@@ -38,6 +38,7 @@ clip.duration,clip.count=300,2
 clip.tracks[1]={kind="player",localPlayer=true,{t=0,pose=string.char(0,255),offsets=string.char(128),look={[0]={"shirt","torso"}}}}
 clip.tracks[2]={kind="vehicle",{t=0,[2]=0.5,[5]=0}}
 assert(DyomReplay.saveClip(clip)==1)
+clip.missionName="Śródmieście #2"
 assert(DyomReplay.saveClip(clip)==2)
 assert(encoded[1].tracks[1].frames[1].pose=="00ff")
 assert(encoded[1].tracks[2].frames[1]["2"]==0.5)
@@ -46,6 +47,8 @@ dofile("client/replay/library.lua")
 local R=DyomReplay
 local list=R.savedClips()
 assert(#list==2 and list[1].slot==2 and list[2].duration==300)
+assert(not list[2].missionName and list[1].missionName==clip.missionName)
+assert(R.loadClip(2).missionName==clip.missionName)
 local restored=assert(R.loadClip(1))
 assert(restored.tracks[1].localPlayer and restored.tracks[1][1].pose==clip.tracks[1][1].pose)
 assert(restored.tracks[1][1].look[0][1]=="shirt" and restored.tracks[2][1][2]==0.5)

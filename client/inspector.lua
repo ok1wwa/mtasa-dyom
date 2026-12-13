@@ -56,10 +56,19 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  if index and queue[index] then guiGridListSetSelectedItem(grid,index-1,1) end
  end
  local status = guiCreateLabel(12,h-88,w-24,20,"",false,frame)
- local function button(text,x,y,width,fn)
- local control = guiCreateButton(x,y,width,24,text,false,frame)
+ local function row(y,weights)
+ local total,x=0,12
+ for _,weight in ipairs(weights) do total=total+weight end
+ local width=(w-24-6*(#weights-1))/total
+ return function(text,fn)
+ local size=width*table.remove(weights,1)
+ local control = guiCreateButton(x,y,size,24,text,false,frame)
+ x=x+size+6
  addEventHandler("onClientGUIClick",control,fn,false)
  end
+ end
+ local top=row(h-66,{1.15,1,1,1.3})
+ local bottom=row(h-37,{1,1,1,1,1})
  local function selectStep(fn)
  return function()
  local index = guiGridListGetSelectedItem(grid)+1
@@ -77,22 +86,22 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  changed()
  fill(target)
  end
- button("Add animation",12,h-66,102,function() add("animation") end)
- button("Add move",120,h-66,81,function() add("move") end)
- button("Add jump",207,h-66,80,function() add("jump") end)
- button("Place waypoints",293,h-66,117,selectStep(function(index)
+ top("Add animation",function() add("animation") end)
+ top("Add move",function() add("move") end)
+ top("Add jump",function() add("jump") end)
+ top("Place waypoints",selectStep(function(index)
  if queue[index].kind~="move" then return guiSetText(status,"Select a movement step.") end
  placeStep(index)
  end))
- button("Up",12,h-37,62,selectStep(function(i) move(i,-1) end))
- button("Down",80,h-37,62,selectStep(function(i) move(i,1) end))
- button("Delete",148,h-37,73,selectStep(function(i)
+ bottom("Up",selectStep(function(i) move(i,-1) end))
+ bottom("Down",selectStep(function(i) move(i,1) end))
+ bottom("Delete",selectStep(function(i)
  table.remove(queue,i)
  changed()
  fill(math.min(i,#queue))
  end))
- button("Edit",227,h-37,61,selectStep(editStep))
- button("Back",w-94,h-37,82,onBack)
+ bottom("Edit",selectStep(editStep))
+ bottom("Back",onBack)
  fill(selection)
  guiBringToFront(frame)
 end

@@ -195,7 +195,7 @@ end)
 local function nearestLivingPlayer(x, y, z, dim, intId)
     local best, bestDist = nil, math.huge
     for _, p in ipairs(getElementsByType("player")) do
-        if not isPedDead(p) and getElementAlpha(p) > 0
+        if not isPedDead(p) and not getElementData(p,"dyom:incapacitated") and getElementAlpha(p) > 0
             and getElementDimension(p) == dim and getElementInterior(p) == intId then
             local px, py, pz = getElementPosition(p)
             local d = getDistanceBetweenPoints3D(x, y, z, px, py, pz)
@@ -456,9 +456,9 @@ setTimer(function()
 
             local x, y, z = getElementPosition(ped)
             local target, dist = nearestLivingPlayer(x, y, z, dim, intId)
-            -- co-op: the server shares the police out between the players fairly (server_ped_sync.lua)
+            -- co-op: the server prioritises the host within pursuit range (server_ped_sync.lua)
             local assigned = getElementData(ped, "dyom:target")
-            if isElement(assigned) and not isPedDead(assigned) and getElementAlpha(assigned) > 0
+            if isElement(assigned) and not getElementData(assigned,"dyom:incapacitated") and not isPedDead(assigned) and getElementAlpha(assigned) > 0
                 and getElementDimension(assigned) == dim and getElementInterior(assigned) == intId then
                 local ax, ay, az = getElementPosition(assigned)
                 local ad = getDistanceBetweenPoints3D(x, y, z, ax, ay, az)

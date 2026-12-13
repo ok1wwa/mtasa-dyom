@@ -196,7 +196,7 @@ for _,entry in ipairs({
     {"settings","Settings",{1,4,15,4,11,4,11,1,11,7,11,4,15,4,15,12,1,12,5,12,5,9,5,15}},
 }) do L.registerTab(unpack(entry)) end
 
-local primary = {["Play replay"]=true,["Add actor"]=true,["Browse vehicles"]=true,["Apply changes"]=true,["Play mission (F5)"]=true,["Save mission (Ctrl+S)"]=true,["Starting point"]=true,
+local primary = {["Browse objects"]=true,["Browse pick-ups"]=true,["Play replay"]=true,["Add actor"]=true,["Browse vehicles"]=true,["Apply changes"]=true,["Play mission (F5)"]=true,["Save mission (Ctrl+S)"]=true,["Starting point"]=true,
     ["Place actor"]=true,["Place vehicle"]=true,["Place pick-up"]=true,["Add objective..."]=true,["Place object"]=true}
 function L.styleButton(element,parent,label,x,y,w,h)
     if not L.isPanel(parent) then return end
@@ -550,6 +550,7 @@ function L.setPickups(updated)
         guiGridListSetItemText(nativePickups,row,2,pickup.stage,false,false)
         guiGridListSetItemText(nativePickups,row,3,pickup.caption,false,false)
     end
+    if L.filterPickups then L.filterPickups(false) end
     L.restoreRows(L.pickups)
 end
 
@@ -777,17 +778,11 @@ local function drawFrame(title,subtitle)
         local id = entity.primary
         local noun = ({[L.actors]="Actor",[L.vehicles]="Vehicle",[L.objects]="Object",[L.pickups]="Pick-up",[L.objectives]="Objective"})[selected]
         subtitle = id and (noun.."  "..id) or noun.." properties"
-        if selected~=L.actors and selected~=L.vehicles then
-            local hints = {
-                [L.objects]="Place and manage objects in your mission.",
-                [L.pickups]="Place and manage pick-ups in your mission.",
-                [L.objectives]="Create and arrange your mission objectives.",
-            }
-            local hint = hints[selected] or "Select a row to edit, or right-click for actions."
-            textAt(hint,69,188,369,29,colors.muted,1,"default","left")
+        if selected==L.objectives then
+            textAt("Create and arrange your mission objectives.",69,188,369,29,colors.muted,1,"default","left")
         end
     end
-    textAt(subtitle,465,152,(selected==L.actors or selected==L.vehicles) and 125 or 368,23,white,1.06,headingFont,"left")
+    textAt(subtitle,465,152,(entity and selected~=L.objectives) and 125 or 368,23,white,1.06,headingFont,"left")
 
 end
 
@@ -971,6 +966,46 @@ addEventHandler("onClientRender",root,function()
     end
 end)
 
+local function formExtent(pane,height)
+    -- Native combo heights include their pop-up lists. Limit scrolling to
+    -- the bottom of the visible fields and move at most one row at a time.
+    local extent,content=height,height
+    for _,child in ipairs(getElementChildren(pane)) do
+        if guiGetVisible(child) then
+            local _,cy=guiGetPosition(child,false)
+            local _,ch=guiGetSize(child,false)
+            extent=math.max(extent,cy+ch)
+            if getElementType(child)=="gui-combobox" then ch=25*scale end
+            content=math.max(content,cy+ch)
+        end
+    end
+    return extent,content
+end
+
+-- Keep scrollbar drags and arrow clicks within the same bounds as the wheel.
+local adjusting=false
+addEventHandler("onClientGUIScroll",root,function()
+    local pane=formScrollPanes[selected]
+    if adjusting or not pane or source~=pane or not guiGetVisible(pane) then return end
+    local _,height=guiGetSize(pane,false)
+    local extent,content=formExtent(pane,height)
+    if extent<=content then return end
+    local limit=100*(content-height)/(extent-height)
+    if (guiScrollPaneGetVerticalScrollPosition(pane) or 0)>limit+0.5 then
+        adjusting=true
+        guiScrollPaneSetVerticalScrollPosition(pane,limit)
+        adjusting=false
+    end
+end)
+
+function L.scrollStep(position,range,limit,up)
+    if range<=0 then return 0 end
+    local offset=math.min(limit,position*range/100)
+    local remaining=up and offset or limit-offset
+    local step=math.min(remaining,remaining<=48*scale and 12*scale or 26*scale)
+    return math.max(0,math.min(100,100*(offset+(up and -step or step))/range))
+end
+
 addEventHandler("onClientKey",root,function(key,down)
     if not down or popup or L.classic or (key~="mouse_wheel_up" and key~="mouse_wheel_down")
         or not guiGetVisible(L.window) or (L.blocked and L.blocked()) then return end
@@ -1003,7 +1038,11 @@ addEventHandler("onClientKey",root,function(key,down)
     local cx,cy=getCursorPosition()
     if cx and cx*sw>=x and cx*sw<x+width and cy*sh>=y and cy*sh<y+height then
         local position=guiScrollPaneGetVerticalScrollPosition(pane) or 0
-        guiScrollPaneSetVerticalScrollPosition(pane,math.max(0,math.min(100,position+(key=="mouse_wheel_up" and -8 or 8))))
+        local extent,content=formExtent(pane,height)
+        if extent>height then
+            local nextPosition=L.scrollStep(position,extent-height,content-height,key=="mouse_wheel_up")
+            guiScrollPaneSetVerticalScrollPosition(pane,nextPosition)
+        end
         cancelEvent()
     end
 end)

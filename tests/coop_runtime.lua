@@ -102,7 +102,7 @@ function getDistanceBetweenPoints2D(x,y,a,b) return math.sqrt((x-a)^2+(y-b)^2) e
 function setElementData() end
 local function enter(marker)
     now=now+4000
-    localPlayer.x,localPlayer.y,localPlayer.z = marker.x,marker.y,marker.z-0.6
+    localPlayer.x,localPlayer.y,localPlayer.z = marker.x,marker.y,marker.z-1.25
     client,source=localPlayer,resourceRoot
     emit("dyom:enexUse",marker)
     assert(not visible)
@@ -118,3 +118,32 @@ setElementPosition(localPlayer,100,100,100)
 timers[450]()
 assert(visible and localPlayer.x==100 and localPlayer.int==0)
 print("Mapped doorway, shared exit and interrupted fade checks passed.")
+
+-- The host's current action packet must supersede an earlier gait without
+-- cancelling a mission clip that replaced it between packets.
+now=50000
+local seated=false
+function isPedInVehicle() return seated end
+function isPedDucked() return false end
+function setPedDoingGangDriveby(e,v) e.driveby=v end
+function setPedAimTarget(e,x,y,z) e.aim={x,y,z} end
+dofile("client/ped_acts.lua")
+local function action(t,gait,side,fire)
+    emit("dyom:pedActs",host,t,{ped,{gait,0,0,0,0,1,2,3,side,fire}})
+end
+action(1,2,0,0)
+assert(ped.name=="run_civi")
+setPedAnimation(ped,"TEST","wave")
+ped["dyom:anim"]={b="TEST",a="wave"}
+action(2,0,0,0)
+assert(ped.name=="wave")
+ped["dyom:anim"]=nil
+seated=true
+action(3,0,-1,1)
+assert(ped.driveby and ped.vehicle_fire and ped.vehicle_look_left and ped.aim[3]==3)
+action(2,0,0,0)
+assert(ped.driveby)
+seated=false
+action(4,0,0,0)
+assert(not ped.driveby and not ped.vehicle_fire and not ped.vehicle_look_left)
+print("Remote gait, scripted animation and drive-by handoff passed.")

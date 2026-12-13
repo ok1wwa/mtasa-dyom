@@ -48,8 +48,10 @@ end
 local function header(file)
     local value=fileRead(file,headerSize)
     if type(value)~="string" then return end
-    local stamp,duration,digest=value:match("^DYR1 (%d+) (%d+) (%x+)%s*$")
-    if digest and #digest==64 then return tonumber(stamp),tonumber(duration),digest end
+    local stamp,duration,digest,title=value:match("^DYR1 (%d+) (%d+) (%x+)%s*(.-)%s*$")
+    if digest and #digest==64 then
+        return tonumber(stamp),tonumber(duration),digest,title~="" and title or nil
+    end
 end
 
 function R.savedClips()
@@ -57,9 +59,9 @@ function R.savedClips()
     for slot=1,maxSlots do
         local file=fileExists(path(slot)) and fileOpen(path(slot),true)
         if file then
-            local stamp,duration=header(file)
+            local stamp,duration,_,title=header(file)
             fileClose(file)
-            entries[#entries+1]={slot=slot,stamp=stamp or 0,duration=duration}
+            entries[#entries+1]={slot=slot,stamp=stamp or 0,duration=duration,missionName=title}
         end
     end
     table.sort(entries,function(a,b)
@@ -80,6 +82,12 @@ function R.saveClip(clip)
     if #data>maxSize then return nil,"Replay is too large to save." end
     local stamp=getRealTime().timestamp
     local line=("DYR1 %d %d %s"):format(stamp,clip.duration,hash("sha256",data))
+    -- Mission titles are capped at 32 bytes by the server. Use the existing
+    -- header padding so listing 30 recordings never decodes their frame data.
+    local title=clip.missionName
+    if type(title)=="string" and #line+1+#title<=headerSize then
+        line=line.." "..title:gsub("%c"," ")
+    end
     local file=fileCreate(path(slot))
     if not file then return nil,"Could not create replay file." end
     -- Publish the header only after the payload is written. Earlier replays

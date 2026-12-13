@@ -9,19 +9,24 @@ local function refreshButtons()
     local row=guiGridListGetSelectedItem(list)
     guiSetEnabled(play,row>=0)
     guiSetEnabled(clear,row>=0)
+    if isElement(summary) then
+        local title=row>=0 and guiGridListGetItemText(list,row,2)
+        guiSetText(summary,R.saveError or (title and "Mission: "..title or ""))
+    end
 end
 
 function R.refresh()
     if not isElement(status) then return end
-    guiSetText(status,R.enabled and "Mission recording is on" or "Mission recording is off")
+    guiSetText(status,R.enabled and "Mission recording: Enabled" or "Mission recording: Disabled")
     guiSetText(summary,R.saveError or "")
     guiSetText(missionAudio,R.missionAudioMuted and "Mission audio: Off" or "Mission audio: On")
     guiGridListClear(list)
     local selected
-    if R.saveError and R.clip then
+    if R.saveError and R.unsavedClip then
         local row=guiGridListAddRow(list)
         guiGridListSetItemText(list,row,1,"Unsaved replay",false,false)
-        guiGridListSetItemText(list,row,2,clock(R.clip.duration),false,false)
+        guiGridListSetItemText(list,row,2,R.unsavedClip.missionName or "Unknown",false,false)
+        guiGridListSetItemText(list,row,3,clock(R.unsavedClip.duration),false,false)
         guiGridListSetItemData(list,row,1,0)
         selected=row
     end
@@ -30,11 +35,12 @@ function R.refresh()
         local name=("Unreadable replay #%02d"):format(entry.slot)
         if entry.duration then
             local date=getRealTime(entry.stamp)
-            name=("%04d-%02d-%02d %02d:%02d  #%02d"):format(
-                date.year+1900,date.month+1,date.monthday,date.hour,date.minute,entry.slot)
+            name=("%02d-%02d-%02d %02d:%02d  #%02d"):format(
+                (date.year+1900)%100,date.month+1,date.monthday,date.hour,date.minute,entry.slot)
         end
         guiGridListSetItemText(list,row,1,name,false,false)
-        guiGridListSetItemText(list,row,2,entry.duration and clock(entry.duration) or "-",false,false)
+        guiGridListSetItemText(list,row,2,entry.missionName or "Unknown",false,false)
+        guiGridListSetItemText(list,row,3,entry.duration and clock(entry.duration) or "-",false,false)
         guiGridListSetItemData(list,row,1,entry.slot)
         if entry.slot==R.selectedSlot then selected=row end
     end
@@ -45,6 +51,7 @@ end
 function R.build(page,label,button,hide,restore,grid)
     R.clearPreview,R.restorePreview = hide,restore
     status = label(page,"",12,48,360)
+    guiSetFont(status,"default-normal")
     button(page,"Toggle recording",12,76,176,function()
         R.enabled = not R.enabled
         R.refresh()
@@ -53,13 +60,16 @@ function R.build(page,label,button,hide,restore,grid)
         R.missionAudioMuted=not R.missionAudioMuted
         R.refresh()
     end)
-    label(page,"Missions are recorded automatically when enabled.",12,116,365)
+    local note=label(page,"Missions are recorded automatically when enabled.",12,116,365)
+    guiSetFont(note,"default-normal")
     list=grid(12,145,362,202,false,page)
-    guiGridListAddColumn(list,"Saved replay",0.68)
-    guiGridListAddColumn(list,"Length",0.23)
+    guiGridListAddColumn(list,"Saved replay",0.42)
+    guiGridListAddColumn(list,"Mission",0.33)
+    guiGridListAddColumn(list,"Length",0.18)
     guiGridListSetSortingEnabled(list,false)
     addEventHandler("onClientGUIClick",list,refreshButtons,false)
     summary=label(page,"",12,354,365)
+    guiSetFont(summary,"default-normal")
     local function selectedSlot()
         local row=guiGridListGetSelectedItem(list)
         if row>=0 then return guiGridListGetItemData(list,row,1) end

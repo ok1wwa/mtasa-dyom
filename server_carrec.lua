@@ -338,10 +338,7 @@ function C.startPlayback(vehicle, entry)
     setVehicleEngineState(vehicle, true)
     local aud = dimensionPlayers(getElementDimension(vehicle))
     if #aud > 0 then
-        -- Every game plays the recording; let MTA pick the closest player as the syncer. A forced syncer
-        -- (the host) far from the car never moved it, so it stood still for the server and the other
-        -- players; with no player near, the watchdog below moves it.
-        setElementSyncer(vehicle, true)
+        -- Keep the host assigned by setVehicleRoute. Every viewer plays the same timeline.
         for _, p in ipairs(aud) do pb.sentTo[p] = true end
         triggerClientEvent(aud, "dyom:carrecStart", resourceRoot, vehicle, entry.routeRec, {
             loop = loop,
@@ -387,7 +384,7 @@ addEvent("dyom:carrecClientStop", true)
 addEventHandler("dyom:carrecClientStop", resourceRoot, function(vehicle, brake)
     if source ~= resourceRoot or not client or not isElement(vehicle) then return end
     if not activePlaybacks[vehicle] then return end
-    if getElementDimension(client) ~= getElementDimension(vehicle) then return end
+    if getElementSyncer(vehicle) ~= client or getElementDimension(client) ~= getElementDimension(vehicle) then return end
     C.stopPlayback(vehicle, brake == true, true)
 end)
 
@@ -436,7 +433,12 @@ setTimer(function()
 
                     -- Advance authoritative position when streamed out from all players
                     local syncer = getElementSyncer(vehicle)
-                    if not isElement(syncer) then
+                    local loaded = isElement(syncer) and getElementInterior(syncer) == getElementInterior(vehicle)
+                    if loaded then
+                        local x,y,z = getElementPosition(syncer)
+                        loaded = getDistanceBetweenPoints3D(x,y,z,getElementPosition(vehicle)) <= 150
+                    end
+                    if not loaded then
                         local x, y, z, rx, ry, rz, vx, vy, vz, _, _, nextCursor =
                             C.sample(pb.decoded, sampleT, pb.cursor)
                         pb.cursor = nextCursor

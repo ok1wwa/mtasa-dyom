@@ -39,6 +39,10 @@ function R.skeleton(e,frame)
         if x and (x-frame.x)^2+(y-frame.y)^2+(z-frame.z)^2<4 then
             frame.hipX,frame.hipY,frame.hipZ=x,y,z
             frame.offsets=offsets(e,x,y,z)
+        else
+            -- A streamed-in remote actor can still have last frame's skeleton.
+            -- Use its named animation until the matrices agree with the new origin.
+            return false
         end
     end
     local result={}

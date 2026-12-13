@@ -40,7 +40,7 @@ function R.at(track,t)
     local start = a.t
     if a.hold and (track.localPlayer or a.localCar or a.hold-a.t>150) then start=a.hold end
     if not b or b.removed or a.shot ~= b.shot or start >= t or a.interior ~= b.interior
-        or a.model ~= b.model or a.vehicle ~= b.vehicle or b.t-start > 500
+        or a.model ~= b.model or a.vehicle ~= b.vehicle or a.seat ~= b.seat or b.t-start > 500
         or (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2 > 900 then
         return a,a,0
     end

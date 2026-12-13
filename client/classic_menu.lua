@@ -1405,6 +1405,7 @@ function pages.replays()
             name = ("%04d-%02d-%02d %02d:%02d  %s"):format(date.year+1900,date.month+1,date.monthday,
                 date.hour,date.minute,clock(entry.duration))
         end
+        if entry.missionName then name=short(entry.missionName,18).."  "..name end
         items[#items+1] = link(name,function() push(replayPage(entry.slot,name)) end)
     end
     if #items == 3 then items[#items+1] = link("No replays yet",nil,true) end

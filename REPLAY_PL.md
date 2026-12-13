@@ -20,7 +20,7 @@ Zakładka Replay pokazuje lokalną bibliotekę powtórek. Każda nagrana próba 
 
 ## Granice wierności
 
-Zapisywane są dostępne klientowi postacie uczestników oraz streamowane pojazdy, aktorzy i obiekty zasobu w wymiarze gracza. Zniknięcie ze streamingu wygląda jak usunięcie. Krótkie zdarzenia między próbkami mogą zniknąć. Ponowne rozpoczęcie zamyka poprzednią próbę. Śmierć jest przybliżona pozą. Zniszczenie zamienia lokalną kopię pojazdu we wrak bez generowania eksplozji w świecie edytora. Cofnięcie przed ten moment odtwarza sprawny pojazd. Wejście do auta jest zmianą miejsca bez pełnej animacji. Animacje ataku i trafienia są przybliżone, bez symulacji obrażeń i pocisków. Faza animacji po przewinięciu, kolory niestandardowe, modyfikacje aut, dźwięk, efekty, znaczniki, pogoda i fizyka nie są wiernie rekonstruowane. Otoczenie poza kopiami pozostaje światem edytora. Brakujące modele mogą powodować luki.
+Zapisywane są dostępne klientowi postacie uczestników oraz streamowane pojazdy, aktorzy i obiekty zasobu w wymiarze gracza. Zniknięcie ze streamingu wygląda jak usunięcie. Krótkie zdarzenia między próbkami mogą zniknąć. Ponowne rozpoczęcie zamyka poprzednią próbę. Śmierć jest przybliżona pozą. Zniszczenie zamienia lokalną kopię pojazdu we wrak bez generowania eksplozji w świecie edytora. Cofnięcie przed ten moment odtwarza sprawny pojazd. Przy wsiadaniu i wysiadaniu Replay korzysta z zarejestrowanych pozycji kości. Starsze nagrania mogą zawierać tylko zmianę miejsca. Animacje ataku i trafienia są przybliżone, bez symulacji obrażeń i pocisków. Faza animacji po przewinięciu, kolory niestandardowe, modyfikacje aut, dźwięk, efekty, znaczniki, pogoda i fizyka nie są wiernie rekonstruowane. Otoczenie poza kopiami pozostaje światem edytora. Brakujące modele mogą powodować luki.
 
 Przed zwiększeniem limitów warto zmierzyć pamięć i czas klatki w dużej misji kooperacyjnej. Następny krok to zapis fazy animacji i dokładniejsze zdarzenia dla krótkotrwałych elementów.
 
@@ -32,9 +32,9 @@ Do testu ustaw trasę, trzysekundową cutscenkę i kolejny cel. Sprawdź oba ust
 
 ## Ruch i dźwięk
 
-Na klientach z obsługą kwaternionów kości moduł skeleton.lua zapisuje orientacje i pozycje 32 punktów szkieletu uczestników i aktywnych NPC poza pojazdami (320 bajtów na próbkę oraz współrzędne miednicy). Próbki są pobierane po obliczeniu animacji przez GTA, z docelową częstotliwością 20 Hz. Odtwarzacz interpoluje pozycję bioder i odtwarza przesunięcia poszczególnych kości względem miednicy po obliczeniu obrotów. Przy pełnej pozie pomija dodatkowy cykl chodu. Bez tych funkcji korzysta z animacji bazowych i wiąże fazę kroku z przebytą odległością. Nagrane animacje nazwane korzystają z postępu udostępnianego przez MTA.
+Na klientach z obsługą kwaternionów kości moduł skeleton.lua zapisuje orientacje i pozycje 32 punktów szkieletu uczestników i aktywnych NPC również w pojazdach (320 bajtów na próbkę oraz współrzędne miednicy). Próbki są pobierane po obliczeniu animacji przez GTA, z docelową częstotliwością 20 Hz. Odtwarzacz interpoluje pozycję bioder i odtwarza przesunięcia poszczególnych kości względem miednicy po obliczeniu obrotów. Przy pełnej pozie pomija dodatkowy cykl chodu. Bez tych funkcji korzysta z animacji bazowych i wiąże fazę kroku z przebytą odległością. Nagrane animacje nazwane korzystają z postępu udostępnianego przez MTA.
 
-Moduł audio.lua odtwarza cztery syntetyczne efekty przestrzenne z plików WAV (kroki, trafienia, strzały, zniszczenie pojazdu). Klip mieści do 8192 zdarzeń dźwiękowych. Limit równoczesnych dźwięków wynosi 24. Przewijanie wycisza poprzednie efekty i pomija zdarzenia z przeskoczonego odcinka.
+Moduł audio.lua korzysta z banków FEET i GENRL z lokalnej instalacji GTA SA. Jeżeli MTA nie zwróci dźwięku, używa zapasowego pliku WAV. Klip mieści do 8192 zdarzeń dźwiękowych. Limit równoczesnych dźwięków wynosi 24. Przewijanie wycisza poprzednie efekty i pomija zdarzenia z przeskoczonego odcinka.
 
 Test w grze obejmuje marsz z zatrzymaniem, zmianę kierunku, trzymanie wyposażenia bez strzału i zniszczenie auta. Sprawdź ruch z boku w tempie 0,25×, pauzę podczas kroku, widoczność błysku i cofnięcie przed zniszczenie. Po ponownym przejściu przez moment zniszczenia sprawdź stan wraku oraz pojedynczy dźwięk.
 
@@ -46,7 +46,7 @@ Test w grze obejmuje przejazd po piasku, poślizg, strzały gracza i NPC oraz wy
 
 ## Synchronizacja w kooperacji
 
-Strzał dodaje próbkę postaci z czasem błysku i dźwięku. Zniszczenie pojazdu zapisuje stan auta w chwili zdarzenia. Przy zmianie miejsc Replay zwalnia wszystkie zmieniane siedzenia przed przypisaniem pasażerów. Postacie w pojazdach korzystają z pozycji siedzeń. Zapis oddaje stan widoczny na kliencie nagrywającym, włącznie z opóźnieniami sieci i ograniczeniami streamingu. W większych grupach rośnie koszt rejestracji szkieletów i szybciej można osiągnąć limit wpisów.
+Strzał dodaje próbkę postaci z czasem błysku i dźwięku. Zniszczenie pojazdu zapisuje stan auta w chwili zdarzenia. Przy zmianie miejsc Replay zwalnia wszystkie zmieniane siedzenia przed przypisaniem pasażerów. Postacie w pojazdach zachowują numer miejsca, pozę i stan drive-by. Zapis oddaje stan widoczny na kliencie nagrywającym, włącznie z opóźnieniami sieci i ograniczeniami streamingu. W większych grupach rośnie koszt rejestracji szkieletów i szybciej można osiągnąć limit wpisów.
 
 W próbie ręcznej nagraj dwóch uczestników i aktywnego NPC. Obserwuj w zwolnionym tempie pozycję rąk NPC w chwili błysku, następnie wejście uczestników do auta i zmianę miejsc. Cofnij na pauzie do tych samych momentów i porównaj pozycje.
 
@@ -70,3 +70,8 @@ Replay zapisuje godzinę i pogodę ustawione przez misję oraz ich zmiany w trak
 W zakładce Replay przycisk **Mission audio** włącza lub wyłącza muzykę, dźwięki celów oraz przestrzenne obiekty dźwiękowe. Podczas odtwarzania działa też klawisz **N**. Ustawienie dotyczy tej sesji klienta. Kroki, strzały, przeładowanie i silniki korzystają z osobnej ścieżki.
 
 Nowe nagrania zapisują czas odtwarzania, głośność, pozycję i odnośnik do źródła. Pliki z pakietu misji są odczytywane z pamięci podręcznej klienta. Nagranie wymaga dostępnego źródła i możliwości przewijania dźwięku przez MTA. Źródła odtwarzane w przeglądarce, w tym YouTube, są pomijane.
+
+
+## Nazwa misji od 0.9.1
+
+Kolumna **Mission** pokazuje nazwę z chwili rozpoczęcia misji. Zaznacz nagranie, żeby zobaczyć pełną nazwę pod listą. Starsze pliki bez nazwy są oznaczone jako **Unknown**. Zachowaj starsze nagrania do porównań, a do sprawdzenia wysiadania i drive-by nagraj nową próbę.

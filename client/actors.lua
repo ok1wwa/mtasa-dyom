@@ -17,7 +17,7 @@ local tactical = {}
 local legacy = {}
 local lead,partners = localPlayer,{}
 
--- the player this follower walks after (co-op shares the followers out, see server.lua)
+-- the player this follower walks after (host first, see server.lua)
 local function followLead(ped)
     local player = getElementData(ped,"dyom:followPlayer")
     if isElement(player) and not getElementData(player,"dyom:incapacitated") then return player end
@@ -30,9 +30,7 @@ end
 -- an actor hit by a player turns on that player for a while, even from outside its attack radius
 local provoked = setmetatable({},{__mode="k"})   -- [ped] = {by=player, untilT=tick}
 local PROVOKE_MS,PROVOKE_RADIUS = 15000,60
--- NPC gunfire is only simulated in the game that syncs the ped, and damage to a player is decided in that player's
--- own game. An actor fighting another player tells the server (after 0.8 s on the same target); the server weighs
--- it and hands the actor to that player's game when it is close (server_ped_sync.lua).
+-- Report sustained attention to the threat manager without changing ownership.
 local handover = setmetatable({},{__mode="k"})   -- [ped] = {target=player, since=tick, sent=tick}
 local function checkHandover(ped,target)
     if not isElement(target) or getElementType(target) ~= "player" or target == localPlayer then
@@ -50,9 +48,7 @@ local function checkHandover(ped,target)
         triggerServerEvent("dyom:pedHandover",resourceRoot,ped,target)
     end
 end
--- Co-op: the server chooses whose game runs each actor and what each enemy fights (server_ped_sync.lua). This
--- game reports what its actors see and their AI state (so another game can take over where this one stopped),
--- and follows the server's target ("dyom:target").
+-- Sightings feed the server threat list.
 local sawQueue,sawAt = {},setmetatable({},{__mode="k"})   -- [ped] = {[player] = tick of the last report}
 local function reportSaw(ped,player)
     local now = getTickCount()
@@ -69,7 +65,6 @@ local function serverTarget(ped)
         and not getElementData(player,"dyom:incapacitated") then return player end
 end
 local jumped = setmetatable({},{__mode="k"})        -- [ped] = id of the jump step already performed
-local moveProgress = setmetatable({},{__mode="k"})  -- [ped] = {id=step id, index=next point} of a "move" step
 local routeBroken = setmetatable({},{__mode="k"})   -- [ped] = true once a route-first actor broke off its route / animation
 function dyomProvokePed(ped,player)
     if isElement(ped) and isElement(player) and getElementType(player) == "player" then
@@ -305,13 +300,12 @@ end
 local walkWatch = setmetatable({},{__mode="k"})   -- [ped] = progress watch (D.waypointStuck)
 local function followWaypoints(ped,path,index,loop,speed,x,y,z)
     if not path or not path[index] then return index end
-    local _,_,rot = getElementRotation(ped)
     local watch = walkWatch[ped] or {}
     walkWatch[ped] = watch
     for _=1,#path do
         local point = path[index]
         local horizontal = getDistanceBetweenPoints2D(x,y,point[1],point[2])
-        if not D.waypointReached(x,y,z,point,speed,rot)
+        if not D.waypointReached(x,y,z,point,speed)
             and not D.waypointStuck(watch,point,horizontal,getTickCount(),6000) then
             setElementRotation(ped,0,0,findRotation(x,y,point[1],point[2]),"default",true)
             crouch(ped,speed=="crouch")
@@ -500,8 +494,7 @@ setTimer(function()
                     local d = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
                     if d < best then target,best = other,d end
                 end
-                candidate(lead)
-                if not dyomCutsceneActive then for _,partner in ipairs(partners) do candidate(partner) end end
+                candidate(localPlayer) -- the host runs this driver
                 -- attack: no radius limit; follow: within the attack radius (at least 100 m), DYOM drivers from anywhere
                 local range = (chaseMode == "follow player" and not getElementData(ped,"dyom:chaseFar"))
                     and math.max(attackRadius,100) or math.huge
@@ -523,7 +516,11 @@ setTimer(function()
         local task = getElementData(ped,"dyom:task")
         local board = getElementData(ped,"dyom:board") or getElementData(ped,"dyom:followBoard")
         local action = getElementData(ped,"dyom:actionStep")
-        if type(action)=="table" and not vehicle and not isPedDead(ped) and isElementSyncer(ped) then
+        local clip = getElementData(ped,"dyom:anim")
+        if not vehicle and isElementSyncer(ped) and (isElementFrozen(ped)
+            or (clip and clip.b=="ped" and (clip.a=="CAR_getin_LHS" or clip.a=="CAR_getin_RHS"))) then
+            idle(ped)
+        elseif type(action)=="table" and not vehicle and not isPedDead(ped) and isElementSyncer(ped) then
             if action.kind=="jump" then
                 -- one jump per step: press jump briefly (and forwards for a leap), then let go
                 if jumped[ped] ~= action.id then
@@ -542,16 +539,8 @@ setTimer(function()
                 idle(ped)
             end
             if action.kind=="move" and type(action.path)=="table" and action.path[1] then
-                -- the whole path: walk through the points, stop at the last one (or go round when it loops)
                 local x,y,z = getElementPosition(ped)
-                local progress = moveProgress[ped]
-                if not progress or progress.id ~= action.id then
-                    progress = {id=action.id,index=1}
-                    moveProgress[ped] = progress
-                end
-                if progress.index <= #action.path then
-                    progress.index = followWaypoints(ped,action.path,progress.index,action.loop,action.speed,x,y,z)
-                end
+                followWaypoints(ped,action.path,1,false,action.speed,x,y,z)
             end
         elseif getElementData(ped,"dyom:scriptedAnim") and not vehicle and isElementSyncer(ped) then
             idle(ped)
@@ -560,6 +549,13 @@ setTimer(function()
             idle(ped)
             local x,y = getElementPosition(ped)
             local vx,vy = getElementPosition(board.vehicle)
+            if board.seat and board.seat<=3 and getVehicleType(board.vehicle)=="Automobile" then
+                local matrix = getElementMatrix(board.vehicle)
+                if matrix then
+                    local side = board.seat%2==0 and -1.3 or 1.3
+                    vx,vy = vx+side*matrix[1][1],vy+side*matrix[1][2]
+                end
+            end
             setPedRotation(ped,findRotation(x,y,vx,vy))
             setPedControlState(ped,"forwards",true)
             setPedControlState(ped,"walk",board.speed == "walk")
@@ -753,51 +749,3 @@ setTimer(function()
     sawQueue = {}
     triggerServerEvent("dyom:pedSaw",resourceRoot,list)
 end,500,0)
-
--- AI state of the actors this game runs, for the game that takes one over next (only what changed, every second)
-local sentState = setmetatable({},{__mode="k"})
-setTimer(function()
-    local list = {}
-    local now = getTickCount()
-    for _,ped in ipairs(getElementsByType("ped",resourceRoot,true)) do
-        if isElementSyncer(ped) and not isPedDead(ped) and getElementData(ped,"dyom:group") then
-            local st = {
-                wp = tactical[ped] and tactical[ped].waypoint or nil,
-                task = tasks[ped],
-                broken = routeBroken[ped] or nil,
-                alert = alertUntil[ped] and alertUntil[ped] > now and math.floor((alertUntil[ped]-now)/1000) or nil,
-                anchor = legacy[ped] and legacy[ped].anchor or nil,
-                mv = moveProgress[ped] and moveProgress[ped].index or nil,
-                mvid = moveProgress[ped] and moveProgress[ped].id or nil,
-            }
-            local key = ("%s|%s|%s|%s|%s|%s"):format(tostring(st.wp),tostring(st.task),tostring(st.broken),tostring(st.alert),
-                tostring(st.mv),
-                st.anchor and (math.floor(st.anchor[1]).. "," ..math.floor(st.anchor[2])) or "")
-            if sentState[ped] ~= key and #list < 120 then
-                sentState[ped] = key
-                list[#list+1] = ped
-                list[#list+1] = st
-            end
-        end
-    end
-    if #list > 0 then triggerServerEvent("dyom:pedState",resourceRoot,list) end
-end,1000,0)
-
--- this game takes over an actor: continue from the state the previous game reported
-addEvent("dyom:pedResume",true)
-addEventHandler("dyom:pedResume",resourceRoot,function(ped,st)
-    if not isElement(ped) or type(st) ~= "table" then return end
-    if st.wp then
-        tactical[ped] = tactical[ped] or {waypoint=1,phase=math.random(0,1249)}
-        tactical[ped].waypoint = st.wp
-    end
-    if st.task then tasks[ped] = st.task end
-    if st.mv and st.mvid then moveProgress[ped] = {id=st.mvid,index=st.mv} end
-    if st.broken then routeBroken[ped] = true end
-    if st.alert then alertUntil[ped] = math.max(alertUntil[ped] or 0,getTickCount()+st.alert*1000) end
-    if type(st.anchor) == "table" and st.anchor[1] then
-        legacy[ped] = legacy[ped] or {phase=math.random(0,1249)}
-        legacy[ped].anchor = {st.anchor[1],st.anchor[2]}
-    end
-    sentState[ped] = nil
-end)

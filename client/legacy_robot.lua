@@ -1,4 +1,4 @@
--- Legacy DYOM missions: vehicles on a route are not driven, they are moved along the path by their
+-- Editor and Legacy DYOM missions: vehicles on a route are not driven, they are moved along the path by their
 -- syncer client ("robotic" movement): position and heading are set every frame, wheels and driver
 -- AI play no part. Only used for routes published with robot=true (see server_legacy.lua).
 
@@ -187,6 +187,10 @@ local function driveRoute(vehicle, r, dt)
         else
             r.s = r.total
             r.speed = 0
+            if not r.finished then
+                r.finished=true
+                triggerServerEvent("dyom:robotFinished",resourceRoot,vehicle,route.startedAt)
+            end
         end
     end
     x, y, z = sample(r, r.s)
