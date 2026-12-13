@@ -130,6 +130,9 @@ function DyomVehiclePanel.create(parent,scale,options)
                 end
                 if s.open then y=y+r.height end
             end
+            -- Balance the space before the next header with the space below
+            -- this section's own header and keep the protection rows even.
+            if s.open and #s.rows>0 then y=y+4 end
             if s.actions then
                 for i,action in ipairs(s.actions) do
                     local x=2+((i-1)%2)*179
