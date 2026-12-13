@@ -580,27 +580,30 @@ local function updateActorActions(mission,actor,state,now)
         local _,_,rot = getElementRotation(actor)
         local point = state.points[state.point]
         state.watch = state.watch or {}
-        while point and (D.waypointReached(x,y,z,point,state.current.speed,rot)
+        -- the actor walks on without stopping, so it may pass a point between two checks: a point also counts
+        -- once the actor is nearer to the point after it than that point itself is (it is past it)
+        local function passed(point,index)
+            local after = state.points[index+1]
+            if not after then return false end
+            return getDistanceBetweenPoints2D(x,y,after[1],after[2]) < getDistanceBetweenPoints2D(point[1],point[2],after[1],after[2])
+        end
+        while point and (D.waypointReached(x,y,z,point,state.current.speed,rot) or passed(point,state.point)
             or D.waypointStuck(state.watch,point,getDistanceBetweenPoints2D(x,y,point[1],point[2]),now,8000)) do
             state.point = state.point+1
             point = state.points[state.point]
         end
         if not point and state.current.loop and #state.points>1 then
-            state.point,state.sentPoint = 1,nil
+            state.point = 1
             point = state.points[1]
         end
-        if not point then
-            clearActorStep(actor,state)
-        elseif point~=state.sentPoint then
-            setElementData(actor,"dyom:actionStep",{kind="move",path={point},speed=state.current.speed},true,"deny")
-            state.sentPoint = point
-        end
+        -- (the actor's game has the whole path and walks it without stopping; the server only follows its progress)
+        if not point then clearActorStep(actor,state) end
     end
     if state.current then return end
     state.index = state.index+1
     local step = state.steps[state.index]
     if not step then return stopActorActions(mission,actor) end
-    state.current,state.sentPoint = step,nil
+    state.current = step
     if step.kind=="jump" then
         -- the syncing client presses the jump control once (client/actors.lua); the step ends after the landing
         actorAnimation(actor)
@@ -618,8 +621,10 @@ local function updateActorActions(mission,actor,state,now)
     else
         state.points,state.point = D.waypoints(step.path),1
         if step.timeout>0 then state.deadline = now+step.timeout*1000 end
-        setElementData(actor,"dyom:actionStep",{kind="move",path={state.points[1]},speed=step.speed},true,"deny")
-        state.sentPoint = state.points[1]
+        -- the whole path at once: the actor walks through the points without stopping at each one, and stops at
+        -- the last one unless the step loops
+        setElementData(actor,"dyom:actionStep",{kind="move",path=state.points,loop=step.loop and #state.points>1 or nil,
+            speed=step.speed,id=now},true,"deny")
     end
 end
 
@@ -1037,8 +1042,14 @@ local function startActor(s, data)
         if data.seat == 0 then removeRouteDriver(s,vehicle) end
         setElementInterior(ped,getElementInterior(vehicle))
         if not warpPedIntoVehicle(ped,vehicle,data.seat) then return nil end
-        -- a driver that chases the player moves its car from the player's client, which must also sync the vehicle
-        if data.seat == 0 and data.driveMode and data.driveMode ~= "off" then setElementSyncer(vehicle,s.player,true) end
+        -- a driver that chases the player steers from one player's game, and that game must also move the car:
+        -- driver and car always get the same syncer (two different games left the car standing)
+        if data.seat == 0 and data.driveMode and data.driveMode ~= "off" then
+            local owner = getElementSyncer(ped)
+            if not (isElement(owner) and getElementType(owner) == "player") then owner = s.player end
+            setElementSyncer(vehicle,owner,true)
+            setElementSyncer(ped,owner,true)
+        end
     end
     if (data.glue or 0) > 0 then
         local vehicle = s.vehs[data.glue]
@@ -1177,6 +1188,9 @@ local function setVehicleRoute(s,vehicle,data)
     return publishVehicleSegment(vehicle,route)
 end
 
+local ROUTE_GHOST_RANGE = 180   -- metres from every player: farther, the server moves a route car itself
+local ROUTE_GHOST_LIFT = 1.0    -- the car is kept this much above the route points (it settles when driven again)
+
 local function advanceVehicleRoute(s,vehicle,route)
     if not isElement(vehicle) or isVehicleBlown(vehicle) then return stopVehicleRoute(s,vehicle) end
     local driver = getVehicleOccupant(vehicle,0)
@@ -1198,6 +1212,30 @@ local function advanceVehicleRoute(s,vehicle,route)
             end
         end
         return
+    end
+    -- Nobody near enough to have the car loaded in their game: no game can drive it. The server moves it along
+    -- its route instead (as GTA moves far cars), on the route's height, so it is where it should be when a player
+    -- comes close and the game takes over again with real driving.
+    if not route.air then
+        local _,range = nearestPlayer(s,vehicle)
+        local now = getTickCount()
+        if range > ROUTE_GHOST_RANGE then
+            local dt = math.min(0.5,(now-(route.ghostAt or now))/1000)
+            route.ghostAt = now
+            local goal = route.points[route.index]
+            local gx,gy,gz = getElementPosition(vehicle)
+            local dx,dy = goal[1]-gx,goal[2]-gy
+            local left = math.sqrt(dx*dx+dy*dy)
+            if left > 0.05 and dt > 0 then
+                local t = math.min(1,(route.limit or 10)*dt/left)
+                local tz = (goal[3] or gz)+ROUTE_GHOST_LIFT
+                setElementPosition(vehicle,gx+dx*t,gy+dy*t,gz+(tz-gz)*t)
+                setElementRotation(vehicle,0,0,-math.deg(math.atan2(dx,dy)))
+                setElementVelocity(vehicle,0,0,0)
+            end
+        else
+            route.ghostAt = nil
+        end
     end
     local changed = false
     for _=1,#route.points do
@@ -2039,6 +2077,7 @@ function beginObjective(s)
     local p, m = s.player, s.m
     local o = m.objectives[s.idx]
     if not o or o.type ~= "cutscene" then
+        s.filmedWalk = nil
         returnHost(s)
         releaseCutsceneMotion(s)
         revealGuests(s)
@@ -2655,7 +2694,8 @@ function beginObjective(s)
         if o.engine ~= "unchanged" then setVehicleEngineState(car,o.engine == "on") end
         after(s,150,function() advance(p) end,s.objTimers)
     elseif kind == "cutscene" then
-        if s.cinematicRoute then releaseCutsceneMotion(s) else stopCutsceneMotion(s) end   -- a filmed walk must not freeze the player
+        -- a filmed walk must not freeze the player (also in the cutscenes after the one it started with)
+        if s.cinematicRoute or s.filmedWalk then releaseCutsceneMotion(s) else stopCutsceneMotion(s) end
         hideGuests(s)
         local subject = D.cameraActorModes[o.mode] and s.peds[o.target] or nil
         -- the other players wait (hidden) at the camera, so their game loads the filmed area
@@ -2672,7 +2712,7 @@ function beginObjective(s)
         if spot then
             parkGuestsAtCamera(s,spot[1],spot[2],spot[3],spot[4])
             -- the host films itself or walks a filmed route: it stays; otherwise it waits at the camera too
-            if not playerShot and not s.cinematicRoute and not (s.glue and s.glue.player == p) then
+            if not playerShot and not s.cinematicRoute and not s.filmedWalk and not (s.glue and s.glue.player == p) then
                 loadFirst = parkHostAtCamera(s,spot[1],spot[2],spot[3],spot[4])
             end
         end
@@ -2682,9 +2722,17 @@ function beginObjective(s)
             ex=o.ex,ey=o.ey,ez=o.ez,elx=o.elx,ely=o.ely,elz=o.elz,
         },subject or false,p)
         if s.cinematicRoute then
-            triggerClientEvent(p,"dyom:playerRoute",resourceRoot,s.cinematicRoute)
+            local walk = s.cinematicRoute.legacyWalk
+            if walk then
+                -- legacy DYOM walk / run / sprint / crouch route (server_legacy.lua)
+                triggerClientEvent(p,"dyom:legacyWalk",resourceRoot,walk.points,walk.gait,walk.id,walk.timeout,true)
+            else
+                s.cinematicRoute.cinematic = true
+                triggerClientEvent(p,"dyom:playerRoute",resourceRoot,s.cinematicRoute)
+            end
             attachRouteFollowers(s)
             s.cinematicRoute = nil
+            s.filmedWalk = true
         end
         if s.cinematicAnimation then
             local animation = s.cinematicAnimation
@@ -4256,7 +4304,15 @@ DyomCore = DyomCore or {}
 setTimer(function()
     for _,s in pairs(running) do
         if s.members and #s.members > 0 and not s.failed and not s.done and s.vehicleRoutes then
-            for vehicle in pairs(s.vehicleRoutes) do
+            -- cars on a route, and cars whose driver follows / attacks the player (driver AI)
+            local cars = {}
+            for vehicle in pairs(s.vehicleRoutes) do cars[vehicle] = true end
+            for _,ped in pairs(s.peds or {}) do
+                local car = isElement(ped) and not isPedDead(ped) and getPedOccupiedVehicle(ped)
+                local ai = car and getVehicleOccupant(car,0) == ped and getElementData(ped,"dyom:ai")
+                if type(ai) == "table" and ai.driveMode and ai.driveMode ~= "off" then cars[car] = true end
+            end
+            for vehicle in pairs(cars) do
                 if isElement(vehicle) and not isVehicleBlown(vehicle) then
                     local driver = getVehicleOccupant(vehicle,0)
                     if not driver or getElementType(driver) ~= "player" then
@@ -4272,7 +4328,12 @@ setTimer(function()
                         elseif best and best ~= current
                             and (range+25 < currentRange or (currentRange > 150 and range < currentRange)) then
                             setElementSyncer(vehicle,best,true)
-                            if driver and getElementType(driver) == "ped" then setElementSyncer(driver,best,true) end
+                        end
+                        -- the driver always goes with its car (its AI steers in the game that moves the car)
+                        local owner = getElementSyncer(vehicle)
+                        if driver and getElementType(driver) == "ped" and isElement(owner) and getElementType(owner) == "player"
+                            and getElementSyncer(driver) ~= owner then
+                            setElementSyncer(driver,owner,true)
                         end
                     end
                 end

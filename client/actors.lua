@@ -68,8 +68,8 @@ local function serverTarget(ped)
     if isElement(player) and getElementType(player) == "player" and not isPedDead(player)
         and not getElementData(player,"dyom:incapacitated") then return player end
 end
-local jumped = setmetatable({},{__mode="k"})
-local reachedStep = setmetatable({},{__mode="k"})   -- [ped] = action point already reached (stand, do not turn back)        -- [ped] = id of the jump step already performed
+local jumped = setmetatable({},{__mode="k"})        -- [ped] = id of the jump step already performed
+local moveProgress = setmetatable({},{__mode="k"})  -- [ped] = {id=step id, index=next point} of a "move" step
 local routeBroken = setmetatable({},{__mode="k"})   -- [ped] = true once a route-first actor broke off its route / animation
 function dyomProvokePed(ped,player)
     if isElement(ped) and isElement(player) and getElementType(player) == "player" then
@@ -315,8 +315,10 @@ local function followWaypoints(ped,path,index,loop,speed,x,y,z)
             and not D.waypointStuck(watch,point,horizontal,getTickCount(),6000) then
             setElementRotation(ped,0,0,findRotation(x,y,point[1],point[2]),"default",true)
             crouch(ped,speed=="crouch")
-            setPedControlState(ped,"walk",speed=="walk" or speed=="crouch" or horizontal<=2.5)
-            setPedControlState(ped,"sprint",speed=="sprint" and horizontal>2.5)
+            -- slow down only for the last point of a route that ends (not at every point on the way)
+            local arriving = index == #path and not loop and horizontal <= 2.5
+            setPedControlState(ped,"walk",speed=="walk" or speed=="crouch" or arriving)
+            setPedControlState(ped,"sprint",speed=="sprint" and not arriving)
             setPedControlState(ped,"forwards",true)
             return index
         end
@@ -500,7 +502,9 @@ setTimer(function()
                 end
                 candidate(lead)
                 if not dyomCutsceneActive then for _,partner in ipairs(partners) do candidate(partner) end end
-                local range = chaseMode == "follow player" and math.max(attackRadius,100) or math.huge   -- attack: no radius limit
+                -- attack: no radius limit; follow: within the attack radius (at least 100 m), DYOM drivers from anywhere
+                local range = (chaseMode == "follow player" and not getElementData(ped,"dyom:chaseFar"))
+                    and math.max(attackRadius,100) or math.huge
                 if target and best <= range and not dyomCutsceneActive then
                     -- the actual driving runs every frame (see the pre-render handler below)
                     chasers[ped] = {vehicle=vehicle,target=target,mode=chaseMode == "follow player" and "follow" or "ram",
@@ -538,11 +542,15 @@ setTimer(function()
                 idle(ped)
             end
             if action.kind=="move" and type(action.path)=="table" and action.path[1] then
+                -- the whole path: walk through the points, stop at the last one (or go round when it loops)
                 local x,y,z = getElementPosition(ped)
-                local point = action.path[1]
-                local key = ("%.2f,%.2f"):format(point[1],point[2])
-                if reachedStep[ped] ~= key then
-                    if followWaypoints(ped,action.path,1,false,action.speed,x,y,z) > 1 then reachedStep[ped] = key end
+                local progress = moveProgress[ped]
+                if not progress or progress.id ~= action.id then
+                    progress = {id=action.id,index=1}
+                    moveProgress[ped] = progress
+                end
+                if progress.index <= #action.path then
+                    progress.index = followWaypoints(ped,action.path,progress.index,action.loop,action.speed,x,y,z)
                 end
             end
         elseif getElementData(ped,"dyom:scriptedAnim") and not vehicle and isElementSyncer(ped) then
@@ -759,8 +767,11 @@ setTimer(function()
                 broken = routeBroken[ped] or nil,
                 alert = alertUntil[ped] and alertUntil[ped] > now and math.floor((alertUntil[ped]-now)/1000) or nil,
                 anchor = legacy[ped] and legacy[ped].anchor or nil,
+                mv = moveProgress[ped] and moveProgress[ped].index or nil,
+                mvid = moveProgress[ped] and moveProgress[ped].id or nil,
             }
-            local key = ("%s|%s|%s|%s|%s"):format(tostring(st.wp),tostring(st.task),tostring(st.broken),tostring(st.alert),
+            local key = ("%s|%s|%s|%s|%s|%s"):format(tostring(st.wp),tostring(st.task),tostring(st.broken),tostring(st.alert),
+                tostring(st.mv),
                 st.anchor and (math.floor(st.anchor[1]).. "," ..math.floor(st.anchor[2])) or "")
             if sentState[ped] ~= key and #list < 120 then
                 sentState[ped] = key
@@ -781,6 +792,7 @@ addEventHandler("dyom:pedResume",resourceRoot,function(ped,st)
         tactical[ped].waypoint = st.wp
     end
     if st.task then tasks[ped] = st.task end
+    if st.mv and st.mvid then moveProgress[ped] = {id=st.mvid,index=st.mv} end
     if st.broken then routeBroken[ped] = true end
     if st.alert then alertUntil[ped] = math.max(alertUntil[ped] or 0,getTickCount()+st.alert*1000) end
     if type(st.anchor) == "table" and st.anchor[1] then
