@@ -40,7 +40,7 @@ function getWeaponNameFromID(id) return "Weapon "..id end
 
 dofile("client/editor_actor_panel.lua")
 local vehicles={{name="Patrol car"},{name="Van"}}
-local panel=DyomActorPanel.create(element("parent"),1,{validSkin=function(id)return id>=0 and id<=312 end,vehicles=function() return vehicles end,patrol=function() end,glue=function() end})
+local panel=DyomActorPanel.create(element("parent"),1,{validSkin=function(id)return id>=0 and id<=312 end,vehicles=function() return vehicles end,objectives=function() return {"Reach point","Enter car"} end,patrol=function() end,glue=function() end})
 local actor={name="Guard",model=26,spawn=1,hide=3,survive=2,group="enemy1",weapon=24,ammo=123,vehicle=2,glue=9,attackRadius=6.5,behaviour="PATROL",block="PED",anim="IDLE",x=123.456}
 panel.load(actor)
 assert(not panel.dirty)
@@ -51,6 +51,9 @@ assert(values.spawn==1 and values.hide==3 and values.survive==2 and values.attac
 assert(values.block=="PED" and values.anim=="IDLE" and values.x==nil and values.patrolPath==nil)
 assert(values.vehicle==2 and values.glue==9)
 assert(panel.fields.vehicle.control.items[3]=="2: Van" and panel.fields.glue.control.items[4]=="9: Unavailable")
+assert(panel.fields.spawn.control.items[1]=="Mission start" and panel.fields.spawn.control.items[2]=="1: Reach point")
+assert(panel.fields.hide.control.items[1]=="Never" and panel.fields.hide.control.items[4]=="3: Unavailable")
+assert(panel.fields.spawn.label.text=="Spawn at objective" and panel.fields.hide.label.text=="Hide after objective")
 assert(panel.fields.arrowSize.label.text=="Marker size" and panel.fields.arrowColor.label.text=="Marker colour")
 guiComboBoxSetSelected(panel.fields.vehicle.control,1)
 assert(panel.read().vehicle==1)
@@ -65,7 +68,7 @@ assert(panel.dirty and actor.name=="Guard")
 assert(panel.read().name=="Edited")
 panel.load(actor)
 assert(not panel.dirty and guiGetText(panel.fields.name.control)=="Guard")
-guiSetText(panel.fields.hide.control,"1")
+guiComboBoxSetSelected(panel.fields.hide.control,1)
 assert(not panel.read())
 panel.load(nil)
 panel.setSkin(47)

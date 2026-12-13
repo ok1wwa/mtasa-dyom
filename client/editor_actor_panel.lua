@@ -96,13 +96,14 @@ function DyomActorPanel.create(parent,scale,options)
             local row={field=field,values=nil,height=math.max(30,math.ceil(#field.label/25)*14+6)}
             -- This label wraps to two lines, not the three estimated from its length.
             if key=="routeFirst" then row.height=38 end
-            if key=="vehicle" or key=="glue" then row.height=30 end
+            if key=="vehicle" or key=="glue" or key=="spawn" or key=="hide" then row.height=30 end
             local label = key=="model" and "Skin" or key=="vehicle" and "Put in a vehicle" or key=="glue" and "Glue to vehicle"
+                or key=="spawn" and "Spawn at objective" or key=="hide" and "Hide after objective"
                 or key=="arrowSize" and "Marker size" or key=="arrowColor" and "Marker colour" or field.label
             row.label=guiCreateLabel(4*scale,0,165*scale,(row.height-3)*scale,label,false,pane)
             guiLabelSetVerticalAlign(row.label,"center")
             guiLabelSetHorizontalAlign(row.label,"left",true)
-            if field.values or key=="seat" or key=="weapon" or key=="vehicle" or key=="glue" then
+            if field.values or key=="seat" or key=="weapon" or key=="vehicle" or key=="glue" or key=="spawn" or key=="hide" then
                 row.values=field.values or {}
                 if key=="seat" then for i=0,8 do row.values[#row.values+1]=i end end
                 if key=="weapon" then for i=0,46 do if i<19 or i>21 then if i==0 or getWeaponNameFromID(i) then row.values[#row.values+1]=i end end end end
@@ -196,10 +197,32 @@ function DyomActorPanel.create(parent,scale,options)
             guiComboBoxSetSelected(row.control,found)
         end
     end
+    function panel.refreshObjectives(actor)
+        for _,key in ipairs({"spawn","hide"}) do
+            local row=panel.fields[key]
+            local selected=tonumber(actor and actor[key]) or 0
+            row.values={0}
+            guiComboBoxClear(row.control)
+            guiComboBoxAddItem(row.control,key=="spawn" and "Mission start" or "Never")
+            for id,objective in ipairs(options.objectives and options.objectives() or {}) do
+                row.values[#row.values+1]=id
+                guiComboBoxAddItem(row.control,("%d: %s"):format(id,objective))
+            end
+            local found
+            for i,id in ipairs(row.values) do if id==selected then found=i-1; break end end
+            if not found then
+                row.values[#row.values+1]=selected
+                guiComboBoxAddItem(row.control,("%d: Unavailable"):format(selected))
+                found=#row.values-1
+            end
+            guiComboBoxSetSelected(row.control,found)
+        end
+    end
     function panel.load(actor)
         panel.actor=actor
         panel.loading=true
         panel.refreshVehicles(actor)
+        panel.refreshObjectives(actor)
         for key,row in pairs(panel.fields) do
             local value=actor and actor[key]
             if value==nil then value=row.field.default end
