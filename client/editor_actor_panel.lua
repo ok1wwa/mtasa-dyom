@@ -1,0 +1,194 @@
+-- Actor properties, kept as a draft until the user applies them.
+DyomActorPanel = {}
+local D = DyomOptions
+
+local groups = {
+    {name="General", keys={"name","group","spawn","hide","arrow","arrowSize","arrowColor","bar","special","model"}},
+    {name="Appearance & combat", keys={"health","weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
+    {name="Behavior", keys={"mustSurvive","survive","behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","follow"}},
+    {name="Vehicle & glue", keys={"driveMode","followVehicle","vehicleFire","vehicle","seat","glue","glueX","glueY","glueZ","glueRx","glueRy","glueRz"}},
+    {name="Animation", keys={"block","anim"}},
+}
+
+function DyomActorPanel.create(parent,scale,options)
+    local pane = guiCreateScrollPane(11*scale,31*scale,376*scale,392*scale,false,parent)
+    local panel = {pane=pane,fields={},loading=false,dirty=false,actor=nil,groups={}}
+    local specs = {}
+    for _,field in ipairs(D.peds) do specs[field.key]=field end
+    local function onChange()
+        if not panel.loading then panel.dirty=true end
+    end
+    local function fieldChanged(key,row)
+        onChange()
+        if panel.loading or not options.preview then return end
+        local raw
+        if row.values then raw=row.values[guiComboBoxGetSelected(row.control)+1]
+        elseif type(row.field.default)=="boolean" then raw=guiCheckBoxGetSelected(row.control)
+        else raw=guiGetText(row.control) end
+        local value=D.read(row.field,raw)
+        if value~=nil then options.preview(key,value) end
+    end
+    local function makeButton(text,x,y,w,h,fn)
+        local element = guiCreateButton(x*scale,y*scale,w*scale,h*scale,text,false,pane)
+        addEventHandler("onClientGUIClick",element,function(button,state)
+            if button=="left" and (not state or state=="up") then fn() end
+        end,false)
+        return element
+    end
+    local function animationBrowser()
+        if not DyomAnimationBrowser then return end
+        local blocks,originals = {},DyomOriginalAnimations or {}
+        for block in pairs(DyomAnimations or {}) do blocks[#blocks+1]=block end
+        table.sort(blocks,function(a,b) return a:lower()<b:lower() end)
+        local original = "* Original DYOM animations"
+        if #originals>0 then table.insert(blocks,1,original) end
+        local function clipsOf(block)
+            local rows={}
+            if block==original then
+                for _,entry in ipairs(originals) do rows[#rows+1]={label=("%d. %s / %s"):format(entry[1],entry[2],entry[3]),value=entry[3],block=entry[2]} end
+            else
+                for _,name in ipairs((DyomAnimations or {})[block] or {}) do rows[#rows+1]={label=name,value=name,block=block} end
+            end
+            return rows
+        end
+        DyomAnimationBrowser.open{blocks=blocks,clipsOf=clipsOf,block=guiGetText(panel.fields.block.control),clip=guiGetText(panel.fields.anim.control),
+            onSelect=function(block,clip) DyomPlayerPreview.animation(tonumber(guiGetText(panel.fields.model.control)) or 0,block,clip) end,
+            onPick=function(block,clip)
+                if block==original then
+                    for _,entry in ipairs(originals) do
+                        if entry[3]==clip then block=entry[2]; break end
+                    end
+                end
+                guiSetText(panel.fields.block.control,block)
+                guiSetText(panel.fields.anim.control,clip)
+                onChange()
+            end,
+            onClose=function() DyomPlayerPreview.stopAnimation() end}
+    end
+    for _,definition in ipairs(groups) do
+        local section = {name=definition.name,open=definition.name=="General",rows={}}
+        panel.groups[#panel.groups+1]=section
+        section.header = makeButton("",0,0,350,25,function()
+            section.open=not section.open
+            panel.layout()
+        end)
+        for _,key in ipairs(definition.keys) do
+            local field=assert(specs[key],"Unknown actor field "..key)
+            local row={field=field,values=nil,height=math.max(30,math.ceil(#field.label/25)*14+6)}
+            row.label=guiCreateLabel(4*scale,0,165*scale,(row.height-3)*scale,key=="model" and "Skin" or field.label,false,pane)
+            guiLabelSetVerticalAlign(row.label,"center")
+            guiLabelSetHorizontalAlign(row.label,"left",true)
+            if field.values or key=="seat" or key=="weapon" then
+                row.values=field.values or {}
+                if key=="seat" then for i=0,8 do row.values[#row.values+1]=i end end
+                if key=="weapon" then for i=0,46 do if i<19 or i>21 then if i==0 or getWeaponNameFromID(i) then row.values[#row.values+1]=i end end end end
+                row.control=guiCreateComboBox(172*scale,0,175*scale,150*scale,"",false,pane)
+                for _,value in ipairs(row.values) do
+                    local text = field.optionLabel and field.optionLabel(value) or tostring(value)
+                    if key=="weapon" then text=value==0 and "Unarmed" or getWeaponNameFromID(value)
+                    elseif key=="seat" then text=value==0 and "Driver" or ("Passenger "..value)
+                    elseif key=="group" then text=D.groupLabels[value] or text
+                    elseif key=="behaviour" then text=D.behaviourLabels[value] or text end
+                    guiComboBoxAddItem(row.control,text)
+                end
+                addEventHandler("onClientGUIComboBoxAccepted",row.control,function() fieldChanged(key,row) end,false)
+            elseif type(field.default)=="boolean" then
+                row.control=guiCreateCheckBox(172*scale,0,160*scale,25*scale,"Enabled",false,false,pane)
+                addEventHandler("onClientGUIClick",row.control,function() fieldChanged(key,row) end,false)
+            else
+                row.control=guiCreateEdit(172*scale,0,(key=="model" and 105 or 175)*scale,25*scale,"",false,pane)
+                guiEditSetMaxLength(row.control,field.length or 16)
+                addEventHandler("onClientGUIChanged",row.control,function() fieldChanged(key,row) end,false)
+                if key=="model" then
+                    row.extra=makeButton("Select skin",172,0,175,25,function()
+                        DyomAssetPreview.browseActorSkins(tonumber(guiGetText(row.control)) or 0,function(item)
+                            guiSetText(row.control,tostring(item.model))
+                            onChange()
+                        end)
+                    end)
+                end
+            end
+            panel.fields[key]=row
+            section.rows[#section.rows+1]=row
+        end
+        if definition.name=="Animation" then
+            section.extra=makeButton("Browse animations",4,0,343,25,animationBrowser)
+        elseif definition.name=="Behavior" then
+            section.extra=makeButton("Patrol waypoints",4,0,168,25,options.patrol)
+        elseif definition.name=="Vehicle & glue" then
+            section.extra=makeButton("Glue position...",4,0,168,25,options.glue)
+        end
+    end
+    function panel.layout()
+        local y=0
+        for _,section in ipairs(panel.groups) do
+            guiSetPosition(section.header,2*scale,y*scale,false)
+            guiSetText(section.header,(section.open and "-  " or "+  ")..section.name)
+            y=y+29
+            for _,row in ipairs(section.rows) do
+                guiSetVisible(row.label,section.open)
+                guiSetVisible(row.control,section.open and row.field.key~="model")
+                if row.extra then guiSetVisible(row.extra,section.open) end
+                if section.open then
+                    guiSetPosition(row.label,4*scale,y*scale,false)
+                    local controlY = y+(row.height-25)/2
+                    guiSetPosition(row.control,172*scale,controlY*scale,false)
+                    if row.extra then guiSetPosition(row.extra,172*scale,controlY*scale,false) end
+                    y=y+row.height
+                else
+                    guiSetPosition(row.label,4*scale,0,false)
+                    guiSetPosition(row.control,172*scale,0,false)
+                    if row.extra then guiSetPosition(row.extra,172*scale,0,false) end
+                end
+            end
+            if section.extra then
+                guiSetVisible(section.extra,section.open)
+                if section.open then guiSetPosition(section.extra,4*scale,y*scale,false); y=y+30
+                else guiSetPosition(section.extra,4*scale,0,false) end
+            end
+        end
+    end
+    function panel.load(actor)
+        panel.actor=actor
+        panel.loading=true
+        for key,row in pairs(panel.fields) do
+            local value=actor and actor[key]
+            if value==nil then value=row.field.default end
+            if row.values then
+                local found=0
+                for i,item in ipairs(row.values) do if item==value then found=i-1; break end end
+                guiComboBoxSetSelected(row.control,found)
+            elseif type(row.field.default)=="boolean" then guiCheckBoxSetSelected(row.control,value==true)
+            else guiSetText(row.control,tostring(value)) end
+        end
+        panel.loading=false
+        panel.dirty=false
+    end
+    function panel.read()
+        local changes={}
+        for key,row in pairs(panel.fields) do
+            local raw
+            if row.values then raw=row.values[guiComboBoxGetSelected(row.control)+1]
+            elseif type(row.field.default)=="boolean" then raw=guiCheckBoxGetSelected(row.control)
+            else raw=guiGetText(row.control) end
+            local value=D.read(row.field,raw)
+            if value==nil then return nil,"Check "..row.field.label.."." end
+            changes[key]=value
+        end
+        if not options.validSkin(changes.model) then return nil,"Choose a valid skin ID." end
+        if changes.hide>0 and changes.hide<math.max(changes.spawn,changes.survive)
+            or changes.survive>0 and changes.survive<changes.spawn then return nil,"Check spawn, hide and protection IDs." end
+        return changes
+    end
+    function panel.value(key)
+        local row=panel.fields[key]
+        if row.values then return row.values[guiComboBoxGetSelected(row.control)+1] end
+        return tonumber(guiGetText(row.control))
+    end
+    function panel.setSkin(model)
+        guiSetText(panel.fields.model.control,tostring(model))
+    end
+    panel.layout()
+    panel.load(nil)
+    return panel
+end
