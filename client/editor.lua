@@ -2430,7 +2430,7 @@ local function buildGui()
         layout.registerList(coopPage,grid,columns,{x=x,y=y,w=w,h=h,rowHeight=24,empty=empty})
         return grid
     end
-    coop.playerGrid = coopGrid(10,45,370,142,{{"Players on server",340}},"No players online")
+    coop.playerGrid = coopGrid(10,45,370,142,{{"Available players",340}},"No players online")
     coop.missionGrid = coopGrid(410,33,363,429,{{"Mission",205},{"Author",105},{"Obj.",35}},"No saved missions")
     local invite = button(coopPage,"Invite to co-op",10,193,181,function()
         local player = coop.players[(selectedIndex(coop.playerGrid) or 0)]
