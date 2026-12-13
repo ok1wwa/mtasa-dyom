@@ -27,7 +27,8 @@ function guiCheckBoxGetSelected() return true end
 function guiScrollBarGetScrollPosition(e) return e.value end
 function guiScrollBarSetScrollPosition(e,v) e.value=v end
 function guiGridListGetRowCount(e) return e.count or 0 end
-function guiGridListGetSelectedItem() return -1 end
+function guiGridListGetSelectedItem(grid) return grid.selected or -1 end
+function guiGridListSetSelectedItem(grid,row) grid.selected=row end
 function guiGridListGetItemText() return "Test" end
 function tocolor(r,g,b) return r*65536+g*256+b end
 function dxDrawText(value,x,y,x2,y2)
@@ -43,7 +44,7 @@ dxDrawCircle,dxDrawRectangle,dxDrawLine,cancelEvent=noop,noop,noop,noop
 DyomPlayerPreview={draw=noop,interrupt=noop}
 DyomText={colour=noop}
 
-for _,size in ipairs({{800,600},{1280,720},{1920,1080},{3440,1440}}) do
+for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) do
     sw,sh=size[1],size[2]
     handlers,tabs,labels,mx,my={},{},{}
     dofile("client/editor_layout.lua")
@@ -55,27 +56,40 @@ for _,size in ipairs({{800,600},{1280,720},{1920,1080},{3440,1440}}) do
     L.registerStats({count=40})
     L.createRightList(L.actors).count=50
     L.setVisible(true)
-    assert(#tabs==8 and not L.stats)
+    assert(#tabs==9 and L.stats)
+    assert(L.window.w<sw and L.window.h<sh)
+    if sw==2048 then assert(L.window.w<750 and L.window.h<430) end
+    assert(L.covers(L.window.x+5,L.window.y+5,1,1))
+    assert(not L.covers(0,0,1,1))
     for i,tab in ipairs(tabs) do
-        assert(tab.y+tab.h<L.mission.y)
-        if i>1 then assert(tabs[i-1].x+tabs[i-1].w<=tab.x+0.01) end
+        assert(tab.x+tab.w<L.mission.x and tab.y+tab.h<L.window.h)
+        if i>1 then assert(tabs[i-1].y+tabs[i-1].h<=tab.y+0.01) end
         tab.click("left","up")
         emit("onClientRender")
     end
     assert(L.selectedPage()==L.settings)
     assert(labels["Mission statistics"] and labels["Text preview"] and labels["Player preview"])
     local function point(x,y)
-        mx,my=L.window.x+x*L.scale,L.window.y+y*L.scale
+        mx,my=L.window.x+L.mission.x+x*L.scale,L.window.y+L.mission.y+y*L.scale
     end
     local g=L.settingsGeometry
-    point(58+g.x+g.sliderWidth*0.75,151+g.sliderY+10)
+    point(g.x+g.sliderWidth*0.75,g.sliderY+10)
     emit("onClientClick","left","down")
     assert(math.abs(slider.value-75)<0.01)
     emit("onClientClick","left","up")
     L.selectPage(L.actors)
-    point(510,238)
+    point(40,117)
     assert(L.hoveredRow()==1)
     emit("onClientKey","mouse_wheel_down",true)
     assert(L.hoveredRow()==2)
+    L.filterRows(L.actors,{4,15,28},true)
+    assert(L.hoveredRow()==4)
+    L.selectAllVisible(L.actors,4)
+    assert(table.concat(L.rowSelection(L.actors),",")=="4,15,28")
+    assert(L.moveRowSelection("arrow_d") and L.rowSelection(L.actors)[1]==15)
+    L.filterRows(L.actors,{},true)
+    assert(not L.hoveredRow() and not L.moveRowSelection("home"))
+    L.setVisible(false)
+    assert(not L.covers(L.window.x+5,L.window.y+5,1,1))
 end
-print("Editor tabs, preview headings, slider and list hit testing passed at four resolutions.")
+print("Editor tabs, preview headings, slider and list hit testing passed at five resolutions.")

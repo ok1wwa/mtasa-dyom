@@ -588,7 +588,7 @@ addEventHandler("onClientRender", root, function()
                     end
                 end
                 local sx, sy = getScreenFromWorldPosition(obj.x, obj.y, obj.z + 1.2)
-                if sx then
+                if sx and not L.covers(sx,sy,85,12) then
                     local label = ("Object ID %d%s"):format(i, obj.breakable and " [BRK]" or "")
                     dxDrawText(label, sx - 70, sy - 10, sx + 70, sy + 10, tocolor(255, 185, 75, 255),
                         1.0, "default-bold", "center", "center")
@@ -1110,6 +1110,7 @@ local function buildObjectsTab()
             end
         end)
     end)
+    for _,input in ipairs({searchEdit,modelEdit,spawnEdit,hideEdit}) do L.styleInput(input,objectsPage) end
     L.alignFormTop(objectsPage,5,catalogGrid)
     placedGrid = L.createRightList(objectsPage)
 

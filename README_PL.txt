@@ -2,6 +2,8 @@ DYOM MTA 0.5
 Rozbudowa dołączonego resource’u dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
 
 Edytor ma jeden ciemny motyw z niebieskim oznaczeniem aktywnej zakładki.
+Zakładki wybierasz z paska po lewej. Przycisk minus ukrywa okno,
+a krzyżyk zamyka edytor. W Stats znajdziesz pełną listę statystyk.
 W Mission wpiszesz nazwę, nagrodę i opis. Po prawej znajdziesz podgląd
 opisu i przewijane statystyki misji. Saved missions & co-op otwiera
 bibliotekę z wyszukiwaniem po nazwie misji lub autorze oraz lobby.
@@ -10,7 +12,14 @@ Suwak Text size od razu aktualizuje podgląd tekstu po prawej.
 
 W zakładce Pick-ups pole Spawn ID znajduje się pod Ammo, nad listą typów.
 Przyciski Place pick-up, Edit selected i Delete są w jednym rzędzie.
-W zakładce Player przyciski są wyrównane, a pozycję startową ustawia przycisk Starting point.
+W Player ustawisz pozycję startową przez Starting point. Pod podglądem
+postaci znajdziesz dane gracza i listę wyposażenia.
+
+W Actors wyszukasz aktora po nazwie, ID lub modelu. Filtry grupy i celu
+pojawienia się można łączyć. Aby zmienić kolejność, wyczyść filtry.
+Zaznacz aktora i edytuj pola po prawej. Apply changes zapisuje zmiany,
+a Cancel przywraca dane zaznaczonego aktora. Przed przejściem do More
+options lub zmianą zaznaczenia zatwierdź edycję.
 
 W zakładce Vehicles przyciski Move vehicle i Vehicle workshop są obok siebie.
 Nagrywanie i czyszczenie trasy są niżej w sekcji Vehicle route.
