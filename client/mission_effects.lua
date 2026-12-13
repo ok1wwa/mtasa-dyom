@@ -154,7 +154,9 @@ addEventHandler("onClientRender",root,function()
         if type(data) == "table" and getElementInterior(vehicle) == interior and getElementDimension(vehicle) == dim then
             local x,y,z = getElementPosition(vehicle)
             if getDistanceBetweenPoints3D(x,y,z,px,py,pz) <= 45 then
-                local sx,sy = getScreenFromWorldPosition(x,y,z+2)
+                local _,_,_,_,_,maxZ = getElementBoundingBox(vehicle)
+                local offset = math.max(0.5,math.min(4.5,(maxZ or 0.8)+0.25))
+                local sx,sy = getScreenFromWorldPosition(x,y,z+offset)
                 if sx then
                     dxDrawText(data[1],sx-65,sy-19,sx+65,sy,tocolor(245,243,210),DyomTextScale or 1,
                         "default-bold","center","bottom",true)
