@@ -2015,6 +2015,7 @@ local function buildActorPanel(tActors,scale)
         actorPanel.dirty=false
         refresh()
         gui.showActor(true)
+        say("Actor changes applied.")
     end))
     actorAction(button(tActors,"Cancel",220,433,156,function()
         local actor,index=actorSelected()
