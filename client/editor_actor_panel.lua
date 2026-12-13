@@ -35,6 +35,27 @@ function DyomActorPanel.create(parent,scale,options)
         end,false)
         return element
     end
+    local function makeAction(text,w,fn)
+        local border=guiCreateStaticImage(4*scale,0,w*scale,25*scale,"client/ui/panel.png",false,pane)
+        guiSetProperty(border,"ImageColours","tl:FF424D65 tr:FF424D65 bl:FF424D65 br:FF424D65")
+        guiSetEnabled(border,false)
+        local background=guiCreateStaticImage(5*scale,scale,(w-2)*scale,23*scale,"client/ui/panel.png",false,pane)
+        local function setHover(hover)
+            local colour=hover and "FF354264" or "FF252C3D"
+            guiSetProperty(background,"ImageColours",("tl:%s tr:%s bl:%s br:%s"):format(colour,colour,colour,colour))
+        end
+        setHover(false)
+        guiSetEnabled(background,false)
+        local title=guiCreateLabel(4*scale,0,w*scale,25*scale,text,false,pane)
+        guiSetFont(title,"default-bold-small")
+        guiLabelSetHorizontalAlign(title,"center",false)
+        guiLabelSetVerticalAlign(title,"center")
+        local button=makeButton(text,4,0,w,25,fn)
+        guiSetAlpha(button,0)
+        addEventHandler("onClientMouseEnter",button,function() setHover(true) end,false)
+        addEventHandler("onClientMouseLeave",button,function() setHover(false) end,false)
+        return button,{border=border,background=background,title=title}
+    end
     local function animationBrowser()
         if not DyomAnimationBrowser then return end
         local blocks,originals = {},DyomOriginalAnimations or {}
@@ -137,11 +158,11 @@ function DyomActorPanel.create(parent,scale,options)
             section.rows[#section.rows+1]=row
         end
         if definition.name=="Animation" then
-            section.extra=makeButton("Browse animations",4,0,343,25,animationBrowser)
+            section.extra,section.extraStyle=makeAction("Browse animations",343,animationBrowser)
         elseif definition.name=="Behaviour" then
-            section.extra=makeButton("Patrol waypoints",4,0,168,25,options.patrol)
+            section.extra,section.extraStyle=makeAction("Patrol waypoints",168,options.patrol)
         elseif definition.name=="Vehicle & glue" then
-            section.extra=makeButton("Glue position...",4,0,168,25,options.glue)
+            section.extra,section.extraStyle=makeAction("Glue position...",168,options.glue)
         end
     end
     function panel.layout()
@@ -171,6 +192,12 @@ function DyomActorPanel.create(parent,scale,options)
             end
             if section.extra then
                 guiSetVisible(section.extra,section.open)
+                local style=section.extraStyle
+                for _,element in pairs(style) do guiSetVisible(element,section.open) end
+                local extraY=section.open and y or 0
+                guiSetPosition(style.border,4*scale,extraY*scale,false)
+                guiSetPosition(style.background,5*scale,(extraY+1)*scale,false)
+                guiSetPosition(style.title,4*scale,extraY*scale,false)
                 if section.open then guiSetPosition(section.extra,4*scale,y*scale,false); y=y+30
                 else guiSetPosition(section.extra,4*scale,0,false) end
             end
