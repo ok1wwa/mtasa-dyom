@@ -203,6 +203,7 @@ function DyomActorPanel.create(parent,scale,options)
                     if row.extra then guiSetPosition(row.extra,172*scale,0,false) end
                 end
             end
+            if section.open and section.name=="General" then y=y+4 end
             if section.extra then
                 guiSetVisible(section.extra,section.open)
                 local style=section.extraStyle
