@@ -32,7 +32,7 @@ Do testu ustaw trasę, trzysekundową cutscenkę i kolejny cel. Sprawdź oba ust
 
 ## Ruch i dźwięk
 
-Na klientach z obsługą kwaternionów kości moduł skeleton.lua zapisuje orientację 21 kości lokalnego gracza poza pojazdem (84 bajty na obroty) oraz pozycję miednicy w świecie. Próbki są pobierane po obliczeniu animacji przez GTA, z docelową częstotliwością 20 Hz. Odtwarzacz interpoluje pozycję bioder i koryguje położenie całego szkieletu po obliczeniu obrotów. Przy pełnej pozie pomija dodatkowy cykl chodu. Bez tych funkcji korzysta z animacji bazowych i wiąże fazę kroku z przebytą odległością. Nagrane animacje nazwane korzystają z postępu udostępnianego przez MTA.
+Na klientach z obsługą kwaternionów kości moduł skeleton.lua zapisuje orientacje i pozycje 32 punktów szkieletu gracza poza pojazdem (320 bajtów na próbkę oraz współrzędne miednicy). Próbki są pobierane po obliczeniu animacji przez GTA, z docelową częstotliwością 20 Hz. Odtwarzacz interpoluje pozycję bioder i odtwarza przesunięcia poszczególnych kości względem miednicy po obliczeniu obrotów. Przy pełnej pozie pomija dodatkowy cykl chodu. Bez tych funkcji korzysta z animacji bazowych i wiąże fazę kroku z przebytą odległością. Nagrane animacje nazwane korzystają z postępu udostępnianego przez MTA.
 
 Moduł audio.lua odtwarza cztery syntetyczne efekty przestrzenne z plików WAV (kroki, trafienia, strzały, zniszczenie pojazdu). Klip mieści do 8192 zdarzeń dźwiękowych. Limit równoczesnych dźwięków wynosi 24. Przewijanie wycisza poprzednie efekty i pomija zdarzenia z przeskoczonego odcinka.
 

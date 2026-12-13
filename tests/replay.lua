@@ -225,7 +225,10 @@ print("Replay skeletal interpolation, sound timing and reversible wrecks passed.
 -- of the ped origin. Simulate this drift plus a crouch with unchanged origin Z.
 local hips,drift,rendered=0,0,{}
 function getElementBonePosition(e,bone)
-    if e==localPlayer then return e.x,0,hips end
+    if e==localPlayer then
+        local lean=bone==5 and hips<0 and 0.18 or 0
+        return e.x+lean,0,hips+(bone==1 and 0 or 0.3)
+    end
     return e.x+drift,0,bone==1 and 0 or 0.3
 end
 function setElementBonePosition(e,bone,x,y,z) rendered[bone]={x,z} end
@@ -235,7 +238,9 @@ now,localPlayer.x,hips=3050,0.1,-0.5
 handlers.onClientPedsProcessed()
 now,localPlayer.x=3100,0.2
 handlers.onClientPedsProcessed()
-now=3150
+now,localPlayer.x,hips=3150,0.3,0
+handlers.onClientPedsProcessed()
+now=3200
 handlers["dyom:ended"]()
 R.play()
 local function check(t,x,z)
@@ -256,6 +261,9 @@ for i=1,10 do
 end
 check(25,0.05,-0.25)
 check(75,0.15,-0.5)
+assert(math.abs(rendered[5][1]-0.33)<0.00001)
+check(150,0.3,0)
+assert(rendered[5][1]==rendered[1][1])
 check(25,0.05,-0.25)
 R.stop()
 print("Replay pelvis height, gait drift and reverse seeking passed.")
