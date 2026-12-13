@@ -1837,12 +1837,12 @@ local function buildGui()
     local tMission,tPlayer,tActors,tVehicles,tPickups,tObjectives =
         shell.mission,shell.player,shell.actors,shell.vehicles,shell.pickups,shell.objectives
 
-    label(tMission,"Mission name",10,25,245)
-    gui.name = edit(tMission,M.name,10,49,245)
+    label(tMission,"Mission name",10,38,245)
+    gui.name = edit(tMission,M.name,10,61,245)
     local scale = layout.scale
-    gui.rewardEnabled = guiCreateCheckBox(265*scale,25*scale,115*scale,20*scale,"Reward ($)",
+    gui.rewardEnabled = guiCreateCheckBox(265*scale,38*scale,115*scale,20*scale,"Reward ($)",
         (tonumber(M.reward) or 0) ~= 0,false,tMission)
-    gui.reward = edit(tMission,M.reward or 0,265,49,115)
+    gui.reward = edit(tMission,M.reward or 0,265,61,115)
     guiSetEnabled(gui.reward,guiCheckBoxGetSelected(gui.rewardEnabled))
     addEventHandler("onClientGUIClick",gui.rewardEnabled,function()
         guiSetEnabled(gui.reward,guiCheckBoxGetSelected(gui.rewardEnabled))
@@ -1924,8 +1924,8 @@ local function buildGui()
         showCursor(false)
         if not dyomStartFreeCam("Freecam",nil,showEditor) then showEditor() end
     end)
-    button(tPlayer,"Starting point",10,35,181,function() syncMeta(); setTool("start") end)
-    button(tPlayer,"Rotate player",199,35,181,function()
+    button(tPlayer,"Starting point",10,40,181,function() syncMeta(); setTool("start") end)
+    button(tPlayer,"Rotate player",199,40,181,function()
         if not M.start then return say("Place objective 0 (player start) first.") end
         syncMeta()
         refresh()
@@ -2507,7 +2507,7 @@ local function buildGui()
     layout.onTabSelected(tMission,refreshStats)
     button(tMission,"Play mission (F5)",10,bottom,181,testMission)
     button(tMission,"Save mission (Ctrl+S)",199,bottom,181,saveMission)
-    button(tMission,"Missions",10,bottom+34,181,openMissions)
+    button(tMission,"Saved missions",10,bottom+34,181,openMissions)
     button(tMission,"Close editor",199,bottom+34,181,function() executeCommandHandler("dyom") end)
     refresh()
     layout.setVisible(false)
