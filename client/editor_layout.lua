@@ -251,8 +251,8 @@ local list = {x=68,y=230,w=370,h=382,rowHeight=26}
 local idWidth,stageWidth,detailWidth,lastWidth = 36,68,132,99
 local wideWidth = detailWidth+lastWidth
 local rightColumns = {
-    [L.actors]={{"ID",36},{"Name",108},{"Skin",49},{"Stage",60},{"Group",88}},
-    [L.vehicles]={{"ID",idWidth},{"Stage",stageWidth},{"Vehicle",wideWidth}},
+    [L.actors]={{"ID",36},{"Stage",58},{"Name",100},{"Skin",53},{"Group",94}},
+    [L.vehicles]={{"ID",36},{"Stage",58},{"Name",158},{"Model",89}},
     [L.pickups]={{"ID",idWidth},{"Stage",stageWidth},{"Pick-up",wideWidth}},
     [L.objects]={{"ID",idWidth},{"Stage",stageWidth},{"Object",wideWidth}},
     [L.objectives]={{"ID",idWidth},{"Category",stageWidth},{"Objective",detailWidth},{"Text",lastWidth}},

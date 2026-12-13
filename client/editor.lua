@@ -1378,14 +1378,14 @@ function refresh()
     if gui.updateLoadout then gui.updateLoadout() end
     guiGridListClear(gui.actors)
     for i, p in ipairs(M.peds) do
-        addRow(gui.actors,i,p.name or "Actor",p.model,stageText(p),
+        addRow(gui.actors,i,stageText(p),p.name or "Actor",p.model,
             D.groupLabels[p.group] or "Neutral")
     end
 
     if gui.filterActors then gui.filterActors(false) end
     guiGridListClear(gui.vehicles)
     for i, v in ipairs(M.vehicles) do
-        addRow(gui.vehicles,i,stageText(v),("%s  /  model %d"):format(v.name or "Vehicle",v.model))
+        addRow(gui.vehicles,i,stageText(v),v.name or "Vehicle",v.model)
     end
     if gui.filterVehicles then gui.filterVehicles(false) end
     local pickups = {}
