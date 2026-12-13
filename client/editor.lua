@@ -1361,7 +1361,6 @@ function refresh()
     layout.restoreRows(layout.actors)
     layout.restoreRows(layout.vehicles)
     layout.restoreRows(layout.objectives)
-    layout.setMissionDescription(M.description)
     local portraitOk,portraitError = pcall(updatePlayerPortrait)
     if not portraitOk then outputDebugString("DYOM player preview failed: "..tostring(portraitError),1) end
     rebuildPreview()
@@ -1904,7 +1903,6 @@ local function buildGui()
             return say("Use plain text in the mission description.")
         end
         M.description = description
-        layout.setMissionDescription(description)
     end,false)
     button(tMission,"Mission files",10,265,116,function()
         PackageEditor.open(function()
@@ -2398,7 +2396,7 @@ local function buildGui()
         actions[gui.pHealth.button] = function() cycle(); updateLoadout() end
     end
     local bottom = 392
-    gui.statsPaper = guiCreateGridList(417,176,363,286,false,tMission)
+    gui.statsPaper = guiCreateGridList(417,33,363,429,false,tMission)
     guiGridListAddColumn(gui.statsPaper,"Mission statistics",0.9)
     guiGridListSetSortingEnabled(gui.statsPaper,false)
     layout.registerStats(gui.statsPaper)

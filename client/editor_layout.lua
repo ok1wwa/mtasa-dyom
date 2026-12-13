@@ -611,7 +611,7 @@ end
 function L.registerStats(grid)
     L.registerList(L.stats,grid,{{"Mission statistics",740}},{x=10,y=38,w=765,h=420,rowHeight=23})
     L.registerList(L.mission,grid,{{"Mission statistics",335}},{
-        x=417,y=327-pageY,w=list.w,h=286,rowHeight=23,
+        x=417,y=184-pageY,w=list.w,h=429,rowHeight=23,
     })
 end
 
@@ -666,18 +666,7 @@ local function drawList(paper,mx,my)
 end
 
 function L.registerMissionSummary(nameField)
-    local memo = guiCreateMemo(417*scale,(203-pageY)*scale,list.w*scale,112*scale,"",false,L.mission)
-    guiMemoSetReadOnly(memo,true)
-    guiSetVisible(memo,false)
-    missionSummary = {nameField=nameField,memo=memo}
-end
-
-function L.setMissionDescription(description)
-    if not missionSummary then return end
-    local memo = missionSummary.memo
-    description = description or ""
-    if guiGetText(memo) ~= description then guiSetText(memo,description) end
-    guiSetVisible(memo,description ~= "")
+    missionSummary = {nameField=nameField}
 end
 
 local function missionTitle()
@@ -1001,15 +990,11 @@ addEventHandler("onClientRender",root,function()
     for _,tab in ipairs(tabs) do if tab.page == selected then pageTitle = tab.label end end
     local subtitles = {[L.actors]="Mission actors",[L.vehicles]="Mission vehicles",[L.player]="Player preview",
         [L.pickups]="Mission pick-ups",[L.objects]="Placed objects",[L.objectives]="Objective sequence",
-        [L.settings]="Text preview",[L.mission]="Mission description"}
+        [L.settings]="Text preview",[L.mission]="Mission statistics"}
     drawFrame(pageTitle,subtitles[selected] or pageTitle)
     stroke(792,121,805,121,colors.ink,1.5)
     stroke(830,115,842,127,colors.ink,1.5)
     stroke(830,127,842,115,colors.ink,1.5)
-    if selected == L.mission and missionSummary and not guiGetVisible(missionSummary.memo) then
-        rounded(475,203,363,112,5,colors.field)
-        textAt("Add notes in the description field.",488,203,336,112,colors.muted,1,"default","left")
-    end
     if selected==L.objectives then drawObjectiveColours()
     elseif selected==L.player and not (L.blocked and L.blocked()) then drawPlayerPreview() end
     drawInputs(mx,my)
