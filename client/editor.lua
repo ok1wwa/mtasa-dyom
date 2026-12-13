@@ -2037,14 +2037,14 @@ local function buildGui()
     end
     actorField("name","Name",10,55,50,145)
     gui.aGroup = cycleButton(tActors,"Group: ",D.groups,212,55,164,D.groupLabels)
-    actorField("spawn","Spawn ID",10,109,86,87)
-    actorField("hide","Hide ID",202,109,83,91)
-    rowLabel(tActors,"Weapon",10,222,61)
-    gui.aWeapon = numberMenu(tActors,71,222,150,0,46,weaponName,0)
-    gui.aAmmo = actorField("ammo","Ammo",230,222,61,85)
-    actorField("accuracy","Accuracy",10,250,86,87)
-    actorField("health","Health",202,250,83,91)
-    actorField("survive","Protect through objective",10,306,160,50)
+    actorField("spawn","Spawn ID",10,90,86,87)
+    actorField("hide","Hide ID",202,90,83,91)
+    rowLabel(tActors,"Weapon",10,174,61)
+    gui.aWeapon = numberMenu(tActors,71,174,150,0,46,weaponName,0)
+    gui.aAmmo = actorField("ammo","Ammo",230,174,61,85)
+    actorField("accuracy","Accuracy",10,202,86,87)
+    actorField("health","Health",202,202,83,91)
+    actorField("survive","Protect through objective",10,258,160,50)
     actorAction(button(tActors,"Edit",143,0,71,function() editRow("peds",selectedIndex(gui.actors)) end))
     actorAction(button(tActors,"Move",220,0,72,function()
         local ok,reason = beginEntityMove("peds",selectedIndex(gui.actors))
@@ -2055,9 +2055,9 @@ local function buildGui()
     local function actorFlag(key,title,x,y,width)
         flags[key] = guiCreateCheckBox(x*scale,y*scale,width*scale,24*scale,title,false,false,tActors)
     end
-    actorFlag("arrow","Marker",10,169,95)
-    actorFlag("bar","Name & health",125,169,170)
-    actorFlag("mustSurvive","Must survive",226,306,150)
+    actorFlag("arrow","Marker",10,122,95)
+    actorFlag("bar","Name & health",125,122,170)
+    actorFlag("mustSurvive","Must survive",226,258,150)
     function gui.readActor(placing)
         local changes = {model=actorSkin,weapon=fieldNum(gui.aWeapon,0),group=gui.aGroup.get()}
         for _,field in ipairs(D.peds) do
@@ -2100,13 +2100,13 @@ local function buildGui()
         gui.aGroup.set(actor and actor.group or "neutral")
         selectNumber(gui.aWeapon,actor and actor.weapon or 0)
     end
-    actorAction(button(tActors,"Patrol waypoints",10,340,181,function()
+    actorAction(button(tActors,"Patrol waypoints",10,292,181,function()
         local actor = M.peds[selectedIndex(gui.actors) or 0]
         if not actor then return say("Select an actor first.") end
         if actor.behaviour ~= "PATROL" then return say("Set Behaviour to Patrol first.") end
         beginWaypoints(actor,"patrolPath",actor)
     end))
-    actorAction(button(tActors,"Glue position...",199,340,177,function()
+    actorAction(button(tActors,"Glue position...",199,292,177,function()
         local index = selectedIndex(gui.actors)
         local row = index and M.peds[index]
         if not row then return say("Select an actor first.") end
