@@ -1,0 +1,59 @@
+-- Lua 5.1. Exercise legacy dispatch and client frame order without MTA.
+local function noop() end
+local function no() return false end
+root,resourceRoot,localPlayer = {},{},{}
+addEvent,addCommandHandler,setTimer,bindKey = noop,noop,noop,noop
+isPedInVehicle,isPedDead,isPedDucked,isPlayerHudComponentVisible = no,no,no,no
+setPlayerHudComponentVisible,toggleAllControls,setPedRotation,setCameraTarget = noop,noop,noop,noop
+function getElementPosition() return 0,0,0 end
+getElementRotation=getElementPosition
+function guiGetScreenSize() return 1280,720 end
+function getTickCount() return 100 end
+function getDistanceBetweenPoints2D() return 10 end
+local events,frames={},{}
+function addEventHandler(name,_,fn)
+    if name=="onClientPreRender" then frames[#frames+1]=fn end
+    events[name]=fn
+end
+local sent,delay,forward,camera
+function triggerClientEvent(_,name) sent=name end
+function setPedControlState(_,key,state) if key=="forwards" then forward=state end end
+function setCameraMatrix() camera=true end
+DyomCore={after=function(_,ms) delay=ms end}
+DyomAudio={stop=noop}
+dofile("options.lua")
+dofile("server_legacy.lua")
+local walk={type="legacyWalk",path="10,0,0",gait=1}
+local s={m={objectives={walk,{type="cutscene"}}},idx=1}
+for gait,speed in ipairs({"walk","run","sprint","crouch"}) do
+    walk.gait=gait
+    DyomLegacy.objective.legacyWalk(s,walk,localPlayer)
+    assert(not sent and delay==50 and s.cinematicRoute.speed==speed and not s.legacyWalkId)
+end
+local route=s.cinematicRoute
+s.m.objectives[2]={type="wait"}
+s.cinematicRoute=nil
+DyomLegacy.objective.legacyWalk(s,walk,localPlayer)
+assert(sent=="dyom:legacyWalk" and delay>1000 and not s.cinematicRoute)
+
+dofile("client/player_route.lua")
+local stopRoute=events["dyom:objective"]
+dofile("client/cutscene.lua")
+local shot={objective=2,mode="static",seconds=3,cx=0,cy=0,cz=2,lx=1,ly=0,lz=0}
+events["dyom:cutscene"](shot,nil,localPlayer)
+route.cutscene=2
+events["dyom:playerRoute"](route)
+frames[1](16)
+assert(not forward and not camera)
+frames[2](16)
+assert(camera and dyomShotReady(2) and not dyomShotReady(3))
+frames[1](16)
+assert(forward)
+stopRoute()
+events["dyom:objective"]()
+assert(not forward and not dyomShotReady(2))
+route.cutscene=nil
+events["dyom:playerRoute"](route)
+frames[1](16)
+assert(forward)
+print("Filmed walks wait for the matching camera frame. Standalone walks still start immediately.")

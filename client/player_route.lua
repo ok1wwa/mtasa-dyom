@@ -30,7 +30,7 @@ end
 addEventHandler("dyom:playerRoute", resourceRoot, function(data)
     stop()
     if type(data) ~= "table" or type(data.points) ~= "table" or #data.points == 0 then return end
-    route = { points = data.points, index = 1, speed = data.speed or "walk", lock = data.lock ~= false, objective = data.objective }
+    route = { points = data.points, index = 1, speed = data.speed or "walk", lock = data.lock ~= false, objective = data.objective, cutscene = data.cutscene }
     if route.lock then toggleAllControls(false, true, false) end
 end)
 
@@ -44,6 +44,8 @@ addEventHandler("onClientResourceStop", resourceRoot, stop)
 addEventHandler("onClientPreRender", root, function()
     if not route then return end
     if isPedDead(localPlayer) or isPedInVehicle(localPlayer) then return stop() end
+    -- Route controls run before the cutscene camera in the render loop.
+    if route.cutscene and not dyomShotReady(route.cutscene) then return end
     local x, y, z = getElementPosition(localPlayer)
     local points = route.points
     local point = points[route.index]
@@ -57,7 +59,7 @@ addEventHandler("onClientPreRender", root, function()
     if not point then
         -- arrived: stop walking for good (the route is over; the server moves on to the next objective)
         for _, control in ipairs({ "forwards", "walk", "sprint" }) do setPedControlState(localPlayer, control, false) end
-        if not route.arrived then
+        if not route.cutscene and not route.arrived then
             route.arrived = true
             triggerServerEvent("dyom:playerRouteArrived", resourceRoot, route.objective)
         end

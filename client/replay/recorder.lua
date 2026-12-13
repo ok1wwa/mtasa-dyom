@@ -64,6 +64,7 @@ local function sample()
             f.broken = isVehicleBlown(e)
             f.c1,f.c2,f.c3,f.c4 = getVehicleColor(e)
         elseif kind ~= "object" then
+            if kind=="player" then f.shot=s.shot or false end
             if f.model==0 then f.look=appearance(e,clip.tracks[id]) end
             f.item = getPedWeapon(e) or 0
             local action = s.actions[e]
@@ -126,7 +127,7 @@ addEventHandler("dyom:started",resourceRoot,function(host,guests)
     session = {clip=R.newClip(),start=getTickCount(),ids={[localPlayer]=1},live={},members={},actions={}}
     if host then session.members[host] = true end
     for _,guest in ipairs(guests or {}) do session.members[guest] = true end
-    session.clip.tracks[1] = {kind="player"}
+    session.clip.tracks[1] = {kind="player",localPlayer=true}
     session.timer = setTimer(record,50,0)
     record()
 end,false,"low")
@@ -146,7 +147,14 @@ local function event(label)
     if #events < 4096 then events[#events+1] = {t=elapsed(),label=label} end
 end
 addEventHandler("dyom:objective",resourceRoot,function(_,_,index)
+    if session then session.shot=nil end
     event("Objective "..tostring(index or ""))
+end)
+addEventHandler("dyom:cutscene",resourceRoot,function(o)
+    if not session then return end
+    session.shot = o.objective
+    event("Cutscene "..tostring(o.objective))
+    record()
 end)
 addEventHandler("dyom:banner",resourceRoot,function(title) event(tostring(title)) end)
 addEventHandler("onClientPlayerWasted",localPlayer,function() event("Player wasted") end)
