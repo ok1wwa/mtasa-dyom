@@ -2396,7 +2396,7 @@ local function buildGui()
         actions[gui.pHealth.button] = function() cycle(); updateLoadout() end
     end
     local bottom = 392
-    gui.statsPaper = guiCreateGridList(417,33,363,429,false,tMission)
+    gui.statsPaper = guiCreateGridList(410.5,33,363,429,false,tMission)
     guiGridListAddColumn(gui.statsPaper,"Mission statistics",0.9)
     guiGridListSetSortingEnabled(gui.statsPaper,false)
     layout.registerStats(gui.statsPaper)
