@@ -508,19 +508,19 @@ assert(live==0)
 print("Replay rocket flight interpolates and disappears on the recording timeline.")
 
 -- Shared and personal weapon pickups use the same timeline as engine starts.
-local shared,personal={x=4},{x=8}
-function getPickupType() return 2 end
-function getPickupWeapon() return 24 end
-function getOriginalWeaponProperty() return 348 end
+local shared,personal,health={x=4,model=348},{x=8,model=355},{x=12,model=1240}
+local previousGetModel=getElementModel
+function getElementModel(e) return e.model or previousGetModel(e) end
+function setElementRotation(e,_,_,rz) e.rz=rz end
 function getVehicleEngineState(e) return e.engine or false end
-function dyomVisitPersonalWeaponPickups(visit)
-    if not personal.deleted then visit(personal,355) end
+function dyomVisitPersonalPickups(visit)
+    if not personal.deleted then visit(personal) end
 end
 car.engine=false
 world.pickup={}
 now=9000
 handlers["dyom:started"]()
-now,world.pickup,car.engine=9050,{shared},true
+now,world.pickup,car.engine=9050,{shared,health},true
 handlers.onClientPedsProcessed()
 now,world.pickup,personal.deleted=9100,{},true
 handlers.onClientPedsProcessed()
@@ -541,13 +541,22 @@ local function pickups(t)
     handlers.onClientPreRender(0)
     local models={}
     for id,track in ipairs(R.clip.tracks) do
-        if track.kind=="pickup" and p.elements[id] then models[track[1].model]=true end
+        if track.kind=="pickup" and p.elements[id] then models[track[1].model]=p.elements[id].rz end
     end
     return models
 end
-assert(pickups(75)[348] and pickups(75)[355])
+local angle=75*360/2048
+local visible=pickups(75)
+assert(visible[348]==angle and visible[355]==angle and visible[1240]==angle)
+R.key("space",true)
+handlers.onClientPreRender(50)
+assert(p.time==75 and p.elements[3].rz==angle)
+R.key("space",true)
+R.key("-",true)
+handlers.onClientPreRender(20)
+assert(p.time==85 and p.elements[3].rz==85*360/2048)
 assert(not next(pickups(125)))
-assert(pickups(75)[348])
+assert(pickups(75)[348]==angle)
 R.stop()
 assert(live==0)
 print("Replay weapon pickups and single engine start timing passed.")
