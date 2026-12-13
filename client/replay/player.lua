@@ -112,6 +112,14 @@ local function update(p,id,track)
     else
         p.poses[id]=nil
     end
+    if a.mount then
+        local vehicle=p.elements[a.mount]
+        if not isElement(vehicle) then return remove(p,id) end
+        if getElementAttachedTo(e)~=vehicle
+            and not attachElements(e,vehicle,a.ax,a.ay,a.az,a.arx,a.ary,a.arz) then
+            return remove(p,id)
+        end
+    end
     if track.kind=="object" and old==a and #track==1 then return end
     if track.kind=="vehicle" and a[2] then
         local doors=p.doors[id] or {}
@@ -119,8 +127,8 @@ local function update(p,id,track)
         if a.hold and b~=a then
             blend=math.max(0,(p.time-a.hold)/(b.t-a.hold))
         end
-        for door=2,5 do
-            local ratio=a[door]
+        for door=1,5 do
+            local ratio=a[door] or 0
             local nextRatio=b[door] or ratio
             local value=ratio+(nextRatio-ratio)*blend
             -- Send a final zero once when closing or seeking back to a closed door.
@@ -148,6 +156,7 @@ local function update(p,id,track)
         p.last[id] = a
     end
     if (track.kind=="ped" or track.kind=="player") and pose(e,a,old,p,b,k) then return end
+    if a.mount then return end
     setElementPosition(e,a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k,a.z+(b.z-a.z)*k,false)
     setElementRotation(e,R.angle(a.rx,b.rx,k),R.angle(a.ry,b.ry,k),R.angle(a.rz,b.rz,k),"default",true)
 end
@@ -165,6 +174,21 @@ function R.seek(t)
     end
 end
 
+local function applyEnvironment(p)
+    local timeline=R.clip.environment
+    if not timeline then return end
+    local frame=timeline[R.index(timeline,p.time)]
+    if not frame or frame==p.environment then return end
+    if not p.savedEnvironment then
+        local hour,minute=getTime()
+        p.savedEnvironment={weather=getWeather(),hour=hour,minute=minute,duration=getMinuteDuration()}
+        setMinuteDuration(1000000)
+    end
+    setWeather(frame.weather)
+    setTime(frame.hour,frame.minute)
+    p.environment=frame
+end
+
 local function render(ms)
     local p = R.playing
     local previous = p.time
@@ -172,6 +196,7 @@ local function render(ms)
         p.time = math.min(R.clip.duration,p.time+ms*p.rate)
         if p.time == R.clip.duration then p.paused = true end
     end
+    applyEnvironment(p)
     -- Release every changed seat before assigning any seat. Otherwise two
     -- passengers swapping places can both fail to enter on the same frame.
     for id,old in pairs(p.last) do
@@ -209,6 +234,12 @@ function R.stop(interrupted)
     R.stopSounds(p)
     R.clearEffects(p)
     R.restoreHud(p)
+    local env=p.savedEnvironment
+    if env then
+        setWeather(env.weather)
+        setTime(env.hour,env.minute)
+        setMinuteDuration(env.duration)
+    end
     R.playing = nil
     removeEventHandler("onClientPedsProcessed",root,R.applySkeleton)
     removeEventHandler("onClientRender",root,R.overlay)
@@ -241,6 +272,7 @@ function R.play()
     p.fov = matrix[8] or 70
     p.mx,p.my = getCursorPosition()
     p.light = dxCreateShader("client/ui/preview_skin.fx",0,0,false,"ped")
+    applyEnvironment(p)
     R.clearPreview()
     DyomObjectsEditor.refreshPreviews()
     DyomLayout.setVisible(false)
