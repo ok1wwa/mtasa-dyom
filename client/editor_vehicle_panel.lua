@@ -47,7 +47,7 @@ function DyomVehiclePanel.create(parent,scale,options)
                 guiLabelSetVerticalAlign(row.label,"center"); guiLabelSetHorizontalAlign(row.label,"left",true)
                 if field.values or key=="spawn" or key=="hide" or key=="survive" then
                     row.values=field.values or {}
-                    row.control=guiCreateComboBox(172*scale,0,(row.slot and 111 or 175)*scale,(row.slot and 70 or 150)*scale,"",false,pane)
+                    row.control=guiCreateComboBox(172*scale,0,(row.slot and 111 or 175)*scale,(row.slot and 130 or 150)*scale,"",false,pane)
                     for _,v in ipairs(row.values) do
                         local text=field.optionLabel and field.optionLabel(v) or tostring(v)
                         if key=="arrowColor" then text=text:gsub("^%l",string.upper) end
