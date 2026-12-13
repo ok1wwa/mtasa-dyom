@@ -1,9 +1,5 @@
--- Server-side Co-op Enemy Combat & Syncer Reliability Fix
--- Resolves two core MTA:SA co-op bugs when killing enemy actors:
---   1. Non-syncer (guest) shots on host-synced peds getting dropped or rubber-banded
---      back to 100% HP, causing immortal enemies or soft-locked Kill objectives.
---   2. Peds pinned via setElementSyncer(ped, host, true) freezing / becoming unkillable
---      when the host is far away (>90m), in another interior, or dead/spectating.
+-- Server-side co-op enemy combat: shots of players who do not run an actor (its syncer) are relayed here and
+-- applied by the server, so every player can damage every actor. (Owners: server_ped_sync.lua.)
 
 local lastHitAt = {} -- [player] = tick (lightweight anti-flood guard)
 local FIREARM_HEADSHOT_MIN = 22
@@ -28,23 +24,7 @@ local function isLivingPlayer(p)
         and not isPedDead(p) and getElementAlpha(p) > 0 and not getElementData(p,"dyom:incapacitated")
 end
 
--- An actor's syncer asks to hand it to the player it is fighting, so its shots happen in that player's game
--- (client/actors.lua). Only the current syncer may ask; target must be a living player close by, at most every 3 s.
-local lastHandover = setmetatable({}, {__mode = "k"})
-addEvent("dyom:pedHandover", true)
-addEventHandler("dyom:pedHandover", resourceRoot, function(ped, target)
-    if source ~= resourceRoot or not client then return end
-    if not isMissionPed(ped) or isPedDead(ped) or isPedInVehicle(ped) or getElementSyncer(ped) ~= client then return end
-    if not isLivingPlayer(target) or target == client then return end
-    if getElementDimension(target) ~= getElementDimension(ped) or getElementInterior(target) ~= getElementInterior(ped) then return end
-    local now = getTickCount()
-    if lastHandover[ped] and now - lastHandover[ped] < 3000 then return end
-    local px, py, pz = getElementPosition(ped)
-    local tx, ty, tz = getElementPosition(target)
-    if getDistanceBetweenPoints3D(px, py, pz, tx, ty, tz) > 150 then return end
-    lastHandover[ped] = now
-    setElementSyncer(ped, target, true)
-end)
+-- (owners and the hand-over to the player an actor fights: server_ped_sync.lua)
 
 -- Authoritative damage relay for co-op players shooting peds synced by a teammate
 addEvent("dyom:coopPedHit", true)
@@ -74,6 +54,7 @@ addEventHandler("dyom:coopPedHit", resourceRoot, function(ped, weapon, bodypart,
         if loss > 120 then loss = 120 end
     end
     lastHitAt[client] = now
+    if DyomPedSync and DyomPedSync.addThreat then DyomPedSync.addThreat(ped, client, 20 + loss * 2) end
 
     local hp = getElementHealth(ped)
     if hp <= 0 then
@@ -121,58 +102,14 @@ addEventHandler("onPlayerQuit", root, function()
     lastHitAt[source] = nil
 end)
 
--- Dynamic co-op syncer manager & dead-ped watchdog (1 Hz)
+-- Dead-ped watchdog (1 Hz): peds at 0 HP or trapped in blown vehicles get onPedWasted. Who runs each actor is
+-- decided in server_ped_sync.lua.
 setTimer(function()
-    local byDim = {}
-    for _, p in ipairs(getElementsByType("player")) do
-        local dim = getElementDimension(p)
-        if dim ~= 0 and isLivingPlayer(p) then
-            byDim[dim] = byDim[dim] or {}
-            byDim[dim][#byDim[dim] + 1] = p
-        end
-    end
-
     for _, ped in ipairs(getElementsByType("ped", resourceRoot)) do
         if isMissionPed(ped) and not isPedDead(ped) then
-            -- Watchdog: ensure peds at 0 HP or trapped in blown vehicles fire onPedWasted
             local veh = getPedOccupiedVehicle(ped)
             if getElementHealth(ped) <= 0 or (isElement(veh) and isVehicleBlown(veh)) then
                 killPed(ped)
-            else
-                local dim = getElementDimension(ped)
-                local players = byDim[dim]
-                if players and #players > 0 then
-                    local pint = getElementInterior(ped)
-                    local px, py, pz = getElementPosition(ped)
-                    local syncer = getElementSyncer(ped)
-                    local syncerValid = isLivingPlayer(syncer)
-                        and getElementDimension(syncer) == dim
-                        and getElementInterior(syncer) == pint
-
-                    local syncerDist = math.huge
-                    if syncerValid then
-                        local sx, sy, sz = getElementPosition(syncer)
-                        syncerDist = getDistanceBetweenPoints3D(px, py, pz, sx, sy, sz)
-                    end
-
-                    -- Reassign syncer if current syncer is invalid/dead/different interior,
-                    -- or far out of range (>60m) while a teammate is much closer (hysteresis 25m).
-                    if not syncerValid or syncerDist > 60 then
-                        local best, bestDist = nil, math.huge
-                        for _, p in ipairs(players) do
-                            if getElementInterior(p) == pint then
-                                local x, y, z = getElementPosition(p)
-                                local d = getDistanceBetweenPoints3D(px, py, pz, x, y, z)
-                                if d < bestDist then
-                                    best, bestDist = p, d
-                                end
-                            end
-                        end
-                        if best and best ~= syncer and (not syncerValid or bestDist + 25 < syncerDist) then
-                            setElementSyncer(ped, best, true)
-                        end
-                    end
-                end
             end
         end
     end

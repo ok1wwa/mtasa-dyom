@@ -27,7 +27,8 @@ end
 local provoked = setmetatable({},{__mode="k"})   -- [ped] = {by=player, untilT=tick}
 local PROVOKE_MS,PROVOKE_RADIUS = 15000,60
 -- NPC gunfire is only simulated in the game that syncs the ped, and damage to a player is decided in that player's
--- own game. So an actor fighting another player is handed to that player's game (after 0.8 s on the same target).
+-- own game. An actor fighting another player tells the server (after 0.8 s on the same target); the server weighs
+-- it and hands the actor to that player's game when it is close (server_ped_sync.lua).
 local handover = setmetatable({},{__mode="k"})   -- [ped] = {target=player, since=tick, sent=tick}
 local function checkHandover(ped,target)
     if not isElement(target) or getElementType(target) ~= "player" or target == localPlayer then
@@ -44,6 +45,24 @@ local function checkHandover(ped,target)
         h.sent = now
         triggerServerEvent("dyom:pedHandover",resourceRoot,ped,target)
     end
+end
+-- Co-op: the server chooses whose game runs each actor and what each enemy fights (server_ped_sync.lua). This
+-- game reports what its actors see and their AI state (so another game can take over where this one stopped),
+-- and follows the server's target ("dyom:target").
+local sawQueue,sawAt = {},setmetatable({},{__mode="k"})   -- [ped] = {[player] = tick of the last report}
+local function reportSaw(ped,player)
+    local now = getTickCount()
+    local seen = sawAt[ped] or {}
+    sawAt[ped] = seen
+    if now-(seen[player] or 0) < 1000 then return end
+    seen[player] = now
+    sawQueue[#sawQueue+1] = ped
+    sawQueue[#sawQueue+1] = player
+end
+local function serverTarget(ped)
+    local player = getElementData(ped,"dyom:target")
+    if isElement(player) and getElementType(player) == "player" and not isPedDead(player)
+        and not getElementData(player,"dyom:incapacitated") then return player end
 end
 local jumped = setmetatable({},{__mode="k"})
 local reachedStep = setmetatable({},{__mode="k"})   -- [ped] = action point already reached (stand, do not turn back)        -- [ped] = id of the jump step already performed
@@ -527,7 +546,10 @@ setTimer(function()
                 local d = distance(other)
                 local tx,ty,tz = getElementPosition(other)
                 local visible = true
-                if ai.sightMode == "cone" then
+                local chosen = other == serverTarget(ped)   -- the server's pick: it knows about this player
+                if ai.sightMode == "cone" and chosen then
+                    visible = C.lineOfFire(ped,other,x,y,z+0.7,tx,ty,tz+0.7)
+                elseif ai.sightMode == "cone" then
                     -- unnoticed: must be inside the cone; alerted: attacks in all directions while it has a clear view,
                     -- and the alert timer counts down while the view is broken
                     local now = getTickCount()
@@ -547,8 +569,11 @@ setTimer(function()
                 end
                 -- the player who just shot it counts as closer: it answers its attacker first
                 local rank = (anger and anger.by == other) and d*0.5 or d
-                if visible and rank < best and d <= attackRadius and (not useTactics or C.lineOfFire(ped,other,x,y,z+0.75,tx,ty,tz+0.45)) then
-                    target,best = other,rank
+                if chosen then rank = rank*0.4 end
+                local reach = chosen and math.max(attackRadius,PROVOKE_RADIUS) or attackRadius
+                if visible and d <= reach and (not useTactics or C.lineOfFire(ped,other,x,y,z+0.75,tx,ty,tz+0.45)) then
+                    reportSaw(ped,other)
+                    if rank < best then target,best = other,rank end
                 end
             end
             if D.enemy(group) then
@@ -574,6 +599,15 @@ setTimer(function()
                 crouch(ped,false)
             end
             if #partners > 0 then checkHandover(ped,target) end
+            -- the server's target is out of sight: assault and patrol units go and look where it is
+            if not target and useTactics and tactical[ped] and (ai.behaviour == "ASSAULT" or ai.behaviour == "PATROL")
+                and (not ai.routeFirst or routeBroken[ped]) then
+                local wanted = serverTarget(ped)
+                if wanted and getElementDimension(wanted) == dimension and getElementInterior(wanted) == interior then
+                    local tx,ty,tz = getElementPosition(wanted)
+                    tactical[ped].lastPosition,tactical[ped].lastSeen = {tx,ty,tz},getTickCount()-1500
+                end
+            end
             if useTactics then
                 updateTactical(ped,ai,target,task)
             elseif target then
@@ -684,4 +718,56 @@ addEventHandler("onClientPreRender",root,function(timeSlice)
             dyomPursuitDrive(ped,chase.vehicle,chase.target,getDistanceBetweenPoints3D(x,y,z,tx,ty,tz),chase.mode,timeSlice)
         end
     end
+end)
+
+-- sightings for the server's threat lists (every 0.5 s, one message)
+setTimer(function()
+    if #sawQueue == 0 then return end
+    local list = sawQueue
+    sawQueue = {}
+    triggerServerEvent("dyom:pedSaw",resourceRoot,list)
+end,500,0)
+
+-- AI state of the actors this game runs, for the game that takes one over next (only what changed, every second)
+local sentState = setmetatable({},{__mode="k"})
+setTimer(function()
+    local list = {}
+    local now = getTickCount()
+    for _,ped in ipairs(getElementsByType("ped",resourceRoot,true)) do
+        if isElementSyncer(ped) and not isPedDead(ped) and getElementData(ped,"dyom:group") then
+            local st = {
+                wp = tactical[ped] and tactical[ped].waypoint or nil,
+                task = tasks[ped],
+                broken = routeBroken[ped] or nil,
+                alert = alertUntil[ped] and alertUntil[ped] > now and math.floor((alertUntil[ped]-now)/1000) or nil,
+                anchor = legacy[ped] and legacy[ped].anchor or nil,
+            }
+            local key = ("%s|%s|%s|%s|%s"):format(tostring(st.wp),tostring(st.task),tostring(st.broken),tostring(st.alert),
+                st.anchor and (math.floor(st.anchor[1]).. "," ..math.floor(st.anchor[2])) or "")
+            if sentState[ped] ~= key and #list < 120 then
+                sentState[ped] = key
+                list[#list+1] = ped
+                list[#list+1] = st
+            end
+        end
+    end
+    if #list > 0 then triggerServerEvent("dyom:pedState",resourceRoot,list) end
+end,1000,0)
+
+-- this game takes over an actor: continue from the state the previous game reported
+addEvent("dyom:pedResume",true)
+addEventHandler("dyom:pedResume",resourceRoot,function(ped,st)
+    if not isElement(ped) or type(st) ~= "table" then return end
+    if st.wp then
+        tactical[ped] = tactical[ped] or {waypoint=1,phase=math.random(0,1249)}
+        tactical[ped].waypoint = st.wp
+    end
+    if st.task then tasks[ped] = st.task end
+    if st.broken then routeBroken[ped] = true end
+    if st.alert then alertUntil[ped] = math.max(alertUntil[ped] or 0,getTickCount()+st.alert*1000) end
+    if type(st.anchor) == "table" and st.anchor[1] then
+        legacy[ped] = legacy[ped] or {phase=math.random(0,1249)}
+        legacy[ped].anchor = {st.anchor[1],st.anchor[2]}
+    end
+    sentState[ped] = nil
 end)
