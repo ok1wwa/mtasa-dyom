@@ -67,18 +67,16 @@ addEventHandler("dyom:coopPedHit", resourceRoot, function(ped, weapon, bodypart,
     local firearmHead = bodypart == 9 and weapon >= FIREARM_HEADSHOT_MIN and weapon <= FIREARM_HEADSHOT_MAX
     if firearmHead and headshotMode == "immune" then return end
 
-    -- Respect GTA headshot lethality for rifles/snipers/heavy firearms
-    local lethalHeadshot = firearmHead and headshotMode == "instant"
-        or (bodypart == 9)
-        and weapon >= FIREARM_HEADSHOT_MIN and weapon <= FIREARM_HEADSHOT_MAX
-        and (weapon == 33 or weapon == 34 or weapon == 24 or weapon == 30 or weapon == 31 or loss >= 20)
-
-    local newHp = lethalHeadshot and 0 or (hp - loss)
+    -- Normal actors use the damage reported by GTA, regardless of who syncs them.
+    local newHp = firearmHead and headshotMode == "instant" and 0 or (hp - loss)
     if newHp <= 0.1 then
-        setElementHealth(ped, 0)
         killPed(ped, client, weapon, bodypart)
     else
         setElementHealth(ped, newHp)
+        local owner = getElementSyncer(ped)
+        if isElement(owner) and owner ~= client then
+            triggerClientEvent(owner,"dyom:pedProvoked",resourceRoot,ped,client)
+        end
     end
 end)
 
@@ -90,11 +88,10 @@ addEventHandler("dyom:headshotKill", resourceRoot, function(ped, weapon)
     if getElementData(ped, "dyom:headshot") ~= "instant" then return end
     weapon = tonumber(weapon) or 0
     if weapon < FIREARM_HEADSHOT_MIN or weapon > FIREARM_HEADSHOT_MAX then return end
-    if getElementDimension(client) ~= getElementDimension(ped) then return end
+    if getElementDimension(client) ~= getElementDimension(ped) or getElementInterior(client) ~= getElementInterior(ped) then return end
     local px, py, pz = getElementPosition(client)
     local tx, ty, tz = getElementPosition(ped)
     if (px - tx) ^ 2 + (py - ty) ^ 2 + (pz - tz) ^ 2 > 180 * 180 then return end
-    setElementHealth(ped, 0)
     killPed(ped, client, weapon, 9)
 end)
 

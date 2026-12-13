@@ -11,7 +11,10 @@ addEventHandler("onClientPedDamage", resourceRoot, function(attacker, weapon, bo
     if weapon < 22 or weapon > 34 then return end
     if mode == "immune" then
         cancelEvent()
-    elseif mode == "instant" and attacker == localPlayer then
-        triggerServerEvent("dyom:headshotKill", resourceRoot, source, weapon)
+    elseif mode == "instant" and isElement(attacker) and getElementType(attacker) == "player" then
+        cancelEvent()
+        if attacker == localPlayer then
+            triggerServerEvent("dyom:headshotKill", resourceRoot, source, weapon)
+        end
     end
 end)
