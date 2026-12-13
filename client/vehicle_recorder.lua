@@ -18,7 +18,6 @@ local sw, sh = guiGetScreenSize()
 local session = nil          -- active recording session
 local previews = {}          -- [key] = { points, duration, frameCount, interior, label, loop }
 local trackedVehicles = {}   -- [i] = { element = previewVeh, row = M.vehicles[i] }
-local vehiclesGrid = nil
 local lastPreviewElement = nil
 
 local function say(text)
@@ -424,99 +423,6 @@ addEventHandler("onClientPreRender", root, function()
         s.lastSampleTick = now
     end
 end)
-
--------------------------------------------------------------------------------
--- Automatic DyomLayout hook: replace "Place route waypoints" on Vehicles tab
--------------------------------------------------------------------------------
-if L then
-    local origRegisterList = L.registerList
-    if type(origRegisterList) == "function" then
-        L.registerList = function(page, grid, ...)
-            if page == L.vehicles then vehiclesGrid = grid end
-            return origRegisterList(page, grid, ...)
-        end
-    end
-
-    local origStyleButton = L.styleButton
-    if type(origStyleButton) == "function" then
-        L.styleButton = function(element, parent, label, x, y, w, h)
-            if parent == L.vehicles and label == "Place route waypoints" then
-                -- Hide legacy waypoint button and install carrec "Record vehicle route" + "Clear route"
-                guiSetVisible(element, false)
-                local scale = L.scale or 1
-
-                local recBtn = guiCreateButton(x * scale, y * scale, w * scale, h * scale,
-                    "Record vehicle route", false, parent)
-                origStyleButton(recBtn, parent, "Record vehicle route", x, y, w, h)
-                if L.registerVehicleAction then L.registerVehicleAction(recBtn) end
-
-                addEventHandler("onClientGUIClick", recBtn, function(btn, state)
-                    if btn ~= "left" or (state and state ~= "up") then return end
-                    if L.blocked and L.blocked() then return end
-                    if L.vehicleDraftClean and not L.vehicleDraftClean() then return end
-                    local rowIdx = vehiclesGrid and guiGridListGetSelectedItem(vehiclesGrid)
-                    local idx = (rowIdx and rowIdx >= 0) and (rowIdx + 1) or nil
-                    local vehicle = idx and dyomGetTrackedVehicle(idx)
-                    if not vehicle then return say("Select a vehicle first.") end
-                    if not C.canRecordModel(vehicle.model) then
-                        return say("This vehicle model does not support route recording.")
-                    end
-                    L.setVisible(false)
-                    showCursor(false)
-                    dyomStartVehicleRecord(vehicle, {
-                        label = "Vehicle " .. idx,
-                        loop = vehicle.routeLoop,
-                    }, function(encoded)
-                        if encoded then
-                            vehicle.routeRec = encoded
-                            vehicle.routePoints = ""
-                            vehicle.drivePath = C.summaryWaypoints(encoded)
-                            dyomAddCarrecPreview(vehicle, encoded, vehicle.interior,
-                                "Vehicle " .. idx, vehicle.routeLoop)
-                        end
-                        L.setVisible(true)
-                        showCursor(true)
-                    end)
-                end, false)
-
-                local clearW = w
-                local clearX = x + w + 8
-                local clearBtn = guiCreateButton(clearX * scale, y * scale, clearW * scale, h * scale,
-                    "Clear route", false, parent)
-                origStyleButton(clearBtn, parent, "Clear route", clearX, y, clearW, h)
-                if L.registerVehicleAction then L.registerVehicleAction(clearBtn) end
-
-                addEventHandler("onClientGUIClick", clearBtn, function(btn, state)
-                    if btn ~= "left" or (state and state ~= "up") then return end
-                    if L.blocked and L.blocked() then return end
-                    if L.vehicleDraftClean and not L.vehicleDraftClean() then return end
-                    local rowIdx = vehiclesGrid and guiGridListGetSelectedItem(vehiclesGrid)
-                    local idx = (rowIdx and rowIdx >= 0) and (rowIdx + 1) or nil
-                    local vehicle = idx and dyomGetTrackedVehicle(idx)
-                    if not vehicle then return say("Select a vehicle first.") end
-                    vehicle.routeRec = ""
-                    vehicle.drivePath = ""
-                    vehicle.routePoints = ""
-                    dyomRemoveCarrecPreview(vehicle)
-                    say("Vehicle " .. idx .. " route cleared.")
-                end, false)
-
-                -- translucent route replay (see client/carrec_ghost.lua)
-                local ghostBtn = guiCreateButton((x + w + 8) * scale, (y + 35) * scale, w * scale, h * scale,
-                    "Ghost preview: Off", false, parent)
-                origStyleButton(ghostBtn, parent, "Ghost preview: Off", x + w + 8, y + 35, w, h)
-                if L.registerVehicleAction then L.registerVehicleAction(ghostBtn) end
-                if dyomGhostRegisterButton then dyomGhostRegisterButton(ghostBtn) end
-                addEventHandler("onClientGUIClick", ghostBtn, function(btn, state)
-                    if btn ~= "left" or (state and state ~= "up") then return end
-                    if dyomGhostToggle then dyomGhostToggle() end
-                end, false)
-                return
-            end
-            return origStyleButton(element, parent, label, x, y, w, h)
-        end
-    end
-end
 
 -------------------------------------------------------------------------------
 -- Recording HUD + Editor 3D carrec previews

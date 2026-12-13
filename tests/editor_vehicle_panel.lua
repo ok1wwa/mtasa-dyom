@@ -41,12 +41,22 @@ function getWeaponNameFromID(id) return "Weapon "..id end
 dofile("vehicle_trunk.lua")
 dofile("carrec.lua")
 dofile("client/editor_vehicle_panel.lua")
-local panel=DyomVehiclePanel.create(element("parent"),1,{browse=function(_,pick) pick(458) end,objectives=function() return {"Checkpoint", "Reach car"} end})
+local recorded=false
+local panel=DyomVehiclePanel.create(element("parent"),1,{actions={record=function() recorded=true end},browse=function(_,pick) pick(458) end,objectives=function() return {"Checkpoint", "Reach car"} end})
 local vehicle={name="Test car",model=405,spawn=1,hide=2,survive=0,trunkEnabled=true,trunkItem1="empty",trunkAmount1=50}
 panel.load(vehicle)
 local v,reason=panel.read(); assert(v,reason)
 assert(v.name=="Test car" and v.spawn==1 and v.hide==2 and v.trunkEnabled and v.trunkItem1=="empty")
 assert(panel.fields.spawn.control.items[2]=="1: Checkpoint")
+local route=panel.groups[3]
+assert(route.name=="Vehicle route" and not route.actions[1].button.visible)
+fire(route.button,"onClientGUIClick","left","up")
+assert(route.actions[1].button.visible and route.actions[1].button.x==2 and route.actions[2].button.x==181)
+fire(route.actions[1].button,"onClientGUIClick","left","up")
+assert(recorded)
+fire(route.button,"onClientGUIClick","left","up")
+assert(not route.actions[1].button.visible)
+assert(panel.fields.paintjob==nil)
 fire(panel.fields.model.button,"onClientGUIClick","left","up")
 assert(panel.dirty and panel.read().model==458 and vehicle.model==405)
 panel.load(vehicle)

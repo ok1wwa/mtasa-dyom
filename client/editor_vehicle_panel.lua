@@ -4,12 +4,11 @@ local D = DyomOptions
 local groups = {
     {name="General",keys={"name","model","spawn","hide","arrow","arrowSize","arrowColor","survive","bar","hp"}},
     {name="Protection",keys={"locked","proof","bullets","explosions","tyres"}},
-    {name="Appearance",keys={"paintjob","rims","paintPrimary","paintSecondary"}},
     {name="Vehicle route",keys={"routeLoop","routeSpeed","routeScale","driverSkin","driverHidden"}},
     {name="Trunk",keys={"trunkEnabled","trunkLocked","trunkMarker","trunkHideEmpty","trunkRefill","trunkItem1","trunkAmount1","trunkItem2","trunkAmount2","trunkItem3","trunkAmount3","trunkItem4","trunkAmount4","trunkItem5","trunkAmount5","trunkItem6","trunkAmount6"}},
 }
 function DyomVehiclePanel.create(parent,scale,options)
-    local pane=guiCreateScrollPane(11*scale,31*scale,376*scale,270*scale,false,parent)
+    local pane=guiCreateScrollPane(11*scale,31*scale,376*scale,392*scale,false,parent)
     local panel={pane=pane,fields={},groups={},dirty=false,loading=false}
     local specs={}
     for _,field in ipairs(D.vehicles) do specs[field.key]=field end
@@ -64,11 +63,17 @@ function DyomVehiclePanel.create(parent,scale,options)
                         row.fill=guiCreateStaticImage(173*scale,scale,173*scale,23*scale,"client/ui/panel.png",false,pane)
                         guiSetProperty(row.fill,"ImageColours","tl:FF252C3D tr:FF252C3D bl:FF252C3D br:FF252C3D")
                         guiSetEnabled(row.fill,false)
+                        local function highlight(hover)
+                            local c=hover and "FF354264" or "FF252C3D"
+                            guiSetProperty(row.fill,"ImageColours",("tl:%s tr:%s bl:%s br:%s"):format(c,c,c,c))
+                        end
                         row.title=guiCreateLabel(172*scale,0,175*scale,25*scale,"Select vehicle",false,pane)
                         guiSetFont(row.title,"default-bold-small")
                         guiLabelSetHorizontalAlign(row.title,"center",false); guiLabelSetVerticalAlign(row.title,"center")
                         row.button=guiCreateButton(172*scale,0,175*scale,25*scale,"",false,pane)
                         guiSetAlpha(row.button,0)
+                        addEventHandler("onClientMouseEnter",row.button,function() highlight(true) end,false)
+                        addEventHandler("onClientMouseLeave",row.button,function() highlight(false) end,false)
                         addEventHandler("onClientGUIClick",row.button,function(b,s)
                             if b=="left" and (not s or s=="up") then
                                 options.browse(tonumber(guiGetText(row.control)),function(model) guiSetText(row.control,tostring(model)); dirty() end)
@@ -77,6 +82,33 @@ function DyomVehiclePanel.create(parent,scale,options)
                     end
                 end
                 section.rows[#section.rows+1]=row; panel.fields[key]=row
+            end
+        end
+        if group.name=="Vehicle route" then
+            section.actions={}
+            local labels={"Record vehicle route","Clear route","Draw route (freecam)","Ghost preview: Off"}
+            local callbacks={"record","clear","draw","ghost"}
+            for i,label in ipairs(labels) do
+                local action={}
+                action.border=guiCreateStaticImage(2*scale,0,171*scale,25*scale,"client/ui/panel.png",false,pane)
+                guiSetProperty(action.border,"ImageColours","tl:FF424D65 tr:FF424D65 bl:FF424D65 br:FF424D65"); guiSetEnabled(action.border,false)
+                action.fill=guiCreateStaticImage(3*scale,scale,169*scale,23*scale,"client/ui/panel.png",false,pane)
+                local function highlight(hover)
+                    local c=hover and "FF354264" or "FF252C3D"
+                    guiSetProperty(action.fill,"ImageColours",("tl:%s tr:%s bl:%s br:%s"):format(c,c,c,c))
+                end
+                highlight(false); guiSetEnabled(action.fill,false)
+                action.title=guiCreateLabel(2*scale,0,171*scale,25*scale,label,false,pane)
+                guiSetFont(action.title,"default-bold-small"); guiLabelSetHorizontalAlign(action.title,"center",false); guiLabelSetVerticalAlign(action.title,"center")
+                action.button=guiCreateButton(2*scale,0,171*scale,25*scale,"",false,pane); guiSetAlpha(action.button,0)
+                addEventHandler("onClientMouseEnter",action.button,function() highlight(true) end,false)
+                addEventHandler("onClientMouseLeave",action.button,function() highlight(false) end,false)
+                local callback=callbacks[i]
+                addEventHandler("onClientGUIClick",action.button,function(b,state)
+                    if b=="left" and (not state or state=="up") and options.actions and options.actions[callback] then options.actions[callback]() end
+                end,false)
+                if i==4 and dyomGhostRegisterButton then dyomGhostRegisterButton(action.title) end
+                section.actions[i]=action
             end
         end
     end
@@ -97,6 +129,18 @@ function DyomVehiclePanel.create(parent,scale,options)
                     guiSetPosition(r.title,172*scale,ry*scale,false); guiSetPosition(r.button,172*scale,ry*scale,false)
                 end
                 if s.open then y=y+r.height end
+            end
+            if s.actions then
+                for i,action in ipairs(s.actions) do
+                    local x=2+((i-1)%2)*179
+                    local ay=s.open and (y+math.floor((i-1)/2)*30) or 0
+                    for _,element in ipairs({action.border,action.fill,action.title,action.button}) do guiSetVisible(element,s.open) end
+                    guiSetPosition(action.border,x*scale,ay*scale,false)
+                    guiSetPosition(action.fill,(x+1)*scale,(ay+1)*scale,false)
+                    guiSetPosition(action.title,x*scale,ay*scale,false)
+                    guiSetPosition(action.button,x*scale,ay*scale,false)
+                end
+                if s.open then y=y+60 end
             end
         end
     end
