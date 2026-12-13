@@ -31,7 +31,7 @@ local previewPlayer
 local previewElements = {peds={},vehicles={},pickups={}}
 local previewVehicleColors = setmetatable({},{__mode="k"})
 local approachMarkers = {}
-local placementVehicle, placementRotation, placementModel, placementKind
+local placementVehicle, placementRotation, placementModel, placementKind, placementGlow
 local actorSkin = 0
 local selectedPickupKind
 local M
@@ -245,18 +245,44 @@ local function insertObjective(objective,anchor)
     return ids and ids[1]
 end
 
-local mousePlacement = {actor=true,vehicle=true,moveEntity=true,start=true,pickup=true,checkpoint=true,patrolWaypoints=true}
+local rotatingPlacement = {actor=true,vehicle=true,start=true,teleport=true,pickup=true}
+local mousePlacement = {moveEntity=true,checkpoint=true,patrolWaypoints=true}
+for kind in pairs(rotatingPlacement) do mousePlacement[kind] = true end
 for kind in pairs(D.itemObjectives) do mousePlacement[kind] = true end
+local function teleportPlacement(kind)
+    local move = editor.entityMove
+    return kind == "teleport" or kind == "moveEntity" and move and move.group == "objectives" and move.row.type == "teleport"
+end
+
 local function groundPlacement(kind)
     return kind == "checkpoint" or kind == "patrolWaypoints" or D.itemObjectives[kind]
-        or kind == "moveEntity" and editor.entityMove and editor.entityMove.group == "objectives"
+        or kind == "moveEntity" and editor.entityMove and editor.entityMove.group == "objectives" and not teleportPlacement(kind)
+end
+
+local function clearPlacementPreview()
+    if isElement(placementVehicle) then destroyElement(placementVehicle) end
+    if isElement(placementGlow) then destroyElement(placementGlow) end
+    placementVehicle,placementGlow = nil,nil
+end
+
+local function setTool(id,placement,anchor)
+    if dyomFreeCamActive() then return say("Close freecam with Enter or Backspace before placing elements.") end
+    clearPlacementPreview()
+    editor.tool,editor.placement,editor.placementAnchor = id,placement,anchor
+    layout.setVisible(false)
+    showCursor(false)
+    if rotatingPlacement[id] then
+        local _,_,rot = getElementRotation(localPlayer)
+        placementRotation = (rot + (id == "actor" and 180 or 0)) % 360
+    end
+    say(rotatingPlacement[id] and "Place with LMB. Rotate with mouse wheel. RMB returns to the editor."
+        or ("Tool: " .. id .. ". Aim and press X to place. " .. menuKey:upper() .. " reopens the editor."))
 end
 
 local function finishEntityMove(position)
     local move = editor.entityMove
     editor.tool,editor.entityMove = nil,nil
-    if isElement(placementVehicle) then destroyElement(placementVehicle) end
-    placementVehicle = nil
+    clearPlacementPreview()
     layout.setVisible(true)
     showCursor(true)
     if move and M[move.group][move.index] == move.row then move.onFinish(position) end
@@ -269,8 +295,7 @@ local function beginEntityMove(group,index,draft,onFinish)
         return false,"Remove the actor from its vehicle seat before moving it."
     end
     if dyomCameraBusy() or dyomVehicleWorkshopOpen() then return false,"Close the camera preview first." end
-    if isElement(placementVehicle) then destroyElement(placementVehicle) end
-    placementVehicle = nil
+    clearPlacementPreview()
     editor.tool,editor.placement = "moveEntity",nil
     editor.entityMove = {group=group,index=index,row=row,draft=draft or row,onFinish=onFinish or function(position)
         if not position then return end
@@ -287,15 +312,14 @@ local function placeObject()
     if not editor.active or editor.testing or not editor.tool or dyomCameraBusy()
         or dyomVehicleWorkshopOpen() or isMTAWindowActive() then return end
     if guiGetVisible(gui.window) then return end
-    local x, y, z = crosshairPos()
-    local _, _, rot = getElementRotation(localPlayer)
+    local x,y,z
     local interior = getElementInterior(localPlayer)
     local t = editor.tool
     if t == "moveEntity" then
         local move = editor.entityMove
         if not move or not isElement(placementVehicle) then return end
         x,y,z = getElementPosition(placementVehicle)
-        return finishEntityMove({x=x,y=y,z=z,rot=move.group ~= "objectives" and placementRotation or nil,
+        return finishEntityMove({x=x,y=y,z=z,rot=not groundPlacement(t) and placementRotation or nil,
             interior=getElementInterior(placementVehicle)})
     end
     if t == "patrolWaypoints" then
@@ -354,7 +378,17 @@ local function placeObject()
             objective = {}
             for key,value in pairs(editor.placement) do objective[key] = value end
         end
-        objective.x,objective.y,objective.z,objective.rot,objective.interior = x,y,z+1,rot,interior
+        local rot
+        if t == "teleport" then
+            if not isElement(placementVehicle) then return end
+            x,y,z = getElementPosition(placementVehicle)
+            rot,interior = placementRotation,getElementInterior(placementVehicle)
+        else
+            x,y,z = crosshairPos()
+            local _,_,facing = getElementRotation(localPlayer)
+            rot,z = facing,z+1
+        end
+        objective.x,objective.y,objective.z,objective.rot,objective.interior = x,y,z,rot,interior
         local index = insertObjective(objective,editor.placementAnchor)
         if not index then return end
         if t == "checkpoint" then
@@ -475,6 +509,10 @@ local function previewClothes(ped)
     end
 end
 
+local function createTeleportGlow(x,y,z,objective)
+    return createMarker(x,y,z,"corona",objective.size or 2,255,200,0,120)
+end
+
 function rebuildPreview()
     clearPreview()
     approachMarkers = {}
@@ -503,18 +541,22 @@ function rebuildPreview()
             add(createMarker(point[1],point[2],point[3]-1,"cylinder",0.7,70,200,255,140),interior)
         end
     end
+    local function addPlayerPed(position,interior)
+        local ped = add(createPed(M.player.skin,position.x,position.y,position.z,position.rot),interior)
+        if ped then
+            previewClothes(ped)
+            setElementFrozen(ped,true)
+            setElementCollisionsEnabled(ped,false)
+            local equipped = D.initialEquipped(M.player)
+            if equipped > 0 then givePedWeapon(ped,equipped,1,true) end
+        end
+        return ped
+    end
 
     if M.start then
         mapPoint(M.start,3,111,232,92,5)
         add(createMarker(M.start.x, M.start.y, M.start.z - 1, "cylinder", 1.5, 0, 255, 0, 120),M.start.int)
-        previewPlayer = add(createPed(M.player.skin,M.start.x,M.start.y,M.start.z,M.start.rot),M.start.int)
-        if previewPlayer then
-            previewClothes(previewPlayer)
-            setElementFrozen(previewPlayer,true)
-            setElementCollisionsEnabled(previewPlayer,false)
-            local equipped = D.initialEquipped(M.player)
-            if equipped > 0 then givePedWeapon(previewPlayer,equipped,1,true) end
-        end
+        previewPlayer = addPlayerPed(M.start,M.start.int)
     end
     for i, p in ipairs(M.peds) do
         mapPoint(p,2,236,108,105,1)
@@ -576,8 +618,11 @@ function rebuildPreview()
         elseif o.type == "approach" and M.peds[o.target] then
             local actor = M.peds[o.target]
             approachMarkers[i] = add(createMarker(actor.x,actor.y,actor.z-1,"cylinder",o.radius or 3,255,200,0,85),actor.interior)
-        elseif o.type == "checkpoint" or o.type == "deliver" or o.type == "teleport" or D.itemObjectives[o.type] then
-            local style = (o.marker == "invisible" or o.type == "teleport") and "corona" or (o.marker or "cylinder")
+        elseif o.type == "teleport" then
+            addPlayerPed(o,o.interior)
+            add(createTeleportGlow(o.x,o.y,o.z,o),o.interior)
+        elseif o.type == "checkpoint" or o.type == "deliver" or D.itemObjectives[o.type] then
+            local style = o.marker == "invisible" and "corona" or (o.marker or "cylinder")
             add(createMarker(o.x,o.y,o.z-(style == "cylinder" and 1 or 0),style,
                 o.size or 2,255,200,0,120),o.interior)
         elseif o.type == "collect" then
@@ -672,21 +717,17 @@ end
 addEventHandler("onClientRender", root, function()
     local placing = editor.active and not editor.testing and mousePlacement[editor.tool]
         and not guiGetVisible(gui.window) and not dyomCameraBusy() and not P.isOpen()
-    if isElement(placementVehicle) and placementKind ~= editor.tool then
-        destroyElement(placementVehicle)
-        placementVehicle = nil
-    end
-    if not placing then
-        if isElement(placementVehicle) then destroyElement(placementVehicle) end
-        placementVehicle = nil
-    else
+    if not placing or placementKind ~= editor.tool then clearPlacementPreview() end
+    if placing then
+        local teleport = teleportPlacement(editor.tool)
+        local playerPlacement = editor.tool == "start" or teleport
         if not isElement(placementVehicle) then
             placementKind = editor.tool
             local move = placementKind == "moveEntity" and editor.entityMove
-            if move then placementModel = move.draft.model
+            if playerPlacement then placementModel = M.player.skin
+            elseif move then placementModel = move.draft.model
             elseif placementKind == "vehicle" then placementModel = editor.placement and editor.placement.row.model
                 or defaultVehicleModel
-            elseif placementKind == "start" then placementModel = M.player.skin
             elseif groundPlacement(placementKind) then placementModel = 0
             elseif placementKind == "pickup" then
                 local weapon = fieldNum(gui.oWeapon,0)
@@ -704,7 +745,7 @@ addEventHandler("onClientRender", root, function()
                     D.applyVehiclePaint(placementVehicle,appearance)
                     D.applyVehicleParts(placementVehicle,appearance)
                 end
-            elseif placementKind == "checkpoint" or D.itemObjectives[placementKind] or move and move.group == "objectives" then
+            elseif placementKind == "checkpoint" or D.itemObjectives[placementKind] or move and groundPlacement(placementKind) then
                 local objective = move and move.draft or editor.placement
                 placementVehicle = createMarker(0,0,0,"cylinder",objective.size or 3,255,200,0,100)
             elseif placementKind == "patrolWaypoints" then
@@ -713,10 +754,11 @@ addEventHandler("onClientRender", root, function()
                 if placementModel then placementVehicle = createObject(placementModel,0,0,0) end
             else
                 placementVehicle = createPed(placementModel,0,0,0,placementRotation)
-                local weapon = placementKind == "start" and fieldNum(gui.pWeapon,0) or (gui.actorPanel and gui.actorPanel.value("weapon") or 0)
-                local ammo = placementKind == "start" and fieldNum(gui.pAmmo,100) or (gui.actorPanel and gui.actorPanel.value("ammo") or 500)
-                if isElement(placementVehicle) and weapon > 0 then
-                    givePedWeapon(placementVehicle,weapon,math.max(1,ammo),true)
+                if isElement(placementVehicle) then
+                    local weapon = playerPlacement and fieldNum(gui.pWeapon,0) or (gui.actorPanel and gui.actorPanel.value("weapon") or 0)
+                    local ammo = playerPlacement and fieldNum(gui.pAmmo,100) or (gui.actorPanel and gui.actorPanel.value("ammo") or 500)
+                    if playerPlacement then previewClothes(placementVehicle) end
+                    if weapon > 0 then givePedWeapon(placementVehicle,weapon,math.max(1,ammo),true) end
                 end
             end
             if isElement(placementVehicle) and not groundPlacement(placementKind) then
@@ -728,13 +770,26 @@ addEventHandler("onClientRender", root, function()
         if isElement(placementVehicle) then
             local x,y,z = crosshairPos()
             local groundMarker = groundPlacement(placementKind)
-            setElementPosition(placementVehicle,x,y,z+(groundMarker and 0 or 1))
+            z = z+(groundMarker and 0 or 1)
+            setElementPosition(placementVehicle,x,y,z)
             if not groundMarker then
                 local ped = getElementType(placementVehicle) == "ped"
                 setElementRotation(placementVehicle,0,0,placementRotation,"default",ped)
             end
-            setElementDimension(placementVehicle,getElementDimension(localPlayer))
-            setElementInterior(placementVehicle,getElementInterior(localPlayer))
+            local dimension,interior = getElementDimension(localPlayer),getElementInterior(localPlayer)
+            setElementDimension(placementVehicle,dimension)
+            setElementInterior(placementVehicle,interior)
+            if teleport then
+                if not isElement(placementGlow) then
+                    local objective = placementKind == "moveEntity" and editor.entityMove.draft or editor.placement
+                    placementGlow = createTeleportGlow(x,y,z,objective)
+                end
+                if isElement(placementGlow) then
+                    setElementPosition(placementGlow,x,y,z)
+                    setElementDimension(placementGlow,dimension)
+                    setElementInterior(placementGlow,interior)
+                end
+            end
         end
     end
     if not editor.active or editor.testing or dyomCameraBusy() then return end
@@ -832,7 +887,7 @@ addEventHandler("onClientRender", root, function()
                 groundPlacement(editor.tool) and "" or "   [Wheel] rotate",menuKey:upper())
             or editor.tool == "checkpoint" and "Checkpoints: [LMB] add   [RMB / " .. menuKey:upper() .. "] finish"
             or (D.itemObjectives[editor.tool] and "Place with LMB\nRMB: editor"
-                or ((editor.tool == "vehicle" or editor.tool == "actor" or editor.tool == "start" or editor.tool == "pickup") and "Place with LMB\nRotate with mouse wheel"
+                or (rotatingPlacement[editor.tool] and "Place with LMB\nRotate with mouse wheel"
                 or ("Tool: " .. editor.tool .. "   [X] place   [" .. menuKey:upper() .. "] menu")))
         dxDrawText(hint, 0, sh * 0.55, sw, sh * 0.6,
             tocolor(255, 255, 255, 255), 1.1, "default-bold", "center", "center")
@@ -1265,6 +1320,7 @@ local function addObjective(kind)
         local pk = layout.pickupIndex
         if pk then o.pickups = tostring(pk) end
     end
+    if kind == "teleport" then return setTool(kind,o,anchor) end
     if D.positions[kind] then
         editor.placement,editor.tool,editor.placementAnchor = o,kind,anchor
         layout.setVisible(false)
@@ -1874,20 +1930,6 @@ local function cycleButton(parent, prefix, options, x, y, w, labels)
         end
     end
     return state
-end
-
-local function setTool(id,placement)
-    if dyomFreeCamActive() then return say("Close freecam with Enter or Backspace before placing elements.") end
-    editor.tool = id
-    editor.placement = placement
-    layout.setVisible(false)
-    showCursor(false)
-    if id == "vehicle" or id == "actor" or id == "start" or id == "pickup" then
-        local _,_,rot = getElementRotation(localPlayer)
-        placementRotation = (rot + (id == "actor" and 180 or 0)) % 360
-    end
-    say((id == "vehicle" or id == "actor" or id == "start" or id == "pickup") and "Place with LMB. Rotate with mouse wheel. RMB returns to the editor."
-        or ("Tool: " .. id .. ". Aim and press X to place. " .. menuKey:upper() .. " reopens the editor."))
 end
 
 function gui.syncArmour(value)
@@ -2974,8 +3016,7 @@ end)
 local function finishPlacement()
     editor.tool,editor.placement,editor.placementAnchor = nil,nil,nil
     editor.patrolRow,editor.patrolField = nil,nil
-    if isElement(placementVehicle) then destroyElement(placementVehicle) end
-    placementVehicle = nil
+    clearPlacementPreview()
     showEditor()
 end
 
@@ -3159,7 +3200,7 @@ guiSetInputMode("no_binds_when_editing")
 
 addEventHandler("onClientResourceStop", resourceRoot, function()
     closeInvitePrompt()
-    if isElement(placementVehicle) then destroyElement(placementVehicle) end
+    clearPlacementPreview()
     guiSetInputMode(previousInput)
     if editor.active or (isElement(listGui.window) and guiGetVisible(listGui.window)) then showCursor(false) end
 end)
