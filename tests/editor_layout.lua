@@ -56,7 +56,7 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     L.registerStats({count=40})
     L.createRightList(L.actors).count=50
     L.setVisible(true)
-    assert(#tabs==8 and not L.stats)
+    assert(#tabs==10 and L.coop and L.replay and not L.stats)
     assert(L.window.w<sw and L.window.h<sh)
     if sw==2048 then assert(math.abs(L.scale - (864/1100)*1.05*1.15)<0.00001) end
     assert(L.covers(L.window.x+5,L.window.y+5,1,1))
