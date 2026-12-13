@@ -581,8 +581,17 @@ local function icon(kind,x,y)
             rect(x+offset+1,y+16,3,3,tocolor(255,163,66))
         end
     elseif kind == "health" then
-        rect(x+3,y+8,14,4,color)
-        rect(x+8,y+3,4,14,color)
+        local red=tocolor(255,55,72)
+        rect(x+4,y+3,4,2,red)
+        rect(x+12,y+3,4,2,red)
+        rect(x+2,y+5,7,2,red)
+        rect(x+11,y+5,7,2,red)
+        rect(x+2,y+7,16,3,red)
+        for i=1,5 do
+            local width=17-3*i
+            rect(x+10-width*0.5,y+8+i*2,width,2,red)
+        end
+        rect(x+5,y+5,2,2,tocolor(255,173,179))
     else
         rounded(x+4,y+4,12,12,2,color)
         rect(x+9,y+4,2,12,tocolor(43,83,44))
