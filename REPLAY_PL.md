@@ -1,6 +1,6 @@
 # Replay w edytorze DYOM
 
-W zakładce Replay można wyłączyć domyślne nagrywanie, odtworzyć ostatnią próbę lub ją usunąć. Klip pozostaje w pamięci klienta do zastąpienia kolejną nagraną próbą, usunięcia albo zatrzymania zasobu. Odtwarzanie nie uruchamia serwera misji, AI ani nagranych akcji.
+Zakładka Replay pokazuje lokalną bibliotekę powtórek. Każda nagrana próba jest zapisywana po zakończeniu, przy rozpoczęciu kolejnej próby lub przy normalnym zatrzymaniu zasobu. Odtwarzanie korzysta z wybranego zapisu i nie uruchamia serwera misji, AI ani nagranych akcji.
 
 ## Format v1 i przepływ danych
 
@@ -55,3 +55,8 @@ W próbie ręcznej nagraj dwóch uczestników i aktywnego NPC. Obserwuj w zwolni
 Replay zapisuje stopień otwarcia czterech bocznych drzwi samochodów (indeksy MTA 2–5). Po ustawieniu pasażerów odtwarza kąty drzwi według czasu nagrania. Sprawdź wsiadanie i wysiadanie z obu stron oraz cofnięcie do chwili, gdy drzwi są uchylone. Natychmiastowe przeniesienie na siedzenie bez otwierania drzwi w misji pozostaje natychmiastowe.
 
 Obiekty zachowują skalę we wszystkich trzech osiach. Między próbkami świata Replay dodatkowo zapisuje ruch lokalnego gracza lub jego pojazdu, jeśli od ostatniej próbki upłynęło co najmniej 15 ms. To może przyspieszyć osiągnięcie limitu wpisów. Przy dłuższych przerwach i dużych skokach pozycji odtwarzacz pomija interpolację. Sprawdź ciasny zakręt przy ogrodzeniu pieszo i za kierownicą w tempie 0,25×. Zmiany wbudowanej mapy GTA i zniszczenia przeszkód poza zasobem mogą nadal różnić się od stanu w misji.
+## Lokalna biblioteka
+
+Prywatne pliki klienta MTA `@dyom-replay-01.dyr` do `@dyom-replay-30.dyr` zawierają nagłówek DYR1 z datą, długością i sumą SHA-256 oraz dane klipu w JSON. Dane binarne szkieletu są kodowane w Base64. Każdy plik mieści do 64 MiB. Po zapełnieniu biblioteki nowe nagranie można odtworzyć z pamięci do rozpoczęcia kolejnego zapisu. Starsze zapisane klipy można usuwać z listy.
+
+Nagraj dwie próby, uruchom zasób ponownie, wybierz starszą próbę i sprawdź przewijanie, ubranie CJ-a oraz drzwi auta. Zapis zachowuje dane Replay i podlega opisanym ograniczeniom odwzorowania sceny.
