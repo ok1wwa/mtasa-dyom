@@ -1420,6 +1420,14 @@ DyomLegacy.objective.legacyWalk = function(s,o,p)
         px,py = point[1],point[2]
     end
     local timeout = math.floor(length/GAIT_SPEED[o.gait]*2500)+8000
+    -- DYOM plays a player walk with the cutscene that follows it: the walk starts together with that cutscene
+    -- (server.lua, cutscene objective) and this objective is done at once
+    local nextObjective = s.m.objectives[s.idx+1]
+    if nextObjective and nextObjective.type == "cutscene" then
+        s.legacyWalkId = nil
+        s.cinematicRoute = {legacyWalk={points=points,gait=o.gait,id=id,timeout=timeout}}
+        return DyomCore.after(s,50,function() DyomCore.advance(p) end,s.objTimers)
+    end
     triggerClientEvent(p,"dyom:legacyWalk",resourceRoot,points,o.gait,id,timeout)
     -- co-op: the other players are hidden and carried along with the host, like the player route
     if DyomCore.attachRouteFollowers then DyomCore.attachRouteFollowers(s) end
@@ -1494,9 +1502,15 @@ local function startMovement(s,vehId)
             DyomCore.setVehicleRoute(s,vehicle,{drivePath=route.path,routeLoop=route.loop,routeSpeed=route.kmh})
         end
     elseif chase and chase.native then
-        -- driven by the actor AI (driveMode on the driver, client/actors.lua); the chased player's game steers
+        -- driven by the actor AI (driveMode on the driver, client/actors.lua). Driver and car go to the same
+        -- player's game; DYOM drivers follow from any distance (they usually start far away).
         setVehicleEngineState(vehicle,true)
         local target = DyomCore.randomPlayer and DyomCore.randomPlayer(s) or s.player
+        local driver = getVehicleOccupant(vehicle,0)
+        if isElement(driver) and getElementType(driver) == "ped" then
+            setElementData(driver,"dyom:chaseFar",true,true,"deny")
+            if isElement(target) then setElementSyncer(driver,target,true) end
+        end
         if isElement(target) then setElementSyncer(vehicle,target,true) end
     elseif chase then
         local air = D.isAircraft(getElementModel(vehicle)) or nil

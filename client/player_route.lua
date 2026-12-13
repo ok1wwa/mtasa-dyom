@@ -30,12 +30,23 @@ end
 addEventHandler("dyom:playerRoute", resourceRoot, function(data)
     stop()
     if type(data) ~= "table" or type(data.points) ~= "table" or #data.points == 0 then return end
-    route = { points = data.points, index = 1, speed = data.speed or "walk", lock = data.lock ~= false, objective = data.objective }
+    route = { points = data.points, index = 1, speed = data.speed or "walk", lock = data.lock ~= false, objective = data.objective,
+        cinematic = data.cinematic }
     if route.lock then toggleAllControls(false, true, false) end
 end)
 
--- the next objective (or the end of the mission) always releases the player
-addEventHandler("dyom:objective", resourceRoot, function() stop() end)
+-- the next objective (or the end of the mission) always releases the player; a route filmed by cutscenes goes on
+-- through the cutscenes that follow and ends when play resumes
+addEventHandler("dyom:objective", resourceRoot, function()
+    if route and route.cinematic then
+        local current = route
+        setTimer(function()
+            if route == current and not dyomCutsceneActive then stop() end
+        end, 250, 1)
+        return
+    end
+    stop()
+end)
 addEventHandler("dyom:started", resourceRoot, stop)
 addEventHandler("dyom:ended", resourceRoot, stop)
 addEventHandler("onClientPlayerWasted", localPlayer, stop)

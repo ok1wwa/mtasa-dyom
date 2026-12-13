@@ -34,11 +34,11 @@ local function finish(report)
 end
 
 addEvent("dyom:legacyWalk", true)
-addEventHandler("dyom:legacyWalk", resourceRoot, function(points, gait, id, timeout)
+addEventHandler("dyom:legacyWalk", resourceRoot, function(points, gait, id, timeout, cinematic)
     if type(points) ~= "table" or #points == 0 then return end
     finish(false)
     walk = {points = points, index = 1, gait = gait, id = id, deadline = getTickCount() + (timeout or 30000),
-        lastMove = getTickCount(), lx = 0, ly = 0}
+        lastMove = getTickCount(), lx = 0, ly = 0, cinematic = cinematic}
     setBlocked(true)
     if gait == 4 then toggleControl("crouch", true) end   -- the script taps crouch itself
 end)
@@ -79,7 +79,17 @@ addEventHandler("onClientResourceStop", resourceRoot, function() if walk then fi
 addEvent("dyom:objective", true)
 addEvent("dyom:ended", true)
 addEvent("dyom:banner", true)
-addEventHandler("dyom:objective", resourceRoot, function() finish(false) end)
+addEventHandler("dyom:objective", resourceRoot, function()
+    -- a walk filmed by cutscenes goes on through the cutscenes that follow and ends when play resumes
+    if walk and walk.cinematic then
+        local current = walk
+        setTimer(function()
+            if walk == current and not dyomCutsceneActive then finish(false) end
+        end, 250, 1)
+        return
+    end
+    finish(false)
+end)
 addEventHandler("onClientPlayerWasted", localPlayer, function() finish(false) end)
 local function release()
     finish(false)
