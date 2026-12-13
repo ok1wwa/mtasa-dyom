@@ -38,11 +38,16 @@ function DyomVehiclePanel.create(parent,scale,options)
             if field then
                 local label=({name="Vehicle name",model="Vehicle",spawn="Spawn at objective",hide="Hide after objective",arrowSize="Marker size",arrowColor="Marker colour",survive="Protect through objective",trunkEnabled="Enable trunk",trunkRefill="Refill delay (seconds)"})[key] or field.label
                 local row={field=field,values=nil,height=math.max(30,math.ceil(#label/25)*14+6)}
-                row.label=guiCreateLabel(4*scale,0,165*scale,(row.height-3)*scale,label,false,pane)
+                local slotItem=key:match("^trunkItem(%d)$")
+                local slotAmmo=key:match("^trunkAmount(%d)$")
+                if slotAmmo then label="Ammo" end
+                row.slot=tonumber(slotItem or slotAmmo)
+                row.slotAmmo=slotAmmo~=nil
+                row.label=guiCreateLabel(4*scale,0,(row.slot and (row.slotAmmo and 43 or 111) or 165)*scale,(row.slot and (row.slotAmmo and 25 or 18) or row.height-3)*scale,label,false,pane)
                 guiLabelSetVerticalAlign(row.label,"center"); guiLabelSetHorizontalAlign(row.label,"left",true)
                 if field.values or key=="spawn" or key=="hide" or key=="survive" then
                     row.values=field.values or {}
-                    row.control=guiCreateComboBox(172*scale,0,175*scale,150*scale,"",false,pane)
+                    row.control=guiCreateComboBox(172*scale,0,(row.slot and 111 or 175)*scale,(row.slot and 70 or 150)*scale,"",false,pane)
                     for _,v in ipairs(row.values) do
                         local text=field.optionLabel and field.optionLabel(v) or tostring(v)
                         if key=="arrowColor" then text=text:gsub("^%l",string.upper) end
@@ -53,7 +58,7 @@ function DyomVehiclePanel.create(parent,scale,options)
                     row.control=guiCreateCheckBox(172*scale,0,160*scale,25*scale,"Enabled",false,false,pane)
                     addEventHandler("onClientGUIClick",row.control,dirty,false)
                 else
-                    row.control=guiCreateEdit(172*scale,0,175*scale,25*scale,"",false,pane)
+                    row.control=guiCreateEdit(172*scale,0,(row.slot and 65 or 175)*scale,25*scale,"",false,pane)
                     guiEditSetMaxLength(row.control,field.length or 16)
                     addEventHandler("onClientGUIChanged",row.control,dirty,false)
                     if key=="model" then
@@ -120,15 +125,23 @@ function DyomVehiclePanel.create(parent,scale,options)
             guiSetText(s.title,(s.open and "-  " or "+  ")..s.name); y=y+29
             for _,r in ipairs(s.rows) do
                 guiSetVisible(r.label,s.open); guiSetVisible(r.control,s.open and not r.button)
-                guiSetPosition(r.label,4*scale,(s.open and y or 0)*scale,false)
-                guiSetPosition(r.control,172*scale,(s.open and (y+(r.height-25)/2) or 0)*scale,false)
+                if r.slot then
+                    local x=4+((r.slot-1)%3)*116
+                    local ry=s.open and y or 0
+                    guiSetPosition(r.label,x*scale,(ry+(r.slotAmmo and 48 or 0))*scale,false)
+                    guiSetPosition(r.control,(x+(r.slotAmmo and 45 or 0))*scale,(ry+(r.slotAmmo and 47 or 19))*scale,false)
+                    if s.open and r.slotAmmo and r.slot%3==0 then y=y+94 end
+                else
+                    guiSetPosition(r.label,4*scale,(s.open and y or 0)*scale,false)
+                    guiSetPosition(r.control,172*scale,(s.open and (y+(r.height-25)/2) or 0)*scale,false)
+                end
                 if r.button then
                     local ry=s.open and (y+(r.height-25)/2) or 0
                     for _,element in ipairs({r.background,r.fill,r.title,r.button}) do guiSetVisible(element,s.open) end
                     guiSetPosition(r.background,172*scale,ry*scale,false); guiSetPosition(r.fill,173*scale,(ry+1)*scale,false)
                     guiSetPosition(r.title,172*scale,ry*scale,false); guiSetPosition(r.button,172*scale,ry*scale,false)
                 end
-                if s.open then y=y+r.height end
+                if s.open and not r.slot then y=y+r.height end
             end
             -- Balance the space before the next header with the space below
             -- this section's own header and keep the protection rows even.

@@ -1714,7 +1714,7 @@ function layout.rowActions(page,anchor,blank)
     local ids = affectedRows(page,anchor)
     local items = {}
     local function add(label,run) items[#items+1] = {label=label,run=run} end
-    if #ids == 1 then add("Edit",function() editRow(group,anchor) end) end
+    if #ids == 1 and group~="peds" and group~="vehicles" then add("Edit",function() editRow(group,anchor) end) end
     add("Copy (Ctrl+C)",function() copyRows(group,ids) end)
     add("Paste (Ctrl+V)",paste)
     add("Cut (Ctrl+X)",function() copyRows(group,ids,true) end)
