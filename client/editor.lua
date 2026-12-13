@@ -2870,7 +2870,7 @@ addEventHandler("dyom:missionData", resourceRoot, function(m,key)
     if not gui.window then buildGui() end
     applyMissionToGui()
     undo,redo,last = {},{},toJSON(M,true)
-    say("Loaded '" .. tostring(m.name) .. "'. Use /dyom to open the editor if it is closed.")
+    say("Loaded '" .. tostring(m.name) .. "'.")
 end)
 
 addEvent("dyom:started",true)
