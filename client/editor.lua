@@ -2047,7 +2047,6 @@ local function buildGui()
         actorField(key,key:upper(),10+(i-1)*93,275,key=="rot" and 36 or 18,key=="rot" and 51 or 69)
     end
     actorField("survive","Protect through ID",10,329,139,62)
-    actorAction(button(tActors,"More options",221,329,155,function() editRow("peds",selectedIndex(gui.actors)) end))
     actorAction(button(tActors,"Edit",143,0,71,function() editRow("peds",selectedIndex(gui.actors)) end))
     actorAction(button(tActors,"Move",220,0,72,function()
         local ok,reason = beginEntityMove("peds",selectedIndex(gui.actors))
