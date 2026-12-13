@@ -1618,8 +1618,73 @@ local function parkGuestsAtCamera(s, x, y, z, interior)
             setElementFrozen(guest,true)
             setElementInterior(guest,interior or 0)
             setElementPosition(guest,x+i*0.5,y,z,true)
+            setElementData(guest,"dyom:parked",true,true,"deny")   -- actors ignore it (client/actors.lua)
         end
     end
+end
+
+-- The host too: GTA loads the world's collision around the player's body, not around the camera, so a cutscene
+-- filmed far from the host showed buildings popping in and filmed actors and cars dropping through the ground.
+-- When the camera is more than HOST_PARK_RANGE away, the host waits hidden at the camera like the partners and
+-- goes back to exactly where they were (back in the car and seat) when the cutscenes end.
+local HOST_PARK_RANGE = 80
+local function parkHostAtCamera(s, x, y, z, interior)
+    local p = s.player
+    if not x or not isElement(p) or isPedDead(p) then return false end
+    local px,py,pz
+    if s.hostPark then px,py,pz = s.hostPark.at[1],s.hostPark.at[2],s.hostPark.at[3]
+    else px,py,pz = getElementPosition(p) end
+    if not s.hostPark and getDistanceBetweenPoints3D(px,py,pz,x,y,z) < HOST_PARK_RANGE
+        and (interior or 0) == getElementInterior(p) then return false end
+    local moved = true
+    if not s.hostPark then
+        local hx,hy,hz = getElementPosition(p)
+        local _,_,rz = getElementRotation(p)
+        local vehicle = getPedOccupiedVehicle(p)
+        s.hostPark = {x=hx,y=hy,z=hz,rot=rz,int=getElementInterior(p),vehicle=vehicle,
+            seat=vehicle and getPedOccupiedVehicleSeat(p),alpha=getElementAlpha(p),nametag=isPlayerNametagShowing(p),
+            frozen=isElementFrozen(p),slot=getPedWeaponSlot(p),at={x,y,z}}
+        if vehicle then removePedFromVehicle(p) end
+        setPedWeaponSlot(p,0)
+        setElementAlpha(p,0)
+        setPlayerNametagShowing(p,false)
+        setElementData(p,"dyom:parked",true,true,"deny")
+    else
+        -- the next cutscene films somewhere else: follow the camera (a short hop does not need a reload)
+        local at = s.hostPark.at
+        moved = getDistanceBetweenPoints3D(at[1],at[2],at[3],x,y,z) >= HOST_PARK_RANGE
+        s.hostPark.at = {x,y,z}
+    end
+    setElementCollisionsEnabled(p,false)
+    setElementFrozen(p,true)
+    setElementInterior(p,interior or 0)
+    setElementPosition(p,x,y,z,true)
+    return moved
+end
+
+local function returnHost(s)
+    local park = s.hostPark
+    if not park then return end
+    s.hostPark = nil
+    local p = s.player
+    if not isElement(p) then return end
+    removeElementData(p,"dyom:parked")
+    setElementCollisionsEnabled(p,true)
+    setElementInterior(p,park.int)
+    setElementAlpha(p,park.alpha or 255)
+    setPlayerNametagShowing(p,park.nametag ~= false)
+    if isPedDead(p) then return end
+    local vehicle = park.vehicle
+    if isElement(vehicle) and not isVehicleBlown(vehicle) and park.seat and not getVehicleOccupant(vehicle,park.seat) then
+        setElementFrozen(p,false)
+        warpPedIntoVehicle(p,vehicle,park.seat)
+    else
+        setElementPosition(p,park.x,park.y,park.z,true)
+        setElementRotation(p,0,0,park.rot,"default",true)
+        -- on foot the cutscene freeze is undone by releaseCutsceneMotion (it runs right after)
+        if s.cutsceneElement ~= p then setElementFrozen(p,park.frozen and true or false) end
+    end
+    if park.slot then setPedWeaponSlot(p,park.slot) end
 end
 
 local function returnParkedGuests(s)
@@ -1629,6 +1694,7 @@ local function returnParkedGuests(s)
     local i = 0
     for guest in pairs(s.parked) do
         s.parked[guest] = nil
+        if isElement(guest) then removeElementData(guest,"dyom:parked") end
         if isElement(guest) and busy(guest) == s then
             i = i+1
             setElementCollisionsEnabled(guest,true)
@@ -1952,6 +2018,7 @@ function beginObjective(s)
     local p, m = s.player, s.m
     local o = m.objectives[s.idx]
     if not o or o.type ~= "cutscene" then
+        returnHost(s)
         releaseCutsceneMotion(s)
         revealGuests(s)
         -- an animation carried through the cutscenes ends with the cutscene sequence
@@ -2568,14 +2635,24 @@ function beginObjective(s)
         hideGuests(s)
         local subject = D.cameraActorModes[o.mode] and s.peds[o.target] or nil
         -- the other players wait (hidden) at the camera, so their game loads the filmed area
-        local filmed = subject or ((o.mode == "player first person" or o.mode == "player third person") and p) or nil
+        local playerShot = o.mode == "player first person" or o.mode == "player third person"
+        local filmed = subject or (playerShot and p) or nil
+        local spot
         if isElement(filmed) then
             local x,y,z = getElementPosition(filmed)
-            parkGuestsAtCamera(s,x,y,z+2,getElementInterior(filmed))
+            spot = {x,y,z+2,getElementInterior(filmed)}
         elseif tonumber(o.cx) and (math.abs(o.cx)+math.abs(o.cy or 0)) > 0 then
-            parkGuestsAtCamera(s,o.cx,o.cy,o.cz,(o.cameraInterior or -1) >= 0 and o.cameraInterior or getElementInterior(p))
+            spot = {o.cx,o.cy,o.cz,(o.cameraInterior or -1) >= 0 and o.cameraInterior or getElementInterior(p)}
         end
-        triggerClientEvent(audience(s),"dyom:cutscene",resourceRoot,{
+        local loadFirst = false
+        if spot then
+            parkGuestsAtCamera(s,spot[1],spot[2],spot[3],spot[4])
+            -- the host films itself or walks a filmed route: it stays; otherwise it waits at the camera too
+            if not playerShot and not s.cinematicRoute and not (s.glue and s.glue.player == p) then
+                loadFirst = parkHostAtCamera(s,spot[1],spot[2],spot[3],spot[4])
+            end
+        end
+        triggerClientEvent(audience(s),"dyom:cutscene",resourceRoot,{loadFirst=loadFirst or nil,
             mode=o.mode,seconds=o.seconds,fov=o.fov,smooth=o.smooth,bars=o.bars,fade=o.fade,shake=o.shake,shakeSeconds=o.shakeSeconds,text=o.text,translations=Packages.subtitle(s.package,o.subtitleKey),objective=s.idx,
             cx=o.cx,cy=o.cy,cz=o.cz,lx=o.lx,ly=o.ly,lz=o.lz,
             ex=o.ex,ey=o.ey,ez=o.ez,elx=o.elx,ely=o.ely,elz=o.elz,
@@ -2590,7 +2667,20 @@ function beginObjective(s)
             s.cinematicAnimation = nil
             if not playPlayerAnimation(s,animation,true) then return end
         end
-        after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
+        if loadFirst then
+            -- the cutscene's time starts once the host's game has loaded the place (at most 3.5 s later)
+            local idx = s.idx
+            local started = false
+            s.cutsceneLoaded = function()
+                if started or s.idx ~= idx or running[p] ~= s then return end
+                started = true
+                s.cutsceneLoaded = nil
+                after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
+            end
+            after(s,3500,function() if s.cutsceneLoaded then s.cutsceneLoaded() end end,s.objTimers)
+        else
+            after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
+        end
     elseif kind == "picture" then
         -- "wait": the objective ends with the picture; otherwise the next objective starts and the picture stays up
         DyomPictures.show(audience(s),o.image,{pos=o.picturePos,size=o.pictureSize,seconds=o.seconds,
@@ -2649,6 +2739,7 @@ function failMission(s, reason)
     freezeClock(s)
     for player in pairs(s.rescues) do closeRescue(s,player) end
     stopVehicleRoutes(s)
+    returnHost(s)
     revealGuests(s)
     for actor in pairs(s.actorActions) do stopActorActions(s,actor) end
     releaseCutsceneMotion(s)
@@ -2966,7 +3057,7 @@ local function leaveGuest(s,p,restore,notify)
     revealGuest(s,p)
     if s.parked and s.parked[p] then
         s.parked[p] = nil
-        if isElement(p) then setElementCollisionsEnabled(p,true); setElementFrozen(p,false) end
+        if isElement(p) then setElementCollisionsEnabled(p,true); setElementFrozen(p,false); removeElementData(p,"dyom:parked") end
     end
     if s.glue and s.glue.player == p then releaseGlue(s) end
     if s.routeFollowers then releaseRouteFollower(s,p) end
@@ -3009,6 +3100,7 @@ function stopMission(p, restore, silent)
     running[p] = nil
     Packages.clear(p,"run")
     if isElement(p) then removeElementData(p,"dyom:incapacitated") end
+    returnHost(s)
     releaseCutsceneMotion(s)
     stopVehicleRoutes(s)
     clearVehicleRules(s)
@@ -3479,6 +3571,13 @@ addEventHandler("dyom:snapGround",resourceRoot,function(el,newZ)
         s.zFix = s.zFix or {}
         s.zFix[snap.o] = newZ-snap.z
     end
+end)
+
+-- the host's game loaded the place a cutscene films (client/cutscene.lua)
+addEvent("dyom:cutsceneReady",true)
+addEventHandler("dyom:cutsceneReady",resourceRoot,function(objective)
+    local s = client and running[client]
+    if s and s.idx == objective and s.cutsceneLoaded then s.cutsceneLoaded() end
 end)
 
 -- the host's game finished the player route (every point reached or given up as unreachable)

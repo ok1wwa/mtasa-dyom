@@ -23,6 +23,10 @@ local function followLead(ped)
     if isElement(player) and not getElementData(player,"dyom:incapacitated") then return player end
     return lead
 end
+-- a player waiting hidden at a cutscene camera (server.lua): followers stay where they are
+local function leadAway(player)
+    return not isElement(player) or getElementData(player,"dyom:parked")
+end
 -- an actor hit by a player turns on that player for a while, even from outside its attack radius
 local provoked = setmetatable({},{__mode="k"})   -- [ped] = {by=player, untilT=tick}
 local PROVOKE_MS,PROVOKE_RADIUS = 15000,60
@@ -374,7 +378,7 @@ local function updateTactical(ped,ai,target,task)
         end
     elseif mode=="PATROL" then
         state.waypoint = followWaypoints(ped,ai.path,state.waypoint,ai.patrolLoop~=false,ai.patrolSpeed or "walk",x,y,z)
-    elseif mode=="ALLY_FOLLOW" and not isPedDead(followLead(ped)) then
+    elseif mode=="ALLY_FOLLOW" and not isPedDead(followLead(ped)) and not leadAway(followLead(ped)) then
         local tx,ty,tz = getElementPosition(followLead(ped))
         local distance = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
         if distance>5 and math.abs(tz-z)<3 then move(tx,ty,distance<8,distance>18) end
@@ -542,7 +546,7 @@ setTimer(function()
             local target,best = nil,math.huge
             local function considerPlayer(other)
                 if not isElement(other) or isPedDead(other) or getElementDimension(other)~=dimension
-                    or getElementInterior(other)~=interior then return end
+                    or getElementInterior(other)~=interior or getElementData(other,"dyom:parked") then return end
                 local d = distance(other)
                 local tx,ty,tz = getElementPosition(other)
                 local visible = true
@@ -639,7 +643,7 @@ setTimer(function()
                 local tx,ty,tz = getElementPosition(leader)
                 local d = distance(leader)
                 local radius = tonumber(getElementData(ped,"dyom:follow")) or 20
-                if d > 2.8 and d <= radius and not isPedDead(leader) then
+                if d > 2.8 and d <= radius and not isPedDead(leader) and not leadAway(leader) then
                     setPedRotation(ped,findRotation(x,y,tx,ty))
                     setPedControlState(ped,"forwards",true)
                     setPedControlState(ped,"sprint",d > 10)

@@ -166,9 +166,42 @@ function dyomStartCutscene(o, actor, opts)
         c.audio = handle
         if not handle then failed(reason) end
     end
+    -- The player was moved to the camera (server.lua parkHostAtCamera): the screen stays black, with the camera on
+    -- the first frame, until the ground there has loaded (at most 3 s), then the cutscene and its time start.
+    if o.loadFirst and not opts.preview then
+        local c = cut
+        c.waitingLoad = true
+        fadeCamera(false,0)
+        local begun = getTickCount()
+        local function solid(x,y,z)
+            if not x or (math.abs(x)+math.abs(y or 0)) < 1 then return false end
+            return processLineOfSight(x,y,z+2,x,y,z-30,true,false,false,true,false,false,false,false) and true or false
+        end
+        local timer
+        timer = setTimer(function()
+            if cut ~= c then
+                if isTimer(timer) then killTimer(timer) end
+                return
+            end
+            local age = getTickCount()-begun
+            local ready = age >= 3000
+            if not ready and age >= 500 then
+                local x,y,z
+                if isElement(c.actor) then x,y,z = getElementPosition(c.actor) end
+                local actorReady = not isElement(c.actor) or isElementStreamedIn(c.actor)
+                ready = actorReady and (solid(x,y,z) or solid(o.lx,o.ly,o.lz) or solid(o.cx,o.cy,o.cz))
+            end
+            if ready then
+                if isTimer(timer) then killTimer(timer) end
+                c.waitingLoad = false
+                c.t0 = getTickCount()
+                fadeCamera(true,0.5)
+                triggerServerEvent("dyom:cutsceneReady",resourceRoot,o.objective)
+            end
+        end,100,0)
     -- "Fade in": only a short fade in when a cutscene sequence begins. There is no fade out and no
     -- black flash between consecutive cutscenes (that blinking was distracting).
-    if o.fade and not opts.preview and getTickCount()-(lastCutsceneEnd or 0) > 400 then
+    elseif o.fade and not opts.preview and getTickCount()-(lastCutsceneEnd or 0) > 400 then
         fadeCamera(false,0)
         fadeCamera(true,0.6)
     end
@@ -182,7 +215,7 @@ function dyomStopCutscene()
     DyomAudio.stop(c.audio)
     dyomCutsceneActive = false
     if not c.preview then lastCutsceneEnd = getTickCount() end
-    if c.o and c.o.fade then fadeCamera(true,0) end
+    if c.o and (c.o.fade or c.o.loadFirst) then fadeCamera(true,0) end
     if not free then
         setCameraTarget(localPlayer)
         disengage()
@@ -351,7 +384,7 @@ end)
 addEventHandler("onClientPreRender", root, function(msec)
     local dt = (msec or 16) / 1000
     if cut then
-        local now = cut.waitingAudio and cut.t0 or getTickCount()
+        local now = (cut.waitingAudio or cut.waitingLoad) and cut.t0 or getTickCount()
         local x, y, z, lx, ly, lz = computeShot(cut, dt, now)
         local roll = 0
         local strength = tonumber(cut.o.shake) or 0

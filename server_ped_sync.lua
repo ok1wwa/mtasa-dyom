@@ -217,7 +217,7 @@ local function wake(ped)
     if not getElementData(ped, "dyom:hold") then setElementFrozen(ped, false) end
 end
 
-local function updateOwner(s, ped, players, target)
+local function updateOwner(s, ped, players, target, awake)
     local now = getTickCount()
     local current = getElementSyncer(ped)
     local currentRange = math.huge
@@ -231,9 +231,10 @@ local function updateOwner(s, ped, players, target)
         if d < nearestRange then nearest, nearestRange = p, d end
     end
     -- nobody close enough to run it
+    if awake then wake(ped) end
     if not nearest or nearestRange > DORMANT_AT then
-        sleep(ped)
-        return
+        if not awake then sleep(ped) end
+        if not nearest then return end
     end
     if nearestRange <= WAKE_AT then wake(ped) end
     if not valid or currentRange > OWNER_RANGE then
@@ -257,18 +258,12 @@ setTimer(function()
                     local fighters = {}
                     for _, p in ipairs(players) do if isLivingPlayer(p) then fighters[#fighters + 1] = p end end
                     local target = updateTarget(s, ped, fighters)
-                    -- peds in vehicles go with their vehicle's syncer (server.lua); during a cutscene the camera is
-                    -- elsewhere: owners stay as they are and nothing sleeps
+                    -- peds in vehicles go with their vehicle's syncer (server.lua); nothing sleeps during a cutscene
                     local o = s.m and s.m.objectives and s.m.objectives[s.idx]
                     local cutscene = o and (o.type == "cutscene" or o.type == "dialogue" or o.type == "phoneCall")
                     if not isPedInVehicle(ped) and not isElementAttached(ped) then
-                        if cutscene then
-                            wake(ped)
-                            local owner = getElementSyncer(ped)
-                            if not (isElement(owner) and getElementDimension(owner) == s.dim) and players[1] then giveTo(ped, players[1]) end
-                        else
-                            updateOwner(s, ped, players, target)
-                        end
+                        -- (players waiting hidden at the camera count: their game has the filmed place loaded)
+                        updateOwner(s, ped, players, target, cutscene)
                     end
                 end
             end
