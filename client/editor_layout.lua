@@ -762,6 +762,7 @@ local function drawFrame(title,subtitle)
     local entity = rightLists[selected]
     local prominentTitle = entity or selected==L.mission or selected==L.player or selected==L.coop or selected==L.replay
     textAt(title,68,152,365,prominentTitle and 36 or 23,white,prominentTitle and 1.4 or 1.06,headingFont,"left")
+    if selected==L.replay then textAt("Coming soon",68,188,370,29,colors.muted,1,"default","left") end
     if entity then
         local id = entity.primary
         local noun = ({[L.actors]="Actor",[L.vehicles]="Vehicle",[L.objects]="Object",[L.pickups]="Pick-up",[L.objectives]="Objective"})[selected]
