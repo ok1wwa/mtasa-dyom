@@ -1,17 +1,12 @@
 DYOM MTA 0.5
 Rozbudowa dołączonego resource’u dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
 
-W Settings wybierz motyw z listy pod Interface appearance.
-Ustawienie zapisuje się lokalnie.
-Suwak Text size od razu aktualizuje podgląd tekstu. W motywie Neon
-edytor otwiera się domyślnie po prawej stronie. Prawe listy w trzech
-motywach mają wspólną wysokość i wyrównane kolumny. Napisy na pasku
-zakładek są wyśrodkowane i mają jednolity rozmiar.
-W Actors i Vehicles etykiety, pola i przyciski są wyrównane w rzędach.
-Motyw Neon ma dodatkowy odstęp między paskiem zakładek a formularzami
-w Actors, Vehicles, Objects i Objectives.
-W Neon wszystkie prawe listy, także Stats, zaczynają się tuż pod nagłówkiem sekcji.
-W Default MTA GUI prawe listy i Stats zaczynają się na wysokości górnego rzędu formularza.
+Edytor ma jeden ciemny motyw z niebieskim oznaczeniem aktywnej zakładki.
+W Mission wpiszesz nazwę, nagrodę i opis. Po prawej znajdziesz podgląd
+opisu i przewijane statystyki misji. Saved missions & co-op otwiera
+bibliotekę z wyszukiwaniem po nazwie misji lub autorze oraz lobby.
+W Settings ustawisz pogodę, godzinę, zegar misji, dźwięk i skrót menu.
+Suwak Text size od razu aktualizuje podgląd tekstu po prawej.
 
 W zakładce Pick-ups pole Spawn ID znajduje się pod Ammo, nad listą typów.
 Przyciski Place pick-up, Edit selected i Delete są w jednym rzędzie.
@@ -37,13 +32,10 @@ Nowe cele i kooperacja
   Bez punktu wznowienia R uruchamia misję od początku.
 
 Obiekty
-- Motyw Neon ma większy odstęp między paskiem zakładek a polem Category.
-- W motywie Paper dossier katalog modeli i lista umieszczonych obiektów
-  mają papierowe wiersze z osobnym przewijaniem.
+- Katalog modeli po lewej i lista umieszczonych obiektów po prawej
+  przewijają się niezależnie.
 - Zakładka Objects pozwala umieszczać obiekty na mapie. Cele kategorii
   Objects można łączyć w jednej misji z pojazdami z warsztatu.
-- Objects jest w górnym pasku zakładek. Przełączenie zakładki chowa
-  poprzednią kartę w układzie Paper Dossier i w natywnym GUI.
 
 Warsztat pojazdu
 - W Vehicles zaznacz pojazd i kliknij Vehicle workshop. W oknie Edit
@@ -148,10 +140,9 @@ Instalacja
 3. W grze wpisz /dyom. Zapis misji wymaga zalogowania na konto MTA.
    /missions otwiera bibliotekę, a /exitmission przerywa bieżącą misję.
    F4 przełącza sterowanie postacią i kursor przy otwartym edytorze.
-   Przeciągnij tytuł Mission Editor, aby przesunąć teczkę.
+   Przeciągnij tytuł Mission Editor, aby przesunąć okno.
    Zakładka Player obok Mission zawiera ustawienia postaci, w tym Health
    i Rotate player. Obrót ustawia kierunek postaci przy celu 0.
-   W Settings przełączysz wygląd między Paper dossier i Default MTA GUI.
    W ustawieniach aktora, pojazdu i pick-upu suwak Rotation pokazuje obrót
    na podglądzie. Apply changes zapisuje zmianę, a Cancel ją cofa.
 
@@ -197,7 +188,7 @@ Trasy aktorów i pojazdów
   Prędkość w km/h i pętlę ustawisz przez Edit selected.
 - Stawiaj waypointy na przejezdnej nawierzchni. Trasa może zaokrąglać
   zakręty, więc w ciasnych miejscach zostaw odstęp od ścian i przeszkód.
-- Zakładka Stats pokazuje sumę punktów i wykorzystanie limitu każdej trasy.
+- Sekcja Mission statistics w zakładce Mission pokazuje sumę punktów i wykorzystanie limitu każdej trasy.
 
 Animacje i wygląd
 - Początkową animację ustawisz przez Actors → Edit selected. W Objectives

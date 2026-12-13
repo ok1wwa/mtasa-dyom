@@ -89,7 +89,7 @@ function dyomOpenVehicleWorkshop(row,basePalette,onApply,onClose,applyLabel)
     end
     local title = guiCreateLabel(14,32,width-28,22,getVehicleNameFromModel(row.model),false,window)
     guiSetFont(title,"default-bold-small")
-    guiLabelSetColor(title,235,201,138)
+    guiLabelSetColor(title,143,178,255)
     local category = guiCreateComboBox(14,62,width-28,190,"",false,window)
     for _,entry in ipairs(choices) do guiComboBoxAddItem(category,entry.name) end
     local list = guiCreateGridList(14,96,width-28,height-195,false,window)
@@ -275,10 +275,10 @@ addEventHandler("onClientRender",root,function()
     end
     table.sort(w.hotspots,function(a,b) return a.depth > b.depth end)
     for _,spot in ipairs(w.hotspots) do
-        dxDrawRectangle(spot.x-4,spot.y-9,90,19,tocolor(24,28,30,215))
-        dxDrawRectangle(spot.x-4,spot.y-9,3,19,tocolor(232,185,93))
+        dxDrawRectangle(spot.x-4,spot.y-9,90,19,tocolor(25,30,44,246))
+        dxDrawRectangle(spot.x-4,spot.y-9,3,19,tocolor(81,118,255))
         dxDrawText(spot.part[2],spot.x+6,spot.y-9,spot.x+82,spot.y+10,
-            tocolor(246,239,220),1,"default","left","center")
+            tocolor(236,240,251),1,"default","left","center")
     end
 end)
 

@@ -14,20 +14,20 @@ function DyomAnimationBrowser.open(opts)
     DyomAnimationBrowser.close()
     local w,h = math.min(840,sw-12),math.min(480,sh-12)
     local win = guiCreateWindow(math.max(5,(sw-w)/2),math.max(5,(sh-h)/2),w,h,"Choose animation",false)
-    guiWindowSetSizable(win,false)
+    DyomLayout.styleWindow(win)
     local state = {window=win,opts=opts,block=opts.block,clips={},visibleBlocks={},visibleClips={},cache={}}
     current = state
 
-    guiCreateLabel(14,30,60,22,"Search",false,win)
+    guiCreateLabel(14,30,54,22,"Search",false,win)
     local search = guiCreateEdit(70,28,w-84,26,"",false,win)
     local blockGrid = guiCreateGridList(14,62,170,h-142,false,win)
     guiGridListSetSortingEnabled(blockGrid,false)
     guiGridListAddColumn(blockGrid,"Block",0.85)
-    local previewSize = math.min(240,h-170)
+    local previewSize = math.min(240,h-170,math.floor(w*0.31))
     local clipGrid = guiCreateGridList(192,62,w-192-previewSize-30,h-142,false,win)
-    state.preview = {x=w-previewSize-14,y=62,size=previewSize}
-    guiCreateLabel(state.preview.x,62-18,previewSize,16,"Preview",false,win)
-    state.caption = guiCreateLabel(state.preview.x,62+previewSize+6,previewSize,36,"",false,win)
+    state.preview = {x=w-previewSize-14,y=84,size=previewSize}
+    guiCreateLabel(state.preview.x,62,previewSize,16,"Preview",false,win)
+    state.caption = guiCreateLabel(state.preview.x,84+previewSize+6,previewSize,36,"",false,win)
     guiLabelSetHorizontalAlign(state.caption,"left",true)
     guiGridListSetSortingEnabled(clipGrid,false)
     guiGridListAddColumn(clipGrid,"Animation",0.9)
