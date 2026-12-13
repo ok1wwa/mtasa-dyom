@@ -573,7 +573,7 @@ setTimer(function()
                 end
                 -- the player who just shot it counts as closer: it answers its attacker first
                 local rank = (anger and anger.by == other) and d*0.5 or d
-                if chosen then rank = rank*0.4 end
+                if chosen then rank = -1 end   -- the server shares enemies out fairly: its pick wins when in sight
                 local reach = chosen and math.max(attackRadius,PROVOKE_RADIUS) or attackRadius
                 if visible and d <= reach and (not useTactics or C.lineOfFire(ped,other,x,y,z+0.75,tx,ty,tz+0.45)) then
                     reportSaw(ped,other)
@@ -673,20 +673,7 @@ setTimer(function()
             clearMovement(ped)
         end
     end
-    if #partners > 0 then
-        local movement = {}
-        for _,ped in ipairs(peds) do
-            if isElementSyncer(ped) and not isPedInVehicle(ped) and not isPedDead(ped)
-                and getPedControlState(ped,"forwards") then
-                movement[ped] = (getPedControlState(ped,"sprint") and 3
-                    or (getPedControlState(ped,"walk") and 1 or 2))
-                    + ((getPedWeapon(ped) <= 15 and getPedControlState(ped,"fire")) and 10 or 0)
-            end
-        end
-        local moving = next(movement) ~= nil
-        if moving or sentMovement then triggerServerEvent("dyom:pedMovement",resourceRoot,movement) end
-        sentMovement = moving
-    end
+    -- (what this game's actors do is sent to the partners by client/ped_acts.lua)
 end, 200, 0)
 
 addEventHandler("onClientElementDataChange",resourceRoot,function(key)
