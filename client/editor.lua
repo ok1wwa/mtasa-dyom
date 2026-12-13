@@ -1949,7 +1949,7 @@ local function buildActorPanel(tActors,scale)
             actorPanel.refreshObjectives(actor)
         end
     end
-    actorAction(button(tActors,"Action queue",131,0,83,function()
+    actorAction(button(tActors,"Action queue",126,0,88,function()
         if not cleanActorDraft() then return end
         local actor,index=actorSelected()
         if not actor then return end
