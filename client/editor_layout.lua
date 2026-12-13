@@ -814,12 +814,13 @@ local function drawSettings(mx,my)
         textAt(section[2],x,section[1]+4,350,25,colors.accent,0.92,headingFont,"left")
     end
     local factor = DyomTextScale or 1
-    rounded(475,201,363,245,6,colors.field)
-    textAt("A Quiet Arrival",491,218,331,44,white,1.35*factor,headingFont,"left")
-    textAt("Meet your contact near the garage.",491,266,331,38,colors.ink,factor,"default","left")
-    rect(491,322,331,1,colors.line)
-    textAt("OBJECTIVE",491,335,331,26,colors.accent,0.92,headingFont,"left")
-    textAt("Reach the marked location.",491,361,331,42,white,factor,headingFont,"left")
+    local previewX,previewY = 468.5,257
+    rounded(previewX,previewY,363,245,6,colors.field)
+    textAt("A Quiet Arrival",previewX+16,previewY+17,331,44,white,1.35*factor,headingFont,"left")
+    textAt("Meet your contact near the garage.",previewX+16,previewY+65,331,38,colors.ink,factor,"default","left")
+    rect(previewX+16,previewY+121,331,1,colors.line)
+    textAt("OBJECTIVE",previewX+16,previewY+134,331,26,colors.accent,0.92,headingFont,"left")
+    textAt("Reach the marked location.",previewX+16,previewY+160,331,42,white,factor,headingFont,"left")
     textAt(guiGetText(settings.versionLabel),475,pageY+settingsGeometry.versionY,356,24,colors.muted,0.95,"default","right")
     return hover or over
 end
