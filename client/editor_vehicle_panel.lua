@@ -8,12 +8,12 @@ local groups = {
     {name="Vehicle route",keys={"routeLoop","routeSpeed","routeScale","driverSkin","driverHidden"}},
 }
 function DyomVehiclePanel.create(parent,scale,options)
-    local pane=guiCreateScrollPane(11*scale,31*scale,376*scale,392*scale,false,parent)
+    local pane=guiCreateScrollPane((options.x or 11)*scale,31*scale,376*scale,392*scale,false,parent)
     local panel={pane=pane,fields={},groups={},dirty=false,loading=false}
     local specs={}
-    for _,field in ipairs(D.vehicles) do specs[field.key]=field end
+    for _,field in ipairs(options.fields or D.vehicles) do specs[field.key]=field end
     local function dirty() if not panel.loading then panel.dirty=true end end
-    for _,group in ipairs(groups) do
+    for _,group in ipairs(options.groups or groups) do
         local section={name=group.name,open=group.name=="General",rows={}}
         panel.groups[#panel.groups+1]=section
         section.border=guiCreateStaticImage(2*scale,0,350*scale,25*scale,"client/ui/panel.png",false,pane)
@@ -36,7 +36,7 @@ function DyomVehiclePanel.create(parent,scale,options)
         for _,key in ipairs(group.keys) do
             local field=specs[key]
             if field then
-                local label=({name="Vehicle name",model="Vehicle",spawn="Spawn at objective",hide="Hide after objective",arrowSize="Marker size",arrowColor="Marker colour",survive="Protect through objective",trunkEnabled="Enable trunk",trunkRefill="Refill delay (seconds)"})[key] or field.label
+                local label=(options.labels and options.labels[key]) or ({name="Vehicle name",model="Vehicle",spawn="Spawn at objective",hide="Hide after objective",arrowSize="Marker size",arrowColor="Marker colour",survive="Protect through objective",trunkEnabled="Enable trunk",trunkRefill="Refill delay (seconds)"})[key] or field.label
                 local row={field=field,values=nil,height=math.max(30,math.ceil(#label/25)*14+6)}
                 local slotItem=key:match("^trunkItem(%d)$")
                 local slotAmmo=key:match("^trunkAmount(%d)$")
@@ -61,7 +61,7 @@ function DyomVehiclePanel.create(parent,scale,options)
                     row.control=guiCreateEdit(172*scale,0,(row.slot and 65 or 175)*scale,25*scale,"",false,pane)
                     guiEditSetMaxLength(row.control,field.length or 16)
                     addEventHandler("onClientGUIChanged",row.control,dirty,false)
-                    if key=="model" then
+                    if key=="model" and options.browse then
                         row.background=guiCreateStaticImage(172*scale,0,175*scale,25*scale,"client/ui/panel.png",false,pane)
                         guiSetProperty(row.background,"ImageColours","tl:FF424D65 tr:FF424D65 bl:FF424D65 br:FF424D65")
                         guiSetEnabled(row.background,false)
@@ -187,6 +187,10 @@ function DyomVehiclePanel.create(parent,scale,options)
             local value=D.read(row.field,raw)
             if value==nil then return nil,"Check "..row.field.label.."." end
             changes[key]=value
+        end
+        if options.fields then
+            if changes.hide>0 and changes.hide<changes.spawn then return nil,"Check spawn and hide objectives." end
+            return changes
         end
         if changes.hide>0 and changes.hide<math.max(changes.spawn,changes.survive) or changes.survive>0 and changes.survive<changes.spawn then return nil,"Check spawn, hide and protection objectives." end
         local candidate={model=changes.model or (panel.vehicle and panel.vehicle.model)}

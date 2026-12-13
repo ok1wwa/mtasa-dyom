@@ -320,6 +320,13 @@ function removePedFromVehicle(e)
     e.car.seats[e.seat]=nil
     e.car,e.seat=nil,nil
 end
+function isPedDoingGangDriveby(e) return e.driveby end
+function setPedDoingGangDriveby(e,value) e.driveby=value end
+local native
+function playSFX3D(archive,bank,index)
+    native={archive,bank,index}
+    return {}
+end
 now=5000
 handlers["dyom:started"](localPlayer,{guest})
 now,source=5020,npc
@@ -329,10 +336,15 @@ now=5050
 localPlayer.x,guest.x,npc.x,car.x=1,11,21,31
 handlers.onClientPedsProcessed()
 now=5100
+guest.driveby=true
 guest.car,guest.seat,localPlayer.car,localPlayer.seat=car,1,car,0
 handlers.onClientPedsProcessed()
 now=5150
+guest.driveby=false
 guest.seat,localPlayer.seat=0,1
+handlers.onClientPedsProcessed()
+now=5200
+guest.car,guest.seat,guest.x=nil,nil,12
 handlers.onClientPedsProcessed()
 now=5250
 handlers["dyom:ended"]()
@@ -346,11 +358,18 @@ end
 scene(25)
 local copies=R.playing.elements
 assert(copies[1].pelvis==0.5 and copies[4].pelvis==10.5)
-assert(copies[2].x==30.5 and copies[3].pelvis==20.5 and copies[3].anim=="colt45_fire")
+assert(copies[2].x==30.5 and copies[3].pelvis==20.5 and not copies[3].anim)
+assert(native[1]=="genrl" and native[2]==136 and native[3]==6)
+playSFX3D=nil
 scene(75)
-assert(copies[1].seat==0 and copies[4].seat==1 and not R.playing.poses[1])
+assert(copies[1].seat==0 and copies[4].seat==1 and R.playing.poses[1] and copies[4].driveby)
 scene(50)
-assert(copies[1].seat==1 and copies[4].seat==0)
+assert(copies[1].seat==1 and copies[4].seat==0 and not copies[4].driveby)
+scene(50)
+assert(not copies[4].car and copies[4].pelvis==12)
+R.seek(100)
+scene(0)
+assert(copies[4].driveby and copies[4].seat==1)
 R.key("space",true)
 R.seek(25)
 scene(50)
@@ -492,6 +511,7 @@ now=8100
 handlers["dyom:ended"]()
 local rocketId=#R.clip.tracks
 assert(R.clip.tracks[rocketId].kind=="rocket")
+assert(R.clip.tracks[rocketId][1].rz==-90 and R.clip.tracks[rocketId][2].rx==0)
 R.play()
 R.key("space",true)
 local function rocketAt(t)

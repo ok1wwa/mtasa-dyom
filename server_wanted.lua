@@ -199,15 +199,11 @@ end, false, "low")
 -- Uses client-validated clear ground/open-sky coordinates so cops NEVER spawn
 -- inside buildings or wedged against walls.
 -------------------------------------------------------------------------------
+-- Spawn searches run in the same streamed world as police AI. Targets remain independent.
 local function pickLivingTarget(s)
-    local candidates = {}
-    for _, p in ipairs(sessionAudience(s)) do
-        if isLivingPlayer(p) and getElementDimension(p) == s.dim and getElementInterior(p) == 0 then
-            candidates[#candidates + 1] = p
-        end
+    if isLivingPlayer(s.host) and getElementDimension(s.host) == s.dim and getElementInterior(s.host) == 0 then
+        return s.host
     end
-    if #candidates == 0 then return nil end
-    return candidates[math.random(1, #candidates)]
 end
 
 local function makePoliceBlip(s, el, size)
@@ -241,7 +237,7 @@ local function createPoliceVehicleAt(s, target, sx, sy, sz, rot)
     setElementDimension(veh, s.dim)
     setVehicleEngineState(veh, true)
     setVehicleSirensOn(veh, true)
-    setElementSyncer(veh, target, true)
+    setElementSyncer(veh, s.host, true)
 
     local unit = {
         vehicle = veh,
@@ -258,7 +254,7 @@ local function createPoliceVehicleAt(s, target, sx, sy, sz, rot)
         if ped then
             setElementInterior(ped, 0)
             setElementDimension(ped, s.dim)
-            setElementSyncer(ped, target, true)
+            setElementSyncer(ped, s.host, true)
             local wep = randomChoice(tier.weapons)
             giveWeapon(ped, wep, 500, true)
             -- 3+ stars: car crews carry an MP5 for drive-bys at the player's car (client/wanted_ai.lua)
@@ -294,7 +290,7 @@ local function createFootCopAt(s, target, sx, sy, sz, rot)
 
     setElementInterior(ped, 0)
     setElementDimension(ped, s.dim)
-    setElementSyncer(ped, target, true)
+    setElementSyncer(ped, s.host, true)
     local wep = randomChoice(tier.weapons)
     giveWeapon(ped, wep, 500, true)
     setElementData(ped, "dyom:police", {
@@ -329,7 +325,7 @@ local function spawnPoliceHeli(s, tier)
     setElementInterior(veh, 0)
     setElementDimension(veh, s.dim)
     setVehicleEngineState(veh, true)
-    setElementSyncer(veh, target, true)
+    setElementSyncer(veh, s.host, true)
 
     local unit = { vehicle = veh, peds = {}, isHeli = true, blip = nil, spawnedAt = getTickCount() }
     for seat = 0, 1 do
@@ -337,7 +333,7 @@ local function spawnPoliceHeli(s, tier)
         if ped then
             setElementInterior(ped, 0)
             setElementDimension(ped, s.dim)
-            setElementSyncer(ped, target, true)
+            setElementSyncer(ped, s.host, true)
             giveWeapon(ped, randomChoice(tier.weapons), 500, true)
             warpPedIntoVehicle(ped, veh, seat)
             setElementData(ped, "dyom:police", {
@@ -372,7 +368,7 @@ addEventHandler("dyom:wantedSpawnPoint", resourceRoot, function(reqId, x, y, z, 
     pendingSpawns[reqId] = nil
 
     local s = sessions[req.host]
-    if not s or s.stars <= 0 or s.disabled or not s.dim then return end
+    if not s or s.stars <= 0 or s.disabled or not s.dim or pickLivingTarget(s) ~= client then return end
     if type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number" then return end
     if math.abs(x) > 3000 or math.abs(y) > 3000 or z < -50 or z > 1000 then return end
     rot = (tonumber(rot) or 0) % 360

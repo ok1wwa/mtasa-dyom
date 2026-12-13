@@ -24,7 +24,9 @@ function setPedAimTarget(ped, x, y, z, ...)
 end
 
 local function missionPed(ped)
+    local traffic=getElementData(ped,"dyom:traffic")
     return getElementData(ped, "dyom:group") or getElementData(ped, "dyom:police")
+        or (type(traffic)=="table" and traffic.kind=="ped")
 end
 
 local function partnersHere()
@@ -42,6 +44,7 @@ end
 local lastKey = setmetatable({}, {__mode = "k"})
 local lastSent = setmetatable({}, {__mode = "k"})
 
+local positions = setmetatable({}, {__mode = "k"})
 local function control(ped, name) return getPedControlState(ped, name) and 1 or 0 end
 
 setTimer(function()
@@ -50,7 +53,7 @@ setTimer(function()
     local list = {}
     local dim = getElementDimension(localPlayer)
     for _, ped in ipairs(getElementsByType("ped", resourceRoot, true)) do
-        if isElementSyncer(ped) and not isPedDead(ped) and not isPedInVehicle(ped)
+        if isElementSyncer(ped) and not isPedDead(ped)
             and getElementDimension(ped) == dim and missionPed(ped) then
             local gait = 0
             local strafe = 0
@@ -59,16 +62,29 @@ setTimer(function()
             elseif getPedControlState(ped, "backwards") then strafe = 3
             elseif getPedControlState(ped, "left") then strafe = 1
             elseif getPedControlState(ped, "right") then strafe = 2 end
+            -- A held control against an obstacle or on a frozen ped is not motion.
+            local x,y = getElementPosition(ped)
+            local pos = positions[ped]
+            if not pos or (x-pos.x)^2+(y-pos.y)^2 > 0.0004 then
+                positions[ped] = {x=x,y=y,t=now}
+            elseif now-pos.t > 250 then
+                gait,strafe = 0,0
+            end
+            local seated = isPedInVehicle(ped)
+            local driveby = seated and isPedDoingGangDriveby(ped)
+            if seated then gait,strafe = 0,0 end
             local aim = aimOf[ped]
             local fresh = aim and now - aim[4] < 1500
             local entry = {gait, strafe, isPedDucked(ped) and 1 or 0, control(ped, "aim_weapon"), control(ped, "fire"),
                 fresh and math.floor(aim[1] * 10) / 10 or false, fresh and math.floor(aim[2] * 10) / 10 or false,
-                fresh and math.floor(aim[3] * 10) / 10 or false}
+                fresh and math.floor(aim[3] * 10) / 10 or false,
+                driveby and (getPedControlState(ped,"vehicle_look_left") and -1 or 1) or 0,
+                seated and control(ped,"vehicle_fire") or 0}
             local key = table.concat({entry[1], entry[2], entry[3], entry[4], entry[5],
-                tostring(entry[6]), tostring(entry[7]), tostring(entry[8])}, ",")
+                tostring(entry[6]), tostring(entry[7]), tostring(entry[8]),entry[9],entry[10]}, ",")
             if key ~= lastKey[ped] or now - (lastSent[ped] or 0) >= KEEP_MS then
-                lastKey[ped], lastSent[ped] = key, now
                 if #list < 96 then
+                    lastKey[ped], lastSent[ped] = key, now
                     list[#list + 1] = ped
                     list[#list + 1] = entry
                 end
@@ -83,18 +99,47 @@ end, SEND_MS, 0)
 -------------------------------------------------------------------------------
 local copies = {}   -- [ped] = {owner=, tick=, at=, anim=, crouchAt=}
 
+-- A cutscene or another resource may already have replaced our local gait.
+local function clearGait(ped,st)
+    if not st or not st.anim then return end
+    local block,name = getPedAnimation(ped)
+    if block and block:lower()=="ped" and name and name:lower()==st.anim
+        and not getElementData(ped,"dyom:anim") and not getElementData(ped,"dyom:scriptedAnim") then
+        setPedAnimation(ped)
+    end
+    st.anim=nil
+end
+
 local function clear(ped)
     local st = copies[ped]
     copies[ped] = nil
-    if not isElement(ped) or isElementSyncer(ped) then return end
-    for _, name in ipairs({"fire", "aim_weapon", "crouch"}) do setPedControlState(ped, name, false) end
-    if st and st.anim and not getElementData(ped, "dyom:anim") and not getElementData(ped, "dyom:scriptedAnim") then
-        setPedAnimation(ped)
-    end
+    if not isElement(ped) then return end
+    if st and st.driveby then setPedDoingGangDriveby(ped,false) end
+    for _, name in ipairs({"fire", "aim_weapon", "crouch", "vehicle_fire", "vehicle_look_left", "vehicle_look_right"}) do setPedControlState(ped, name, false) end
+    clearGait(ped,st)
 end
 
 local function apply(ped, st, e)
-    if isElementSyncer(ped) or isPedDead(ped) or isPedInVehicle(ped) or not isElementStreamedIn(ped) then return clear(ped) end
+    if isElementSyncer(ped) or isPedDead(ped) or not isElementStreamedIn(ped) then return clear(ped) end
+    if isPedInVehicle(ped) then
+        clearGait(ped,st)
+        setPedControlState(ped,"fire",false)
+        local side = e[9] or 0
+        st.driveby = side ~= 0
+        setPedDoingGangDriveby(ped,st.driveby)
+        if st.driveby and e[6] then rawAim(ped,e[6],e[7],e[8]) end
+        setPedControlState(ped,"aim_weapon",st.driveby)
+        setPedControlState(ped,"vehicle_look_left",side == -1)
+        setPedControlState(ped,"vehicle_look_right",side == 1)
+        setPedControlState(ped,"vehicle_fire",st.driveby and e[10] == 1)
+        return
+    elseif st.driveby then
+        st.driveby=false
+        setPedDoingGangDriveby(ped,false)
+        for _, name in ipairs({"vehicle_fire","vehicle_look_left","vehicle_look_right"}) do
+            setPedControlState(ped,name,false)
+        end
+    end
     local gait, strafe, ducked, aiming, firing = e[1], e[2], e[3] == 1, e[4] == 1, e[5] == 1
     local scripted = getElementData(ped, "dyom:anim") or getElementData(ped, "dyom:scriptedAnim")
     local combat = aiming or firing
@@ -113,11 +158,14 @@ local function apply(ped, st, e)
     -- walking: the animation in place (its position keeps coming from the owner's game, pressing "forwards" here made
     -- the copy run ahead and snap back); not while it aims, fires, ducks or plays a mission animation
     local anim = (not combat and not ducked and not scripted and gait > 0) and MOVE_ANIM[gait] or nil
-    if not anim and strafe > 0 and not scripted and not ducked then anim = "walk_civi" end
-    if anim ~= st.anim then
-        if anim then setPedAnimation(ped, "ped", anim, -1, true, false, true, false)
-        elseif st.anim and not scripted then setPedAnimation(ped) end
-        st.anim = anim
+    if not anim and strafe > 0 and not combat and not scripted and not ducked then anim = "walk_civi" end
+    if not anim then
+        clearGait(ped,st)
+    else
+        local block,name = getPedAnimation(ped)
+        if anim ~= st.anim or not name or name:lower()~=anim or not block or block:lower()~="ped" then
+            if setPedAnimation(ped,"ped",anim,-1,true,false,true,false) then st.anim=anim end
+        end
     end
 end
 

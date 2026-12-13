@@ -35,7 +35,7 @@ local previewVehicleColors = setmetatable({},{__mode="k"})
 local approachMarkers = {}
 local placementVehicle, placementRotation, placementModel, placementKind, placementGlow
 local actorSkin = 0
-local selectedPickupKind
+local pickupDraft = {model=1274,weapon=0,ammo=500,spawn=0}
 local M
 local layout = DyomLayout
 local preferencePath = "@dyom-interface.xml"
@@ -368,13 +368,13 @@ local function placeObject()
     elseif t == "pickup" then
         if #M.pickups >= 20 then return say("Pick-up limit reached.") end
         if not isElement(placementVehicle) then return end
-        local spawn = tonumber(guiGetText(gui.oSpawn))
+        local spawn = pickupDraft.spawn
         if not spawn or spawn % 1 ~= 0 or spawn < 0 or spawn > 100 then return say("Spawn objective ID must be between 0 and 100.") end
-        local weapon = fieldNum(gui.oWeapon,0)
+        local weapon = pickupDraft.weapon
         x,y,z = getElementPosition(placementVehicle)
         M.pickups[#M.pickups+1] = {x=x,y=y,z=z,rot=placementRotation,interior=interior,
-            kind=weapon>0 and "weapon" or (selectedPickupKind or "object"),model=fieldNum(gui.oModel,1274),
-            weapon=weapon>0 and weapon or 28,ammo=fieldNum(gui.oAmmo,500),spawn=spawn}
+            kind=weapon>0 and "weapon" or (pickupDraft.kind or "object"),model=pickupDraft.model,
+            weapon=weapon>0 and weapon or 28,ammo=pickupDraft.ammo,spawn=spawn}
     elseif editor.placement then
         if #M.objectives >= 100 then return say("Objective limit reached.") end
         local objective = editor.placement
@@ -406,7 +406,7 @@ local function placeObject()
     end
     refresh()
     -- the classic menu works on the selected row: select what was just placed, like the original DYOM
-    local placedGroup = layout.classic and (t == "actor" and "peds" or t == "vehicle" and "vehicles" or t == "pickup" and "pickups")
+    local placedGroup = t=="pickup" and "pickups" or layout.classic and (t == "actor" and "peds" or t == "vehicle" and "vehicles")
     if placedGroup and #M[placedGroup] > 0 then
         layout.selectRows(groupPages[placedGroup],{#M[placedGroup]},#M[placedGroup],true)
     end
@@ -739,8 +739,8 @@ addEventHandler("onClientRender", root, function()
                 or defaultVehicleModel
             elseif groundPlacement(placementKind) then placementModel = 0
             elseif placementKind == "pickup" then
-                local weapon = fieldNum(gui.oWeapon,0)
-                placementModel = weapon > 0 and getOriginalWeaponProperty(weapon,"std","model") or fieldNum(gui.oModel,1274)
+                local weapon = pickupDraft.weapon
+                placementModel = weapon > 0 and getOriginalWeaponProperty(weapon,"std","model") or pickupDraft.model
             else placementModel = actorSkin end
             local _,_,rot = getElementRotation(localPlayer)
             placementRotation = placementRotation or rot
@@ -759,7 +759,7 @@ addEventHandler("onClientRender", root, function()
                 placementVehicle = createMarker(0,0,0,"cylinder",objective.size or 3,255,200,0,100)
             elseif placementKind == "patrolWaypoints" then
                 placementVehicle = createMarker(0,0,0,"cylinder",0.7,70,200,255,100)
-            elseif placementKind == "pickup" then
+            elseif placementKind == "pickup" or move and move.group=="pickups" then
                 if placementModel then placementVehicle = createObject(placementModel,0,0,0) end
             else
                 placementVehicle = createPed(placementModel,0,0,0,placementRotation)
@@ -2169,6 +2169,77 @@ local function buildMenuKeyButtons(parent,x,width)
     updateMenuKeyCaption()
 end
 
+local function buildPickups(page)
+    local pickupChoices = {
+        {name="Custom model / ID",model=1274,weapon=0},
+        {name="Health",model=1240,weapon=0,kind="health"},
+        {name="Armour",model=1242,weapon=0,kind="armour"},
+        {name="Police bribe (-1 star)",model=1247,weapon=0,kind="bribe"},
+        {name="Jetpack",model=370,weapon=0,kind="jetpack"},
+        {name="Money",model=1212,weapon=0},
+        {name="Information",model=1239,weapon=0},
+        {name="Property for sale",model=1273,weapon=0},
+        {name="Property",model=1272,weapon=0},
+        {name="Dollar sign",model=1274,weapon=0},
+    }
+    for id=1,46 do
+        if id<19 or id>21 then
+            local name,model=getWeaponNameFromID(id),getOriginalWeaponProperty(id,"std","model")
+            if name and model then pickupChoices[#pickupChoices+1]={name=name,model=model,weapon=id} end
+        end
+    end
+    gui.pickupChoices = pickupChoices
+    function gui.setPickupDraft(choice,ammo,spawn)
+        pickupDraft={model=choice.model,weapon=choice.weapon or 0,ammo=ammo or 500,spawn=spawn or 0,kind=choice.kind}
+    end
+    local items={}
+    for i,choice in ipairs(pickupChoices) do items[i]={label=choice.name,value=i} end
+    local function browse()
+        DyomPicker.open{title="Pick-up type",items=items,onPick=function(i)
+            local choice=pickupChoices[i]
+            if i==1 then
+                return dyomOpenInspector("Custom pick-up",{{key="model",label="Model ID",default=1274,min=321,max=19999}},choice,
+                    function(values) return true,nil,function() gui.setPickupDraft(values); setTool("pickup") end end)
+            end
+            gui.setPickupDraft(choice)
+            setTool("pickup")
+        end}
+    end
+    local form=DyomItemPanel.create(page,{
+        title="pick-ups",fields=D.pickups,labels={name="Pick-up name",model="Model ID"},
+        groups={{name="General",keys={"name","kind","model","spawn","hide","respawn"}},
+            {name="Contents",keys={"weapon","ammo","amount"}},
+            {name="Marker",keys={"arrow","arrowSize","arrowColor"}},
+            {name="Position",keys={"x","y","z","rot"}}},
+        say=say,rows=function() return M.pickups end,add=browse,
+        caption=function(p)
+            return table.concat({p.name or "",p.kind or "",p.model or "",p.kind=="weapon" and getWeaponNameFromID(p.weapon) or ""}," ")
+        end,
+        objectives=function()
+            local names={}
+            for i,o in ipairs(M.objectives) do names[i]=describe(o) end
+            return names
+        end,
+        details=function(id) editRow("pickups",id) end,
+        move=function(id) moveRow("pickups",id) end,
+        remove=function() removeSelected("pickups") end,
+        apply=function(id,changes)
+            if changes.kind=="weapon" then
+                local model=getOriginalWeaponProperty(changes.weapon,"std","model")
+                if not model or model<=0 then return false,"Check the weapon ID." end
+                changes.model=model
+            else
+                changes.model=({health=1240,armour=1242,bribe=1247,jetpack=370})[changes.kind] or changes.model
+            end
+            for key,v in pairs(changes) do M.pickups[id][key]=v end
+            refresh()
+            return true
+        end,
+    })
+    layout.filterPickups=form.filter
+    gui.pickupSelectionChanged=function() form.show() end
+end
+
 local function buildGui()
     local shell = DyomLayout
     gui.window = shell.window
@@ -2507,73 +2578,7 @@ local function buildGui()
     end
     addEventHandler("onClientGUIChanged",vehicleSearch,function() gui.filterVehicles(true) end,false)
 
-    local pickupTop = layout.formTop
-    local pickupInputX = 90
-    local pickupLabelWidth = pickupInputX-13
-    rowLabel(tPickups,"Model",10,pickupTop,pickupLabelWidth)
-    gui.oModel = edit(tPickups,1274,pickupInputX,pickupTop,84)
-    rowLabel(tPickups,"Weapon",10,pickupTop+32,pickupLabelWidth)
-    gui.oWeapon = edit(tPickups,0,pickupInputX,pickupTop+32,84)
-    rowLabel(tPickups,"Ammo",10,pickupTop+64,pickupLabelWidth)
-    gui.oAmmo = edit(tPickups,500,pickupInputX,pickupTop+64,84)
-    rowLabel(tPickups,"Spawn ID",10,pickupTop+96,pickupLabelWidth)
-    gui.oSpawn = edit(tPickups,0,pickupInputX,pickupTop+96,84)
-    local pickupChoices = {
-        {name="Custom model / ID",model=1274,weapon=0},
-        {name="Health",model=1240,weapon=0,kind="health"},
-        {name="Armour",model=1242,weapon=0,kind="armour"},
-        {name="Police bribe (-1 star)",model=1247,weapon=0,kind="bribe"},
-        {name="Jetpack",model=370,weapon=0,kind="jetpack"},
-        {name="Money",model=1212,weapon=0},
-        {name="Information",model=1239,weapon=0},
-        {name="Property for sale",model=1273,weapon=0},
-        {name="Property",model=1272,weapon=0},
-        {name="Dollar sign",model=1274,weapon=0},
-    }
-    for id=1,46 do
-        if id<19 or id>21 then
-            local name,model=getWeaponNameFromID(id),getOriginalWeaponProperty(id,"std","model")
-            if name and model then pickupChoices[#pickupChoices+1]={name=name,model=model,weapon=id} end
-        end
-    end
-    gui.pickupChoices = pickupChoices
-    function gui.setPickupDraft(choice,ammo,spawn)
-        guiSetText(gui.oModel,tostring(choice.model))
-        guiSetText(gui.oWeapon,tostring(choice.weapon))
-        guiSetText(gui.oAmmo,tostring(ammo or 500))
-        guiSetText(gui.oSpawn,tostring(spawn or 0))
-        selectedPickupKind = choice.kind
-    end
-    local pickupButton
-    local function choosePickup(choice)
-        guiSetText(gui.oModel,tostring(choice.model))
-        guiSetText(gui.oWeapon,tostring(choice.weapon))
-        selectedPickupKind=choice.kind
-        guiSetText(pickupButton,"Pick-up: "..choice.name)
-    end
-    local pickupItems = {}
-    for index,choice in ipairs(pickupChoices) do pickupItems[index] = {label=choice.name,value=index} end
-    local pickupIndex = 1
-    pickupButton = button(tPickups,"Pick-up: "..pickupChoices[1].name,10,pickupTop+132,370,function()
-        DyomPicker.open{title="Pick-up type",items=pickupItems,current=pickupIndex,onPick=function(index)
-            pickupIndex = index
-            choosePickup(pickupChoices[index])
-        end}
-    end)
-    for _,input in ipairs({gui.oModel,gui.oWeapon}) do
-        addEventHandler("onClientGUIChanged",input,function() selectedPickupKind=nil end,false)
-    end
-    button(tPickups,"Place pick-up",10,pickupTop+164,120,function() setTool("pickup") end)
-    local pickupEdit = button(tPickups,"Edit selected",135,pickupTop+164,120,function() editRow("pickups",layout.pickupIndex) end)
-    local pickupDelete = button(tPickups,"Delete",260,pickupTop+164,120,function() removeSelected("pickups") end)
-    function gui.pickupSelectionChanged(count)
-        guiSetEnabled(pickupEdit,count == 1)
-        guiSetEnabled(pickupDelete,count > 0)
-    end
-    gui.pickupSelectionChanged(0)
-    label(tPickups,"Weapon 0 places an object.",10,pickupTop+202,370)
-    label(tPickups,"Edit a pick-up to change its type.",10,pickupTop+222,370)
-    layout.alignFormTop(tPickups,pickupTop)
+    buildPickups(tPickups)
 
     local objectiveGroups,lastObjectiveGroup = {}
     for _,entry in ipairs(objectiveCategories) do
@@ -2665,16 +2670,20 @@ local function buildGui()
         layout.registerList(coopPage,grid,columns,{x=x,y=y,w=w,h=h,rowHeight=24,empty=empty})
         return grid
     end
-    coop.playerGrid = coopGrid(10,45,370,142,{{"Available players",340}},"No players online")
+    local help=label(coopPage,"Choose a player below and a mission on the right. Click Invite to co-op, then Start co-op once they accept.",10,37,370)
+    guiSetFont(help,"default-normal")
+    guiSetSize(help,370*scale,48*scale,false)
+    guiLabelSetHorizontalAlign(help,"left",true)
+    coop.playerGrid = coopGrid(10,90,370,110,{{"Available players",340}},"No players online")
     coop.missionGrid = coopGrid(410,33,363,429,{{"Mission",205},{"Author",105},{"Obj.",35}},"No saved missions")
-    local invite = button(coopPage,"Invite to co-op",10,193,181,function()
+    local invite = button(coopPage,"Invite to co-op",10,207,181,function()
         local player = coop.players[(selectedIndex(coop.playerGrid) or 0)]
         local mission = coop.missions[(selectedIndex(coop.missionGrid) or 0)]
         if not mission then return say("Select a saved mission first.") end
         if not isElement(player) or player == localPlayer then return say("Select another player first.") end
         triggerServerEvent("dyom:invite",resourceRoot,mission.key,player,guiCheckBoxGetSelected(coop.randomSkins))
     end)
-    button(coopPage,"Start co-op",199,193,181,function() triggerServerEvent("dyom:startCoop",resourceRoot) end)
+    button(coopPage,"Start co-op",199,207,181,function() triggerServerEvent("dyom:startCoop",resourceRoot) end)
     coop.lobbyTitle = label(coopPage,"Co-op lobby (1/4)",10,237,230)
     guiSetFont(coop.lobbyTitle,"default-normal")
     guiLabelSetVerticalAlign(coop.lobbyTitle,"center")

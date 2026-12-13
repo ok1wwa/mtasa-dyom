@@ -1105,16 +1105,11 @@ function DyomLegacy.translate(m,fileKey)
         end
     end
 
-    -- DYOM driver routes: cars, bikes and trucks are driven along the points with their own physics (the same driver
-    -- as editor routes, client/vehicle_routes.lua), so they stay on the ground and collide with walls; a recording
-    -- built from the points ran in straight lines through hills and buildings. Aircraft and boats, where a straight
-    -- line is fine, keep the recorded playback (or the robotic movement for models the recorder does not support).
+    -- Use the same deterministic recordings as the editor, with raw points as fallback.
     local C = DyomCarrec
     for vehId,route in pairs(carRoutes) do
         local v = vehicles[vehId]
-        local kind = v and getVehicleType and getVehicleType(v.model)
-        local glides = v and (D.isAircraft(v.model) or kind == "Boat")
-        if v and glides and C and C.encodeRoute and C.canRecordModel(v.model) and #route.points > 0 then
+        if v and C and C.encodeRoute and C.canRecordModel(v.model) and #route.points > 0 then
             local air = D.isAircraft(v.model)
             local points = {}
             for _,p in ipairs(route.points) do points[#points+1] = {p.x,p.y,p.z+(air and 0 or LEGACY.Z_ROUTE)} end
@@ -1513,7 +1508,7 @@ local function startMovement(s,vehId)
         -- driven by the actor AI (driveMode on the driver, client/actors.lua). Driver and car go to the same
         -- player's game; DYOM drivers follow from any distance (they usually start far away).
         setVehicleEngineState(vehicle,true)
-        local target = DyomCore.randomPlayer and DyomCore.randomPlayer(s) or s.player
+        local target = s.player
         local driver = getVehicleOccupant(vehicle,0)
         if isElement(driver) and getElementType(driver) == "ped" then
             setElementData(driver,"dyom:chaseFar",true,true,"deny")
@@ -1522,8 +1517,8 @@ local function startMovement(s,vehId)
         if isElement(target) then setElementSyncer(vehicle,target,true) end
     elseif chase then
         local air = D.isAircraft(getElementModel(vehicle)) or nil
-        -- co-op: the driver chases a random player, whose game also steers the car
-        local target = DyomCore.randomPlayer and DyomCore.randomPlayer(s) or s.player
+        -- co-op: the driver chases the host, whose game steers the car
+        local target = s.player
         local entry = {robot=true,chase=chase.mode,target=target,loop=true,points={},index=1,
             limit=chase.mode == "attack" and 25 or 18,air=air}
         s.vehicleRoutes[vehicle] = entry
@@ -1595,7 +1590,9 @@ setTimer(function()
                 else
                     local px,py = getElementPosition(entry.ped)
                     local vx,vy = getElementPosition(vehicle)
-                    if (px-vx)^2+(py-vy)^2 <= 12 or now >= entry.deadline then
+                    local close = (px-vx)^2+(py-vy)^2 <= 9
+                    if now >= entry.deadline or (close and (getVehicleOccupant(vehicle,entry.seat)
+                        or DyomPedSync.readyToBoard(entry.ped,vehicle,entry.seat))) then
                         table.remove(list,i)
                         if not getVehicleOccupant(vehicle,entry.seat) and warpPedIntoVehicle(entry.ped,vehicle,entry.seat)
                             and entry.seat == 0 then

@@ -73,3 +73,41 @@ panel.load(vehicle); assert(not panel.dirty)
 guiComboBoxSetSelected(panel.fields.hide.control,0)
 assert(panel.read().hide==0)
 print("Vehicle panel drafts, objectives and trunk passed.")
+
+-- The item tabs share the renderer, with separate staged edits and filters.
+function guiScrollPaneSetVerticalScrollPosition(pane,v) pane.offset=v end
+local selection,filtered={1}
+local function noop() end
+DyomLayout={scale=1,registerFormScrollPane=noop,styleButton=noop,styleInput=noop,
+    blocked=function() return false end,rowSelection=function() return selection end,
+    filterRows=function(_,ids) filtered=ids end}
+dofile("client/editor_item_panel.lua")
+local page=element("parent")
+local items={{name="Aid",kind="health",model=1240},{name="Cash",kind="object",model=1212}}
+local form=DyomItemPanel.create(page,{title="pick-ups",fields=DyomOptions.pickups,
+    groups={{name="General",keys={"name","kind","model","spawn","hide"}}},
+    rows=function() return items end,caption=function(p) return p.name end,
+    objectives=function() return {"Start","End"} end,say=noop,
+    apply=function(id,v) items[id]=v; return true end})
+local function click(label)
+    for _,control in ipairs(page.children) do
+        if control.text==label then fire(control,"onClientGUIClick","left","up"); return end
+    end
+    error(label)
+end
+guiSetText(form.fields.name.control,"First aid")
+assert(items[1].name=="Aid" and not DyomLayout.beforeSelectPage(page,{}))
+assert(not DyomLayout.beforeSelectRows(page,{2}))
+click("Cancel")
+assert(guiGetText(form.fields.name.control)=="Aid")
+guiSetText(form.fields.name.control,"First aid")
+click("Apply changes")
+assert(items[1].name=="First aid" and items[1].kind=="health" and not form.dirty)
+for _,control in ipairs(page.children) do
+    if control.kind=="edit" then guiSetText(control,"cash") end
+end
+assert(#filtered==1 and filtered[1]==2)
+selection={1,2}
+form.show()
+assert(not form.pane.enabled)
+print("Item panel filters, selection guards, Apply and Cancel passed.")

@@ -18,8 +18,20 @@ DyomClassicMenu = {
     openActions=function() opened.actions = true end, openEquipment=function() opened.equipment = true end,
     openForm=function() opened.form = true end,
 }
+local buttons={}
+function guiCreateButton(x,y,w,h,title)
+    buttons[#buttons+1]={x=x,w=w,title=title}
+    return {}
+end
 local queue = {{kind="jump"}}
 dyomOpenActorActions(1,queue,noop,noop,noop,noop)
+assert(#buttons==9 and buttons[9].title=="Back")
+for i,b in ipairs(buttons) do
+    if i==1 or i==5 then assert(b.x==12)
+    else assert(math.abs(b.x-buttons[i-1].x-buttons[i-1].w-6)<0.001) end
+    if i==4 or i==9 then assert(math.abs(b.x+b.w-452)<0.001) end
+    if i>=5 then assert(b.w==buttons[5].w) end
+end
 assert(not opened.actions and dyomInspectorOpen(),"modern style: the action queue window opens")
 dyomCloseInspector()
 classic = true

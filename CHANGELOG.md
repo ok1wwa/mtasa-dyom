@@ -3,9 +3,29 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
-## Unreleased
+## 0.9.1
 
-### Added
+### Changes in this branch
+
+- **Co-op** — The host runs friendly and enemy actors, AI drivers, police and mission traffic. Followers prefer the host and can switch to a partner while the host is down. Attack and follow drivers target the host with the existing steering. Police prioritise the host within 120 m. Other players can still attract enemy fire.
+- **Movement** — The server advances one actor action waypoint at a time. Observers suppress running when the actor stops moving and receive vehicle drive-by state. Legacy driver paths use the same recorded playback as drawn editor routes. Raw point lists use robotic movement and wait for the full path before ending.
+- **Boarding** — Actors entering standard car seats play a left or right entry clip before the server seats them. This covers the Board objective, following allies and nearby Legacy actors. Instant entry, other vehicle types and the Legacy timeout retain their direct placement.
+- **Enex** — Nearby arrows align to the loaded floor. Enter and Leave prompts fade with the interaction, and the return delay matches the camera fade.
+- **Replay** — New clips store the mission name, seated poses and drive-by state. Playback uses the recorded pose in preference to generic attack animations, aligns the rocket prop to its flight and uses local GTA sound banks with WAV fallback. The library shows Mission and a larger recording status. Older clips without a title show Unknown.
+- **Editor** — Pick-ups and Objects share the Vehicles field layout, filtered lists, draft protection and Apply/Cancel. Details opens the full inspector. Browse objects includes special items. The wheel slows near form boundaries. Action Queue has evenly spaced controls, and Co-op explains invitations and starting a mission.
+
+### Testy w MTA przed wydaniem
+
+- [ ] **Co-op, dwa klienty** — Postaw partnera bliżej wroga. Sprawdź obrażenia u obu graczy, podążanie sojuszników za hostem, powalenie hosta i powrót po reanimacji. Rozdziel graczy na ponad 140 m, a potem wróć w pobliże aktora. Piesi poza zasięgiem hosta mogą zostać uśpieni.
+- [ ] **Policja i ruch** — Włącz Set traffic oraz pościg. Zmień miejscami hosta i partnera. Sprawdź priorytet policji, zgodność ruchu na obu ekranach i brak podwójnego ruchu z opcjonalnym zasobem npchlc_traffic. Przy tym teście zaktualizuj także ten zasób.
+- [ ] **Trasy w GUI i Legacy** — Sprawdź kolejno marsz, sprint, zakręt, pętlę i zatrzymanie. Przejedź trasę w kształcie U, trasę nagraną i narysowaną. Sprawdź koniec trasy oraz oddzielnie Attack i Follow in vehicle.
+- [ ] **Auta i Replay** — Nagraj wsiadanie z obu stron, zajęte miejsce, wysiadanie, zamianę miejsc i drive-by hosta, gościa oraz peda. Zatrzymaj i przewiń przez te zdarzenia. Sprawdź kierunek modelu rakiety, kroki, strzały, przeładowanie i silnik.
+- [ ] **Animacje** — Powtórz tę samą scenę z paczką IFP i bez niej. Porównaj widok hosta, gościa i świeże nagrania obu klientów. Zapisz pierwszy moment pojawienia się błędu i nazwę aktywnego zasobu.
+- [ ] **Enex** — Wejdź dwoma wejściami do wspólnego wnętrza. Sprawdź poziom strzałek, Press E to Enter, Press E to Leave, powrót każdego gracza pod właściwe drzwi i przerwanie przejścia.
+- [ ] **Edytor** — Sprawdź filtrowanie, Apply, Cancel, Move, Delete, Details, cofanie i zapis po ponownym otwarciu. Dodaj obiekt specjalny i własny model. Przewiń rozwinięte sekcje do końca kółkiem i suwakiem. Sprawdź Back w Action Queue oraz zaproszenie w Co-op.
+- [ ] **Biblioteka** — Nagraj dwie różne misje, uruchom zasób ponownie, odtwórz oba nagrania i starszy plik. Sprawdź nazwy, czas, zmianę Enabled/Disabled i czytelność w niższej rozdzielczości.
+
+### Earlier additions from main
 
 - **Classic DYOM menu (optional):** the editor can be used through the boxed keyboard menu of the original DYOM. Switch it on with **Menu style** in the Settings tab (and back with Settings > Menu Style in the menu); the modern editor window stays the default and the choice is remembered. UP / DOWN select, SPACE chooses, LEFT / RIGHT change a value (CTRL: ten steps), F goes back and closes the menu on the main page; the menu key (U) still shows and hides it. F4 switches the mouse on: hovering selects, a click chooses, a right click goes back, the wheel scrolls, and the `<` `>` arrows change a value.
   - **Pages as in DYOM:** Mission Menu (Play, Save, Load, Publish = the ZIP export, New Mission), Settings (Mission Name, Intro Text, Time Limit, Timed Mission, Time Of Day, Weather, plus Reward and Mission Audio), Player, Objectives (Add, Edit, Delete, Select Objective, Put After Selected), Actors, Cars and Pickups (Add, Spawn, Hide, Edit, Delete) and Objects & Effects (Add, Spawn, Hide, Edit, Destroy), Tools (Teleport to Objective, JetPack for editors with the editor jetpack right, Browse Interiors, Play From Selected). Load Mission shows the saved missions as the "Dyom Files" page. Spawn / Hide use the selected objective, like DYOM, and LEFT / RIGHT move them by one objective.
@@ -14,9 +34,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixed
 
-- **Actors walk routes without stopping at every point:** the actor's game now gets a "move" step's whole path at once and walks through the points, slowing down only for the last point of a route that ends (looping routes go round without stopping). Before, it got one point at a time and stood still at each until the server sent the next one. Patrols no longer drop to a walk near every point either. A game that takes an actor over continues from its point on the path.
 - **Player walk / run / crouch with the cutscene:** a legacy DYOM player walk route followed by a cutscene now starts together with that cutscene instead of being walked first; like filmed editor player routes, it carries on through the cutscenes that follow and stops when play resumes (the player is not frozen in those cutscenes and stays where the walk is filmed).
-- **Driver fixes:** a driver that follows or attacks the player and its car are always run by the same player's game (the car stood still when one game steered and another moved it), also in co-op hand-overs, which now include these cars. DYOM "follow" drivers follow from any distance (they waited with the handbrake on beyond 100 m). A car on a route that no player is near enough to have loaded is moved along its route by the server, so it keeps going and is in the right place when a player comes close; aircraft are not.
 
 ## 0.9.0 - Replay Mode
 

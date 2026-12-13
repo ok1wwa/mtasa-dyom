@@ -54,23 +54,32 @@ function updateSquarePopulations()
 	countPopulationInSquares("boats")
 	countPopulationInSquares("planes")
 
-	for player,exists in pairs(players) do
+	-- Private mission dimensions already have DYOM traffic. Generating a second
+	-- population here would give each co-op guest a separate traffic simulation.
+	local private = {}
+	for player in pairs(players) do
+		local dim = getElementDimension(player)
+		if dim ~= 0 and getElementData(player,"dyom:trafficHost") then private[dim] = true end
+	end
+	for player in pairs(players) do
 		local x,y = getElementPosition(player)
 		local dim = getElementDimension(player)
 		x,y = math.floor(x/SQUARE_SIZE),math.floor(y/SQUARE_SIZE)
 
-		for sy = y-4,y+4 do for sx = x-4,x+4 do
-			local square = getPopulationSquare(sx,sy,dim)
-			if not square then
-				square = createPopulationSquare(sx,sy,dim,"spawn")
-			else
-				if x-3 <= sx and sx <= x+3 and y-3 <= sy and sy <= y+3 then
-					square.gen_mode = "nospawn"
+		if not private[dim] then
+			for sy = y-4,y+4 do for sx = x-4,x+4 do
+				local square = getPopulationSquare(sx,sy,dim)
+				if not square then
+					square = createPopulationSquare(sx,sy,dim,"spawn")
 				else
-					square.gen_mode = "spawn"
+					if x-3 <= sx and sx <= x+3 and y-3 <= sy and sy <= y+3 then
+						square.gen_mode = "nospawn"
+					else
+						square.gen_mode = "spawn"
+					end
 				end
-			end
-		end end
+			end end
+		end
 	end
 
 	if colcheck then call(server_coldata,"generateColData",colcheck) end

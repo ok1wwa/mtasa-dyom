@@ -56,6 +56,11 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     handlers,tabs,labels,mx,my={},{},{}
     dofile("client/editor_layout.lua")
     local L=DyomLayout
+    assert(L.scrollStep(0,0,0,false)==0)
+    assert(L.scrollStep(99,600,600,false)==100)
+    assert(L.scrollStep(98,1000,1000,false)<99.5)
+    assert(L.scrollStep(80,500,400,false)==80)
+    assert(L.scrollStep(2,300,300,true)==0)
     local slider={value=50}
     L.registerTextSlider(slider,noop)
     L.registerSettingsControls({},{text="110%"},{text="Version 1"})

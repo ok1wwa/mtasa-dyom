@@ -55,12 +55,12 @@ local function noteAction(e,action,duration,t)
     session.actions[e] = {name=action,start=t,untilTime=t+duration}
 end
 
-local function sound(e,name,t)
+local function sound(e,name,t,item)
     if not session or not session.ids[e] then return end
     local sounds = session.clip.sounds
     if #sounds>=8192 then return end
     local x,y,z = getElementPosition(e)
-    sounds[#sounds+1]={t=t or elapsed(),name=name,x=x,y=y,z=z,interior=getElementInterior(e)}
+    sounds[#sounds+1]={t=t or elapsed(),name=name,item=item,x=x,y=y,z=z,interior=getElementInterior(e)}
 end
 
 local function damage(attacker,weapon)
@@ -93,7 +93,18 @@ local function sample(only,t)
         local f = {t=t,x=x,y=y,z=z,rx=rx or 0,ry=ry or 0,rz=rz or 0,model=model,
             interior=kind=="rocket" and s.rockets[e] or getElementInterior(e),
             alpha=kind=="rocket" and 255 or getElementAlpha(e),shot=s.shot or false}
-        if kind == "vehicle" then
+        if kind == "rocket" then
+            -- Object 345 follows the sampled tangent, even before GTA updates projectile rotation.
+            local track=clip.tracks[id]
+            local prev=track[#track]
+            local dx,dy,dz=getElementVelocity(e)
+            if prev then dx,dy,dz=x-prev.x,y-prev.y,z-prev.z end
+            if dx and dx*dx+dy*dy+dz*dz>0.000001 then
+                f.rx=math.deg(math.atan2(dz,math.sqrt(dx*dx+dy*dy)))
+                f.ry,f.rz=0,-math.deg(math.atan2(dx,dy))
+                if prev and #track==1 then prev.rx,prev.ry,prev.rz=f.rx,f.ry,f.rz end
+            elseif prev then f.rx,f.ry,f.rz=prev.rx,prev.ry,prev.rz end
+        elseif kind == "vehicle" then
             f.engine,f.lights = getVehicleEngineState(e),getVehicleOverrideLights(e)
             f.broken = s.wrecks[e] or isVehicleBlown(e) or false
             local track=clip.tracks[id]
@@ -130,6 +141,7 @@ local function sample(only,t)
                 or last and last.action==f.action and last.actionStart or t) or false
             local car = getPedOccupiedVehicle(e)
             f.vehicle,f.seat = s.ids[car] or false,getPedOccupiedVehicleSeat(e) or false
+            f.driveby = car and isPedDoingGangDriveby and isPedDoingGangDriveby(e) or false
             local block,anim = getPedAnimation(e)
             f.block,f.anim = block or false,anim or false
             f.move,f.dead = getPedMoveState(e) or false,isPedDead(e)
@@ -137,14 +149,15 @@ local function sample(only,t)
             local reloadAnimation = type(anim)=="string" and anim:lower():find("reload",1,true)
             f.reloading = not f.dead and f.item>0 and (nativeReload or reloadAnimation) and true or false
             if f.reloading and not (last and not last.removed and last.reloading and last.item==f.item) then
-                sound(e,"reload",t)
+                sound(e,"reload",t,f.item)
             end
             f.progress = anim and getPedAnimationProgress and getPedAnimationProgress(e) or -1
-            -- Skip skeleton work for inactive background NPCs. Active NPCs and
-            -- all participants use the same pose and position timestamps.
+            -- GTA still reports the occupied seat for much of the exit task.
+            -- Capture those matrices, including the lean outside the vehicle.
             local active = kind=="player" or f.action or f.item>0 or anim or R.stride[f.move]
+                or f.driveby or (getElementData and getElementData(e,"dyom:group"))
             f.hipX,f.hipY,f.hipZ,f.offsets=false,false,false,false
-            f.pose=active and not car and R.skeleton(e,f) or false
+            f.pose=active and R.skeleton(e,f) or false
             f.distance = 0
             if last and not last.removed and not f.vehicle and not f.dead and last.move==f.move
                 and last.shot==f.shot and last.interior==f.interior and not last.vehicle then
@@ -223,7 +236,7 @@ local function shot(weapon,_,_,hx,hy,hz)
     local t=elapsed()
     noteAction(source,"shot",140,t)
     R.shotFX(session,source,weapon,hx,hy,hz,t)
-    sound(source,"shot",t)
+    sound(source,"shot",t,weapon or getPedWeapon(source))
     -- Insert only the actor's keyframe. Other tracks keep their own sample interval.
     record(source,t)
 end
@@ -288,12 +301,13 @@ addEventHandler("onClientVehicleRespawn",resourceRoot,function()
     if session then session.wrecks[source]=nil end
 end)
 
-addEventHandler("dyom:started",resourceRoot,function(host,guests)
+addEventHandler("dyom:started",resourceRoot,function(host,guests,missionName)
     R.stop(true)
     finish()
     R.inMission = true
     if not R.enabled then return end
     session = {clip=R.newClip(),start=getTickCount(),ids={[localPlayer]=1},live={},members={},actions={},wrecks={},wheels={},rockets={},missionSounds={}}
+    session.clip.missionName=missionName
     if host then session.members[host] = true end
     for _,guest in ipairs(guests or {}) do session.members[guest] = true end
     session.clip.tracks[1] = {kind="player",localPlayer=true}

@@ -32,6 +32,8 @@ end
 local moves = {walk="WALK_player",jog="run_player",sprint="sprint_civi",run="run_player"}
 -- Visual poses only. Never replay controls or damage on live mission elements.
 local function animation(f)
+    -- Avoid stacking a generic attack/hit clip on top of a complete recorded pose.
+    if f.pose and f.offsets then return "ped",nil,false end
     if f.dead then return "ped","KO_shot_front",false end
     if f.action=="hit" then return "ped","HIT_front",false end
     if f.action=="strike" then return "ped","FightA_1",true end
@@ -58,9 +60,16 @@ local function pose(e,f,old,p,b,k)
         old = nil
     end
     if isElement(car) and f.seat then
-        if not getPedOccupiedVehicle(e) then warpPedIntoVehicle(e,car,f.seat) end
-        if getPedOccupiedVehicle(e) then return true end
+        local entering = not getPedOccupiedVehicle(e)
+        if entering then warpPedIntoVehicle(e,car,f.seat) end
+        if getPedOccupiedVehicle(e) then
+            if setPedDoingGangDriveby and (entering or not old or old.driveby~=f.driveby or old.vehicle~=f.vehicle or old.seat~=f.seat) then
+                setPedDoingGangDriveby(e,f.driveby==true)
+            end
+            return true
+        end
     end
+    if old and old.driveby and setPedDoingGangDriveby then setPedDoingGangDriveby(e,false) end
     local speed = p.paused and 0 or p.rate
     local block,anim,loop = animation(f)
     local prevBlock,prevAnim
@@ -84,7 +93,7 @@ local function pose(e,f,old,p,b,k)
         local distance = f.distance
         if b.move==f.move and b.distance>=distance then distance=distance+(b.distance-distance)*k end
         setPedAnimationProgress(e,anim,(distance/(2*R.stride[f.move]))%1)
-    elseif f.action and not f.dead then
+    elseif anim and f.action and not f.dead then
         local phase = (p.time-f.actionStart)/lengths[f.action]
         setPedAnimationProgress(e,anim,loop and phase%1 or math.min(phase,1))
     end

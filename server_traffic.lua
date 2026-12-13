@@ -25,16 +25,11 @@ local function isLivingPlayer(p)
         and not isPedDead(p) and getElementAlpha(p) > 0
 end
 
--- Co-op: traffic lives around every player of the mission, not only the host.
+-- Traffic is simulated only where the host has the world loaded.
 local function trafficPlayers(s)
-    local list = {}
-    local function add(player)
-        if isLivingPlayer(player) and getElementInterior(player) == 0
-            and (not s.dim or getElementDimension(player) == s.dim) then list[#list + 1] = player end
-    end
-    add(s.host)
-    for _, guest in ipairs(s.members or {}) do add(guest) end
-    return list
+    if isLivingPlayer(s.host) and getElementInterior(s.host) == 0
+        and (not s.dim or getElementDimension(s.host) == s.dim) then return {s.host} end
+    return {}
 end
 
 local function nearAnyone(players, x, y, z, radius)
@@ -43,11 +38,6 @@ local function nearAnyone(players, x, y, z, radius)
         if getDistanceBetweenPoints3D(px, py, pz, x, y, z) <= radius then return true end
     end
     return false
-end
-
--- one player: the normal amount; every extra player adds half of it (at most double)
-local function trafficScale(players)
-    return math.min(2, 1 + 0.5 * math.max(0, #players - 1))
 end
 
 local function randomChoice(list)
@@ -134,7 +124,7 @@ local function spawnTrafficCarAt(s, target, sx, sy, sz, rot, curNode, nextNode, 
     setElementInterior(veh, 0)
     setElementDimension(veh, s.dim)
     setVehicleEngineState(veh, true)
-    setElementSyncer(veh, target, true)
+    setElementSyncer(veh, s.host, true)
 
     local ped = createPed(randomChoice(T.PED_SKINS), sx, sy, sz + 1.4, rot)
     if not ped then
@@ -143,7 +133,7 @@ local function spawnTrafficCarAt(s, target, sx, sy, sz, rot, curNode, nextNode, 
     end
     setElementInterior(ped, 0)
     setElementDimension(ped, s.dim)
-    setElementSyncer(ped, target, true)
+    setElementSyncer(ped, s.host, true)
     warpPedIntoVehicle(ped, veh, 0)
 
     local cruiseSpeed = math.random(36, 52)
@@ -163,7 +153,7 @@ local function spawnTrafficPedAt(s, target, sx, sy, sz, rot, curNode, nextNode)
     if not ped then return nil end
     setElementInterior(ped, 0)
     setElementDimension(ped, s.dim)
-    setElementSyncer(ped, target, true)
+    setElementSyncer(ped, s.host, true)
     setElementData(ped, "dyom:traffic", { kind = "ped", heading = rot, curNode = curNode, nextNode = nextNode }, true, "deny")
 
     return { ped = ped }
@@ -192,18 +182,18 @@ addEventHandler("dyom:trafficSpawnPoint", resourceRoot, function(reqId, sx, sy, 
 
     local s = sessions[req.host]
     if not s or not s.enabled or not s.dim then return end
-    local scale = trafficScale(trafficPlayers(s))
+    if client ~= s.host or #trafficPlayers(s)==0 then return end
     sx, sy, sz, rot = tonumber(sx), tonumber(sy), tonumber(sz), tonumber(rot) or 0
     if not (sx and sy and sz) then return end
 
     if req.kind == "vehicle" then
-        local maxCars = math.floor(clamp(s.carDensity, 0, 2.0) * 8 * scale + 0.5)
+        local maxCars = math.floor(clamp(s.carDensity, 0, 2.0) * 8 + 0.5)
         if #s.vehicles < maxCars then
             local u = spawnTrafficCarAt(s, client, sx, sy, sz, rot, tonumber(curNode), tonumber(nextNode), tonumber(lane) or 0)
             if u then s.vehicles[#s.vehicles + 1] = u end
         end
     elseif req.kind == "ped" then
-        local maxPeds = math.floor(clamp(s.pedDensity, 0, 2.0) * 10 * scale + 0.5)
+        local maxPeds = math.floor(clamp(s.pedDensity, 0, 2.0) * 10 + 0.5)
         if #s.peds < maxPeds then
             local u = spawnTrafficPedAt(s, client, sx, sy, sz, rot, tonumber(curNode), tonumber(nextNode))
             if u then s.peds[#s.peds + 1] = u end
@@ -216,13 +206,6 @@ addEvent("dyom:trafficGone", true)
 addEventHandler("dyom:trafficGone", resourceRoot, function(ped, veh)
     if source ~= resourceRoot or not client then return end
     local s = sessions[client]
-    if not s then
-        for _, session in pairs(sessions) do
-            for _, guest in ipairs(session.members or {}) do
-                if guest == client then s = session end
-            end
-        end
-    end
     if not s then return end
     for i = #s.vehicles, 1, -1 do
         local u = s.vehicles[i]
@@ -277,21 +260,17 @@ setTimer(function()
                     end
                 end
 
-                local scale = trafficScale(players)
-                local maxCars = math.floor(clamp(s.carDensity, 0, 2.0) * 8 * scale + 0.5)
-                local maxPeds = math.floor(clamp(s.pedDensity, 0, 2.0) * 10 * scale + 0.5)
+                local maxCars = math.floor(clamp(s.carDensity, 0, 2.0) * 8 + 0.5)
+                local maxPeds = math.floor(clamp(s.pedDensity, 0, 2.0) * 10 + 0.5)
 
-                -- take turns between the players, so traffic appears around each of them
                 if #s.vehicles < maxCars and (now - (s.lastCarAt or 0)) >= 900 then
                     s.lastCarAt = now
-                    s.carTurn = (s.carTurn or 0) % #players + 1
-                    requestClientSpawn(s, "vehicle", players[s.carTurn])
+                    requestClientSpawn(s, "vehicle", s.host)
                 end
 
                 if #s.peds < maxPeds and (now - (s.lastPedAt or 0)) >= 800 then
                     s.lastPedAt = now
-                    s.pedTurn = (s.pedTurn or 0) % #players + 1
-                    requestClientSpawn(s, "ped", players[s.pedTurn])
+                    requestClientSpawn(s, "ped", s.host)
                 end
             end
         end
@@ -360,6 +339,7 @@ local function cleanupSession(host)
     local s = sessions[host]
     if not s then return end
     sessions[host] = nil
+    if isElement(host) then removeElementData(host,"dyom:trafficHost") end
     clearSessionTraffic(s)
     syncExternalTrafficResource()
 end
@@ -375,6 +355,7 @@ T._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
         if not rec then return end
         missionByHost[host] = rec
 
+        setElementData(host,"dyom:trafficHost",true,false,"deny")
         sessions[host] = {
             host = host,
             members = type(a2) == "table" and a2 or {},

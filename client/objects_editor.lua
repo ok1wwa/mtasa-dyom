@@ -15,7 +15,7 @@ local liveMission = nil
 local objects = {}           -- live array of placed object specs
 local openObjectInspector, editSelected
 local getOriginalItems
-local objectActions = {}
+local itemPanel
 DyomObjectsEditor = {}
 local E = DyomObjectsEditor
 local routeEdit   -- {idx=, row=, hadPoints=} while route points are being placed
@@ -27,13 +27,6 @@ local missionTesting = false
 -- UI handles
 local objectsPage = nil
 local placedGrid = nil
-local catalogGrid = nil
-local resetCatalogScroll
-local catalogRows = {}
-local searchEdit, catCombo, modelEdit, spawnEdit, hideEdit, brkCheck
-local categoryIndex = 0
-local brkLabel = nil
-
 -- MTA Map Editor interactive session state
 local mapEd = nil
 
@@ -124,6 +117,7 @@ local function fillPlacedList(keepSel)
         guiGridListSetItemText(placedGrid, row, 2, stageStr, false, false)
         guiGridListSetItemText(placedGrid, row, 3, ("%s [%d]%s"):format(obj.name or "Object", obj.model, brkTag), false, false)
     end
+    if itemPanel then itemPanel.filter(false) end
     if keepSel and objects[keepSel] then L.selectRows(objectsPage,{keepSel},keepSel,true)
     else L.restoreRows(objectsPage) end
 end
@@ -168,12 +162,8 @@ function E.edit(index)
     if editSelected then editSelected(index) end
 end
 
-function E.selectionChanged(count)
-    for _,action in ipairs(objectActions) do
-        if isElement(action.element) then
-            guiSetEnabled(action.element,action.multiple and count > 0 or count == 1)
-        end
-    end
+function E.selectionChanged()
+    if itemPanel then itemPanel.show() end
 end
 
 local origTriggerServer = triggerServerEvent
@@ -709,163 +699,28 @@ function getOriginalItems()
     return originalItems
 end
 
-local function fillCatalog()
-    if not isElement(catalogGrid) then return end
-    guiGridListClear(catalogGrid)
-    if resetCatalogScroll then resetCatalogScroll() end
-    catalogRows = {}
-    local catIdx = categoryIndex
-    local selectedCat = O.CATEGORIES[(catIdx and catIdx >= 0) and (catIdx + 1) or 1] or O.CATEGORY_ORIGINAL
-    local query = (guiGetText(searchEdit) or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-
-    local source = (selectedCat == O.CATEGORY_ORIGINAL) and getOriginalItems() or O.CATALOG
-    for _, item in ipairs(source) do
-        local catOk = (selectedCat == O.CATEGORY_ORIGINAL) or (selectedCat == O.CATEGORY_ALL) or (item.cat == selectedCat)
-        local queryOk = (query == "")
-            or item.name:lower():find(query, 1, true)
-            or tostring(item.model):find(query, 1, true)
-        if catOk and queryOk then
-            local row = guiGridListAddRow(catalogGrid)
-            guiGridListSetItemText(catalogGrid, row, 1, tostring(item.model), false, true)
-            guiGridListSetItemText(catalogGrid, row, 2, item.name .. (item.breakable and " [BRK]" or ""), false, false)
-            catalogRows[#catalogRows + 1] = item
-        end
-    end
+local function browseObjects()
+    local items={{label="Security camera",value="camera"},{label="Effect",value="effect"},
+        {label="Sound",value="sound"},{label="Custom model ID",value="custom"}}
+    local categories={}
+    for i,name in ipairs(O.CATEGORIES) do categories[i]={label=name,value=i} end
+    DyomPicker.open{title="Browse objects",groups={{name="Model categories",items=categories},
+        {name="Special and custom",items=items}},onPick=function(choice)
+        if type(choice)=="number" then
+            P.browse("Object catalogue","object",E.catalogue(choice),nil,function(item)
+                E.placeNew("object",item.model,0,0,item.breakable,(item.name:gsub("^%d+%.%s*","")))
+            end)
+        elseif choice=="custom" then
+            dyomOpenInspector("Custom object",{{key="model",label="Model ID",default=1225,min=321,max=19999}}, {},
+                function(v) return true,nil,function() E.placeNew("object",v.model) end end)
+        else E.placeNew(choice) end
+    end}
 end
 
 local function buildObjectsTab()
     if not L or not isElement(L.window) or isElement(objectsPage) then return end
-    local sc = L.scale or 1
     objectsPage = L.objects
     L.onTabSelected(objectsPage,fillPlacedList)
-
-    local fieldHeight = 23
-    local function fieldLabel(text,x,y,w)
-        return L.createFieldLabel(objectsPage,text,x,y,w,fieldHeight)
-    end
-    local function btn(text, x, y, w, h, fn)
-        local el = guiCreateButton(x * sc, y * sc, w * sc, (h or 26) * sc, text, false, objectsPage)
-        L.styleButton(el,objectsPage,text,x,y,w,h or 26)
-        addEventHandler("onClientGUIClick", el, function(b, st)
-            if b == "left" and (not st or st == "up") then fn() end
-        end, false)
-        return el
-    end
-    local function selectedAction(control,multiple)
-        objectActions[#objectActions+1] = {element=control,multiple=multiple}
-        guiSetEnabled(control,false)
-        return control
-    end
-
-    fieldLabel("Category", 10, 5, 66)
-    local categoryItems = {}
-    for index, cName in ipairs(O.CATEGORIES) do categoryItems[index] = {label = cName, value = index - 1} end
-    catCombo = btn(O.CATEGORIES[1], 78, 5, 308, 24, function()
-        DyomPicker.open{title = "Object category", items = categoryItems, current = categoryIndex, onPick = function(index)
-            categoryIndex = index
-            guiSetText(catCombo, O.CATEGORIES[index + 1])
-            fillCatalog()
-        end}
-    end)
-
-    fieldLabel("Search", 10, 33, 66)
-    searchEdit = guiCreateEdit(78 * sc, 33 * sc, 190 * sc, fieldHeight * sc, "", false, objectsPage)
-    addEventHandler("onClientGUIChanged", searchEdit, fillCatalog, false)
-
-    fieldLabel("Model", 274, 33, 42)
-    modelEdit = guiCreateEdit(318 * sc, 33 * sc, 68 * sc, fieldHeight * sc, "1225", false, objectsPage)
-    guiEditSetMaxLength(modelEdit, 6)
-    addEventHandler("onClientGUIChanged", modelEdit, function()
-        if isTimer(previewTimer) then killTimer(previewTimer) end
-        previewTimer = setTimer(function() setPreviewModel(guiGetText(modelEdit)) end, 300, 1)
-    end, false)
-
-    -- Compact catalog list (h=112) so nothing pushes into the bottom mission buttons
-    catalogGrid = guiCreateGridList(10 * sc, 62 * sc, 376 * sc, 112 * sc, false, objectsPage)
-    guiGridListSetSortingEnabled(catalogGrid, false)
-    guiGridListAddColumn(catalogGrid, "Model", 0.22)
-    guiGridListAddColumn(catalogGrid, "Object Name", 0.72)
-    local function selectCatalogRow(row)
-        local item = catalogRows[row + 1]
-        if item then
-            guiSetText(modelEdit, tostring(item.model))
-            setPreviewModel(item.model)
-            guiCheckBoxSetSelected(brkCheck, item.breakable == true)
-        end
-    end
-    addEventHandler("onClientGUIClick", catalogGrid, function(button,state)
-        if button ~= "left" or (state and state ~= "up") or (L.blocked and L.blocked()) then return end
-        selectCatalogRow(guiGridListGetSelectedItem(catalogGrid))
-    end, false)
-    resetCatalogScroll = L.registerList(objectsPage,catalogGrid,{{"Model ID",80},{"Object Name",265}},{
-        x=10,y=62,w=376,h=112,rowHeight=16,select=selectCatalogRow,
-    })
-
-    fieldLabel("Spawn at", 10, 181, 60)
-    spawnEdit = guiCreateEdit(72 * sc, 181 * sc, 48 * sc, fieldHeight * sc, "0", false, objectsPage)
-    fieldLabel("Hide at", 130, 181, 50)
-    hideEdit = guiCreateEdit(182 * sc, 181 * sc, 48 * sc, fieldHeight * sc, "0", false, objectsPage)
-    brkCheck = guiCreateCheckBox(244 * sc, 181 * sc, 18 * sc, fieldHeight * sc, "", true, false, objectsPage)
-    brkLabel = fieldLabel("Breakable", 266, 181, 110)
-
-    btn("Place object (Map Editor)", 10, 214, 184, 28, function()
-        local model = tonumber(guiGetText(modelEdit))
-        if not model or model < 321 or model > 19999 then
-            return say("Enter a valid GTA object Model ID (321–19999).")
-        end
-        local sp = clamp(math.floor(tonumber(guiGetText(spawnEdit)) or 0), 0, 100)
-        local hd = clamp(math.floor(tonumber(guiGetText(hideEdit)) or 0), 0, 100)
-        if hd > 0 and hd < sp then
-            return say("Hide objective ID must be 0 or >= Spawn objective ID.")
-        end
-        local spec = O.defaultObject(model, 0, 0, 0, 0, 0, 0, getElementInterior(localPlayer))
-        local picked = catalogRows[guiGridListGetSelectedItem(catalogGrid) + 1]
-        if picked and picked.model == model and picked.cat == O.CATEGORY_ORIGINAL then
-            spec.name = (picked.name:gsub("^%d+%.%s*", ""))
-        end
-        spec.spawn = sp
-        spec.hide = hd
-        spec.breakable = guiCheckBoxGetSelected(brkCheck)
-        spec.bar = spec.breakable
-        startMapEditor(spec, nil)
-    end)
-
-    selectedAction(btn("Move / Rotate in 3D", 202, 214, 184, 28, function()
-        E.move(guiGridListGetSelectedItem(placedGrid) + 1)
-    end))
-
-    btn("Place security camera", 202, 280, 184, 26, function()
-        local sp = clamp(math.floor(tonumber(guiGetText(spawnEdit)) or 0), 0, 100)
-        local hd = clamp(math.floor(tonumber(guiGetText(hideEdit)) or 0), 0, 100)
-        if hd > 0 and hd < sp then return say("Hide objective ID must be 0 or >= Spawn objective ID.") end
-        local spec = O.defaultObject(O.CAMERA_MODEL, 0, 0, 0, 0, 0, 0, getElementInterior(localPlayer))
-        spec.name,spec.spawn,spec.hide = "Security Camera",sp,hd
-        spec.breakable,spec.bar,spec.collisions = false,false,false
-        spec.camera = O.defaultCamera()
-        startMapEditor(spec, nil)
-    end)
-
-    btn("Place effect", 10, 312, 184, 26, function()
-        local sp = clamp(math.floor(tonumber(guiGetText(spawnEdit)) or 0), 0, 100)
-        local hd = clamp(math.floor(tonumber(guiGetText(hideEdit)) or 0), 0, 100)
-        if hd > 0 and hd < sp then return say("Hide objective ID must be 0 or >= Spawn objective ID.") end
-        local spec = O.defaultObject(O.EFFECT_MODEL, 0, 0, 0, 0, 0, 0, getElementInterior(localPlayer))
-        spec.name,spec.spawn,spec.hide = "Effect",sp,hd
-        spec.breakable,spec.bar,spec.collisions = false,false,false
-        spec.effect = O.defaultEffect()
-        startMapEditor(spec, nil)
-    end)
-
-    btn("Place sound", 202, 312, 184, 26, function()
-        local sp = clamp(math.floor(tonumber(guiGetText(spawnEdit)) or 0), 0, 100)
-        local hd = clamp(math.floor(tonumber(guiGetText(hideEdit)) or 0), 0, 100)
-        if hd > 0 and hd < sp then return say("Hide objective ID must be 0 or >= Spawn objective ID.") end
-        local spec = O.defaultObject(O.SOUND_MODEL, 0, 0, 0, 0, 0, 0, getElementInterior(localPlayer))
-        spec.name,spec.spawn,spec.hide = "Sound",sp,hd
-        spec.breakable,spec.bar,spec.collisions = false,false,false
-        spec.sound = O.defaultSound()
-        startMapEditor(spec, nil)
-    end)
 
     local MOVE_PREFIX = "mv_"
     local function routeToPath(points)
@@ -1149,32 +1004,48 @@ local function buildObjectsTab()
         end
         openObjectInspector(idx)
     end
-    selectedAction(btn("Edit selected", 10, 248, 120, 26, function()
-        if #L.rowSelection(objectsPage) == 1 then editSelected(L.rowSelection(objectsPage)[1]) end
-    end))
-    selectedAction(btn("Clone object", 138, 248, 120, 26, function() if E.clone then E.clone() end end),true)
-    selectedAction(btn("Go to object", 266, 248, 120, 26, function()
-        local index = guiGridListGetSelectedItem(placedGrid) + 1
-        if E.goTo then E.goTo(index) end
-    end))
-    selectedAction(btn("Delete selected", 10, 280, 184, 26, function() if E.remove then E.remove() end end),true)
-
-    btn("Preview catalogue",10,344,184,26,function()
-        P.browse("Object catalogue","object",catalogRows,tonumber(guiGetText(modelEdit)),function(item)
-            for i,entry in ipairs(catalogRows) do
-                if entry == item then
-                    guiGridListSetSelectedItem(catalogGrid,i-1,1)
-                    selectCatalogRow(i-1)
-                    return
-                end
-            end
-        end)
-    end)
-    for _,input in ipairs({searchEdit,modelEdit,spawnEdit,hideEdit}) do L.styleInput(input,objectsPage) end
-    L.alignFormTop(objectsPage,5,catalogGrid)
     placedGrid = L.createRightList(objectsPage)
-
-    fillCatalog()
+    itemPanel = DyomItemPanel.create(objectsPage,{
+        title="objects",fields=O.inspectorFields,labels={name="Object name",model="Model ID"},
+        groups={{name="General",keys={"name","model","spawn","hide","scale","frozen","collisions","doublesided"}},
+            {name="Damage",keys={"breakable","hp","bar"}},
+            {name="Marker",keys={"arrow","arrowSize","arrowColor"}},
+            {name="Position and rotation",keys={"x","y","z","rx","ry","rz"}}},
+        special={"model","scale","frozen","collisions","doublesided","breakable","hp","bar","arrow","arrowSize","arrowColor"},
+        say=say,rows=E.rows,add=browseObjects,details=editSelected,move=E.move,remove=E.remove,
+        objectives=function()
+            local names={}
+            for i,o in ipairs(liveMission and liveMission.objectives or {}) do
+                names[i]=DyomOptions.names[o.type] or o.type
+            end
+            return names
+        end,
+        caption=function(obj)
+            return (obj.name or "").." "..obj.model.." "..(obj.camera and "camera" or obj.effect and "effect" or obj.sound and "sound" or "")
+        end,
+        apply=function(id,changes)
+            local candidate={}
+            for k,v in pairs(objects[id]) do candidate[k]=v end
+            for k,v in pairs(changes) do candidate[k]=v end
+            local normalized=O.normalize(candidate)
+            if not normalized then return false,"Check the object properties." end
+            local updated={unpack(objects)}
+            updated[id]=normalized
+            local encoded,reason=O.encode(updated)
+            if not encoded then return false,reason end
+            objects=updated
+            E.commit(liveMission,encoded)
+            E.recordMission()
+            return true
+        end,
+    })
+    local modelEdit=itemPanel.fields.model.control
+    addEventHandler("onClientGUIChanged",modelEdit,function()
+        if isTimer(previewTimer) then killTimer(previewTimer) end
+        previewTimer=setTimer(function()
+            setPreviewModel(#L.rowSelection(objectsPage)==1 and guiGetText(modelEdit) or nil)
+        end,300,1)
+    end,false)
     fillPlacedList()
 end
 
