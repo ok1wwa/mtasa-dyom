@@ -1,10 +1,34 @@
 local R = DyomReplay
 -- Joint rotations are local. Pelvis translation is recorded in world coordinates.
-local bones={1,2,3,4,5,21,22,23,24,31,32,33,34,41,42,43,44,51,52,53,54}
--- Position writes affect individual matrices, including the small child bones.
 local joints={0,1,2,3,4,5,6,7,8,21,22,23,24,25,26,31,32,33,34,35,36,41,42,43,44,51,52,53,54,201,301,302}
 local function pack(v)
     return math.max(0,math.min(254,math.floor(v*127+127.5)))
+end
+
+-- Store each joint relative to the pelvis in world axes. Separate positions
+-- preserve the recorded lean even when GTA evaluates a different idle pose.
+local function millimeters(v)
+    local n=math.floor(v*1000+32768.5)
+    return string.char(math.floor(n/256),n%256)
+end
+
+local function offsets(e,x,y,z)
+    local result={}
+    for i,bone in ipairs(joints) do
+        local bx,by,bz=getElementBonePosition(e,bone)
+        if bx and (bx-x)^2+(by-y)^2+(bz-z)^2<9 then
+            result[i]=millimeters(bx-x)..millimeters(by-y)..millimeters(bz-z)
+        else
+            result[i]=string.rep(string.char(0),6)
+        end
+    end
+    return table.concat(result)
+end
+
+local function read(data,i)
+    local a,b,c,d,e,f=data:byte(i,i+5)
+    if a==0 then return end
+    return (256*a+b-32768)/1000,(256*c+d-32768)/1000,(256*e+f-32768)/1000
 end
 
 function R.skeleton(e,frame)
@@ -14,10 +38,11 @@ function R.skeleton(e,frame)
         -- Ignore stale matrices on spawn or teleport.
         if x and (x-frame.x)^2+(y-frame.y)^2+(z-frame.z)^2<4 then
             frame.hipX,frame.hipY,frame.hipZ=x,y,z
+            frame.offsets=offsets(e,x,y,z)
         end
     end
     local result={}
-    for i,bone in ipairs(bones) do
+    for i,bone in ipairs(joints) do
         local x,y,z,w=getElementBoneQuaternion(e,bone)
         result[i]=x and string.char(pack(x),pack(y),pack(z),pack(w)) or string.char(255,0,0,0)
     end
@@ -30,7 +55,7 @@ function R.applySkeleton()
     local e=p.elements[1]
     if not isElement(e) or not p.fromPose then return end
     local a,b,k=p.fromPose,p.toPose,p.blend
-    for i,bone in ipairs(bones) do
+    for i,bone in ipairs(joints) do
         local pos=4*i-3
         local x,y,z,w=a:byte(pos,pos+3)
         if x~=255 then
@@ -48,18 +73,23 @@ function R.applySkeleton()
     end
     updateElementRpHAnim(e)
 
-    -- Rebuilding the hierarchy discards position edits. Translate the entire
-    -- rendered skeleton afterwards, leaving the ped and camera path untouched.
+    -- Position writes must follow the hierarchy rebuild. Never accumulate
+    -- corrections from a previous crouch, seek, or paused frame.
     local from,to=p.fromFrame,p.toFrame
-    if not from.hipX then return end
-    if not to.hipX then to=from end
-    local x,y,z=getElementBonePosition(e,1)
-    if not x then return end
-    local dx=from.hipX+(to.hipX-from.hipX)*k-x
-    local dy=from.hipY+(to.hipY-from.hipY)*k-y
-    local dz=from.hipZ+(to.hipZ-from.hipZ)*k-z
-    for _,bone in ipairs(joints) do
-        local bx,by,bz=getElementBonePosition(e,bone)
-        if bx then setElementBonePosition(e,bone,bx+dx,by+dy,bz+dz) end
+    if not from.offsets then return end
+    if not to.offsets then to=from end
+    local x=from.hipX+(to.hipX-from.hipX)*k
+    local y=from.hipY+(to.hipY-from.hipY)*k
+    local z=from.hipZ+(to.hipZ-from.hipZ)*k
+    for i,bone in ipairs(joints) do
+        local pos=6*i-5
+        local dx,dy,dz=read(from.offsets,pos)
+        if dx then
+            local tx,ty,tz=read(to.offsets,pos)
+            if tx then
+                dx,dy,dz=dx+(tx-dx)*k,dy+(ty-dy)*k,dz+(tz-dz)*k
+            end
+            setElementBonePosition(e,bone,x+dx,y+dy,z+dz)
+        end
     end
 end
