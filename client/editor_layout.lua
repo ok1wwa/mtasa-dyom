@@ -767,8 +767,12 @@ local function drawFrame(title,subtitle)
         local noun = ({[L.actors]="Actor",[L.vehicles]="Vehicle",[L.objects]="Object",[L.pickups]="Pick-up",[L.objectives]="Objective"})[selected]
         subtitle = id and (noun.."  "..id) or noun.." properties"
         if selected~=L.actors and selected~=L.vehicles then
-            local hint = selected==L.objects and "Select an object, or right-click for more actions."
-                or "Select a row to edit  /  Right-click for actions"
+            local hints = {
+                [L.objects]="Place and manage objects in your mission.",
+                [L.pickups]="Place and manage pick-ups in your mission.",
+                [L.objectives]="Create and arrange your mission objectives.",
+            }
+            local hint = hints[selected] or "Select a row to edit, or right-click for actions."
             textAt(hint,68,188,370,29,colors.muted,1,"default","left")
         end
     end
