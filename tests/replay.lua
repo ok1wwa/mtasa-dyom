@@ -62,7 +62,7 @@ function destroyElement(e) live=live-1; e.deleted=true end
 function setElementPosition(e,x) e.x=x end
 function getCameraMatrix() return 1,2,3,4,5,6 end
 for name in ([[
-    isPedDead getPedMoveState getPedAnimation isVehicleBlown getVehicleEngineState
+    engineRemoveShaderFromWorldTexture isPedDead getPedMoveState getPedAnimation isVehicleBlown getVehicleEngineState
     setElementAlpha setElementInterior setElementDimension setElementCollisionsEnabled
     setElementFrozen setElementRotation setPedAnimationSpeed getPedControlState getKeyState setVehicleColor setVehicleDamageProof
     setVehiclePanelState setVehicleOverrideLights setVehicleEngineState setCameraInterior
@@ -71,7 +71,7 @@ for name in ([[
 ]]):gmatch("%S+") do _G[name]=noop end
 DyomLayout = {setVisible=noop}
 R.clearPreview,R.restorePreview = noop,noop
-for _,file in ipairs({"camera","player","gui","recorder"}) do dofile("client/replay/"..file..".lua") end
+for _,file in ipairs({"camera","skeleton","audio","player","gui","recorder"}) do dofile("client/replay/"..file..".lua") end
 handlers["dyom:started"]()
 now,localPlayer.car = 100,car
 handlers.sample()
@@ -161,3 +161,42 @@ local filmed=R.clip.tracks[1]
 assert(R.clip.events[1].t==50 and R.clip.events[1].label=="Cutscene 2")
 assert(select(3,R.at(filmed,49))==0 and R.at(filmed,50).x==5)
 assert(select(3,R.at(filmed,75))==0 and select(3,R.at(filmed,125))==0.5)
+
+local played,updated=0,0
+function playSound3D(path)
+    assert(io.open(path,"rb")):close()
+    played=played+1
+    return {}
+end
+function stopSound(e) e.deleted=true end
+setSoundPaused,setSoundSpeed,setSoundVolume,setSoundMaxDistance=noop,noop,noop,noop
+function blowVehicle(e,explode) assert(not explode); e.wreck=true end
+function getElementBoneQuaternion() return 0,0,0,now==2000 and 1 or -1 end
+function setElementBoneQuaternion(e,bone,x,y,z,w) assert(math.abs(w)==1) end
+function updateElementRpHAnim() updated=updated+1 end
+function getPedMoveState() return "walk" end
+world.vehicle={car}
+now=2000
+handlers["dyom:started"]()
+now,localPlayer.x=2050,7
+handlers.sample()
+now,source=2100,car
+handlers.onClientVehicleExplode()
+now=2300
+handlers["dyom:ended"]()
+R.play()
+local frame=handlers.onClientPreRender
+frame(25)
+handlers.onClientPedsProcessed()
+assert(updated==1 and R.playing.elements[1].x==6.5)
+frame(90)
+assert(played==2 and R.playing.elements[2].wreck)
+R.seek(25)
+frame(0)
+assert(not R.playing.elements[2].wreck and played==2)
+R.seek(150)
+frame(0)
+assert(R.playing.elements[2].wreck and played==2)
+R.stop()
+assert(not handlers.onClientPedsProcessed and live==0)
+print("Replay skeletal interpolation, sound timing and reversible wrecks passed.")

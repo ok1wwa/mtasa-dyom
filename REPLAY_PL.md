@@ -20,7 +20,7 @@ W zakładce Replay można wyłączyć domyślne nagrywanie, odtworzyć ostatnią
 
 ## Granice wierności
 
-Zapisywane są dostępne klientowi postacie uczestników oraz streamowane pojazdy, aktorzy i obiekty zasobu w wymiarze gracza. Zniknięcie ze streamingu wygląda jak usunięcie. Krótkie zdarzenia między próbkami mogą zniknąć. Ponowne rozpoczęcie zamyka poprzednią próbę. Śmierć i wrak są przybliżone pozą i uszkodzeniem paneli. Wejście do auta jest zmianą miejsca bez pełnej animacji. Animacje ataku i trafienia są przybliżone, bez symulacji obrażeń i pocisków. Faza animacji po przewinięciu, kolory niestandardowe, modyfikacje aut, dźwięk, efekty, znaczniki, pogoda i fizyka nie są wiernie rekonstruowane. Otoczenie poza kopiami pozostaje światem edytora. Brakujące modele mogą powodować luki.
+Zapisywane są dostępne klientowi postacie uczestników oraz streamowane pojazdy, aktorzy i obiekty zasobu w wymiarze gracza. Zniknięcie ze streamingu wygląda jak usunięcie. Krótkie zdarzenia między próbkami mogą zniknąć. Ponowne rozpoczęcie zamyka poprzednią próbę. Śmierć jest przybliżona pozą. Zniszczenie zamienia lokalną kopię pojazdu we wrak bez generowania eksplozji w świecie edytora. Cofnięcie przed ten moment odtwarza sprawny pojazd. Wejście do auta jest zmianą miejsca bez pełnej animacji. Animacje ataku i trafienia są przybliżone, bez symulacji obrażeń i pocisków. Faza animacji po przewinięciu, kolory niestandardowe, modyfikacje aut, dźwięk, efekty, znaczniki, pogoda i fizyka nie są wiernie rekonstruowane. Otoczenie poza kopiami pozostaje światem edytora. Brakujące modele mogą powodować luki.
 
 Przed zwiększeniem limitów warto zmierzyć pamięć i czas klatki w dużej misji kooperacyjnej. Następny krok to zapis fazy animacji i dokładniejsze zdarzenia dla krótkotrwałych elementów.
 
@@ -29,3 +29,11 @@ Przed zwiększeniem limitów warto zmierzyć pamięć i czas klatki w dużej mis
 Trasa bezpośrednio przed cutscenką rozpoczyna się po ustawieniu pierwszego kadru. W edytorze zaznaczenie „Finish the route before a following cutscene” nadal wymusza przejście trasy przed ujęciem. W importowanych misjach DYOM trasa legacyWalk bezpośrednio przed cutscenką korzysta z czasu tego ujęcia. Jeśli ujęcie jest krótsze niż trasa, kolejny cel przerywa marsz.
 
 Do testu ustaw trasę, trzysekundową cutscenkę i kolejny cel. Sprawdź oba ustawienia opcji oraz pominięcie ujęcia. W Replay cofnij do początku oznaczonego „Cutscene”. Pozycja z ujęcia nie powinna wpływać na ruch przed nim. Replay zachowuje własną kamerę.
+
+## Ruch i dźwięk
+
+Na klientach z obsługą kwaternionów kości moduł skeleton.lua zapisuje orientację 21 kości lokalnego gracza poza pojazdem (84 bajty na pozę). Odtwarzacz interpoluje pomiędzy próbkami co 50 ms. Bez tych funkcji korzysta z animacji bazowych i wiąże fazę kroku z przebytą odległością. Nagrane animacje nazwane korzystają z postępu udostępnianego przez MTA.
+
+Moduł audio.lua odtwarza cztery syntetyczne efekty przestrzenne z plików WAV (kroki, trafienia, strzały, zniszczenie pojazdu). Klip mieści do 8192 zdarzeń dźwiękowych. Limit równoczesnych dźwięków wynosi 24. Przewijanie wycisza poprzednie efekty i pomija zdarzenia z przeskoczonego odcinka.
+
+Test w grze obejmuje marsz z zatrzymaniem, zmianę kierunku, trzymanie wyposażenia bez strzału i zniszczenie auta. Sprawdź ruch z boku w tempie 0,25×, pauzę podczas kroku, widoczność błysku i cofnięcie przed zniszczenie. Po ponownym przejściu przez moment zniszczenia sprawdź stan wraku oraz pojedynczy dźwięk.
