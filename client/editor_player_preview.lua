@@ -59,10 +59,10 @@ end
 
 local function canCapture()
     if animation then
-        return guiGetVisible(L.window) and isCursorShowing() and not isMTAWindowActive()
+        return not L.classic and guiGetVisible(L.window) and isCursorShowing() and not isMTAWindowActive()
             and not dyomCameraBusy() and not P.isOpen()
     end
-    return appearance and guiGetVisible(L.window) and L.selectedPage()==L.player and isCursorShowing()
+    return appearance and not L.classic and guiGetVisible(L.window) and L.selectedPage()==L.player and isCursorShowing()
         and not isMTAWindowActive() and not (L.blocked and L.blocked()) and not dyomCameraBusy()
 end
 

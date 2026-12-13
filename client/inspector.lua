@@ -5,6 +5,7 @@ local active
 local cancelActive
 
 function dyomCloseInspector()
+ if DyomClassicMenu then DyomClassicMenu.closeForms() end
  if not active then return end
  if DyomAnimationBrowser then DyomAnimationBrowser.close() end
  if DyomPlayerPreview then DyomPlayerPreview.stopAnimation() end
@@ -16,6 +17,9 @@ end
 
 function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,selection)
  dyomCloseInspector()
+ if classicForms() then
+  return DyomClassicMenu.openActions(actorId,queue,editStep,placeStep,changed,onBack,selection)
+ end
  local sw,sh = guiGetScreenSize()
  local w,h = math.min(464,sw-12),math.min(362,sh-12)
  local frame = guiCreateWindow((sw-w)/2,(sh-h)/2,w,h,("Actor ID %d – Action queue"):format(actorId),false)
@@ -89,11 +93,17 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
 end
 
 function dyomInspectorOpen()
- return isElement(active)
+ return isElement(active) or (DyomClassicMenu ~= nil and DyomClassicMenu.formOpen())
+end
+
+-- The classic DYOM menu shows these forms as menu pages (client/classic_menu.lua).
+local function classicForms()
+ return DyomClassicMenu and DyomClassicMenu.wantsForms()
 end
 
 function dyomOpenEquipment(player,onApply)
  dyomCloseInspector()
+ if classicForms() then return DyomClassicMenu.openEquipment(player,onApply) end
  local sw,sh = guiGetScreenSize()
  local w,h = math.min(454,sw-12),math.min(510,sh-12)
  local frame = guiCreateWindow(math.max(5,(sw-w)/2),math.max(5,(sh-h)/2),w,h,"Player equipment",false)
@@ -341,8 +351,99 @@ local function bindClothingMenus(category,item,current)
  end
 end
 
+-- Recorded vehicle routes and the vehicle workshop, shared by the inspector window and the classic menu.
+-- fail(message) reports a problem; on success the form is closed (without its cancel action).
+function dyomInspectorRecordRoute(title,row,result,isRouteObj,onApply,fail)
+ if not (C and dyomStartVehicleRecord) then return fail("Route recording is not available.") end
+ local spec
+ if isRouteObj then
+  if result.routeAction == "stop" then return fail("Set Action to Drive before recording a route.") end
+  local car = dyomGetTrackedVehicle and dyomGetTrackedVehicle(result.target)
+  if not car then return fail("Place Vehicle ID " .. tostring(result.target) .. " first.") end
+  spec = {
+   model=car.model, x=car.x, y=car.y, z=car.z, rot=car.rot,
+   interior=car.interior, paintPrimary=car.paintPrimary,
+   paintSecondary=car.paintSecondary, paintjob=car.paintjob, rims=car.rims,
+   paintPrimaryHex=car.paintPrimaryHex,paintSecondaryHex=car.paintSecondaryHex,
+   headlightHex=car.headlightHex,upgrades=car.upgrades,plateText=car.plateText,
+  }
+  local prevInfo = C.info(car.routeRec)
+  if prevInfo and prevInfo.finish then
+   spec.x,spec.y,spec.z,spec.rot = prevInfo.finish[2],prevInfo.finish[3],prevInfo.finish[4],prevInfo.finish[7]
+  end
+ else
+  spec = {
+   model=result.model or row.model, x=result.x or row.x, y=result.y or row.y,
+   z=result.z or row.z, rot=result.rot or row.rot, interior=row.interior,
+   paintPrimary=result.paintPrimary or row.paintPrimary,
+   paintSecondary=result.paintSecondary or row.paintSecondary,
+   paintjob=result.paintjob ~= nil and result.paintjob or row.paintjob,
+   rims=result.rims or row.rims,
+   paintPrimaryHex=row.paintPrimaryHex,paintSecondaryHex=row.paintSecondaryHex,
+   headlightHex=row.headlightHex,upgrades=row.upgrades,plateText=row.plateText,
+  }
+ end
+ if not C.canRecordModel(spec.model) then return fail("This vehicle model does not support route recording.") end
+ cancelActive = nil
+ if DyomClassicMenu then DyomClassicMenu.formDone() end
+ dyomCloseInspector()
+ if DyomLayout then DyomLayout.setVisible(false) end
+ showCursor(false)
+ dyomStartVehicleRecord(spec,{label=title,loop=result.routeLoop},function(encoded)
+  if encoded then
+   row.routeRec = encoded
+   row.routePoints = ""
+   result.routePoints = ""
+   row.drivePath = C.summaryWaypoints(encoded)
+   result.routeRec = encoded
+   result.drivePath = row.drivePath
+   onApply(result)
+   if dyomAddCarrecPreview then
+    dyomAddCarrecPreview(row,encoded,spec.interior,title,result.routeLoop)
+   end
+  end
+  if DyomLayout then DyomLayout.setVisible(true) end
+  showCursor(true)
+ end)
+ return true
+end
+
+function dyomInspectorClearRoute(row)
+ row.routeRec = ""
+ row.drivePath = ""
+ row.routePoints = ""
+ if dyomRemoveCarrecPreview then dyomRemoveCarrecPreview(row) end
+end
+
+-- onShown(true) after the changes were applied (the form is closed), onShown(false) when the workshop was left
+function dyomInspectorWorkshop(row,result,onApply,onShown)
+ local draft = {}
+ for key,value in pairs(row) do draft[key] = value end
+ for key,value in pairs(result) do draft[key] = value end
+ if draft.model ~= row.model then draft.upgrades,draft.rims = {},0 end
+ local onFinish
+ return dyomOpenVehicleWorkshop(draft,nil,function(changes)
+  for key,value in pairs(changes) do result[key] = value end
+  local ok,reason,callback = onApply(result)
+  if ok == false then return false,reason end
+  onFinish = callback
+  return true
+ end,function(applied)
+  if applied then
+   cancelActive = nil
+   if DyomClassicMenu then DyomClassicMenu.formDone() end
+   dyomCloseInspector()
+   if onFinish then onFinish() end
+  end
+  onShown(applied)
+ end)
+end
+
 function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAction,onFieldChange,onMoveVehicle,preview)
  dyomCloseInspector()
+ if classicForms() then
+  return DyomClassicMenu.openForm(title,fields,row,onApply,onRotation,onCancel,extraAction,onFieldChange,onMoveVehicle,preview)
+ end
  local hasCarrec,isVehicleRow,isRouteObj,hasTrunk = false,false,false,false
  for _,field in ipairs(fields) do
   if field.key == "routeRec" then hasCarrec = true end
@@ -799,23 +900,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   addEventHandler("onClientGUIClick",colBtn,function()
    local result = readValues()
    if not result then return end
-   local draft = {}
-   for key,value in pairs(row) do draft[key] = value end
-   for key,value in pairs(result) do draft[key] = value end
-   if draft.model ~= row.model then draft.upgrades,draft.rims = {},0 end
-   local onFinish
-   if dyomOpenVehicleWorkshop(draft,nil,function(changes)
-    for key,value in pairs(changes) do result[key] = value end
-    local ok,reason,callback = onApply(result)
-    if ok == false then return false,reason end
-    onFinish = callback
-    return true
-   end,function(applied)
-    if applied then
-     cancelActive = nil
-     dyomCloseInspector()
-     if onFinish then onFinish() end
-    elseif isElement(frame) then
+   if dyomInspectorWorkshop(row,result,onApply,function(applied)
+    if not applied and isElement(frame) then
      guiSetVisible(frame,true)
      guiBringToFront(frame)
     end
@@ -825,73 +911,13 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  addEventHandler("onClientGUIClick",recBtn,function()
   local result = readValues()
   if not result then return end
-  local spec
-  if isRouteObj then
-   if result.routeAction == "stop" then
-    guiLabelSetColor(status,255,190,110)
-    guiSetText(status,"Set Action to Drive before recording a route.")
-    return
-   end
-   local car = dyomGetTrackedVehicle and dyomGetTrackedVehicle(result.target)
-   if not car then
-    guiLabelSetColor(status,255,190,110)
-    guiSetText(status,"Place Vehicle ID " .. tostring(result.target) .. " first.")
-    return
-   end
-   spec = {
-    model=car.model, x=car.x, y=car.y, z=car.z, rot=car.rot,
-    interior=car.interior, paintPrimary=car.paintPrimary,
-    paintSecondary=car.paintSecondary, paintjob=car.paintjob, rims=car.rims,
-    paintPrimaryHex=car.paintPrimaryHex,paintSecondaryHex=car.paintSecondaryHex,
-    headlightHex=car.headlightHex,upgrades=car.upgrades,plateText=car.plateText,
-   }
-   local prevInfo = C.info(car.routeRec)
-   if prevInfo and prevInfo.finish then
-    spec.x,spec.y,spec.z,spec.rot = prevInfo.finish[2],prevInfo.finish[3],prevInfo.finish[4],prevInfo.finish[7]
-   end
-  else
-   spec = {
-    model=result.model or row.model, x=result.x or row.x, y=result.y or row.y,
-    z=result.z or row.z, rot=result.rot or row.rot, interior=row.interior,
-    paintPrimary=result.paintPrimary or row.paintPrimary,
-    paintSecondary=result.paintSecondary or row.paintSecondary,
-    paintjob=result.paintjob ~= nil and result.paintjob or row.paintjob,
-    rims=result.rims or row.rims,
-    paintPrimaryHex=row.paintPrimaryHex,paintSecondaryHex=row.paintSecondaryHex,
-    headlightHex=row.headlightHex,upgrades=row.upgrades,plateText=row.plateText,
-   }
-  end
-  if not C.canRecordModel(spec.model) then
+  dyomInspectorRecordRoute(title,row,result,isRouteObj,onApply,function(message)
    guiLabelSetColor(status,255,190,110)
-   guiSetText(status,"This vehicle model does not support route recording.")
-   return
-  end
-  cancelActive = nil
-  dyomCloseInspector()
-  if DyomLayout then DyomLayout.setVisible(false) end
-  showCursor(false)
-  dyomStartVehicleRecord(spec,{label=title,loop=result.routeLoop},function(encoded)
-   if encoded then
-    row.routeRec = encoded
-    row.routePoints = ""
-    result.routePoints = ""
-    row.drivePath = C.summaryWaypoints(encoded)
-    result.routeRec = encoded
-    result.drivePath = row.drivePath
-    onApply(result)
-    if dyomAddCarrecPreview then
-     dyomAddCarrecPreview(row,encoded,spec.interior,title,result.routeLoop)
-    end
-   end
-   if DyomLayout then DyomLayout.setVisible(true) end
-   showCursor(true)
+   guiSetText(status,message)
   end)
  end,false)
  addEventHandler("onClientGUIClick",clrBtn,function()
-  row.routeRec = ""
-  row.drivePath = ""
-  row.routePoints = ""
-  if dyomRemoveCarrecPreview then dyomRemoveCarrecPreview(row) end
+  dyomInspectorClearRoute(row)
   guiLabelSetColor(status,255,210,110)
   guiSetText(status,"Recorded route cleared.")
  end,false)

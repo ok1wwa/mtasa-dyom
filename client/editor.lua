@@ -17,6 +17,8 @@ local missionRows = {}
 local invitePrompt
 local setCursor = showCursor
 local function showCursor(visible)
+    -- the classic DYOM menu is keyboard driven: it shows the cursor itself when it is needed
+    if visible and DyomLayout.classic and DyomClassicMenu and not DyomClassicMenu.wantsCursor() then visible = false end
     if invitePrompt then
         invitePrompt.restoreCursor = visible
     else
@@ -64,8 +66,10 @@ end
 
 local function updateMenuKeyCaption()
     if not isElement(gui.menuKey) then return end
-    guiSetText(gui.menuKey,choosingMenuKey and "Press a key (Esc to cancel)" or "Open editor: "..menuKey:upper())
+    guiSetText(gui.menuKey,choosingMenuKey and "Press a key" or "Menu key: "..menuKey:upper())
 end
+
+local setInterfaceStyle -- defined at the end of this file
 
 -- ORIGINAL = objective kinds the original DYOM has; OPTIONAL = new in MTA DYOM.
 -- `name` is shown in the category list, `label` in the objectives table.
@@ -401,6 +405,11 @@ local function placeObject()
         return
     end
     refresh()
+    -- the classic menu works on the selected row: select what was just placed, like the original DYOM
+    local placedGroup = layout.classic and (t == "actor" and "peds" or t == "vehicle" and "vehicles" or t == "pickup" and "pickups")
+    if placedGroup and #M[placedGroup] > 0 then
+        layout.selectRows(groupPages[placedGroup],{#M[placedGroup]},#M[placedGroup],true)
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -1699,6 +1708,35 @@ local function cloneSelected(group)
     duplicateRows(group,layout.rowSelection(groupPages[group]),"Cloned")
 end
 
+-- spawn / hide / timeLimit of several rows; returns false,reason when a row would become invalid
+local function setStage(group,ids,key,value)
+    local rows = missionRowsByGroup()[group]
+    for _,id in ipairs(ids) do
+        local row = rows[id]
+        if not row then return false,"Select a row first." end
+        local spawn = key == "spawn" and value or row.spawn or 0
+        local hide = key == "hide" and value or row.hide or 0
+        local survive = row.survive or 0
+        if key ~= "timeLimit" and ((hide>0 and hide<math.max(spawn,survive)) or (survive>0 and survive<spawn)) then
+            return false,("%s ID %d would have invalid spawn, hide or protection stages."):format(W.labels[group],id)
+        end
+    end
+    syncMeta()
+    record()
+    if group == "objects" then
+        local draft = W.copy(rows)
+        for _,id in ipairs(ids) do draft[id][key] = value end
+        local encoded,err = O.encode(draft)
+        if not encoded then return false,err end
+        for _,id in ipairs(ids) do rows[id][key] = value end
+        DyomObjectsEditor.commit(M,encoded)
+    else
+        for _,id in ipairs(ids) do rows[id][key] = value end
+    end
+    refresh()
+    return true
+end
+
 local function stepValue(group,ids,key)
     local rows = missionRowsByGroup()[group]
     local label = key == "spawn" and "Spawn at objective (0 = start)"
@@ -1714,34 +1752,19 @@ local function stepValue(group,ids,key)
         if (rows[id][key] or 0) ~= initial then initial = nil; break end
     end
     dyomOpenInspector(("%s · %d selected"):format(label,#ids),{field},{[key]=initial},function(values)
-        local value = values[key]
-        for _,id in ipairs(ids) do
-            local row = rows[id]
-            local spawn = key == "spawn" and value or row.spawn or 0
-            local hide = key == "hide" and value or row.hide or 0
-            local survive = row.survive or 0
-            if key ~= "timeLimit" and ((hide>0 and hide<math.max(spawn,survive)) or (survive>0 and survive<spawn)) then
-                return false,("%s ID %d would have invalid spawn, hide or protection stages."):format(W.labels[group],id)
-            end
-        end
-        syncMeta()
-        record()
-        if group == "objects" then
-            local draft = W.copy(rows)
-            for _,id in ipairs(ids) do draft[id][key] = value end
-            local encoded,err = O.encode(draft)
-            if not encoded then return false,err end
-            for _,id in ipairs(ids) do rows[id][key] = value end
-            DyomObjectsEditor.commit(M,encoded)
-        else
-            for _,id in ipairs(ids) do rows[id][key] = value end
-        end
-        refresh()
+        return setStage(group,ids,key,values[key])
     end)
 end
 
 local function editRow(group,id)
     if #layout.rowSelection(groupPages[group]) > 1 then return end
+    if layout.classic and (group == "peds" or group == "vehicles") then
+        -- the classic menu edits actors and vehicles as menu pages instead of the side panels
+        if not id or not M[group][id] then return say("Select a row first.") end
+        layout.selectRows(groupPages[group],{id},id,true)
+        if DyomClassicMenu then DyomClassicMenu.show() end
+        return editEntity(group,id,W.labels[group])
+    end
     if group == "peds" then
         if not id then return say("Select an actor first.") end
         layout.selectPage(layout.actors)
@@ -1973,7 +1996,8 @@ local function buildActorPanel(tActors,scale)
         local ids = layout.rowSelection(tActors)
         return #ids==1 and M.peds[ids[1]] or nil,ids[1]
     end
-    actorPanel = DyomActorPanel.create(tActors,scale,{
+    local actorOptions
+    actorOptions = {
         validSkin=function(id) return validPlayerSkins[id] end,
         vehicles=function() return M.vehicles end,
         objectives=function()
@@ -2028,7 +2052,9 @@ local function buildActorPanel(tActors,scale)
             end)
             if not started then showEditor(); say("Finish the current camera or route tool first.") end
         end,
-    })
+    }
+    actorPanel = DyomActorPanel.create(tActors,scale,actorOptions)
+    gui.actorOptions = actorOptions
     gui.actorPanel = actorPanel
     layout.registerFormScrollPane(tActors,actorPanel.pane)
     function gui.readActor()
@@ -2248,6 +2274,7 @@ local function buildGui()
     local sliderY = settingsPosition.sliderY
     local sliderHeight = 20
     local textScale = guiCreateScrollBar(settingsX*scale,sliderY*scale,settingsPosition.sliderWidth*scale,sliderHeight*scale,true,false,shell.settings)
+    gui.textScale = textScale
     local scaleValue = layout.createFieldLabel(shell.settings,"",303,sliderY,70,sliderHeight)
     local function updateTextScale()
         local percent = math.floor(80+0.6*guiScrollBarGetScrollPosition(textScale)+0.5)
@@ -2255,6 +2282,7 @@ local function buildGui()
         guiSetText(scaleValue,percent.."%")
     end
     guiScrollBarSetScrollPosition(textScale,(100/3))
+    gui.updateTextScale = updateTextScale
     addEventHandler("onClientGUIScroll",textScale,updateTextScale,false)
     layout.registerTextSlider(textScale,updateTextScale)
     updateTextScale()
@@ -2267,15 +2295,20 @@ local function buildGui()
     end,false)
     local waypointGuides = guiCreateCheckBox(settingsX*scale,settingsPosition.waypointsY*scale,355*scale,26*scale,
         "Waypoint guides: On",showWaypointGuides,false,shell.settings)
+    gui.waypointGuides = waypointGuides
     local function updateWaypointGuides(button,state)
         if button ~= "left" or (state and state ~= "up") then return end
         showWaypointGuides = guiCheckBoxGetSelected(waypointGuides)
         layout.updateWaypointGuidesCaption()
     end
     addEventHandler("onClientGUIClick",waypointGuides,updateWaypointGuides,false)
-    gui.menuKey = button(shell.settings,"",settingsX,146,settingsPosition.menuWidth,function()
+    local halfWidth = math.floor((settingsPosition.menuWidth-8)/2)
+    gui.menuKey = button(shell.settings,"",settingsX,146,halfWidth,function()
         choosingMenuKey = true
         updateMenuKeyCaption()
+    end)
+    button(shell.settings,"Menu style: Modern",settingsX+halfWidth+8,146,settingsPosition.menuWidth-halfWidth-8,function()
+        setInterfaceStyle("classic",true)
     end)
     updateMenuKeyCaption()
     gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsX,295,settingsPosition.menuWidth,
@@ -2497,6 +2530,14 @@ local function buildGui()
             if name and model then pickupChoices[#pickupChoices+1]={name=name,model=model,weapon=id} end
         end
     end
+    gui.pickupChoices = pickupChoices
+    function gui.setPickupDraft(choice,ammo,spawn)
+        guiSetText(gui.oModel,tostring(choice.model))
+        guiSetText(gui.oWeapon,tostring(choice.weapon))
+        guiSetText(gui.oAmmo,tostring(ammo or 500))
+        guiSetText(gui.oSpawn,tostring(spawn or 0))
+        selectedPickupKind = choice.kind
+    end
     local pickupButton
     local function choosePickup(choice)
         guiSetText(gui.oModel,tostring(choice.model))
@@ -2709,6 +2750,15 @@ function layout.blocked()
 end
 
 
+local function startNewMission()
+    editor.tool,editor.placement = nil,nil
+    PackageEditor.setMission()
+    triggerServerEvent("dyom:newMissionPackage",resourceRoot)
+    M = newMission()
+    if not editor.active then executeCommandHandler("dyom") end
+    applyMissionToGui()
+end
+
 local function buildList()
     local W, H = 440, 281
     listGui.window = guiCreateWindow((sw - W) / 2, (sh - H) / 2, W, H, "Saved missions", false)
@@ -2778,12 +2828,7 @@ local function buildList()
     addEventHandler("onClientGUIChanged",search,function() listGui.filter(current()) end,false)
     button(w, "New", 78, 242, 61, function()
         closeList()
-        editor.tool,editor.placement = nil,nil
-        PackageEditor.setMission()
-        triggerServerEvent("dyom:newMissionPackage",resourceRoot)
-        M = newMission()
-        if not editor.active then executeCommandHandler("dyom") end
-        applyMissionToGui()
+        startNewMission()
     end)
     button(w,"Refresh",302,242,62,function()
         pending = nil
@@ -2807,6 +2852,10 @@ end)
 -------------------------------------------------------------------------------
 addEvent("dyom:list", true)
 addEventHandler("dyom:list", resourceRoot, function(list)
+    if layout.classic and editor.active and not editor.testing and DyomClassicMenu then
+        -- the classic menu shows saved missions as its "Dyom Files" page
+        return DyomClassicMenu.showFiles(list)
+    end
     if not listGui.window then buildList() end
     local oldMission = missionRows[selectedIndex(listGui.grid) or 0]
     listGui.all = list
@@ -3090,6 +3139,9 @@ bindKey("backspace","down",function()
     refresh()
 end)
 bindKey("F4","down",function()
+    if layout.classic and DyomClassicMenu and editor.active and not editor.testing and DyomClassicMenu.isOpen() then
+        return DyomClassicMenu.toggleMouse()
+    end
     if not editor.active or editor.testing or dyomCameraBusy() or dyomInspectorOpen()
         or not isElement(gui.window) or not guiGetVisible(gui.window)
         or (isElement(listGui.window) and guiGetVisible(listGui.window)) then return end
@@ -3208,3 +3260,306 @@ end)
 addEventHandler("onClientResourceStart",resourceRoot,function()
     DyomReplay.build(layout.replay,label,button,clearPreview,rebuildPreview,guiCreateGridList)
 end)
+
+-- "modern" (the editor window, default) or "classic" (the keyboard menu of the original DYOM, client/classic_menu.lua)
+setInterfaceStyle = function(style,save)
+    local classic = style == "classic"
+    if classic and not DyomClassicMenu then return end
+    if dyomInspectorOpen() then dyomCloseInspector() end
+    layout.setClassic(classic)
+    if DyomClassicMenu then DyomClassicMenu.reset() end
+    if save and not savePreference("style",classic and "classic" or "modern") then
+        say("The menu style changed, but the setting could not be saved.")
+    end
+    if editor.active and not editor.testing and isElement(gui.window) and guiGetVisible(gui.window) then
+        setCursor(not classic or (DyomClassicMenu and DyomClassicMenu.wantsCursor()) or false)
+        if not classic then
+            refresh()
+            layout.selectPage(layout.settings)
+        end
+    end
+    if save then say(classic and "Classic DYOM menu. UP / DOWN select, SPACE chooses, F goes back. F4 toggles the mouse."
+        or "Modern editor window.") end
+end
+
+-------------------------------------------------------------------------------
+-- Bridge for the classic DYOM menu (client/classic_menu.lua)
+-------------------------------------------------------------------------------
+local function ready()
+    if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then say("Apply or cancel actor changes first."); return false end
+    if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then say("Apply or cancel vehicle changes first."); return false end
+    return true
+end
+local function selectRow(group,index)
+    local page = groupPages[group]
+    if not page then return end
+    if (group == "peds" or group == "vehicles") and index then layout.filterRows(page,nil,false) end
+    layout.selectRows(page,index and {index} or {},index,true)
+end
+local function selectedRow(group)
+    local page = groupPages[group]
+    local ids = page and layout.rowSelection(page) or {}
+    local index = ids[#ids]
+    if index and missionRowsByGroup()[group][index] then return index end
+end
+
+DyomEditorApi = {
+    mission = function() return M end,
+    rows = function(group) return missionRowsByGroup()[group] or {} end,
+    active = function() return editor.active end,
+    testing = function() return editor.testing end,
+    placing = function() return editor.tool ~= nil or editor.entityMove ~= nil end,
+    promptOpen = function() return invitePrompt ~= nil end,
+    listOpen = function() return isElement(listGui.window) and guiGetVisible(listGui.window) end,
+    say = say,
+    describe = describe,
+    categories = objectiveCategories,
+    weaponName = weaponName,
+    menuKey = function() return menuKey end,
+    previewElement = function(group,index)
+        if group == "objects" then return nil end
+        local element = previewElements[group] and previewElements[group][index]
+        if group == "peds" and not isElement(element) then element = previewActors[index] end
+        return isElement(element) and element or nil
+    end,
+    page = function(key)
+        local page = layout[key]
+        if page and layout.selectedPage() ~= page then layout.selectPage(page) end
+    end,
+    selected = selectedRow,
+    select = selectRow,
+    -- mission settings and the player: changes go to M and back into the editor controls
+    setMission = function(changes,player)
+        if not ready() then return end
+        syncMeta()
+        for key,value in pairs(changes or {}) do M[key] = value end
+        for key,value in pairs(player or {}) do M.player[key] = value end
+        if M.player.equippedWeapon ~= nil then M.player.equippedWeapon = D.initialEquipped(M.player) end
+        applyMissionToGui()
+    end,
+    setSkin = function(skin)
+        if not validPlayerSkins[skin] then return end
+        M.player.skin = skin
+        if isElement(previewPlayer) then setElementModel(previewPlayer,skin); previewClothes(previewPlayer) end
+        updatePlayerPortrait()
+        refresh()
+    end,
+    cycleEquipped = function(direction) updatePlayerPortrait(direction) end,
+    playerOptions = function()
+        syncMeta()
+        local fields = {}
+        for _,field in ipairs(D.player) do
+            if field.key~="clothes" or M.player.skin==0 then fields[#fields+1] = field end
+        end
+        dyomOpenInspector("Player options",fields,M.player,function(values)
+            for key,value in pairs(values) do M.player[key] = value end
+            refresh()
+        end)
+    end,
+    equipment = function()
+        syncMeta()
+        dyomOpenEquipment(M.player,function(values)
+            M.player.armour,M.player.weapons = values.armour,values.weapons
+            if M.player.equippedWeapon~=nil then M.player.equippedWeapon=D.initialEquipped(M.player) end
+            gui.syncArmour(values.armour)
+            refresh()
+        end)
+    end,
+    missionAudio = function()
+        local draft = {music=M.music or "",musicVolume=M.musicVolume or 60,
+            musicMuteFrom=M.musicMuteFrom or 0,musicMuteTo=M.musicMuteTo or 0}
+        dyomOpenInspector("Mission audio",{
+            {key="music",label="Sound file",default="",length=400,filePicker=true},
+            {key="musicVolume",label="Volume (%)",default=60,min=0,max=100},
+            {key="musicMuteFrom",label="Mute the music from objective (0 = never)",default=0,min=0,max=100},
+            {key="musicMuteTo",label="Resume the music at objective (0 = stay muted)",default=0,min=0,max=100},
+        },draft,function(values)
+            local url,reason = D.musicUrl(values.music)
+            if not url then return false,reason end
+            if values.musicMuteTo > 0 and values.musicMuteTo <= values.musicMuteFrom then
+                return false,"\"Resume at\" has to be higher than \"Mute from\"."
+            end
+            DyomMusic.stop()
+            M.music,M.musicVolume = url,values.musicVolume
+            M.musicMuteFrom,M.musicMuteTo = values.musicMuteFrom,values.musicMuteTo
+            record()
+        end,nil,function() DyomMusic.stop() end,{label="Preview music",run=function(values)
+            local url,reason = D.musicUrl(values.music)
+            if not url then return false,reason end
+            DyomMusic.preview(url,values.musicVolume)
+            return true
+        end})
+    end,
+    -- placing
+    setTool = function(id) if ready() then syncMeta(); setTool(id) end end,
+    placeActor = function(draft)
+        if not ready() then return end
+        if #M.peds >= 100 then return say("Actor limit reached.") end
+        selectRow("peds",nil)
+        gui.actorPanel.load(draft)
+        gui.actorPanel.actor = nil
+        actorSkin = draft.model or actorSkin
+        if gui.readActor() then setTool("actor") end
+    end,
+    placeVehicle = function(row,palette)
+        if not ready() then return end
+        if #M.vehicles >= 50 then return say("Vehicle limit reached.") end
+        setTool("vehicle",{row=row,palette=palette})
+    end,
+    pickupChoices = function() return gui.pickupChoices or {} end,
+    placePickup = function(choice,ammo,spawn)
+        if #M.pickups >= 20 then return say("Pick-up limit reached.") end
+        gui.setPickupDraft(choice,ammo,spawn)
+        setTool("pickup")
+    end,
+    -- rows
+    edit = function(group,index)
+        if not index then return say("Select a row first.") end
+        selectRow(group,index)
+        if group == "objectives" then return editObjective(index) end
+        if group == "objects" then return DyomObjectsEditor.edit(index) end
+        editEntity(group,index,W.labels[group])
+    end,
+    remove = function(group,index)
+        if not index then return say("Select a row first.") end
+        return removeRows(group,{index})
+    end,
+    clone = function(group,index)
+        if not index then return say("Select a row first.") end
+        selectRow(group,index)
+        duplicateRows(group,{index},"Cloned")
+    end,
+    move = function(group,index)
+        if not index then return say("Select a row first.") end
+        selectRow(group,index)
+        moveRow(group,index)
+    end,
+    goTo = function(group,index)
+        if not index then return say("Select a row first.") end
+        goToRow(groupPages[group],index)
+    end,
+    setStage = function(group,index,key,value)
+        if not index then return false,"Select a row first." end
+        return setStage(group,{index},key,value)
+    end,
+    actionQueue = function(index)
+        local actor = M.peds[index]
+        if not actor then return say("Select an actor first.") end
+        openActionQueue(index,actor)
+    end,
+    actorPatrol = function(index)
+        local actor = M.peds[index]
+        if not actor then return say("Select an actor first.") end
+        if actor.behaviour ~= "PATROL" then return say("Set Behaviour to Patrol first.") end
+        beginWaypoints(actor,"patrolPath",actor)
+    end,
+    actorGlue = function(index)
+        selectRow("peds",index)
+        gui.actorOptions.glue()
+    end,
+    -- objectives
+    addObjective = function(kind,afterSelected)
+        if not ready() then return end
+        syncMeta()
+        if not afterSelected then selectRow("objectives",#M.objectives > 0 and #M.objectives or nil) end
+        addObjective(kind)
+    end,
+    moveObjective = function(index,direction)
+        selectRow("objectives",index)
+        moveObjective(direction)
+    end,
+    cutsceneCamera = function(index)
+        if not index then return say("Select an objective first.") end
+        setCutsceneCamera(index)
+    end,
+    previewCutscene = function(index)
+        selectRow("objectives",index)
+        previewCutscene()
+    end,
+    objectiveWaypoints = function(index)
+        local row = index and M.objectives[index]
+        if row and row.type=="vehicleRoute" and row.routeAction=="drive" then
+            local car = M.vehicles[row.target]
+            if not car or not D.canDriveRoute(car.model) then return say("Select a supported road vehicle in the objective.") end
+            return beginWaypoints(row,"drivePath",car)
+        end
+        if row and row.type == "playerRoute" then
+            if row.path and row.path ~= "" and not D.waypoints(row.path) then return say("This route has invalid waypoint data.") end
+            return beginWaypoints(row,"path",nil)
+        end
+        if not row or row.type ~= "actorTask" or (row.task ~= "patrol" and row.task ~= "move") then
+            return say("Select a Drive route, Player route or a Sequence with patrol or move.")
+        end
+        if row.path and row.path ~= "" and not D.waypoints(row.path) then return say("This Sequence has invalid waypoint data.") end
+        beginWaypoints(row,"path",M.peds[row.target])
+    end,
+    -- mission
+    test = function(startAt) testMission(startAt) end,
+    save = function() return saveMission() end,
+    missions = function() if ready() then triggerServerEvent("dyom:requestList",resourceRoot) end end,
+    loadMission = function(key) triggerServerEvent("dyom:load",resourceRoot,key) end,
+    playSaved = function(key) triggerServerEvent("dyom:playSaved",resourceRoot,key) end,
+    deleteMission = function(key) triggerServerEvent("dyom:delete",resourceRoot,key) end,
+    newMission = function() if ready() then startNewMission() end end,
+    publish = function()
+        if not ready() then return end
+        triggerServerEvent("dyom:exportMissionPackage",resourceRoot)
+    end,
+    missionFiles = function()
+        PackageEditor.open(function()
+            syncMeta()
+            return M
+        end)
+    end,
+    closeEditor = function() executeCommandHandler("dyom") end,
+    undo = function() history(true) end,
+    redo = function() history(false) end,
+    freecam = function()
+        if dyomCameraBusy() then return end
+        layout.setVisible(false)
+        if not dyomStartFreeCam("Freecam",nil,showEditor) then showEditor() end
+    end,
+    -- editor preferences
+    guides = function(value)
+        if value ~= nil then
+            showWaypointGuides = value and true or false
+            if isElement(gui.waypointGuides) then
+                guiCheckBoxSetSelected(gui.waypointGuides,showWaypointGuides)
+                layout.updateWaypointGuidesCaption()
+            end
+        end
+        return showWaypointGuides
+    end,
+    textScale = function(percent)
+        if percent and isElement(gui.textScale) then
+            guiScrollBarSetScrollPosition(gui.textScale,(math.max(80,math.min(140,percent))-80)/0.6)
+            gui.updateTextScale()
+        end
+        return math.floor((DyomTextScale or 1)*100+0.5)
+    end,
+    setStyle = function(style) setInterfaceStyle(style,true) end,
+    -- co-op
+    coop = coop,
+    coopRequest = function()
+        if coop.updatePlayers then coop.updatePlayers() end
+        triggerServerEvent("dyom:requestList",resourceRoot,"coop")
+    end,
+    coopInvite = function(missionKey,player)
+        triggerServerEvent("dyom:invite",resourceRoot,missionKey,player,
+            isElement(coop.randomSkins) and guiCheckBoxGetSelected(coop.randomSkins) or false)
+    end,
+    coopStart = function() triggerServerEvent("dyom:startCoop",resourceRoot) end,
+    coopRandomSkins = function(value)
+        if not isElement(coop.randomSkins) then return false end
+        if value ~= nil then
+            guiCheckBoxSetSelected(coop.randomSkins,value)
+            triggerServerEvent("dyom:randomGuestSkins",resourceRoot,value)
+        end
+        return guiCheckBoxGetSelected(coop.randomSkins)
+    end,
+}
+
+do
+    local style = getPreference("style")
+    if style == "classic" then setInterfaceStyle("classic") end
+end

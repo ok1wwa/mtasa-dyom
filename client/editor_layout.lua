@@ -68,6 +68,27 @@ function L.closeRowMenu()
     guiSetVisible(clickShield,false)
 end
 
+-- Classic DYOM menu (client/classic_menu.lua): the editor window stays "visible" for every check in the
+-- editor, but it sits off screen, is not drawn and takes no clicks; the classic menu is drawn instead.
+L.classic = false
+function L.setClassic(on)
+    on = on and true or false
+    if on == L.classic then return end
+    L.classic = on
+    L.closeRowMenu()
+    lastClick = nil
+    if on then
+        guiSetPosition(L.window,-20000,-20000,false)
+        guiSetAlpha(L.window,0)
+        guiSetEnabled(L.window,false) -- no hidden edit box keeps the keyboard
+        if DyomPlayerPreview then DyomPlayerPreview.interrupt() end
+    else
+        guiSetPosition(L.window,left+frame.x*scale,top+frame.y*scale,false)
+        guiSetAlpha(L.window,1)
+        guiSetEnabled(L.window,true)
+    end
+end
+
 function L.setVisible(visible)
     if not visible then
         L.closeRowMenu()
@@ -101,7 +122,7 @@ local function contains(x,y,w,h,mx,my)
 end
 
 local function cursor()
-    if not isCursorShowing() then return end
+    if L.classic or not isCursorShowing() then return end
     local x,y = getCursorPosition()
     if x then return (x*sw-left)/scale,(y*sh-top)/scale end
 end
@@ -242,7 +263,7 @@ end
 
 function L.selectedPage() return selected end
 function L.covers(x,y,halfWidth,halfHeight)
-    return guiGetVisible(L.window) and x+halfWidth>left+frame.x*scale and x-halfWidth<left+(frame.x+frame.w)*scale
+    return not L.classic and guiGetVisible(L.window) and x+halfWidth>left+frame.x*scale and x-halfWidth<left+(frame.x+frame.w)*scale
         and y+halfHeight>top+frame.y*scale and y-halfHeight<top+(frame.y+frame.h)*scale
 end
 local list = {x=68,y=230,w=370,h=382,rowHeight=26}
@@ -836,7 +857,7 @@ addEventHandler("onClientClick",root,function(button,state)
         dragging,windowDrag = nil,nil
         return
     end
-    if not guiGetVisible(L.window) or (L.blocked and L.blocked()) then return end
+    if L.classic or not guiGetVisible(L.window) or (L.blocked and L.blocked()) then return end
     local mx,my = cursor()
     if popup then
         local menu = popup
@@ -917,7 +938,7 @@ end
 addEventHandler("onClientClick",root,function(button,state)
     if button ~= "left" or state ~= "down" then return end
     rowDrag = nil
-    if not L.onRowMove or popup or not guiGetVisible(L.window) or (L.blocked and L.blocked()) then return end
+    if L.classic or not L.onRowMove or popup or not guiGetVisible(L.window) or (L.blocked and L.blocked()) then return end
     local mx,my = cursor()
     if not mx then return end
     local paper = paperAt(mx,my)
@@ -951,7 +972,7 @@ addEventHandler("onClientRender",root,function()
 end)
 
 addEventHandler("onClientKey",root,function(key,down)
-    if not down or popup or (key~="mouse_wheel_up" and key~="mouse_wheel_down")
+    if not down or popup or L.classic or (key~="mouse_wheel_up" and key~="mouse_wheel_down")
         or not guiGetVisible(L.window) or (L.blocked and L.blocked()) then return end
     local mx,my=cursor()
     local paper=paperAt(mx,my)
@@ -988,7 +1009,7 @@ addEventHandler("onClientKey",root,function(key,down)
 end)
 
 addEventHandler("onClientRender",root,function()
-    if not guiGetVisible(L.window) then
+    if L.classic or not guiGetVisible(L.window) then
         dragging,windowDrag = nil,nil
         L.closeRowMenu()
         return

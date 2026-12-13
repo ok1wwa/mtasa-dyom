@@ -3790,6 +3790,17 @@ addEventHandler("dyom:editor", resourceRoot, function(state)
         setPedWearingJetpack(client,editors[client])
         editors[client] = nil
     end
+    -- the classic menu shows "JetPack" in Tools only to editors with the jetpack right
+    if editors[client] ~= nil then setElementData(client,"dyom:editorJetpack",true,true,"deny")
+    else removeElementData(client,"dyom:editorJetpack") end
+end)
+
+-- Tools > JetPack in the classic editor menu: put the jetpack on or take it off while editing.
+addEvent("dyom:editorJetpack",true)
+addEventHandler("dyom:editorJetpack",resourceRoot,function()
+    if source ~= resourceRoot or not client or not editorSessions[client] or editors[client] == nil or busy(client) then return end
+    if isPedInVehicle(client) then return end
+    setPedWearingJetpack(client,not isPedWearingJetpack(client))
 end)
 
 local packageEditorKeys = setmetatable({},{__mode="k"})
