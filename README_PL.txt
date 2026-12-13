@@ -5,7 +5,7 @@ Edytor ma jeden ciemny motyw z niebieskim oznaczeniem aktywnej zakładki.
 Zakładki wybierasz z paska po lewej. Przycisk minus ukrywa okno,
 a krzyżyk zamyka edytor. Statystyki znajdziesz w Mission.
 W Mission wpiszesz nazwę, nagrodę i opis. Po prawej znajdziesz
-przewijane statystyki misji. Missions otwiera bibliotekę z wyszukiwaniem
+przewijane statystyki misji. Saved missions otwiera bibliotekę z wyszukiwaniem
 po nazwie misji lub autorze. Zakładka Co-op zawiera zaproszenia i lobby.
 W Settings ustawisz pogodę, godzinę, zegar misji, dźwięk i skrót menu.
 Suwak Text size od razu aktualizuje podgląd tekstu po prawej.

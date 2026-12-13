@@ -748,7 +748,8 @@ local function drawFrame(title,subtitle)
     card(454,151,392,selected==L.player and 290 or 468)
     if selected==L.player then card(454,448,392,171) end
     local entity = rightLists[selected]
-    textAt(title,68,152,365,entity and 36 or 23,white,entity and 1.4 or 1.06,headingFont,"left")
+    local prominentTitle = entity or selected==L.mission or selected==L.player or selected==L.coop
+    textAt(title,68,152,365,prominentTitle and 36 or 23,white,prominentTitle and 1.4 or 1.06,headingFont,"left")
     if entity then
         local id = entity.primary
         local noun = ({[L.actors]="Actor",[L.vehicles]="Vehicle",[L.objects]="Object",[L.pickups]="Pick-up",[L.objectives]="Objective"})[selected]
