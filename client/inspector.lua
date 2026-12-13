@@ -70,8 +70,8 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  end
  button("Add animation",12,h-66,102,function() add("animation") end)
  button("Add move",120,h-66,81,function() add("move") end)
- button("Edit",207,h-66,61,selectStep(editStep))
- button("Place waypoints",274,h-66,117,selectStep(function(index)
+ button("Add jump",207,h-66,80,function() add("jump") end)
+ button("Place waypoints",293,h-66,117,selectStep(function(index)
  if queue[index].kind~="move" then return guiSetText(status,"Select a movement step.") end
  placeStep(index)
  end))
@@ -82,7 +82,7 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  changed()
  fill(math.min(i,#queue))
  end))
- button("Add jump",227,h-37,80,function() add("jump") end)
+ button("Edit",227,h-37,61,selectStep(editStep))
  button("Back",w-94,h-37,82,onBack)
  fill(selection)
  guiBringToFront(frame)
