@@ -2535,17 +2535,17 @@ local function buildGui()
     guiGridListAddColumn(gui.loadout,"Value",0.5)
     guiGridListSetSortingEnabled(gui.loadout,false)
     layout.registerList(tPlayer,gui.loadout,{{"Player information",157},{"",183}},
-        {x=407,y=304,w=370,h=158,rowHeight=22})
+        {x=407,y=304,w=370,h=158,rowHeight=21})
     local function updateLoadout()
         guiGridListClear(gui.loadout)
         addRow(gui.loadout,"Skin",M.player.skin or 0)
         addRow(gui.loadout,"Health",gui.pHealth.get())
+        addRow(gui.loadout,"Armour",M.player.armour or 0)
         addRow(gui.loadout,"Weapon",weaponName(fieldNum(gui.pWeapon,0)) or "Unarmed")
+        addRow(gui.loadout,"Ammunition",fieldNum(gui.pAmmo,0))
         local selected = D.initialEquipped({weapon=fieldNum(gui.pWeapon,0),ammo=fieldNum(gui.pAmmo,100),
             weapons=M.player.weapons or "",equippedWeapon=M.player.equippedWeapon})
         addRow(gui.loadout,"Equipped",weaponName(selected) or ("Item "..selected))
-        addRow(gui.loadout,"Armour",M.player.armour or 0)
-        addRow(gui.loadout,"Ammunition",fieldNum(gui.pAmmo,0))
         for _,entry in ipairs(D.equipmentWeapons(M.player.weapons or "") or {}) do
             addRow(gui.loadout,weaponName(entry[1]) or tostring(entry[1]),entry[2])
         end
