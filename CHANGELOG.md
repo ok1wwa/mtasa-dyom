@@ -14,7 +14,11 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - **Replay** — New clips store the mission name, seated poses and drive-by state. Playback uses the recorded pose in preference to generic attack animations, aligns the rocket prop to its flight and uses local GTA sound banks with WAV fallback. The library shows Mission and a larger recording status. Older clips without a title show Unknown.
 - **Editor** — Pick-ups and Objects share the Vehicles field layout, filtered lists, draft protection and Apply/Cancel. Details opens the full inspector. Browse objects includes special items. The wheel slows near form boundaries. Action Queue has evenly spaced controls, and Co-op explains invitations and starting a mission.
 
+- **Objects** — Placement uses the view from before browsing. Selecting a row no longer draws a second model. Move waits for release before reopening the panel. Scale updates the map immediately and Cancel restores the saved size. The sidebar no longer duplicates position and rotation controls.
+
 ### Testy w MTA przed wydaniem
+
+- [ ] **Objects** — Wybierz model w Browse objects i sprawdź start kamery przy graczu. Postaw dwa obiekty, zaznacz pierwszy i sprawdź, czy nie ma kopii. Zatwierdź Move kolejno LPM i Enterem, przytrzymując je przez chwilę. Sprawdź skalę 2 i Cancel, potem 0.5 i Apply oraz ponowne wczytanie misji.
 
 - [ ] **Co-op, dwa klienty** — Postaw partnera bliżej wroga. Sprawdź obrażenia u obu graczy, podążanie sojuszników za hostem, powalenie hosta i powrót po reanimacji. Rozdziel graczy na ponad 140 m, a potem wróć w pobliże aktora. Piesi poza zasięgiem hosta mogą zostać uśpieni.
 - [ ] **Policja i ruch** — Włącz Set traffic oraz pościg. Zmień miejscami hosta i partnera. Sprawdź priorytet policji, zgodność ruchu na obu ekranach i brak podwójnego ruchu z opcjonalnym zasobem npchlc_traffic. Przy tym teście zaktualizuj także ten zasób.

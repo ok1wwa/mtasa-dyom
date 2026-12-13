@@ -66,7 +66,7 @@ end
 -- Preview management (3D objects + map blips in editor mode)
 -------------------------------------------------------------------------------
 local function clearObjectPreviews()
-    for _, entry in ipairs(previewObjs) do
+    for _, entry in pairs(previewObjs) do
         if isElement(entry.el) then destroyElement(entry.el) end
         if isElement(entry.blip) then destroyElement(entry.blip) end
     end
@@ -270,6 +270,10 @@ local function finishMapEditor(saveChanges)
     if editorOpen and L then
         L.setVisible(true)
         showCursor(true)
+        if s.editIndex then
+            local w,h = guiGetScreenSize()
+            setCursorPosition(math.floor(w/2), math.floor(h/2))
+        end
     end
 end
 
@@ -277,7 +281,7 @@ function dyomCancelObjectEditor()
     finishMapEditor(false)
 end
 
-local function startMapEditor(spec, editIndex)
+local function startMapEditor(spec, editIndex, camera)
     if mapEd or (dyomCameraBusy and dyomCameraBusy()) or (dyomCarrecBusy and dyomCarrecBusy()) then
         return say("Finish the current camera or route tool first.")
     end
@@ -288,7 +292,7 @@ local function startMapEditor(spec, editIndex)
     local intId = editIndex and obj.interior or getElementInterior(localPlayer)
     obj.interior = intId
 
-    local cx, cy, cz, lx, ly, lz = getCameraMatrix()
+    local cx, cy, cz, lx, ly, lz = unpack(camera or {getCameraMatrix()})
     local dx, dy, dz = lx - cx, ly - cy, lz - cz
     local yaw = math.atan2(dx, dy)
     local pitch = math.atan2(dz, math.sqrt(dx * dx + dy * dy))
@@ -357,7 +361,7 @@ end
 
 -- Used by the classic DYOM menu (client/classic_menu.lua).
 -- kind: "object" (needs model), "camera", "effect" or "sound"; spawn / hide are objective numbers.
-function E.placeNew(kind, model, spawn, hide, breakable, name)
+function E.placeNew(kind, model, spawn, hide, breakable, name, camera)
     spawn = clamp(math.floor(tonumber(spawn) or 0), 0, 100)
     hide = clamp(math.floor(tonumber(hide) or 0), 0, 100)
     if hide > 0 and hide < spawn then return say("Hide objective ID must be 0 or >= Spawn objective ID.") end
@@ -384,7 +388,7 @@ function E.placeNew(kind, model, spawn, hide, breakable, name)
     end
     if kind ~= "object" then spec.breakable,spec.bar,spec.collisions = false,false,false end
     spec.spawn,spec.hide = spawn,hide
-    startMapEditor(spec, nil)
+    startMapEditor(spec, nil, camera)
 end
 
 -- catalogue rows ({model=,name=,cat=,breakable=}) of category number `index` (1 = original DYOM objects)
@@ -442,7 +446,7 @@ end)
 -- Discrete keys in Map Editor mode
 addEventHandler("onClientKey", root, function(key, down)
     local s = mapEd
-    if not s or not down or isCursorShowing() or isMTAWindowActive() or guiGetInputEnabled() then return end
+    if not s or s.confirmKey or not down or isCursorShowing() or isMTAWindowActive() or guiGetInputEnabled() then return end
 
     local fine = getKeyState("lalt") or getKeyState("ralt")
     local fast = getKeyState("lshift") or getKeyState("rshift")
@@ -460,7 +464,8 @@ addEventHandler("onClientKey", root, function(key, down)
         updateGhostTransform(s)
     elseif key == "mouse1" or key == "enter" or key == "num_enter" then
         cancelEvent()
-        placeCurrentObject()
+        -- Keep the GUI hidden through key/button release so Move cannot fire again.
+        if s.editIndex then s.confirmKey = key else placeCurrentObject() end
     elseif key == "mouse2" or key == dyomEditorMenuKey() or key == "backspace" then
         cancelEvent()
         finishMapEditor(false)
@@ -496,6 +501,10 @@ end)
 addEventHandler("onClientPreRender", root, function(ms)
     local s = mapEd
     if not s or isCursorShowing() or isMTAWindowActive() then return end
+    if s.confirmKey then
+        if not getKeyState(s.confirmKey) then finishMapEditor(true) end
+        return
+    end
     local dt = clamp((ms or 16) / 1000, 0, 0.06)
 
     local fine = getKeyState("lalt") or getKeyState("ralt")
@@ -648,35 +657,6 @@ end)
 -------------------------------------------------------------------------------
 -- Build the "Objects" Tab UI & Objectives Tab "Objects" Category on start
 -------------------------------------------------------------------------------
--- Show the selected catalogue model in the free space beside the editor.
-local modelPreview = {}
-local previewTimer, failedModel
-
-local function setPreviewModel(model)
-    model = tonumber(model)
-    if not model or model % 1 ~= 0 or model < 321 or model > 19999 then model = nil end
-    if model == modelPreview.model then return end
-    modelPreview.model,failedModel = model,nil
-    P.destroy(modelPreview)
-end
-
-addEventHandler("onClientPreRender",root,function()
-    local visible = editorOpen and not missionTesting and not mapEd and not L.classic and guiGetVisible(L.window)
-        and L.selectedPage() == objectsPage and not (L.blocked and L.blocked())
-    local model = modelPreview.model
-    if not model or not visible then return P.destroy(modelPreview) end
-    local side,size = P.besidePanel(L.horizontalBounds())
-    if not side then return P.destroy(modelPreview) end
-    if not isElement(modelPreview.element) and failedModel ~= model then
-        if not P.model(modelPreview,"object",model) then failedModel = model end
-    end
-    if isElement(modelPreview.element) then
-        setElementInterior(modelPreview.element,getElementInterior(localPlayer))
-        setElementDimension(modelPreview.element,getElementDimension(localPlayer))
-        P.draw(modelPreview,side,size,true)
-    end
-end)
-
 -- Original DYOM objects, resolved from their model names the first time they are needed.
 local originalItems
 function getOriginalItems()
@@ -707,8 +687,10 @@ local function browseObjects()
     DyomPicker.open{title="Browse objects",groups={{name="Model categories",items=categories},
         {name="Special and custom",items=items}},onPick=function(choice)
         if type(choice)=="number" then
+            -- Restoring the camera target takes a frame after leaving the sky stage.
+            local camera = {getCameraMatrix()}
             P.browse("Object catalogue","object",E.catalogue(choice),nil,function(item)
-                E.placeNew("object",item.model,0,0,item.breakable,(item.name:gsub("^%d+%.%s*","")))
+                E.placeNew("object",item.model,0,0,item.breakable,(item.name:gsub("^%d+%.%s*","")),camera)
             end)
         elseif choice=="custom" then
             dyomOpenInspector("Custom object",{{key="model",label="Model ID",default=1225,min=321,max=19999}}, {},
@@ -1009,8 +991,7 @@ local function buildObjectsTab()
         title="objects",fields=O.inspectorFields,labels={name="Object name",model="Model ID"},
         groups={{name="General",keys={"name","model","spawn","hide","scale","frozen","collisions","doublesided"}},
             {name="Damage",keys={"breakable","hp","bar"}},
-            {name="Marker",keys={"arrow","arrowSize","arrowColor"}},
-            {name="Position and rotation",keys={"x","y","z","rx","ry","rz"}}},
+            {name="Marker",keys={"arrow","arrowSize","arrowColor"}}},
         special={"model","scale","frozen","collisions","doublesided","breakable","hp","bar","arrow","arrowSize","arrowColor"},
         say=say,rows=E.rows,add=browseObjects,details=editSelected,move=E.move,remove=E.remove,
         objectives=function()
@@ -1022,6 +1003,10 @@ local function buildObjectsTab()
         end,
         caption=function(obj)
             return (obj.name or "").." "..obj.model.." "..(obj.camera and "camera" or obj.effect and "effect" or obj.sound and "sound" or "")
+        end,
+        onLoad=function(id,item)
+            local entry=previewObjs[id]
+            if item and entry and isElement(entry.el) then setObjectScale(entry.el,item.scale or 1) end
         end,
         apply=function(id,changes)
             local candidate={}
@@ -1039,12 +1024,14 @@ local function buildObjectsTab()
             return true
         end,
     })
-    local modelEdit=itemPanel.fields.model.control
-    addEventHandler("onClientGUIChanged",modelEdit,function()
-        if isTimer(previewTimer) then killTimer(previewTimer) end
-        previewTimer=setTimer(function()
-            setPreviewModel(#L.rowSelection(objectsPage)==1 and guiGetText(modelEdit) or nil)
-        end,300,1)
+    local scaleRow=itemPanel.fields.scale
+    addEventHandler("onClientGUIChanged",scaleRow.control,function()
+        if itemPanel.loading then return end
+        local id=L.rowSelection(objectsPage)[1]
+        local entry=previewObjs[id]
+        if not entry or not isElement(entry.el) or objects[id]~=itemPanel.vehicle then return end
+        local value=DyomOptions.read(scaleRow.field,guiGetText(scaleRow.control))
+        if value then setObjectScale(entry.el,value) end
     end,false)
     fillPlacedList()
 end
