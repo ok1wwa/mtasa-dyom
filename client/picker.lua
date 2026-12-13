@@ -25,11 +25,11 @@ function DyomPicker.open(opts)
     if not grouped then groups = {{name="",items=opts.items or {}}} end
     local w,h = math.min(grouped and 620 or 440,sw-12),math.min(470,sh-12)
     local win = guiCreateWindow(math.max(5,(sw-w)/2),math.max(5,(sh-h)/2),w,h,opts.title or "Choose",false)
-    guiWindowSetSizable(win,false)
+    DyomLayout.styleWindow(win)
     local state = {window=win,group=nil,visibleGroups={},visibleItems={}}
     current = state
 
-    guiCreateLabel(14,30,60,22,"Search",false,win)
+    guiCreateLabel(14,30,54,22,"Search",false,win)
     local search = guiCreateEdit(70,28,w-84,26,"",false,win)
     local listTop,listHeight = 62,h-142
     local groupGrid

@@ -697,7 +697,6 @@ local function buildObjectsTab()
         return el
     end
 
-    -- Left column (compact: y = 6..328, cleanly ABOVE Test/Save/Missions/Close editor at y >= 380)
     fieldLabel("Category", 10, 5, 66)
     local categoryItems = {}
     for index, cName in ipairs(O.CATEGORIES) do categoryItems[index] = {label = cName, value = index - 1} end
@@ -738,7 +737,7 @@ local function buildObjectsTab()
         if button ~= "left" or (state and state ~= "up") or (L.blocked and L.blocked()) then return end
         selectCatalogRow(guiGridListGetSelectedItem(catalogGrid))
     end, false)
-    resetCatalogScroll = L.registerList(objectsPage,catalogGrid,{{"Model ID",80},{"Object Name",265}},false,{
+    resetCatalogScroll = L.registerList(objectsPage,catalogGrid,{{"Model ID",80},{"Object Name",265}},{
         x=10,y=62,w=376,h=112,rowHeight=16,select=selectCatalogRow,
     })
 

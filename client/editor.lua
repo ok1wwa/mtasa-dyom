@@ -1251,7 +1251,7 @@ end
 
 function syncMeta()
     M.name = fieldText(gui.name)
-    M.reward = fieldNum(gui.reward, 0)
+    M.reward = guiCheckBoxGetSelected(gui.rewardEnabled) and fieldNum(gui.reward,0) or 0
     M.weather = fieldNum(gui.weather, 0)
     M.hour = fieldNum(gui.hour, 12)
     if gui.timerMode then
@@ -1281,7 +1281,7 @@ local function stageText(row)
 end
 
 local function refreshStats()
-    if not gui.stats then return end
+    if not gui.statsPaper then return end
     local lines = {("Objects: %d / %d"):format(#DyomObjectsEditor.rows(),O.MAX_OBJECTS),("Actors: %d / 100"):format(#M.peds),("Vehicles: %d / 50"):format(#M.vehicles),
         ("Pick-ups: %d / 20"):format(#M.pickups),("Objectives: %d / 100"):format(#M.objectives)}
     local files,bytes = PackageEditor.audioUsage()
@@ -1320,7 +1320,6 @@ local function refreshStats()
             lines[#lines+1] = ("%s ID %d  ·  spawn %s  ·  hide %s"):format(group[1],i,row.spawn or 0,row.hide or 0)
         end
     end
-    guiSetText(gui.stats,table.concat(lines,"\n"))
     guiGridListClear(gui.statsPaper)
     for _,line in ipairs(lines) do addRow(gui.statsPaper,line) end
 end
@@ -1331,6 +1330,7 @@ function refresh()
     DyomObjectsEditor.sync(M)
     record()
     refreshStats()
+    if gui.updateLoadout then gui.updateLoadout() end
     guiGridListClear(gui.actors)
     for i, p in ipairs(M.peds) do
         addRow(gui.actors,i,stageText(p),("%s  /  skin %d  /  HP %d"):format(p.name or "Actor",p.model,p.health or 100),
@@ -1373,7 +1373,10 @@ local function applyMissionToGui()
     local pl = M.player or { skin = 0, weapon = 0, ammo = 100, health = 100 }
     M.player = pl
     guiSetText(gui.name, M.name or "")
+    guiSetText(gui.description,M.description or "")
     guiSetText(gui.reward, tostring(M.reward or 0))
+    guiCheckBoxSetSelected(gui.rewardEnabled,(tonumber(M.reward) or 0) ~= 0)
+    guiSetEnabled(gui.reward,guiCheckBoxGetSelected(gui.rewardEnabled))
     selectNumber(gui.weather,M.weather or 0)
     guiSetText(gui.hour, tostring(M.hour or 12))
     if gui.timerMode then
@@ -1827,12 +1830,22 @@ local function buildGui()
     local tMission,tPlayer,tActors,tVehicles,tPickups,tObjectives =
         shell.mission,shell.player,shell.actors,shell.vehicles,shell.pickups,shell.objectives
 
-    rowLabel(tMission,"Name",10,10,40); gui.name = edit(tMission,M.name,55,10,200)
+    label(tMission,"Mission name",10,25,245)
+    gui.name = edit(tMission,M.name,10,49,245)
+    local scale = layout.scale
+    gui.rewardEnabled = guiCreateCheckBox(265*scale,25*scale,115*scale,20*scale,"Reward ($)",
+        (tonumber(M.reward) or 0) ~= 0,false,tMission)
+    gui.reward = edit(tMission,M.reward or 0,265,49,115)
+    guiSetEnabled(gui.reward,guiCheckBoxGetSelected(gui.rewardEnabled))
+    addEventHandler("onClientGUIClick",gui.rewardEnabled,function()
+        guiSetEnabled(gui.reward,guiCheckBoxGetSelected(gui.rewardEnabled))
+    end,false)
     layout.registerMissionSummary(gui.name)
-    rowLabel(tMission,"Reward $",262,10,55); gui.reward = edit(tMission,M.reward,320,10,65)
-    rowLabel(tMission,"Weather",10,42,50); gui.weather = numberMenu(tMission,65,45,150,0,22,
+    rowLabel(shell.settings,"Weather",20,214,58)
+    gui.weather = numberMenu(shell.settings,82,216,160,0,22,
         function(id) return D.weatherNames[id+1] or ("Weather " .. id) end,M.weather)
-    rowLabel(tMission,"Hour",225,42,30); gui.hour = edit(tMission,M.hour,260,42,40)
+    rowLabel(shell.settings,"Hour",258,214,42)
+    gui.hour = edit(shell.settings,M.hour,305,214,65)
 
     rowLabel(tPlayer,"Skin",10,43,30); gui.pSkin = edit(tPlayer,0,45,43,50)
     local function updatePlayerSkin()
@@ -1873,22 +1886,33 @@ local function buildGui()
             refresh()
         end)
     end)
-    button(tMission,"Description",10,84,116,function()
-        syncMeta()
-        dyomOpenInspector("Mission description",{D.description},M,function(values)
-            M.description = values.description
-            refresh()
-        end)
-    end)
-    button(tMission,"Mission files",10,116,116,function()
+    label(tMission,"Description",10,89,370)
+    gui.description = guiCreateMemo(10,113,370,139,M.description or "",false,tMission)
+    addEventHandler("onClientGUIChanged",gui.description,function()
+        local value = guiGetText(gui.description):gsub("[\r\n]+$","")
+        local length = utf8.len(value)
+        if not length then return end
+        if length > D.description.length then
+            value = utf8.sub(value,1,D.description.length)
+            guiSetText(gui.description,value)
+        end
+        local description = D.read(D.description,value)
+        if not description then
+            guiSetText(gui.description,M.description or "")
+            return say("Use plain text in the mission description.")
+        end
+        M.description = description
+        layout.setMissionDescription(description)
+    end,false)
+    button(tMission,"Mission files",10,265,116,function()
         PackageEditor.open(function()
             syncMeta()
             return M
         end)
     end)
-    button(tMission,"Undo",132,84,64,function() history(true) end)
-    button(tMission,"Redo",202,84,64,function() history(false) end)
-    button(tMission,"Freecam",272,84,102,function()
+    button(tMission,"Undo",132,265,64,function() history(true) end)
+    button(tMission,"Redo",202,265,64,function() history(false) end)
+    button(tMission,"Freecam",272,265,108,function()
         if dyomCameraBusy() then return end
         layout.setVisible(false)
         showCursor(false)
@@ -1909,7 +1933,6 @@ local function buildGui()
                 refresh()
             end,previewRotation,function() previewRotation(start.rot or 0) end)
     end)
-    layout.alignFormTop(tMission,10)
     button(tPlayer,"Browse skins",10,188,181,function()
         P.browse("Player skins","ped",P.skins(),fieldNum(gui.pSkin),function(item)
             guiSetText(gui.pSkin,tostring(item.model))
@@ -1923,32 +1946,9 @@ local function buildGui()
 
     local settingsPosition = layout.settingsGeometry
     local settingsX = settingsPosition.x
-    local settingsTitle = label(shell.settings,"Interface appearance",settingsX,layout.formTop,270)
-    local themeIds = {"dossier","neon","native"}
-    local themeMenu = guiCreateComboBox(settingsX,settingsPosition.menuY,settingsPosition.menuWidth,105,"",false,shell.settings)
-    for _,id in ipairs(themeIds) do guiComboBoxAddItem(themeMenu,layout.themeName(id)) end
-    local changingTheme
-    local function chooseTheme(id,save)
-        if not layout.setTheme(id) then return end
-        changingTheme = true
-        for i,themeId in ipairs(themeIds) do
-            if themeId == id then guiComboBoxSetSelected(themeMenu,i-1); break end
-        end
-        changingTheme = false
-        if save then savePreference("theme",id) end
-    end
-    addEventHandler("onClientGUIComboBoxAccepted",themeMenu,function()
-        if not changingTheme then chooseTheme(themeIds[guiComboBoxGetSelected(themeMenu)+1],true) end
-    end,false)
-    local savedTheme = getPreference("theme")
-    chooseTheme(savedTheme and layout.themeName(savedTheme) and savedTheme or "dossier")
-
-    local scaleTitleY,previewTitleY = 94,158
-    local scaleTitle = label(shell.settings,"Text size",settingsX,scaleTitleY,200)
-    local uiScale = layout.scale
     local sliderY = settingsPosition.sliderY
     local sliderHeight = 20
-    local textScale = guiCreateScrollBar(settingsX*uiScale,sliderY*uiScale,264*uiScale,sliderHeight*uiScale,true,false,shell.settings)
+    local textScale = guiCreateScrollBar(settingsX*scale,sliderY*scale,settingsPosition.sliderWidth*scale,sliderHeight*scale,true,false,shell.settings)
     local scaleValue = layout.createFieldLabel(shell.settings,"",303,sliderY,70,sliderHeight)
     local function updateTextScale()
         local percent = math.floor(80+0.6*guiScrollBarGetScrollPosition(textScale)+0.5)
@@ -1959,7 +1959,6 @@ local function buildGui()
     addEventHandler("onClientGUIScroll",textScale,updateTextScale,false)
     layout.registerTextSlider(textScale,updateTextScale)
     updateTextScale()
-    local previewTitle = label(shell.settings,"Text preview",settingsX,previewTitleY,200)
     local versionLabel = label(shell.settings,"Version: "..tostring(getElementData(resourceRoot,"dyom:version") or "unknown"),
         settingsX,settingsPosition.versionY,270)
     addEventHandler("onClientElementDataChange",resourceRoot,function(key)
@@ -1967,7 +1966,7 @@ local function buildGui()
             guiSetText(versionLabel,"Version: "..tostring(getElementData(resourceRoot,key) or "unknown"))
         end
     end,false)
-    local waypointGuides = guiCreateCheckBox(settingsX*uiScale,settingsPosition.waypointsY*uiScale,355*uiScale,26*uiScale,
+    local waypointGuides = guiCreateCheckBox(settingsX*scale,settingsPosition.waypointsY*scale,355*scale,26*scale,
         "Waypoint guides: On",showWaypointGuides,false,shell.settings)
     local function updateWaypointGuides(button,state)
         if button ~= "left" or (state and state ~= "up") then return end
@@ -1975,17 +1974,17 @@ local function buildGui()
         layout.updateWaypointGuidesCaption()
     end
     addEventHandler("onClientGUIClick",waypointGuides,updateWaypointGuides,false)
-    gui.menuKey = button(shell.settings,"",settingsX,340,settingsPosition.menuWidth,function()
+    gui.menuKey = button(shell.settings,"",settingsX,140,settingsPosition.menuWidth,function()
         choosingMenuKey = true
         updateMenuKeyCaption()
     end)
     updateMenuKeyCaption()
-    gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsX,372,settingsPosition.menuWidth,
+    gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsX,289,settingsPosition.menuWidth,
         {off="Off",countdown="Countdown (fail at 0)",stopwatch="Stopwatch (counts up)"})
-    rowLabel(shell.settings,"Countdown seconds",settingsX,402,118)
-    gui.timerSeconds = edit(shell.settings,M.timerSeconds or 600,settingsX+123,402,80)
+    rowLabel(shell.settings,"Countdown seconds",settingsX,324,118)
+    gui.timerSeconds = edit(shell.settings,M.timerSeconds or 600,settingsX+123,324,80)
     -- mission audio: music link, volume, preview and the objectives where the music is muted
-    button(shell.settings,"Audio...",settingsX+215,402,settingsPosition.menuWidth-215,function()
+    button(shell.settings,"Audio...",settingsX+215,324,settingsPosition.menuWidth-215,function()
         local draft = {music=M.music or "",musicVolume=M.musicVolume or 60,
             musicMuteFrom=M.musicMuteFrom or 0,musicMuteTo=M.musicMuteTo or 0}
         dyomOpenInspector("Mission audio",{
@@ -2010,7 +2009,7 @@ local function buildGui()
             return true
         end})
     end)
-    button(shell.settings,"Browse interiors...",settingsX,436,settingsPosition.menuWidth,function()
+    button(shell.settings,"Browse interiors...",settingsX,365,settingsPosition.menuWidth,function()
         dyomOpenInteriorBrowser(function()
             layout.setVisible(false)
             showCursor(false)
@@ -2020,11 +2019,7 @@ local function buildGui()
     local function openMissions()
         triggerServerEvent("dyom:requestList",resourceRoot)
     end
-    layout.registerSettingsControls(themeMenu,waypointGuides,{
-        {settingsTitle,settingsX,layout.formTop,270,"appearanceY"},{scaleTitle,settingsX,scaleTitleY,200,"textSizeY"},
-        {scaleValue,303,sliderY,70,"sliderY"},{previewTitle,settingsX,previewTitleY,200,"previewTitleY"},
-        {versionLabel,settingsX,settingsPosition.versionY,270,"versionY"},
-    },scaleValue,versionLabel,openMissions)
+    layout.registerSettingsControls(waypointGuides,scaleValue,versionLabel)
 
     rowLabel(tActors,"Skin",10,37,30); gui.aSkin = edit(tActors,0,45,37,50)
     rowLabel(tActors,"Weapon",105,37,45); gui.aWeapon = numberMenu(tActors,155,40,123,0,46,weaponName,0)
@@ -2285,18 +2280,34 @@ local function buildGui()
     layout.alignFormTop(tObjectives,10)
     gui.objectives = layout.createRightList(tObjectives)
 
+    gui.loadout = guiCreateGridList(10,233,370,219,false,tPlayer)
+    guiGridListAddColumn(gui.loadout,"Equipment",0.67)
+    guiGridListAddColumn(gui.loadout,"Ammo",0.25)
+    guiGridListSetSortingEnabled(gui.loadout,false)
+    layout.registerList(tPlayer,gui.loadout,{{"Equipment",246},{"Ammo",94}},
+        {x=10,y=233,w=370,h=219,rowHeight=23})
+    local function updateLoadout()
+        guiGridListClear(gui.loadout)
+        addRow(gui.loadout,"Armour: "..tostring(M.player.armour or 0),"")
+        local weapon = fieldNum(gui.pWeapon,0)
+        if weapon > 0 then addRow(gui.loadout,weaponName(weapon),fieldNum(gui.pAmmo,0)) end
+        for _,entry in ipairs(D.equipmentWeapons(M.player.weapons or "") or {}) do
+            addRow(gui.loadout,weaponName(entry[1]) or tostring(entry[1]),entry[2])
+        end
+    end
+    gui.updateLoadout = updateLoadout
+    layout.onTabSelected(tPlayer,updateLoadout)
+    addEventHandler("onClientGUIChanged",gui.pAmmo,updateLoadout,false)
     local bottom = 392
-    local statsTab = shell.stats
-    gui.stats = layout.createStatsMemo()
-    gui.statsPaper = guiCreateGridList(10,layout.formTop,363,343,false,statsTab)
+    gui.statsPaper = guiCreateGridList(417,176,363,286,false,tMission)
     guiGridListAddColumn(gui.statsPaper,"Mission statistics",0.9)
     guiGridListSetSortingEnabled(gui.statsPaper,false)
     layout.registerStats(gui.statsPaper)
-    layout.onTabSelected(statsTab,refresh)
-    button(tMission,"Test (F5)",48,bottom,135,testMission)
-    button(tMission,"Save (CTRL+S)",193,bottom,135,saveMission)
-    button(tMission,"Missions",48,bottom+34,135,openMissions)
-    button(tMission,"Close editor",193,bottom+34,135,function() executeCommandHandler("dyom") end)
+    layout.onTabSelected(tMission,refreshStats)
+    button(tMission,"Play mission (F5)",10,bottom,181,testMission)
+    button(tMission,"Save mission (Ctrl+S)",199,bottom,181,saveMission)
+    button(tMission,"Saved missions & co-op",10,bottom+34,181,openMissions)
+    button(tMission,"Close editor",199,bottom+34,181,function() executeCommandHandler("dyom") end)
     refresh()
     layout.setVisible(false)
 end
@@ -2308,11 +2319,13 @@ end
 
 
 local function buildList()
-    local W, H = 440, 435
+    local W, H = 440, 443
     listGui.window = guiCreateWindow((sw - W) / 2, (sh - H) / 2, W, H, "Saved missions", false)
-    guiWindowSetSizable(listGui.window, false)
+    DyomLayout.styleWindow(listGui.window)
     local w = listGui.window
-    listGui.grid = guiCreateGridList(10, 30, 298, 202, false, w)
+    guiCreateLabel(10,32,55,22,"Search",false,w)
+    local search = guiCreateEdit(65,28,243,25,"",false,w)
+    listGui.grid = guiCreateGridList(10, 59, 298, 173, false, w)
     listGui.coverCaption = guiCreateLabel(315,101,114,42,"No cover",false,w)
     guiLabelSetHorizontalAlign(listGui.coverCaption,"center")
     guiGridListSetSortingEnabled(listGui.grid,false)
@@ -2353,7 +2366,7 @@ local function buildList()
         guiSetText(confirm,"Delete")
         triggerServerEvent("dyom:delete",resourceRoot,m.key)
     end)
-    addEventHandler("onClientGUIClick",listGui.grid,function()
+    local function updateCover()
         pending = nil
         guiSetText(confirm,"Delete")
         local selected = current()
@@ -2362,7 +2375,34 @@ local function buildList()
         guiSetText(listGui.coverCaption,listGui.coverKey and "Loading cover…" or "No cover")
         guiSetVisible(listGui.coverCaption,true)
         if listGui.coverKey then triggerServerEvent("dyom:missionPackageCover",resourceRoot,listGui.coverKey) end
-    end,false)
+    end
+    addEventHandler("onClientGUIClick",listGui.grid,updateCover,false)
+    function listGui.filter(previous)
+        local query = guiGetText(search):lower()
+        pending = nil
+        guiSetText(confirm,"Delete")
+        guiGridListClear(listGui.grid)
+        missionRows = {}
+        local selected
+        for _,m in ipairs(listGui.all or {}) do
+            local text = (m.name or "").." "..(m.author or "")
+            if text:lower():find(query,1,true) then
+                table.insert(missionRows,m)
+                addRow(listGui.grid,m.name,m.author,m.count)
+                if previous and previous.key == m.key then selected = #missionRows end
+            end
+        end
+        if selected then
+            guiGridListSetSelectedItem(listGui.grid,selected-1,1)
+            if not listGui.coverKey then updateCover() end
+        else
+            listGui.coverKey = nil
+            if isElement(listGui.cover) then destroyElement(listGui.cover) end
+            guiSetText(listGui.coverCaption,#missionRows == 0 and "No matches" or "No cover")
+            guiSetVisible(listGui.coverCaption,true)
+        end
+    end
+    addEventHandler("onClientGUIChanged",search,function() listGui.filter(current()) end,false)
     button(w, "New", 78, 242, 61, function()
         closeList()
         editor.tool,editor.placement = nil,nil
@@ -2427,12 +2467,8 @@ addEventHandler("dyom:list", resourceRoot, function(list)
             if oldPartner == player then guiComboBoxSetSelected(listGui.partner,index) end
         end
     end
-    missionRows = list
-    guiGridListClear(listGui.grid)
-    for i,m in ipairs(list) do
-        addRow(listGui.grid,m.name,m.author,m.count)
-        if oldMission and m.key == oldMission.key then guiGridListSetSelectedItem(listGui.grid,i-1,1) end
-    end
+    listGui.all = list
+    listGui.filter(oldMission)
     guiSetVisible(listGui.window, true)
     guiBringToFront(listGui.window)
     showCursor(true)
@@ -2467,7 +2503,7 @@ addEventHandler("dyom:invitePrompt",resourceRoot,function(id,hostName,missionNam
     local window = guiCreateWindow((sw-width)/2,(sh-height)/2,width,height,"Zaproszenie do misji co-op",false)
     invitePrompt = {id=id,window=window,restoreCursor=isCursorShowing()}
     guiWindowSetMovable(window,false)
-    guiWindowSetSizable(window,false)
+    DyomLayout.styleWindow(window)
     guiSetProperty(window,"AlwaysOnTop","True")
 
     local text = ("%s zaprosił cię do misji pod nazwą „%s”."):format(hostName:gsub("#%x%x%x%x%x%x",""),missionName)

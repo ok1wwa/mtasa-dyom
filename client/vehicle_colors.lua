@@ -98,7 +98,7 @@ function dyomOpenVehicleColorPicker(vehicleRow, previewVehicle, onApply, options
     local sw, sh = guiGetScreenSize()
     local w, h = math.min(440, sw - 16), math.min(430, sh - 16)
     local frame = guiCreateWindow(options.right and sw-w-14 or (sw-w)/2, (sh-h)/2, w, h, "Vehicle colour picker", false)
-    guiWindowSetSizable(frame, false)
+    DyomLayout.styleWindow(frame)
 
     local origColors = isElement(previewVehicle) and { getVehicleColor(previewVehicle, true) } or nil
     local origHeadlights = isElement(previewVehicle) and { getVehicleHeadLightColor(previewVehicle) } or nil
@@ -305,7 +305,7 @@ addEventHandler("onClientRender", root, function()
     for idx, ch in ipairs(channels) do
         local r, g, b = getChannelRGB(p, ch)
         local x = bx + (idx - 1) * (bw + 3)
-        local border = (p.channel == ch) and tocolor(255, 230, 90, 255) or tocolor(40, 40, 40, 230)
+        local border = (p.channel == ch) and tocolor(81, 118, 255, 255) or tocolor(40, 40, 40, 230)
         dxDrawRectangle(x, barY, bw, 24, border, true)
         dxDrawRectangle(x + 2, barY + 2, bw - 4, 20, tocolor(r, g, b, 255), true)
     end

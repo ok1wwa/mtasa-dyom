@@ -20,7 +20,7 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  local w,h = math.min(464,sw-12),math.min(362,sh-12)
  local frame = guiCreateWindow((sw-w)/2,(sh-h)/2,w,h,("Actor ID %d – Action queue"):format(actorId),false)
  active = frame
- guiWindowSetSizable(frame,false)
+ DyomLayout.styleWindow(frame)
  local grid = guiCreateGridList(12,34,w-24,h-126,false,frame)
  guiGridListSetSortingEnabled(grid,false)
  guiGridListAddColumn(grid,"Step",0.12)
@@ -98,7 +98,7 @@ function dyomOpenEquipment(player,onApply)
  local w,h = math.min(454,sw-12),math.min(510,sh-12)
  local frame = guiCreateWindow(math.max(5,(sw-w)/2),math.max(5,(sh-h)/2),w,h,"Player equipment",false)
  active = frame
- guiWindowSetSizable(frame,false)
+ DyomLayout.styleWindow(frame)
  local entries = D.equipmentWeapons(player.weapons or "") or {}
  local armorValues = {}
  local armor = guiCreateComboBox(115,38,120,164,"",false,frame)
@@ -133,7 +133,7 @@ function dyomOpenEquipment(player,onApply)
  guiGridListSetSortingEnabled(grid,false)
  local status=guiCreateLabel(15,h-82,w-30,20,"",false,frame)
  guiLabelSetColor(status,255,190,110)
- local remove=guiCreateButton(15,h-57,120,25,"Remove selected",false,frame)
+ local remove=guiCreateButton(15,h-37,120,25,"Remove selected",false,frame)
  local save=guiCreateButton(w-225,h-37,105,25,"Apply changes",false,frame)
  local cancel=guiCreateButton(w-115,h-37,100,25,"Cancel",false,frame)
  local function fill()
@@ -364,7 +364,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  local frame = guiCreateWindow(math.max(5,(sw-w)/2),math.max(5,(sh-h)/2),w,h,title,false)
  active = frame
  cancelActive = onCancel
- guiWindowSetSizable(frame,false)
+ DyomLayout.styleWindow(frame)
  local paneHeight = h-((onMoveVehicle or (extraAction and extraAction.second)) and 138 or 105)
  local pane,trunkPane,tabPanel,trunkTab
  if hasTrunk then

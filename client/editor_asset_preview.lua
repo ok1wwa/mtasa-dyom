@@ -90,7 +90,7 @@ function P.workshopWindow(title,raise)
     local w,h = math.min(390,math.floor(sw*0.46)),math.min(525,sh-28)
     local left,top = sw-w-14,math.max(14,math.floor((sh-h)/2)-(raise or 0))
     local window = guiCreateWindow(left,top,w,h,title,false)
-    guiWindowSetSizable(window,false)
+    DyomLayout.styleWindow(window)
     guiWindowSetMovable(window,false)
     return window,w,h,left
 end
@@ -103,9 +103,9 @@ function P.workshopCamera(x,y,z,distance,left)
 end
 
 function P.workshopHint(left,text)
-    dxDrawRectangle(14,14,left-28,38,tocolor(17,21,23,230))
-    dxDrawRectangle(14,14,4,38,tocolor(232,185,93))
-    dxDrawText(text,28,14,left-14,52,tocolor(241,234,216),1,"default-bold","left","center",true)
+    dxDrawRectangle(14,14,left-28,38,tocolor(25,30,44,246))
+    dxDrawRectangle(14,14,4,38,tocolor(81,118,255))
+    dxDrawText(text,28,14,left-14,52,tocolor(236,240,251),1,"default-bold","left","center",true)
 end
 
 function P.prepareStage(state,viewport,yaw,rotate)
@@ -152,7 +152,7 @@ local function open(title,onClose,showStage,raise)
     else
         w,h = math.floor(math.min(324,sw*0.43)),math.min(122,sh-24)
         state.window = guiCreateWindow(sw-w-16,math.floor((sh-h)/2),w,h,title,false)
-        guiWindowSetSizable(state.window,false)
+        DyomLayout.styleWindow(state.window)
         guiWindowSetMovable(state.window,false)
     end
     state.status = guiCreateLabel(14,h-99,w-28,27,"",false,state.window)
@@ -173,13 +173,14 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
     local vehicleBrowser = kind=="vehicle" and browser
     local state,w,h = open(title,onClose,true,browser and 64)
     if not state then return false end
+    guiSetPosition(state.status,14,h-116,false)
     local name = guiCreateLabel(14,32,w-28,22,"",false,state.window)
     guiSetFont(name,"default-bold-small")
-    guiLabelSetColor(name,235,201,138)
+    guiLabelSetColor(name,143,178,255)
     local filter = guiCreateEdit(14,62,w-28,25,"",false,state.window)
-    local grid = guiCreateGridList(14,96,w-28,h-(browser and 168 or 202),false,state.window)
+    local grid = guiCreateGridList(14,96,w-28,h-(browser and 168 or 217),false,state.window)
     if vehicleBrowser then
-        guiSetPosition(state.status,14,h-113,false)
+        guiSetPosition(state.status,14,h-96,false)
         guiSetText(filter,vehicleBrowser.filter or "")
     end
     guiGridListAddColumn(grid,"ID",0.22)
@@ -217,8 +218,8 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
     button(state,"Close",vehicleBrowser and 30+sideWidth+middleWidth or math.floor(w/2)+5,buttonY,sideWidth,P.close)
     local rotate = not vehicleBrowser or vehicleBrowser.rotate~=false
     state.stage.autoRotate = rotate
-    state.rotate = guiCreateCheckBox(browser and 14 or math.floor(w*0.52)+4,
-        browser and h-36 or h-83,browser and w-28 or math.floor(w*0.48)-18,24,"Auto rotate",rotate,false,state.window)
+    state.rotate = guiCreateCheckBox(14,
+        browser and h-36 or h-72,w-28,24,"Auto rotate",rotate,false,state.window)
     addEventHandler("onClientGUIClick",state.rotate,function(button)
         if button == "left" then state.stage.autoRotate = guiCheckBoxGetSelected(state.rotate) end
     end,false)

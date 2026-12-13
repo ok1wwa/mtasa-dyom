@@ -45,6 +45,7 @@
  <script src="client/editor_asset_preview.lua" type="client" />
  <script src="client/editor_player_preview.lua" type="client" />
  <file src="client/invisible.dff" />
+ <file src="client/ui/panel.png" />
  <file src="client/ui/clear.png" />
  <file src="client/ui/preview_skin.fx" />
  <file src="client/ui/trunk-light.png" />
@@ -94,11 +95,6 @@
  <file src="client/ui/weapons/45.png" />
  <file src="client/ui/weapons/46.png" />
  <file src="client/ui/hand.png" />
- <file src="client/ui/dossier-clear.png" />
- <file src="client/ui/LiberationSerif-Regular.ttf" />
- <file src="client/ui/LiberationSerif-Bold.ttf" />
- <file src="client/ui/LiberationSerif-BoldItalic.ttf" />
- <file src="client/ui/neon-frame.png" />
  <script src="client/animations.lua" type="client" />
  <script src="client/animation_browser.lua" type="client" />
  <script src="client/picker.lua" type="client" />
