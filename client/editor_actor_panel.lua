@@ -133,7 +133,7 @@ function DyomActorPanel.create(parent,scale,options)
                 row.values=field.values or {}
                 if key=="seat" then for i=0,8 do row.values[#row.values+1]=i end end
                 if key=="weapon" then for i=0,46 do if i<19 or i>21 then if i==0 or getWeaponNameFromID(i) then row.values[#row.values+1]=i end end end end
-                row.control=guiCreateComboBox(172*scale,0,175*scale,(key=="shootPreset" and 100 or 150)*scale,"",false,pane)
+                row.control=guiCreateComboBox(172*scale,0,175*scale,(key=="shootPreset" and 85 or 150)*scale,"",false,pane)
                 for _,value in ipairs(row.values) do
                     local text = field.optionLabel and field.optionLabel(value) or tostring(value)
                     if key=="weapon" then text=value==0 and "Unarmed" or getWeaponNameFromID(value)
