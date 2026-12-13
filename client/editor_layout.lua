@@ -539,7 +539,10 @@ local function selectPickup(row)
 end
 local nativePickups = L.createRightList(L.pickups,{
     select=selectPickup,empty="No pick-ups placed",
-    icon=function(row) return rows[row+1] and rows[row+1].kind end,
+    icon=function(row)
+        local id=row+1
+        return (L.pickupDraftKind and L.pickupDraftKind(id)) or (rows[id] and rows[id].kind)
+    end,
 })
 function L.setPickups(updated)
     rows = updated
@@ -564,6 +567,19 @@ local function icon(kind,x,y)
         image(iconAssets.armour,x,y,23,23)
     elseif kind == "weapon" then
         image(iconAssets.weapon,x-5,y,33,24)
+    elseif kind == "bribe" then
+        local gold=tocolor(255,208,80)
+        for i=0,4 do
+            local angle=i*math.pi*0.4
+            stroke(x+10+9*math.sin(angle),y+10-9*math.cos(angle),
+                x+10+9*math.sin(angle+math.pi*0.8),y+10-9*math.cos(angle+math.pi*0.8),gold,2)
+        end
+    elseif kind == "jetpack" then
+        rect(x+7,y+6,6,6,tocolor(105,124,150))
+        for _,offset in ipairs({3,12}) do
+            rounded(x+offset,y+2,5,13,2,tocolor(202,217,232))
+            rect(x+offset+1,y+16,3,3,tocolor(255,163,66))
+        end
     elseif kind == "health" then
         rect(x+3,y+8,14,4,color)
         rect(x+8,y+3,4,14,color)

@@ -626,13 +626,11 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  elseif field.key == "weapon" then
  control = guiCreateComboBox(inputX,y,w-inputX-48,124,"",false,pane)
  weaponRows[i] = {}
- for id=field.min or 0,46 do
+ for _,id in ipairs(D.weaponIds(field.min)) do
  local name = id == 0 and "Unarmed" or getWeaponNameFromID(id)
- if name and (id < 19 or id > 21) then
  local index = guiComboBoxAddItem(control,name)
  weaponRows[i][index] = id
  if id == value then guiComboBoxSetSelected(control,index) end
- end
  end
  elseif field.values then
  local visibleCount = math.min(5,#field.values)

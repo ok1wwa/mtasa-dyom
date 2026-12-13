@@ -2206,11 +2206,10 @@ local function buildPickups(page)
         end}
     end
     local form=DyomItemPanel.create(page,{
-        title="pick-ups",fields=D.pickups,labels={name="Pick-up name",model="Model ID"},
+        title="pick-ups",fields=D.pickups,labels={name="Pick-up name",model="Model ID",weapon="Weapon"},
         groups={{name="General",keys={"name","kind","model","spawn","hide","respawn"}},
             {name="Contents",keys={"weapon","ammo","amount"}},
-            {name="Marker",keys={"arrow","arrowSize","arrowColor"}},
-            {name="Position",keys={"x","y","z","rot"}}},
+            {name="Marker",keys={"arrow","arrowSize","arrowColor"}}},
         say=say,rows=function() return M.pickups end,add=browse,
         caption=function(p)
             return table.concat({p.name or "",p.kind or "",p.model or "",p.kind=="weapon" and getWeaponNameFromID(p.weapon) or ""}," ")
@@ -2236,6 +2235,7 @@ local function buildPickups(page)
             return true
         end,
     })
+    layout.pickupDraftKind=form.draftKind
     layout.filterPickups=form.filter
     gui.pickupSelectionChanged=function() form.show() end
 end
