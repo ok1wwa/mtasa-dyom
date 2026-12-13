@@ -5,6 +5,11 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+- **Co-op NPC animations:** observers restore missing actor animations when NPCs stream in. Movement updates leave scripted clips alone and show stationary punches. Clients release old movement controls when NPC synchronization changes hands.
+- **Enemy targeting:** enemies split their attention between nearby teammates when distances are similar. The client running the AI also receives notice of hits from other players.
+- **Mission skins and interiors:** teleport skin changes apply to the whole team and survive rejoining. Interior spawns and teleports use the mission coordinates without sideways offsets. Yellow arrows use the mapped doorway and cancel a pending warp if another teleport moves the player during the fade.
+- **Headshots:** instant kills use a single report, immune hits stay blocked and normal hits from guests use the game's damage without an extra instant-kill rule.
+
 - **Routes stop at the end:** actor routes, actor "move" steps and the player route no longer circle a point they cannot reach or walk on after the last point. A point counts as reached when the walker is close, has run past it, or it is out of reach above or below; a point the walker makes no progress towards for a few seconds is given up. The player route ends as soon as the player's game has walked it.
 - **Legacy driver follow / attack:** DYOM drivers that follow or attack the player now use the same driver AI as the editor's "Driver AI" property (real driving with the car's physics) instead of the robotic movement that made cars fly, sink into the ground and turn sideways. Aircraft keep the old movement.
 - **Entrances built in:** the yellow entrance / exit arrows come with DYOM (enex_data.lua, 229 entrances); the "interiors" resource is no longer needed. Rooms shared by several entrances (24/7, Ammu-Nation, burger bars...) have one exit that takes each player back out the way they came in.
