@@ -94,7 +94,6 @@
  <file src="client/ui/weapons/44.png" />
  <file src="client/ui/weapons/45.png" />
  <file src="client/ui/weapons/46.png" />
- <file src="client/ui/hand.png" />
  <script src="client/animations.lua" type="client" />
  <script src="client/animation_browser.lua" type="client" />
  <script src="client/picker.lua" type="client" />
