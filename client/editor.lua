@@ -2555,7 +2555,7 @@ local function buildGui()
     guiGridListAddColumn(gui.loadout,"Value",0.5)
     guiGridListSetSortingEnabled(gui.loadout,false)
     layout.registerList(tPlayer,gui.loadout,{{"Player information",157},{"",183}},
-        {x=407,y=304,w=370,h=158,rowHeight=21})
+        {x=407,y=304,w=370,h=158,rowHeight=21,noScrollbar=true})
     local function updateLoadout()
         guiGridListClear(gui.loadout)
         addRow(gui.loadout,"Skin",M.player.skin or 0)

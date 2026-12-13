@@ -262,7 +262,7 @@ function L.registerList(page,grid,columns,options)
         w=options.w,h=options.h,rowHeight=options.rowHeight} or list
     local paper = {grid=grid,page=page,columns=columns,offset=0,box=box,
         right=not options.x,visibleRows=math.floor((box.h-(options.x and 30 or 45))/box.rowHeight),
-        select=options.select,icon=options.icon,empty=options.empty,multi={}}
+        select=options.select,icon=options.icon,empty=options.empty,noScrollbar=options.noScrollbar,multi={}}
     pageLists[page] = pageLists[page] or {}
     table.insert(pageLists[page],paper)
     if paper.right then rightLists[page] = paper end
@@ -670,12 +670,14 @@ local function drawList(paper,mx,my)
         local status = n > 0 and ("%d selected / %d rows"):format(n,count) or ("%d rows"):format(count)
         caption(status,x+8,y+h-17,w-27,15,colors.muted,0.94,"default","left")
     end
-    fill(x+w-15,y+25,11,h-48,colors.track)
-    fill(x+w-15,y+12,11,12,colors.arrow)
-    fill(x+w-15,y+h-22,11,12,colors.arrow)
-    rounded(x+w-14,thumbY,9,thumbHeight,2,colors.thumb)
-    caption("^",x+w-15,y+9,11,15,white,0.7,"default-bold","center")
-    caption("v",x+w-15,y+h-22,11,15,white,0.7,"default-bold","center")
+    if not paper.noScrollbar then
+        fill(x+w-15,y+25,11,h-48,colors.track)
+        fill(x+w-15,y+12,11,12,colors.arrow)
+        fill(x+w-15,y+h-22,11,12,colors.arrow)
+        rounded(x+w-14,thumbY,9,thumbHeight,2,colors.thumb)
+        caption("^",x+w-15,y+9,11,15,white,0.7,"default-bold","center")
+        caption("v",x+w-15,y+h-22,11,15,white,0.7,"default-bold","center")
+    end
 end
 
 function L.registerMissionSummary(nameField)
@@ -884,7 +886,7 @@ addEventHandler("onClientClick",root,function(button,state)
     if paper then
         local box = paper.box
         local limit,thumbY,thumbHeight = paperScroll(paper)
-        if mx>=box.x+box.w-17 then
+        if not paper.noScrollbar and mx>=box.x+box.w-17 then
             lastClick = nil
             if my<box.y+26 then paper.offset=math.max(0,paper.offset-1)
             elseif my>=box.y+box.h-25 then paper.offset=math.min(limit,paper.offset+1)
