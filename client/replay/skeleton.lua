@@ -1,12 +1,21 @@
 local R = DyomReplay
--- Torso, neck, head, arms and legs. Leave root translation to the position track.
+-- Joint rotations are local. Pelvis translation is recorded in world coordinates.
 local bones={1,2,3,4,5,21,22,23,24,31,32,33,34,41,42,43,44,51,52,53,54}
+-- Position writes affect individual matrices, including the small child bones.
+local joints={0,1,2,3,4,5,6,7,8,21,22,23,24,25,26,31,32,33,34,35,36,41,42,43,44,51,52,53,54,201,301,302}
 local function pack(v)
     return math.max(0,math.min(254,math.floor(v*127+127.5)))
 end
 
-function R.skeleton(e)
+function R.skeleton(e,frame)
     if not (getElementBoneQuaternion and setElementBoneQuaternion and updateElementRpHAnim) then return false end
+    if getElementBonePosition and setElementBonePosition then
+        local x,y,z=getElementBonePosition(e,1)
+        -- Ignore stale matrices on spawn or teleport.
+        if x and (x-frame.x)^2+(y-frame.y)^2+(z-frame.z)^2<4 then
+            frame.hipX,frame.hipY,frame.hipZ=x,y,z
+        end
+    end
     local result={}
     for i,bone in ipairs(bones) do
         local x,y,z,w=getElementBoneQuaternion(e,bone)
@@ -38,4 +47,19 @@ function R.applySkeleton()
         end
     end
     updateElementRpHAnim(e)
+
+    -- Rebuilding the hierarchy discards position edits. Translate the entire
+    -- rendered skeleton afterwards, leaving the ped and camera path untouched.
+    local from,to=p.fromFrame,p.toFrame
+    if not from.hipX then return end
+    if not to.hipX then to=from end
+    local x,y,z=getElementBonePosition(e,1)
+    if not x then return end
+    local dx=from.hipX+(to.hipX-from.hipX)*k-x
+    local dy=from.hipY+(to.hipY-from.hipY)*k-y
+    local dz=from.hipZ+(to.hipZ-from.hipZ)*k-z
+    for _,bone in ipairs(joints) do
+        local bx,by,bz=getElementBonePosition(e,bone)
+        if bx then setElementBonePosition(e,bone,bx+dx,by+dy,bz+dz) end
+    end
 end

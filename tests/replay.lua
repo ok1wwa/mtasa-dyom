@@ -20,9 +20,6 @@ local function noop() end
 function addEventHandler(name,target,fn) handlers[name]=fn end
 function removeEventHandler(name,target,fn) assert(handlers[name]==fn); handlers[name]=nil end
 function getTickCount() return now end
-function setTimer(fn) handlers.sample=fn; return fn end
-function isTimer(t) return t==handlers.sample end
-function killTimer() handlers.sample=nil end
 function getElementsByType(kind) return world[kind] end
 function isElement(e) return type(e)=="table" and not e.deleted end
 function getElementPosition(e) return e.x,0,0 end
@@ -74,27 +71,27 @@ R.clearPreview,R.restorePreview = noop,noop
 for _,file in ipairs({"camera","skeleton","audio","player","gui","recorder"}) do dofile("client/replay/"..file..".lua") end
 handlers["dyom:started"]()
 now,localPlayer.car = 100,car
-handlers.sample()
+handlers.onClientPedsProcessed()
 handlers["dyom:objective"]("",0,3)
 localPlayer.top,localPlayer.fat = nil,100
 now,world.vehicle,localPlayer.car = 200,{},nil
-handlers.sample()
+handlers.onClientPedsProcessed()
 source=localPlayer
 now=220
 handlers.onClientPlayerDamage(nil,0)
 now=250
-handlers.sample()
+handlers.onClientPedsProcessed()
 now=600
 localPlayer.item=24
 handlers.onClientPlayerWeaponFire()
-handlers.sample()
+handlers.onClientPedsProcessed()
 now=850
 localPlayer.item=0
 handlers.onClientPedDamage(localPlayer,0)
-handlers.sample()
+handlers.onClientPedsProcessed()
 now=900
 handlers["dyom:ended"]()
-assert(not handlers.sample and R.clip.duration==900 and R.clip.events[1].t==100)
+assert(not handlers.onClientPedsProcessed and R.clip.duration==900 and R.clip.events[1].t==100)
 assert(R.clip.tracks[1][2].vehicle==2)
 R.play()
 local draw = handlers.onClientPreRender
@@ -153,9 +150,9 @@ handlers["dyom:started"]()
 now,localPlayer.x=1050,5
 handlers["dyom:cutscene"]({objective=2})
 now=1100
-handlers.sample()
+handlers.onClientPedsProcessed()
 now,localPlayer.x=1150,6
-handlers.sample()
+handlers.onClientPedsProcessed()
 handlers["dyom:ended"]()
 local filmed=R.clip.tracks[1]
 assert(R.clip.events[1].t==50 and R.clip.events[1].label=="Cutscene 2")
@@ -179,7 +176,7 @@ world.vehicle={car}
 now=2000
 handlers["dyom:started"]()
 now,localPlayer.x=2050,7
-handlers.sample()
+handlers.onClientPedsProcessed()
 now,source=2100,car
 handlers.onClientVehicleExplode()
 now=2300
@@ -200,3 +197,42 @@ assert(R.playing.elements[2].wreck and played==2)
 R.stop()
 assert(not handlers.onClientPedsProcessed and live==0)
 print("Replay skeletal interpolation, sound timing and reversible wrecks passed.")
+
+-- The engine's underlying walk can shift the rendered skeleton independently
+-- of the ped origin. Simulate this drift plus a crouch with unchanged origin Z.
+local hips,drift,rendered=0,0,{}
+function getElementBonePosition(e,bone)
+    if e==localPlayer then return e.x,0,hips end
+    return e.x+drift,0,bone==1 and 0 or 0.3
+end
+function setElementBonePosition(e,bone,x,y,z) rendered[bone]={x,z} end
+now,localPlayer.x=3000,0
+handlers["dyom:started"]()
+now,localPlayer.x,hips=3050,0.1,-0.5
+handlers.onClientPedsProcessed()
+now,localPlayer.x=3100,0.2
+handlers.onClientPedsProcessed()
+now=3150
+handlers["dyom:ended"]()
+R.play()
+local function check(t,x,z)
+    R.seek(t)
+    handlers.onClientPreRender(0)
+    drift=-drift+0.12
+    handlers.onClientPedsProcessed()
+    assert(not R.playing.elements[1].anim)
+    assert(math.abs(rendered[1][1]-x)<0.00001 and rendered[1][2]==z)
+    assert(math.abs(rendered[5][2]-z-0.3)<0.00001)
+end
+check(0,0,0)
+for i=1,10 do
+    handlers.onClientPreRender(10)
+    drift=0.15*(-1)^i
+    handlers.onClientPedsProcessed()
+    assert(math.abs(rendered[1][1]-i*0.02)<0.00001)
+end
+check(25,0.05,-0.25)
+check(75,0.15,-0.5)
+check(25,0.05,-0.25)
+R.stop()
+print("Replay pelvis height, gait drift and reverse seeking passed.")
