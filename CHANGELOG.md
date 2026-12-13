@@ -5,6 +5,44 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+## 0.8.0 - Mission editor rework
+
+### Added
+
+- **Single editor workspace:** a compact, dark editor with a left-hand icon sidebar, an active-tab highlight, consistent controls, a draggable title bar and aligned panels. Mission statistics are shown in the Mission tab; the Settings tab has a live text-size preview.
+- **Co-op tab:** browse saved missions, see available server players, invite a player, view the lobby and its participant count, choose random guest skins and start co-op. The saved mission list and co-op requests are refreshed independently.
+- **Replay tab:** added a non-functional placeholder marked “Coming soon”.
+- **Player equipment:** select armour beside ammunition, choose starting equipment and cycle the equipped item forward with left click or backward with right click. The preview and player information update with the choice; the selected item is equipped when the mission starts. Older missions without an equipped-item setting keep their existing primary-weapon behaviour.
+- **Actor editor:** edit the selected actor in collapsible General, Combat settings, Behaviour, Vehicle settings and Animation sections. Choose skins, spawn/hide/protection objectives and mission vehicles from lists; set patrol and glue positions, browse animations and open the action queue. Actor assignment to a vehicle is previewed immediately and Cancel restores the saved assignment.
+- **Vehicle editor:** edit selected vehicles in collapsible General, Protection, Trunk and Vehicle route sections. Select models and objective references from lists, open the workshop, record, draw, clear and preview routes, and edit six trunk slots and their ammunition in two rows of three.
+- **Safer editing:** actor and vehicle changes remain drafts until Apply changes; Cancel restores saved values. Selection, tab changes and other operations that would discard a draft are guarded. Successful Apply changes reports confirmation.
+- **List interactions:** wheel scrolling in actor and vehicle property panels; clearer enabled/disabled actions for selected objects and pick-ups; vehicle names and models in separate list columns; actor and vehicle lists with consistent ID and Stage columns.
+- **Objective and action workflows:** Enter vehicle selects an existing mission vehicle from a list; unavailable saved references remain visible. Action queue places Add jump beside Add move.
+
+### Changed
+
+- **Mission:** aligned and enlarged field labels, placed statistics in the main panel and simplified Saved missions by removing the cover area and moving co-op controls to the dedicated tab.
+- **Player:** grouped Starting point, Select skin, health, options, weapon, ammunition, armour and Select equipment. Expanded the player preview background and zoomed the portrait; player information puts Armour under Health and Ammunition under Weapon, fits the six main rows and hides its scrollbar while allowing wheel scrolling for further equipment.
+- **Actors:** Add actor opens the skin browser; the list keeps a search field and columns ID, Stage, Name, Skin and Group. General settings include health, Must survive, objective protection, spawn/visibility, marker settings, name and health and skin. Labels, dropdown capitalization, section spacing and buttons were adjusted for the dark editor. Fixed actions, including Action queue, Move, Delete, Apply changes and Cancel, stay accessible.
+- **Vehicles:** the list offers search and ID, Stage, Name and Model columns. Workshop, Move, Delete, Apply changes and Cancel remain accessible; route actions are grouped inside Vehicle route. Trunk follows Protection. Model, objective and trunk controls were adapted to the right-hand panel.
+- **Navigation and presentation:** aligned headings, descriptions and panel edges for Mission, Player, Co-op, Replay, Settings, Objectives, Objects and Pick-ups. Updated the settings layout, mission statistics, scrollable panels, dropdowns, hover feedback, action buttons and preview styling. Moved actor and vehicle name/health bars closer to their models.
+- **Messages:** shortened editor activation and mission-loaded messages by removing outdated placement and /dyom instructions.
+
+### Removed
+
+- Removed the former selectable editor themes and the separate Stats tab in favour of the single dark layout and Mission statistics panel.
+- Removed the actor and vehicle duplicate property inspectors and their Edit context-menu entries, redundant actor More options, actor group/stage filters, manual actor position/rotation fields, and the vehicle Appearance section duplicated by Workshop. Existing data remains available through the supported editor controls and mission format.
+- Removed Player Rotate player and the direct Skin ID field; skin selection and Starting point remain available. Removed the saved-mission cover area and co-op controls from the library window.
+- Removed the Special character selector from actor properties; previously saved characters are preserved unless their skin is changed.
+
+### Fixed
+
+- Fixed Play from this objective not invoking the selected-objective test, and corrected the equipped-item preview and reverse cycling.
+- Fixed editor header corners drawing outside the rounded frame, uneven actor/vehicle section spacing, clipped or misaligned labels and inconsistent selection feedback.
+- Adjusted actor/vehicle health-bar placement and reduced excess space in the trunk slot dropdowns and property panel.
+
+### Earlier unreleased gameplay and co-op changes included in this release
+
 - **Co-op: everyone sees what actors do (client/ped_acts.lua):** the game that runs an actor sends 8 times a second what it does (walk / run / sprint, strafe, ducked, aiming, firing and its aim point) and the other players' games play it on their copy. Partners now see enemies take cover, aim and shoot at them, and those shots are real in the partner's own game, where a player's damage is decided: an enemy fighting a partner hurts the partner whoever's game runs it, once. Damage to actors stays with the game that runs the hit actor, and the updates carry timestamps (a slow PC sees it less smoothly, never out of order). This replaces the old walk-only mirror.
 - **Enemies share themselves out fairly:** among the players an enemy has a reason to fight (seen, close by, shot at it) it takes the one the fewest enemies are on, keeps that target at least 6 s, then chooses again; with two players each draws about half, with three a third (also when one of them does most of the shooting). The actor's game always follows the server's pick when that player is in sight, and police on foot and in cars use it too.
 - **Legacy vehicle routes on the ground:** cars, bikes and trucks on a DYOM route are now driven along the points with their own physics (the driver of editor routes), so they stay on the road surface and collide with walls; the recordings built from the route points ran in straight lines and flew over dips, sank into hills and went through buildings. Aircraft and boats keep the recorded playback. A "leave car" driver still steps out at the end of the route. A route car that is stuck against a wall or another car backs off for a moment while turning towards the route, then drives on (editor routes too).

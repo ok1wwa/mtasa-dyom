@@ -1,4 +1,4 @@
-DYOM MTA 0.5
+DYOM MTA 0.8.0
 Rozbudowa dołączonego resource’u dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
 
 Edytor ma jeden ciemny motyw z niebieskim oznaczeniem aktywnej zakładki.
@@ -15,19 +15,19 @@ Przyciski Place pick-up, Edit selected i Delete są w jednym rzędzie.
 W Player ustawisz pozycję startową przez Starting point. Pod podglądem
 postaci znajdziesz dane gracza i listę wyposażenia.
 
-W Actors wyszukasz aktora po nazwie, ID lub modelu. Filtry grupy i celu
-pojawienia się można łączyć. Aby zmienić kolejność, wyczyść filtry.
+W Actors wyszukasz aktora po nazwie, ID lub modelu.
 Add actor otwiera przeglądarkę skinów, a po wyborze rozpoczyna umieszczanie.
-Skin istniejącego aktora można zmienić w oknie Edit. Move ustawia pozycję i obrót.
+Skin istniejącego aktora zmienisz przez Select skin w prawym panelu.
+Move ustawia pozycję i obrót.
 Zaznacz aktora i edytuj pola po prawej. Apply changes zapisuje zmiany,
-a Cancel przywraca dane zaznaczonego aktora. Przed przejściem do Edit
-lub zmianą zaznaczenia zatwierdź edycję.
+a Cancel przywraca dane zaznaczonego aktora. Przed zmianą zaznaczenia
+lub zakładki zatwierdź albo anuluj edycję.
 
 W Vehicles wybierz Browse vehicles, aby wybrać i umieścić nowy pojazd.
 Wyszukiwarka nad listą filtruje pojazdy już umieszczone w misji.
-Po zaznaczeniu pojazdu jego podstawowe właściwości edytujesz po prawej,
-a Apply changes zapisuje zmiany. Edit otwiera dodatkowe ustawienia.
-Vehicle workshop pozwala zmieniać wygląd oraz stan drzwi i paneli.
+Po zaznaczeniu pojazdu jego właściwości i bagażnik edytujesz po prawej,
+a Apply changes zapisuje zmiany. Workshop pozwala zmieniać wygląd
+oraz stan drzwi i paneli.
 Narzędzia trasy znajdują się w sekcji Vehicle route.
 
 Nowe cele i kooperacja
@@ -47,14 +47,13 @@ Nowe cele i kooperacja
   Bez punktu wznowienia R uruchamia misję od początku.
 
 Obiekty
-- Katalog modeli po lewej i lista umieszczonych obiektów po prawej
+- Lista umieszczonych obiektów po lewej i katalog modeli po prawej
   przewijają się niezależnie.
 - Zakładka Objects pozwala umieszczać obiekty na mapie. Cele kategorii
   Objects można łączyć w jednej misji z pojazdami z warsztatu.
 
 Warsztat pojazdu
-- W Vehicles zaznacz pojazd i kliknij Vehicle workshop. W oknie Edit
-  dostępny jest też przycisk Workshop.
+- W Vehicles zaznacz pojazd i kliknij Workshop.
 - Przeciągnij myszą, aby obrócić model. Kółko przybliża i oddala widok.
   Możesz też włączyć Auto rotate. Punkty na modelu wybierają kategorię
   lub otwierają maskę, bagażnik albo drzwi. Zatwierdzenie zachowuje ich stan
