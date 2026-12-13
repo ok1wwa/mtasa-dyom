@@ -42,7 +42,8 @@ local function damage(attacker,weapon)
     noteAction(source,"hit",260)
     if attacker and weapon and weapon<=15 then noteAction(attacker,"strike",350) end
 end
-local function shot()
+local function shot(weapon,_,_,hx,hy,hz)
+    R.shotFX(session,source,weapon,hx,hy,hz)
     sound(source,"shot")
     noteAction(source,"shot",140)
 end
@@ -72,6 +73,7 @@ local function sample()
         if kind == "vehicle" then
             f.engine,f.lights = getVehicleEngineState(e),getVehicleOverrideLights(e)
             f.broken = s.wrecks[e] or isVehicleBlown(e) or false
+            R.wheelFX(s,e,f)
             f.c1,f.c2,f.c3,f.c4 = getVehicleColor(e)
         elseif kind ~= "object" then
             if kind=="player" then f.shot=s.shot or false end
@@ -154,9 +156,16 @@ sampleFrame = function()
 end
 
 -- Capture destruction even if the vehicle despawns before the next frame.
+addEventHandler("onClientExplosion",root,function(x,y,z)
+    if not session then return end
+    local px,py,pz=getElementPosition(localPlayer)
+    if (px-x)^2+(py-y)^2+(pz-z)^2<=200^2 then R.blastFX(session,x,y,z,false) end
+end)
 addEventHandler("onClientVehicleExplode",resourceRoot,function()
     if not session or not session.ids[source] then return end
     session.wrecks[source]=true
+    local x,y,z=getElementPosition(source)
+    R.blastFX(session,x,y,z,true)
     sound(source,"wreck")
     record()
 end)
@@ -169,7 +178,7 @@ addEventHandler("dyom:started",resourceRoot,function(host,guests)
     finish()
     R.inMission = true
     if not R.enabled then return end
-    session = {clip=R.newClip(),start=getTickCount(),ids={[localPlayer]=1},live={},members={},actions={},wrecks={}}
+    session = {clip=R.newClip(),start=getTickCount(),ids={[localPlayer]=1},live={},members={},actions={},wrecks={},wheels={}}
     if host then session.members[host] = true end
     for _,guest in ipairs(guests or {}) do session.members[guest] = true end
     session.clip.tracks[1] = {kind="player",localPlayer=true}

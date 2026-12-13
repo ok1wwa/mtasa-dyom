@@ -66,9 +66,23 @@ for name in ([[
     getCameraTarget setCameraMatrix getCursorAlpha setCursorAlpha dyomCameraBusy
     cancelEvent isMTAWindowActive isChatBoxInputActive
 ]]):gmatch("%S+") do _G[name]=noop end
+local chat,hud=true,{money=false,radar=true,clock=true,weapon=true}
+function isChatVisible() return chat end
+function showChat(visible) chat=visible end
+function isPlayerHudComponentVisible(name) return hud[name]~=false end
+function setPlayerHudComponentVisible(name,value) hud[name]=value end
+function getVehicleType() return "Automobile" end
+function getElementVelocity() return 0,0,0 end
+local lastEffect
+function createEffect(kind)
+    live=live+1
+    lastEffect={kind=kind}
+    return lastEffect
+end
+function setEffectSpeed(e,speed) e.speed=speed end
 DyomLayout = {setVisible=noop}
 R.clearPreview,R.restorePreview = noop,noop
-for _,file in ipairs({"camera","skeleton","audio","player","gui","recorder"}) do dofile("client/replay/"..file..".lua") end
+for _,file in ipairs({"camera","skeleton","audio","effects","player","gui","recorder"}) do dofile("client/replay/"..file..".lua") end
 handlers["dyom:started"]()
 now,localPlayer.car = 100,car
 handlers.onClientPedsProcessed()
@@ -102,10 +116,10 @@ local actor = p.elements[1]
 assert(actor.top=="shirt" and actor[21]==600 and actor[23]==300 and actor.shader==p.light)
 assert(R.clip.tracks[1][1].look==R.clip.tracks[1][2].look)
 R.key("h",true)
-assert(p.hidden)
+assert(p.hidden and not chat and not hud.radar and not hud.weapon and not hud.clock)
 handlers.onClientRender()
 R.key("h",true)
-assert(not p.hidden)
+assert(not p.hidden and chat and hud.radar and hud.weapon and hud.clock and not hud.money)
 R.key("space",true)
 draw(100)
 assert(p.time==100)
@@ -179,6 +193,7 @@ now,localPlayer.x=2050,7
 handlers.onClientPedsProcessed()
 now,source=2100,car
 handlers.onClientVehicleExplode()
+handlers.onClientExplosion(2,0,0)
 now=2300
 handlers["dyom:ended"]()
 R.play()
@@ -188,13 +203,21 @@ handlers.onClientPedsProcessed()
 assert(updated==1 and R.playing.elements[1].x==6.5)
 frame(90)
 assert(played==2 and R.playing.elements[2].wreck)
+assert(#R.clip.effects==1 and lastEffect.kind=="explosion_fuel_car")
+R.key("space",true)
+frame(15)
+assert(lastEffect.speed==0)
+R.key("space",true)
 R.seek(25)
 frame(0)
-assert(not R.playing.elements[2].wreck and played==2)
+assert(not R.playing.elements[2].wreck and played==2 and lastEffect.deleted)
 R.seek(150)
 frame(0)
 assert(R.playing.elements[2].wreck and played==2)
+chat=false
+R.key("h",true)
 R.stop()
+assert(not chat and hud.radar and not hud.money)
 assert(not handlers.onClientPedsProcessed and live==0)
 print("Replay skeletal interpolation, sound timing and reversible wrecks passed.")
 
@@ -236,3 +259,32 @@ check(75,0.15,-0.5)
 check(25,0.05,-0.25)
 R.stop()
 print("Replay pelvis height, gait drift and reverse seeking passed.")
+
+local flashes=0
+function getPedWeaponMuzzlePosition() return 1,2,3 end
+function fxAddGunshot(x,y,z,dx,dy,dz)
+    assert(x==1 and y==2 and z==3 and dx==1 and dy==0 and dz==0)
+    flashes=flashes+1
+end
+function getElementVelocity() return 0,0.3,0 end
+function isElementInWater() return false end
+function getVehicleComponentPosition() return 1,2,3 end
+function processLineOfSight() return true,1,2,2.6,nil,0,0,1,28 end
+now=4000
+handlers["dyom:started"]()
+now,source=4020,localPlayer
+handlers.onClientPlayerWeaponFire(24,0,0,5,2,3)
+now=4050
+handlers.onClientPedWeaponFire(24,7,5,5,2,3)
+now=4300
+handlers["dyom:ended"]()
+assert(#R.clip.effects==4 and R.clip.effects[4].dx==1)
+R.play()
+handlers.onClientPreRender(40)
+assert(flashes==1 and lastEffect.kind=="prt_sand")
+R.seek(100)
+handlers.onClientPreRender(10)
+assert(flashes==1)
+R.stop()
+assert(live==0)
+print("Native particle events and HUD state restoration passed.")

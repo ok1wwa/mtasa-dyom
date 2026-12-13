@@ -13,7 +13,7 @@ W zakładce Replay można wyłączyć domyślne nagrywanie, odtworzyć ostatnią
 
 1. Włącz debugscript 3. Otwórz edytor (F7), wybierz Replay i sprawdź stan nagrywania. Uruchom F5 misję z aktorem, obiektem i pojazdem. Zatrzymaj się na kilka sekund, rusz, wsiądź, wysiądź, zmień cel i zakończ próbę.
 2. Wybierz Play replay. Sprawdź płynność, długość postoju, etykiety celów, wejście do auta oraz usunięcie aktora. Wstrzymaj spacją. PgDn i PgUp cofają i przesuwają o 5 s również na pauzie. Przejdź kilkakrotnie przez utworzenie i usunięcie auta. Sprawdź miejsce pasażera i brak duplikatów.
-3. Home rozpoczyna od początku. Zmień prędkość klawiszami minus i znak równości. Tab przełącza cel. C włącza swobodną kamerę. Obracaj kamerę myszą lub strzałkami. WASD porusza kamerą, Q/E zmienia wysokość, lewy Shift przyspiesza, lewy Alt spowalnia. Rolka zmienia FOV od 15 do 100 stopni. H ukrywa i przywraca panel Replay. Sprawdź także koniec klipu.
+3. Home rozpoczyna od początku. Zmień prędkość klawiszami minus i znak równości. Tab przełącza cel. C włącza swobodną kamerę. Obracaj kamerę myszą lub strzałkami. WASD porusza kamerą, Q/E zmienia wysokość, lewy Shift przyspiesza, lewy Alt spowalnia. Rolka zmienia FOV od 15 do 100 stopni. H ukrywa panel Replay, czat, minimapę i HUD GTA. Ponowne H lub wyjście z odtwarzania przywraca zapisany stan. Sprawdź także koniec klipu.
 4. Wyjdź Backspace w ruchu i na pauzie. Sprawdź kamerę, kursor, skróty, widoczność gracza i podglądy edytora. Uruchom kolejną próbę, sprawdź porażkę, śmierć i ponowienie. Wyłącz nagrywanie i potwierdź zachowanie poprzedniego klipu. Sprawdź usunięcie klipu i restart zasobu w trakcie odtwarzania.
 
 5. Nagraj CJ-a z niestandardową sylwetką i ubraniem oraz scenę walki z aktorem. Porównaj oświetlenie obu postaci, ubranie i sylwetkę z misją. Cofnij na pauzie do momentu trafienia. Sprawdź FOV, wyjście z ukrytym panelem i przywrócenie kursora.
@@ -37,3 +37,9 @@ Na klientach z obsługą kwaternionów kości moduł skeleton.lua zapisuje orien
 Moduł audio.lua odtwarza cztery syntetyczne efekty przestrzenne z plików WAV (kroki, trafienia, strzały, zniszczenie pojazdu). Klip mieści do 8192 zdarzeń dźwiękowych. Limit równoczesnych dźwięków wynosi 24. Przewijanie wycisza poprzednie efekty i pomija zdarzenia z przeskoczonego odcinka.
 
 Test w grze obejmuje marsz z zatrzymaniem, zmianę kierunku, trzymanie wyposażenia bez strzału i zniszczenie auta. Sprawdź ruch z boku w tempie 0,25×, pauzę podczas kroku, widoczność błysku i cofnięcie przed zniszczenie. Po ponownym przejściu przez moment zniszczenia sprawdź stan wraku oraz pojedynczy dźwięk.
+
+## Efekty cząsteczkowe
+
+Moduł effects.lua zapisuje czas, wnętrze i pozycję efektów. Podczas odtwarzania korzysta z natywnych cząsteczek GTA przez API MTA. Wybuchy pojazdów i pobliskie eksplozje są wizualne, bez ponownego zadawania obrażeń. Efekty przy tylnych kołach samochodów są przybliżane na podstawie prędkości, poślizgu, wody i materiału pod kołami. Obowiązuje limit 12 000 wpisów i 48 aktywnych elementów efektów.
+
+Test w grze obejmuje przejazd po piasku, poślizg, strzały gracza i NPC oraz wybuch auta. Sprawdź pauzę, ponowne przejście przez moment wybuchu i wyjście z ukrytym HUD-em. Przewijanie usuwa aktywne elementy efektów. Krótkie błyski generowane przez silnik wygasają samodzielnie. Replay nie zapisuje stanu każdej cząsteczki ani losowości silnika.

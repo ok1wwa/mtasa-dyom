@@ -4,7 +4,7 @@ local R = DyomReplay
 R.stride = {walk=0.78,jog=1.35,run=1.35,sprint=1.65}
 
 function R.newClip()
-    return {version=1, duration=0, tracks={}, events={},sounds={}, count=0}
+    return {version=1, duration=0, tracks={}, events={},sounds={}, effects={}, count=0}
 end
 
 -- Flat snapshots allow exact change detection. Hold the last unchanged
