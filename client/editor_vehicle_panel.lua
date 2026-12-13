@@ -45,13 +45,13 @@ function DyomVehiclePanel.create(parent,scale,options)
                 row.slotAmmo=slotAmmo~=nil
                 row.label=guiCreateLabel(4*scale,0,(row.slot and (row.slotAmmo and 43 or 111) or 165)*scale,(row.slot and (row.slotAmmo and 25 or 18) or row.height-3)*scale,label,false,pane)
                 guiLabelSetVerticalAlign(row.label,"center"); guiLabelSetHorizontalAlign(row.label,"left",true)
-                if field.values or key=="weapon" or key=="spawn" or key=="hide" or key=="survive" then
+                if field.values or key=="car" or key=="weapon" or key=="spawn" or key=="hide" or key=="survive" then
                     row.values=key=="weapon" and D.weaponIds(field.min) or field.values or {}
                     row.control=guiCreateComboBox(172*scale,0,(row.slot and 111 or 175)*scale,(row.slot and 130 or 150)*scale,"",false,pane)
                     for _,v in ipairs(row.values) do
                         local text=field.optionLabel and field.optionLabel(v) or tostring(v)
                         if key=="weapon" then text=getWeaponNameFromID(v) or text end
-                        if key=="arrowColor" or key=="kind" then text=text:gsub("^%l",string.upper) end
+                        if key=="arrowColor" or key=="kind" or key=="mode" then text=text:gsub("^%l",string.upper) end
                         guiComboBoxAddItem(row.control,text)
                     end
                     addEventHandler("onClientGUIComboBoxAccepted",row.control,dirty,false)
@@ -178,10 +178,11 @@ function DyomVehiclePanel.create(parent,scale,options)
             if source and row.field.section then source=source[row.field.section] end
             local value=source and source[key]
             if value==nil then value=row.field.default end
-            if key=="spawn" or key=="hide" or key=="survive" then
+            if key=="car" or key=="spawn" or key=="hide" or key=="survive" then
                 row.values={0}; guiComboBoxClear(row.control)
-                guiComboBoxAddItem(row.control,key=="spawn" and "Mission start" or key=="hide" and "Never" or "Disabled")
-                for id,caption in ipairs(options.objectives()) do row.values[#row.values+1]=id; guiComboBoxAddItem(row.control,id..": "..caption) end
+                guiComboBoxAddItem(row.control,key=="car" and "None" or key=="spawn" and "Mission start" or key=="hide" and "Never" or "Disabled")
+                local choices=key=="car" and options.vehicleNames() or options.objectives()
+                for id,caption in ipairs(choices) do row.values[#row.values+1]=id; guiComboBoxAddItem(row.control,id..": "..caption) end
                 local found=false; for _,id in ipairs(row.values) do if id==value then found=true end end
                 if not found then row.values[#row.values+1]=value; guiComboBoxAddItem(row.control,value..": Unavailable") end
             end

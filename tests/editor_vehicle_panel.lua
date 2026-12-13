@@ -195,7 +195,8 @@ end
 print("Move waits for release and returns the cursor to screen centre.")
 
 -- Freecam results belong to the same draft as the sidebar fields.
-local mission={player={mapObjects=DyomObjects.encode(editor.rows())},vehicles={{model=400}}}
+function getVehicleNameFromModel() return "Landstalker" end
+local mission={player={mapObjects=DyomObjects.encode(editor.rows())},vehicles={{model=400},{model=400,name="Escape"}}}
 editor.recordMission=noop
 editor.sync(mission)
 form.show(true)
@@ -233,7 +234,15 @@ click("Cancel")
 action(1)
 assert(absolute[1][3]==12)
 complete(nil)
-input("car",1)
+local car=form.fields.car.control
+assert(form.fields.car.label.text=="Attach to vehicle" and car.kind=="combo")
+assert(table.concat(car.items,",")=="None,1: Landstalker,2: Escape (Landstalker)")
+assert(table.concat(form.fields.mode.control.items,",")=="Once,Loop,Pingpong")
+guiComboBoxSetSelected(car,2)
+fire(car,"onClientGUIComboBoxAccepted")
+assert(form.read().car==2)
+guiComboBoxSetSelected(car,1)
+fire(car,"onClientGUIComboBoxAccepted")
 click("Apply changes")
 assert(form.dirty and editor.rows()[1].move)
 action(2)
@@ -249,6 +258,7 @@ click("Apply changes")
 local placed=DyomObjects.decode(mission.player.mapObjects)[1]
 assert(placed.car==1 and placed.ax==1 and placed.arz==350 and placed.x==11 and not placed.move)
 action(4)
+assert(form.read().car==0)
 click("Cancel")
 assert(form.read().car==1)
 print("Object route and attachment drafts, freecam, Apply, Cancel and persistence passed.")
