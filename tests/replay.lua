@@ -28,7 +28,26 @@ function isElement(e) return type(e)=="table" and not e.deleted end
 function getElementPosition(e) return e.x,0,0 end
 function getElementRotation() return 0,0,0 end
 function getElementAlpha() return 255 end
-function getElementModel() return 400 end
+function getElementModel(e) return e==localPlayer and 0 or 400 end
+localPlayer.top,localPlayer.fat = "shirt",600
+function getPedStat(e,stat) if e~=localPlayer then return e[stat] end; return stat==21 and e.fat or 300 end
+function setPedStat(e,stat,value) e[stat]=value end
+function getPedClothes(e,slot)
+    if slot==0 and e.top then return e.top,"torso" end
+end
+function addPedClothes(e,texture) e.top=texture end
+function removePedClothes(e) e.top=nil end
+function getPedWeapon(e) return e.item or 0 end
+function givePedWeapon(e,item) e.item=item end
+function setPedWeaponSlot(e) e.item=0 end
+function setPedAnimation(e,block,anim) e.anim=anim; return true end
+function setPedAnimationProgress(e,anim,phase) e.phase=phase end
+function dxCreateShader() live=live+1; return {kind="shader"} end
+function engineApplyShaderToWorldTexture(shader,_,ped) ped.shader=shader end
+local cx,cy=100,200
+function guiGetScreenSize() return 1000,600 end
+function getCursorPosition() return cx/1000,cy/600 end
+function setCursorPosition(x,y) cx,cy=x,y end
 function getElementDimension() return 1 end
 getElementInterior,getCameraInterior,getVehicleOverrideLights = getElementDimension,getElementDimension,getElementDimension
 function getVehicleColor() return 1,2,3,4 end
@@ -45,7 +64,7 @@ function getCameraMatrix() return 1,2,3,4,5,6 end
 for name in ([[
     isPedDead getPedMoveState getPedAnimation isVehicleBlown getVehicleEngineState
     setElementAlpha setElementInterior setElementDimension setElementCollisionsEnabled
-    setElementFrozen setElementRotation setPedAnimation setVehicleColor setVehicleDamageProof
+    setElementFrozen setElementRotation setPedAnimationSpeed getPedControlState getKeyState setVehicleColor setVehicleDamageProof
     setVehiclePanelState setVehicleOverrideLights setVehicleEngineState setCameraInterior
     getCameraTarget setCameraMatrix getCursorAlpha setCursorAlpha dyomCameraBusy
     cancelEvent isMTAWindowActive isChatBoxInputActive
@@ -57,30 +76,73 @@ handlers["dyom:started"]()
 now,localPlayer.car = 100,car
 handlers.sample()
 handlers["dyom:objective"]("",0,3)
+localPlayer.top,localPlayer.fat = nil,100
 now,world.vehicle,localPlayer.car = 200,{},nil
 handlers.sample()
-now=300
+source=localPlayer
+now=220
+handlers.onClientPlayerDamage(nil,0)
+now=250
+handlers.sample()
+now=600
+localPlayer.item=24
+handlers.onClientPlayerWeaponFire()
+handlers.sample()
+now=850
+localPlayer.item=0
+handlers.onClientPedDamage(localPlayer,0)
+handlers.sample()
+now=900
 handlers["dyom:ended"]()
-assert(not handlers.sample and R.clip.duration==300 and R.clip.events[1].t==100)
+assert(not handlers.sample and R.clip.duration==900 and R.clip.events[1].t==100)
 assert(R.clip.tracks[1][2].vehicle==2)
 R.play()
 local draw = handlers.onClientPreRender
 draw(100)
 local p = R.playing
-assert(p.elements[1].car==p.elements[2] and live==2)
+assert(p.elements[1].car==p.elements[2] and live==3)
+local actor = p.elements[1]
+assert(actor.top=="shirt" and actor[21]==600 and actor[23]==300 and actor.shader==p.light)
+assert(R.clip.tracks[1][1].look==R.clip.tracks[1][2].look)
+R.key("h",true)
+assert(p.hidden)
+handlers.onClientRender()
+R.key("h",true)
+assert(not p.hidden)
 R.key("space",true)
 draw(100)
 assert(p.time==100)
 R.seek(250)
 draw(0)
-assert(not p.elements[1].car and live==1)
+assert(not p.elements[1].car and live==2)
+assert(actor.top==nil and actor[21]==100 and actor.anim=="HIT_front")
+R.seek(610)
+draw(0)
+assert(actor.item==24 and actor.anim=="colt45_fire" and actor.phase>0)
+R.seek(870)
+draw(0)
+assert(actor.item==0 and actor.anim=="FightA_1")
 R.seek(100)
 draw(0)
-assert(p.elements[1].car==p.elements[2] and live==2)
+assert(p.elements[1].car==p.elements[2] and live==3)
+assert(actor.top=="shirt" and actor[21]==600)
+R.key("c",true)
+draw(0)
+local yaw,pitch=p.yaw,p.pitch
+cx,cy=540,350
+draw(16)
+assert(p.yaw<yaw and p.pitch<pitch and cx==500 and cy==300)
+for i=1,40 do R.key("mouse_wheel_up",true) end
+assert(p.fov==15)
+for i=1,40 do R.key("mouse_wheel_down",true) end
+assert(p.fov==100)
 R.key("home",true)
 R.key("=",true)
 draw(25)
 assert(p.time==50 and not p.elements[1].car)
 R.key("backspace",true)
+assert(cx==100 and cy==200)
 assert(live==0 and not handlers.onClientPreRender and not handlers.onClientRender and not handlers.onClientKey)
-print("Replay sampling, interpolation, seeking, seats, speed and cleanup passed.")
+local remote={{t=0,hold=100,x=0,y=0,z=0},{t=150,x=3,y=0,z=0}}
+assert(select(3,R.at(remote,75))==0.5)
+print("Replay outfits, actions, HUD, mouse, FOV, sampling, interpolation, seeking, seats, speed and cleanup passed.")

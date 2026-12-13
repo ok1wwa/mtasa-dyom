@@ -31,13 +31,14 @@ function R.build(page,label,button,hide,restore)
         R.refresh()
     end)
     for i,row in ipairs({
-        {"Space","Play / pause"},{"Left / Right","Seek 5 seconds"},{"Home","Restart"},
+        {"Space","Play / pause"},{"PgDn / PgUp","Back 5 s / Forward 5 s"},{"Home","Restart"},
         {"- / =","Speed  0.25x to 4x"},{"Tab","Follow next element"},{"C","Free camera / follow"},
         {"W A S D","Move camera"},{"Q / E","Lower / raise camera"},{"Arrows","Look around in free camera"},
-        {"Shift","Move faster"},{"Backspace","Return to editor"}
+        {"Mouse","Look around in free camera"},{"Wheel","Adjust field of view"},
+        {"Shift / Alt","Faster / slower"},{"H","Hide / show replay HUD"},{"Backspace","Return to editor"}
     }) do
-        label(page,row[1],410,12+i*34,114)
-        label(page,row[2],530,12+i*34,248)
+        label(page,row[1],410,12+i*30,114)
+        label(page,row[2],530,12+i*30,248)
     end
     R.refresh()
 end
@@ -50,7 +51,12 @@ function R.key(key,down)
         if p.time>=R.clip.duration then R.seek(0); p.paused=false else p.paused=not p.paused end
     elseif key=="home" then R.seek(0); p.paused=false
     elseif key=="tab" then R.nextTarget(p)
-    elseif key=="c" then p.free=not p.free
+    elseif key=="c" then
+        p.free=not p.free
+        p.centerMouse=true
+    elseif key=="h" then p.hidden=not p.hidden
+    elseif key=="mouse_wheel_up" then p.fov=math.max(15,p.fov-3)
+    elseif key=="mouse_wheel_down" then p.fov=math.min(100,p.fov+3)
     elseif key=="-" then p.rate=math.max(0.25,p.rate/2)
     elseif key=="=" then p.rate=math.min(4,p.rate*2)
     elseif key=="arrow_l" and not p.free then R.seek(p.time-5000)
@@ -63,18 +69,20 @@ end
 
 function R.overlay()
     local p = R.playing
+    if p.hidden then return end
     local sw,sh = guiGetScreenSize()
     local s = math.min(1.2,sw/800,sh/500)
     local x,y,w = (sw-740*s)/2,sh-100*s,740*s
     local clip = R.clip
     local event = clip.events[R.index(clip.events,p.time)]
     local camera = p.free and "Free" or ("Follow #"..p.target)
+    camera = camera..("   FOV %.0f"):format(p.fov)
     local line = ("%s   %s / %s    %gx    %s    %s"):format(p.paused and "Paused" or "Play",
         clock(p.time),clock(clip.duration),p.rate,camera,event and event.label or "")
     dxDrawRectangle(x,y,w,82*s,tocolor(19,24,36,235))
     dxDrawRectangle(x+12*s,y+38*s,w-24*s,4*s,tocolor(70,80,98))
     dxDrawRectangle(x+12*s,y+38*s,(w-24*s)*p.time/math.max(1,clip.duration),4*s,tocolor(90,205,166))
     dxDrawText(line,x+12*s,y,x+w-12*s,y+36*s,tocolor(240,245,255),s,"default-bold","left","center",true)
-    dxDrawText("Space  Play / pause     PgDn / PgUp  Seek     C  Camera     Tab  Target     Backspace  Exit",
+    dxDrawText("Space  Play / pause    PgDn  Back 5 s    PgUp  Forward 5 s    C  Camera    H  Hide HUD    Backspace  Exit",
         x,y+44*s,x+w,y+80*s,tocolor(218,226,245),s,"default","center","center")
 end
