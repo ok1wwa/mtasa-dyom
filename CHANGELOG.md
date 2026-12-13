@@ -5,23 +5,40 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## 0.9.1
 
-### Changes in this branch
+### Dodano
 
-- **Co-op** — The host runs friendly and enemy actors, AI drivers, police and mission traffic. Followers prefer the host and can switch to a partner while the host is down. Attack and follow drivers target the host with the existing steering. Police prioritise the host within 120 m. Other players can still attract enemy fire.
-- **Movement** — The server advances one actor action waypoint at a time. Observers suppress running when the actor stops moving and receive vehicle drive-by state. Legacy driver paths use the same recorded playback as drawn editor routes. Raw point lists use robotic movement and wait for the full path before ending.
-- **Boarding** — Actors entering standard car seats play a left or right entry clip before the server seats them. This covers the Board objective, following allies and nearby Legacy actors. Instant entry, other vehicle types and the Legacy timeout retain their direct placement.
-- **Enex** — Nearby arrows align to the loaded floor. Enter and Leave prompts fade with the interaction, and the return delay matches the camera fade.
-- **Replay** — New clips store the mission name, seated poses and drive-by state. Playback uses the recorded pose in preference to generic attack animations, aligns the rocket prop to its flight and uses local GTA sound banks with WAV fallback. The library shows Mission and a larger recording status. Older clips without a title show Unknown.
-- **Editor** — Pick-ups and Objects share the Vehicles field layout, filtered lists, draft protection and Apply/Cancel. Details opens the full inspector. Browse objects includes special items. The wheel slows near form boundaries. Action Queue has evenly spaced controls, and Co-op explains invitations and starting a mission.
+- **Objects** — Przycisk Browse obok Model ID otwiera katalog z Details. Sekcja Route łączy ustawienia ruchu, edycję i czyszczenie punktów oraz przypinanie do pojazdu. Attach to vehicle pokazuje numer i nazwę auta. Opcja None odłącza obiekt. Po wyjściu z freecamu Apply changes zapisuje zmiany, a Cancel je cofa.
+- **Pick-ups** — Ikona na liście reaguje na zmianę typu przed zapisem. Health ma czerwone serce, Bribe gwiazdę, a Jetpack własny symbol.
+- **Replay** — Nowe nagrania zapisują nazwę misji i pozy postaci w pojazdach. Biblioteka pokazuje kolumnę Mission oraz większe napisy ze stanem Mission recording (Enabled lub Disabled).
+- **Aktorzy** — Przy wsiadaniu na standardowe miejsca w aucie aktorzy odtwarzają animację odpowiednią dla strony pojazdu. Dotyczy to celu Board, sojuszników i części tras Legacy.
 
-- **Objects** — Browse beside Model ID opens the Details catalogue for the selected object. Placement uses the view from before browsing. Selecting a row no longer draws a second model. Move waits for release before reopening the panel. Scale updates the map immediately and Cancel restores the saved size. The sidebar no longer duplicates position and rotation controls.
+### Zmieniono i poprawiono
 
-- **Pick-ups** — The sidebar omits Position, capitalises type names and uses the Details weapon list in Contents. Respawn seconds accepts whole seconds, with 0 disabling respawn. Weapon and Ammo are dimmed and disabled unless the selected type is Weapon. The selected icon previews the draft type, with a red heart for Health and distinct symbols for Bribe and Jetpack.
+- **Co-op** — Host synchronizuje aktorów, kierowców AI, policję i ruch misji. Sojusznicy podążają głównie za hostem, a po jego powaleniu mogą przejść do partnera. Policja preferuje hosta w promieniu 120 m. Wrogowie nadal mogą atakować innych graczy.
+- **Trasy w GUI i DYOM Legacy** — Serwer przechodzi kolejno przez punkty akcji aktora. U obserwatorów zatrzymanie aktora wygasza animację biegu. Przywrócono mechaniczny przejazd po listach punktów. Attack i Follow in vehicle zachowują dotychczasowe sterowanie i kierują się na hosta.
+- **Replay** — Odtwarzanie uwzględnia pozycję w aucie oraz drive-by. Poprawiono orientację modelu rakiety. Dźwięki korzystają z lokalnych banków GTA z plikami WAV jako opcją awaryjną.
+- **Enex** — Strzałki dopasowują się do wysokości wczytanej podłogi. Komunikaty Press E to Enter i Press E to Leave pojawiają się i znikają płynnie. Czas powrotu uwzględnia wygaszenie kamery.
+- **Edytor** — Objects i Pick-ups mają filtrowane listy i rozwijane sekcje wzorowane na Vehicles. Zmiany chroni mechanizm Apply i Cancel. Poprawiono przewijanie przy końcu formularzy, odstępy w Action Queue oraz instrukcję zapraszania graczy i wyboru misji w Co-op.
+- **Objects** — Umieszczanie obiektu zaczyna się z widoku sprzed otwarcia katalogu. Move czeka na zwolnienie przycisku i centruje kursor. Scale zmienia rozmiar na mapie na żywo. Nazwy trybów w Route zaczynają się wielką literą.
+- **Pick-ups** — Typy zaczynają się wielką literą. Weapon korzysta z listy z Details. Dla innych typów pola Weapon i Ammo są wygaszone i nieaktywne. Respawn seconds przyjmuje pełne sekundy, a 0 wyłącza odradzanie.
 
-- **Objects / Route** — The sidebar now holds movement settings, waypoint editing and vehicle attachment controls. Freecam returns to the same draft. Apply changes saves it and Cancel discards it. Classic mode retains both camera tools. Attach to vehicle lists mission vehicles by number and name, with None for no attachment. Mode displays Once, Loop and Pingpong.
+### Usunięto z interfejsu
 
-### Testy w MTA przed wydaniem
+- Z bocznych paneli zniknęły sekcje Position w Pick-ups oraz Position and rotation w Objects. Położenie nadal można zmienić przez Move.
+- Zaznaczenie obiektu na liście nie tworzy dodatkowej kopii podglądu. Opcje trasy i przypinania przeniesiono z Details do Route. Menu klasyczne zachowuje dostęp do obu narzędzi.
+- Listę czterech czasów odradzania zastąpiło pole liczbowe. W Contents i Attach to vehicle nie trzeba już ręcznie wpisywać identyfikatorów.
 
+### Co pozostaje do poprawy i weryfikacji
+
+- **Synchronizacja** — Sprawdzić zatrzymywanie się i przeskoki aktorów przy dużej odległości od hosta. Poza zasięgiem synchronizacji hosta piesi mogą zostać uśpieni.
+- **Animacje** — Ustalić wpływ niestandardowych plików IFP na ruch gości i aktorów. Natychmiastowe wsiadanie, inne typy pojazdów i awaryjne przeniesienie po przekroczeniu czasu w Legacy nadal pomijają animację.
+- **Replay** — Zweryfikować wysiadanie, drive-by i zgodność dźwięków na dwóch klientach. Starsze nagrania bez zapisanej nazwy misji pokazują Unknown.
+- **Środowisko testowe** — Testy Lua nie zastępują rozgrywki w MTA. Poniższe scenariusze pozostają otwarte.
+
+### Testy w MTA
+
+- [ ] **Objects / Browse** — Zmień Model ID z katalogu, sprawdź zachowanie skali i liczby obiektów po Cancel oraz Apply.
+- [ ] **Pick-ups / Contents** — Ustaw Respawn seconds na 17, potem na 0. Sprawdź odradzanie w grze, wygaszanie pól po zmianie typu i wygląd ikon.
 - [ ] **Objects / Route** — Zmień prędkość, tryb, kierunek, obrót, pauzę i wysokość. Dodaj punkty w Edit route (freecam), wróć PPM, sprawdź Cancel, następnie Apply i ponowne wczytanie. Sprawdź Clear route, wybierz pojazd z listy Attach to vehicle, użyj Place on vehicle (freecam) i przetestuj Detach. Powtórz edycję w menu klasycznym.
 
 - [ ] **Pick-ups** — Przy aktywnym filtrze zmień Jetpack na Armour i sprawdź ikonę przed zapisem oraz po Cancel. Następnie wybierz Weapon, porównaj listę w Contents z Details i sprawdź wybór oraz pozycję po Apply i wczytaniu misji.
@@ -37,7 +54,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - [ ] **Edytor** — Sprawdź filtrowanie, Apply, Cancel, Move, Delete, Details, cofanie i zapis po ponownym otwarciu. Dodaj obiekt specjalny i własny model. Przewiń rozwinięte sekcje do końca kółkiem i suwakiem. Sprawdź Back w Action Queue oraz zaproszenie w Co-op.
 - [ ] **Biblioteka** — Nagraj dwie różne misje, uruchom zasób ponownie, odtwórz oba nagrania i starszy plik. Sprawdź nazwy, czas, zmianę Enabled/Disabled i czytelność w niższej rozdzielczości.
 
-### Earlier additions from main
+### Wcześniejsze zmiany z main
 
 - **Classic DYOM menu (optional):** the editor can be used through the boxed keyboard menu of the original DYOM. Switch it on with **Menu style** in the Settings tab (and back with Settings > Menu Style in the menu); the modern editor window stays the default and the choice is remembered. UP / DOWN select, SPACE chooses, LEFT / RIGHT change a value (CTRL: ten steps), F goes back and closes the menu on the main page; the menu key (U) still shows and hides it. F4 switches the mouse on: hovering selects, a click chooses, a right click goes back, the wheel scrolls, and the `<` `>` arrows change a value.
   - **Pages as in DYOM:** Mission Menu (Play, Save, Load, Publish = the ZIP export, New Mission), Settings (Mission Name, Intro Text, Time Limit, Timed Mission, Time Of Day, Weather, plus Reward and Mission Audio), Player, Objectives (Add, Edit, Delete, Select Objective, Put After Selected), Actors, Cars and Pickups (Add, Spawn, Hide, Edit, Delete) and Objects & Effects (Add, Spawn, Hide, Edit, Destroy), Tools (Teleport to Objective, JetPack for editors with the editor jetpack right, Browse Interiors, Play From Selected). Load Mission shows the saved missions as the "Dyom Files" page. Spawn / Hide use the selected objective, like DYOM, and LEFT / RIGHT move them by one objective.
