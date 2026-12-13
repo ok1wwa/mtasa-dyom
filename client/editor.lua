@@ -1883,6 +1883,7 @@ local function buildActorPanel(tActors,scale)
     end
     actorPanel = DyomActorPanel.create(tActors,scale,{
         validSkin=function(id) return validPlayerSkins[id] end,
+        vehicles=function() return M.vehicles end,
         preview=function(key,value)
             if key~="attackRadius" and key~="showAttackRadius" and key~="sightMode" and key~="coneAngle" then return end
             local actor,index=actorSelected()
@@ -1938,6 +1939,8 @@ local function buildActorPanel(tActors,scale)
             attackRadiusPreview=nil
             actorPanel.load(actor)
             actorSkin=actor and actor.model or 0
+        elseif not actorPanel.dirty then
+            actorPanel.refreshVehicles(actor)
         end
     end
     actorAction(button(tActors,"Action queue",143,0,71,function()
