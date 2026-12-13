@@ -31,13 +31,12 @@ local missionSummary
 local clickShield = guiCreateStaticImage(0,0,1,1,clearImage,false)
 guiSetVisible(clickShield,false)
 guiSetProperty(clickShield,"AlwaysOnTop","True")
-local savedCursorAlpha
 local textSlider
 local settings
 local formInsets = {}
 local formScrollPanes = {}
 local iconAssets = {
-    armour="client/ui/armour.png", weapon="client/ui/rifle.png", hand="client/ui/hand.png",
+    armour="client/ui/armour.png", weapon="client/ui/rifle.png",
 }
 
 DyomLayout = {scale=scale}
@@ -127,7 +126,6 @@ local function paintButton(item,mx,my,style)
     local size = math.min(1.02,(w-8)/math.max(1,dxGetTextWidth(label,1,headingFont)))
     local textX = label=="Workshop" and x+1 or x
     textAt(label,textX,y,w,h,palette.text or colors.ink,size,headingFont,"center")
-    return hover
 end
 
 local tabX,tabY,tabHeight = frame.x+6,157,37
@@ -553,14 +551,6 @@ local function icon(kind,x,y)
     end
 end
 
-local function restoreCursor()
-    if savedCursorAlpha then
-        setCursorAlpha(savedCursorAlpha)
-        savedCursorAlpha = nil
-    end
-end
-addEventHandler("onClientResourceStop",resourceRoot,restoreCursor)
-
 function L.registerSettingsControls(waypoints,scaleValue,versionLabel)
     settings = {waypoints=waypoints,scaleValue=scaleValue,versionLabel=versionLabel}
     guiSetAlpha(waypoints,0)
@@ -790,7 +780,6 @@ local function paintTab(tab,mx,my)
         stroke(tab.x+10+icon[i],tab.y+10+icon[i+1],tab.x+10+icon[i+2],tab.y+10+icon[i+3],active and white or colors.muted,1.4)
     end
     textAt(tab.label,tab.x+34,tab.y,tab.w-36,tab.h,active and white or colors.ink,1.05,headingFont,"left")
-    return hover
 end
 
 local dragging, windowDrag
@@ -806,7 +795,7 @@ local function setSliderFromCursor(mx)
 end
 
 local function drawSettings(mx,my)
-    if not settings then return false end
+    if not settings then return end
     local x,y,w = sliderBounds()
     local thumb = x+w*guiScrollBarGetScrollPosition(textSlider.element)/100
     local hover = contains(x-7,y,w+14,20,mx,my)
@@ -818,7 +807,6 @@ local function drawSettings(mx,my)
     textAt(guiGetText(settings.scaleValue),x+w+12,y,59,20,white,1,headingFont,"right")
     local wy = pageY+settingsGeometry.waypointsY
     local enabled = guiCheckBoxGetSelected(settings.waypoints)
-    local over = contains(x,wy,355,26,mx,my)
     textAt(guiGetText(settings.waypoints),x,wy,290,26,colors.ink,1,headingFont,"left")
     rounded(x+314,wy+4,36,18,8,enabled and colors.blue or colors.line)
     local knob = left+(x+(enabled and 341 or 323))*scale
@@ -836,7 +824,6 @@ local function drawSettings(mx,my)
     textAt("OBJECTIVE",previewX+16,previewY+134,331,26,colors.accent,0.92,headingFont,"left")
     textAt("Reach the marked location.",previewX+16,previewY+160,331,42,white,factor,headingFont,"left")
     textAt(guiGetText(settings.versionLabel),475,pageY+settingsGeometry.versionY,356,24,colors.muted,0.95,"default","right")
-    return hover or over
 end
 
 local function overTitle(mx,my)
@@ -1004,7 +991,6 @@ addEventHandler("onClientRender",root,function()
     if not guiGetVisible(L.window) then
         dragging,windowDrag = nil,nil
         L.closeRowMenu()
-        restoreCursor()
         return
     end
     local mx,my
@@ -1037,23 +1023,15 @@ addEventHandler("onClientRender",root,function()
     if selected==L.objectives then drawObjectiveColours()
     elseif selected==L.player and not (L.blocked and L.blocked()) then drawPlayerPreview() end
     drawInputs(mx,my)
-    local hand = windowDrag ~= nil or overTitle(mx,my)
-    for _,tab in ipairs(tabs) do hand = paintTab(tab,mx,my) or hand end
+    for _,tab in ipairs(tabs) do paintTab(tab,mx,my) end
     for _, item in ipairs(buttons) do
         if (item.parent==L.window or item.parent==selected) and guiGetVisible(item.element) then
-            hand = paintButton(item,mx,my,item.style) or hand
+            paintButton(item,mx,my,item.style)
         end
     end
     for _,paper in ipairs(pageLists[selected] or {}) do drawList(paper,mx,my) end
-    if selected == L.settings then hand = drawSettings(mx,my) or hand end
+    if selected == L.settings then drawSettings(mx,my) end
     drawRowMenu()
-    if hand and mx and not popup and not isMTAWindowActive() then
-        if not savedCursorAlpha then
-            savedCursorAlpha = getCursorAlpha()
-            setCursorAlpha(0)
-        end
-        image(iconAssets.hand,mx-6,my-2,25,25,true)
-    else restoreCursor() end
 end)
 
 
