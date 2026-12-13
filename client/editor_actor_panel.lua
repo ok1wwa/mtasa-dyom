@@ -5,7 +5,7 @@ local D = DyomOptions
 local groups = {
     {name="General", keys={"name","group","health","mustSurvive","spawn","hide","arrow","arrowSize","arrowColor","bar","special","model"}},
     {name="Appearance & combat", keys={"weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
-    {name="Behavior", keys={"survive","behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","follow"}},
+    {name="Behaviour", keys={"survive","behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","follow"}},
     {name="Vehicle & glue", keys={"driveMode","followVehicle","vehicleFire","vehicle","seat","glue","glueX","glueY","glueZ","glueRx","glueRy","glueRz"}},
     {name="Animation", keys={"block","anim"}},
 }
@@ -94,6 +94,8 @@ function DyomActorPanel.create(parent,scale,options)
         for _,key in ipairs(definition.keys) do
             local field=assert(specs[key],"Unknown actor field "..key)
             local row={field=field,values=nil,height=math.max(30,math.ceil(#field.label/25)*14+6)}
+            -- This label wraps to two lines, not the three estimated from its length.
+            if key=="routeFirst" then row.height=38 end
             row.label=guiCreateLabel(4*scale,0,165*scale,(row.height-3)*scale,key=="model" and "Skin" or field.label,false,pane)
             guiLabelSetVerticalAlign(row.label,"center")
             guiLabelSetHorizontalAlign(row.label,"left",true)
@@ -132,7 +134,7 @@ function DyomActorPanel.create(parent,scale,options)
         end
         if definition.name=="Animation" then
             section.extra=makeButton("Browse animations",4,0,343,25,animationBrowser)
-        elseif definition.name=="Behavior" then
+        elseif definition.name=="Behaviour" then
             section.extra=makeButton("Patrol waypoints",4,0,168,25,options.patrol)
         elseif definition.name=="Vehicle & glue" then
             section.extra=makeButton("Glue position...",4,0,168,25,options.glue)
