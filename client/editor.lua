@@ -116,7 +116,7 @@ end
 M = newMission()
 
 local refresh, rebuildPreview, clearPreview
-local showEditor, editObjective, syncMeta, record, updatePlayerPortrait
+local showEditor, editObjective, syncMeta, record, updatePlayerPortrait, testMission
 local clipboard
 local editButtons = {}
 local rowGroups = {
@@ -1826,7 +1826,7 @@ function updatePlayerPortrait(direction)
     if gui.updateLoadout then gui.updateLoadout() end
 end
 
-local function testMission(startAt)
+testMission = function(startAt)
     if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
     if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
     if not editor.active or editor.testing or layout.blocked() or dyomCameraBusy() then return end
