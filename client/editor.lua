@@ -2119,11 +2119,11 @@ local function buildGui()
         guiSetEnabled(gui.reward,guiCheckBoxGetSelected(gui.rewardEnabled))
     end,false)
     layout.registerMissionSummary(gui.name)
-    rowLabel(shell.settings,"Weather",20,214,58)
-    gui.weather = numberMenu(shell.settings,82,216,160,0,22,
+    rowLabel(shell.settings,"Weather",20,220,58)
+    gui.weather = numberMenu(shell.settings,82,222,160,0,22,
         function(id) return D.weatherNames[id+1] or ("Weather " .. id) end,M.weather)
-    rowLabel(shell.settings,"Hour",258,214,42)
-    gui.hour = edit(shell.settings,M.hour,305,214,65)
+    rowLabel(shell.settings,"Hour",258,220,42)
+    gui.hour = edit(shell.settings,M.hour,305,220,65)
 
     local function updatePlayerSkin(skin)
         if not validPlayerSkins[skin] or skin == M.player.skin then return end
@@ -2244,17 +2244,17 @@ local function buildGui()
         layout.updateWaypointGuidesCaption()
     end
     addEventHandler("onClientGUIClick",waypointGuides,updateWaypointGuides,false)
-    gui.menuKey = button(shell.settings,"",settingsX,140,settingsPosition.menuWidth,function()
+    gui.menuKey = button(shell.settings,"",settingsX,146,settingsPosition.menuWidth,function()
         choosingMenuKey = true
         updateMenuKeyCaption()
     end)
     updateMenuKeyCaption()
-    gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsX,289,settingsPosition.menuWidth,
+    gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsX,295,settingsPosition.menuWidth,
         {off="Off",countdown="Countdown (fail at 0)",stopwatch="Stopwatch (counts up)"})
-    rowLabel(shell.settings,"Countdown seconds",settingsX,324,118)
-    gui.timerSeconds = edit(shell.settings,M.timerSeconds or 600,settingsX+123,324,80)
+    rowLabel(shell.settings,"Countdown seconds",settingsX,330,118)
+    gui.timerSeconds = edit(shell.settings,M.timerSeconds or 600,settingsX+123,330,80)
     -- mission audio: music link, volume, preview and the objectives where the music is muted
-    button(shell.settings,"Audio...",settingsX+215,324,settingsPosition.menuWidth-215,function()
+    button(shell.settings,"Audio...",settingsX+215,330,settingsPosition.menuWidth-215,function()
         local draft = {music=M.music or "",musicVolume=M.musicVolume or 60,
             musicMuteFrom=M.musicMuteFrom or 0,musicMuteTo=M.musicMuteTo or 0}
         dyomOpenInspector("Mission audio",{
@@ -2279,7 +2279,7 @@ local function buildGui()
             return true
         end})
     end)
-    button(shell.settings,"Browse interiors...",settingsX,365,settingsPosition.menuWidth,function()
+    button(shell.settings,"Browse interiors...",settingsX,371,settingsPosition.menuWidth,function()
         dyomOpenInteriorBrowser(function()
             layout.setVisible(false)
             showCursor(false)

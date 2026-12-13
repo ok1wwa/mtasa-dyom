@@ -46,7 +46,7 @@ L.formTop = formTop
 function L.registerFormScrollPane(page,pane)
     formScrollPanes[page]=pane
 end
-local settingsGeometry = {x=20,menuWidth=350,sliderY=63,sliderWidth=279,waypointsY=102,versionY=432}
+local settingsGeometry = {x=20,menuWidth=350,sliderY=69,sliderWidth=279,waypointsY=108,versionY=432}
 L.settingsGeometry = settingsGeometry
 L.window = guiCreateStaticImage(left+frame.x*scale,top+frame.y*scale,frame.w*scale,frame.h*scale,clearImage,false)
 guiSetVisible(L.window,false)
@@ -760,7 +760,7 @@ local function drawFrame(title,subtitle)
     card(454,151,392,selected==L.player and 290 or 468)
     if selected==L.player then card(454,448,392,171) end
     local entity = rightLists[selected]
-    local prominentTitle = entity or selected==L.mission or selected==L.player or selected==L.coop or selected==L.replay
+    local prominentTitle = entity or selected==L.mission or selected==L.player or selected==L.coop or selected==L.replay or selected==L.settings
     textAt(title,68,152,365,prominentTitle and 36 or 23,white,prominentTitle and 1.4 or 1.06,headingFont,"left")
     if selected==L.replay then textAt("Coming soon",68,188,370,29,colors.muted,1,"default","left") end
     if entity then
@@ -824,7 +824,7 @@ local function drawSettings(mx,my)
     rounded(x+314,wy+4,36,18,8,enabled and colors.blue or colors.line)
     local knob = left+(x+(enabled and 341 or 323))*scale
     dxDrawCircle(knob,top+(wy+13)*scale,6*scale,0,360,white,white,20)
-    for _,section in ipairs({{331,"WORLD"},{405,"MISSION TIMER & AUDIO"}}) do
+    for _,section in ipairs({{337,"WORLD"},{411,"MISSION TIMER & AUDIO"}}) do
         rect(x,section[1],350,1,colors.line)
         textAt(section[2],x,section[1]+4,350,25,colors.accent,0.92,headingFont,"left")
     end
