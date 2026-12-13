@@ -3,9 +3,9 @@ DyomActorPanel = {}
 local D = DyomOptions
 
 local groups = {
-    {name="General", keys={"name","group","spawn","hide","arrow","arrowSize","arrowColor","bar","special","model"}},
-    {name="Appearance & combat", keys={"health","weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
-    {name="Behavior", keys={"mustSurvive","survive","behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","follow"}},
+    {name="General", keys={"name","group","health","mustSurvive","spawn","hide","arrow","arrowSize","arrowColor","bar","special","model"}},
+    {name="Appearance & combat", keys={"weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
+    {name="Behavior", keys={"survive","behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","follow"}},
     {name="Vehicle & glue", keys={"driveMode","followVehicle","vehicleFire","vehicle","seat","glue","glueX","glueY","glueZ","glueRx","glueRy","glueRz"}},
     {name="Animation", keys={"block","anim"}},
 }
