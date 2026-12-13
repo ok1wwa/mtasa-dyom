@@ -7,7 +7,7 @@ local function remove(p,id)
 end
 
 local function spawn(kind,f)
-    local create = kind=="vehicle" and createVehicle or (kind=="object" or kind=="rocket") and createObject or createPed
+    local create = kind=="vehicle" and createVehicle or (kind=="object" or kind=="rocket" or kind=="pickup") and createObject or createPed
     local e = create(f.model,f.x,f.y,f.z)
     if not e then return end
     setElementDimension(e,getElementDimension(localPlayer))

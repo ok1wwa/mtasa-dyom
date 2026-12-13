@@ -507,6 +507,51 @@ R.stop()
 assert(live==0)
 print("Replay rocket flight interpolates and disappears on the recording timeline.")
 
+-- Shared and personal weapon pickups use the same timeline as engine starts.
+local shared,personal={x=4},{x=8}
+function getPickupType() return 2 end
+function getPickupWeapon() return 24 end
+function getOriginalWeaponProperty() return 348 end
+function getVehicleEngineState(e) return e.engine or false end
+function dyomVisitPersonalWeaponPickups(visit)
+    if not personal.deleted then visit(personal,355) end
+end
+car.engine=false
+world.pickup={}
+now=9000
+handlers["dyom:started"]()
+now,world.pickup,car.engine=9050,{shared},true
+handlers.onClientPedsProcessed()
+now,world.pickup,personal.deleted=9100,{},true
+handlers.onClientPedsProcessed()
+now=9200
+handlers["dyom:ended"]()
+local starts=0
+for _,cue in ipairs(R.clip.sounds) do
+    if cue.name=="engine_start" then
+        starts=starts+1
+        assert(cue.t==50)
+    end
+end
+assert(starts==1)
+R.play()
+local p=R.playing
+local function pickups(t)
+    R.seek(t)
+    handlers.onClientPreRender(0)
+    local models={}
+    for id,track in ipairs(R.clip.tracks) do
+        if track.kind=="pickup" and p.elements[id] then models[track[1].model]=true end
+    end
+    return models
+end
+assert(pickups(75)[348] and pickups(75)[355])
+assert(not next(pickups(125)))
+assert(pickups(75)[348])
+R.stop()
+assert(live==0)
+print("Replay weapon pickups and single engine start timing passed.")
+
 -- Exercise the separate object editor and its delayed post-mission rebuild.
 local pending
 function setTimer(fn) pending=fn end
