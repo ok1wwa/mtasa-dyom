@@ -976,7 +976,7 @@ local function buildObjectsTab()
             if #mv.points>0 or mv.spin~=0 then return nil,"Clear the route before attaching to a vehicle." end
             local car=liveMission and liveMission.vehicles and liveMission.vehicles[candidate.car]
             if not car then
-                return nil,"Choose a valid vehicle ID first."
+                return nil,"Select an available vehicle first."
             end
             if (car.spawn or 0)>candidate.spawn then return nil,"The vehicle must spawn before or with the object." end
             if routeDraft.placement and routeDraft.car==candidate.car then
@@ -995,14 +995,17 @@ local function buildObjectsTab()
         if not changes then return say(err) end
         local obj,reason=candidateFor(draft.id,changes)
         if not obj then return say(reason) end
-        if vehicle and obj.car==0 then return say("Set Attach to vehicle to a vehicle ID first.") end
+        if vehicle and obj.car==0 then return say("Select a vehicle under Attach to vehicle first.") end
         if not vehicle and obj.car>0 then return say("Detach the object first.") end
         runTool(draft.id,obj,obj.move,vehicle and liveMission.vehicles[obj.car],function(value)
             if not value or routeDraft~=draft or objects[draft.id]~=draft.object then return end
             if vehicle then
                 placeOnCar(obj,value)
                 draft.placement,draft.car=obj,obj.car
-                for _,key in ipairs(attachment) do guiSetText(itemPanel.fields[key].control,tostring(obj[key])) end
+                for i=2,#attachment do
+                    local key=attachment[i]
+                    guiSetText(itemPanel.fields[key].control,tostring(obj[key]))
+                end
             else
                 draft.points=value
             end
@@ -1021,13 +1024,26 @@ local function buildObjectsTab()
         detach=function()
             if not routeDraft or L.blocked() then return end
             routeDraft.placement=nil
-            for _,key in ipairs(attachment) do guiSetText(itemPanel.fields[key].control,"0") end
+            guiComboBoxSetSelected(itemPanel.fields.car.control,0)
+            for i=2,#attachment do guiSetText(itemPanel.fields[attachment[i]].control,"0") end
             itemPanel.dirty=true
         end,
     }
     placedGrid = L.createRightList(objectsPage)
     itemPanel = DyomItemPanel.create(objectsPage,{
-        title="objects",fields=panelFields,actions=actions,labels={name="Object name",model="Model ID"},
+        title="objects",fields=panelFields,actions=actions,labels={name="Object name",model="Model ID",car="Attach to vehicle"},
+        vehicleNames=function()
+            local names={}
+            for id,vehicle in ipairs(liveMission and liveMission.vehicles or {}) do
+                local model=getVehicleNameFromModel(vehicle.model) or tostring(vehicle.model)
+                local name=vehicle.name
+                if name and name~="" and name~="Vehicle" and name~=model then
+                    model=name.." ("..model..")"
+                end
+                names[id]=model
+            end
+            return names
+        end,
         groups={{name="General",keys={"name","model","spawn","hide","scale","frozen","collisions","doublesided"}},
             {name="Damage",keys={"breakable","hp","bar"}},
             {name="Marker",keys={"arrow","arrowSize","arrowColor"}},
