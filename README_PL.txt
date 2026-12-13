@@ -4,6 +4,7 @@ Rozbudowa dołączonego resource’u dla MTA: San Andreas 1.6.0, build 22864 lub
 Edytor ma jeden ciemny motyw z niebieskim oznaczeniem aktywnej zakładki.
 Zakładki wybierasz z paska po lewej. Przycisk minus ukrywa okno,
 a krzyżyk zamyka edytor. W Stats znajdziesz pełną listę statystyk.
+Przeciągnij prawy dolny róg okna, aby proporcjonalnie zmienić jego rozmiar.
 W Mission wpiszesz nazwę, nagrodę i opis. Po prawej znajdziesz podgląd
 opisu i przewijane statystyki misji. Saved missions & co-op otwiera
 bibliotekę z wyszukiwaniem po nazwie misji lub autorze oraz lobby.
