@@ -52,7 +52,9 @@ local function sample(only,t)
     clip.duration = t
     local dim = getElementDimension(localPlayer)
     local function capture(e,kind, mountedOn, ax,ay,az,arx,ary,arz)
-        if getElementDimension(e) ~= dim then return end
+        if kind~="rocket" and getElementDimension(e) ~= dim then return end
+        local x,y,z = getElementPosition(e)
+        if not x then return end
         local id = s.ids[e]
         if not id then
             id = #clip.tracks+1
@@ -60,10 +62,10 @@ local function sample(only,t)
             clip.tracks[id] = {kind=kind}
         end
         s.live[e] = t
-        local x,y,z = getElementPosition(e)
         local rx,ry,rz = getElementRotation(e)
-        local f = {t=t,x=x,y=y,z=z,rx=rx,ry=ry,rz=rz,model=getElementModel(e),
-            interior=getElementInterior(e),alpha=getElementAlpha(e),shot=s.shot or false}
+        local f = {t=t,x=x,y=y,z=z,rx=rx or 0,ry=ry or 0,rz=rz or 0,model=kind=="rocket" and 345 or getElementModel(e),
+            interior=kind=="rocket" and s.rockets[e] or getElementInterior(e),
+            alpha=kind=="rocket" and 255 or getElementAlpha(e),shot=s.shot or false}
         if kind == "vehicle" then
             f.engine,f.lights = getVehicleEngineState(e),getVehicleOverrideLights(e)
             f.broken = s.wrecks[e] or isVehicleBlown(e) or false
@@ -80,7 +82,7 @@ local function sample(only,t)
                 f.mount=s.ids[mountedOn]
                 f.ax,f.ay,f.az,f.arx,f.ary,f.arz=ax,ay,az,arx,ary,arz
             end
-        else
+        elseif kind~="rocket" then
             if f.model==0 then f.look=appearance(e,clip.tracks[id]) end
             f.item = getPedWeapon(e) or 0
             local action = s.actions[e]
@@ -117,7 +119,7 @@ local function sample(only,t)
         R.append(clip,clip.tracks[id],f)
     end
     if only then
-        capture(only,clip.tracks[s.ids[only]].kind)
+        capture(only,s.rockets[only] and "rocket" or clip.tracks[s.ids[only]].kind)
         return
     end
     -- Reserve track 1 for the camera's initial subject. Resolve cars before seats.
@@ -134,6 +136,10 @@ local function sample(only,t)
         end
     end
     capture(localPlayer,"player")
+    for rocket in pairs(s.rockets) do
+        if isElement(rocket) then capture(rocket,"rocket")
+        else s.rockets[rocket]=nil end
+    end
     for e,seen in pairs(s.live) do
         if seen ~= t then
             R.append(clip,clip.tracks[s.ids[e]],{t=t,removed=true})
@@ -178,10 +184,31 @@ end
 addEventHandler("onClientPlayerWeaponFire",root,shot)
 addEventHandler("onClientPedWeaponFire",root,shot)
 
+-- Record native rockets as visual tracks. The replay never creates a live projectile.
+addEventHandler("onClientProjectileCreation",root,function(creator)
+    if not session or not session.live[creator] then return end
+    local weapon=getProjectileType(source)
+    if weapon~=19 and weapon~=20 then return end
+    if getElementDimension(creator)~=getElementDimension(localPlayer) then return end
+    session.rockets[source]=getElementInterior(creator)
+    record(source,elapsed())
+end)
+
 -- Read position and bone matrices after GTA has evaluated the same frame.
 sampleFrame = function()
     local t=elapsed()
     if t<session.nextSample then
+        local current=session
+        for rocket in pairs(current.rockets) do
+            if isElement(rocket) then
+                record(rocket,t)
+                if session~=current then return end
+            else
+                local track=current.clip.tracks[current.ids[rocket]]
+                if track then R.append(current.clip,track,{t=t,removed=true}) end
+                current.rockets[rocket],current.ids[rocket],current.live[rocket]=nil,nil,nil
+            end
+        end
         -- Preserve bends between world samples without sampling the whole scene.
         local e=getPedOccupiedVehicle(localPlayer) or localPlayer
         local track=session.clip.tracks[session.ids[e]]
@@ -220,7 +247,7 @@ addEventHandler("dyom:started",resourceRoot,function(host,guests)
     finish()
     R.inMission = true
     if not R.enabled then return end
-    session = {clip=R.newClip(),start=getTickCount(),ids={[localPlayer]=1},live={},members={},actions={},wrecks={},wheels={}}
+    session = {clip=R.newClip(),start=getTickCount(),ids={[localPlayer]=1},live={},members={},actions={},wrecks={},wheels={},rockets={}}
     if host then session.members[host] = true end
     for _,guest in ipairs(guests or {}) do session.members[guest] = true end
     session.clip.tracks[1] = {kind="player",localPlayer=true}

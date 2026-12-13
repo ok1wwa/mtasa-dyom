@@ -475,6 +475,38 @@ R.stop()
 assert(hour==19 and minute==20 and weather==4 and minuteDuration==1250 and live==0)
 print("Replay trunk lid, contents and the mission environment survive seeking.")
 
+-- Native projectile samples become render-only objects, including after seek.
+local rocket={x=0,y=0}
+function getProjectileType(e) assert(e==rocket); return 19 end
+now=8000
+handlers["dyom:started"]()
+now,source=8010,rocket
+handlers.onClientProjectileCreation(localPlayer)
+now,rocket.x=8030,4
+handlers.onClientPedsProcessed()
+now,rocket.x=8050,8
+handlers.onClientPedsProcessed()
+now,rocket.deleted=8070,true
+handlers.onClientPedsProcessed()
+now=8100
+handlers["dyom:ended"]()
+local rocketId=#R.clip.tracks
+assert(R.clip.tracks[rocketId].kind=="rocket")
+R.play()
+R.key("space",true)
+local function rocketAt(t)
+    R.seek(t)
+    handlers.onClientPreRender(0)
+    return R.playing.elements[rocketId]
+end
+assert(not rocketAt(0))
+assert(rocketAt(20).x==2 and rocketAt(40).x==6)
+assert(not rocketAt(70))
+assert(rocketAt(30).x==4)
+R.stop()
+assert(live==0)
+print("Replay rocket flight interpolates and disappears on the recording timeline.")
+
 -- Exercise the separate object editor and its delayed post-mission rebuild.
 local pending
 function setTimer(fn) pending=fn end
