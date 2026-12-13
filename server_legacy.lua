@@ -1102,12 +1102,16 @@ function DyomLegacy.translate(m,fileKey)
         end
     end
 
-    -- DYOM driver routes become robotic carrec recordings, the same precise playback as routes drawn in the editor.
-    -- Models the recorder does not support keep the older point-by-point robotic movement (client/legacy_robot.lua).
+    -- DYOM driver routes: cars, bikes and trucks are driven along the points with their own physics (the same driver
+    -- as editor routes, client/vehicle_routes.lua), so they stay on the ground and collide with walls; a recording
+    -- built from the points ran in straight lines through hills and buildings. Aircraft and boats, where a straight
+    -- line is fine, keep the recorded playback (or the robotic movement for models the recorder does not support).
     local C = DyomCarrec
     for vehId,route in pairs(carRoutes) do
         local v = vehicles[vehId]
-        if v and C and C.encodeRoute and C.canRecordModel(v.model) and #route.points > 0 then
+        local kind = v and getVehicleType and getVehicleType(v.model)
+        local glides = v and (D.isAircraft(v.model) or kind == "Boat")
+        if v and glides and C and C.encodeRoute and C.canRecordModel(v.model) and #route.points > 0 then
             local air = D.isAircraft(v.model)
             local points = {}
             for _,p in ipairs(route.points) do points[#points+1] = {p.x,p.y,p.z+(air and 0 or LEGACY.Z_ROUTE)} end

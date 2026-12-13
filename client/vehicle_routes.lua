@@ -209,6 +209,20 @@ local function driveLegacy(vehicle, route, dt)
     local radians = math.rad(heading)
     local fx, fy = -math.sin(radians), math.cos(radians)
     local forward = (vx * fx + vy * fy) * 50
+    -- stuck against a wall or a car (the points of a legacy route are joined by straight lines): back off for a
+    -- moment while turning towards the route, then drive on
+    local now = getTickCount()
+    if route.reverseUntil and now < route.reverseUntil then
+        desired = -4
+    elseif desired > 1.5 and math.abs(forward) < 1 then
+        route.slowSince = route.slowSince or now
+        if now - route.slowSince > 2500 then
+            route.reverseUntil, route.slowSince = now + 1600, nil
+            desired = -4
+        end
+    else
+        route.slowSince = nil
+    end
     local targetSpeed = forward + clamp(desired - forward, -5 * dt, 3.5 * dt)
     local sidewaysX, sidewaysY = vx - forward * fx / 50, vy - forward * fy / 50
     local grip = math.exp(-7 * dt)
