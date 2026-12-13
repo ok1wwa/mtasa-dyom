@@ -1,29 +1,29 @@
 local R = DyomReplay
 
 -- Timed visual cues only. No live explosions, projectiles or damage events.
-local function add(s,kind,x,y,z)
+local function add(s,kind,x,y,z,time)
     local list=s.clip.effects
     if not x or #list>=12000 then return end
-    local cue={t=(getTickCount()-s.start)%4294967296,kind=kind,x=x,y=y,z=z,
+    local cue={t=time or (getTickCount()-s.start)%4294967296,kind=kind,x=x,y=y,z=z,
         interior=getElementInterior(localPlayer)}
     list[#list+1]=cue
     return cue
 end
 
-function R.shotFX(s,e,weapon,hx,hy,hz)
+function R.shotFX(s,e,weapon,hx,hy,hz,t)
     if not s or not s.ids[e] or not weapon or weapon<22 or weapon>34 then return end
     local x,y,z=getPedWeaponMuzzlePosition(e)
     if not x or not hx then return end
     local dx,dy,dz=hx-x,hy-y,hz-z
     local length=math.sqrt(dx*dx+dy*dy+dz*dz)
     if length<0.001 then return end
-    local cue=add(s,"shot",x,y,z)
+    local cue=add(s,"shot",x,y,z,t)
     if cue then cue.dx,cue.dy,cue.dz=dx/length,dy/length,dz/length end
 end
 
-function R.blastFX(s,x,y,z,vehicle)
+function R.blastFX(s,x,y,z,vehicle,time)
     -- Vehicle destruction and world explosion can report the same blast in either order.
-    local t=(getTickCount()-s.start)%4294967296
+    local t=time or (getTickCount()-s.start)%4294967296
     local list=s.clip.effects
     for i=#list,1,-1 do
         local c=list[i]
@@ -34,7 +34,7 @@ function R.blastFX(s,x,y,z,vehicle)
             return
         end
     end
-    local c=add(s,vehicle and "explosion_fuel_car" or "explosion_medium",x,y,z)
+    local c=add(s,vehicle and "explosion_fuel_car" or "explosion_medium",x,y,z,t)
     if c then c.vehicle=vehicle end
 end
 
@@ -53,12 +53,12 @@ function R.wheelFX(s,e,f)
         if x then
             local hit,_,_,ground,_,_,_,_,surface=processLineOfSight(x,y,z+0.2,x,y,z-0.85,true,false,false,true,false,false,false,false,e)
             if wet then
-                add(s,"water_splsh_sml",x,y,z)
+                add(s,"water_splsh_sml",x,y,z,f.t)
             elseif hit and surface then
                 if surface>=28 and surface<=33 then
-                    add(s,"prt_sand",x,y,ground+0.05)
+                    add(s,"prt_sand",x,y,ground+0.05,f.t)
                 elseif sliding or surface==6 or (surface>=9 and surface<=26) then
-                    add(s,"prt_wheeldirt",x,y,ground+0.05)
+                    add(s,"prt_wheeldirt",x,y,ground+0.05,f.t)
                 end
             end
         end

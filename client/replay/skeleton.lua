@@ -50,11 +50,8 @@ function R.skeleton(e,frame)
 end
 
 -- Apply after GTA evaluates its base animations, including while paused.
-function R.applySkeleton()
-    local p=R.playing
-    local e=p.elements[1]
-    if not isElement(e) or not p.fromPose then return end
-    local a,b,k=p.fromPose,p.toPose,p.blend
+local function apply(e,from,to,k)
+    local a,b=from.pose,to.pose or from.pose
     for i,bone in ipairs(joints) do
         local pos=4*i-3
         local x,y,z,w=a:byte(pos,pos+3)
@@ -75,7 +72,6 @@ function R.applySkeleton()
 
     -- Position writes must follow the hierarchy rebuild. Never accumulate
     -- corrections from a previous crouch, seek, or paused frame.
-    local from,to=p.fromFrame,p.toFrame
     if not from.offsets then return end
     if not to.offsets then to=from end
     local x=from.hipX+(to.hipX-from.hipX)*k
@@ -91,5 +87,14 @@ function R.applySkeleton()
             end
             setElementBonePosition(e,bone,x+dx,y+dy,z+dz)
         end
+    end
+end
+
+function R.applySkeleton()
+    local p=R.playing
+    if not p then return end
+    for id,pose in pairs(p.poses) do
+        local e=p.elements[id]
+        if isElement(e) then apply(e,pose.from,pose.to,pose.blend) end
     end
 end

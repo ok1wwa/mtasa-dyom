@@ -2,7 +2,7 @@ local R = DyomReplay
 local function remove(p,id)
     local e = p.elements[id]
     if isElement(e) then destroyElement(e) end
-    p.elements[id],p.last[id] = nil,nil
+    p.elements[id],p.last[id],p.poses[id] = nil,nil,nil
 end
 
 local function spawn(kind,f)
@@ -83,7 +83,7 @@ local function pose(e,f,old,p,b,k)
         local distance = f.distance
         if b.move==f.move and b.distance>=distance then distance=distance+(b.distance-distance)*k end
         setPedAnimationProgress(e,anim,(distance/(2*R.stride[f.move]))%1)
-    elseif f.action and not f.dead and (p.snap or not old or old.actionStart~=f.actionStart) then
+    elseif f.action and not f.dead then
         local phase = (p.time-f.actionStart)/lengths[f.action]
         setPedAnimationProgress(e,anim,loop and phase%1 or math.min(phase,1))
     end
@@ -91,11 +91,6 @@ end
 
 local function update(p,id,track)
     local a,b,k = R.at(track,p.time)
-    if id==1 then
-        p.fromFrame,p.toFrame = a,b
-        p.fromPose = a and a.pose
-        p.toPose,p.blend = b and b.pose or p.fromPose,k
-    end
     if not a then return remove(p,id) end
     local e,old = p.elements[id],p.last[id]
     if not isElement(e) or old.model ~= a.model or (old.broken and not a.broken) then
@@ -108,6 +103,13 @@ local function update(p,id,track)
             engineRemoveShaderFromWorldTexture(p.light,"*flash*",e)
             engineRemoveShaderFromWorldTexture(p.light,"*muzzle*",e)
         end
+    end
+    if a.pose then
+        local state=p.poses[id] or {}
+        state.from,state.to,state.blend=a,b,k
+        p.poses[id]=state
+    else
+        p.poses[id]=nil
     end
     if track.kind=="object" and old==a and #track==1 then return end
     if old ~= a then
@@ -152,6 +154,17 @@ local function render(ms)
         p.time = math.min(R.clip.duration,p.time+ms*p.rate)
         if p.time == R.clip.duration then p.paused = true end
     end
+    -- Release every changed seat before assigning any seat. Otherwise two
+    -- passengers swapping places can both fail to enter on the same frame.
+    for id,old in pairs(p.last) do
+        if old.vehicle then
+            local nextFrame=R.at(R.clip.tracks[id],p.time)
+            if not nextFrame or old.vehicle~=nextFrame.vehicle or old.seat~=nextFrame.seat then
+                local e=p.elements[id]
+                if isElement(e) and getPedOccupiedVehicle(e) then removePedFromVehicle(e) end
+            end
+        end
+    end
     for pass=1,2 do
         for id,track in ipairs(R.clip.tracks) do
             if (track.kind=="vehicle") == (pass==1) then update(p,id,track) end
@@ -194,7 +207,7 @@ end
 function R.play()
     if R.playing or R.inMission or dyomCameraBusy() or not R.clip then return end
     local matrix = {getCameraMatrix()}
-    R.playing = {effects={},sounds={},elements={},last={},time=0,rate=1,target=1,alpha=getElementAlpha(localPlayer),
+    R.playing = {poses={},effects={},sounds={},elements={},last={},time=0,rate=1,target=1,alpha=getElementAlpha(localPlayer),
         cursor=getCursorAlpha(),matrix=matrix,subject=getCameraTarget(),interior=getCameraInterior(),
         x=matrix[1],y=matrix[2],z=matrix[3],yaw=0,pitch=0}
     local p = R.playing

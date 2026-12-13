@@ -23,17 +23,18 @@ local function appearance(e,track)
 end
 
 -- Short actions can start and finish between two position samples.
-local function noteAction(e,action,duration)
+local function noteAction(e,action,duration,t)
     if not session or not session.ids[e] then return end
-    session.actions[e] = {name=action,untilTime=elapsed()+duration}
+    t=t or elapsed()
+    session.actions[e] = {name=action,start=t,untilTime=t+duration}
 end
 
-local function sound(e,name)
+local function sound(e,name,t)
     if not session or not session.ids[e] then return end
     local sounds = session.clip.sounds
     if #sounds>=8192 then return end
     local x,y,z = getElementPosition(e)
-    sounds[#sounds+1]={t=elapsed(),name=name,x=x,y=y,z=z,interior=getElementInterior(e)}
+    sounds[#sounds+1]={t=t or elapsed(),name=name,x=x,y=y,z=z,interior=getElementInterior(e)}
 end
 
 local function damage(attacker,weapon)
@@ -42,19 +43,12 @@ local function damage(attacker,weapon)
     noteAction(source,"hit",260)
     if attacker and weapon and weapon<=15 then noteAction(attacker,"strike",350) end
 end
-local function shot(weapon,_,_,hx,hy,hz)
-    R.shotFX(session,source,weapon,hx,hy,hz)
-    sound(source,"shot")
-    noteAction(source,"shot",140)
-end
 addEventHandler("onClientPlayerDamage",root,damage)
 addEventHandler("onClientPedDamage",root,damage)
-addEventHandler("onClientPlayerWeaponFire",root,shot)
-addEventHandler("onClientPedWeaponFire",root,shot)
-
-local function sample()
+local function sample(only,t)
     local s = session
-    local clip,t = s.clip,elapsed()
+    local clip = s.clip
+    t=t or elapsed()
     clip.duration = t
     local dim = getElementDimension(localPlayer)
     local function capture(e,kind)
@@ -69,35 +63,35 @@ local function sample()
         local x,y,z = getElementPosition(e)
         local rx,ry,rz = getElementRotation(e)
         local f = {t=t,x=x,y=y,z=z,rx=rx,ry=ry,rz=rz,model=getElementModel(e),
-            interior=getElementInterior(e),alpha=getElementAlpha(e)}
+            interior=getElementInterior(e),alpha=getElementAlpha(e),shot=s.shot or false}
         if kind == "vehicle" then
             f.engine,f.lights = getVehicleEngineState(e),getVehicleOverrideLights(e)
             f.broken = s.wrecks[e] or isVehicleBlown(e) or false
             R.wheelFX(s,e,f)
             f.c1,f.c2,f.c3,f.c4 = getVehicleColor(e)
         elseif kind ~= "object" then
-            if kind=="player" then f.shot=s.shot or false end
             if f.model==0 then f.look=appearance(e,clip.tracks[id]) end
             f.item = getPedWeapon(e) or 0
             local action = s.actions[e]
             f.action = action and action.untilTime>=t and action.name or false
             if not f.action and getPedControlState(e,"fire") then
-                if f.item<=15 then f.action="strike"
-                end
+                if f.item<=15 then f.action="strike" end
             end
             local track = clip.tracks[id]
             local last = track[#track]
-            f.actionStart = f.action and (last and last.action==f.action and last.actionStart or t) or false
+            f.actionStart = f.action and (action and action.untilTime>=t and action.start
+                or last and last.action==f.action and last.actionStart or t) or false
             local car = getPedOccupiedVehicle(e)
             f.vehicle,f.seat = s.ids[car] or false,getPedOccupiedVehicleSeat(e) or false
-            if e==localPlayer then
-                f.hipX,f.hipY,f.hipZ=false,false,false
-                f.pose=not car and R.skeleton(e,f) or false
-            end
             local block,anim = getPedAnimation(e)
             f.block,f.anim = block or false,anim or false
             f.move,f.dead = getPedMoveState(e) or false,isPedDead(e)
             f.progress = anim and getPedAnimationProgress and getPedAnimationProgress(e) or -1
+            -- Skip skeleton work for inactive background NPCs. Active NPCs and
+            -- all participants use the same pose and position timestamps.
+            local active = kind=="player" or f.action or f.item>0 or anim or R.stride[f.move]
+            f.hipX,f.hipY,f.hipZ,f.offsets=false,false,false,false
+            f.pose=active and not car and R.skeleton(e,f) or false
             f.distance = 0
             if last and not last.removed and not f.vehicle and not f.dead and last.move==f.move
                 and last.shot==f.shot and last.interior==f.interior and not last.vehicle then
@@ -105,11 +99,15 @@ local function sample()
                 if delta<3 then
                     f.distance = last.distance+delta
                     local step = R.stride[f.move]
-                    if step and math.floor(f.distance/step)>math.floor(last.distance/step) then sound(e,"step") end
+                    if step and math.floor(f.distance/step)>math.floor(last.distance/step) then sound(e,"step",t) end
                 end
             end
         end
         R.append(clip,clip.tracks[id],f)
+    end
+    if only then
+        capture(only,clip.tracks[s.ids[only]].kind)
+        return
     end
     -- Reserve track 1 for the camera's initial subject. Resolve cars before seats.
     for _,kind in ipairs({"vehicle","ped","object","player"}) do
@@ -138,14 +136,26 @@ local function finish()
     R.refresh()
 end
 
-local function record()
-    sample()
+local function record(only,t)
+    sample(only,t)
     local clip = session.clip
     if clip.count >= 60000 or clip.duration >= 900000 or #clip.tracks >= 1000 then
         clip.limited = true
         finish()
     end
 end
+
+local function shot(weapon,_,_,hx,hy,hz)
+    if not session or not session.live[source] then return end
+    local t=elapsed()
+    noteAction(source,"shot",140,t)
+    R.shotFX(session,source,weapon,hx,hy,hz,t)
+    sound(source,"shot",t)
+    -- Insert only the actor's keyframe. Other tracks keep their own sample interval.
+    record(source,t)
+end
+addEventHandler("onClientPlayerWeaponFire",root,shot)
+addEventHandler("onClientPedWeaponFire",root,shot)
 
 -- Read position and bone matrices after GTA has evaluated the same frame.
 sampleFrame = function()
@@ -165,9 +175,10 @@ addEventHandler("onClientVehicleExplode",resourceRoot,function()
     if not session or not session.ids[source] then return end
     session.wrecks[source]=true
     local x,y,z=getElementPosition(source)
-    R.blastFX(session,x,y,z,true)
-    sound(source,"wreck")
-    record()
+    local t=elapsed()
+    R.blastFX(session,x,y,z,true,t)
+    sound(source,"wreck",t)
+    record(source,t)
 end)
 addEventHandler("onClientVehicleRespawn",resourceRoot,function()
     if session then session.wrecks[source]=nil end
