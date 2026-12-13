@@ -242,6 +242,12 @@ end
 
 -- legacyLimits is only passed by the legacy player (server_legacy.lua), never from client data: DYOM 8.1 missions
 -- may hold 50 pick-ups, and their kill / car objectives add actors and cars on top of the placed ones.
+-- Converted DYOM missions can therefore point at actor 101-200 and vehicle 51-100 (D.legacyFields).
+local function widened(list,legacyLimits)
+    if not legacyLimits then return list end
+    return D.legacyFields(list)
+end
+
 local function cleanMission(m,legacyLimits)
     if type(m) ~= "table" or type(m.start) ~= "table" then
         return nil, "Place a start position first."
@@ -325,7 +331,7 @@ local function cleanMission(m,legacyLimits)
             p.group = "friend"
             if not p.behaviour or p.behaviour == "Legacy" then p.behaviour = "ALLY_FOLLOW" end
         end
-        local ok, err = D.apply(D.peds,p,row)
+        local ok, err = D.apply(widened(D.peds,legacyLimits),p,row)
         if not ok then return nil,("Actor #%d. %s"):format(i,err) end
         row.model = validPed[model] and model or 0
         if D.specialSkin[row.special or "None"] and validPed[D.specialSkin[row.special]] then row.model = D.specialSkin[row.special] end
@@ -387,7 +393,7 @@ local function cleanMission(m,legacyLimits)
             o = legacy
         end
         local row = {type=o.type}
-        local ok, err = D.apply(D.objective(o.type),o,row)
+        local ok, err = D.apply(widened(D.objective(o.type),legacyLimits),o,row)
         if not ok then return nil,("Objective #%d. %s"):format(i,err) end
         row.timeLimit = row.timeLimit or 0
         if row.type == "picture" then

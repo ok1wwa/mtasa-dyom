@@ -473,6 +473,30 @@ function D.read(field, value)
     return nil
 end
 
+-- Converted DYOM missions may hold up to 200 actors and 100 vehicles (server.lua cleanMission): their actor and
+-- vehicle ID fields get that range. Only for legacy missions; the editor keeps its own limits.
+local legacyFields = setmetatable({}, {__mode = "k"})
+function D.legacyFields(list)
+    if type(list) ~= "table" then return list end
+    if legacyFields[list] then return legacyFields[list] end
+    local out = {}
+    for i, field in ipairs(list) do
+        local copy = field
+        local label = type(field.label) == "string" and field.label or ""
+        local wider
+        if field.max == 100 and label:find("^Actor ID") then wider = 200
+        elseif field.max == 50 and (label:find("^Vehicle ID") or field.key == "vehicle" or field.key == "glue") then wider = 100 end
+        if wider then
+            copy = {}
+            for k, v in pairs(field) do copy[k] = v end
+            copy.max = wider
+        end
+        out[i] = copy
+    end
+    legacyFields[list] = out
+    return out
+end
+
 function D.apply(list, input, output)
     for _, field in ipairs(list) do
         local value = D.read(field, input[field.key])
