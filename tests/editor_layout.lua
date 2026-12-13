@@ -21,6 +21,7 @@ function guiSetPosition(e,x,y) e.x,e.y=x,y end
 function guiSetSize(e,w,h) e.w,e.h=w,h end
 function guiSetVisible(e,v) e.visible=v end
 function guiGetVisible(e) return e.visible end
+function guiGetEnabled() return true end
 function guiSetText(e,v) e.text=v end
 function guiGetText(e) return e.text end
 function guiCheckBoxGetSelected() return true end
@@ -35,8 +36,14 @@ function dxDrawText(value,x,y,x2,y2)
     assert(x>=0 and y>=0 and x2<=sw and y2<=sh and x2>x and y2>y,value)
     labels[value]=true
 end
+function dxGetTextWidth(value) return #value*8 end
 function isCursorShowing() return mx~=nil end
 function getCursorPosition() return mx/sw,my/sh end
+function isMTAWindowActive() return false end
+function getCursorAlpha() return 255 end
+function setCursorAlpha(alpha) assert(alpha==255,"The editor hid the native cursor") end
+function getKeyState() return false end
+function getTickCount() return 1000 end
 guiCreateMemo,guiCreateGridList=guiCreateStaticImage,guiCreateStaticImage
 guiSetProperty,guiSetAlpha,guiMemoSetReadOnly=noop,noop,noop
 guiGridListAddColumn,guiGridListSetSortingEnabled,guiGridListSetSelectionMode=noop,noop,noop
@@ -55,6 +62,9 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     L.registerMissionSummary({text="Test mission"})
     L.registerStats({count=40})
     L.createRightList(L.actors).count=50
+    local objectives=L.createRightList(L.objectives)
+    objectives.count=3
+    L.styleButton({text="Add objective...",visible=true},L.objectives,"Add objective...",406,27,370,26)
     L.setVisible(true)
     assert(#tabs==10 and L.coop and L.replay and not L.stats)
     assert(L.window.w<sw and L.window.h<sh)
@@ -89,7 +99,18 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     assert(L.moveRowSelection("arrow_d") and L.rowSelection(L.actors)[1]==15)
     L.filterRows(L.actors,{},true)
     assert(not L.hoveredRow() and not L.moveRowSelection("home"))
+    L.selectPage(L.objectives)
+    local objectiveTab=tabs[4]
+    mx,my=L.window.x+objectiveTab.x+objectiveTab.w/2,L.window.y+objectiveTab.y+objectiveTab.h/2
+    emit("onClientRender")
+    point(420,40)
+    emit("onClientRender")
+    point(40,140)
+    emit("onClientClick","left","down")
+    emit("onClientClick","left","up")
+    emit("onClientRender")
+    assert(L.hoveredRow()==2 and objectives.selected==1)
     L.setVisible(false)
     assert(not L.covers(L.window.x+5,L.window.y+5,1,1))
 end
-print("Editor tabs, preview headings, slider and list hit testing passed at five resolutions.")
+print("Editor tabs, preview headings, slider, list hit testing and native cursor passed at five resolutions.")
