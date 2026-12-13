@@ -844,6 +844,7 @@ end)
 -------------------------------------------------------------------------------
 local function removeRows(group,ids)
     if group=="peds" and gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
+    if group=="vehicles" and gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
     if #ids == 0 then return say("Select a row first.") end
     syncMeta()
     record()
@@ -1458,6 +1459,7 @@ end
 
 local function history(goingBack)
     if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
+    if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
     syncMeta()
     record()
     local source,destination = undo,redo
@@ -1488,6 +1490,7 @@ end
 local movableGroups = {objectives=true,peds=true,vehicles=true,pickups=true}
 layout.onRowMove = function(page,row,boundary)
     if page==layout.actors and gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
+    if page==layout.vehicles and gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
     local group = rowGroups[page]
     if not group or not movableGroups[group] or editor.testing then return end
     local ids = affectedRows(page,row)
@@ -1667,6 +1670,10 @@ local function editRow(group,id)
         if not id then return say("Select an actor first.") end
         layout.selectPage(layout.actors)
         layout.selectRows(layout.actors,{id},id,true)
+    elseif group == "vehicles" then
+        if not id then return say("Select a vehicle first.") end
+        layout.selectPage(layout.vehicles)
+        layout.selectRows(layout.vehicles,{id},id,true)
     elseif group == "objectives" then editObjective(id)
     elseif group == "objects" then DyomObjectsEditor.edit(id)
     else editEntity(group,id,W.labels[group]) end
@@ -1801,6 +1808,7 @@ end
 
 local function testMission(startAt)
     if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
+    if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
     if not editor.active or editor.testing or layout.blocked() or dyomCameraBusy() then return end
     syncMeta()
     record()
@@ -1809,6 +1817,7 @@ end
 
 local function saveMission()
     if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then say("Apply or cancel actor changes first."); return false end
+    if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then say("Apply or cancel vehicle changes first."); return false end
     if not editor.active or editor.testing or layout.blocked() or dyomCameraBusy() then return false end
     syncMeta()
     triggerServerEvent("dyom:save",resourceRoot,M)
@@ -2258,7 +2267,8 @@ local function buildGui()
 
     buildActorPanel(tActors,scale)
 
-    local vehicleFields,vehicleControls = {},{}
+    local vehicleControls = {}
+    local vehiclePanel
     local function selectedVehicle()
         local ids = layout.rowSelection(tVehicles)
         return #ids == 1 and M.vehicles[ids[1]] or nil
@@ -2268,36 +2278,53 @@ local function buildGui()
         return control
     end
     layout.registerVehicleAction = vehicleControl
-    vehicleControl(button(tVehicles,"Edit",143,0,71,function() editRow("vehicles",selectedIndex(gui.vehicles)) end))
+    vehicleControl(button(tVehicles,"Workshop",143,0,71,function()
+        if not layout.vehicleDraftClean() then return end
+        local row=selectedVehicle(); if not row then return end
+        dyomOpenVehicleWorkshop(row,previewVehicleColors[row],function(changes)
+            for key,value in pairs(changes) do row[key]=value end
+            refresh(); gui.showVehicle(true); return true
+        end)
+    end))
     vehicleControl(button(tVehicles,"Move",220,0,72,function()
+        if not layout.vehicleDraftClean() then return end
         local ok,reason = beginEntityMove("vehicles",selectedIndex(gui.vehicles))
         if not ok then say(reason) end
     end))
-    vehicleControl(button(tVehicles,"Delete",298,0,78,function() removeSelected("vehicles") end))
-    local function vehicleField(key,title,x,y,labelWidth,w)
-        rowLabel(tVehicles,title,x,y,labelWidth-3)
-        vehicleFields[key] = vehicleControl(edit(tVehicles,"",x+labelWidth,y,w))
+    vehicleControl(button(tVehicles,"Delete",298,0,78,function() if layout.vehicleDraftClean() then removeSelected("vehicles") end end))
+    vehiclePanel=DyomVehiclePanel.create(tVehicles,scale,{browse=function(model,onPick)
+        P.browseVehicles(model,function(item) onPick(item.model) end)
+    end,objectives=function()
+        local rows={}; for i,objective in ipairs(M.objectives) do rows[i]=describe(objective) end
+        return rows
+    end})
+    gui.vehiclePanel=vehiclePanel
+    function layout.vehicleDraftClean()
+        if vehiclePanel.vehicle and vehiclePanel.dirty then
+            say("Apply changes or cancel them before continuing."); return false
+        end
+        return true
     end
-    vehicleField("name","Name",10,55,50,145)
-    vehicleField("spawn","Spawn ID",10,85,86,87)
-    vehicleField("hide","Hide ID",202,85,83,91)
-    vehicleControl(button(tVehicles,"Vehicle workshop",212,55,164,function()
-        local row = selectedVehicle()
-        if not row then return end
-        dyomOpenVehicleWorkshop(row,previewVehicleColors[row],function(changes)
-            for key,value in pairs(changes) do row[key] = value end
-            refresh()
-            gui.showVehicle(true)
-            return true
-        end)
-    end))
-    button(tVehicles,"Place route waypoints",10,143,177,function()
+    local previousPageGuard,previousRowGuard=layout.beforeSelectPage,layout.beforeSelectRows
+    layout.beforeSelectPage=function(from,to)
+        if previousPageGuard and not previousPageGuard(from,to) then return false end
+        return from~=tVehicles or to==from or layout.vehicleDraftClean()
+    end
+    layout.beforeSelectRows=function(page,rows)
+        if previousRowGuard and not previousRowGuard(page,rows) then return false end
+        if page~=tVehicles or not vehiclePanel.dirty then return true end
+        local old=layout.rowSelection(tVehicles)
+        if #rows==1 and #old==1 and rows[1]==old[1] then return true end
+        return layout.vehicleDraftClean()
+    end
+    button(tVehicles,"Place route waypoints",10,315,177,function()
         local vehicle = selectedVehicle()
         if not vehicle then return say("Select a vehicle first.") end
         if not D.canDriveRoute(vehicle.model) then return say("Routes require a supported road vehicle.") end
         beginWaypoints(vehicle,"drivePath",vehicle)
     end)
-    vehicleControl(button(tVehicles,"Draw route (freecam)",10,178,177,function()
+    vehicleControl(button(tVehicles,"Draw route (freecam)",10,350,177,function()
+        if not layout.vehicleDraftClean() then return end
         local index = selectedIndex(gui.vehicles)
         local vehicle = index and M.vehicles[index]
         if not vehicle then return say("Select a vehicle first.") end
@@ -2321,36 +2348,28 @@ local function buildGui()
     vehicleControl(button(tVehicles,"Apply changes",10,433,201,function()
         local vehicle = selectedVehicle()
         if not vehicle then return end
-        local changes = {}
-        for _,field in ipairs(D.vehicles) do
-            if vehicleFields[field.key] then
-                local value = D.read(field,fieldText(vehicleFields[field.key]))
-                if value == nil then return say("Check "..field.label..".") end
-                changes[field.key] = value
-            end
-        end
-        local survive = vehicle.survive or 0
-        if (changes.hide>0 and changes.hide<math.max(changes.spawn,survive))
-            or (survive>0 and survive<changes.spawn) then return say("Check spawn, hide and protection IDs.") end
+        local changes,reason=vehiclePanel.read()
+        if not changes then return say(reason) end
         for key,value in pairs(changes) do vehicle[key]=value end
-        refresh()
+        vehiclePanel.dirty=false
+        refresh(); gui.showVehicle(true)
     end))
     vehicleControl(button(tVehicles,"Cancel",220,433,156,function() gui.showVehicle(true) end))
     local currentVehicle
     function gui.showVehicle(force)
         local vehicle = selectedVehicle()
         for _,control in ipairs(vehicleControls) do guiSetEnabled(control,vehicle~=nil) end
-        if not force and currentVehicle==vehicle then return end
+        if not force and currentVehicle==vehicle and vehiclePanel.dirty then return end
         currentVehicle = vehicle
-        for _,field in ipairs(D.vehicles) do
-            if vehicleFields[field.key] then guiSetText(vehicleFields[field.key],tostring(vehicle and vehicle[field.key] or field.default)) end
-        end
+        guiSetEnabled(vehiclePanel.pane,vehicle~=nil)
+        vehiclePanel.load(vehicle)
     end
     layout.alignFormTop(tVehicles,25)
     gui.vehicles = layout.createRightList(tVehicles)
     gui.showVehicle(true)
     local lastVehicleModel = defaultVehicleModel
     button(tVehicles,"Browse vehicles",10,42,130,function()
+        if not layout.vehicleDraftClean() then return end
         P.browseVehicles(lastVehicleModel,function(item,draft,palette)
             lastVehicleModel = item.model
             setTool("vehicle",{row=draft or {model=item.model},palette=palette})
@@ -2358,7 +2377,13 @@ local function buildGui()
     end)
     local vehicleSearch = guiCreateEdit(148,42,232,26,"",false,tVehicles)
     layout.styleInput(vehicleSearch,tVehicles,"Search vehicles")
+    local lastVehicleQuery=""
     function gui.filterVehicles(reset)
+        if reset and not layout.vehicleDraftClean() then
+            if fieldText(vehicleSearch)~=lastVehicleQuery then guiSetText(vehicleSearch,lastVehicleQuery) end
+            return
+        end
+        lastVehicleQuery=fieldText(vehicleSearch)
         local query = fieldText(vehicleSearch):lower()
         local ids
         if query ~= "" then
@@ -2853,6 +2878,7 @@ addCommandHandler("dyom", function()
     if editor.testing then return say("Use /exitmission to return to the editor.") end
     if dyomCameraBusy() then return say("Finish or cancel the camera session first (Enter / Backspace).") end
     if editor.active and gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
+    if editor.active and gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
     if not gui.window then buildGui() end
     editor.active = not editor.active
     triggerServerEvent("dyom:editor", resourceRoot, editor.active)
@@ -2885,6 +2911,7 @@ bindKey("f7","down",openEditorWithKey)
 addCommandHandler("missions", function()
     if P.isOpen() or dyomVehicleWorkshopOpen() or editor.entityMove then return end
     if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
+    if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
     triggerServerEvent("dyom:requestList", resourceRoot)
 end)
 

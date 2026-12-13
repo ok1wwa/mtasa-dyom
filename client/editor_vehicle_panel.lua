@@ -1,0 +1,139 @@
+-- Vehicle properties remain a draft until Apply changes.
+DyomVehiclePanel = {}
+local D = DyomOptions
+local groups = {
+    {name="General",keys={"name","model","spawn","hide","arrow","arrowSize","arrowColor","survive","bar","hp"}},
+    {name="Protection",keys={"locked","proof","bullets","explosions","tyres"}},
+    {name="Appearance",keys={"paintjob","rims","paintPrimary","paintSecondary"}},
+    {name="Vehicle route",keys={"routeLoop","routeSpeed","routeScale","driverSkin","driverHidden"}},
+    {name="Trunk",keys={"trunkEnabled","trunkLocked","trunkMarker","trunkHideEmpty","trunkRefill","trunkItem1","trunkAmount1","trunkItem2","trunkAmount2","trunkItem3","trunkAmount3","trunkItem4","trunkAmount4","trunkItem5","trunkAmount5","trunkItem6","trunkAmount6"}},
+}
+function DyomVehiclePanel.create(parent,scale,options)
+    local pane=guiCreateScrollPane(11*scale,31*scale,376*scale,270*scale,false,parent)
+    local panel={pane=pane,fields={},groups={},dirty=false,loading=false}
+    local specs={}
+    for _,field in ipairs(D.vehicles) do specs[field.key]=field end
+    local function dirty() if not panel.loading then panel.dirty=true end end
+    for _,group in ipairs(groups) do
+        local section={name=group.name,open=group.name=="General",rows={}}
+        panel.groups[#panel.groups+1]=section
+        section.border=guiCreateStaticImage(2*scale,0,350*scale,25*scale,"client/ui/panel.png",false,pane)
+        guiSetProperty(section.border,"ImageColours","tl:FF424D65 tr:FF424D65 bl:FF424D65 br:FF424D65")
+        guiSetEnabled(section.border,false)
+        section.background=guiCreateStaticImage(3*scale,scale,348*scale,23*scale,"client/ui/panel.png",false,pane)
+        local function colour(hover)
+            local c=hover and "FF354264" or "FF252C3D"
+            guiSetProperty(section.background,"ImageColours",("tl:%s tr:%s bl:%s br:%s"):format(c,c,c,c))
+        end
+        colour(false); guiSetEnabled(section.background,false)
+        section.title=guiCreateLabel(2*scale,0,350*scale,25*scale,"",false,pane)
+        guiSetFont(section.title,"default-bold-small")
+        guiLabelSetHorizontalAlign(section.title,"center",false); guiLabelSetVerticalAlign(section.title,"center")
+        section.button=guiCreateButton(2*scale,0,350*scale,25*scale,"",false,pane)
+        guiSetAlpha(section.button,0)
+        addEventHandler("onClientMouseEnter",section.button,function() colour(true) end,false)
+        addEventHandler("onClientMouseLeave",section.button,function() colour(false) end,false)
+        addEventHandler("onClientGUIClick",section.button,function(b,s) if b=="left" and (not s or s=="up") then section.open=not section.open; panel.layout() end end,false)
+        for _,key in ipairs(group.keys) do
+            local field=specs[key]
+            if field then
+                local label=({name="Vehicle name",model="Vehicle",spawn="Spawn at objective",hide="Hide after objective",arrowSize="Marker size",arrowColor="Marker colour",survive="Protect through objective",trunkEnabled="Enable trunk",trunkRefill="Refill delay (seconds)"})[key] or field.label
+                local row={field=field,values=nil,height=math.max(30,math.ceil(#label/25)*14+6)}
+                row.label=guiCreateLabel(4*scale,0,165*scale,(row.height-3)*scale,label,false,pane)
+                guiLabelSetVerticalAlign(row.label,"center"); guiLabelSetHorizontalAlign(row.label,"left",true)
+                if field.values or key=="spawn" or key=="hide" or key=="survive" then
+                    row.values=field.values or {}
+                    row.control=guiCreateComboBox(172*scale,0,175*scale,150*scale,"",false,pane)
+                    for _,v in ipairs(row.values) do
+                        local text=field.optionLabel and field.optionLabel(v) or tostring(v)
+                        if key=="arrowColor" then text=text:gsub("^%l",string.upper) end
+                        guiComboBoxAddItem(row.control,text)
+                    end
+                    addEventHandler("onClientGUIComboBoxAccepted",row.control,dirty,false)
+                elseif type(field.default)=="boolean" then
+                    row.control=guiCreateCheckBox(172*scale,0,160*scale,25*scale,"Enabled",false,false,pane)
+                    addEventHandler("onClientGUIClick",row.control,dirty,false)
+                else
+                    row.control=guiCreateEdit(172*scale,0,175*scale,25*scale,"",false,pane)
+                    guiEditSetMaxLength(row.control,field.length or 16)
+                    addEventHandler("onClientGUIChanged",row.control,dirty,false)
+                    if key=="model" then
+                        row.background=guiCreateStaticImage(172*scale,0,175*scale,25*scale,"client/ui/panel.png",false,pane)
+                        guiSetProperty(row.background,"ImageColours","tl:FF424D65 tr:FF424D65 bl:FF424D65 br:FF424D65")
+                        guiSetEnabled(row.background,false)
+                        row.fill=guiCreateStaticImage(173*scale,scale,173*scale,23*scale,"client/ui/panel.png",false,pane)
+                        guiSetProperty(row.fill,"ImageColours","tl:FF252C3D tr:FF252C3D bl:FF252C3D br:FF252C3D")
+                        guiSetEnabled(row.fill,false)
+                        row.title=guiCreateLabel(172*scale,0,175*scale,25*scale,"Select vehicle",false,pane)
+                        guiSetFont(row.title,"default-bold-small")
+                        guiLabelSetHorizontalAlign(row.title,"center",false); guiLabelSetVerticalAlign(row.title,"center")
+                        row.button=guiCreateButton(172*scale,0,175*scale,25*scale,"",false,pane)
+                        guiSetAlpha(row.button,0)
+                        addEventHandler("onClientGUIClick",row.button,function(b,s)
+                            if b=="left" and (not s or s=="up") then
+                                options.browse(tonumber(guiGetText(row.control)),function(model) guiSetText(row.control,tostring(model)); dirty() end)
+                            end
+                        end,false)
+                    end
+                end
+                section.rows[#section.rows+1]=row; panel.fields[key]=row
+            end
+        end
+    end
+    function panel.layout()
+        local y=0
+        for _,s in ipairs(panel.groups) do
+            guiSetPosition(s.border,2*scale,y*scale,false); guiSetPosition(s.background,3*scale,(y+1)*scale,false)
+            guiSetPosition(s.title,2*scale,y*scale,false); guiSetPosition(s.button,2*scale,y*scale,false)
+            guiSetText(s.title,(s.open and "-  " or "+  ")..s.name); y=y+29
+            for _,r in ipairs(s.rows) do
+                guiSetVisible(r.label,s.open); guiSetVisible(r.control,s.open and not r.button)
+                guiSetPosition(r.label,4*scale,(s.open and y or 0)*scale,false)
+                guiSetPosition(r.control,172*scale,(s.open and (y+(r.height-25)/2) or 0)*scale,false)
+                if r.button then
+                    local ry=s.open and (y+(r.height-25)/2) or 0
+                    for _,element in ipairs({r.background,r.fill,r.title,r.button}) do guiSetVisible(element,s.open) end
+                    guiSetPosition(r.background,172*scale,ry*scale,false); guiSetPosition(r.fill,173*scale,(ry+1)*scale,false)
+                    guiSetPosition(r.title,172*scale,ry*scale,false); guiSetPosition(r.button,172*scale,ry*scale,false)
+                end
+                if s.open then y=y+r.height end
+            end
+        end
+    end
+    function panel.load(vehicle)
+        panel.vehicle=vehicle; panel.loading=true
+        for key,row in pairs(panel.fields) do
+            local value=vehicle and vehicle[key]; if value==nil then value=row.field.default end
+            if key=="spawn" or key=="hide" or key=="survive" then
+                row.values={0}; guiComboBoxClear(row.control)
+                guiComboBoxAddItem(row.control,key=="spawn" and "Mission start" or key=="hide" and "Never" or "Disabled")
+                for id,caption in ipairs(options.objectives()) do row.values[#row.values+1]=id; guiComboBoxAddItem(row.control,id..": "..caption) end
+                local found=false; for _,id in ipairs(row.values) do if id==value then found=true end end
+                if not found then row.values[#row.values+1]=value; guiComboBoxAddItem(row.control,value..": Unavailable") end
+            end
+            if row.values then
+                local selected=0; for i,v in ipairs(row.values) do if v==value then selected=i-1; break end end
+                guiComboBoxSetSelected(row.control,selected)
+            elseif type(row.field.default)=="boolean" then guiCheckBoxSetSelected(row.control,value==true)
+            else guiSetText(row.control,tostring(value)) end
+        end
+        panel.loading=false; panel.dirty=false
+    end
+    function panel.read()
+        local changes={}
+        for key,row in pairs(panel.fields) do
+            local raw=row.values and row.values[guiComboBoxGetSelected(row.control)+1] or type(row.field.default)=="boolean" and guiCheckBoxGetSelected(row.control) or guiGetText(row.control)
+            if type(row.field.default)=="boolean" then raw=guiCheckBoxGetSelected(row.control) end
+            local value=D.read(row.field,raw)
+            if value==nil then return nil,"Check "..row.field.label.."." end
+            changes[key]=value
+        end
+        if changes.hide>0 and changes.hide<math.max(changes.spawn,changes.survive) or changes.survive>0 and changes.survive<changes.spawn then return nil,"Check spawn, hide and protection objectives." end
+        local candidate={model=changes.model or (panel.vehicle and panel.vehicle.model)}
+        for k,v in pairs(changes) do candidate[k]=v end
+        local ok,reason=DyomTrunk.validate(candidate); if not ok then return nil,reason end
+        return changes
+    end
+    panel.layout(); panel.load(nil)
+    return panel
+end
