@@ -139,13 +139,15 @@ addEventHandler("onClientRender",root,function()
     if (showBackground or (capture and capture.stage)) and isElement(bg) then dxDrawImage(0,0,sw,sh,bg) end
 end,true,"high+2")
 
-function V.draw(x,y,size,postGUI)
+function V.draw(x,y,size,postGUI,width)
+    width = width or size
     if status == "ready" then
-        dxDrawImageSection(x,y,size,size,(feedWidth-crop)/2,(feedHeight-crop)/2,crop,crop,feed,0,0,0,
+        local cropWidth = math.min(feedWidth,crop*width/size)
+        dxDrawImageSection(x,y,width,size,(feedWidth-cropWidth)/2,(feedHeight-crop)/2,cropWidth,crop,feed,0,0,0,
             tocolor(255,255,255),postGUI)
     else
         local text = status == "unavailable" and "Preview unavailable" or "Loading preview..."
-        dxDrawText(text,x,y,x+size,y+size,tocolor(230,232,242),1,"default","center","center",false,false,postGUI)
+        dxDrawText(text,x,y,x+width,y+size,tocolor(230,232,242),1,"default","center","center",false,false,postGUI)
     end
 end
 

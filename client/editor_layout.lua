@@ -727,11 +727,11 @@ local function drawPlayerPreview()
     rect(x,y,w,h,border,false)
     rect(x+1,y+1,w-2,h-2,bg,false)
 
-    local size = math.min(290,h-20)
-    local portraitX,portraitY = x+(w-size)/2,y+(h-size)/2
-    rect(portraitX-1,portraitY-1,size+2,size+2,border,false)
-    rect(portraitX,portraitY,size,size,tocolor(42,48,62),false)
-    DyomPlayerPreview.draw(left+portraitX*scale,top+portraitY*scale,size*scale,false)
+    local portraitX,portraitY = x+10,y+10
+    local portraitWidth,portraitHeight = w-20,h-20
+    rect(portraitX-1,portraitY-1,portraitWidth+2,portraitHeight+2,border,false)
+    rect(portraitX,portraitY,portraitWidth,portraitHeight,tocolor(42,48,62),false)
+    DyomPlayerPreview.draw(left+portraitX*scale,top+portraitY*scale,portraitHeight*scale,false,portraitWidth*scale)
 end
 
 local function drawFrame(title,subtitle)
@@ -755,7 +755,7 @@ local function drawFrame(title,subtitle)
     card(454,151,392,selected==L.player and 290 or 468)
     if selected==L.player then card(454,448,392,171) end
     local entity = rightLists[selected]
-    local prominentTitle = entity or selected==L.mission or selected==L.player or selected==L.coop
+    local prominentTitle = entity or selected==L.mission or selected==L.player or selected==L.coop or selected==L.replay
     textAt(title,68,152,365,prominentTitle and 36 or 23,white,prominentTitle and 1.4 or 1.06,headingFont,"left")
     if entity then
         local id = entity.primary
