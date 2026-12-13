@@ -552,6 +552,50 @@ R.stop()
 assert(live==0)
 print("Replay weapon pickups and single engine start timing passed.")
 
+-- Reload is edge-triggered and the running engine remains spatial on playback.
+world.vehicle,world.pickup={car},{}
+function isPedReloadingWeapon(e) return e.reloading end
+function getElementVelocity(e) return e==car and 0.45 or 0,0,0 end
+localPlayer.item,localPlayer.reloading,car.engine=24,false,true
+now=10000
+handlers["dyom:started"]()
+now,localPlayer.reloading=10050,true
+handlers.onClientPedsProcessed()
+now=10100
+handlers.onClientPedsProcessed()
+now,localPlayer.reloading=10150,false
+handlers.onClientPedsProcessed()
+now=10200
+handlers["dyom:ended"]()
+local reloads=0
+for _,cue in ipairs(R.clip.sounds) do
+    if cue.name=="reload" then reloads=reloads+1; assert(cue.t==50) end
+end
+assert(reloads==1)
+local loop,heardReload
+function playSound3D(path,x,y,z,repeatSound)
+    assert(io.open(path,"rb")):close()
+    local sound={}
+    if path:find("engine_loop",1,true) then
+        assert(repeatSound)
+        loop=sound
+    elseif path:find("reload",1,true) then heardReload=true end
+    return sound
+end
+function setSoundPaused(sound,paused) sound.paused=paused end
+function setSoundSpeed(sound,speed) sound.rate=speed end
+R.play()
+handlers.onClientPreRender(75)
+assert(heardReload and loop and loop.rate>1 and not loop.paused)
+R.key("space",true)
+handlers.onClientPreRender(0)
+assert(loop.paused)
+R.seek(100)
+assert(loop.deleted)
+R.stop()
+assert(live==0)
+print("Replay reload timing and spatial engine loop pause and cleanup passed.")
+
 -- Exercise the separate object editor and its delayed post-mission rebuild.
 local pending
 function setTimer(fn) pending=fn end

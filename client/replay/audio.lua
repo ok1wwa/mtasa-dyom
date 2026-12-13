@@ -1,11 +1,15 @@
 local R = DyomReplay
-local volume = {step=0.24,impact=0.45,shot=0.8,wreck=1,engine_start=0.55}
+local volume = {step=0.24,impact=0.45,shot=0.8,wreck=1,engine_start=0.55,reload=0.52}
 
 function R.stopSounds(p)
     for sound in pairs(p.sounds) do
         if isElement(sound) then stopSound(sound) end
     end
     p.sounds={}
+    for _,sound in pairs(p.engines) do
+        if isElement(sound) then stopSound(sound) end
+    end
+    p.engines={}
 end
 
 function R.audio(p,previous)
@@ -31,9 +35,49 @@ function R.audio(p,previous)
             setElementInterior(sound,cue.interior)
             setSoundVolume(sound,volume[cue.name])
             setSoundSpeed(sound,p.rate)
-            setSoundMaxDistance(sound,cue.name=="step" and 18 or 100)
+            setSoundMaxDistance(sound,(cue.name=="step" or cue.name=="reload") and 18 or 100)
             p.sounds[sound]=true
             active=active+1
+        end
+    end
+end
+
+function R.engineAudio(p)
+    local interior=getCameraInterior()
+    local audible={}
+    local count=0
+    for id,frame in pairs(p.last) do
+        if count>=12 then break end
+        local car=p.elements[id]
+        if frame.engine and not frame.broken and frame.driveSpeed and frame.interior==interior and isElement(car) then
+            local x,y,z=getElementPosition(car)
+            if (x-p.x)^2+(y-p.y)^2+(z-p.z)^2<55^2 then
+                local sound=p.engines[id]
+                if not isElement(sound) and not p.paused then
+                    sound=playSound3D("client/replay/engine_loop.wav",x,y,z,true)
+                    if isElement(sound) then
+                        setElementDimension(sound,getElementDimension(localPlayer))
+                        setElementInterior(sound,interior)
+                        setSoundMaxDistance(sound,55)
+                        p.engines[id]=sound
+                    end
+                end
+                if isElement(sound) then
+                    local speed=math.min(1,frame.driveSpeed/0.85)
+                    setElementPosition(sound,x,y,z)
+                    setSoundPaused(sound,p.paused)
+                    setSoundSpeed(sound,math.max(0.1,(0.75+0.7*speed)*p.rate))
+                    setSoundVolume(sound,0.12+0.22*speed)
+                    audible[id]=true
+                    count=count+1
+                end
+            end
+        end
+    end
+    for id,sound in pairs(p.engines) do
+        if not audible[id] then
+            if isElement(sound) then stopSound(sound) end
+            p.engines[id]=nil
         end
     end
 end
