@@ -86,7 +86,7 @@ local page=element("parent")
 local items={{name="Aid",kind="health",model=1240},{name="Cash",kind="object",model=1212}}
 local form=DyomItemPanel.create(page,{title="pick-ups",fields=DyomOptions.pickups,
     groups={{name="General",keys={"name","kind","model","spawn","hide"}},
-        {name="Contents",keys={"weapon"}}},
+        {name="Contents",keys={"weapon","ammo","amount"}}},
     rows=function() return items end,caption=function(p) return p.name end,
     objectives=function() return {"Start","End"} end,say=noop,
     apply=function(id,v) items[id]=v; return true end})
@@ -99,12 +99,32 @@ end
 local kind,weapon=form.fields.kind.control,form.fields.weapon.control
 assert(table.concat(kind.items,",")=="Object,Weapon,Health,Armour,Bribe,Jetpack")
 assert(weapon.kind=="combo" and weapon.items[19]=="Weapon 22")
-guiComboBoxSetSelected(kind,1)
-fire(kind,"onClientGUIComboBoxAccepted")
+local function checkContents(enabled)
+    for _,key in ipairs({"weapon","ammo"}) do
+        assert(form.fields[key].label.enabled==enabled and form.fields[key].control.enabled==enabled)
+    end
+    assert(form.fields.amount.control.enabled)
+end
+local function chooseKind(index)
+    guiComboBoxSetSelected(kind,index)
+    fire(kind,"onClientGUIComboBoxAccepted")
+    checkContents(index==1)
+end
+checkContents(false)
+chooseKind(1)
 guiComboBoxSetSelected(weapon,18)
 assert(form.draftKind(1)=="weapon" and not form.draftKind(2))
 assert(form.read().weapon==22 and items[1].kind=="health")
+guiSetText(form.fields.ammo.control,"")
+chooseKind(3)
+assert(form.read().kind=="armour")
+chooseKind(1)
+guiSetText(form.fields.ammo.control,"500")
+for _,index in ipairs({0,2,3,4,5}) do chooseKind(index) end
+chooseKind(1)
+assert(form.read().weapon==22 and form.read().ammo==500)
 click("Cancel")
+checkContents(false)
 assert(not form.draftKind(1) and form.read().kind=="health" and form.read().weapon==28)
 guiSetText(form.fields.name.control,"First aid")
 assert(items[1].name=="Aid" and not DyomLayout.beforeSelectPage(page,{}))

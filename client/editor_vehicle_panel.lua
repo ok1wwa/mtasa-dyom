@@ -171,6 +171,24 @@ function DyomVehiclePanel.create(parent,scale,options)
             end
         end
     end
+    local function updateWeaponFields()
+        local kind=panel.fields.kind
+        if options.fields~=D.pickups or not kind then return end
+        local enabled=kind.values[guiComboBoxGetSelected(kind.control)+1]=="weapon"
+        for _,key in ipairs({"weapon","ammo"}) do
+            local row=panel.fields[key]
+            if row then
+                row.inactive=not enabled
+                guiSetEnabled(row.control,enabled)
+                guiSetEnabled(row.label,enabled)
+                guiSetAlpha(row.label,enabled and 1 or 0.5)
+                guiSetAlpha(row.control,enabled and 1 or 0.5)
+            end
+        end
+    end
+    if options.fields==D.pickups and panel.fields.kind then
+        addEventHandler("onClientGUIComboBoxAccepted",panel.fields.kind.control,updateWeaponFields,false)
+    end
     function panel.load(vehicle)
         panel.vehicle=vehicle; panel.loading=true
         for key,row in pairs(panel.fields) do
@@ -192,6 +210,7 @@ function DyomVehiclePanel.create(parent,scale,options)
             elseif type(row.field.default)=="boolean" then guiCheckBoxSetSelected(row.control,value==true)
             else guiSetText(row.control,tostring(value)) end
         end
+        updateWeaponFields()
         panel.loading=false; panel.dirty=false
     end
     function panel.read()
@@ -199,6 +218,8 @@ function DyomVehiclePanel.create(parent,scale,options)
         for key,row in pairs(panel.fields) do
             local raw=row.values and row.values[guiComboBoxGetSelected(row.control)+1] or type(row.field.default)=="boolean" and guiCheckBoxGetSelected(row.control) or guiGetText(row.control)
             if type(row.field.default)=="boolean" then raw=guiCheckBoxGetSelected(row.control) end
+            -- An unfinished ammo edit must not block saving a different pickup type.
+            if row.inactive then raw=panel.vehicle and panel.vehicle[key] end
             local value=D.read(row.field,raw)
             if value==nil then return nil,"Check "..row.field.label.."." end
             changes[key]=value
