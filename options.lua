@@ -128,6 +128,38 @@ function D.equipmentWeapons(value)
     return result
 end
 
+-- The first entry is always unarmed. Older missions start with the primary weapon.
+function D.availableEquipment(player)
+    local choices,seen = {0},{[0]=true}
+    local function add(id,ammo)
+        id,ammo=tonumber(id),tonumber(ammo)
+        if id and id%1==0 and ammo and ammo>0 and not seen[id]
+            and ((id>=1 and id<=18) or (id>=22 and id<=46)) then
+            choices[#choices+1],seen[id]=id,true
+        end
+    end
+    add(player.weapon,player.ammo)
+    for _,entry in ipairs(D.equipmentWeapons(player.weapons or "") or {}) do add(entry[1],entry[2]) end
+    return choices,seen
+end
+
+function D.initialEquipped(player)
+    local _,seen = D.availableEquipment(player)
+    local selected = tonumber(player.equippedWeapon)
+    if selected and selected%1==0 and seen[selected] then return selected end
+    local primary = tonumber(player.weapon)
+    return primary and seen[primary] and primary or 0
+end
+
+function D.cycleEquipment(player,direction)
+    local choices = D.availableEquipment(player)
+    local current = D.initialEquipped(player)
+    for i,id in ipairs(choices) do
+        if id==current then return choices[((i-1+direction)%#choices)+1] end
+    end
+    return current
+end
+
 -- an actor that keeps its route or animation first breaks off when a player comes this close (or shoots at it)
 D.routeBreakRadius = 9
 D.attackRadius = {key="attackRadius",label="Attack radius (m)",default=5,min=1,max=100,float=true,slider=true}

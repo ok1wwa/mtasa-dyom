@@ -304,6 +304,8 @@ local function cleanMission(m,legacyLimits)
         if not slot or usedSlots[slot] then return nil,"Choose at most one weapon for each weapon slot." end
         usedSlots[slot]=true
     end
+    c.player.equippedWeapon = D.initialEquipped({weapon=c.player.weapon,ammo=c.player.ammo,
+        weapons=c.player.weapons,equippedWeapon=pl.equippedWeapon})
     c.player.minute = math.floor(c.player.minute)
     local clothes = D.clothing(c.player.clothes)
     if not clothes then
@@ -3175,6 +3177,8 @@ local function spawnParticipant(s,p,offset)
     end
     if pl.weapon > 0 and pl.ammo > 0 then giveWeapon(p,pl.weapon,pl.ammo,true) end
     for _,weapon in ipairs(D.equipmentWeapons(pl.weapons)) do giveWeapon(p,weapon[1],weapon[2],false) end
+    local equipped = D.initialEquipped(pl)
+    setPedWeaponSlot(p,equipped>0 and getSlotFromWeapon(equipped) or 0)
     return true
 end
 

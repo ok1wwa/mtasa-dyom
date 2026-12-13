@@ -494,9 +494,8 @@ function rebuildPreview()
             previewClothes(previewPlayer)
             setElementFrozen(previewPlayer,true)
             setElementCollisionsEnabled(previewPlayer,false)
-            if M.player.weapon > 0 then
-                givePedWeapon(previewPlayer,M.player.weapon,math.max(1,M.player.ammo),true)
-            end
+            local equipped = D.initialEquipped(M.player)
+            if equipped > 0 then givePedWeapon(previewPlayer,equipped,1,true) end
         end
     end
     for i, p in ipairs(M.peds) do
@@ -693,8 +692,8 @@ addEventHandler("onClientRender", root, function()
                 if placementModel then placementVehicle = createObject(placementModel,0,0,0) end
             else
                 placementVehicle = createPed(placementModel,0,0,0,placementRotation)
-                local weapon = placementKind == "start" and fieldNum(gui.pWeapon,0) or fieldNum(gui.aWeapon,0)
-                local ammo = placementKind == "start" and fieldNum(gui.pAmmo,100) or fieldNum(gui.aAmmo,500)
+                local weapon = placementKind == "start" and fieldNum(gui.pWeapon,0) or (gui.actorPanel and gui.actorPanel.value("weapon") or 0)
+                local ammo = placementKind == "start" and fieldNum(gui.pAmmo,100) or (gui.actorPanel and gui.actorPanel.value("ammo") or 500)
                 if isElement(placementVehicle) and weapon > 0 then
                     givePedWeapon(placementVehicle,weapon,math.max(1,ammo),true)
                 end
@@ -823,6 +822,7 @@ end)
 -- Editing operations
 -------------------------------------------------------------------------------
 local function removeRows(group,ids)
+    if group=="peds" and gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
     if #ids == 0 then return say("Select a row first.") end
     syncMeta()
     record()
@@ -916,12 +916,12 @@ local function beginWaypoints(row,key,subject,onFinish)
     say("Left click to place waypoints. Backspace removes the last point. Right click or " .. menuKey:upper() .. " finishes.")
 end
 
-openActionQueue = function(index,actor,selection)
+openActionQueue = function(index,actor,selection,onBack)
     if M.peds[index]~=actor then return end
     actor.actions = actor.actions or {}
     local queue = actor.actions
     local function reopen(selected)
-        openActionQueue(index,actor,selected)
+        openActionQueue(index,actor,selected,onBack)
     end
     dyomOpenActorActions(index,queue,function(selected,kind)
         local position = selected or #queue+1
@@ -939,7 +939,9 @@ openActionQueue = function(index,actor,selection)
         if dyomCameraBusy() then return end
         dyomCloseInspector()
         beginWaypoints(queue[selected],"path",actor,function() reopen(selected) end)
-    end,refresh,function() editEntity("peds",index,"Actor") end,selection)
+    end,refresh,function()
+        if onBack then dyomCloseInspector(); onBack() else editEntity("peds",index,"Actor") end
+    end,selection)
 end
 
 function dyomBeginWaypoints(row,key,subject,onFinish) return beginWaypoints(row,key,subject,onFinish) end
@@ -1260,6 +1262,7 @@ function syncMeta()
     end
     M.player.weapon = fieldNum(gui.pWeapon,0)
     M.player.ammo,M.player.health = fieldNum(gui.pAmmo,100),tonumber(gui.pHealth.get()) or 100
+    if M.player.equippedWeapon~=nil then M.player.equippedWeapon=D.initialEquipped(M.player) end
 end
 
 local undo,redo,last = {},{},nil
@@ -1433,6 +1436,7 @@ local function describeHistoryChange(before,after)
 end
 
 local function history(goingBack)
+    if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
     syncMeta()
     record()
     local source,destination = undo,redo
@@ -1462,6 +1466,7 @@ end
 -- Mouse drag in a mission list: move the dragged rows so they sit after `boundary` rows.
 local movableGroups = {objectives=true,peds=true,vehicles=true,pickups=true}
 layout.onRowMove = function(page,row,boundary)
+    if page==layout.actors and gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
     local group = rowGroups[page]
     if not group or not movableGroups[group] or editor.testing then return end
     local ids = affectedRows(page,row)
@@ -1637,7 +1642,11 @@ end
 
 local function editRow(group,id)
     if #layout.rowSelection(groupPages[group]) > 1 then return end
-    if group == "objectives" then editObjective(id)
+    if group == "peds" then
+        if not id then return say("Select an actor first.") end
+        layout.selectPage(layout.actors)
+        layout.selectRows(layout.actors,{id},id,true)
+    elseif group == "objectives" then editObjective(id)
     elseif group == "objects" then DyomObjectsEditor.edit(id)
     else editEntity(group,id,W.labels[group]) end
 end
@@ -1743,35 +1752,34 @@ local function weaponName(id)
     return getWeaponNameFromID(id)
 end
 
-local portraitPlayer,portraitPrimary,portraitItem
-
-function updatePlayerPortrait(nextItem)
+function updatePlayerPortrait(direction)
     if not gui.previewItem then return end
-    local primary = fieldNum(gui.pAmmo,100)>0 and fieldNum(gui.pWeapon,0) or 0
-    if M.player ~= portraitPlayer or primary ~= portraitPrimary then
-        portraitPlayer,portraitPrimary,portraitItem = M.player,primary,primary
+    local player = {weapon=fieldNum(gui.pWeapon,0),ammo=fieldNum(gui.pAmmo,100),
+        weapons=M.player.weapons or "",equippedWeapon=M.player.equippedWeapon}
+    local choices = D.availableEquipment(player)
+    local equipped = D.initialEquipped(player)
+    if direction and direction~=0 then
+        equipped=D.cycleEquipment(player,direction)
+        M.player.equippedWeapon=equipped
+        syncMeta()
+        record()
+    elseif M.player.equippedWeapon~=nil and M.player.equippedWeapon~=equipped then
+        M.player.equippedWeapon=equipped
     end
-    local choices,known = {0},{[0]=true}
-    local function add(id)
-        if not known[id] and id<=43 and weaponName(id) then
-            choices[#choices+1],known[id] = id,true
-        end
-    end
-    add(primary)
-    for _,entry in ipairs(D.equipmentWeapons(M.player.weapons or "") or {}) do add(entry[1]) end
-    if not known[portraitItem] then portraitItem = known[primary] and primary or 0 end
-    if nextItem then
-        for i,id in ipairs(choices) do
-            if id == portraitItem then portraitItem = choices[i%#choices+1]; break end
-        end
-    end
-    guiSetText(gui.previewItem,"Held item: "..weaponName(portraitItem))
-    guiSetVisible(gui.previewItem,#choices>1)
+    guiSetText(gui.previewItem,"Equipped: "..(weaponName(equipped) or ("Item "..equipped)))
+    guiSetEnabled(gui.previewItem,#choices>1)
+    guiSetVisible(gui.previewItem,true)
     local outfit = M.player.skin==0 and M.player.clothes or ""
-    V.set(M.player.skin or 0,outfit or "",portraitItem)
+    V.set(M.player.skin or 0,outfit or "",equipped)
+    if isElement(previewPlayer) then
+        if equipped==0 then setPedWeaponSlot(previewPlayer,0)
+        else givePedWeapon(previewPlayer,equipped,1,true) end
+    end
+    if gui.updateLoadout then gui.updateLoadout() end
 end
 
 local function testMission(startAt)
+    if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
     if not editor.active or editor.testing or layout.blocked() or dyomCameraBusy() then return end
     syncMeta()
     record()
@@ -1779,6 +1787,7 @@ local function testMission(startAt)
 end
 
 local function saveMission()
+    if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then say("Apply or cancel actor changes first."); return false end
     if not editor.active or editor.testing or layout.blocked() or dyomCameraBusy() then return false end
     syncMeta()
     triggerServerEvent("dyom:save",resourceRoot,M)
@@ -1831,19 +1840,193 @@ local function setTool(id,placement)
         or ("Tool: " .. id .. ". Aim and press X to place. " .. menuKey:upper() .. " reopens the editor."))
 end
 
-    function gui.syncArmour(value)
-        value = tonumber(value) or 0
-        local values = {}
-        for amount=0,100,5 do values[#values+1]=amount end
-        if value%5 ~= 0 and value>=0 and value<=100 then values[#values+1]=value; table.sort(values) end
-        guiComboBoxClear(gui.pArmour)
-        combos[gui.pArmour] = {}
-        for _,amount in ipairs(values) do
-            local index = guiComboBoxAddItem(gui.pArmour,tostring(amount))
-            combos[gui.pArmour][index] = amount
-        end
-        selectNumber(gui.pArmour,value)
+function gui.syncArmour(value)
+    value = tonumber(value) or 0
+    local values = {}
+    for amount=0,100,5 do values[#values+1]=amount end
+    if value%5 ~= 0 and value>=0 and value<=100 then values[#values+1]=value; table.sort(values) end
+    guiComboBoxClear(gui.pArmour)
+    combos[gui.pArmour] = {}
+    for _,amount in ipairs(values) do
+        local index = guiComboBoxAddItem(gui.pArmour,tostring(amount))
+        combos[gui.pArmour][index] = amount
     end
+    selectNumber(gui.pArmour,value)
+end
+
+local function buildActorPanel(tActors,scale)
+    local actorPanel
+    local actorActions = {}
+    local function actorAction(control)
+        actorActions[#actorActions+1] = control
+        return control
+    end
+    local function cleanActorDraft()
+        if actorPanel and actorPanel.dirty and actorPanel.actor then
+            say("Apply changes or cancel them before continuing.")
+            return false
+        end
+        return true
+    end
+    layout.beforeSelectPage = function(from,to)
+        return from~=tActors or to==from or cleanActorDraft()
+    end
+    layout.beforeSelectRows = function(page,rows)
+        if page~=tActors or not actorPanel or not actorPanel.actor or not actorPanel.dirty then return true end
+        local old = layout.rowSelection(tActors)
+        if #rows==1 and #old==1 and rows[1]==old[1] then return true end
+        return cleanActorDraft()
+    end
+    local function actorSelected()
+        local ids = layout.rowSelection(tActors)
+        return #ids==1 and M.peds[ids[1]] or nil,ids[1]
+    end
+    actorPanel = DyomActorPanel.create(tActors,scale,{
+        validSkin=function(id) return validPlayerSkins[id] end,
+        preview=function(key,value)
+            if key~="attackRadius" and key~="showAttackRadius" and key~="sightMode" and key~="coneAngle" then return end
+            local actor,index=actorSelected()
+            if not actor then return end
+            attackRadiusPreview = attackRadiusPreview or {index=index,radius=actor.attackRadius or D.attackRadius.default,
+                visible=actor.showAttackRadius~=false,mode=actor.sightMode,angle=actor.coneAngle}
+            if key=="attackRadius" then attackRadiusPreview.radius=value
+            elseif key=="showAttackRadius" then attackRadiusPreview.visible=value
+            elseif key=="sightMode" then attackRadiusPreview.mode=value
+            else attackRadiusPreview.angle=value end
+        end,
+        patrol=function()
+            if not cleanActorDraft() then return end
+            local actor = actorSelected()
+            if not actor then return say("Select an actor first.") end
+            if actor.behaviour ~= "PATROL" then return say("Set Behaviour to Patrol first.") end
+            beginWaypoints(actor,"patrolPath",actor)
+        end,
+        glue=function()
+            if not cleanActorDraft() then return end
+            local row,index = actorSelected()
+            if not row then return say("Select an actor first.") end
+            if (row.glue or 0)<=0 then return say("Set Glue to vehicle first.") end
+            local car=M.vehicles[row.glue]
+            if not car then return say("The glue vehicle does not exist.") end
+            if dyomCameraBusy() then return end
+            syncMeta()
+            layout.setVisible(false)
+            showCursor(false)
+            local started=DyomGlueEditor.start(("Actor ID %d - glue position"):format(index),car,row.model,
+                {x=row.glueX,y=row.glueY,z=row.glueZ,rx=row.glueRx,ry=row.glueRy,rz=row.glueRz},nil,function(result)
+                if result and M.peds[index]==row then
+                    row.glueX,row.glueY,row.glueZ = result.x,result.y,result.z
+                    row.glueRx,row.glueRy,row.glueRz = result.rx,result.ry,result.rz
+                    record()
+                end
+                showEditor()
+            end)
+            if not started then showEditor(); say("Finish the current camera or route tool first.") end
+        end,
+    })
+    gui.actorPanel = actorPanel
+    function gui.readActor()
+        local changes,reason=actorPanel.read()
+        if not changes then say(reason) end
+        return changes
+    end
+    function gui.showActor(force)
+        local actor=actorSelected()
+        for _,control in ipairs(actorActions) do guiSetEnabled(control,actor~=nil) end
+        guiSetEnabled(actorPanel.pane,actor~=nil)
+        if force or actorPanel.actor~=actor then
+            attackRadiusPreview=nil
+            actorPanel.load(actor)
+            actorSkin=actor and actor.model or 0
+        end
+    end
+    actorAction(button(tActors,"Action queue",143,0,71,function()
+        if not cleanActorDraft() then return end
+        local actor,index=actorSelected()
+        if not actor then return end
+        openActionQueue(index,actor,nil,function() gui.showActor(true) end)
+    end))
+    actorAction(button(tActors,"Move",220,0,72,function()
+        if not cleanActorDraft() then return end
+        local ok,reason=beginEntityMove("peds",selectedIndex(gui.actors))
+        if not ok then say(reason) end
+    end))
+    actorAction(button(tActors,"Delete",298,0,78,function()
+        if cleanActorDraft() then removeSelected("peds") end
+    end))
+    actorAction(button(tActors,"Apply changes",10,433,201,function()
+        local actor=actorSelected()
+        if not actor then return say("Select one actor to edit.") end
+        local changes=gui.readActor()
+        if not changes then return end
+        if changes.special and changes.special~="None" and changes.special~=(actor.special or "None") then
+            changes.model=D.specialSkin[changes.special] or changes.model
+            if changes.name=="" or changes.name=="Actor" or changes.name==(actor.special or "None") then changes.name=changes.special end
+            changes.bar=true
+        end
+        for key,value in pairs(changes) do actor[key]=value end
+        actorPanel.dirty=false
+        refresh()
+        gui.showActor(true)
+    end))
+    actorAction(button(tActors,"Cancel",220,433,156,function() gui.showActor(true) end))
+    layout.alignFormTop(tActors,25)
+    gui.actors = layout.createRightList(tActors)
+    gui.showActor(true)
+    button(tActors,"Add actor",10,42,87,function()
+        if not cleanActorDraft() then return end
+        P.browseActorSkins(actorSkin,function(item)
+            layout.selectRows(tActors,{})
+            gui.showActor(true)
+            actorSkin=item.model
+            actorPanel.setSkin(item.model)
+            if gui.readActor() then actorPanel.dirty=false; setTool("actor") end
+        end)
+    end)
+    local search = guiCreateEdit(102,42,108,26,"",false,tActors)
+    layout.styleInput(search,tActors,"Search actors")
+    local groups = guiCreateComboBox(215,42,85,160,"All groups",false,tActors)
+    guiComboBoxAddItem(groups,"All groups")
+    for _,group in ipairs(D.groups) do guiComboBoxAddItem(groups,D.groupLabels[group] or group) end
+    local stages = guiCreateComboBox(305,42,75,180,"All stages",false,tActors)
+    guiComboBoxAddItem(stages,"All stages")
+    for stage=0,100 do guiComboBoxAddItem(stages,"ID "..stage) end
+    function gui.filterActors(reset)
+        if reset and not cleanActorDraft() then return end
+        local query = fieldText(search):lower()
+        local group = D.groups[guiComboBoxGetSelected(groups)]
+        local stage = guiComboBoxGetSelected(stages)-1
+        local ids
+        if query~="" or group or stage>=0 then
+            ids = {}
+            for id,actor in ipairs(M.peds) do
+                local text = table.concat({id,actor.name or "Actor",actor.model}," ")
+                if text:lower():find(query,1,true) and (not group or group==(actor.group or "neutral"))
+                    and (stage<0 or stage==(actor.spawn or 0)) then ids[#ids+1]=id end
+            end
+        end
+        layout.filterRows(tActors,ids,reset)
+    end
+    local lastSearch,lastGroup,lastStage = "",-1,-1
+    local restoringFilter
+    local function filter()
+        if restoringFilter then return end
+        if not cleanActorDraft() then
+            restoringFilter=true
+            guiSetText(search,lastSearch)
+            guiComboBoxSetSelected(groups,lastGroup)
+            guiComboBoxSetSelected(stages,lastStage)
+            restoringFilter=false
+            return
+        end
+        lastSearch,lastGroup,lastStage = guiGetText(search),guiComboBoxGetSelected(groups),guiComboBoxGetSelected(stages)
+        gui.filterActors(true)
+    end
+    addEventHandler("onClientGUIChanged",search,filter,false)
+    addEventHandler("onClientGUIComboBoxAccepted",groups,filter,false)
+    addEventHandler("onClientGUIComboBoxAccepted",stages,filter,false)
+
+end
 
 local function buildGui()
     local shell = DyomLayout
@@ -1901,6 +2084,7 @@ local function buildGui()
         syncMeta()
         dyomOpenEquipment(M.player,function(values)
             M.player.armour,M.player.weapons = values.armour,values.weapons
+            if M.player.equippedWeapon~=nil then M.player.equippedWeapon=D.initialEquipped(M.player) end
             gui.syncArmour(values.armour)
             refresh()
         end)
@@ -1951,7 +2135,8 @@ local function buildGui()
         refresh()
     end,false)
     local heldX,heldY,heldWidth = layout.playerPreviewButtonPosition()
-    gui.previewItem = button(tPlayer,"Held item",heldX,heldY,heldWidth,function() updatePlayerPortrait(true) end)
+    gui.previewItem = button(tPlayer,"Equipped: Unarmed",heldX,heldY,heldWidth,function() updatePlayerPortrait(1) end)
+    reverseClicks[gui.previewItem] = function() updatePlayerPortrait(-1) end
 
     local settingsPosition = layout.settingsGeometry
     local settingsX = settingsPosition.x
@@ -2030,147 +2215,7 @@ local function buildGui()
     end
     layout.registerSettingsControls(waypointGuides,scaleValue,versionLabel)
 
-    local actorFields,actorActions = {},{}
-    local function actorAction(control)
-        actorActions[#actorActions+1] = control
-        return control
-    end
-    local function actorField(key,title,x,y,labelWidth,w)
-        rowLabel(tActors,title,x,y,labelWidth-3)
-        actorFields[key] = edit(tActors,"",x+labelWidth,y,w)
-        return actorFields[key]
-    end
-    actorField("name","Name",10,55,50,145)
-    gui.aGroup = cycleButton(tActors,"Group: ",D.groups,212,55,164,D.groupLabels)
-    actorField("spawn","Spawn ID",10,85,86,87)
-    actorField("hide","Hide ID",202,85,83,91)
-    rowLabel(tActors,"Weapon",10,169,61)
-    gui.aWeapon = numberMenu(tActors,71,169,150,0,46,weaponName,0)
-    gui.aAmmo = actorField("ammo","Ammo",230,169,61,85)
-    actorField("accuracy","Accuracy",10,197,86,87)
-    actorField("health","Health",202,197,83,91)
-    actorField("survive","Protect through objective",10,253,160,50)
-    actorAction(button(tActors,"Edit",143,0,71,function() editRow("peds",selectedIndex(gui.actors)) end))
-    actorAction(button(tActors,"Move",220,0,72,function()
-        local ok,reason = beginEntityMove("peds",selectedIndex(gui.actors))
-        if not ok then say(reason) end
-    end))
-    actorAction(button(tActors,"Delete",298,0,78,function() removeSelected("peds") end))
-    local flags = {}
-    local function actorFlag(key,title,x,y,width)
-        flags[key] = guiCreateCheckBox(x*scale,y*scale,width*scale,24*scale,title,false,false,tActors)
-    end
-    actorFlag("arrow","Marker",10,117,95)
-    actorFlag("bar","Name & health",125,117,170)
-    actorFlag("mustSurvive","Must survive",226,253,150)
-    function gui.readActor(placing)
-        local changes = {model=actorSkin,weapon=fieldNum(gui.aWeapon,0),group=gui.aGroup.get()}
-        for _,field in ipairs(D.peds) do
-            local input = actorFields[field.key]
-            if input and not (placing and (field.key=="x" or field.key=="y" or field.key=="z" or field.key=="rot")) then
-                local value = D.read(field,fieldText(input))
-                if value==nil then return say("Check "..field.label..".") end
-                changes[field.key] = value
-            end
-        end
-        for key,input in pairs(flags) do changes[key]=guiCheckBoxGetSelected(input) end
-        if not validPlayerSkins[changes.model] then return say("Choose a valid skin ID.") end
-        if changes.hide>0 and changes.hide<math.max(changes.spawn,changes.survive)
-            or changes.survive>0 and changes.survive<changes.spawn then return say("Check spawn, hide and protection IDs.") end
-        return changes
-    end
-    actorAction(button(tActors,"Apply changes",10,433,201,function()
-        local ids = layout.rowSelection(tActors)
-        local actor = #ids==1 and M.peds[ids[1]]
-        if not actor then return say("Select one actor to edit.") end
-        local changes = gui.readActor(false)
-        if not changes then return end
-        for key,value in pairs(changes) do actor[key]=value end
-        refresh()
-    end))
-    actorAction(button(tActors,"Cancel",220,433,156,function() gui.showActor(true) end))
-    local currentActor
-    function gui.showActor(force)
-        local ids = layout.rowSelection(tActors)
-        local actor = #ids==1 and M.peds[ids[1]] or nil
-        for _,control in ipairs(actorActions) do guiSetEnabled(control,actor~=nil) end
-        if not force and not actor and not currentActor then return end
-        currentActor = actor
-        actorSkin = actor and actor.model or 0
-        for _,field in ipairs(D.peds) do
-            local input = actorFields[field.key]
-            if input then guiSetText(input,tostring(actor and actor[field.key] or field.default)) end
-        end
-        for key,input in pairs(flags) do guiCheckBoxSetSelected(input,actor and actor[key] or false) end
-        gui.aGroup.set(actor and actor.group or "neutral")
-        selectNumber(gui.aWeapon,actor and actor.weapon or 0)
-    end
-    actorAction(button(tActors,"Patrol waypoints",10,287,181,function()
-        local actor = M.peds[selectedIndex(gui.actors) or 0]
-        if not actor then return say("Select an actor first.") end
-        if actor.behaviour ~= "PATROL" then return say("Set Behaviour to Patrol first.") end
-        beginWaypoints(actor,"patrolPath",actor)
-    end))
-    actorAction(button(tActors,"Glue position...",199,287,177,function()
-        local index = selectedIndex(gui.actors)
-        local row = index and M.peds[index]
-        if not row then return say("Select an actor first.") end
-        if (row.glue or 0) <= 0 then return say("Set \"Glue to vehicle\" in Edit selected first.") end
-        local car = M.vehicles[row.glue]
-        if not car then return say("The glue vehicle does not exist.") end
-        if dyomCameraBusy() then return end
-        syncMeta()
-        layout.setVisible(false)
-        showCursor(false)
-        local started = DyomGlueEditor.start(("Actor ID %d - glue position"):format(index),car,row.model,
-            {x=row.glueX,y=row.glueY,z=row.glueZ,rx=row.glueRx,ry=row.glueRy,rz=row.glueRz},nil,function(result)
-            if result and M.peds[index] == row then
-                row.glueX,row.glueY,row.glueZ = result.x,result.y,result.z
-                row.glueRx,row.glueRy,row.glueRz = result.rx,result.ry,result.rz
-                record()
-            end
-            showEditor()
-        end)
-        if not started then showEditor(); say("Finish the current camera or route tool first.") end
-    end))
-    gui.showActor(true)
-    layout.alignFormTop(tActors,25)
-    gui.actors = layout.createRightList(tActors)
-    button(tActors,"Add actor",10,42,87,function()
-        P.browseActorSkins(actorSkin,function(item)
-            layout.selectRows(tActors,{})
-            gui.showActor(true)
-            actorSkin = item.model
-            if gui.readActor(true) then setTool("actor") end
-        end)
-    end)
-    local search = guiCreateEdit(102,42,108,26,"",false,tActors)
-    layout.styleInput(search,tActors,"Search actors")
-    local groups = guiCreateComboBox(215,42,85,160,"All groups",false,tActors)
-    guiComboBoxAddItem(groups,"All groups")
-    for _,group in ipairs(D.groups) do guiComboBoxAddItem(groups,D.groupLabels[group] or group) end
-    local stages = guiCreateComboBox(305,42,75,180,"All stages",false,tActors)
-    guiComboBoxAddItem(stages,"All stages")
-    for stage=0,100 do guiComboBoxAddItem(stages,"ID "..stage) end
-    function gui.filterActors(reset)
-        local query = fieldText(search):lower()
-        local group = D.groups[guiComboBoxGetSelected(groups)]
-        local stage = guiComboBoxGetSelected(stages)-1
-        local ids
-        if query~="" or group or stage>=0 then
-            ids = {}
-            for id,actor in ipairs(M.peds) do
-                local text = table.concat({id,actor.name or "Actor",actor.model}," ")
-                if text:lower():find(query,1,true) and (not group or group==(actor.group or "neutral"))
-                    and (stage<0 or stage==(actor.spawn or 0)) then ids[#ids+1]=id end
-            end
-        end
-        layout.filterRows(tActors,ids,reset)
-    end
-    local function filter() gui.filterActors(true) end
-    addEventHandler("onClientGUIChanged",search,filter,false)
-    addEventHandler("onClientGUIComboBoxAccepted",groups,filter,false)
-    addEventHandler("onClientGUIComboBoxAccepted",stages,filter,false)
+    buildActorPanel(tActors,scale)
 
     local vehicleFields,vehicleControls = {},{}
     local function selectedVehicle()
@@ -2412,6 +2457,9 @@ local function buildGui()
         addRow(gui.loadout,"Skin",M.player.skin or 0)
         addRow(gui.loadout,"Health",gui.pHealth.get())
         addRow(gui.loadout,"Weapon",weaponName(fieldNum(gui.pWeapon,0)) or "Unarmed")
+        local selected = D.initialEquipped({weapon=fieldNum(gui.pWeapon,0),ammo=fieldNum(gui.pAmmo,100),
+            weapons=M.player.weapons or "",equippedWeapon=M.player.equippedWeapon})
+        addRow(gui.loadout,"Equipped",weaponName(selected) or ("Item "..selected))
         addRow(gui.loadout,"Armour",M.player.armour or 0)
         addRow(gui.loadout,"Ammunition",fieldNum(gui.pAmmo,0))
         for _,entry in ipairs(D.equipmentWeapons(M.player.weapons or "") or {}) do
@@ -2505,7 +2553,7 @@ local function buildGui()
         triggerServerEvent("dyom:requestList",resourceRoot,"coop")
     end)
     local bottom = 392
-    gui.statsPaper = guiCreateGridList(410.5,33,363,429,false,tMission)
+    gui.statsPaper = guiCreateGridList(410,33,363,429,false,tMission)
     guiGridListAddColumn(gui.statsPaper,"Mission statistics",0.9)
     guiGridListSetSortingEnabled(gui.statsPaper,false)
     layout.registerStats(gui.statsPaper)
@@ -2519,7 +2567,7 @@ local function buildGui()
 end
 
 function layout.blocked()
-    return invitePrompt ~= nil or P.isOpen() or PackageEditor.isOpen() or editor.entityMove ~= nil or dyomVehicleWorkshopOpen() or dyomInspectorOpen()
+    return invitePrompt ~= nil or P.isOpen() or (DyomAnimationBrowser and DyomAnimationBrowser.isOpen()) or PackageEditor.isOpen() or editor.entityMove ~= nil or dyomVehicleWorkshopOpen() or dyomInspectorOpen()
         or (isElement(listGui.window) and guiGetVisible(listGui.window))
 end
 
@@ -2763,6 +2811,7 @@ addCommandHandler("dyom", function()
     if editor.entityMove then return finishEntityMove() end
     if editor.testing then return say("Use /exitmission to return to the editor.") end
     if dyomCameraBusy() then return say("Finish or cancel the camera session first (Enter / Backspace).") end
+    if editor.active and gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
     if not gui.window then buildGui() end
     editor.active = not editor.active
     triggerServerEvent("dyom:editor", resourceRoot, editor.active)
@@ -2794,6 +2843,7 @@ bindKey("f7","down",openEditorWithKey)
 
 addCommandHandler("missions", function()
     if P.isOpen() or dyomVehicleWorkshopOpen() or editor.entityMove then return end
+    if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
     triggerServerEvent("dyom:requestList", resourceRoot)
 end)
 

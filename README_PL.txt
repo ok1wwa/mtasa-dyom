@@ -156,10 +156,9 @@ Instalacja
    /missions otwiera bibliotekę, a /exitmission przerywa bieżącą misję.
    F4 przełącza sterowanie postacią i kursor przy otwartym edytorze.
    Przeciągnij tytuł Mission Editor, aby przesunąć okno.
-   Zakładka Player obok Mission zawiera ustawienia postaci, w tym Health
-   i Rotate player. Obrót ustawia kierunek postaci przy celu 0.
-   W ustawieniach aktora, pojazdu i pick-upu suwak Rotation pokazuje obrót
-   na podglądzie. Apply changes zapisuje zmianę, a Cancel ją cofa.
+   W zakładce Player ustawisz wygląd, zdrowie, pancerz i wyposażenie postaci.
+   Przycisk Equipped wybiera przedmiot trzymany na początku misji: lewy
+   przycisk myszy przechodzi do następnego, prawy do poprzedniego.
 
 Skróty edytora
 - F7 domylnie włącza lub wyłącza edytor (tak jak /dyom).
@@ -172,7 +171,10 @@ Pierwsza misja
 1. W zakładce Mission wpisz nazwę. W zakładce Player wybierz Starting point.
    Naceluj na miejsce w świecie, naciśnij X i wróć do menu przez U.
 2. Umieść aktorów, pojazdy i pick-upy w ich zakładkach.
-   Zaznacz wiersz i wybierz Edit selected, żeby ustawić szczegóły.
+   Zaznacz aktora, aby edytować jego ustawienia w prawym panelu. Rozwiń
+   potrzebne sekcje i wybierz Apply changes albo Cancel przed zmianą wyboru.
+   Action queue otwiera kolejkę akcji po zapisaniu zmian w panelu.
+   Dla pozostałych elementów wybierz Edit selected, żeby ustawić szczegóły.
    W Vehicles użyj Browse vehicles, aby wybrać model nowego pojazdu.
    Opcja Arrow colour wybiera kolor strzałki. Włącz Show marker,
    aby ją pokazać. Default przywraca domyślny kolor danego typu elementu.

@@ -142,6 +142,7 @@ function L.registerTab(key,label,icon,onSelect)
     return page
 end
 function L.selectPage(page)
+    if page~=selected and L.beforeSelectPage and not L.beforeSelectPage(selected,page) then return false end
     L.closeRowMenu()
     lastClick = nil
     if selected == L.player and page ~= selected and DyomPlayerPreview then DyomPlayerPreview.interrupt() end
@@ -365,6 +366,7 @@ end
 function L.selectRows(page,rows,primary,reveal)
     local paper = rightLists[page]
     if not paper then return end
+    if L.beforeSelectRows and not L.beforeSelectRows(page,rows,primary) then return false end
     paper.multi = {}
     if paper.index then
         local visible = {}
@@ -385,6 +387,7 @@ function L.selectRows(page,rows,primary,reveal)
         if primary > paper.offset+paper.visibleRows then paper.offset = primary-paper.visibleRows end
     end
     if L.rowSelectionChanged then L.rowSelectionChanged(page,#rows) end
+    return true
 end
 
 function L.restoreRows(page)
@@ -426,7 +429,7 @@ clickRow = function(paper,row,button,mx,my)
         lastClick = nil
         if not containsRow then
             paper.anchor = row
-            L.selectRows(selected,{row})
+            if not L.selectRows(selected,{row}) then return end
         end
         openRowMenu(row,mx,my)
         return
@@ -437,17 +440,17 @@ clickRow = function(paper,row,button,mx,my)
             for i,id in ipairs(current) do if id == row then table.remove(current,i); break end end
         else current[#current+1] = row end
         paper.anchor = row
-        L.selectRows(selected,current,not containsRow and row or nil)
+        if not L.selectRows(selected,current,not containsRow and row or nil) then return end
     elseif (getKeyState("lshift") or getKeyState("rshift")) and paper.anchor then
         local range = {}
         local anchor = math.min(paper.anchor,guiGridListGetRowCount(paper.grid))
         for i=math.min(row,anchor),math.max(row,anchor) do
             if not paper.index or paper.index[i] then range[#range+1] = i end
         end
-        L.selectRows(selected,range,row)
+        if not L.selectRows(selected,range,row) then return end
     else
         paper.anchor = row
-        L.selectRows(selected,{row})
+        if not L.selectRows(selected,{row}) then return end
         if lastClick and lastClick.page == selected and lastClick.row == row and now-lastClick.tick <= 350
             and math.abs(lastClick.x-mx) <= 7 and math.abs(lastClick.y-my) <= 7 then
             lastClick = nil
@@ -617,7 +620,7 @@ end
 
 function L.registerStats(grid)
     L.registerList(L.mission,grid,{{"Mission statistics",335}},{
-        x=410.5,y=184-pageY,w=list.w,h=429,rowHeight=23,
+        x=410,y=33,w=363,h=429,rowHeight=23,
     })
 end
 
@@ -761,12 +764,6 @@ local function drawFrame(title,subtitle)
         end
     end
     textAt(subtitle,465,152,(selected==L.actors or selected==L.vehicles) and 125 or 368,23,white,1.06,headingFont,"left")
-    if selected==L.actors then
-        for _,section in ipairs({{31,"General"},{145,"Appearance & combat"},{227,"Behavior"}}) do
-            rect(462,pageY+section[1],376,21,colors.buttons.secondary.fill)
-            textAt(section[2],471,pageY+section[1],350,21,colors.ink,1,headingFont,"left")
-        end
-    end
     if selected==L.vehicles then
         for _,section in ipairs({{31,"General"},{119,"Vehicle route"}}) do
             rect(462,pageY+section[1],376,21,colors.buttons.secondary.fill)

@@ -1,0 +1,60 @@
+-- Run from the repository root with Lua 5.1.
+dofile("options.lua")
+local function element(kind,parent,text)
+    local e={kind=kind,parent=parent,text=text or "",visible=true,enabled=true,handlers={},children={}}
+    if parent then parent.children[#parent.children+1]=e end
+    return e
+end
+local function fire(e,event,...)
+    for _,fn in ipairs(e.handlers[event] or {}) do fn(...) end
+end
+function addEventHandler(event,target,callback)
+    target.handlers[event]=target.handlers[event] or {}
+    table.insert(target.handlers[event],callback)
+end
+function guiCreateScrollPane(x,y,w,h,relative,parent) return element("pane",parent) end
+function guiCreateButton(x,y,w,h,text,relative,parent) return element("button",parent,text) end
+function guiCreateLabel(x,y,w,h,text,relative,parent) return element("label",parent,text) end
+function guiCreateEdit(x,y,w,h,text,relative,parent) return element("edit",parent,text) end
+function guiCreateComboBox(x,y,w,h,text,relative,parent) local e=element("combo",parent,text);e.items={};e.selected=-1;return e end
+function guiCreateCheckBox(x,y,w,h,text,checked,relative,parent) local e=element("checkbox",parent,text);e.checked=checked;return e end
+function guiSetText(e,text) e.text=text; if e.kind=="edit" then fire(e,"onClientGUIChanged") end end
+function guiGetText(e) return e.text end
+function guiSetVisible(e,v) e.visible=v end
+function guiSetPosition(e,x,y) e.x,e.y=x,y end
+function guiLabelSetVerticalAlign() end
+function guiLabelSetHorizontalAlign() end
+function guiEditSetMaxLength() end
+function guiCheckBoxSetSelected(e,v) e.checked=v end
+function guiCheckBoxGetSelected(e) return e.checked end
+function guiComboBoxAddItem(e,value) e.items[#e.items+1]=value;return #e.items-1 end
+function guiComboBoxSetSelected(e,index) e.selected=index end
+function guiComboBoxGetSelected(e) return e.selected end
+function getWeaponNameFromID(id) return "Weapon "..id end
+
+dofile("client/editor_actor_panel.lua")
+local panel=DyomActorPanel.create(element("parent"),1,{validSkin=function(id)return id>=0 and id<=312 end,patrol=function() end,glue=function() end})
+local actor={name="Guard",model=26,spawn=1,hide=3,survive=2,group="enemy1",weapon=24,ammo=123,attackRadius=6.5,behaviour="PATROL",block="PED",anim="IDLE",x=123.456}
+panel.load(actor)
+assert(not panel.dirty)
+local values,reason=panel.read()
+assert(values,reason)
+assert(values.name=="Guard" and values.model==26 and values.weapon==24 and values.ammo==123)
+assert(values.spawn==1 and values.hide==3 and values.survive==2 and values.attackRadius==6.5)
+assert(values.block=="PED" and values.anim=="IDLE" and values.x==nil and values.patrolPath==nil)
+assert(panel.groups[1].open and not panel.groups[2].open)
+fire(panel.groups[2].header,"onClientGUIClick","left","up")
+assert(panel.groups[2].open and panel.fields.health.control.visible)
+fire(panel.groups[2].header,"onClientGUIClick","left","up")
+assert(not panel.groups[2].open and not panel.fields.health.control.visible)
+guiSetText(panel.fields.name.control,"Edited")
+assert(panel.dirty and actor.name=="Guard")
+assert(panel.read().name=="Edited")
+panel.load(actor)
+assert(not panel.dirty and guiGetText(panel.fields.name.control)=="Guard")
+guiSetText(panel.fields.hide.control,"1")
+assert(not panel.read())
+panel.load(nil)
+panel.setSkin(47)
+assert(panel.read().model==47)
+print("Actor panel sections, drafts, validation and skin selection passed.")
