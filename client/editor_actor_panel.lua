@@ -118,7 +118,7 @@ function DyomActorPanel.create(parent,scale,options)
             if definition.name=="General" then row.height=30 end
             -- This label wraps to two lines, not the three estimated from its length.
             if key=="routeFirst" then row.height=38 end
-            if key=="vehicle" or key=="glue" or key=="spawn" or key=="hide" or key=="survive" or key=="bar" then row.height=30 end
+            if key=="vehicle" or key=="glue" or key=="spawn" or key=="hide" or key=="survive" or key=="bar" or key=="driveMode" then row.height=30 end
             local label = key=="model" and "Skin" or key=="vehicle" and "Put in a vehicle" or key=="glue" and "Glue to vehicle"
                 or key=="spawn" and "Spawn at objective" or key=="hide" and "Hide after objective"
                 or key=="survive" and "Protect through objective"
