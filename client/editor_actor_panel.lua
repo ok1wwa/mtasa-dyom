@@ -3,7 +3,7 @@ DyomActorPanel = {}
 local D = DyomOptions
 
 local groups = {
-    {name="General", keys={"name","group","health","mustSurvive","spawn","hide","arrow","arrowSize","arrowColor","bar","special","model"}},
+    {name="General", keys={"name","group","health","mustSurvive","spawn","hide","arrow","arrowSize","arrowColor","bar","model"}},
     {name="Appearance & combat", keys={"weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
     {name="Behaviour", keys={"survive","behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","follow"}},
     {name="Vehicle & glue", keys={"driveMode","followVehicle","vehicleFire","vehicle","seat","glue","glueX","glueY","glueZ","glueRx","glueRy","glueRz"}},
@@ -117,7 +117,7 @@ function DyomActorPanel.create(parent,scale,options)
             local row={field=field,values=nil,height=math.max(30,math.ceil(#field.label/25)*14+6)}
             -- This label wraps to two lines, not the three estimated from its length.
             if key=="routeFirst" then row.height=38 end
-            if key=="vehicle" or key=="glue" or key=="spawn" or key=="hide" then row.height=30 end
+            if key=="vehicle" or key=="glue" or key=="spawn" or key=="hide" or key=="bar" then row.height=30 end
             local label = key=="model" and "Skin" or key=="vehicle" and "Put in a vehicle" or key=="glue" and "Glue to vehicle"
                 or key=="spawn" and "Spawn at objective" or key=="hide" and "Hide after objective"
                 or key=="arrowSize" and "Marker size" or key=="arrowColor" and "Marker colour" or field.label
@@ -282,6 +282,8 @@ function DyomActorPanel.create(parent,scale,options)
             changes[key]=value
         end
         if not options.validSkin(changes.model) then return nil,"Choose a valid skin ID." end
+        -- Keep old special characters intact until their skin is changed explicitly.
+        if panel.actor and changes.model~=panel.actor.model then changes.special="None" end
         if changes.hide>0 and changes.hide<math.max(changes.spawn,changes.survive)
             or changes.survive>0 and changes.survive<changes.spawn then return nil,"Check spawn, hide and protection IDs." end
         return changes
