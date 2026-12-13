@@ -20,6 +20,7 @@
  <script src="server_vehicle_trunk.lua" type="server" />
  <script src="mission_zip.lua" type="server" />
  <script src="server_mission_packages.lua" type="server" />
+ <script src="server_ped_sync.lua" type="server" />
  <script src="server.lua" type="server" />
  <script src="server_carrec.lua" type="server" />
  <script src="server_coop_combat.lua" type="server" />
@@ -133,6 +134,7 @@
  <script src="client/driveby.lua" type="client" />
  <script src="client/ground_fix.lua" type="client" />
  <script src="client/enex.lua" type="client" />
+ <script src="client/anim_sync.lua" type="client" />
  <script src="client/cutscene.lua" type="client" />
  <script src="client/audio.lua" type="client" />
  <script src="client/music.lua" type="client" />

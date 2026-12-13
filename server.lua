@@ -991,7 +991,7 @@ local function startActor(s, data)
     end
     local ped = track(s,s.all,createPed(data.model,data.x,data.y,data.z,data.rot),data.interior)
     if not ped then return nil end
-    setElementSyncer(ped,s.player,true)
+    DyomPedSync.initial(ped,s)   -- the mission player closest to it (server_ped_sync.lua)
     setStartHealth(ped,data.health)
     -- actors deal reduced damage to players (client/legacy_player.lua applies it): legacy missions use their own
     -- scale (server_legacy.lua), missions from the editor D.actorDamage
@@ -3101,7 +3101,12 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
         end
     end
     for _,guest in ipairs(s.members) do
-        if #skinPool > 0 then s.guestSkins[guest] = table.remove(skinPool,math.random(#skinPool)) end
+        if #skinPool > 0 then s.guestSkins[guest] = table.remove(skinPool,math.random(#skinPool))
+        elseif (tonumber(m.player.skin) or 0) == 0 then
+            -- the mission's player is CJ: partners keep their own skin rather than a row of CJs
+            local own = getElementModel(guest)
+            if own and own ~= 0 then s.guestSkins[guest] = own end
+        end
         removeInvite(guest)
         s.guestPrevious[guest] = s.guestPrevious[guest] or snapshot(guest)
         guests[guest] = s
