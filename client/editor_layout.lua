@@ -751,7 +751,7 @@ local function drawFrame(title,subtitle)
         rounded(cx,cy,cw,ch,6,colors.line)
         rounded(cx+1,cy+1,cw-2,ch-2,5,colors.panel)
     end
-    card(58,151,390,selected==L.player and 273 or 468)
+    card(58,151,390,468)
     card(454,151,392,selected==L.player and 290 or 468)
     if selected==L.player then card(454,448,392,171) end
     local entity = rightLists[selected]
