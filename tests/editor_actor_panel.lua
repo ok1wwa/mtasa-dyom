@@ -54,7 +54,7 @@ assert(panel.fields.vehicle.control.items[3]=="2: Van" and panel.fields.glue.con
 assert(panel.fields.spawn.control.items[1]=="Mission start" and panel.fields.spawn.control.items[2]=="1: Reach point")
 assert(panel.fields.hide.control.items[1]=="Never" and panel.fields.hide.control.items[4]=="3: Unavailable")
 assert(panel.fields.spawn.label.text=="Spawn at objective" and panel.fields.hide.label.text=="Hide after objective")
-assert(panel.fields.survive.label.text=="Protect through objective" and panel.fields.survive.control.items[1]=="Off")
+assert(panel.fields.survive.label.text=="Protect through objective" and panel.fields.survive.control.items[1]=="Disabled")
 assert(panel.fields.survive.control.items[3]=="2: Enter car")
 guiComboBoxSetSelected(panel.fields.survive.control,0)
 assert(panel.read().survive==0)

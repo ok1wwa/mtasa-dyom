@@ -241,7 +241,7 @@ function DyomActorPanel.create(parent,scale,options)
             local selected=tonumber(actor and actor[key]) or 0
             row.values={0}
             guiComboBoxClear(row.control)
-            guiComboBoxAddItem(row.control,key=="spawn" and "Mission start" or key=="hide" and "Never" or "Off")
+            guiComboBoxAddItem(row.control,key=="spawn" and "Mission start" or key=="hide" and "Never" or "Disabled")
             for id,objective in ipairs(options.objectives and options.objectives() or {}) do
                 row.values[#row.values+1]=id
                 guiComboBoxAddItem(row.control,("%d: %s"):format(id,objective))
