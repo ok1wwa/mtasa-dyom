@@ -2045,7 +2045,7 @@ local function buildActorPanel(tActors,scale)
     layout.alignFormTop(tActors,25)
     gui.actors = layout.createRightList(tActors)
     gui.showActor(true)
-    button(tActors,"Add actor",10,42,87,function()
+    button(tActors,"Add actor",10,42,130,function()
         if not cleanActorDraft() then return end
         P.browseActorSkins(actorSkin,function(item)
             layout.selectRows(tActors,{})
@@ -2055,48 +2055,35 @@ local function buildActorPanel(tActors,scale)
             if gui.readActor() then actorPanel.dirty=false; setTool("actor") end
         end)
     end)
-    local search = guiCreateEdit(102,42,108,26,"",false,tActors)
+    local search = guiCreateEdit(148,42,232,26,"",false,tActors)
     layout.styleInput(search,tActors,"Search actors")
-    local groups = guiCreateComboBox(215,42,85,160,"All groups",false,tActors)
-    guiComboBoxAddItem(groups,"All groups")
-    for _,group in ipairs(D.groups) do guiComboBoxAddItem(groups,D.groupLabels[group] or group) end
-    local stages = guiCreateComboBox(305,42,75,180,"All stages",false,tActors)
-    guiComboBoxAddItem(stages,"All stages")
-    for stage=0,100 do guiComboBoxAddItem(stages,"ID "..stage) end
     function gui.filterActors(reset)
         if reset and not cleanActorDraft() then return end
         local query = fieldText(search):lower()
-        local group = D.groups[guiComboBoxGetSelected(groups)]
-        local stage = guiComboBoxGetSelected(stages)-1
         local ids
-        if query~="" or group or stage>=0 then
+        if query~="" then
             ids = {}
             for id,actor in ipairs(M.peds) do
                 local text = table.concat({id,actor.name or "Actor",actor.model}," ")
-                if text:lower():find(query,1,true) and (not group or group==(actor.group or "neutral"))
-                    and (stage<0 or stage==(actor.spawn or 0)) then ids[#ids+1]=id end
+                if text:lower():find(query,1,true) then ids[#ids+1]=id end
             end
         end
         layout.filterRows(tActors,ids,reset)
     end
-    local lastSearch,lastGroup,lastStage = "",-1,-1
+    local lastSearch = ""
     local restoringFilter
     local function filter()
         if restoringFilter then return end
         if not cleanActorDraft() then
             restoringFilter=true
             guiSetText(search,lastSearch)
-            guiComboBoxSetSelected(groups,lastGroup)
-            guiComboBoxSetSelected(stages,lastStage)
             restoringFilter=false
             return
         end
-        lastSearch,lastGroup,lastStage = guiGetText(search),guiComboBoxGetSelected(groups),guiComboBoxGetSelected(stages)
+        lastSearch = guiGetText(search)
         gui.filterActors(true)
     end
     addEventHandler("onClientGUIChanged",search,filter,false)
-    addEventHandler("onClientGUIComboBoxAccepted",groups,filter,false)
-    addEventHandler("onClientGUIComboBoxAccepted",stages,filter,false)
 
 end
 
