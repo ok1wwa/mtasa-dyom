@@ -13,7 +13,8 @@ local sw, sh = guiGetScreenSize()
 
 local liveMission = nil
 local objects = {}           -- live array of placed object specs
-local openObjectInspector, editSelected, editButton
+local openObjectInspector, editSelected
+local objectActions = {}
 DyomObjectsEditor = {}
 local E = DyomObjectsEditor
 local routeEdit   -- {idx=, row=, hadPoints=} while route points are being placed
@@ -161,7 +162,11 @@ function E.edit(index)
 end
 
 function E.selectionChanged(count)
-    if isElement(editButton) then guiSetVisible(editButton,count < 2) end
+    for _,action in ipairs(objectActions) do
+        if isElement(action.element) then
+            guiSetEnabled(action.element,action.multiple and count > 0 or count == 1)
+        end
+    end
 end
 
 local origTriggerServer = triggerServerEvent
@@ -696,6 +701,11 @@ local function buildObjectsTab()
         end, false)
         return el
     end
+    local function selectedAction(control,multiple)
+        objectActions[#objectActions+1] = {element=control,multiple=multiple}
+        guiSetEnabled(control,false)
+        return control
+    end
 
     fieldLabel("Category", 10, 5, 66)
     local categoryItems = {}
@@ -770,9 +780,9 @@ local function buildObjectsTab()
         startMapEditor(spec, nil)
     end)
 
-    btn("Move / Rotate in 3D", 202, 214, 184, 28, function()
+    selectedAction(btn("Move / Rotate in 3D", 202, 214, 184, 28, function()
         E.move(guiGridListGetSelectedItem(placedGrid) + 1)
-    end)
+    end))
 
     btn("Place security camera", 202, 280, 184, 26, function()
         local sp = clamp(math.floor(tonumber(guiGetText(spawnEdit)) or 0), 0, 100)
@@ -1089,15 +1099,15 @@ local function buildObjectsTab()
         end
         openObjectInspector(idx)
     end
-    editButton = btn("Edit selected", 10, 248, 120, 26, function()
+    selectedAction(btn("Edit selected", 10, 248, 120, 26, function()
         if #L.rowSelection(objectsPage) == 1 then editSelected(L.rowSelection(objectsPage)[1]) end
-    end)
-    btn("Clone object", 138, 248, 120, 26, function() if E.clone then E.clone() end end)
-    btn("Go to object", 266, 248, 120, 26, function()
+    end))
+    selectedAction(btn("Clone object", 138, 248, 120, 26, function() if E.clone then E.clone() end end),true)
+    selectedAction(btn("Go to object", 266, 248, 120, 26, function()
         local index = guiGridListGetSelectedItem(placedGrid) + 1
         if E.goTo then E.goTo(index) end
-    end)
-    btn("Delete selected", 10, 280, 184, 26, function() if E.remove then E.remove() end end)
+    end))
+    selectedAction(btn("Delete selected", 10, 280, 184, 26, function() if E.remove then E.remove() end end),true)
 
     btn("Preview catalogue",10,344,184,26,function()
         P.browse("Object catalogue","object",catalogRows,tonumber(guiGetText(modelEdit)),function(item)
