@@ -1,5 +1,5 @@
 local R = DyomReplay
-local volume = {step=0.24,impact=0.45,shot=0.8,wreck=1}
+local volume = {step=0.24,impact=0.45,shot=0.8,wreck=1,engine_start=0.55}
 
 function R.stopSounds(p)
     for sound in pairs(p.sounds) do

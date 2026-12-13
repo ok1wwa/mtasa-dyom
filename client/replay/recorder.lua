@@ -51,7 +51,7 @@ local function sample(only,t)
     t=t or elapsed()
     clip.duration = t
     local dim = getElementDimension(localPlayer)
-    local function capture(e,kind, mountedOn, ax,ay,az,arx,ary,arz)
+    local function capture(e,kind, options)
         if kind~="rocket" and getElementDimension(e) ~= dim then return end
         local x,y,z = getElementPosition(e)
         if not x then return end
@@ -63,12 +63,19 @@ local function sample(only,t)
         end
         s.live[e] = t
         local rx,ry,rz = getElementRotation(e)
-        local f = {t=t,x=x,y=y,z=z,rx=rx or 0,ry=ry or 0,rz=rz or 0,model=kind=="rocket" and 345 or getElementModel(e),
+        local model=options and options.model
+        if not model then model=kind=="rocket" and 345 or getElementModel(e) end
+        local f = {t=t,x=x,y=y,z=z,rx=rx or 0,ry=ry or 0,rz=rz or 0,model=model,
             interior=kind=="rocket" and s.rockets[e] or getElementInterior(e),
             alpha=kind=="rocket" and 255 or getElementAlpha(e),shot=s.shot or false}
         if kind == "vehicle" then
             f.engine,f.lights = getVehicleEngineState(e),getVehicleOverrideLights(e)
             f.broken = s.wrecks[e] or isVehicleBlown(e) or false
+            local track=clip.tracks[id]
+            local prior=track[#track]
+            if prior and not prior.removed and not prior.engine and f.engine and not f.broken then
+                sound(e,"engine_start",t)
+            end
             f.localCar = e==getPedOccupiedVehicle(localPlayer)
             if not f.broken and getVehicleType(e)=="Automobile" then
                 -- MTA door indices 2..5 are the four passenger compartment doors.
@@ -78,11 +85,11 @@ local function sample(only,t)
             f.c1,f.c2,f.c3,f.c4 = getVehicleColor(e)
         elseif kind=="object" then
             f.sx,f.sy,f.sz=getObjectScale(e)
-            if mountedOn then
-                f.mount=s.ids[mountedOn]
-                f.ax,f.ay,f.az,f.arx,f.ary,f.arz=ax,ay,az,arx,ary,arz
+            if options and options.vehicle then
+                f.mount=s.ids[options.vehicle]
+                f.ax,f.ay,f.az,f.arx,f.ary,f.arz=unpack(options.offsets)
             end
-        elseif kind~="rocket" then
+        elseif kind~="rocket" and kind~="pickup" then
             if f.model==0 then f.look=appearance(e,clip.tracks[id]) end
             f.item = getPedWeapon(e) or 0
             local action = s.actions[e]
@@ -128,12 +135,23 @@ local function sample(only,t)
         if kind=="object" and DyomTrunk and DyomTrunk.visitVisibleProps then
             DyomTrunk.visitVisibleProps(function(prop,vehicle,x,y,z,rx,ry,rz)
                 trunkProps[prop]=true
-                if s.live[vehicle]==t then capture(prop,"object",vehicle,x,y,z,rx,ry,rz) end
+                if s.live[vehicle]==t then capture(prop,"object",{vehicle=vehicle,offsets={x,y,z,rx,ry,rz}}) end
             end)
         end
         for _,e in ipairs(getElementsByType(kind,kind=="player" and root or resourceRoot,true)) do
             if not trunkProps[e] and e ~= localPlayer and (kind ~= "player" or s.members[e]) then capture(e,kind) end
         end
+    end
+    for _,pickup in ipairs(getElementsByType("pickup",resourceRoot,true) or {}) do
+        if getPickupType(pickup)==2 then
+            local model=getOriginalWeaponProperty(getPickupWeapon(pickup),"std","model")
+            if model and model>0 then capture(pickup,"pickup",{model=model}) end
+        end
+    end
+    if dyomVisitPersonalWeaponPickups then
+        dyomVisitPersonalWeaponPickups(function(pickup,model)
+            capture(pickup,"pickup",{model=model})
+        end)
     end
     capture(localPlayer,"player")
     for rocket in pairs(s.rockets) do
