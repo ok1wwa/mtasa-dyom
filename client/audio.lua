@@ -37,7 +37,11 @@ end
 
 local function apply(h)
     if isElement(h.sound) then
-        setSoundVolume(h.sound,(h.silenced or h.muted or (A.globalMuted and not h.preview)) and 0 or h.volume)
+        local volume=effective(h)
+        setSoundVolume(h.sound,volume)
+        if DyomReplay and DyomReplay.missionSoundChanged then
+            DyomReplay.missionSoundChanged(h,volume)
+        end
     elseif isElement(h.browser) and setBrowserVolume then
         setBrowserVolume(h.browser,effective(h))
     end
@@ -45,6 +49,7 @@ end
 
 function A.stop(h)
     if not h or h.stopped then return end
+    if DyomReplay and DyomReplay.missionSoundChanged then DyomReplay.missionSoundChanged(h,0) end
     h.stopped = true
     handles[h] = nil
     if isElement(h.sound) then destroyElement(h.sound) end
@@ -96,6 +101,7 @@ local function openDirect(h)
         if isElement(sound) then
             -- 3D sounds start in dimension 0; missions run in their own dimension
             setElementDimension(sound,getElementDimension(localPlayer))
+            if h.interior then setElementInterior(sound,h.interior) end
             setSoundMaxDistance(sound,h.radius)
             setSoundMinDistance(sound,math.max(2,h.radius*0.12))
         end
@@ -171,10 +177,11 @@ end
 -- Returns a handle (pass it to the A.* functions) or nil, reason.
 function A.open(spec)
     local h = {url = spec.url,volume = clamp01((tonumber(spec.volume) or 80)/100),loop = spec.loop and true or false,
-        muted = spec.muted and true or false,preview = spec.preview and true or false,onFail = spec.onFail,onReady = spec.onReady}
+        muted = spec.muted and true or false,silenced = spec.silenced and true or false,preview = spec.preview and true or false,onFail = spec.onFail,onReady = spec.onReady}
     if spec.x and spec.y and spec.z then
         h.pos = {spec.x,spec.y,spec.z}
         h.radius = math.max(5,tonumber(spec.radius) or 40)
+        h.interior = spec.interior
     end
     handles[h] = true
     if DyomOptions.audioFileId(h.url) and h.preview then

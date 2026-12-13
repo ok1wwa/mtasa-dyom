@@ -64,3 +64,9 @@ Nagraj dwie próby, uruchom zasób ponownie, wybierz starszą próbę i sprawdź
 Podgląd bagażnika zapisuje przedmioty widoczne na kliencie nagrywającym wraz z położeniem względem pojazdu. Przewijanie odtwarza stan klapy i zawartości bez otwierania interfejsu bagażnika.
 
 Replay zapisuje godzinę i pogodę ustawione przez misję oraz ich zmiany w trakcie rozgrywki. Wyjście z odtwarzania przywraca wcześniejszą godzinę, pogodę i tempo zegara. Starsze pliki zachowują zgodność i korzystają z bieżących warunków świata.
+
+## Dźwięki misji w Replay
+
+W zakładce Replay przycisk **Mission audio** włącza lub wyłącza muzykę, dźwięki celów oraz przestrzenne obiekty dźwiękowe. Podczas odtwarzania działa też klawisz **N**. Ustawienie dotyczy tej sesji klienta. Kroki, strzały, przeładowanie i silniki korzystają z osobnej ścieżki.
+
+Nowe nagrania zapisują czas odtwarzania, głośność, pozycję i odnośnik do źródła. Pliki z pakietu misji są odczytywane z pamięci podręcznej klienta. Nagranie wymaga dostępnego źródła i możliwości przewijania dźwięku przez MTA. Źródła odtwarzane w przeglądarce, w tym YouTube, są pomijane.

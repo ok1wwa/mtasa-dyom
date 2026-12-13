@@ -5,6 +5,32 @@ local function elapsed()
 end
 
 -- Share immutable outfits across position samples, including changes while stationary.
+-- Record source references and audible intervals, not a copy of the media.
+function R.missionSoundChanged(handle, volume)
+    if not session or handle.preview then return end
+    local url=handle.url
+    if not R.missionSoundSource(url) then return end
+    local current=session.missionSounds[handle]
+    if current and current.volume==volume then return end
+    local time=elapsed()
+    if current then
+        current.untilTime=time
+        session.missionSounds[handle]=nil
+    end
+    if volume<=0 or not isElement(handle.sound) then return end
+    local list=session.clip.missionAudio or {}
+    session.clip.missionAudio=list
+    if #list>=512 then return end
+    current={t=time,url=url,volume=volume,loop=handle.loop,offset=getSoundPosition(handle.sound) or 0}
+    if handle.pos then
+        current.x,current.y,current.z=unpack(handle.pos)
+        current.radius=handle.radius
+        current.interior=handle.interior or getElementInterior(localPlayer)
+    end
+    list[#list+1]=current
+    session.missionSounds[handle]=current
+end
+
 local function appearance(e,track)
     local previous = track[#track]
     local last = previous and previous.look
@@ -273,7 +299,7 @@ addEventHandler("dyom:started",resourceRoot,function(host,guests)
     finish()
     R.inMission = true
     if not R.enabled then return end
-    session = {clip=R.newClip(),start=getTickCount(),ids={[localPlayer]=1},live={},members={},actions={},wrecks={},wheels={},rockets={}}
+    session = {clip=R.newClip(),start=getTickCount(),ids={[localPlayer]=1},live={},members={},actions={},wrecks={},wheels={},rockets={},missionSounds={}}
     if host then session.members[host] = true end
     for _,guest in ipairs(guests or {}) do session.members[guest] = true end
     session.clip.tracks[1] = {kind="player",localPlayer=true}

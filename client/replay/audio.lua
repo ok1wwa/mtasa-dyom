@@ -81,3 +81,59 @@ function R.engineAudio(p)
         end
     end
 end
+
+function R.missionSoundSource(url)
+    return type(url)=="string" and (url:match("^https?://[^%s]+$") or
+        url:match("^mission_asset_cache/%x+%.%w+$")) and not DyomAudio.isYoutube(url)
+end
+
+function R.stopMissionAudio(p)
+    for _,state in pairs(p.missionAudio) do
+        if isElement(state.sound) then stopSound(state.sound) end
+    end
+    p.missionAudio={}
+end
+
+function R.updateMissionAudio(p)
+    local cues=R.clip.missionAudio
+    if not cues or R.missionAudioMuted then return end
+    for i,cue in ipairs(cues) do
+        if p.time<cue.t then break end
+        local state=p.missionAudio[i]
+        if p.time>=(cue.untilTime or R.clip.duration) then
+            if state and isElement(state.sound) then stopSound(state.sound); state.sound=nil end
+        elseif not state and not p.paused and R.missionSoundSource(cue.url) then
+            local sound
+            if cue.x then sound=playSound3D(cue.url,cue.x,cue.y,cue.z,cue.loop)
+            else sound=playSound(cue.url,cue.loop) end
+            state={sound=sound,seek=true}
+            p.missionAudio[i]=state
+            if isElement(sound) and cue.x then
+                setElementDimension(sound,getElementDimension(localPlayer))
+                setElementInterior(sound,cue.interior)
+                setSoundMaxDistance(sound,cue.radius)
+            end
+        end
+        if state and isElement(state.sound) then
+            local sound=state.sound
+            if state.seek then
+                local length=getSoundLength(sound)
+                if length and length>0 then
+                    local offset=cue.offset+(p.time-cue.t)/1000
+                    if not cue.loop and offset>=length then
+                        stopSound(sound)
+                        state.sound=nil
+                    else
+                        setSoundPosition(sound,cue.loop and offset%length or offset)
+                        state.seek=false
+                    end
+                end
+            end
+            if isElement(state.sound) then
+                setSoundVolume(sound,state.seek and 0 or cue.volume)
+                setSoundPaused(sound,p.paused)
+                setSoundSpeed(sound,p.rate)
+            end
+        end
+    end
+end

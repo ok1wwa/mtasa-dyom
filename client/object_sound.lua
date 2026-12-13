@@ -20,7 +20,7 @@ end
 
 addEventHandler("dyom:soundSet",resourceRoot,function(id,url,volume,x,y,z,radius,loop,interior)
     remove(id)
-    local handle = A.open({url = url,volume = volume,loop = loop == true,x = x,y = y,z = z,radius = radius,onFail = function(reason)
+    local handle = A.open({url = url,volume = volume,loop = loop == true,x = x,y = y,z = z,radius = radius,interior = interior or 0,silenced = (interior or 0) ~= getElementInterior(localPlayer),onFail = function(reason)
         active[id] = nil
         outputChatBox(("[Audio] Sound object %d could not be played (%s)."):format(id,tostring(reason)),255,170,90)
     end})

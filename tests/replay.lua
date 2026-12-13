@@ -596,6 +596,46 @@ R.stop()
 assert(live==0)
 print("Replay reload timing and spatial engine loop pause and cleanup passed.")
 
+-- Mission tracks restore their offset on seek, independently of other replay sounds.
+DyomAudio={isYoutube=function(url) return url:find("youtube",1,true)~=nil end}
+local audio={url="mission_asset_cache/abcd.ogg",sound={},loop=true}
+function getSoundPosition() return 1.5 end
+function getSoundLength() return 8 end
+function setSoundPosition(e,position) e.position=position end
+local soundtrack
+function playSound(url,loop)
+    assert(url==audio.url and loop)
+    soundtrack={}
+    return soundtrack
+end
+car.engine=false
+now=11000
+handlers["dyom:started"]()
+now=11100
+R.missionSoundChanged(audio,0.5)
+R.missionSoundChanged(audio,0.5)
+now=11300
+R.missionSoundChanged(audio,0)
+now=11400
+handlers["dyom:ended"]()
+assert(#R.clip.missionAudio==1 and R.clip.missionAudio[1].untilTime==300)
+R.play()
+handlers.onClientPreRender(150)
+assert(math.abs(soundtrack.position-1.55)<1e-8)
+R.key("n",true)
+assert(soundtrack.deleted and R.missionAudioMuted)
+R.seek(200)
+handlers.onClientPreRender(20)
+assert(soundtrack.deleted)
+R.key("n",true)
+handlers.onClientPreRender(10)
+assert(not soundtrack.deleted and math.abs(soundtrack.position-1.63)<1e-8)
+handlers.onClientPreRender(80)
+assert(soundtrack.deleted)
+R.stop()
+assert(live==0)
+print("Replay mission audio records once, seeks to the correct offset and mutes independently.")
+
 -- Exercise the separate object editor and its delayed post-mission rebuild.
 local pending
 function setTimer(fn) pending=fn end

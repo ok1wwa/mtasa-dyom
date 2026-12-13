@@ -1,5 +1,5 @@
 local R = DyomReplay
-local status,summary,play,clear
+local status,summary,play,clear,missionAudio
 local function clock(ms)
     return ("%02d:%02d.%d"):format(math.floor(ms/60000),math.floor(ms/1000)%60,math.floor(ms/100)%10)
 end
@@ -15,6 +15,7 @@ function R.refresh()
     if not isElement(status) then return end
     guiSetText(status,R.enabled and "Mission recording is on" or "Mission recording is off")
     guiSetText(summary,R.saveError or "")
+    guiSetText(missionAudio,R.missionAudioMuted and "Mission audio: Off" or "Mission audio: On")
     guiGridListClear(list)
     local selected
     if R.saveError and R.clip then
@@ -46,6 +47,10 @@ function R.build(page,label,button,hide,restore,grid)
     status = label(page,"",12,48,360)
     button(page,"Toggle recording",12,76,176,function()
         R.enabled = not R.enabled
+        R.refresh()
+    end)
+    missionAudio=button(page,"Mission audio: On",198,76,176,function()
+        R.missionAudioMuted=not R.missionAudioMuted
         R.refresh()
     end)
     label(page,"Missions are recorded automatically when enabled.",12,116,365)
@@ -83,10 +88,10 @@ function R.build(page,label,button,hide,restore,grid)
         {"- / =","Speed  0.25x to 4x"},{"Tab","Follow next element"},{"C","Free camera / follow"},
         {"W A S D","Move camera"},{"Q / E","Lower / raise camera"},{"Mouse / Arrows","Look around in free camera"},
         {"B / M","Slow camera / Smooth camera"},{"Wheel","Adjust field of view"},
-        {"Shift / Alt","Faster / slower"},{"H","Hide / show HUD and chat"},{"Backspace","Return to editor"}
+        {"Shift / Alt","Faster / slower"},{"H","Hide / show HUD and chat"},{"Backspace","Return to editor"},{"N","Toggle mission audio"}
     }) do
-        label(page,row[1],410,12+i*30,114)
-        label(page,row[2],530,12+i*30,248)
+        label(page,row[1],410,12+i*28,114)
+        label(page,row[2],530,12+i*28,248)
     end
     R.refresh()
 end
@@ -128,6 +133,10 @@ function R.key(key,down)
         p.smooth=not p.smooth
         p.velocity={}
     elseif key=="h" then toggleHud(p)
+    elseif key=="n" then
+        R.missionAudioMuted=not R.missionAudioMuted
+        R.stopMissionAudio(p)
+        R.refresh()
     elseif key=="mouse_wheel_up" then p.fov=math.max(15,p.fov-3)
     elseif key=="mouse_wheel_down" then p.fov=math.min(100,p.fov+3)
     elseif key=="-" then p.rate=math.max(0.25,p.rate/2)
