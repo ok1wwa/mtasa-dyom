@@ -160,7 +160,8 @@ local function jump(interior,x,y,z)
     say(interior == 0 and "Back in the normal world." or ("Interior %d - placed items use this interior."):format(interior))
 end
 
-function dyomOpenInteriorBrowser(onJump)
+-- interior groups as {name=,items={{label=,value=}}}; value 0 = back to the normal world
+function dyomInteriorGroups()
     local groups = {{name="Normal world",items={{label="Return to the normal world",value=0}}}}
     local byId = {}
     for index,row in ipairs(interiors) do
@@ -172,9 +173,18 @@ function dyomOpenInteriorBrowser(onJump)
         end
         group.items[#group.items+1] = {label=row[2],value=index}
     end
-    DyomPicker.open{title="Browse interiors",groups=groups,onPick=function(value)
-        local row = interiors[value]
-        if value == 0 then jump(0,0,0,0) elseif row then jump(row[1],row[3],row[4],row[5]) else return end
+    return groups
+end
+
+function dyomJumpToInterior(value)
+    local row = interiors[value]
+    if value == 0 then jump(0,0,0,0) elseif row then jump(row[1],row[3],row[4],row[5]) else return false end
+    return true
+end
+
+function dyomOpenInteriorBrowser(onJump)
+    DyomPicker.open{title="Browse interiors",groups=dyomInteriorGroups(),onPick=function(value)
+        if not dyomJumpToInterior(value) then return end
         if onJump then onJump() end
     end}
 end

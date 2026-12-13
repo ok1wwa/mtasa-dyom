@@ -3,6 +3,21 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## Unreleased
+
+### Added
+
+- **Classic DYOM menu (optional):** the editor can be used through the boxed keyboard menu of the original DYOM. Switch it on with **Menu style** in the Settings tab (and back with Settings > Menu Style in the menu); the modern editor window stays the default and the choice is remembered. UP / DOWN select, SPACE chooses, LEFT / RIGHT change a value (CTRL: ten steps), F goes back and closes the menu on the main page; the menu key (U) still shows and hides it. F4 switches the mouse on: hovering selects, a click chooses, a right click goes back, the wheel scrolls, and the `<` `>` arrows change a value.
+  - **Pages as in DYOM:** Mission Menu (Play, Save, Load, Publish = the ZIP export, New Mission), Settings (Mission Name, Intro Text, Time Limit, Timed Mission, Time Of Day, Weather, plus Reward and Mission Audio), Player, Objectives (Add, Edit, Delete, Select Objective, Put After Selected), Actors, Cars and Pickups (Add, Spawn, Hide, Edit, Delete) and Objects & Effects (Add, Spawn, Hide, Edit, Destroy), Tools (Teleport to Objective, JetPack for editors with the editor jetpack right, Browse Interiors, Play From Selected). Load Mission shows the saved missions as the "Dyom Files" page. Spawn / Hide use the selected objective, like DYOM, and LEFT / RIGHT move them by one objective.
+  - **Everything of the current editor stays available:** every edit form (actors, cars, pick-ups, objects, objectives, player options, mission audio, equipment, the actor action queue) is shown as a list of menu lines, one per option; animations, clothes and weapons have their own pages. Skin, vehicle and object catalogues, mission files and the vehicle workshop open their windows with the mouse. Extra lines under "More" cover moving, cloning, waypoints, the cutscene camera, undo / redo and freecam; Co-op and Replays have their own pages.
+  - **Not included**, as MTA DYOM has no such feature: the Storyline Menu, mission audio codes, objective text export / import, Teleport to Marker, Spawn Test Vehicle, mission-wide minimum / maximum wanted level and riot mode (the wanted range is set with a Set Wanted Level objective).
+
+### Fixed
+
+- **Actors walk routes without stopping at every point:** the actor's game now gets a "move" step's whole path at once and walks through the points, slowing down only for the last point of a route that ends (looping routes go round without stopping). Before, it got one point at a time and stood still at each until the server sent the next one. Patrols no longer drop to a walk near every point either. A game that takes an actor over continues from its point on the path.
+- **Player walk / run / crouch with the cutscene:** a legacy DYOM player walk route followed by a cutscene now starts together with that cutscene instead of being walked first; like filmed editor player routes, it carries on through the cutscenes that follow and stops when play resumes (the player is not frozen in those cutscenes and stays where the walk is filmed).
+- **Driver fixes:** a driver that follows or attacks the player and its car are always run by the same player's game (the car stood still when one game steered and another moved it), also in co-op hand-overs, which now include these cars. DYOM "follow" drivers follow from any distance (they waited with the handbrake on beyond 100 m). A car on a route that no player is near enough to have loaded is moved along its route by the server, so it keeps going and is in the right place when a player comes close; aircraft are not.
+
 ## 0.9.0 - Replay Mode
 
 ### Added
@@ -30,9 +45,6 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixed
 
-- **Actors walk routes without stopping at every point:** the actor's game now gets a "move" step's whole path at once and walks through the points, slowing down only for the last point of a route that ends (looping routes go round without stopping). Before, it got one point at a time and stood still at each until the server sent the next one. Patrols no longer drop to a walk near every point either. A game that takes an actor over continues from its point on the path.
-- **Player walk / run / crouch with the cutscene:** a legacy DYOM player walk route followed by a cutscene now starts together with that cutscene instead of being walked first; like filmed editor player routes, it carries on through the cutscenes that follow and stops when play resumes (the player is not frozen in those cutscenes and stays where the walk is filmed).
-- **Driver fixes:** a driver that follows or attacks the player and its car are always run by the same player's game (the car stood still when one game steered and another moved it), also in co-op hand-overs, which now include these cars. DYOM "follow" drivers follow from any distance (they waited with the handbrake on beyond 100 m). A car on a route that no player is near enough to have loaded is moved along its route by the server, so it keeps going and is in the right place when a player comes close; aircraft are not.
 - **Legacy: texts with line breaks:** some DYOM missions store every text with a line break at the end, and every objective failed with "Invalid Text.". Line breaks at the end of a text are now dropped when a .dat is read, and any inside a text become GTA's ~n~.
 - **Legacy: more than 100 actors:** converted missions may hold up to 200 actors and 100 vehicles, but their objectives could only point at actor 1-100 and vehicle 1-50 ("Invalid Actor ID"). Actor and vehicle ID fields of legacy missions now accept the larger range; the editor keeps its limits.
 - **Legacy: "leave car" actor in a taken driver's seat:** an actor that starts in a car to step out of it was put behind the wheel even when another actor was driving that car at the same time ("Two actors share the same starting seat."). It now takes a free passenger seat, or starts next to the car when every seat is taken.

@@ -105,6 +105,7 @@
  <script src="client/mission_assets.lua" type="client" />
  <script src="client/mission_package_editor.lua" type="client" />
  <script src="client/inspector.lua" type="client" />
+ <script src="client/classic_menu.lua" type="client" />
  <script src="client/objects_editor.lua" type="client" />
  <script src="client/editor_actor_panel.lua" type="client" />
  <script src="client/editor_vehicle_panel.lua" type="client" />

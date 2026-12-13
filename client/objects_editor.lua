@@ -14,6 +14,7 @@ local sw, sh = guiGetScreenSize()
 local liveMission = nil
 local objects = {}           -- live array of placed object specs
 local openObjectInspector, editSelected
+local getOriginalItems
 local objectActions = {}
 DyomObjectsEditor = {}
 local E = DyomObjectsEditor
@@ -364,6 +365,49 @@ function E.move(index)
     startMapEditor(obj,index)
 end
 
+-- Used by the classic DYOM menu (client/classic_menu.lua).
+-- kind: "object" (needs model), "camera", "effect" or "sound"; spawn / hide are objective numbers.
+function E.placeNew(kind, model, spawn, hide, breakable, name)
+    spawn = clamp(math.floor(tonumber(spawn) or 0), 0, 100)
+    hide = clamp(math.floor(tonumber(hide) or 0), 0, 100)
+    if hide > 0 and hide < spawn then return say("Hide objective ID must be 0 or >= Spawn objective ID.") end
+    local interior = getElementInterior(localPlayer)
+    local spec
+    if kind == "camera" then
+        spec = O.defaultObject(O.CAMERA_MODEL, 0, 0, 0, 0, 0, 0, interior)
+        spec.name,spec.camera = "Security Camera",O.defaultCamera()
+    elseif kind == "effect" then
+        spec = O.defaultObject(O.EFFECT_MODEL, 0, 0, 0, 0, 0, 0, interior)
+        spec.name,spec.effect = "Effect",O.defaultEffect()
+    elseif kind == "sound" then
+        spec = O.defaultObject(O.SOUND_MODEL, 0, 0, 0, 0, 0, 0, interior)
+        spec.name,spec.sound = "Sound",O.defaultSound()
+    else
+        model = tonumber(model)
+        if not model or model < 321 or model > 19999 then
+            return say("Enter a valid GTA object Model ID (321–19999).")
+        end
+        spec = O.defaultObject(model, 0, 0, 0, 0, 0, 0, interior)
+        if name and name ~= "" then spec.name = name end
+        spec.breakable = breakable == true
+        spec.bar = spec.breakable
+    end
+    if kind ~= "object" then spec.breakable,spec.bar,spec.collisions = false,false,false end
+    spec.spawn,spec.hide = spawn,hide
+    startMapEditor(spec, nil)
+end
+
+-- catalogue rows ({model=,name=,cat=,breakable=}) of category number `index` (1 = original DYOM objects)
+function E.catalogue(index)
+    local category = O.CATEGORIES[index] or O.CATEGORY_ORIGINAL
+    if category == O.CATEGORY_ORIGINAL then return getOriginalItems() end
+    local rows = {}
+    for _, item in ipairs(O.CATALOG) do
+        if category == O.CATEGORY_ALL or item.cat == category then rows[#rows + 1] = item end
+    end
+    return rows
+end
+
 local function placeCurrentObject()
     local s = mapEd
     if not s then return end
@@ -627,7 +671,7 @@ local function setPreviewModel(model)
 end
 
 addEventHandler("onClientPreRender",root,function()
-    local visible = editorOpen and not missionTesting and not mapEd and guiGetVisible(L.window)
+    local visible = editorOpen and not missionTesting and not mapEd and not L.classic and guiGetVisible(L.window)
         and L.selectedPage() == objectsPage and not (L.blocked and L.blocked())
     local model = modelPreview.model
     if not model or not visible then return P.destroy(modelPreview) end
@@ -645,7 +689,7 @@ end)
 
 -- Original DYOM objects, resolved from their model names the first time they are needed.
 local originalItems
-local function getOriginalItems()
+function getOriginalItems()
     if originalItems then return originalItems end
     originalItems = {}
     local unresolved = 0
