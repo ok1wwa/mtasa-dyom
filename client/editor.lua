@@ -12,6 +12,7 @@ for _, id in ipairs(getValidPedModels(false)) do validPlayerSkins[id] = true end
 DyomLayout.setVisible(false)
 local editor = { active = false, testing = false, tool = nil }
 local gui, listGui, clicks, reverseClicks = {}, {}, {}, {}
+local coop = {players={},missions={},lobby={}}
 local missionRows = {}
 local invitePrompt
 local setCursor = showCursor
@@ -2421,6 +2422,83 @@ local function buildGui()
         local cycle = actions[gui.pHealth.button]
         actions[gui.pHealth.button] = function() cycle(); updateLoadout() end
     end
+    local coopPage = shell.coop
+    local function coopGrid(x,y,w,h,columns,empty)
+        local grid = guiCreateGridList(x,y,w,h,false,coopPage)
+        for _,column in ipairs(columns) do guiGridListAddColumn(grid,column[1],column[2]/w) end
+        guiGridListSetSortingEnabled(grid,false)
+        layout.registerList(coopPage,grid,columns,{x=x,y=y,w=w,h=h,rowHeight=24,empty=empty})
+        return grid
+    end
+    coop.playerGrid = coopGrid(10,45,370,142,{{"Players on server",340}},"No players online")
+    coop.missionGrid = coopGrid(410,33,363,429,{{"Mission",205},{"Author",105},{"Obj.",35}},"No saved missions")
+    local invite = button(coopPage,"Invite to co-op",10,193,181,function()
+        local player = coop.players[(selectedIndex(coop.playerGrid) or 0)]
+        local mission = coop.missions[(selectedIndex(coop.missionGrid) or 0)]
+        if not mission then return say("Select a saved mission first.") end
+        if not isElement(player) or player == localPlayer then return say("Select another player first.") end
+        triggerServerEvent("dyom:invite",resourceRoot,mission.key,player,guiCheckBoxGetSelected(coop.randomSkins))
+    end)
+    button(coopPage,"Start co-op",199,193,181,function() triggerServerEvent("dyom:startCoop",resourceRoot) end)
+    coop.lobbyTitle = label(coopPage,"Co-op lobby (1/4)",10,237,230)
+    coop.lobbyGrid = coopGrid(10,264,370,151,{{"Player",210},{"Status",130}},"No lobby members")
+    coop.randomSkins = guiCreateCheckBox(10*scale,425*scale,300*scale,25*scale,"Random guest skins",false,false,coopPage)
+    addEventHandler("onClientGUIClick",coop.randomSkins,function(mouse,state)
+        if mouse == "left" and (not state or state == "up") then
+            triggerServerEvent("dyom:randomGuestSkins",resourceRoot,guiCheckBoxGetSelected(coop.randomSkins))
+        end
+    end,false)
+    function coop.updateInvite()
+        local player = coop.players[selectedIndex(coop.playerGrid) or 0]
+        local mission = coop.missions[selectedIndex(coop.missionGrid) or 0]
+        guiSetEnabled(invite,isElement(player) and player~=localPlayer and mission~=nil)
+    end
+    function coop.updatePlayers(excluded)
+        local selected = coop.players[selectedIndex(coop.playerGrid) or 0]
+        local rows = getElementsByType("player")
+        table.sort(rows,function(a,b) return getPlayerName(a):lower()<getPlayerName(b):lower() end)
+        guiGridListClear(coop.playerGrid)
+        coop.players = {}
+        for _,player in ipairs(rows) do
+            if player~=excluded then
+                coop.players[#coop.players+1] = player
+                addRow(coop.playerGrid,getPlayerName(player)..(player==localPlayer and " (you)" or ""))
+                if selected==player then guiGridListSetSelectedItem(coop.playerGrid,#coop.players-1,1) end
+            end
+        end
+        coop.updateInvite()
+    end
+    function coop.updateLobby(rows)
+        coop.lobby = rows or {}
+        local joined = 1
+        guiGridListClear(coop.lobbyGrid)
+        addRow(coop.lobbyGrid,getPlayerName(localPlayer),"Host")
+        for _,row in ipairs(coop.lobby) do
+            if row.joined then joined=joined+1 end
+            addRow(coop.lobbyGrid,row.name,row.joined and "Joined" or "Invited")
+        end
+        guiSetText(coop.lobbyTitle,("Co-op lobby (%d/4)"):format(joined))
+    end
+    function coop.updateMissions(rows)
+        local selected = coop.missions[selectedIndex(coop.missionGrid) or 0]
+        coop.missions = rows or {}
+        guiGridListClear(coop.missionGrid)
+        for i,mission in ipairs(coop.missions) do
+            addRow(coop.missionGrid,mission.name,mission.author,mission.count)
+            if selected and selected.key==mission.key then guiGridListSetSelectedItem(coop.missionGrid,i-1,1) end
+        end
+        coop.updateInvite()
+    end
+    -- Custom lists are rendered and selected by the layout, not native click events.
+    layout.onListSelection(coopPage,coop.playerGrid,coop.updateInvite)
+    layout.onListSelection(coopPage,coop.missionGrid,coop.updateInvite)
+    coop.updatePlayers()
+    coop.updateLobby(coop.lobby)
+    coop.updateMissions(coop.missions)
+    layout.onTabSelected(coopPage,function()
+        coop.updatePlayers()
+        triggerServerEvent("dyom:requestList",resourceRoot,"coop")
+    end)
     local bottom = 392
     gui.statsPaper = guiCreateGridList(410.5,33,363,429,false,tMission)
     guiGridListAddColumn(gui.statsPaper,"Mission statistics",0.9)
@@ -2429,7 +2507,7 @@ local function buildGui()
     layout.onTabSelected(tMission,refreshStats)
     button(tMission,"Play mission (F5)",10,bottom,181,testMission)
     button(tMission,"Save mission (Ctrl+S)",199,bottom,181,saveMission)
-    button(tMission,"Saved missions & co-op",10,bottom+34,181,openMissions)
+    button(tMission,"Missions",10,bottom+34,181,openMissions)
     button(tMission,"Close editor",199,bottom+34,181,function() executeCommandHandler("dyom") end)
     refresh()
     layout.setVisible(false)
@@ -2442,15 +2520,13 @@ end
 
 
 local function buildList()
-    local W, H = 440, 443
+    local W, H = 440, 281
     listGui.window = guiCreateWindow((sw - W) / 2, (sh - H) / 2, W, H, "Saved missions", false)
     DyomLayout.styleWindow(listGui.window)
     local w = listGui.window
     guiCreateLabel(10,32,55,22,"Search",false,w)
-    local search = guiCreateEdit(65,28,243,25,"",false,w)
-    listGui.grid = guiCreateGridList(10, 59, 298, 173, false, w)
-    listGui.coverCaption = guiCreateLabel(315,101,114,42,"No cover",false,w)
-    guiLabelSetHorizontalAlign(listGui.coverCaption,"center")
+    local search = guiCreateEdit(65,28,365,25,"",false,w)
+    listGui.grid = guiCreateGridList(10, 59, 420, 173, false, w)
     guiGridListSetSortingEnabled(listGui.grid,false)
     guiGridListAddColumn(listGui.grid, "Name", 0.5)
     guiGridListAddColumn(listGui.grid, "Author", 0.3)
@@ -2462,7 +2538,6 @@ local function buildList()
     end
     local function closeList()
         guiSetVisible(listGui.window, false)
-        listGui.coverKey = nil
         restoreEditorCursor()
     end
 
@@ -2489,17 +2564,10 @@ local function buildList()
         guiSetText(confirm,"Delete")
         triggerServerEvent("dyom:delete",resourceRoot,m.key)
     end)
-    local function updateCover()
+    addEventHandler("onClientGUIClick",listGui.grid,function()
         pending = nil
         guiSetText(confirm,"Delete")
-        local selected = current()
-        listGui.coverKey = selected and selected.folder and selected.key or nil
-        if isElement(listGui.cover) then destroyElement(listGui.cover) end
-        guiSetText(listGui.coverCaption,listGui.coverKey and "Loading cover…" or "No cover")
-        guiSetVisible(listGui.coverCaption,true)
-        if listGui.coverKey then triggerServerEvent("dyom:missionPackageCover",resourceRoot,listGui.coverKey) end
-    end
-    addEventHandler("onClientGUIClick",listGui.grid,updateCover,false)
+    end,false)
     function listGui.filter(previous)
         local query = guiGetText(search):lower()
         pending = nil
@@ -2515,15 +2583,7 @@ local function buildList()
                 if previous and previous.key == m.key then selected = #missionRows end
             end
         end
-        if selected then
-            guiGridListSetSelectedItem(listGui.grid,selected-1,1)
-            if not listGui.coverKey then updateCover() end
-        else
-            listGui.coverKey = nil
-            if isElement(listGui.cover) then destroyElement(listGui.cover) end
-            guiSetText(listGui.coverCaption,#missionRows == 0 and "No matches" or "No cover")
-            guiSetVisible(listGui.coverCaption,true)
-        end
+        if selected then guiGridListSetSelectedItem(listGui.grid,selected-1,1) end
     end
     addEventHandler("onClientGUIChanged",search,function() listGui.filter(current()) end,false)
     button(w, "New", 78, 242, 61, function()
@@ -2541,27 +2601,6 @@ local function buildList()
         triggerServerEvent("dyom:requestList",resourceRoot,true)
     end)
     button(w, "Close", 369, 242, 61, closeList)
-    listGui.partner = guiCreateComboBox(10,282,420,135,"Choose a co-op partner",false,w)
-    button(w,"Invite to co-op",10,314,204,function()
-        local m = current()
-        if not m then return say("Select a saved mission first.") end
-        local index = guiComboBoxGetSelected(listGui.partner)
-        local partner = listGui.players[index+1]
-        if not isElement(partner) then return say("Select a player first.") end
-        triggerServerEvent("dyom:invite",resourceRoot,m.key,partner,guiCheckBoxGetSelected(listGui.randomSkins))
-    end)
-    button(w,"Start co-op",226,314,204,function() triggerServerEvent("dyom:startCoop",resourceRoot) end)
-    listGui.lobbyTitle = guiCreateLabel(10,350,200,18,"Co-op lobby (1/4)",false,w)
-    listGui.randomSkins = guiCreateCheckBox(226,349,204,20,"Random guest skins",false,false,w)
-    addEventHandler("onClientGUIClick",listGui.randomSkins,function(button)
-        if button == "left" then
-            triggerServerEvent("dyom:randomGuestSkins",resourceRoot,guiCheckBoxGetSelected(source))
-        end
-    end,false)
-    listGui.lobbyRows = {}
-    for i=1,3 do
-        listGui.lobbyRows[i] = guiCreateLabel(10,369+(i-1)*18,420,18,"",false,w)
-    end
     guiSetVisible(w, false)
 end
 
@@ -2580,16 +2619,6 @@ addEvent("dyom:list", true)
 addEventHandler("dyom:list", resourceRoot, function(list)
     if not listGui.window then buildList() end
     local oldMission = missionRows[selectedIndex(listGui.grid) or 0]
-    local oldPartner = listGui.players and listGui.players[guiComboBoxGetSelected(listGui.partner)+1]
-    guiComboBoxClear(listGui.partner)
-    listGui.players = {}
-    for _,player in ipairs(getElementsByType("player")) do
-        if player ~= localPlayer then
-            local index = guiComboBoxAddItem(listGui.partner,getPlayerName(player))
-            listGui.players[index+1] = player
-            if oldPartner == player then guiComboBoxSetSelected(listGui.partner,index) end
-        end
-    end
     listGui.all = list
     listGui.filter(oldMission)
     guiSetVisible(listGui.window, true)
@@ -2597,26 +2626,26 @@ addEventHandler("dyom:list", resourceRoot, function(list)
     showCursor(true)
 end)
 
-addEvent("dyom:lobby",true)
-addEventHandler("dyom:lobby",resourceRoot,function(rows)
-    if not isElement(listGui.window) then return end
-    local joined = 1
-    for i,label in ipairs(listGui.lobbyRows) do
-        local row = rows[i]
-        if row and row.joined then joined = joined+1 end
-        guiSetText(label,row and (row.name .. (row.joined and "  -  Joined" or "  -  Invited")) or "")
-    end
-    guiSetText(listGui.lobbyTitle,("Co-op lobby (%d/4)"):format(joined))
+addEvent("dyom:coopList",true)
+addEventHandler("dyom:coopList",resourceRoot,function(rows)
+    if coop.updateMissions then coop.updateMissions(rows) else coop.missions = rows or {} end
 end)
 
-local function closeInvitePrompt()
-    local prompt = invitePrompt
-    if not prompt then return end
-    invitePrompt = nil
-    killTimer(prompt.countdownTimer)
-    destroyElement(prompt.window)
-    setCursor(prompt.restoreCursor)
-end
+addEvent("dyom:lobby",true)
+addEventHandler("dyom:lobby",resourceRoot,function(rows)
+    coop.lobby = rows or {}
+    if coop.updateLobby then coop.updateLobby(coop.lobby) end
+end)
+
+addEventHandler("onClientPlayerJoin",root,function()
+    if coop.updatePlayers then coop.updatePlayers() end
+end)
+addEventHandler("onClientPlayerQuit",root,function()
+    if coop.updatePlayers then coop.updatePlayers(source) end
+end)
+addEventHandler("onClientPlayerChangeNick",root,function()
+    if coop.updatePlayers then coop.updatePlayers() end
+end)
 
 addEvent("dyom:invitePrompt",true)
 addEventHandler("dyom:invitePrompt",resourceRoot,function(id,hostName,missionName,timeoutMs)
@@ -2660,20 +2689,6 @@ end)
 addEvent("dyom:closeInvitePrompt",true)
 addEventHandler("dyom:closeInvitePrompt",resourceRoot,function(id)
     if invitePrompt and invitePrompt.id == id then closeInvitePrompt() end
-end)
-
-addEvent("dyom:missionPackageCover",true)
-addEventHandler("dyom:missionPackageCover",resourceRoot,function(key,token)
-    if key ~= listGui.coverKey or not isElement(listGui.coverCaption) then return end
-    if not token then return guiSetText(listGui.coverCaption,"No cover") end
-    DyomMissionAssets.fetch(token,function(path)
-        if listGui.coverKey ~= key or not isElement(listGui.coverCaption) then return end
-        if not path then return guiSetText(listGui.coverCaption,"No cover") end
-        if isElement(listGui.cover) then destroyElement(listGui.cover) end
-        listGui.cover = guiCreateStaticImage(315,48,114,114,path,false,listGui.window)
-        if not isElement(listGui.cover) then return guiSetText(listGui.coverCaption,"No cover") end
-        guiSetVisible(listGui.coverCaption,false)
-    end)
 end)
 
 addEvent("dyom:missionPackageSaved",true)

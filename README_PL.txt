@@ -5,8 +5,8 @@ Edytor ma jeden ciemny motyw z niebieskim oznaczeniem aktywnej zakładki.
 Zakładki wybierasz z paska po lewej. Przycisk minus ukrywa okno,
 a krzyżyk zamyka edytor. Statystyki znajdziesz w Mission.
 W Mission wpiszesz nazwę, nagrodę i opis. Po prawej znajdziesz
-przewijane statystyki misji. Saved missions & co-op otwiera
-bibliotekę z wyszukiwaniem po nazwie misji lub autorze oraz lobby.
+przewijane statystyki misji. Missions otwiera bibliotekę z wyszukiwaniem
+po nazwie misji lub autorze. Zakładka Co-op zawiera zaproszenia i lobby.
 W Settings ustawisz pogodę, godzinę, zegar misji, dźwięk i skrót menu.
 Suwak Text size od razu aktualizuje podgląd tekstu po prawej.
 
@@ -292,8 +292,9 @@ Uprawnienia serwera
 
 Kooperacja dla 2–4 graczy
 1. Gracze muszą być na tym samym serwerze i poza pojazdem. Host otwiera
-   /missions, zaznacza zapisaną misję i używa Invite to co-op osobno dla
-   każdego z maksymalnie trzech gości.
+   zakładkę Co-op, wybiera zapisaną misję po prawej i gracza po lewej,
+   a następnie używa Invite to co-op osobno dla każdego z maksymalnie
+   trzech gości.
 2. Goście widzą okno z nickiem hosta i nazwą misji. Mają 60 sekund na
    kliknięcie „Zaakceptuj” lub „Odrzuć”. Nadal działają polecenia /dyomjoin
    i /dyomdecline. Polecenie /dyomdecline pozwala też opuścić lobby,

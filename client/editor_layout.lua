@@ -185,7 +185,7 @@ end
 function L.isPanel(parent)
     return parent==L.window or parent==L.mission or parent==L.actors or parent==L.vehicles
         or parent==L.pickups or parent==L.objectives or parent==L.player or parent==L.settings
-        or parent==L.objects
+        or parent==L.objects or parent==L.coop
 end
 -- The underlying edit owns keyboard focus, selection and clipboard handling.
 local inputs = {}
@@ -263,6 +263,12 @@ function L.registerList(page,grid,columns,options)
     if paper.right then rightLists[page] = paper end
     guiSetVisible(grid,false)
     return function() paper.offset = 0 end
+end
+
+function L.onListSelection(page,grid,callback)
+    for _,paper in ipairs(pageLists[page] or {}) do
+        if paper.grid==grid then paper.select=callback; return end
+    end
 end
 
 function L.createRightList(page,options)
@@ -993,7 +999,7 @@ addEventHandler("onClientRender",root,function()
     for _,tab in ipairs(tabs) do if tab.page == selected then pageTitle = tab.label end end
     local subtitles = {[L.actors]="Mission actors",[L.vehicles]="Mission vehicles",[L.player]="Player preview",
         [L.pickups]="Mission pick-ups",[L.objects]="Placed objects",[L.objectives]="Objective sequence",
-        [L.settings]="Text preview",[L.mission]="Mission statistics"}
+        [L.settings]="Text preview",[L.mission]="Mission statistics",[L.coop]="Saved missions"}
     drawFrame(pageTitle,subtitles[selected] or pageTitle)
     stroke(792,121,805,121,colors.ink,1.5)
     stroke(830,115,842,127,colors.ink,1.5)

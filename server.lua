@@ -3852,7 +3852,7 @@ addEventHandler("dyom:save", resourceRoot, function(m)
     if c.reward > 0 and not c.rewardApproved then msg(p,"Reward saved as a draft. An approved account must save to enable payouts.") end
 end)
 
-local function sendList(p,index)
+local function sendList(p,index,eventName)
     local out = {}
     for key, info in pairs(index or loadIndex()) do
         if type(info) == "table" and not info.hiddenLegacy and not info.missing then
@@ -3860,7 +3860,7 @@ local function sendList(p,index)
         end
     end
     table.sort(out, function(a, b) return tostring(a.name):lower() < tostring(b.name):lower() end)
-    triggerClientEvent(p, "dyom:list", resourceRoot, out)
+    triggerClientEvent(p, eventName or "dyom:list", resourceRoot, out)
     sendLobby(p)
 end
 
@@ -3868,10 +3868,13 @@ local lastListRequest = setmetatable({},{__mode="k"})
 addEventHandler("dyom:requestList", resourceRoot, function(explicit)
     if source ~= resourceRoot or not client or busy(client) then return end
     local now = getTickCount()
-    if lastListRequest[client] and now-lastListRequest[client] < 350 then return end
-    lastListRequest[client] = now
+    local requestKind = explicit == "coop" and "coop" or "library"
+    local recent = lastListRequest[client] or {}
+    if recent[requestKind] and now-recent[requestKind] < 350 then return end
+    recent[requestKind] = now
+    lastListRequest[client] = recent
     local index,count,skipped,reason = refreshLibrary()
-    sendList(client,index)
+    sendList(client,index,explicit == "coop" and "dyom:coopList" or nil)
     if explicit == true then
         if reason then return msg(client,reason) end
         msg(client,("Library refreshed. Imported: %d. Skipped: %d."):format(count,skipped))
@@ -4113,7 +4116,7 @@ end)
 
 local function startCoop(host)
     local lobby = lobbies[host]
-    if not lobby then return msg(host,"Open /missions and invite a co-op partner first.") end
+    if not lobby then return msg(host,"Open the Co-op tab and invite a partner first.") end
     if not available(host) then return msg(host,"You must be available and on foot.") end
     local members = {}
     for member,invite in pairs(lobby.members) do
