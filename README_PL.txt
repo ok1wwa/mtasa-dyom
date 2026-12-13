@@ -17,9 +17,11 @@ postaci znajdziesz dane gracza i listę wyposażenia.
 
 W Actors wyszukasz aktora po nazwie, ID lub modelu. Filtry grupy i celu
 pojawienia się można łączyć. Aby zmienić kolejność, wyczyść filtry.
+Add actor otwiera przeglądarkę skinów, a po wyborze rozpoczyna umieszczanie.
+Skin istniejącego aktora można zmienić w oknie Edit. Move ustawia pozycję i obrót.
 Zaznacz aktora i edytuj pola po prawej. Apply changes zapisuje zmiany,
-a Cancel przywraca dane zaznaczonego aktora. Przed przejściem do More
-options lub zmianą zaznaczenia zatwierdź edycję.
+a Cancel przywraca dane zaznaczonego aktora. Przed przejściem do Edit
+lub zmianą zaznaczenia zatwierdź edycję.
 
 W Vehicles wybierz Browse vehicles, aby wybrać i umieścić nowy pojazd.
 Wyszukiwarka nad listą filtruje pojazdy już umieszczone w misji.
