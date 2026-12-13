@@ -28,13 +28,23 @@ local function noteAction(e,action,duration)
     session.actions[e] = {name=action,untilTime=elapsed()+duration}
 end
 
+local function sound(e,name)
+    if not session or not session.ids[e] then return end
+    local sounds = session.clip.sounds
+    if #sounds>=8192 then return end
+    local x,y,z = getElementPosition(e)
+    sounds[#sounds+1]={t=elapsed(),name=name,x=x,y=y,z=z,interior=getElementInterior(e)}
+end
+
 local function damage(attacker,weapon)
     if not session then return end
+    sound(source,"impact")
     noteAction(source,"hit",260)
     if attacker and weapon and weapon<=15 then noteAction(attacker,"strike",350) end
 end
 local function shot()
-    noteAction(source,"shot",180)
+    sound(source,"shot")
+    noteAction(source,"shot",140)
 end
 addEventHandler("onClientPlayerDamage",root,damage)
 addEventHandler("onClientPedDamage",root,damage)
@@ -61,7 +71,7 @@ local function sample()
             interior=getElementInterior(e),alpha=getElementAlpha(e)}
         if kind == "vehicle" then
             f.engine,f.lights = getVehicleEngineState(e),getVehicleOverrideLights(e)
-            f.broken = isVehicleBlown(e)
+            f.broken = s.wrecks[e] or isVehicleBlown(e) or false
             f.c1,f.c2,f.c3,f.c4 = getVehicleColor(e)
         elseif kind ~= "object" then
             if kind=="player" then f.shot=s.shot or false end
@@ -71,16 +81,28 @@ local function sample()
             f.action = action and action.untilTime>=t and action.name or false
             if not f.action and getPedControlState(e,"fire") then
                 if f.item<=15 then f.action="strike"
-                elseif f.item>=22 and f.item<=34 then f.action="shot" end
+                end
             end
             local track = clip.tracks[id]
             local last = track[#track]
             f.actionStart = f.action and (last and last.action==f.action and last.actionStart or t) or false
             local car = getPedOccupiedVehicle(e)
             f.vehicle,f.seat = s.ids[car] or false,getPedOccupiedVehicleSeat(e) or false
+            if e==localPlayer then f.pose=not car and R.skeleton(e) or false end
             local block,anim = getPedAnimation(e)
             f.block,f.anim = block or false,anim or false
             f.move,f.dead = getPedMoveState(e) or false,isPedDead(e)
+            f.progress = anim and getPedAnimationProgress and getPedAnimationProgress(e) or -1
+            f.distance = 0
+            if last and not last.removed and not f.vehicle and not f.dead and last.move==f.move
+                and last.shot==f.shot and last.interior==f.interior and not last.vehicle then
+                local delta = math.sqrt((x-last.x)^2+(y-last.y)^2)
+                if delta<3 then
+                    f.distance = last.distance+delta
+                    local step = R.stride[f.move]
+                    if step and math.floor(f.distance/step)>math.floor(last.distance/step) then sound(e,"step") end
+                end
+            end
         end
         R.append(clip,clip.tracks[id],f)
     end
@@ -119,12 +141,23 @@ local function record()
     end
 end
 
+-- Capture destruction even if the vehicle despawns before the next timer tick.
+addEventHandler("onClientVehicleExplode",resourceRoot,function()
+    if not session or not session.ids[source] then return end
+    session.wrecks[source]=true
+    sound(source,"wreck")
+    record()
+end)
+addEventHandler("onClientVehicleRespawn",resourceRoot,function()
+    if session then session.wrecks[source]=nil end
+end)
+
 addEventHandler("dyom:started",resourceRoot,function(host,guests)
     R.stop(true)
     finish()
     R.inMission = true
     if not R.enabled then return end
-    session = {clip=R.newClip(),start=getTickCount(),ids={[localPlayer]=1},live={},members={},actions={}}
+    session = {clip=R.newClip(),start=getTickCount(),ids={[localPlayer]=1},live={},members={},actions={},wrecks={}}
     if host then session.members[host] = true end
     for _,guest in ipairs(guests or {}) do session.members[guest] = true end
     session.clip.tracks[1] = {kind="player",localPlayer=true}

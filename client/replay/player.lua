@@ -43,7 +43,7 @@ local function animation(f)
 end
 
 local lengths = {strike=450,shot=220,hit=300}
-local function pose(e,f,old,p)
+local function pose(e,f,old,p,b,k)
     if not old or old.item~=f.item then
         if f.item>0 then givePedWeapon(e,f.item,1,true)
         elseif old then setPedWeaponSlot(e,0) end
@@ -71,7 +71,17 @@ local function pose(e,f,old,p)
         local _,anim = getPedAnimation(e)
         if anim then setPedAnimationSpeed(e,anim,speed) end
     end
-    if f.action and not f.dead and (p.snap or not old or old.actionStart~=f.actionStart) then
+    if anim and not f.dead and not f.action and f.anim and f.progress>=0 then
+        local phase = f.progress
+        if b.anim==f.anim and b.progress>=0 then
+            phase = (phase+((b.progress-phase)%1)*k)%1
+        end
+        setPedAnimationProgress(e,anim,phase)
+    elseif anim and not f.dead and not f.action and not f.anim and R.stride[f.move] then
+        local distance = f.distance
+        if b.move==f.move and b.distance>=distance then distance=distance+(b.distance-distance)*k end
+        setPedAnimationProgress(e,anim,(distance/(2*R.stride[f.move]))%1)
+    elseif f.action and not f.dead and (p.snap or not old or old.actionStart~=f.actionStart) then
         local phase = (p.time-f.actionStart)/lengths[f.action]
         setPedAnimationProgress(e,anim,loop and phase%1 or math.min(phase,1))
     end
@@ -79,15 +89,21 @@ end
 
 local function update(p,id,track)
     local a,b,k = R.at(track,p.time)
+    if id==1 then
+        p.fromPose = a and a.pose
+        p.toPose,p.blend = b and b.pose or p.fromPose,k
+    end
     if not a then return remove(p,id) end
     local e,old = p.elements[id],p.last[id]
-    if not isElement(e) or old.model ~= a.model then
+    if not isElement(e) or old.model ~= a.model or (old.broken and not a.broken) then
         remove(p,id)
         e,old = spawn(track.kind,a),nil
         if not e then return end
         p.elements[id] = e
         if (track.kind=="player" or track.kind=="ped") and isElement(p.light) then
             engineApplyShaderToWorldTexture(p.light,"*",e)
+            engineRemoveShaderFromWorldTexture(p.light,"*flash*",e)
+            engineRemoveShaderFromWorldTexture(p.light,"*muzzle*",e)
         end
     end
     if track.kind=="object" and old==a and #track==1 then return end
@@ -96,23 +112,26 @@ local function update(p,id,track)
         setElementInterior(e,a.interior)
         setElementAlpha(e,a.alpha)
         if track.kind=="vehicle" then
-            if not old or old.broken ~= a.broken then
-                -- Represent a wreck without causing an explosion in the editor.
-                for panel=0,6 do setVehiclePanelState(e,panel,a.broken and 2 or 0) end
+            if a.broken and not (old and old.broken) then
+                setVehicleDamageProof(e,false)
+                blowVehicle(e,false)
+                setElementFrozen(e,true)
+                setElementCollisionsEnabled(e,false)
             end
             setVehicleEngineState(e,a.engine and not a.broken)
             setVehicleOverrideLights(e,a.lights)
-            setVehicleColor(e,a.c1,a.c2,a.c3,a.c4)
+            if not a.broken then setVehicleColor(e,a.c1,a.c2,a.c3,a.c4) end
         end
         p.last[id] = a
     end
-    if (track.kind=="ped" or track.kind=="player") and pose(e,a,old,p) then return end
+    if (track.kind=="ped" or track.kind=="player") and pose(e,a,old,p,b,k) then return end
     setElementPosition(e,a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k,a.z+(b.z-a.z)*k,false)
     setElementRotation(e,R.angle(a.rx,b.rx,k),R.angle(a.ry,b.ry,k),R.angle(a.rz,b.rz,k),"default",true)
 end
 
 function R.seek(t)
     local p = R.playing
+    R.stopSounds(p)
     p.snap = true
     p.time = math.min(R.clip.duration,math.max(0,t))
     if p.time == R.clip.duration then p.paused = true end
@@ -124,6 +143,7 @@ end
 
 local function render(ms)
     local p = R.playing
+    local previous = p.time
     if not p.paused then
         p.time = math.min(R.clip.duration,p.time+ms*p.rate)
         if p.time == R.clip.duration then p.paused = true end
@@ -133,6 +153,7 @@ local function render(ms)
             if (track.kind=="vehicle") == (pass==1) then update(p,id,track) end
         end
     end
+    R.audio(p,previous)
     p.speed = p.paused and 0 or p.rate
     R.camera(p,ms/1000)
     p.snap = false
@@ -141,7 +162,9 @@ end
 function R.stop(interrupted)
     local p = R.playing
     if not p then return end
+    R.stopSounds(p)
     R.playing = nil
+    removeEventHandler("onClientPedsProcessed",root,R.applySkeleton)
     removeEventHandler("onClientRender",root,R.overlay)
     removeEventHandler("onClientPreRender",root,render)
     removeEventHandler("onClientKey",root,R.key)
@@ -164,7 +187,7 @@ end
 function R.play()
     if R.playing or R.inMission or dyomCameraBusy() or not R.clip then return end
     local matrix = {getCameraMatrix()}
-    R.playing = {elements={},last={},time=0,rate=1,target=1,alpha=getElementAlpha(localPlayer),
+    R.playing = {sounds={},elements={},last={},time=0,rate=1,target=1,alpha=getElementAlpha(localPlayer),
         cursor=getCursorAlpha(),matrix=matrix,subject=getCameraTarget(),interior=getCameraInterior(),
         x=matrix[1],y=matrix[2],z=matrix[3],yaw=0,pitch=0}
     local p = R.playing
@@ -176,6 +199,7 @@ function R.play()
     setElementAlpha(localPlayer,0)
     -- Keep the editor cursor's control lock while hiding the pointer.
     setCursorAlpha(0)
+    addEventHandler("onClientPedsProcessed",root,R.applySkeleton)
     addEventHandler("onClientRender",root,R.overlay)
     addEventHandler("onClientPreRender",root,render)
     addEventHandler("onClientKey",root,R.key,true,"high+10")
