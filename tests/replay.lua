@@ -426,6 +426,55 @@ R.stop()
 assert(live==0)
 print("Local paths, door ratios, object scale and independent slow/smooth camera passed.")
 
+-- The lid and visible tray props follow the vehicle and reconstruct on seek.
+local prop={x=2,y=0}
+function getObjectScale() return 0.5,0.5,0.5 end
+function getElementAttachedTo(e) return e.parent end
+function attachElements(e,parent,x,y,z) e.parent,e.offset=parent,{x,y,z}; return true end
+local showProp=false
+DyomTrunk={visitVisibleProps=function(visit)
+    if showProp then visit(prop,car,0,-1,0.5,0,0,0) end
+end}
+world.vehicle,world.object={car},{}
+car[1]=0
+local hour,minute,weather,minuteDuration=19,20,4,1250
+function getTime() return hour,minute end
+function getWeather() return weather end
+function getMinuteDuration() return minuteDuration end
+function setTime(h,m) hour,minute=h,m end
+function setWeather(w) weather=w end
+function setMinuteDuration(d) minuteDuration=d end
+now=7000
+handlers["dyom:started"]()
+now=7010
+handlers["dyom:env"](8,8,15)
+now,car[1],showProp=7050,1,true
+handlers.onClientPedsProcessed()
+now=7100
+handlers["dyom:env"](12,-1,0)
+now,car[1],showProp=7150,0,false
+handlers.onClientPedsProcessed()
+now=7200
+handlers["dyom:ended"]()
+R.play()
+assert(hour==8 and minute==15 and weather==8)
+R.key("space",true)
+local function at(t)
+    R.seek(t)
+    handlers.onClientPreRender(0)
+end
+at(25)
+assert(R.playing.elements[2][1]==0.5 and not R.playing.elements[3])
+at(75)
+assert(R.playing.elements[3].parent==R.playing.elements[2] and R.playing.elements[3].offset[2]==-1)
+at(160)
+assert(weather==12 and hour==8 and R.playing.elements[2][1]==0 and not R.playing.elements[3])
+at(75)
+assert(weather==8 and R.playing.elements[3].parent==R.playing.elements[2])
+R.stop()
+assert(hour==19 and minute==20 and weather==4 and minuteDuration==1250 and live==0)
+print("Replay trunk lid, contents and the mission environment survive seeking.")
+
 -- Exercise the separate object editor and its delayed post-mission rebuild.
 local pending
 function setTimer(fn) pending=fn end

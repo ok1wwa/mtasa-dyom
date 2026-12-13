@@ -99,6 +99,16 @@ local function syncTrunkProps(state)
     end
 end
 
+-- Only expose visual props that this client can see in the trunk view.
+function T.visitVisibleProps(visit)
+    if not view then return end
+    for _,prop in pairs(view.props) do
+        if isElement(prop.object) then
+            visit(prop.object,view.vehicle,getElementAttachedOffsets(prop.object))
+        end
+    end
+end
+
 local function closeView(smooth, notify)
     local current = view
     if not current then

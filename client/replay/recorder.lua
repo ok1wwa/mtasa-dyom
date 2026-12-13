@@ -51,7 +51,7 @@ local function sample(only,t)
     t=t or elapsed()
     clip.duration = t
     local dim = getElementDimension(localPlayer)
-    local function capture(e,kind)
+    local function capture(e,kind, mountedOn, ax,ay,az,arx,ary,arz)
         if getElementDimension(e) ~= dim then return end
         local id = s.ids[e]
         if not id then
@@ -70,12 +70,16 @@ local function sample(only,t)
             f.localCar = e==getPedOccupiedVehicle(localPlayer)
             if not f.broken and getVehicleType(e)=="Automobile" then
                 -- MTA door indices 2..5 are the four passenger compartment doors.
-                for door=2,5 do f[door]=getVehicleDoorOpenRatio(e,door) or 0 end
+                for door=1,5 do f[door]=getVehicleDoorOpenRatio(e,door) or 0 end
             end
             R.wheelFX(s,e,f)
             f.c1,f.c2,f.c3,f.c4 = getVehicleColor(e)
         elseif kind=="object" then
             f.sx,f.sy,f.sz=getObjectScale(e)
+            if mountedOn then
+                f.mount=s.ids[mountedOn]
+                f.ax,f.ay,f.az,f.arx,f.ary,f.arz=ax,ay,az,arx,ary,arz
+            end
         else
             if f.model==0 then f.look=appearance(e,clip.tracks[id]) end
             f.item = getPedWeapon(e) or 0
@@ -117,9 +121,16 @@ local function sample(only,t)
         return
     end
     -- Reserve track 1 for the camera's initial subject. Resolve cars before seats.
+    local trunkProps={}
     for _,kind in ipairs({"vehicle","ped","object","player"}) do
+        if kind=="object" and DyomTrunk and DyomTrunk.visitVisibleProps then
+            DyomTrunk.visitVisibleProps(function(prop,vehicle,x,y,z,rx,ry,rz)
+                trunkProps[prop]=true
+                if s.live[vehicle]==t then capture(prop,"object",vehicle,x,y,z,rx,ry,rz) end
+            end)
+        end
         for _,e in ipairs(getElementsByType(kind,kind=="player" and root or resourceRoot,true)) do
-            if e ~= localPlayer and (kind ~= "player" or s.members[e]) then capture(e,kind) end
+            if not trunkProps[e] and e ~= localPlayer and (kind ~= "player" or s.members[e]) then capture(e,kind) end
         end
     end
     capture(localPlayer,"player")
@@ -243,3 +254,19 @@ addEventHandler("dyom:cutscene",resourceRoot,function(o)
 end)
 addEventHandler("dyom:banner",resourceRoot,function(title) event(tostring(title)) end)
 addEventHandler("onClientPlayerWasted",localPlayer,function() event("Player wasted") end)
+
+-- The mission sends its initial environment after dyom:started. Treat that
+-- first message as the clip baseline, even if spawning took a few frames.
+addEventHandler("dyom:env",resourceRoot,function(weather,hour,minute)
+    if not session then return end
+    local timeline=session.clip.environment or {}
+    session.clip.environment=timeline
+    local previous=timeline[#timeline]
+    local h,m=getTime()
+    timeline[#timeline+1]={
+        t=previous and elapsed() or 0,
+        weather=weather>=0 and weather or (previous and previous.weather or getWeather()),
+        hour=hour>=0 and hour or (previous and previous.hour or h),
+        minute=hour>=0 and (minute or 0) or (previous and previous.minute or m),
+    }
+end,false,"low")
