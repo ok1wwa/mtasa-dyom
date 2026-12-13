@@ -90,10 +90,11 @@ function DyomVehiclePanel.create(parent,scale,options)
                 section.rows[#section.rows+1]=row; panel.fields[key]=row
             end
         end
-        if group.name=="Vehicle route" then
+        if group.name=="Vehicle route" or group.actions then
             section.actions={}
-            local labels={"Record vehicle route","Clear route","Draw route (freecam)","Ghost preview: Off"}
-            local callbacks={"record","clear","draw","ghost"}
+            section.actionBreak=group.actionBreak
+            local labels=group.actions or {"Record vehicle route","Clear route","Draw route (freecam)","Ghost preview: Off"}
+            local callbacks=group.callbacks or {"record","clear","draw","ghost"}
             for i,label in ipairs(labels) do
                 local action={}
                 action.border=guiCreateStaticImage(2*scale,0,171*scale,25*scale,"client/ui/panel.png",false,pane)
@@ -113,7 +114,7 @@ function DyomVehiclePanel.create(parent,scale,options)
                 addEventHandler("onClientGUIClick",action.button,function(b,state)
                     if b=="left" and (not state or state=="up") and options.actions and options.actions[callback] then options.actions[callback]() end
                 end,false)
-                if i==4 and dyomGhostRegisterButton then dyomGhostRegisterButton(action.title) end
+                if group.name=="Vehicle route" and i==4 and dyomGhostRegisterButton then dyomGhostRegisterButton(action.title) end
                 section.actions[i]=action
             end
         end
@@ -124,7 +125,12 @@ function DyomVehiclePanel.create(parent,scale,options)
             guiSetPosition(s.border,2*scale,y*scale,false); guiSetPosition(s.background,3*scale,(y+1)*scale,false)
             guiSetPosition(s.title,2*scale,y*scale,false); guiSetPosition(s.button,2*scale,y*scale,false)
             guiSetText(s.title,(s.open and "-  " or "+  ")..s.name); y=y+29
+            local firstPairY
             for _,r in ipairs(s.rows) do
+                if s.open and s.actionBreak==r.field.key then
+                    firstPairY=y+4
+                    y=y+38
+                end
                 guiSetVisible(r.label,s.open); guiSetVisible(r.control,s.open and not r.button)
                 if r.slot then
                     local x=4+((r.slot-1)%3)*116
@@ -150,21 +156,28 @@ function DyomVehiclePanel.create(parent,scale,options)
             if s.actions then
                 for i,action in ipairs(s.actions) do
                     local x=2+((i-1)%2)*179
-                    local ay=s.open and (y+math.floor((i-1)/2)*30) or 0
+                    local ay=0
+                    if s.open then
+                        local pair=math.floor((i-1)/2)
+                        ay=firstPairY and pair==0 and firstPairY or y+(pair-(firstPairY and 1 or 0))*30
+                    end
                     for _,element in ipairs({action.border,action.fill,action.title,action.button}) do guiSetVisible(element,s.open) end
                     guiSetPosition(action.border,x*scale,ay*scale,false)
                     guiSetPosition(action.fill,(x+1)*scale,(ay+1)*scale,false)
                     guiSetPosition(action.title,x*scale,ay*scale,false)
                     guiSetPosition(action.button,x*scale,ay*scale,false)
                 end
-                if s.open then y=y+60 end
+                if s.open then y=y+(math.ceil(#s.actions/2)-(firstPairY and 1 or 0))*30 end
             end
         end
     end
     function panel.load(vehicle)
         panel.vehicle=vehicle; panel.loading=true
         for key,row in pairs(panel.fields) do
-            local value=vehicle and vehicle[key]; if value==nil then value=row.field.default end
+            local source=vehicle
+            if source and row.field.section then source=source[row.field.section] end
+            local value=source and source[key]
+            if value==nil then value=row.field.default end
             if key=="spawn" or key=="hide" or key=="survive" then
                 row.values={0}; guiComboBoxClear(row.control)
                 guiComboBoxAddItem(row.control,key=="spawn" and "Mission start" or key=="hide" and "Never" or "Disabled")
