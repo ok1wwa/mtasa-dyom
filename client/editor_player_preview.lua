@@ -140,10 +140,11 @@ addEventHandler("onClientRender",root,function()
 end,true,"high+2")
 
 function V.draw(x,y,size,postGUI,width)
+    local cropHeight = width and crop*0.75 or crop
     width = width or size
     if status == "ready" then
-        local cropWidth = math.min(feedWidth,crop*width/size)
-        dxDrawImageSection(x,y,width,size,(feedWidth-cropWidth)/2,(feedHeight-crop)/2,cropWidth,crop,feed,0,0,0,
+        local cropWidth = math.min(feedWidth,cropHeight*width/size)
+        dxDrawImageSection(x,y,width,size,(feedWidth-cropWidth)/2,(feedHeight-cropHeight)/2,cropWidth,cropHeight,feed,0,0,0,
             tocolor(255,255,255),postGUI)
     else
         local text = status == "unavailable" and "Preview unavailable" or "Loading preview..."
