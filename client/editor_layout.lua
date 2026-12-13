@@ -1,7 +1,7 @@
 local sw,sh = guiGetScreenSize()
 -- Keep the page coordinate system stable when the frame is resized or dragged.
 local frame = {x=-76,y=100,w=933,h=531,header=42}
-local scale = math.min(1.05*math.min(0.86,math.max(0.76,sh/1100)),(sw-24)/frame.w,(sh-24)/frame.h)
+local scale = math.min(1.15*1.05*math.min(0.86,math.max(0.76,sh/1100)),(sw-24)/frame.w,(sh-24)/frame.h)
 local left = sw-(frame.x+frame.w)*scale-16
 local top = (sh-frame.h*scale)/2-frame.y*scale
 local pageX,pageY = 58,151
