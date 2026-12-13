@@ -30,12 +30,23 @@ end
 addEventHandler("dyom:playerRoute", resourceRoot, function(data)
     stop()
     if type(data) ~= "table" or type(data.points) ~= "table" or #data.points == 0 then return end
-    route = { points = data.points, index = 1, speed = data.speed or "walk", lock = data.lock ~= false, objective = data.objective, cutscene = data.cutscene }
+    route = { points = data.points, index = 1, speed = data.speed or "walk", lock = data.lock ~= false, objective = data.objective,
+        cutscene = data.cutscene, cinematic = data.cinematic }
     if route.lock then toggleAllControls(false, true, false) end
 end)
 
--- the next objective (or the end of the mission) always releases the player
-addEventHandler("dyom:objective", resourceRoot, function() stop() end)
+-- the next objective (or the end of the mission) always releases the player; a route filmed by cutscenes goes on
+-- through the cutscenes that follow and ends when play resumes
+addEventHandler("dyom:objective", resourceRoot, function()
+    if route and route.cinematic then
+        local current = route
+        setTimer(function()
+            if route == current and not dyomCutsceneActive then stop() end
+        end, 250, 1)
+        return
+    end
+    stop()
+end)
 addEventHandler("dyom:started", resourceRoot, stop)
 addEventHandler("dyom:ended", resourceRoot, stop)
 addEventHandler("onClientPlayerWasted", localPlayer, stop)
@@ -45,7 +56,11 @@ addEventHandler("onClientPreRender", root, function()
     if not route then return end
     if isPedDead(localPlayer) or isPedInVehicle(localPlayer) then return stop() end
     -- Route controls run before the cutscene camera in the render loop.
-    if route.cutscene and not dyomShotReady(route.cutscene) then return end
+    -- (only until its first shot is up: the walk then goes on through the cutscenes that follow)
+    if route.cutscene and not route.shotSeen then
+        if not dyomShotReady(route.cutscene) then return end
+        route.shotSeen = true
+    end
     local x, y, z = getElementPosition(localPlayer)
     local points = route.points
     local point = points[route.index]
