@@ -146,3 +146,18 @@ assert(live==0 and not handlers.onClientPreRender and not handlers.onClientRende
 local remote={{t=0,hold=100,x=0,y=0,z=0},{t=150,x=3,y=0,z=0}}
 assert(select(3,R.at(remote,75))==0.5)
 print("Replay outfits, actions, HUD, mouse, FOV, sampling, interpolation, seeking, seats, speed and cleanup passed.")
+
+-- A filmed walk must not leak into the preceding objective or a short local stop.
+now,localPlayer.x=1000,1
+handlers["dyom:started"]()
+now,localPlayer.x=1050,5
+handlers["dyom:cutscene"]({objective=2})
+now=1100
+handlers.sample()
+now,localPlayer.x=1150,6
+handlers.sample()
+handlers["dyom:ended"]()
+local filmed=R.clip.tracks[1]
+assert(R.clip.events[1].t==50 and R.clip.events[1].label=="Cutscene 2")
+assert(select(3,R.at(filmed,49))==0 and R.at(filmed,50).x==5)
+assert(select(3,R.at(filmed,75))==0 and select(3,R.at(filmed,125))==0.5)

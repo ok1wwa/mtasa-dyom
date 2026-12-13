@@ -23,3 +23,9 @@ W zakładce Replay można wyłączyć domyślne nagrywanie, odtworzyć ostatnią
 Zapisywane są dostępne klientowi postacie uczestników oraz streamowane pojazdy, aktorzy i obiekty zasobu w wymiarze gracza. Zniknięcie ze streamingu wygląda jak usunięcie. Krótkie zdarzenia między próbkami mogą zniknąć. Ponowne rozpoczęcie zamyka poprzednią próbę. Śmierć i wrak są przybliżone pozą i uszkodzeniem paneli. Wejście do auta jest zmianą miejsca bez pełnej animacji. Animacje ataku i trafienia są przybliżone, bez symulacji obrażeń i pocisków. Faza animacji po przewinięciu, kolory niestandardowe, modyfikacje aut, dźwięk, efekty, znaczniki, pogoda i fizyka nie są wiernie rekonstruowane. Otoczenie poza kopiami pozostaje światem edytora. Brakujące modele mogą powodować luki.
 
 Przed zwiększeniem limitów warto zmierzyć pamięć i czas klatki w dużej misji kooperacyjnej. Następny krok to zapis fazy animacji i dokładniejsze zdarzenia dla krótkotrwałych elementów.
+
+## Trasa gracza i cutscenka
+
+Trasa bezpośrednio przed cutscenką rozpoczyna się po ustawieniu pierwszego kadru. W edytorze zaznaczenie „Finish the route before a following cutscene” nadal wymusza przejście trasy przed ujęciem. W importowanych misjach DYOM trasa legacyWalk bezpośrednio przed cutscenką korzysta z czasu tego ujęcia. Jeśli ujęcie jest krótsze niż trasa, kolejny cel przerywa marsz.
+
+Do testu ustaw trasę, trzysekundową cutscenkę i kolejny cel. Sprawdź oba ustawienia opcji oraz pominięcie ujęcia. W Replay cofnij do początku oznaczonego „Cutscene”. Pozycja z ujęcia nie powinna wpływać na ruch przed nim. Replay zachowuje własną kamerę.

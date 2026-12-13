@@ -2676,6 +2676,7 @@ function beginObjective(s)
             ex=o.ex,ey=o.ey,ez=o.ez,elx=o.elx,ely=o.ely,elz=o.elz,
         },subject or false,p)
         if s.cinematicRoute then
+            s.cinematicRoute.cutscene = s.idx
             triggerClientEvent(p,"dyom:playerRoute",resourceRoot,s.cinematicRoute)
             attachRouteFollowers(s)
             s.cinematicRoute = nil

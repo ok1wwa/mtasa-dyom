@@ -223,6 +223,10 @@ function dyomStopCutscene()
     if c.onFinish then c.onFinish() end
 end
 
+function dyomShotReady(objective)
+    return cut and not cut.preview and cut.o.objective == objective and cut.frameSet
+end
+
 function dyomCameraBusy()
     if DyomReplay and DyomReplay.playing then return true end
     return cut ~= nil or free ~= nil
@@ -407,6 +411,7 @@ addEventHandler("onClientPreRender", root, function(msec)
             roll = math.sin(a * 1.9 + 0.8) * strength * 0.25 * fade
         end
         setCameraMatrix(x, y, z, lx, ly, lz, roll, cut.o.fov or 70)
+        cut.frameSet = not cut.waitingLoad and not cut.waitingAudio
         if cut.preview and now - cut.t0 >= cut.o.seconds * 1000 + 400 then dyomStopCutscene() end
     elseif free then
         updateFree(dt)

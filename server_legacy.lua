@@ -1390,11 +1390,19 @@ end
 
 DyomLegacy.objective = {}
 local GAIT_SPEED = {1.6,4.5,7,1.2}
+local GAIT_NAME = {"walk","run","sprint","crouch"}
 
 DyomLegacy.objective.legacyWalk = function(s,o,p)
     local points = D and D.waypoints(o.path)
     if not points or #points == 0 or isPedInVehicle(p) then
         return DyomCore.after(s,150,function() DyomCore.advance(p) end,s.objTimers)
+    end
+    -- Imported walks immediately before a shot use the native filmed route.
+    -- The cutscene owns the timer, so do not start a separate legacy walk.
+    local nextObjective = s.m.objectives[s.idx+1]
+    if nextObjective and nextObjective.type=="cutscene" then
+        s.cinematicRoute = {points=points,speed=GAIT_NAME[o.gait],lock=true,objective=s.idx}
+        return DyomCore.after(s,50,function() DyomCore.advance(p) end,s.objTimers)
     end
     s.legacyWalkId = (s.legacyWalkId or 0)+1
     local id = s.legacyWalkId
