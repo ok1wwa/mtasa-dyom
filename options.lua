@@ -277,7 +277,7 @@ D.pickups = fields(stage(false),position,{
     c("kind","Pick-up type","object",{"object","weapon","health","armour","bribe","jetpack"}),
     n("model","Object model ID",1274,321,19999),n("weapon","Weapon ID",28,1,46),
     n("ammo","Ammo",100,1,9999),n("amount","Health / armour amount",50,1,100),
-    c("respawn","Respawn seconds (0 = never)",0,{0,10,30,60}),
+    n("respawn","Respawn seconds (0 = never)",0,0,2147483), -- converted to signed 32-bit milliseconds on the server
 })
 
 D.types = {

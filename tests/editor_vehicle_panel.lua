@@ -85,7 +85,7 @@ dofile("client/editor_item_panel.lua")
 local page=element("parent")
 local items={{name="Aid",kind="health",model=1240},{name="Cash",kind="object",model=1212}}
 local form=DyomItemPanel.create(page,{title="pick-ups",fields=DyomOptions.pickups,
-    groups={{name="General",keys={"name","kind","model","spawn","hide"}},
+    groups={{name="General",keys={"name","kind","model","spawn","hide","respawn"}},
         {name="Contents",keys={"weapon","ammo","amount"}}},
     rows=function() return items end,caption=function(p) return p.name end,
     objectives=function() return {"Start","End"} end,say=noop,
@@ -96,6 +96,19 @@ local function click(label)
     end
     error(label)
 end
+local respawn=form.fields.respawn.control
+assert(respawn.kind=="edit" and guiGetText(respawn)=="0")
+for _,bad in ipairs({"","-1","1.5","abc","2147484"}) do
+    guiSetText(respawn,bad)
+    assert(not form.read())
+end
+guiSetText(respawn,"17")
+click("Apply changes")
+assert(items[1].respawn==17)
+guiSetText(respawn,"0")
+assert(form.read().respawn==0)
+click("Cancel")
+assert(guiGetText(respawn)=="17")
 local kind,weapon=form.fields.kind.control,form.fields.weapon.control
 assert(table.concat(kind.items,",")=="Object,Weapon,Health,Armour,Bribe,Jetpack")
 assert(weapon.kind=="combo" and weapon.items[19]=="Weapon 22")
