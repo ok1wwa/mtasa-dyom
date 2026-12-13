@@ -123,6 +123,7 @@ function DyomActorPanel.create(parent,scale,options)
                 or key=="spawn" and "Spawn at objective" or key=="hide" and "Hide after objective"
                 or key=="survive" and "Protect through objective"
                 or key=="bar" and "Show name and health"
+                or key=="driveMode" and "Driver AI (while driving)"
                 or key=="arrowSize" and "Marker size" or key=="arrowColor" and "Marker colour" or field.label
             row.label=guiCreateLabel(4*scale,0,165*scale,(row.height-3)*scale,label,false,pane)
             guiLabelSetVerticalAlign(row.label,"center")
@@ -137,7 +138,7 @@ function DyomActorPanel.create(parent,scale,options)
                     if key=="weapon" then text=value==0 and "Unarmed" or getWeaponNameFromID(value)
                     elseif key=="seat" then text=value==0 and "Driver" or ("Passenger "..value)
                     elseif key=="group" then text=D.groupLabels[value] or text
-                    elseif key=="arrowColor" or key=="sightMode" or key=="patrolSpeed" then text=text:gsub("^%l",string.upper)
+                    elseif key=="arrowColor" or key=="sightMode" or key=="patrolSpeed" or key=="driveMode" then text=text:gsub("^%l",string.upper)
                     elseif key=="behaviour" then text=D.behaviourLabels[value] or text end
                     guiComboBoxAddItem(row.control,text)
                 end
