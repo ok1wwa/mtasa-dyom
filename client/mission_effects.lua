@@ -171,7 +171,8 @@ addEventHandler("onClientRender",root,function()
             and getElementDimension(ped) == dim then
             local x,y,z = getElementPosition(ped)
             if getDistanceBetweenPoints3D(x,y,z,px,py,pz) <= 35 then
-                local sx,sy = getScreenFromWorldPosition(x,y,z+1.05)
+                local hx,hy,hz = getPedBonePosition(ped,8)
+                local sx,sy = getScreenFromWorldPosition(hx or x,hy or y,(hz or (z+0.75))+0.12)
                 if sx then
                     dxDrawText(data[1],sx-65,sy-19,sx+65,sy,tocolor(245,243,210),DyomTextScale or 1,
                         "default-bold","center","bottom",true)
