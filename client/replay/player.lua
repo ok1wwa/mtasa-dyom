@@ -223,6 +223,7 @@ local function render(ms)
     end
     R.audio(p,previous)
     R.camera(p,ms/1000)
+    R.engineAudio(p)
     R.effects(p,previous)
     p.speed = p.paused and 0 or p.rate
     p.snap = false
@@ -265,7 +266,7 @@ end
 function R.play()
     if R.playing or R.inMission or dyomCameraBusy() or not R.clip then return end
     local matrix = {getCameraMatrix()}
-    R.playing = {doors={},poses={},effects={},sounds={},elements={},last={},time=0,rate=1,target=1,alpha=getElementAlpha(localPlayer),
+    R.playing = {doors={},poses={},effects={},sounds={},engines={},elements={},last={},time=0,rate=1,target=1,alpha=getElementAlpha(localPlayer),
         cursor=getCursorAlpha(),matrix=matrix,subject=getCameraTarget(),interior=getCameraInterior(),
         x=matrix[1],y=matrix[2],z=matrix[3],yaw=0,pitch=0}
     local p = R.playing

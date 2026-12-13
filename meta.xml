@@ -155,6 +155,8 @@
  <file src="client/replay/shot.wav" />
  <file src="client/replay/wreck.wav" />
  <file src="client/replay/engine_start.wav" />
+ <file src="client/replay/engine_loop.wav" />
+ <file src="client/replay/reload.wav" />
  <script src="client/replay/skeleton.lua" type="client" />
  <script src="client/replay/audio.lua" type="client" />
  <script src="client/replay/effects.lua" type="client" />

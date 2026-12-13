@@ -76,6 +76,8 @@ local function sample(only,t)
             if prior and not prior.removed and not prior.engine and f.engine and not f.broken then
                 sound(e,"engine_start",t)
             end
+            local vx,vy=getElementVelocity(e)
+            if vx then f.driveSpeed=math.floor(math.sqrt(vx*vx+vy*vy)*100+0.5)/100 end
             f.localCar = e==getPedOccupiedVehicle(localPlayer)
             if not f.broken and getVehicleType(e)=="Automobile" then
                 -- MTA door indices 2..5 are the four passenger compartment doors.
@@ -106,6 +108,12 @@ local function sample(only,t)
             local block,anim = getPedAnimation(e)
             f.block,f.anim = block or false,anim or false
             f.move,f.dead = getPedMoveState(e) or false,isPedDead(e)
+            local nativeReload = isPedReloadingWeapon and isPedReloadingWeapon(e)
+            local reloadAnimation = type(anim)=="string" and anim:lower():find("reload",1,true)
+            f.reloading = not f.dead and f.item>0 and (nativeReload or reloadAnimation) and true or false
+            if f.reloading and not (last and not last.removed and last.reloading and last.item==f.item) then
+                sound(e,"reload",t)
+            end
             f.progress = anim and getPedAnimationProgress and getPedAnimationProgress(e) or -1
             -- Skip skeleton work for inactive background NPCs. Active NPCs and
             -- all participants use the same pose and position timestamps.
