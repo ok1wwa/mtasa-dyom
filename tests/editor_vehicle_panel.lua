@@ -111,3 +111,74 @@ selection={1,2}
 form.show()
 assert(not form.pane.enabled)
 print("Item panel filters, selection guards, Apply and Cancel passed.")
+
+-- Exercise the actual Objects panel against a map preview and a sky catalogue.
+dofile("objects.lua")
+root,resourceRoot=element("root"),element("resource")
+page,selection=element("objects"),{1}
+DyomLayout.window,DyomLayout.objects=element("window"),page
+DyomLayout.onTabSelected,DyomLayout.setVisible=noop,noop
+DyomLayout.createRightList=function() return element("grid") end
+DyomLayout.restoreRows,DyomLayout.selectRows=noop,noop
+guiGridListClear,guiGridListAddRow,guiGridListSetItemText=noop,noop,noop
+function guiGetScreenSize() return 1280,720 end
+function isElement(e) return type(e)=="table" and not e.deleted end
+function destroyElement(e) e.deleted=true end
+function createObject() return {} end
+function setObjectScale(e,v) e.scale=v end
+function getElementInterior() return 0 end
+getElementDimension=getElementInterior
+addEvent,triggerServerEvent,setTimer,createBlip=noop,noop,noop,noop
+setElementInterior,setElementDimension,setElementFrozen,setElementDoubleSided=noop,noop,noop,noop
+setElementCollisionsEnabled,setElementAlpha,setElementPosition=noop,noop,noop
+local cameraZ=16
+function getCameraMatrix() return 0,0,cameraZ,0,1,cameraZ end
+DyomPicker={open=function(menu) menu.onPick(#DyomObjects.CATEGORIES) end}
+DyomAssetPreview={browse=function(_,_,_,_,choose)
+    cameraZ=1000
+    choose({model=1228,name="Barrier"})
+end}
+local createPanel=DyomItemPanel.create
+DyomItemPanel.create=function(...) form=createPanel(...); return form end
+dofile("client/objects_editor.lua")
+local editor=DyomObjectsEditor
+local obj=DyomObjects.defaultObject(1228,1,2,3,0,0,0,0)
+editor.rows()[1]=obj
+fire(resourceRoot,"onClientResourceStart")
+triggerServerEvent("dyom:editor",resourceRoot,true)
+editor.refreshPreviews()
+local preview
+editor.visitPreviews(function(_,_,el) preview=el end)
+assert(not form.fields.x and not form.fields.rz)
+guiSetText(form.fields.scale.control,"2")
+assert(preview.scale==2 and obj.scale==1)
+guiSetText(form.fields.scale.control,"6")
+assert(preview.scale==2)
+click("Cancel")
+assert(preview.scale==1 and not form.dirty)
+local rayZ
+function processLineOfSight(_,_,z) rayZ=rayZ or z; return false end
+getElementBoundingBox,getObjectScale,isElementFrozen,showCursor=noop,noop,noop,noop
+isPlayerHudComponentVisible,setPlayerHudComponentVisible,toggleAllControls=noop,noop,noop
+outputChatBox,dyomEditorMenuKey=noop,function() return "u" end
+getGroundPosition=getElementInterior
+click("Browse objects")
+assert(rayZ==16 and cameraZ==1000)
+print("Objects scale, Cancel and pre-catalogue placement camera passed.")
+setCameraTarget,cancelEvent,isCursorShowing,isMTAWindowActive,guiGetInputEnabled=noop,noop,noop,noop,noop
+local held,centered
+function getKeyState(key) return key==held end
+function setCursorPosition(x,y) centered=x==640 and y==360 end
+dyomCancelObjectEditor()
+for _,key in ipairs({"mouse1","enter"}) do
+    centered=false
+    click("Move")
+    held=key
+    fire(root,"onClientKey",key,true)
+    fire(root,"onClientPreRender",16)
+    assert(dyomObjectEditorBusy() and not centered)
+    held=nil
+    fire(root,"onClientPreRender",16)
+    assert(not dyomObjectEditorBusy() and centered)
+end
+print("Move waits for release and returns the cursor to screen centre.")

@@ -57,6 +57,7 @@ function DyomItemPanel.create(page,options)
         if current~=item then guiScrollPaneSetVerticalScrollPosition(form.pane,0) end
         current=item
         form.load(item)
+        if options.onLoad then options.onLoad(index,item) end
         guiSetEnabled(form.pane,item~=nil)
         if options.special then
             local special=item and (item.effect or item.camera or item.sound)
