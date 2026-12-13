@@ -18,7 +18,7 @@ local getOriginalItems
 local itemPanel
 DyomObjectsEditor = {}
 local E = DyomObjectsEditor
-local routeEdit   -- {idx=, row=, hadPoints=} while route points are being placed
+local routeDraft
 local lastEncoded = ""       -- tracks undo/redo/load changes on M.player.mapObjects
 local previewObjs = {}       -- [i] = { el = object, blip = blip }
 local editorOpen = false
@@ -619,13 +619,10 @@ addEventHandler("onClientRender", root, function()
             local oint = (obj.interior and obj.interior >= 0) and obj.interior or interior
             if oint == interior and getDistanceBetweenPoints3D(px, py, pz, obj.x, obj.y, obj.z) <= 100 then
                 local drawMove = obj.move
-                if routeEdit and routeEdit.idx == i then
-                    -- live preview while placing: read the points straight from the waypoint tool
-                    local live = {}
-                    for _, p in ipairs(DyomOptions.waypoints(routeEdit.row.path or "") or {}) do live[#live + 1] = { p[1], p[2], p[3] - 1 } end
-                    local zoff = (routeEdit.hadPoints and obj.move and obj.move.zOffset)
-                        or (live[1] and (obj.z - live[1][3])) or 0
-                    drawMove = { points = live, zOffset = zoff, mode = obj.move and obj.move.mode or "loop" }
+                if routeDraft and routeDraft.object==obj and itemPanel.dirty then
+                    local fields=itemPanel.fields
+                    drawMove={points=routeDraft.points,zOffset=tonumber(guiGetText(fields.zOffset.control)) or 0,
+                        mode=fields.mode.values[guiComboBoxGetSelected(fields.mode.control)+1]}
                 end
                 if drawMove then
                     local px0, py0, pz0 = obj.x, obj.y, obj.z
@@ -705,17 +702,67 @@ local function buildObjectsTab()
     L.onTabSelected(objectsPage,fillPlacedList)
 
     local MOVE_PREFIX = "mv_"
-    local function routeToPath(points)
-        local entries = {}
-        for _, p in ipairs(points or {}) do entries[#entries + 1] = ("%.2f,%.2f,%.2f"):format(p[1], p[2], p[3] + 1) end
-        return table.concat(entries, ";")
+    local attachment={"car","ax","ay","az","arx","ary","arz"}
+    local panelFields,routeKeys,attached={},{},{}
+    for _,key in ipairs(attachment) do attached[key]=true end
+    for _,field in ipairs(O.inspectorFields) do panelFields[#panelFields+1]=field end
+    for _,field in ipairs(O.MOVE_FIELDS) do
+        local copy={}
+        for k,v in pairs(field) do copy[k]=v end
+        copy.section="move"
+        copy.label=field.label:gsub("^Route: ",""):gsub("^%l",string.upper)
+        panelFields[#panelFields+1]=copy
+        routeKeys[#routeKeys+1]=field.key
+    end
+    for _,key in ipairs(attachment) do routeKeys[#routeKeys+1]=key end
+
+    -- The camera edits world coordinates. Mission points are relative to the height offset.
+    local function runTool(idx,obj,mv,car,done)
+        L.setVisible(false)
+        showCursor(false)
+        local function finish(result)
+            L.setVisible(true)
+            showCursor(true)
+            done(result)
+        end
+        local started
+        if car then
+            started=DyomGlueEditor.start(("Object ID %d - position on the vehicle"):format(idx),car,0,
+                {x=obj.ax,y=obj.ay,z=obj.az,rx=obj.arx,ry=obj.ary,rz=obj.arz},
+                {model=obj.model,scale=obj.scale},finish)
+        else
+            local absolute={}
+            for i,p in ipairs(mv.points) do
+                absolute[i]={p[1],p[2],p[3]+mv.zOffset,p[4],p[5],p[6]}
+            end
+            started=DyomObjectRoute.start(obj,absolute,mv,function(points)
+                if points then
+                    for _,p in ipairs(points) do p[3]=p[3]-mv.zOffset end
+                end
+                finish(points)
+            end)
+        end
+        if not started then
+            say("Finish the current camera or route tool first.")
+            finish(nil)
+        end
+    end
+    local function placeOnCar(obj,p)
+        obj.ax,obj.ay,obj.az=p.x,p.y,p.z
+        obj.arx,obj.ary,obj.arz=p.rx%360,p.ry%360,p.rz%360
+        if p.wx then
+            obj.x,obj.y,obj.z=p.wx,p.wy,p.wz
+            obj.rx,obj.ry,obj.rz=(p.wrx or 0)%360,(p.wry or 0)%360,(p.wrz or 0)%360
+        end
     end
     openObjectInspector = function(idx)
         local obj = objects[idx]
         if not obj then return end
         local fields = {}
-        for _, field in ipairs(O.inspectorFields) do fields[#fields + 1] = field end
-        for _, field in ipairs(O.MOVE_FIELDS) do
+        for _, field in ipairs(O.inspectorFields) do
+            if L.classic or not attached[field.key] then fields[#fields+1]=field end
+        end
+        for _, field in ipairs(L.classic and O.MOVE_FIELDS or {}) do
             local copy = {}
             for k, v in pairs(field) do copy[k] = v end
             copy.key = MOVE_PREFIX .. field.key
@@ -735,15 +782,36 @@ local function buildObjectsTab()
         local previewEntry = previewObjs[idx]
         local function applyResult(result)
             local mv = { points = points }
+            for _,field in ipairs(O.MOVE_FIELDS) do mv[field.key]=draft[MOVE_PREFIX..field.key] end
             for k, v in pairs(result) do
                 if k:sub(1, #MOVE_PREFIX) == MOVE_PREFIX then mv[k:sub(#MOVE_PREFIX + 1)] = v else obj[k] = v end
             end
-            obj.move = mv
+            if L.classic then obj.move = mv end
             objects[idx] = O.normalize(obj) or obj
             obj = objects[idx]
             writeObjectsToMission()
             fillPlacedList(idx)
             rebuildObjectPreviews()
+        end
+        local function classicTool(result,vehicle)
+            if result.hide>0 and result.hide<result.spawn then return false,"Check the spawn and hide objectives." end
+            local car=vehicle and liveMission.vehicles[result.car]
+            if vehicle and not car then return false,"Choose a valid vehicle ID first." end
+            if not vehicle and result.car>0 then return false,"Detach the object first." end
+            local mv={points=points}
+            for _,field in ipairs(O.MOVE_FIELDS) do mv[field.key]=result[MOVE_PREFIX..field.key] end
+            applyResult(result)
+            return true,nil,function()
+                runTool(idx,obj,mv,car,function(value)
+                    if value then
+                        if vehicle then
+                            placeOnCar(result,value)
+                        else points=value end
+                        applyResult(result)
+                    end
+                    openObjectInspector(idx)
+                end)
+            end
         end
         dyomOpenInspector(("Object ID %d"):format(idx), fields, draft,
             function(result)
@@ -757,101 +825,10 @@ local function buildObjectsTab()
                 objects[idx] = orig
                 rebuildObjectPreviews()
             end,
-            {
-                label = "Free camera: edit route",
-                run = function(result)
-                    if result.hide > 0 and result.hide < result.spawn then
-                        return false, "Hide at must be 0 or at least the Spawn at objective number."
-                    end
-                    applyResult(result)
-                    local current = objects[idx]
-                    return true, nil, function()
-                        local mv = current.move or {}
-                        local offset = tonumber(mv.zOffset) or 0
-                        -- the free camera works with the exact positions the object will travel to
-                        local absolute = {}
-                        for _, p in ipairs(mv.points or {}) do absolute[#absolute + 1] = { p[1], p[2], p[3] + offset, p[4], p[5], p[6] } end
-                        L.setVisible(false)
-                        showCursor(false)
-                        local function restore()
-                            L.setVisible(true)
-                            showCursor(true)
-                        end
-                        if not DyomObjectRoute.start(current, absolute, mv, function(newPoints)
-                            local target = objects[idx]
-                            if newPoints and target then
-                                local move = target.move
-                                if not move then
-                                    move = { points = {} }
-                                    for _, field in ipairs(O.MOVE_FIELDS) do move[field.key] = field.default end
-                                end
-                                move.zOffset = 0
-                                move.points = newPoints
-                                target.move = move
-                                objects[idx] = O.normalize(target) or target
-                                writeObjectsToMission()
-                                fillPlacedList(idx)
-                                rebuildObjectPreviews()
-                            end
-                            restore()
-                            openObjectInspector(idx)
-                        end) then
-                            restore()
-                            say("Finish the current camera or route tool first.")
-                            openObjectInspector(idx)
-                        end
-                    end
-                end,
-                second = {
-                    label = "Free camera: place on vehicle",
-                    run = function(result)
-                        if result.hide > 0 and result.hide < result.spawn then
-                            return false, "Hide at must be 0 or at least the Spawn at objective number."
-                        end
-                        local attachTo = result.car or 0
-                        if attachTo <= 0 then return false, "Set \"Attach to vehicle\" to a vehicle ID first." end
-                        local car = liveMission and liveMission.vehicles and liveMission.vehicles[attachTo]
-                        if not car then return false, ("Vehicle ID %d does not exist."):format(attachTo) end
-                        if dyomCameraBusy() then return false, "Finish the current camera session first." end
-                        applyResult(result)
-                        local current = objects[idx]
-                        return true, nil, function()
-                            local car = liveMission.vehicles[attachTo]
-                            L.setVisible(false)
-                            showCursor(false)
-                            local function restore()
-                                L.setVisible(true)
-                                showCursor(true)
-                            end
-                            local started = DyomGlueEditor.start(("Object ID %d - position on the vehicle"):format(idx),car,0,
-                                {x=current.ax,y=current.ay,z=current.az,rx=current.arx,ry=current.ary,rz=current.arz},
-                                {model=current.model,scale=current.scale},function(placed)
-                                local target = objects[idx]
-                                if placed and target then
-                                    target.ax,target.ay,target.az = placed.x,placed.y,placed.z
-                                    target.arx,target.ary,target.arz = placed.rx,placed.ry,placed.rz
-                                    -- keep the editor preview near the vehicle
-                                    if placed.wx then
-                                        target.x,target.y,target.z = placed.wx,placed.wy,placed.wz
-                                        target.rx,target.ry,target.rz = (placed.wrx or 0)%360,(placed.wry or 0)%360,(placed.wrz or 0)%360
-                                    end
-                                    objects[idx] = O.normalize(target) or target
-                                    writeObjectsToMission()
-                                    fillPlacedList(idx)
-                                    rebuildObjectPreviews()
-                                end
-                                restore()
-                                openObjectInspector(idx)
-                            end)
-                            if not started then
-                                restore()
-                                say("Finish the current camera or route tool first.")
-                                openObjectInspector(idx)
-                            end
-                        end
-                    end,
-                },
-            },
+            L.classic and {
+                label="Free camera: edit route",run=function(result) return classicTool(result,false) end,
+                second={label="Free camera: place on vehicle",run=function(result) return classicTool(result,true) end},
+            } or nil,
             function(key, val)
                 if previewEntry and isElement(previewEntry.el) then
                     local rx, ry, rz = getElementRotation(previewEntry.el)
@@ -986,12 +963,76 @@ local function buildObjectsTab()
         end
         openObjectInspector(idx)
     end
+    local function candidateFor(id,changes)
+        local candidate={}
+        for k,v in pairs(objects[id]) do candidate[k]=v end
+        for k,v in pairs(changes) do candidate[k]=v end
+        local mv={points=routeDraft.points}
+        for _,field in ipairs(O.MOVE_FIELDS) do
+            mv[field.key]=candidate[field.key]
+            candidate[field.key]=nil
+        end
+        if candidate.car>0 then
+            if #mv.points>0 or mv.spin~=0 then return nil,"Clear the route before attaching to a vehicle." end
+            local car=liveMission and liveMission.vehicles and liveMission.vehicles[candidate.car]
+            if not car then
+                return nil,"Choose a valid vehicle ID first."
+            end
+            if (car.spawn or 0)>candidate.spawn then return nil,"The vehicle must spawn before or with the object." end
+            if routeDraft.placement and routeDraft.car==candidate.car then
+                local p=routeDraft.placement
+                candidate.x,candidate.y,candidate.z=p.x,p.y,p.z
+                candidate.rx,candidate.ry,candidate.rz=p.rx,p.ry,p.rz
+            end
+        end
+        candidate.move=mv
+        return candidate
+    end
+    local function editRoute(vehicle)
+        local draft=routeDraft
+        if not draft or objects[draft.id]~=draft.object or L.blocked() then return end
+        local changes,err=itemPanel.read()
+        if not changes then return say(err) end
+        local obj,reason=candidateFor(draft.id,changes)
+        if not obj then return say(reason) end
+        if vehicle and obj.car==0 then return say("Set Attach to vehicle to a vehicle ID first.") end
+        if not vehicle and obj.car>0 then return say("Detach the object first.") end
+        runTool(draft.id,obj,obj.move,vehicle and liveMission.vehicles[obj.car],function(value)
+            if not value or routeDraft~=draft or objects[draft.id]~=draft.object then return end
+            if vehicle then
+                placeOnCar(obj,value)
+                draft.placement,draft.car=obj,obj.car
+                for _,key in ipairs(attachment) do guiSetText(itemPanel.fields[key].control,tostring(obj[key])) end
+            else
+                draft.points=value
+            end
+            itemPanel.dirty=true
+        end)
+    end
+    local actions={
+        draw=function() editRoute(false) end,
+        attach=function() editRoute(true) end,
+        clear=function()
+            if not routeDraft or L.blocked() then return end
+            routeDraft.points={}
+            guiSetText(itemPanel.fields.spin.control,"0")
+            itemPanel.dirty=true
+        end,
+        detach=function()
+            if not routeDraft or L.blocked() then return end
+            routeDraft.placement=nil
+            for _,key in ipairs(attachment) do guiSetText(itemPanel.fields[key].control,"0") end
+            itemPanel.dirty=true
+        end,
+    }
     placedGrid = L.createRightList(objectsPage)
     itemPanel = DyomItemPanel.create(objectsPage,{
-        title="objects",fields=O.inspectorFields,labels={name="Object name",model="Model ID"},
+        title="objects",fields=panelFields,actions=actions,labels={name="Object name",model="Model ID"},
         groups={{name="General",keys={"name","model","spawn","hide","scale","frozen","collisions","doublesided"}},
             {name="Damage",keys={"breakable","hp","bar"}},
-            {name="Marker",keys={"arrow","arrowSize","arrowColor"}}},
+            {name="Marker",keys={"arrow","arrowSize","arrowColor"}},
+            {name="Route",keys=routeKeys,actionBreak="car",actions={"Edit route (freecam)","Clear route","Place on vehicle (freecam)","Detach"},
+                callbacks={"draw","clear","attach","detach"}}},
         special={"model","scale","frozen","collisions","doublesided","breakable","hp","bar","arrow","arrowSize","arrowColor"},
         say=say,rows=E.rows,add=browseObjects,details=editSelected,move=E.move,remove=E.remove,
         objectives=function()
@@ -1004,14 +1045,24 @@ local function buildObjectsTab()
         caption=function(obj)
             return (obj.name or "").." "..obj.model.." "..(obj.camera and "camera" or obj.effect and "effect" or obj.sound and "sound" or "")
         end,
-        onLoad=function(id,item)
+        onLoad=function(id,item,form)
+            local enabled=item and not (item.camera or item.sound or item.effect)
+            routeDraft=enabled and {id=id,object=item,points=item.move and item.move.points or {}} or nil
+            local route=form.groups[#form.groups]
+            for _,key in ipairs(routeKeys) do guiSetEnabled(form.fields[key].control,enabled==true) end
+            for _,action in ipairs(route.actions) do guiSetEnabled(action.button,enabled==true) end
             local entry=previewObjs[id]
             if item and entry and isElement(entry.el) then setObjectScale(entry.el,item.scale or 1) end
         end,
         apply=function(id,changes)
-            local candidate={}
-            for k,v in pairs(objects[id]) do candidate[k]=v end
-            for k,v in pairs(changes) do candidate[k]=v end
+            local candidate,err
+            if routeDraft then
+                candidate,err=candidateFor(id,changes)
+                if not candidate then return false,err end
+            else
+                candidate=O.normalize(objects[id])
+                for k,v in pairs(changes) do candidate[k]=v end
+            end
             local normalized=O.normalize(candidate)
             if not normalized then return false,"Check the object properties." end
             local updated={unpack(objects)}

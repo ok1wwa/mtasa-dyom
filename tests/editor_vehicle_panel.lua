@@ -193,3 +193,76 @@ for _,key in ipairs({"mouse1","enter"}) do
     assert(not dyomObjectEditorBusy() and centered)
 end
 print("Move waits for release and returns the cursor to screen centre.")
+
+-- Freecam results belong to the same draft as the sidebar fields.
+local mission={player={mapObjects=DyomObjects.encode(editor.rows())},vehicles={{model=400}}}
+editor.recordMission=noop
+editor.sync(mission)
+form.show(true)
+local route=form.groups[#form.groups]
+assert(route.name=="Route")
+fire(route.button,"onClientGUIClick","left","up")
+local function action(i)
+    assert(route.actions[i].button.enabled and route.actions[i].button.visible)
+    fire(route.actions[i].button,"onClientGUIClick","left","up")
+end
+local function input(key,value) guiSetText(form.fields[key].control,tostring(value)) end
+local complete,absolute
+DyomObjectRoute={start=function(_,points,mv,done)
+    absolute,complete=points,done
+    assert(mv.speed==8 and mv.mode=="pingpong" and mv.face==false)
+    return true
+end}
+input("speed",8)
+input("zOffset",2)
+input("pause",1.5)
+guiComboBoxSetSelected(form.fields.mode.control,2)
+guiCheckBoxSetSelected(form.fields.face.control,false)
+action(1)
+complete({{1,2,12,10,20,30}})
+assert(form.dirty and not editor.rows()[1].move)
+action(1)
+assert(absolute[1][3]==12 and absolute[1][6]==30)
+complete(nil)
+click("Apply changes")
+local saved=DyomObjects.decode(mission.player.mapObjects)[1].move
+assert(saved.speed==8 and saved.mode=="pingpong" and not saved.face and saved.pause==1.5)
+assert(saved.zOffset==2 and saved.points[1][3]==10 and saved.points[1][6]==30)
+action(2)
+click("Cancel")
+action(1)
+assert(absolute[1][3]==12)
+complete(nil)
+input("car",1)
+click("Apply changes")
+assert(form.dirty and editor.rows()[1].move)
+action(2)
+DyomGlueEditor={start=function(_,car,_,_,_,done)
+    assert(car==mission.vehicles[1])
+    complete=done
+    return true
+end}
+action(3)
+complete({x=1,y=2,z=3,rx=0,ry=0,rz=-10,wx=11,wy=12,wz=13})
+assert(editor.rows()[1].car==0 and form.read().arz==350)
+click("Apply changes")
+local placed=DyomObjects.decode(mission.player.mapObjects)[1]
+assert(placed.car==1 and placed.ax==1 and placed.arz==350 and placed.x==11 and not placed.move)
+action(4)
+click("Cancel")
+assert(form.read().car==1)
+print("Object route and attachment drafts, freecam, Apply, Cancel and persistence passed.")
+assert(route.actions[1].button.y>form.fields.zOffset.control.y)
+assert(route.actions[1].button.y<form.fields.car.control.y)
+assert(route.actions[3].button.y>form.fields.arz.control.y)
+local inspectorFields,tools
+function dyomOpenInspector(_,fields,_,_,_,_,actions)
+    inspectorFields,tools={},actions
+    for _,field in ipairs(fields) do inspectorFields[field.key]=true end
+end
+editor.edit(1)
+assert(not inspectorFields.mv_speed and not inspectorFields.car and not tools)
+DyomLayout.classic=true
+editor.edit(1)
+assert(inspectorFields.mv_speed and inspectorFields.car and tools and tools.second)
+print("Route actions are grouped with their fields and remain available in classic mode.")

@@ -18,7 +18,11 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 - **Pick-ups** — The sidebar omits Position, capitalises type names and uses the Details weapon list in Contents. The selected icon previews the draft type, with distinct symbols for Bribe and Jetpack.
 
+- **Objects / Route** — The sidebar now holds movement settings, waypoint editing and vehicle attachment controls. Freecam returns to the same draft. Apply changes saves it and Cancel discards it. Classic mode retains both camera tools.
+
 ### Testy w MTA przed wydaniem
+
+- [ ] **Objects / Route** — Zmień prędkość, tryb, kierunek, obrót, pauzę i wysokość. Dodaj punkty w Edit route (freecam), wróć PPM, sprawdź Cancel, następnie Apply i ponowne wczytanie. Sprawdź Clear route, ustaw ID pojazdu, użyj Place on vehicle (freecam) i przetestuj Detach. Powtórz edycję w menu klasycznym.
 
 - [ ] **Pick-ups** — Przy aktywnym filtrze zmień Jetpack na Armour i sprawdź ikonę przed zapisem oraz po Cancel. Następnie wybierz Weapon, porównaj listę w Contents z Details i sprawdź wybór oraz pozycję po Apply i wczytaniu misji.
 
