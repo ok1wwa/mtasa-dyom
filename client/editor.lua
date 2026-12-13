@@ -1184,7 +1184,27 @@ function editObjective(index, draft)
                 size=values.pictureSize,seconds=values.seconds,fade=values.pictureFade})
         end}
     end
-    dyomOpenInspector(("Objective ID %d – %s"):format(i,D.names[row.type]),D.inspector(row.type),draft or row,function(values)
+    local inspectorFields=D.inspector(row.type)
+    if row.type=="enter" then
+        for index,field in ipairs(inspectorFields) do
+            if field.key=="target" then
+                local choice={}
+                for key,value in pairs(field) do choice[key]=value end
+                choice.label="Vehicle"
+                choice.values={}
+                for id in ipairs(M.vehicles) do choice.values[#choice.values+1]=id end
+                local current=tonumber((draft or row).target) or field.default
+                if current and not M.vehicles[current] then choice.values[#choice.values+1]=current end
+                choice.optionLabel=function(id)
+                    local vehicle=M.vehicles[id]
+                    return vehicle and ("%d: %s"):format(id,vehicle.name or "Vehicle") or ("%d: Unavailable"):format(id)
+                end
+                inspectorFields[index]=choice
+                break
+            end
+        end
+    end
+    dyomOpenInspector(("Objective ID %d – %s"):format(i,D.names[row.type]),inspectorFields,draft or row,function(values)
         if O.OBJECTIVE_TYPES[row.type] then
             local object = DyomObjectsEditor.rows()[values.target]
             if not object then return false,("Object ID %d does not exist."):format(values.target) end
