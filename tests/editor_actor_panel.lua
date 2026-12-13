@@ -33,13 +33,15 @@ function guiEditSetMaxLength() end
 function guiCheckBoxSetSelected(e,v) e.checked=v end
 function guiCheckBoxGetSelected(e) return e.checked end
 function guiComboBoxAddItem(e,value) e.items[#e.items+1]=value;return #e.items-1 end
+function guiComboBoxClear(e) e.items={};e.selected=-1 end
 function guiComboBoxSetSelected(e,index) e.selected=index end
 function guiComboBoxGetSelected(e) return e.selected end
 function getWeaponNameFromID(id) return "Weapon "..id end
 
 dofile("client/editor_actor_panel.lua")
-local panel=DyomActorPanel.create(element("parent"),1,{validSkin=function(id)return id>=0 and id<=312 end,patrol=function() end,glue=function() end})
-local actor={name="Guard",model=26,spawn=1,hide=3,survive=2,group="enemy1",weapon=24,ammo=123,attackRadius=6.5,behaviour="PATROL",block="PED",anim="IDLE",x=123.456}
+local vehicles={{name="Patrol car"},{name="Van"}}
+local panel=DyomActorPanel.create(element("parent"),1,{validSkin=function(id)return id>=0 and id<=312 end,vehicles=function() return vehicles end,patrol=function() end,glue=function() end})
+local actor={name="Guard",model=26,spawn=1,hide=3,survive=2,group="enemy1",weapon=24,ammo=123,vehicle=2,glue=9,attackRadius=6.5,behaviour="PATROL",block="PED",anim="IDLE",x=123.456}
 panel.load(actor)
 assert(not panel.dirty)
 local values,reason=panel.read()
@@ -47,6 +49,12 @@ assert(values,reason)
 assert(values.name=="Guard" and values.model==26 and values.weapon==24 and values.ammo==123)
 assert(values.spawn==1 and values.hide==3 and values.survive==2 and values.attackRadius==6.5)
 assert(values.block=="PED" and values.anim=="IDLE" and values.x==nil and values.patrolPath==nil)
+assert(values.vehicle==2 and values.glue==9)
+assert(panel.fields.vehicle.control.items[3]=="2: Van" and panel.fields.glue.control.items[4]=="9: Unavailable")
+assert(panel.fields.arrowSize.label.text=="Marker size" and panel.fields.arrowColor.label.text=="Marker colour")
+guiComboBoxSetSelected(panel.fields.vehicle.control,1)
+assert(panel.read().vehicle==1)
+panel.load(actor)
 assert(panel.groups[1].open and not panel.groups[2].open)
 fire(panel.groups[2].header,"onClientGUIClick","left","up")
 assert(panel.groups[2].open and panel.fields.weapon.control.visible)
