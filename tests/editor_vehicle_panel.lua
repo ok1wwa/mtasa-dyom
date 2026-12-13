@@ -233,6 +233,27 @@ local mission={player={mapObjects=DyomObjects.encode(editor.rows())},vehicles={{
 editor.recordMission=noop
 editor.sync(mission)
 form.show(true)
+local model=form.fields.model
+local original=editor.rows()[1].model
+local pick
+DyomAssetPreview.browse=function(_,kind,rows,initial,choose)
+    assert(kind=="object" and rows==DyomObjects.CATALOG and initial==1210)
+    pick=choose
+end
+guiSetText(model.control,"1210")
+guiSetText(form.fields.scale.control,"2")
+assert(model.browse.visible and model.browse.enabled and model.control.visible)
+fire(model.browse,"onClientGUIClick","left","up")
+pick({model=1225})
+assert(form.read().model==1225 and form.read().scale==2 and editor.rows()[1].model==original)
+assert(not dyomObjectEditorBusy())
+click("Cancel")
+assert(form.read().model==original)
+guiSetText(model.control,"1210")
+fire(model.browse,"onClientGUIClick","left","up")
+pick({model=1225})
+click("Apply changes")
+assert(DyomObjects.decode(mission.player.mapObjects)[1].model==1225 and #editor.rows()==1)
 local route=form.groups[#form.groups]
 assert(route.name=="Route")
 fire(route.button,"onClientGUIClick","left","up")
