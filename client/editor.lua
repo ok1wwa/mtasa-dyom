@@ -2188,13 +2188,10 @@ local function buildGui()
         rowLabel(tVehicles,title,x,y,labelWidth-3)
         vehicleFields[key] = vehicleControl(edit(tVehicles,"",x+labelWidth,y,w))
     end
-    vehicleField("name","Name",10,55,61,305)
+    vehicleField("name","Name",10,55,50,145)
     vehicleField("spawn","Spawn ID",10,90,86,87)
     vehicleField("hide","Hide ID",202,90,83,91)
-    for i,key in ipairs({"x","y","z","rot"}) do
-        vehicleField(key,key:upper(),10+(i-1)*93,148,key=="rot" and 36 or 18,key=="rot" and 51 or 69)
-    end
-    vehicleControl(button(tVehicles,"Vehicle workshop",10,207,366,function()
+    vehicleControl(button(tVehicles,"Vehicle workshop",212,55,164,function()
         local row = selectedVehicle()
         if not row then return end
         dyomOpenVehicleWorkshop(row,previewVehicleColors[row],function(changes)
@@ -2204,13 +2201,13 @@ local function buildGui()
             return true
         end)
     end))
-    button(tVehicles,"Place route waypoints",10,275,177,function()
+    button(tVehicles,"Place route waypoints",10,148,177,function()
         local vehicle = selectedVehicle()
         if not vehicle then return say("Select a vehicle first.") end
         if not D.canDriveRoute(vehicle.model) then return say("Routes require a supported road vehicle.") end
         beginWaypoints(vehicle,"drivePath",vehicle)
     end)
-    vehicleControl(button(tVehicles,"Draw route (freecam)",10,310,177,function()
+    vehicleControl(button(tVehicles,"Draw route (freecam)",10,183,177,function()
         local index = selectedIndex(gui.vehicles)
         local vehicle = index and M.vehicles[index]
         if not vehicle then return say("Select a vehicle first.") end

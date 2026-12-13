@@ -757,7 +757,7 @@ local function drawFrame(title,subtitle)
         end
     end
     if selected==L.vehicles then
-        for _,section in ipairs({{31,"General"},{124,"Position & rotation"},{183,"Vehicle workshop"},{251,"Vehicle route"}}) do
+        for _,section in ipairs({{31,"General"},{124,"Vehicle route"}}) do
             rect(462,pageY+section[1],376,21,colors.buttons.secondary.fill)
             textAt(section[2],471,pageY+section[1],350,21,colors.ink,1,headingFont,"left")
         end
