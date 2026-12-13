@@ -611,7 +611,7 @@ end
 function L.registerStats(grid)
     L.registerList(L.stats,grid,{{"Mission statistics",740}},{x=10,y=38,w=765,h=420,rowHeight=23})
     L.registerList(L.mission,grid,{{"Mission statistics",335}},{
-        x=417,y=184-pageY,w=list.w,h=429,rowHeight=23,
+        x=410.5,y=184-pageY,w=list.w,h=429,rowHeight=23,
     })
 end
 
