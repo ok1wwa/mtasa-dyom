@@ -2106,7 +2106,9 @@ local function buildGui()
     local tMission,tPlayer,tActors,tVehicles,tPickups,tObjectives =
         shell.mission,shell.player,shell.actors,shell.vehicles,shell.pickups,shell.objectives
 
-    label(tMission,"Mission name",10,38,245)
+    local missionNameLabel=label(tMission,"Mission name",10,38,245)
+    guiSetFont(missionNameLabel,"default-normal")
+    guiLabelSetVerticalAlign(missionNameLabel,"center")
     gui.name = edit(tMission,M.name,10,61,245)
     local scale = layout.scale
     gui.rewardEnabled = guiCreateCheckBox(265*scale,38*scale,115*scale,20*scale,"Reward ($)",
@@ -2161,7 +2163,9 @@ local function buildGui()
             refresh()
         end)
     end)
-    label(tMission,"Description",10,89,370)
+    local missionDescriptionLabel=label(tMission,"Description",10,90,370)
+    guiSetFont(missionDescriptionLabel,"default-normal")
+    guiLabelSetVerticalAlign(missionDescriptionLabel,"center")
     gui.description = guiCreateMemo(10,113,370,139,M.description or "",false,tMission)
     addEventHandler("onClientGUIChanged",gui.description,function()
         local value = guiGetText(gui.description):gsub("[\r\n]+$","")
