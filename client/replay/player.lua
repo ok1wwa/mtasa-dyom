@@ -135,6 +135,7 @@ end
 function R.seek(t)
     local p = R.playing
     R.stopSounds(p)
+    R.clearEffects(p)
     p.snap = true
     p.time = math.min(R.clip.duration,math.max(0,t))
     if p.time == R.clip.duration then p.paused = true end
@@ -157,8 +158,9 @@ local function render(ms)
         end
     end
     R.audio(p,previous)
-    p.speed = p.paused and 0 or p.rate
     R.camera(p,ms/1000)
+    R.effects(p,previous)
+    p.speed = p.paused and 0 or p.rate
     p.snap = false
 end
 
@@ -166,6 +168,8 @@ function R.stop(interrupted)
     local p = R.playing
     if not p then return end
     R.stopSounds(p)
+    R.clearEffects(p)
+    R.restoreHud(p)
     R.playing = nil
     removeEventHandler("onClientPedsProcessed",root,R.applySkeleton)
     removeEventHandler("onClientRender",root,R.overlay)
@@ -190,7 +194,7 @@ end
 function R.play()
     if R.playing or R.inMission or dyomCameraBusy() or not R.clip then return end
     local matrix = {getCameraMatrix()}
-    R.playing = {sounds={},elements={},last={},time=0,rate=1,target=1,alpha=getElementAlpha(localPlayer),
+    R.playing = {effects={},sounds={},elements={},last={},time=0,rate=1,target=1,alpha=getElementAlpha(localPlayer),
         cursor=getCursorAlpha(),matrix=matrix,subject=getCameraTarget(),interior=getCameraInterior(),
         x=matrix[1],y=matrix[2],z=matrix[3],yaw=0,pitch=0}
     local p = R.playing

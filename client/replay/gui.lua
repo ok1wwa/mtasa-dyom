@@ -35,12 +35,32 @@ function R.build(page,label,button,hide,restore)
         {"- / =","Speed  0.25x to 4x"},{"Tab","Follow next element"},{"C","Free camera / follow"},
         {"W A S D","Move camera"},{"Q / E","Lower / raise camera"},{"Arrows","Look around in free camera"},
         {"Mouse","Look around in free camera"},{"Wheel","Adjust field of view"},
-        {"Shift / Alt","Faster / slower"},{"H","Hide / show replay HUD"},{"Backspace","Return to editor"}
+        {"Shift / Alt","Faster / slower"},{"H","Hide / show HUD and chat"},{"Backspace","Return to editor"}
     }) do
         label(page,row[1],410,12+i*30,114)
         label(page,row[2],530,12+i*30,248)
     end
     R.refresh()
+end
+
+local components={"ammo","armour","breath","clock","health","money","weapon","wanted",
+    "vehicle_name","area_name","radar","radio","crosshair","help_text","vital_stats"}
+
+function R.restoreHud(p)
+    if not p.hidden then return end
+    for name,visible in pairs(p.hud) do setPlayerHudComponentVisible(name,visible) end
+    if p.chat then showChat(true) end
+    p.hidden,p.hud=false,nil
+end
+
+local function toggleHud(p)
+    if p.hidden then return R.restoreHud(p) end
+    p.hidden,p.hud,p.chat=true,{},isChatVisible()
+    if p.chat then showChat(false,false) end
+    for _,name in ipairs(components) do
+        p.hud[name]=isPlayerHudComponentVisible(name)
+        setPlayerHudComponentVisible(name,false)
+    end
 end
 
 function R.key(key,down)
@@ -54,7 +74,7 @@ function R.key(key,down)
     elseif key=="c" then
         p.free=not p.free
         p.centerMouse=true
-    elseif key=="h" then p.hidden=not p.hidden
+    elseif key=="h" then toggleHud(p)
     elseif key=="mouse_wheel_up" then p.fov=math.max(15,p.fov-3)
     elseif key=="mouse_wheel_down" then p.fov=math.min(100,p.fov+3)
     elseif key=="-" then p.rate=math.max(0.25,p.rate/2)
