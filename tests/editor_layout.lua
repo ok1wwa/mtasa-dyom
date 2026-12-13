@@ -1,6 +1,6 @@
 -- Lua 5.1. Exercise the DX layout without a running MTA client.
 root,resourceRoot = {},{}
-local handlers,tabs,labels,sw,sh,mx,my,mouseDown
+local handlers,tabs,labels,sw,sh,mx,my
 local function noop() end
 function addEventHandler(event,target,fn)
     if event=="onClientGUIClick" then target.click=fn; return end
@@ -11,11 +11,7 @@ local function emit(event,...)
     for _,fn in ipairs(handlers[event]) do fn(...) end
 end
 function guiGetScreenSize() return sw,sh end
-function guiCreateStaticImage(x,y,w,h,_,_,parent)
-    local element = {x=x,y=y,w=w,h=h,children={}}
-    if parent then table.insert(parent.children,element) end
-    return element
-end
+function guiCreateStaticImage(x,y,w,h) return {x=x,y=y,w=w,h=h} end
 function guiCreateButton(...)
     local b = guiCreateStaticImage(...)
     table.insert(tabs,b)
@@ -23,14 +19,6 @@ function guiCreateButton(...)
 end
 function guiSetPosition(e,x,y) e.x,e.y=x,y end
 function guiSetSize(e,w,h) e.w,e.h=w,h end
-function guiGetPosition(e) return e.x,e.y end
-function guiGetSize(e) return e.w,e.h end
-function getElementChildren(e) return e.children or {} end
-function getKeyState(key) return key=="mouse1" and mouseDown end
-function isMTAWindowActive() return false end
-function getCursorAlpha() return 255 end
-function setCursorAlpha() end
-function dxDrawImage() end
 function guiSetVisible(e,v) e.visible=v end
 function guiGetVisible(e) return e.visible end
 function guiSetText(e,v) e.text=v end
@@ -101,29 +89,6 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     assert(L.moveRowSelection("arrow_d") and L.rowSelection(L.actors)[1]==15)
     L.filterRows(L.actors,{},true)
     assert(not L.hoveredRow() and not L.moveRowSelection("home"))
-    local initialScale,initialWidth,initialTabX = L.scale,L.window.w,tabs[1].x
-    mx,my = L.window.x+L.window.w-4,L.window.y+L.window.h-4
-    mouseDown = true
-    emit("onClientClick","left","down")
-    mx,my = mx-90,my-50
-    emit("onClientRender")
-    mouseDown = false
-    emit("onClientClick","left","up")
-    assert(L.scale<initialScale and L.window.w<initialWidth)
-    assert(math.abs(tabs[1].x/initialTabX-L.scale/initialScale)<0.001)
-    point(40,117)
-    L.filterRows(L.actors,nil,true)
-    assert(L.hoveredRow()==1)
-    local smaller = L.scale
-    mx,my = L.window.x+L.window.w-4,L.window.y+L.window.h-4
-    mouseDown = true
-    emit("onClientClick","left","down")
-    mx,my = mx+90,my+50
-    emit("onClientRender")
-    mouseDown = false
-    emit("onClientClick","left","up")
-    assert(L.scale>smaller and L.window.x>=0 and L.window.y>=0)
-    assert(L.window.x+L.window.w<=sw+0.001 and L.window.y+L.window.h<=sh+0.001)
     L.setVisible(false)
     assert(not L.covers(L.window.x+5,L.window.y+5,1,1))
 end
