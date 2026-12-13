@@ -453,6 +453,7 @@ if L then
                 addEventHandler("onClientGUIClick", recBtn, function(btn, state)
                     if btn ~= "left" or (state and state ~= "up") then return end
                     if L.blocked and L.blocked() then return end
+                    if L.vehicleDraftClean and not L.vehicleDraftClean() then return end
                     local rowIdx = vehiclesGrid and guiGridListGetSelectedItem(vehiclesGrid)
                     local idx = (rowIdx and rowIdx >= 0) and (rowIdx + 1) or nil
                     local vehicle = idx and dyomGetTrackedVehicle(idx)
@@ -488,6 +489,7 @@ if L then
                 addEventHandler("onClientGUIClick", clearBtn, function(btn, state)
                     if btn ~= "left" or (state and state ~= "up") then return end
                     if L.blocked and L.blocked() then return end
+                    if L.vehicleDraftClean and not L.vehicleDraftClean() then return end
                     local rowIdx = vehiclesGrid and guiGridListGetSelectedItem(vehiclesGrid)
                     local idx = (rowIdx and rowIdx >= 0) and (rowIdx + 1) or nil
                     local vehicle = idx and dyomGetTrackedVehicle(idx)

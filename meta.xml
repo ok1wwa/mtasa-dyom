@@ -108,6 +108,7 @@
  <script src="client/inspector.lua" type="client" />
  <script src="client/objects_editor.lua" type="client" />
  <script src="client/editor_actor_panel.lua" type="client" />
+ <script src="client/editor_vehicle_panel.lua" type="client" />
  <script src="client/editor.lua" type="client" />
  <script src="client/textcolors.lua" type="client" />
  <script src="client/effects.lua" type="client" />

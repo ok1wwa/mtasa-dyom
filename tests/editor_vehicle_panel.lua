@@ -1,0 +1,58 @@
+-- Run from the repository root with Lua 5.1.
+dofile("options.lua")
+local function element(kind,parent,text)
+    local e={kind=kind,parent=parent,text=text or "",visible=true,enabled=true,handlers={},children={}}
+    if parent then parent.children[#parent.children+1]=e end
+    return e
+end
+local function fire(e,event,...)
+    for _,fn in ipairs(e.handlers[event] or {}) do fn(...) end
+end
+function addEventHandler(event,target,callback)
+    target.handlers[event]=target.handlers[event] or {}
+    table.insert(target.handlers[event],callback)
+end
+function guiCreateScrollPane(x,y,w,h,relative,parent) return element("pane",parent) end
+function guiCreateButton(x,y,w,h,text,relative,parent) return element("button",parent,text) end
+function guiCreateStaticImage(x,y,w,h,path,relative,parent) return element("image",parent) end
+function guiCreateLabel(x,y,w,h,text,relative,parent) return element("label",parent,text) end
+function guiCreateEdit(x,y,w,h,text,relative,parent) return element("edit",parent,text) end
+function guiCreateComboBox(x,y,w,h,text,relative,parent) local e=element("combo",parent,text);e.items={};e.selected=-1;return e end
+function guiCreateCheckBox(x,y,w,h,text,checked,relative,parent) local e=element("checkbox",parent,text);e.checked=checked;return e end
+function guiSetText(e,text) e.text=text; if e.kind=="edit" then fire(e,"onClientGUIChanged") end end
+function guiGetText(e) return e.text end
+function guiSetVisible(e,v) e.visible=v end
+function guiSetEnabled(e,v) e.enabled=v end
+function guiSetProperty(e,key,value) e[key]=value end
+function guiSetAlpha(e,value) e.alpha=value end
+function guiSetFont() end
+function guiSetPosition(e,x,y) e.x,e.y=x,y end
+function guiLabelSetVerticalAlign() end
+function guiLabelSetHorizontalAlign() end
+function guiEditSetMaxLength() end
+function guiCheckBoxSetSelected(e,v) e.checked=v end
+function guiCheckBoxGetSelected(e) return e.checked end
+function guiComboBoxAddItem(e,value) e.items[#e.items+1]=value;return #e.items-1 end
+function guiComboBoxClear(e) e.items={};e.selected=-1 end
+function guiComboBoxSetSelected(e,index) e.selected=index end
+function guiComboBoxGetSelected(e) return e.selected end
+function getWeaponNameFromID(id) return "Weapon "..id end
+
+dofile("vehicle_trunk.lua")
+dofile("carrec.lua")
+dofile("client/editor_vehicle_panel.lua")
+local panel=DyomVehiclePanel.create(element("parent"),1,{browse=function(_,pick) pick(458) end,objectives=function() return {"Checkpoint", "Reach car"} end})
+local vehicle={name="Test car",model=405,spawn=1,hide=2,survive=0,trunkEnabled=true,trunkItem1="empty",trunkAmount1=50}
+panel.load(vehicle)
+local v,reason=panel.read(); assert(v,reason)
+assert(v.name=="Test car" and v.spawn==1 and v.hide==2 and v.trunkEnabled and v.trunkItem1=="empty")
+assert(panel.fields.spawn.control.items[2]=="1: Checkpoint")
+fire(panel.fields.model.button,"onClientGUIClick","left","up")
+assert(panel.dirty and panel.read().model==458 and vehicle.model==405)
+panel.load(vehicle)
+guiSetText(panel.fields.name.control,"Changed"); assert(panel.dirty and vehicle.name=="Test car")
+assert(panel.read().name=="Changed")
+panel.load(vehicle); assert(not panel.dirty)
+guiComboBoxSetSelected(panel.fields.hide.control,0)
+assert(panel.read().hide==0)
+print("Vehicle panel drafts, objectives and trunk passed.")
