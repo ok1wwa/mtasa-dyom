@@ -3,7 +3,7 @@ Rozbudowa dołączonego resource’u dla MTA: San Andreas 1.6.0, build 22864 lub
 
 Edytor ma jeden ciemny motyw z niebieskim oznaczeniem aktywnej zakładki.
 Zakładki wybierasz z paska po lewej. Przycisk minus ukrywa okno,
-a krzyżyk zamyka edytor. W Stats znajdziesz pełną listę statystyk.
+a krzyżyk zamyka edytor. Statystyki znajdziesz w Mission.
 W Mission wpiszesz nazwę, nagrodę i opis. Po prawej znajdziesz
 przewijane statystyki misji. Saved missions & co-op otwiera
 bibliotekę z wyszukiwaniem po nazwie misji lub autorze oraz lobby.
@@ -21,8 +21,12 @@ Zaznacz aktora i edytuj pola po prawej. Apply changes zapisuje zmiany,
 a Cancel przywraca dane zaznaczonego aktora. Przed przejściem do More
 options lub zmianą zaznaczenia zatwierdź edycję.
 
-W zakładce Vehicles przyciski Move vehicle i Vehicle workshop są obok siebie.
-Nagrywanie i czyszczenie trasy są niżej w sekcji Vehicle route.
+W Vehicles wybierz Browse vehicles, aby wybrać i umieścić nowy pojazd.
+Wyszukiwarka nad listą filtruje pojazdy już umieszczone w misji.
+Po zaznaczeniu pojazdu jego podstawowe właściwości edytujesz po prawej,
+a Apply changes zapisuje zmiany. Edit otwiera dodatkowe ustawienia.
+Vehicle workshop pozwala zmieniać wygląd oraz stan drzwi i paneli.
+Narzędzia trasy znajdują się w sekcji Vehicle route.
 
 Nowe cele i kooperacja
 - W Objectives > Events wybierz Parallel objectives. Ustaw dwa zadania,
@@ -48,7 +52,7 @@ Obiekty
 
 Warsztat pojazdu
 - W Vehicles zaznacz pojazd i kliknij Vehicle workshop. W oknie Edit
-  selected dostępny jest też przycisk Workshop.
+  dostępny jest też przycisk Workshop.
 - Przeciągnij myszą, aby obrócić model. Kółko przybliża i oddala widok.
   Możesz też włączyć Auto rotate. Punkty na modelu wybierają kategorię
   lub otwierają maskę, bagażnik albo drzwi. Zatwierdzenie zachowuje ich stan
@@ -167,7 +171,7 @@ Pierwsza misja
    Naceluj na miejsce w świecie, naciśnij X i wróć do menu przez U.
 2. Umieść aktorów, pojazdy i pick-upy w ich zakładkach.
    Zaznacz wiersz i wybierz Edit selected, żeby ustawić szczegóły.
-   W Vehicles wpisz nazwę lub ID w Search i wybierz Search albo Enter.
+   W Vehicles użyj Browse vehicles, aby wybrać model nowego pojazdu.
    Opcja Arrow colour wybiera kolor strzałki. Włącz Show marker,
    aby ją pokazać. Default przywraca domyślny kolor danego typu elementu.
 3. W Objectives wybierz typ z listy i wybierz Add objective.
@@ -185,8 +189,8 @@ Mapa w trybie edycji
 - Oznaczenia są widoczne na radarze i mapie także przy ukrytym panelu (U).
 
 Trasy aktorów i pojazdów
-- W Actors ustaw Patrol i wybierz Place patrol waypoints. W Vehicles wybierz
-  Place route waypoints, aby pojazd ruszył po pojawieniu się w misji.
+- W Actors ustaw Patrol i wybierz Patrol waypoints. W Vehicles wybierz
+  Record vehicle route albo Draw route (freecam), aby przygotować trasę.
 - W Objectives dodaj Sequence dla aktora albo Drive route dla pojazdu,
   wybierz identyfikator celu i użyj Place waypoints. Cel uruchamia trasę
   i przepuszcza misję dalej. Kolejny Drive route z akcją Stop kończy jazdę.
