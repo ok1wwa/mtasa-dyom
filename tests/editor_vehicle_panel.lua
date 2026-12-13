@@ -85,7 +85,8 @@ dofile("client/editor_item_panel.lua")
 local page=element("parent")
 local items={{name="Aid",kind="health",model=1240},{name="Cash",kind="object",model=1212}}
 local form=DyomItemPanel.create(page,{title="pick-ups",fields=DyomOptions.pickups,
-    groups={{name="General",keys={"name","kind","model","spawn","hide"}}},
+    groups={{name="General",keys={"name","kind","model","spawn","hide"}},
+        {name="Contents",keys={"weapon"}}},
     rows=function() return items end,caption=function(p) return p.name end,
     objectives=function() return {"Start","End"} end,say=noop,
     apply=function(id,v) items[id]=v; return true end})
@@ -95,6 +96,16 @@ local function click(label)
     end
     error(label)
 end
+local kind,weapon=form.fields.kind.control,form.fields.weapon.control
+assert(table.concat(kind.items,",")=="Object,Weapon,Health,Armour,Bribe,Jetpack")
+assert(weapon.kind=="combo" and weapon.items[19]=="Weapon 22")
+guiComboBoxSetSelected(kind,1)
+fire(kind,"onClientGUIComboBoxAccepted")
+guiComboBoxSetSelected(weapon,18)
+assert(form.draftKind(1)=="weapon" and not form.draftKind(2))
+assert(form.read().weapon==22 and items[1].kind=="health")
+click("Cancel")
+assert(not form.draftKind(1) and form.read().kind=="health" and form.read().weapon==28)
 guiSetText(form.fields.name.control,"First aid")
 assert(items[1].name=="Aid" and not DyomLayout.beforeSelectPage(page,{}))
 assert(not DyomLayout.beforeSelectRows(page,{2}))

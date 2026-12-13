@@ -16,7 +16,11 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 - **Objects** — Placement uses the view from before browsing. Selecting a row no longer draws a second model. Move waits for release before reopening the panel. Scale updates the map immediately and Cancel restores the saved size. The sidebar no longer duplicates position and rotation controls.
 
+- **Pick-ups** — The sidebar omits Position, capitalises type names and uses the Details weapon list in Contents. The selected icon previews the draft type, with distinct symbols for Bribe and Jetpack.
+
 ### Testy w MTA przed wydaniem
+
+- [ ] **Pick-ups** — Przy aktywnym filtrze zmień Jetpack na Armour i sprawdź ikonę przed zapisem oraz po Cancel. Następnie wybierz Weapon, porównaj listę w Contents z Details i sprawdź wybór oraz pozycję po Apply i wczytaniu misji.
 
 - [ ] **Objects** — Wybierz model w Browse objects i sprawdź start kamery przy graczu. Postaw dwa obiekty, zaznacz pierwszy i sprawdź, czy nie ma kopii. Zatwierdź Move kolejno LPM i Enterem, przytrzymując je przez chwilę. Sprawdź skalę 2 i Cancel, potem 0.5 i Apply oraz ponowne wczytanie misji.
 

@@ -365,13 +365,7 @@ local function weaponLabel(id)
     return getWeaponNameFromID(id) or tostring(id)
 end
 
-local function weaponIds(first)
-    local list = {}
-    for id = first or 0,46 do
-        if (id < 19 or id > 21) and (id == 0 or getWeaponNameFromID(id)) then list[#list+1] = id end
-    end
-    return list
-end
+local weaponIds = D.weaponIds
 
 local function optionLabel(field,item)
     if field.optionLabel then return field.optionLabel(item) end
