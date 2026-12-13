@@ -146,7 +146,7 @@ function DyomActorPanel.create(parent,scale,options)
                 guiEditSetMaxLength(row.control,field.length or 16)
                 addEventHandler("onClientGUIChanged",row.control,function() fieldChanged(key,row) end,false)
                 if key=="model" then
-                    row.extra=makeButton("Select skin",172,0,175,25,function()
+                row.extra,row.extraStyle=makeAction("Select skin",175,function()
                         DyomAssetPreview.browseActorSkins(tonumber(guiGetText(row.control)) or 0,function(item)
                             guiSetText(row.control,tostring(item.model))
                             onChange()
@@ -178,6 +178,13 @@ function DyomActorPanel.create(parent,scale,options)
                 guiSetVisible(row.label,section.open)
                 guiSetVisible(row.control,section.open and row.field.key~="model")
                 if row.extra then guiSetVisible(row.extra,section.open) end
+                if row.extraStyle then
+                    for _,element in pairs(row.extraStyle) do guiSetVisible(element,section.open) end
+                    local extraY=section.open and (y+(row.height-25)/2) or 0
+                    guiSetPosition(row.extraStyle.border,172*scale,extraY*scale,false)
+                    guiSetPosition(row.extraStyle.background,173*scale,(extraY+1)*scale,false)
+                    guiSetPosition(row.extraStyle.title,172*scale,extraY*scale,false)
+                end
                 if section.open then
                     guiSetPosition(row.label,4*scale,y*scale,false)
                     local controlY = y+(row.height-25)/2
