@@ -4,6 +4,11 @@ local C = DyomCarrec
 local active
 local cancelActive
 
+-- The classic DYOM menu shows these forms as menu pages (client/classic_menu.lua).
+local function classicForms()
+ return DyomClassicMenu and DyomClassicMenu.wantsForms()
+end
+
 function dyomCloseInspector()
  if DyomClassicMenu then DyomClassicMenu.closeForms() end
  if not active then return end
@@ -96,10 +101,6 @@ function dyomInspectorOpen()
  return isElement(active) or (DyomClassicMenu ~= nil and DyomClassicMenu.formOpen())
 end
 
--- The classic DYOM menu shows these forms as menu pages (client/classic_menu.lua).
-local function classicForms()
- return DyomClassicMenu and DyomClassicMenu.wantsForms()
-end
 
 function dyomOpenEquipment(player,onApply)
  dyomCloseInspector()
