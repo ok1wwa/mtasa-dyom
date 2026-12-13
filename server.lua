@@ -1150,7 +1150,9 @@ local function setVehicleRoute(s,vehicle,data)
     end
     local route = {points=distinct,index=1,from={x,y,z},loop=data.routeLoop and #distinct>1,limit=data.routeSpeed/3.6,
         driverSkin=tonumber(data.driverSkin) or 7,driverHidden=data.driverHidden and true or false,
-        air=D.isAircraft(getElementModel(vehicle)) or nil,robot=(s.legacy and not data.carrec) or nil}
+        air=D.isAircraft(getElementModel(vehicle)) or nil,
+        -- legacy aircraft and boats without a recording: robotic movement; everything else drives with physics
+        robot=(s.legacy and not data.carrec and (D.isAircraft(getElementModel(vehicle)) or getVehicleType(vehicle) == "Boat")) or nil}
     if route.robot then route.finish = distinct[#distinct] end
     route.startedAt = getTickCount()
     s.vehicleRoutes[vehicle] = route
@@ -1199,7 +1201,11 @@ local function advanceVehicleRoute(s,vehicle,route)
                     setElementData(vehicle,"dyom:airHold",true,false)
                     stopVehicleRoute(s,vehicle)
                 end
-            elseif distance <= 2.2 and vx*vx+vy*vy <= (0.8/50)^2 then stopVehicleRoute(s,vehicle) end
+            elseif distance <= (s.legacy and 4 or 2.2) and vx*vx+vy*vy <= (0.8/50)^2 then
+                stopVehicleRoute(s,vehicle)
+                -- legacy: a "leave car" driver steps out at the end of its route
+                if s.legacy and DyomLegacy and DyomLegacy.routeEnded then DyomLegacy.routeEnded(s,vehicle) end
+            end
             break
         end
 
