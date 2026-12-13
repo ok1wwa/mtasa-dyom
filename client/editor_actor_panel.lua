@@ -124,6 +124,7 @@ function DyomActorPanel.create(parent,scale,options)
                 or key=="survive" and "Protect through objective"
                 or key=="bar" and "Show name and health"
                 or key=="driveMode" and "Driver AI (while driving)"
+                or key=="randomSkin" and "Randomise skin" or key=="randomWeapon" and "Randomise weapon"
                 or key=="arrowSize" and "Marker size" or key=="arrowColor" and "Marker colour" or field.label
             row.label=guiCreateLabel(4*scale,0,165*scale,(row.height-3)*scale,label,false,pane)
             guiLabelSetVerticalAlign(row.label,"center")
