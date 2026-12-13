@@ -125,7 +125,8 @@ local function paintButton(item,mx,my,style)
     paintControl(x,y,w,h,palette,hover)
     local label = guiGetText(item.element)
     local size = math.min(1.02,(w-8)/math.max(1,dxGetTextWidth(label,1,headingFont)))
-    textAt(label,x,y,w,h,palette.text or colors.ink,size,headingFont,"center")
+    local textX = label=="Workshop" and x+1 or x
+    textAt(label,textX,y,w,h,palette.text or colors.ink,size,headingFont,"center")
     return hover
 end
 
