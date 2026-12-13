@@ -542,9 +542,16 @@ setTimer(refreshLibrary,10000,0)
 -------------------------------------------------------------------------------
 local startMission, stopMission, advance, beginObjective, failMission, finishMission
 
+-- Actor animations. setPedAnimation stores the clip on the actor for players who see it later ("dyom:anim",
+-- server_ped_sync.lua; client/anim_sync.lua plays it for them).
+local function actorAnimation(ped,block,name,duration,loop,update,interrupt,freeze)
+    if not block then return setPedAnimation(ped) end
+    return setPedAnimation(ped,block,name,duration,loop,update,interrupt,freeze)
+end
+
 local function clearActorStep(actor,state)
     if not state.current then return end
-    if state.current.kind=="animation" then setPedAnimation(actor) end
+    if state.current.kind=="animation" then actorAnimation(actor) end
     removeElementData(actor,"dyom:actionStep")
     state.current,state.points,state.point,state.deadline,state.watch = nil,nil,nil,nil,nil
 end
@@ -588,12 +595,12 @@ local function updateActorActions(mission,actor,state,now)
     state.current,state.sentPoint = step,nil
     if step.kind=="jump" then
         -- the syncing client presses the jump control once (client/actors.lua); the step ends after the landing
-        setPedAnimation(actor)
+        actorAnimation(actor)
         setElementData(actor,"dyom:actionStep",{kind="jump",forward=step.forward and true or false,id=now},true,"deny")
         state.deadline = now+1600
     elseif step.kind=="animation" then
         local duration = math.floor(step.seconds*1000+0.5)
-        if setPedAnimation(actor,step.block,step.anim,duration,step.loop,false,false,false) then
+        if actorAnimation(actor,step.block,step.anim,duration,step.loop,false,false,false) then
             setElementData(actor,"dyom:actionStep",{kind="animation"},true,"deny")
             state.deadline = now+duration
         else
@@ -612,7 +619,7 @@ local function alertActor(mission,actor)
     if mission.alerted[actor] then return end
     mission.alerted[actor] = true
     stopActorActions(mission,actor)
-    setPedAnimation(actor)
+    actorAnimation(actor)
 end
 
 setTimer(function()
@@ -699,7 +706,7 @@ end
 local function clearCur(s)
     s.pickupPointers, s.objectiveInteract = {}, nil
     if isElement(s.animationActor) then
-        setPedAnimation(s.animationActor)
+        actorAnimation(s.animationActor)
         removeElementData(s.animationActor,"dyom:scriptedAnim")
     end
     s.animationActor = nil
@@ -1015,7 +1022,7 @@ local function startActor(s, data)
     if data.bar then setElementData(ped,"dyom:healthbar",{data.name,data.health},true,"deny") end
     if data.actions and #data.actions>0 then
         s.actorActions[ped] = {steps=data.actions,index=0}
-    elseif data.block ~= "" and not setPedAnimation(ped,data.block,data.anim,-1,true,false,false) then return nil end
+    elseif data.block ~= "" and not actorAnimation(ped,data.block,data.anim,-1,true,false,false,true) then return nil end
     if data.vehicle > 0 then
         local vehicle = s.vehs[data.vehicle]
         if not isElement(vehicle) or isVehicleBlown(vehicle) then return nil end
@@ -2446,9 +2453,9 @@ function beginObjective(s)
         end
         after(s,100,function() advance(p) end,s.objTimers)
     elseif kind == "teleport" then
-        -- every player: host on the spot, the others beside it (to the host's right, then left)
+        -- Only spread the team outdoors. Interior spawn points can be right beside a wall.
         local function spot(i)
-            if i == 0 then return o.x,o.y,o.z end
+            if i == 0 or interior ~= 0 then return o.x,o.y,o.z end
             local r = math.rad(o.rot)
             local d = 1.4*math.ceil(i/2)*((i % 2 == 1) and 1 or -1)   -- right of the facing, then left
             return o.x+math.cos(r)*d,o.y+math.sin(r)*d,o.z
@@ -2471,10 +2478,13 @@ function beginObjective(s)
         after(s,150,function()
             if not isCurrent(s,o) then return end
             placeAll()
-            if (o.skin or -1) >= 0 and getElementModel(p) ~= o.skin then setElementModel(p,o.skin) end
+            if (o.skin or -1) >= 0 then s.teleportSkin = o.skin end
             -- DYOM's teleport also hands out a weapon and sets the health, for every player here
             eachParticipant(s,function(player)
                 if not isElement(player) or isPedDead(player) then return end
+                if (o.skin or -1) >= 0 and getElementModel(player) ~= o.skin then
+                    setElementModel(player,o.skin)
+                end
                 if (o.teleportWeapon or 0) > 0 then giveWeapon(player,o.teleportWeapon,o.teleportAmmo or 100,true) end
                 if (o.teleportHealth or 0) > 0 then setElementHealth(player,o.teleportHealth) end
             end)
@@ -2495,7 +2505,7 @@ function beginObjective(s)
         end,s.objTimers)
     elseif kind == "actorAnimation" then
         if not isElement(actor) or isPedDead(actor) then return failForActor(s,actor) end
-        if not setPedAnimation(actor,o.block,o.anim,o.seconds*1000,o.animationLoop,false,false,o.animationLoop) then
+        if not actorAnimation(actor,o.block,o.anim,o.seconds*1000,o.animationLoop,false,false,o.animationLoop) then
             return failMission(s,"Animation name or block is invalid.")
         end
         setElementData(actor,"dyom:scriptedAnim",true,true,"deny")
@@ -2854,7 +2864,7 @@ end
 
 captureRetryPoint = function(s,o)
     local point = {name=o.retryName ~= "" and o.retryName or ("Objective %d"):format(s.idx),
-        index=s.idx,moneyNet=s.moneyNet,personalPickups=s.personalPickups,players={},vehicles={},peds={},pickups={},items={},collected={},env=copyFields(s.env),
+        index=s.idx,teleportSkin=s.teleportSkin,moneyNet=s.moneyNet,personalPickups=s.personalPickups,players={},vehicles={},peds={},pickups={},items={},collected={},env=copyFields(s.env),
         objects=DyomObjects.captureRunState(s.player),
         clock=s.clock and {elapsed=clockElapsed(s),total=s.clock.total,off=s.clock.off,mode=s.clock.mode} or nil}
     local now = getTickCount()
@@ -2911,6 +2921,7 @@ captureRetryPoint = function(s,o)
 end
 
 restoreRetryPoint = function(s,point)
+    s.teleportSkin = point.teleportSkin
     s.idx,s.retryPoint,s.restoring = point.index,point,true
     for id,collected in pairs(point.collected) do
         s.collected[id] = type(collected)=="table" and copyFields(collected) or collected
@@ -3136,7 +3147,8 @@ local function spawnParticipant(s,p,offset)
     local st, pl = m.start,m.player
     local angle = math.rad(st.rot)
     local x,y = st.x + offset*math.cos(angle), st.y + offset*math.sin(angle)
-    local skin = s.guestSkins[p] or pl.skin
+    if st.int ~= 0 then x,y = st.x,st.y end
+    local skin = s.teleportSkin or s.guestSkins[p] or pl.skin
     if not spawnPlayer(p,x,y,st.z,st.rot,skin,st.int,s.dim,getPlayerTeam(p) or nil) then
         return false,"Could not spawn a mission player."
     end
@@ -3328,14 +3340,14 @@ addEventHandler("dyom:pedMovement",resourceRoot,function(movement)
     local own = {}
     for _,ped in pairs(s.peds) do own[ped] = true end
     local count = 0
-    -- value = gait (1 walk, 2 run, 3 sprint) + 10 while swinging fists; police units are mirrored too
+    -- value = gait (0 stationary punch, 1 walk, 2 run, 3 sprint) + 10 while swinging fists; police units are mirrored too
     for ped,value in pairs(movement) do
         if count < 64 and type(value) == "number" and value >= 1 and value <= 13
             and isElement(ped) and getElementType(ped) == "ped"
             and (own[ped] or ((getElementData(ped,"dyom:police") or getElementData(ped,"dyom:traffic"))
                 and getElementDimension(ped) == s.dim)) then
             local gait = value % 10
-            if (gait == 1 or gait == 2 or gait == 3) and not isPedDead(ped) and not isPedInVehicle(ped)
+            if (value == 10 or gait == 1 or gait == 2 or gait == 3) and not isPedDead(ped) and not isPedInVehicle(ped)
                 and getElementSyncer(ped) == client then
                 verified[ped] = value
                 count = count + 1
@@ -3456,7 +3468,8 @@ local function rejoinGuest(s, p, entry, serial)
     local side = math.rad(rz+90)
     setElementInterior(p,getElementInterior(host))
     setElementDimension(p,s.dim)
-    setElementPosition(p,x+math.cos(side)*1.5,y+math.sin(side)*1.5,z+0.3)
+    local offset = getElementInterior(host) == 0 and 1.5 or 0
+    setElementPosition(p,x+math.cos(side)*offset,y+math.sin(side)*offset,z+0.3)
     setElementRotation(p,0,0,rz,"default",true)
     if #entry.weapons > 0 then
         takeAllWeapons(p)

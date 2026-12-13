@@ -28,6 +28,11 @@ addEventHandler("onClientPedDamage", resourceRoot, function(attacker, weapon, bo
     local shooter = attackingPlayerOf(attacker)
     if not shooter then return end -- NPC vs NPC or environment damage: leave to native syncer
 
+    -- actor_flags.lua handles instant and immune hits, including zero-loss hits.
+    if bodypart == 9 and weapon and weapon >= 22 and weapon <= 34 then
+        local mode = getElementData(source,"dyom:headshot")
+        if mode == "immune" or mode == "instant" then return end
+    end
     if shooter == localPlayer then
         -- If we are NOT this ped's syncer, relay our hit directly to the server
         -- so the host/syncer cannot overwrite or drop our damage.
@@ -43,4 +48,10 @@ addEventHandler("onClientPedDamage", resourceRoot, function(attacker, weapon, bo
             cancelEvent()
         end
     end
+end)
+
+-- The syncer may never see a distant teammate's local damage event.
+addEvent("dyom:pedProvoked",true)
+addEventHandler("dyom:pedProvoked",resourceRoot,function(ped,shooter)
+    if isMissionPed(ped) and isElementSyncer(ped) then dyomProvokePed(ped,shooter) end
 end)

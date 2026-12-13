@@ -37,3 +37,15 @@ addEventHandler("onClientElementStreamIn", root, function()
         replay(source)
     end
 end)
+
+-- A looping clip that went missing on a copy (an animation packet that came before the actor was in view, or a
+-- local reset) is put back; one-shots are never restarted here (the stream-in replay knows how far they are).
+setTimer(function()
+    for _, ped in ipairs(getElementsByType("ped", resourceRoot, true)) do
+        local a = getElementData(ped, "dyom:anim")
+        if type(a) == "table" and a.l and a.b and not isElementSyncer(ped) and not isPedDead(ped) and not isPedInVehicle(ped) then
+            local block, anim = getPedAnimation(ped)
+            if not (block and anim and block:lower() == a.b:lower() and anim:lower() == a.a:lower()) then replay(ped) end
+        end
+    end
+end, 1000, 0)
