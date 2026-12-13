@@ -135,6 +135,7 @@
  <script src="client/ground_fix.lua" type="client" />
  <script src="client/enex.lua" type="client" />
  <script src="client/anim_sync.lua" type="client" />
+ <script src="client/ped_acts.lua" type="client" />
  <script src="client/cutscene.lua" type="client" />
  <script src="client/audio.lua" type="client" />
  <script src="client/music.lua" type="client" />

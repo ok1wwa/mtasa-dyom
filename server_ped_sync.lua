@@ -132,29 +132,45 @@ addEventHandler("onPedDamage", root, function(attacker, _, _, loss)
     if isElement(player) and getElementType(player) == "player" then addThreat(source, player, 20 + (tonumber(loss) or 0) * 2) end
 end)
 
-local function updateTarget(s, ped, players)
+-- Fair share: an enemy fights the players it has a reason to (seen, close by, shot at it: the threat list), and
+-- among those it takes the one fewest of the mission's enemies are on, so with two players each draws about half.
+-- It keeps a target at least FAIR_HOLD_MS (no flipping back and forth), then chooses again.
+local targetSince = setmetatable({}, {__mode = "k"})
+local FAIR_HOLD_MS = 6000
+
+local function updateTarget(s, ped, players, load, eligible)
     threat[ped] = threat[ped] or {}
     local list = threat[ped]
     local current = getElementData(ped, "dyom:target")
     local ai = getElementData(ped, "dyom:ai")
     local radius = type(ai) == "table" and tonumber(ai.attackRadius) or 40
-    local best, bestValue = nil, 4
     local enemy = DyomOptions.enemy(getElementData(ped, "dyom:group")) or getElementData(ped, "dyom:police")
+    local candidates = {}
+    local currentOk = false
     for _, p in ipairs(players) do
         local d = distance(ped, p)
         local value = list[p] or 0
         -- close players cannot be ignored (they still have to be seen to be shot at)
         if enemy and d <= math.min(radius, 22) then value = value + 3 end
         list[p] = value > 0 and value or nil
-        if d > math.max(radius * 1.5, 80) then value = 0 end
-        if p == current then value = value * 1.3 end
-        if value > bestValue then best, bestValue = p, value end
+        if value >= 4 and d <= math.max(radius * 1.5, 80) then
+            candidates[#candidates + 1] = {p = p, threat = value, load = (load and load[p] or 0) - (p == current and 1 or 0)}
+            if p == current then currentOk = true end
+        end
     end
-    for p, value in pairs(list) do
-        local decayed = value * 0.92
-        list[p] = (isElement(p) and decayed > 0.5) and decayed or nil
+    local now = getTickCount()
+    local best = nil
+    if currentOk and now - (targetSince[ped] or 0) < FAIR_HOLD_MS then
+        best = current
+    else
+        local pick
+        for _, c in ipairs(candidates) do
+            if not pick or c.load < pick.load or (c.load == pick.load and c.threat > pick.threat) then pick = c end
+        end
+        best = pick and pick.p or nil
     end
     if not enemy then best = nil end
+    if best ~= current then targetSince[ped] = now end
     if best ~= current then
         if best then setElementData(ped, "dyom:target", best, true, "deny") else removeElementData(ped, "dyom:target") end
     end
@@ -252,12 +268,32 @@ end
 setTimer(function()
     for _, s in pairs(DyomCore.running or {}) do
         if not s.failed and not s.done and s.dim then
+            local peds = {}
             for _, ped in ipairs(getElementsByType("ped", resourceRoot)) do
-                if getElementDimension(ped) == s.dim and isMissionPed(ped) and not isPedDead(ped) then
+                if getElementDimension(ped) == s.dim and isMissionPed(ped) and not isPedDead(ped) then peds[#peds + 1] = ped end
+            end
+            -- how many enemies go for each player right now (fair share, see updateTarget)
+            local load, eligible = {}, 0
+            local everyone = {s.player}
+            for _, p in ipairs(s.members or {}) do everyone[#everyone + 1] = p end
+            for _, p in ipairs(everyone) do
+                if isLivingPlayer(p) and getElementDimension(p) == s.dim then eligible = eligible + 1; load[p] = 0 end
+            end
+            for _, ped in ipairs(peds) do
+                local t = getElementData(ped, "dyom:target")
+                if t and load[t] then load[t] = load[t] + 1 end
+            end
+            for _, ped in ipairs(peds) do
+                do
                     local players = participants(s, ped)
                     local fighters = {}
                     for _, p in ipairs(players) do if isLivingPlayer(p) then fighters[#fighters + 1] = p end end
-                    local target = updateTarget(s, ped, fighters)
+                    local previous = getElementData(ped, "dyom:target")
+                    local target = updateTarget(s, ped, fighters, load, eligible)
+                    if target ~= previous then
+                        if previous and load[previous] then load[previous] = load[previous] - 1 end
+                        if target and load[target] then load[target] = load[target] + 1 end
+                    end
                     -- peds in vehicles go with their vehicle's syncer (server.lua); nothing sleeps during a cutscene
                     local o = s.m and s.m.objectives and s.m.objectives[s.idx]
                     local cutscene = o and (o.type == "cutscene" or o.type == "dialogue" or o.type == "phoneCall")
@@ -274,6 +310,44 @@ end, 500, 0)
 addEventHandler("onPedWasted", root, function()
     if dormant[source] then dormant[source] = nil end
     if getElementData(source, "dyom:target") then removeElementData(source, "dyom:target") end
+end)
+
+-------------------------------------------------------------------------------
+-- What actors do (client/ped_acts.lua): the owner's game sends it, the server passes it on to the other players
+-- of the mission. Only for actors that game really runs.
+-------------------------------------------------------------------------------
+local actsAt = setmetatable({}, {__mode = "k"})
+addEvent("dyom:pedActs", true)
+addEventHandler("dyom:pedActs", resourceRoot, function(tick, list)
+    local p = client
+    if source ~= resourceRoot or not p or type(tick) ~= "number" or type(list) ~= "table" or #list > 96 then return end
+    local now = getTickCount()
+    if actsAt[p] and now - actsAt[p] < 60 then return end
+    actsAt[p] = now
+    local s
+    for _, session in pairs(DyomCore.running or {}) do
+        if session.player == p then s = session; break end
+        for _, m in ipairs(session.members or {}) do if m == p then s = session; break end end
+        if s then break end
+    end
+    if not s or s.failed or s.done then return end
+    local verified = {}
+    for i = 1, #list - 1, 2 do
+        local ped, e = list[i], list[i + 1]
+        if isMissionPed(ped) and type(e) == "table" and #e == 8 and getElementDimension(ped) == s.dim
+            and getElementSyncer(ped) == p and not isPedDead(ped) then
+            verified[#verified + 1] = ped
+            verified[#verified + 1] = e
+        end
+    end
+    if #verified == 0 then return end
+    local recipients = {}
+    local everyone = {s.player}
+    for _, m in ipairs(s.members or {}) do everyone[#everyone + 1] = m end
+    for _, other in ipairs(everyone) do
+        if isElement(other) and other ~= p and getElementDimension(other) == s.dim then recipients[#recipients + 1] = other end
+    end
+    if #recipients > 0 then triggerClientEvent(recipients, "dyom:pedActs", resourceRoot, p, tick, verified) end
 end)
 
 -------------------------------------------------------------------------------

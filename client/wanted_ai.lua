@@ -456,6 +456,14 @@ setTimer(function()
 
             local x, y, z = getElementPosition(ped)
             local target, dist = nearestLivingPlayer(x, y, z, dim, intId)
+            -- co-op: the server shares the police out between the players fairly (server_ped_sync.lua)
+            local assigned = getElementData(ped, "dyom:target")
+            if isElement(assigned) and not isPedDead(assigned) and getElementAlpha(assigned) > 0
+                and getElementDimension(assigned) == dim and getElementInterior(assigned) == intId then
+                local ax, ay, az = getElementPosition(assigned)
+                local ad = getDistanceBetweenPoints3D(x, y, z, ax, ay, az)
+                if ad <= 120 then target, dist = assigned, ad end
+            end
             if target then
                 local tx, ty, tz = getElementPosition(target)
                 local clear = dist <= 55 and isLineOfSightClear(x, y, z + 0.7, tx, ty, tz + 0.7,
