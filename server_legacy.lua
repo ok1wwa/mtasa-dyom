@@ -88,6 +88,9 @@ local function newReader(data)
         if not stop then error("Unterminated string " .. label) end
         local raw = self.data:sub(self.pos,stop-1)
         self.pos = stop+1
+        -- Some missions store every text with a line break at the end (and maybe inside): drop the trailing ones
+        -- and turn the others into GTA's own new line, ~n~. A raw line break is not allowed in single-line texts.
+        raw = raw:gsub("[\r\n]+$",""):gsub("\r\n","~n~"):gsub("[\r\n]","~n~")
         -- Windows-1252 / Latin-1 to UTF-8 so accented characters survive
         return (raw:gsub("[\128-\255]",function(ch)
             local code = byte(ch)
@@ -1156,14 +1159,27 @@ function DyomLegacy.translate(m,fileKey)
             end
         end
     end
-    -- a "leave car" actor is a driver: seat it
+    -- a "leave car" actor starts in that car (and steps out): behind the wheel, or in a free passenger seat when
+    -- another actor is in the driver's seat at the same time (DYOM3); with no free seat it starts on foot.
+    local function overlaps(a,b)
+        return (a.hide == 0 or b.spawn <= a.hide) and (b.hide == 0 or a.spawn <= b.hide)
+    end
     for pi,veh in pairs(info.leave) do
         local p = peds[pi]
         local v = vehicles[veh]
         if p and p.vehicle == 0 and v and v.spawn <= p.spawn and (v.hide == 0 or p.spawn <= v.hide) then
-            local taken = false
-            for other,row in ipairs(peds) do if other ~= pi and row.vehicle == veh and row.seat == 0 and row.spawn == p.spawn then taken = true end end
-            if not taken then p.vehicle,p.seat = veh,0 end
+            local seats = getVehicleMaxPassengers and getVehicleMaxPassengers(v.model) or 0
+            for seat = 0,(seats or 0) do
+                local taken = false
+                for other,row in ipairs(peds) do
+                    if other ~= pi and row.vehicle == veh and row.seat == seat and overlaps(row,p) then taken = true; break end
+                end
+                if not taken then
+                    p.vehicle,p.seat = veh,seat
+                    break
+                end
+            end
+            if p.vehicle == 0 then skip(("%s: every seat of car %d is taken, it starts next to it"):format(p.name,veh)) end
         end
     end
 

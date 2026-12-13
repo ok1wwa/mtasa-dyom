@@ -5,6 +5,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+- **Legacy: texts with line breaks:** some DYOM missions store every text with a line break at the end, and every objective failed with "Invalid Text.". Line breaks at the end of a text are now dropped when a .dat is read, and any inside a text become GTA's ~n~.
+- **Legacy: more than 100 actors:** converted missions may hold up to 200 actors and 100 vehicles, but their objectives could only point at actor 1-100 and vehicle 1-50 ("Invalid Actor ID"). Actor and vehicle ID fields of legacy missions now accept the larger range; the editor keeps its limits.
+- **Legacy: "leave car" actor in a taken driver's seat:** an actor that starts in a car to step out of it was put behind the wheel even when another actor was driving that car at the same time ("Two actors share the same starting seat."). It now takes a free passenger seat, or starts next to the car when every seat is taken.
+
 ## 0.8.0 - Mission editor rework
 
 ### Added
