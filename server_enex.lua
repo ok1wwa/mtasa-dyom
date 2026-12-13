@@ -31,16 +31,26 @@ local function loadPairs()
     return list
 end
 
-local function warp(mission, player, to)
+local function warp(mission, player, to, entrance)
     local now = getTickCount()
     if (cooldown[player] or 0) > now then return end
     cooldown[player] = now + COOLDOWN_MS + FADE_MS
+    local session = sessions[mission]
+    local origin = getElementInterior(player)
+    local ox,oy,oz = getElementPosition(player)
     fadeCamera(player, false, FADE_MS/1000)
     setTimer(function()
-        if not isElement(player) or not sessions[mission] then return end
-        -- step out in front of the arrow, so the player does not land on the way back
-        local r = math.rad(to.rot)
-        local x, y = to.x - math.sin(r)*1.2, to.y + math.cos(r)*1.2
+        if not isElement(player) then return end
+        local px,py,pz = getElementPosition(player)
+        if sessions[mission] ~= session or mission.failed or mission.done or isPedDead(player)
+            or isPedInVehicle(player) or getElementDimension(player) ~= mission.dim
+            or getElementInterior(player) ~= origin or getDistanceBetweenPoints3D(px,py,pz,ox,oy,oz) > 4 then
+            fadeCamera(player,true,FADE_MS/1000)
+            return
+        end
+        session.came[player] = entrance
+        -- Use the mapped doorway. The cooldown prevents an immediate return.
+        local x, y = to.x, to.y
         setElementInterior(player, to.int, x, y, to.z)
         setElementPosition(player, x, y, to.z, true)
         setElementRotation(player, 0, 0, to.rot, "default", true)
@@ -102,8 +112,7 @@ addEventHandler("onMarkerHit", resourceRoot, function(player, sameDimension)
                 or (mission.routeFollowers and mission.routeFollowers[player]) or isElementFrozen(player) then return end
             if getElementInterior(player) ~= getElementInterior(source) then return end
             if entry.to then
-                session.came[player] = entry.pair
-                return warp(mission, player, entry.to)
+                return warp(mission, player, entry.to, entry.pair)
             end
             -- an exit: back out through the entrance this player used, else the first one of the room
             local back = entry.exit[1]

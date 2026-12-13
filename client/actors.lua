@@ -71,14 +71,43 @@ local sentMovement = false
 -- where the other game had it. Now this copy only plays the walk / run animation in place, while its
 -- position keeps coming from the other game, so it no longer slides or snaps back.
 local MOVE_ANIM = {[1]="walk_civi",[2]="run_civi",[3]="sprint_civi"}
+local function scripted(ped)
+    if getElementData(ped,"dyom:actorClip") then return true end
+    local step = getElementData(ped,"dyom:actionStep")
+    return getElementData(ped,"dyom:scriptedAnim") or (type(step)=="table" and step.kind=="animation")
+end
 local function clearMovement(ped)
     local state = remoteMovement[ped]
-    if isElement(ped) and not isElementSyncer(ped) then
-        setPedControlState(ped,"fire",false)
-        if state and state.anim and not getElementData(ped,"dyom:scriptedAnim") then setPedAnimation(ped) end
+    if isElement(ped) then
+        if not isElementSyncer(ped) then setPedControlState(ped,"fire",false) end
+        -- A server animation may already have replaced our local gait.
+        if state and state.anim then
+            local block,anim = getPedAnimation(ped)
+            if block and block:lower()=="ped" and anim and anim:lower()==state.anim then setPedAnimation(ped) end
+        end
     end
     remoteMovement[ped] = nil
 end
+-- Native animation packets can arrive before a remote actor streams in. Repair missing
+-- clips on observers only. Never restart a completed one-shot on each AI tick.
+local observed = setmetatable({},{__mode="k"})
+local function observeClip(ped)
+    local clip = getElementData(ped,"dyom:actorClip")
+    if not clip or isElementSyncer(ped) or isPedDead(ped) or isPedInVehicle(ped) then
+        observed[ped] = nil
+        return
+    end
+    if remoteMovement[ped] then clearMovement(ped) end
+    if observed[ped] and not clip.loop then return end
+    local block,name = getPedAnimation(ped)
+    if block and name and block:lower()==clip.block:lower() and name:lower()==clip.name:lower() then
+        observed[ped] = true
+    else
+        observed[ped] = setPedAnimation(ped,clip.block,clip.name,clip.duration,clip.loop,false,false,clip.freeze)
+    end
+end
+addEventHandler("onClientElementStreamOut",resourceRoot,function() observed[source] = nil end)
+
 local function resetMovement()
     for ped in pairs(remoteMovement) do clearMovement(ped) end
     sentMovement = false
@@ -115,16 +144,17 @@ addEventHandler("dyom:pedMovement",resourceRoot,function(owner,movement)
     for ped,speed in pairs(movement) do
         if isElement(ped) and isElementStreamedIn(ped) and not isElementSyncer(ped)
             and not isPedDead(ped) and not isPedInVehicle(ped)
-            and not getElementData(ped,"dyom:scriptedAnim") then
+            and not scripted(ped) then
             local state = remoteMovement[ped] or {}
             state.owner,state.expires = owner,getTickCount()+900
             remoteMovement[ped] = state
             local gait = speed%10
             local punching = speed >= 10 and getPedWeapon(ped) <= 15
             local anim = not punching and MOVE_ANIM[gait] or nil
-            if anim ~= state.anim then
+            local block,current = getPedAnimation(ped)
+            if anim ~= state.anim or (anim and (not current or current:lower() ~= anim)) then
                 if anim then setPedAnimation(ped,"ped",anim,-1,true,false,true,false)   -- in place: no root motion
-                elseif state.anim then setPedAnimation(ped) end
+                elseif state.anim and block and block:lower()=="ped" and current and current:lower()==state.anim then setPedAnimation(ped) end
                 state.anim = anim
             end
             -- fist fights: mirror the swing so co-op partners see the punches (never mirror gunfire)
@@ -147,6 +177,20 @@ local function idle(ped)
     setPedControlState(ped, "forwards", false)
     setPedControlState(ped, "sprint", false)
     setPedControlState(ped, "walk", false)
+end
+
+-- Local controls survive a syncer change. Release them before showing remote movement.
+local controlled = setmetatable({},{__mode="k"})
+local function updateOwner(ped)
+    if isElementSyncer(ped) then
+        if remoteMovement[ped] then clearMovement(ped) end
+        controlled[ped] = true
+    elseif controlled[ped] then
+        controlled[ped] = nil
+        idle(ped)
+        setPedControlState(ped,"jump",false)
+        setPedControlState(ped,"crouch",false)
+    end
 end
 
 local function attack(ped, target)
@@ -368,13 +412,14 @@ setTimer(function()
     local activeDrivers = {}
     for _, ped in ipairs(peds) do
         local group = getElementData(ped, "dyom:group")
+        if group then updateOwner(ped); observeClip(ped) end
         local ai = getElementData(ped,"dyom:ai") or {}
         local attackRadius = ai.attackRadius or D.attackRadius.default
         local anger = provoked[ped]
         if anger and getTickCount() < anger.untilT then
             attackRadius = math.max(attackRadius,PROVOKE_RADIUS)
             alertUntil[ped] = math.max(alertUntil[ped] or 0,anger.untilT)
-        else provoked[ped] = nil end
+        else provoked[ped],anger = nil,nil end
         local alarm = getElementData(ped,"dyom:alarm")
         if type(alarm) == "table" then
             -- a security camera raised the alarm: wider sight radius and alert state for the alarm duration
@@ -395,7 +440,7 @@ setTimer(function()
             local x,y,z = getElementPosition(ped)
             if getElementData(ped,"dyom:vehicleFire") and getPedWeapon(ped)>15 then
                 local function consider(other)
-                    if not isElement(other) or isPedDead(other) or getPedOccupiedVehicle(other)==vehicle
+                    if not isElement(other) or isPedDead(other) or getElementData(other,"dyom:incapacitated") or getPedOccupiedVehicle(other)==vehicle
                         or getElementDimension(other)~=dimension or getElementInterior(other)~=interior then return end
                     local tx,ty,tz = getElementPosition(other)
                     local distance = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
@@ -442,7 +487,7 @@ setTimer(function()
                 local x,y,z = getElementPosition(vehicle)
                 local target,best = nil,math.huge
                 local function candidate(other)
-                    if not isElement(other) or isPedDead(other) or getElementDimension(other)~=dimension
+                    if not isElement(other) or isPedDead(other) or getElementData(other,"dyom:incapacitated") or getElementDimension(other)~=dimension
                         or getElementInterior(other)~=interior or getPedOccupiedVehicle(other)==vehicle then return end
                     local tx,ty,tz = getElementPosition(other)
                     local d = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
@@ -521,8 +566,10 @@ setTimer(function()
                 return getDistanceBetweenPoints3D(x,y,z,ox,oy,oz)
             end
             local target,best = nil,math.huge
+            -- Split enemies between teammates standing together. A clearly closer player still wins.
+            local preferred = partners[(ai.targetSeed or 0) % (#partners+1)] or lead
             local function considerPlayer(other)
-                if not isElement(other) or isPedDead(other) or getElementDimension(other)~=dimension
+                if not isElement(other) or isPedDead(other) or getElementData(other,"dyom:incapacitated") or getElementDimension(other)~=dimension
                     or getElementInterior(other)~=interior then return end
                 local d = distance(other)
                 local tx,ty,tz = getElementPosition(other)
@@ -547,6 +594,7 @@ setTimer(function()
                 end
                 -- the player who just shot it counts as closer: it answers its attacker first
                 local rank = (anger and anger.by == other) and d*0.5 or d
+                if other == preferred and #partners > 0 then rank = rank-2 end
                 if visible and rank < best and d <= attackRadius and (not useTactics or C.lineOfFire(ped,other,x,y,z+0.75,tx,ty,tz+0.45)) then
                     target,best = other,rank
                 end
@@ -631,18 +679,18 @@ setTimer(function()
     for ped,state in pairs(remoteMovement) do
         if now >= state.expires or not isElement(ped) or not isElementStreamedIn(ped)
             or isElementSyncer(ped) or isPedDead(ped) or isPedInVehicle(ped)
-            or getElementData(ped,"dyom:scriptedAnim") then
+            or scripted(ped) then
             clearMovement(ped)
         end
     end
     if #partners > 0 then
         local movement = {}
         for _,ped in ipairs(peds) do
-            if isElementSyncer(ped) and not isPedInVehicle(ped) and not isPedDead(ped)
-                and getPedControlState(ped,"forwards") then
-                movement[ped] = (getPedControlState(ped,"sprint") and 3
-                    or (getPedControlState(ped,"walk") and 1 or 2))
-                    + ((getPedWeapon(ped) <= 15 and getPedControlState(ped,"fire")) and 10 or 0)
+            if isElementSyncer(ped) and not isPedInVehicle(ped) and not isPedDead(ped) then
+                local swing = getPedWeapon(ped) <= 15 and getPedControlState(ped,"fire")
+                local gait = getPedControlState(ped,"forwards") and (getPedControlState(ped,"sprint") and 3
+                    or (getPedControlState(ped,"walk") and 1 or 2)) or 0
+                if swing or gait > 0 then movement[ped] = gait + (swing and 10 or 0) end
             end
         end
         local moving = next(movement) ~= nil
@@ -652,6 +700,7 @@ setTimer(function()
 end, 200, 0)
 
 addEventHandler("onClientElementDataChange",resourceRoot,function(key)
+    if key == "dyom:actorClip" then observed[source] = nil end
     if key == "dyom:task" then
         tasks[source] = nil
         if tactical[source] then tactical[source].waypoint=1 end
