@@ -1968,6 +1968,7 @@ local function buildActorPanel(tActors,scale)
         end,
     })
     gui.actorPanel = actorPanel
+    layout.registerFormScrollPane(tActors,actorPanel.pane)
     function gui.readActor()
         local changes,reason=actorPanel.read()
         if not changes then say(reason) end
@@ -2278,7 +2279,7 @@ local function buildGui()
         return control
     end
     layout.registerVehicleAction = vehicleControl
-    vehicleControl(button(tVehicles,"Workshop",143,0,71,function()
+    vehicleControl(button(tVehicles,"Workshop",137,0,77,function()
         if not layout.vehicleDraftClean() then return end
         local row=selectedVehicle(); if not row then return end
         dyomOpenVehicleWorkshop(row,previewVehicleColors[row],function(changes)
@@ -2292,13 +2293,57 @@ local function buildGui()
         if not ok then say(reason) end
     end))
     vehicleControl(button(tVehicles,"Delete",298,0,78,function() if layout.vehicleDraftClean() then removeSelected("vehicles") end end))
-    vehiclePanel=DyomVehiclePanel.create(tVehicles,scale,{browse=function(model,onPick)
+    local function drawVehicleRoute()
+        if not layout.vehicleDraftClean() then return end
+        local index=selectedIndex(gui.vehicles)
+        local vehicle=index and M.vehicles[index]
+        if not vehicle then return say("Select a vehicle first.") end
+        if not DyomCarrec.canRecordModel(vehicle.model) then return say("This vehicle model does not support routes.") end
+        if dyomCameraBusy() then return say("Finish the current camera session first.") end
+        syncMeta(); layout.setVisible(false); showCursor(false)
+        local started=DyomVehicleDraw.draw(vehicle,vehicle,("Vehicle %d route"):format(index),function(changes)
+            if changes and M.vehicles[index]==vehicle then
+                for key,value in pairs(changes) do vehicle[key]=value end
+                if dyomAddCarrecPreview then dyomAddCarrecPreview(vehicle,changes.routeRec,vehicle.interior,"Vehicle "..index,changes.routeLoop) end
+                record()
+            end
+            showEditor()
+        end)
+        if not started then showEditor(); say("Finish the current camera or route tool first.") end
+    end
+    vehiclePanel=DyomVehiclePanel.create(tVehicles,scale,{actions={
+        record=function()
+            if not layout.vehicleDraftClean() then return end
+            local index=selectedIndex(gui.vehicles); local vehicle=index and M.vehicles[index]
+            if not vehicle then return say("Select a vehicle first.") end
+            if not DyomCarrec.canRecordModel(vehicle.model) then return say("This vehicle model does not support route recording.") end
+            layout.setVisible(false); showCursor(false)
+            local started=dyomStartVehicleRecord(vehicle,{label="Vehicle "..index,loop=vehicle.routeLoop},function(encoded)
+                if encoded and M.vehicles[index]==vehicle then
+                    vehicle.routeRec=encoded; vehicle.routePoints=""; vehicle.drivePath=DyomCarrec.summaryWaypoints(encoded)
+                    dyomAddCarrecPreview(vehicle,encoded,vehicle.interior,"Vehicle "..index,vehicle.routeLoop); record()
+                end
+                showEditor()
+            end)
+            if not started then showEditor(); say("Finish the current camera or route tool first.") end
+        end,
+        clear=function()
+            if not layout.vehicleDraftClean() then return end
+            local index=selectedIndex(gui.vehicles); local vehicle=index and M.vehicles[index]
+            if not vehicle then return say("Select a vehicle first.") end
+            vehicle.routeRec=""; vehicle.drivePath=""; vehicle.routePoints=""
+            dyomRemoveCarrecPreview(vehicle); record(); say("Vehicle "..index.." route cleared.")
+        end,
+        draw=drawVehicleRoute,
+        ghost=function() if dyomGhostToggle then dyomGhostToggle() end end,
+    },browse=function(model,onPick)
         P.browseVehicles(model,function(item) onPick(item.model) end)
     end,objectives=function()
         local rows={}; for i,objective in ipairs(M.objectives) do rows[i]=describe(objective) end
         return rows
     end})
     gui.vehiclePanel=vehiclePanel
+    layout.registerFormScrollPane(tVehicles,vehiclePanel.pane)
     function layout.vehicleDraftClean()
         if vehiclePanel.vehicle and vehiclePanel.dirty then
             say("Apply changes or cancel them before continuing."); return false
@@ -2317,34 +2362,6 @@ local function buildGui()
         if #rows==1 and #old==1 and rows[1]==old[1] then return true end
         return layout.vehicleDraftClean()
     end
-    button(tVehicles,"Place route waypoints",10,315,177,function()
-        local vehicle = selectedVehicle()
-        if not vehicle then return say("Select a vehicle first.") end
-        if not D.canDriveRoute(vehicle.model) then return say("Routes require a supported road vehicle.") end
-        beginWaypoints(vehicle,"drivePath",vehicle)
-    end)
-    vehicleControl(button(tVehicles,"Draw route (freecam)",10,350,177,function()
-        if not layout.vehicleDraftClean() then return end
-        local index = selectedIndex(gui.vehicles)
-        local vehicle = index and M.vehicles[index]
-        if not vehicle then return say("Select a vehicle first.") end
-        if not DyomCarrec.canRecordModel(vehicle.model) then return say("This vehicle model does not support routes.") end
-        if dyomCameraBusy() then return say("Finish the current camera session first.") end
-        syncMeta()
-        layout.setVisible(false)
-        showCursor(false)
-        local started = DyomVehicleDraw.draw(vehicle,vehicle,("Vehicle %d route"):format(index),function(changes)
-            if changes and M.vehicles[index] == vehicle then
-                for key,value in pairs(changes) do vehicle[key] = value end
-                if dyomAddCarrecPreview then
-                    dyomAddCarrecPreview(vehicle,changes.routeRec,vehicle.interior,"Vehicle "..index,changes.routeLoop)
-                end
-                record()
-            end
-            showEditor()
-        end)
-        if not started then showEditor(); say("Finish the current camera or route tool first.") end
-    end))
     vehicleControl(button(tVehicles,"Apply changes",10,433,201,function()
         local vehicle = selectedVehicle()
         if not vehicle then return end
@@ -2352,7 +2369,7 @@ local function buildGui()
         if not changes then return say(reason) end
         for key,value in pairs(changes) do vehicle[key]=value end
         vehiclePanel.dirty=false
-        refresh(); gui.showVehicle(true)
+        refresh(); gui.showVehicle(true); say("Vehicle changes applied.")
     end))
     vehicleControl(button(tVehicles,"Cancel",220,433,156,function() gui.showVehicle(true) end))
     local currentVehicle

@@ -35,6 +35,7 @@ local savedCursorAlpha
 local textSlider
 local settings
 local formInsets = {}
+local formScrollPanes = {}
 local iconAssets = {
     armour="client/ui/armour.png", weapon="client/ui/rifle.png", hand="client/ui/hand.png",
 }
@@ -42,6 +43,9 @@ local iconAssets = {
 DyomLayout = {scale=scale}
 local L = DyomLayout
 L.formTop = formTop
+function L.registerFormScrollPane(page,pane)
+    formScrollPanes[page]=pane
+end
 local settingsGeometry = {x=20,menuWidth=350,sliderY=63,sliderWidth=279,waypointsY=102,versionY=432}
 L.settingsGeometry = settingsGeometry
 L.window = guiCreateStaticImage(left+frame.x*scale,top+frame.y*scale,frame.w*scale,frame.h*scale,clearImage,false)
@@ -960,6 +964,30 @@ addEventHandler("onClientKey",root,function(key,down)
         paper.offset=math.max(0,math.min(limit,paper.offset+(key=="mouse_wheel_up" and -1 or 1)))
         cancelEvent()
         return
+    end
+    local pane=formScrollPanes[selected]
+    if not pane or not guiGetVisible(pane) or not isCursorShowing() then return end
+    -- Let an open combo box handle the wheel itself.
+    if guiComboBoxIsOpen then
+        for _,child in ipairs(getElementChildren(pane)) do
+            if getElementType(child)=="gui-combobox" and guiComboBoxIsOpen(child) then return end
+        end
+    end
+    local x,y=0,0
+    local element=pane
+    while element and element~=root do
+        local px,py=guiGetPosition(element,false)
+        if not px then break end
+        x,y=x+px,y+py
+        if element==L.window then break end
+        element=getElementParent(element)
+    end
+    local width,height=guiGetSize(pane,false)
+    local cx,cy=getCursorPosition()
+    if cx and cx*sw>=x and cx*sw<x+width and cy*sh>=y and cy*sh<y+height then
+        local position=guiScrollPaneGetVerticalScrollPosition(pane) or 0
+        guiScrollPaneSetVerticalScrollPosition(pane,math.max(0,math.min(100,position+(key=="mouse_wheel_up" and -8 or 8))))
+        cancelEvent()
     end
 end)
 
