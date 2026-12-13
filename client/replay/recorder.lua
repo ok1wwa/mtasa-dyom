@@ -67,9 +67,16 @@ local function sample(only,t)
         if kind == "vehicle" then
             f.engine,f.lights = getVehicleEngineState(e),getVehicleOverrideLights(e)
             f.broken = s.wrecks[e] or isVehicleBlown(e) or false
+            f.localCar = e==getPedOccupiedVehicle(localPlayer)
+            if not f.broken and getVehicleType(e)=="Automobile" then
+                -- MTA door indices 2..5 are the four passenger compartment doors.
+                for door=2,5 do f[door]=getVehicleDoorOpenRatio(e,door) or 0 end
+            end
             R.wheelFX(s,e,f)
             f.c1,f.c2,f.c3,f.c4 = getVehicleColor(e)
-        elseif kind ~= "object" then
+        elseif kind=="object" then
+            f.sx,f.sy,f.sz=getObjectScale(e)
+        else
             if f.model==0 then f.look=appearance(e,clip.tracks[id]) end
             f.item = getPedWeapon(e) or 0
             local action = s.actions[e]
@@ -160,7 +167,17 @@ addEventHandler("onClientPedWeaponFire",root,shot)
 -- Read position and bone matrices after GTA has evaluated the same frame.
 sampleFrame = function()
     local t=elapsed()
-    if t<session.nextSample then return end
+    if t<session.nextSample then
+        -- Preserve bends between world samples without sampling the whole scene.
+        local e=getPedOccupiedVehicle(localPlayer) or localPlayer
+        local track=session.clip.tracks[session.ids[e]]
+        local last=track and track[#track]
+        if last and not last.removed and t-last.t>=15 then
+            local x,y,z=getElementPosition(e)
+            if (x-last.x)^2+(y-last.y)^2+(z-last.z)^2>0.0001 then record(e,t) end
+        end
+        return
+    end
     session.nextSample=(math.floor(t/50)+1)*50
     record()
 end
