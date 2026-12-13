@@ -16,7 +16,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 - **Objects** — Placement uses the view from before browsing. Selecting a row no longer draws a second model. Move waits for release before reopening the panel. Scale updates the map immediately and Cancel restores the saved size. The sidebar no longer duplicates position and rotation controls.
 
-- **Pick-ups** — The sidebar omits Position, capitalises type names and uses the Details weapon list in Contents. Respawn seconds accepts whole seconds, with 0 disabling respawn. Weapon and Ammo are dimmed and disabled unless the selected type is Weapon. The selected icon previews the draft type, with distinct symbols for Bribe and Jetpack.
+- **Pick-ups** — The sidebar omits Position, capitalises type names and uses the Details weapon list in Contents. Respawn seconds accepts whole seconds, with 0 disabling respawn. Weapon and Ammo are dimmed and disabled unless the selected type is Weapon. The selected icon previews the draft type, with a red heart for Health and distinct symbols for Bribe and Jetpack.
 
 - **Objects / Route** — The sidebar now holds movement settings, waypoint editing and vehicle attachment controls. Freecam returns to the same draft. Apply changes saves it and Cancel discards it. Classic mode retains both camera tools. Attach to vehicle lists mission vehicles by number and name, with None for no attachment. Mode displays Once, Loop and Pingpong.
 
