@@ -2155,6 +2155,20 @@ local function buildActorPanel(tActors,scale)
 
 end
 
+-- Settings: the editor menu key and the menu style. Kept out of buildGui, which is close to
+-- Lua 5.1's limit of 60 upvalues per function (MTA does not load a script over it).
+local function buildMenuKeyButtons(parent,x,width)
+    local halfWidth = math.floor((width-8)/2)
+    gui.menuKey = button(parent,"",x,146,halfWidth,function()
+        choosingMenuKey = true
+        updateMenuKeyCaption()
+    end)
+    button(parent,"Menu style: Modern",x+halfWidth+8,146,width-halfWidth-8,function()
+        setInterfaceStyle("classic",true)
+    end)
+    updateMenuKeyCaption()
+end
+
 local function buildGui()
     local shell = DyomLayout
     gui.window = shell.window
@@ -2243,8 +2257,8 @@ local function buildGui()
             return M
         end)
     end)
-    button(tMission,"Undo",132,265,64,function() history(true) end)
-    button(tMission,"Redo",202,265,64,function() history(false) end)
+    button(tMission,"Undo",132,265,64,function() DyomEditorApi.undo() end)
+    button(tMission,"Redo",202,265,64,function() DyomEditorApi.redo() end)
     button(tMission,"Freecam",272,265,108,function()
         if dyomCameraBusy() then return end
         layout.setVisible(false)
@@ -2294,23 +2308,15 @@ local function buildGui()
         end
     end,false)
     local waypointGuides = guiCreateCheckBox(settingsX*scale,settingsPosition.waypointsY*scale,355*scale,26*scale,
-        "Waypoint guides: On",showWaypointGuides,false,shell.settings)
+        "Waypoint guides: On",DyomEditorApi.guides(),false,shell.settings)
     gui.waypointGuides = waypointGuides
+    -- buildGui goes through DyomEditorApi (end of this file) where it can: Lua 5.1 allows 60 upvalues per function
     local function updateWaypointGuides(button,state)
         if button ~= "left" or (state and state ~= "up") then return end
-        showWaypointGuides = guiCheckBoxGetSelected(waypointGuides)
-        layout.updateWaypointGuidesCaption()
+        DyomEditorApi.guides(guiCheckBoxGetSelected(waypointGuides))
     end
     addEventHandler("onClientGUIClick",waypointGuides,updateWaypointGuides,false)
-    local halfWidth = math.floor((settingsPosition.menuWidth-8)/2)
-    gui.menuKey = button(shell.settings,"",settingsX,146,halfWidth,function()
-        choosingMenuKey = true
-        updateMenuKeyCaption()
-    end)
-    button(shell.settings,"Menu style: Modern",settingsX+halfWidth+8,146,settingsPosition.menuWidth-halfWidth-8,function()
-        setInterfaceStyle("classic",true)
-    end)
-    updateMenuKeyCaption()
+    buildMenuKeyButtons(shell.settings,settingsX,settingsPosition.menuWidth)
     gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsX,295,settingsPosition.menuWidth,
         {off="Off",countdown="Countdown (fail at 0)",stopwatch="Stopwatch (counts up)"})
     rowLabel(shell.settings,"Countdown seconds",settingsX,330,118)
