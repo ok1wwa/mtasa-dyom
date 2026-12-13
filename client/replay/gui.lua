@@ -4,30 +4,78 @@ local function clock(ms)
     return ("%02d:%02d.%d"):format(math.floor(ms/60000),math.floor(ms/1000)%60,math.floor(ms/100)%10)
 end
 
-function R.refresh()
-    if not isElement(status) then return end
-    local clip = R.clip
-    guiSetText(status,R.enabled and "Mission recording is on" or "Mission recording is off")
-    guiSetText(summary,clip and ("%s   /   %d tracks   /   %d events%s"):format(clock(clip.duration),
-        #clip.tracks,#clip.events,clip.limited and "   (limit)" or "") or "No recording yet")
-    guiSetEnabled(play,clip ~= nil)
-    guiSetEnabled(clear,clip ~= nil)
+local list
+local function refreshButtons()
+    local row=guiGridListGetSelectedItem(list)
+    guiSetEnabled(play,row>=0)
+    guiSetEnabled(clear,row>=0)
 end
 
-function R.build(page,label,button,hide,restore)
+function R.refresh()
+    if not isElement(status) then return end
+    guiSetText(status,R.enabled and "Mission recording is on" or "Mission recording is off")
+    guiSetText(summary,R.saveError or "")
+    guiGridListClear(list)
+    local selected
+    if R.saveError and R.clip then
+        local row=guiGridListAddRow(list)
+        guiGridListSetItemText(list,row,1,"Unsaved replay",false,false)
+        guiGridListSetItemText(list,row,2,clock(R.clip.duration),false,false)
+        guiGridListSetItemData(list,row,1,0)
+        selected=row
+    end
+    for _,entry in ipairs(R.savedClips()) do
+        local row=guiGridListAddRow(list)
+        local name=("Unreadable replay #%02d"):format(entry.slot)
+        if entry.duration then
+            local date=getRealTime(entry.stamp)
+            name=("%04d-%02d-%02d %02d:%02d  #%02d"):format(
+                date.year+1900,date.month+1,date.monthday,date.hour,date.minute,entry.slot)
+        end
+        guiGridListSetItemText(list,row,1,name,false,false)
+        guiGridListSetItemText(list,row,2,entry.duration and clock(entry.duration) or "-",false,false)
+        guiGridListSetItemData(list,row,1,entry.slot)
+        if entry.slot==R.selectedSlot then selected=row end
+    end
+    if selected or guiGridListGetRowCount(list)>0 then guiGridListSetSelectedItem(list,selected or 0,1) end
+    refreshButtons()
+end
+
+function R.build(page,label,button,hide,restore,grid)
     R.clearPreview,R.restorePreview = hide,restore
     status = label(page,"",12,48,360)
     button(page,"Toggle recording",12,76,176,function()
         R.enabled = not R.enabled
         R.refresh()
     end)
-    label(page,"Play a mission to record it automatically.",12,120,360)
-    label(page,"Each recording replaces the previous one.",12,143,360)
-    label(page,"Latest recording  /  session only",12,202,360)
-    summary = label(page,"",12,230,366)
-    play = button(page,"Play replay",12,262,176,R.play)
-    clear = button(page,"Delete replay",198,262,176,function()
-        R.clip = nil
+    label(page,"Missions are recorded automatically when enabled.",12,116,365)
+    list=grid(12,145,362,202,false,page)
+    guiGridListAddColumn(list,"Saved replay",0.68)
+    guiGridListAddColumn(list,"Length",0.23)
+    guiGridListSetSortingEnabled(list,false)
+    addEventHandler("onClientGUIClick",list,refreshButtons,false)
+    summary=label(page,"",12,354,365)
+    local function selectedSlot()
+        local row=guiGridListGetSelectedItem(list)
+        if row>=0 then return guiGridListGetItemData(list,row,1) end
+    end
+    play=button(page,"Play replay",12,383,176,function()
+        local slot=selectedSlot()
+        if not slot then return end
+        if slot~=0 then
+            local clip=R.loadClip(slot)
+            if not clip then guiSetText(summary,"Could not read the selected replay."); return end
+            R.clip=clip
+        elseif R.unsavedClip then R.clip=R.unsavedClip end
+        R.selectedSlot=slot
+        R.play()
+    end)
+    clear=button(page,"Delete replay",198,383,176,function()
+        local slot=selectedSlot()
+        if not slot then return end
+        if slot==0 then R.saveError,R.unsavedClip=nil,nil
+        elseif not R.deleteClip(slot) then guiSetText(summary,"Could not delete the selected replay."); return end
+        R.selectedSlot=nil
         R.refresh()
     end)
     for i,row in ipairs({

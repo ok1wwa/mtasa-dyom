@@ -3206,5 +3206,5 @@ addEventHandler("onClientResourceStop", resourceRoot, function()
 end)
 
 addEventHandler("onClientResourceStart",resourceRoot,function()
-    DyomReplay.build(layout.replay,label,button,clearPreview,rebuildPreview)
+    DyomReplay.build(layout.replay,label,button,clearPreview,rebuildPreview,guiCreateGridList)
 end)

@@ -1,6 +1,7 @@
 -- Lua 5.1. Drive the real recorder and player with a deterministic clock.
 dofile("client/replay/data.lua")
 local R = DyomReplay
+R.saveClip=function() return 1 end
 local clip,track = R.newClip(),{}
 R.append(clip,track,{t=50,x=0,y=0,z=0})
 R.append(clip,track,{t=1050,x=0,y=0,z=0})

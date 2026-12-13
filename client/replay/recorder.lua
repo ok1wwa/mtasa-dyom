@@ -133,14 +133,17 @@ local function sample(only,t)
 end
 
 local sampleFrame
-local function finish()
+local function finish(stopping)
     if not session then return end
     removeEventHandler("onClientPedsProcessed",root,sampleFrame)
     local clip = session.clip
     clip.duration = elapsed()
     session = nil
+    if clip.count==0 then return end
     R.clip = clip
-    R.refresh()
+    R.selectedSlot,R.saveError = R.saveClip(clip)
+    R.unsavedClip = R.saveError and clip or nil
+    if not stopping then R.refresh() end
 end
 
 local function record(only,t)
@@ -220,8 +223,7 @@ addEventHandler("dyom:ended",resourceRoot,function()
     finish()
 end)
 addEventHandler("onClientResourceStop",resourceRoot,function()
-    if session then removeEventHandler("onClientPedsProcessed",root,sampleFrame) end
-    session = nil
+    finish(true)
 end)
 
 local function event(label)
