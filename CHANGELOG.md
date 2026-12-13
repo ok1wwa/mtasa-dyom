@@ -5,6 +5,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+- **Cutscenes load the filmed place:** GTA loads the world's collision around the player's body, not around the camera, so a cutscene filmed far from the host showed buildings popping in and filmed actors and cars dropping through the ground. When the camera is more than 80 m from the host, the host now waits hidden at the camera like the partners do; the screen stays black on the first frame until the ground there has loaded (at most 3 s) and the cutscene's time starts then. When the cutscenes end, fail or the mission stops, the host goes back exactly where they were, back into the car and seat. Cutscenes that film the player or a filmed player walk are unchanged.
+  - Players waiting at the camera are ignored by enemies, followers and police; during cutscenes the actors there are run by the game of a player standing at the camera, and no actor sleeps.
 - **Actor sync rework (co-op):** one module (server_ped_sync.lua) now decides whose game runs each actor and what each enemy fights, replacing the separate hand-over and reassign rules.
   - **Owner:** the closest mission player runs an actor, with a 25 m margin and at least 3 s between changes; the player an enemy is fighting takes it over within 50 m, so its shots are decided in that player's game. The new owner continues from the actor's AI state (patrol progress, route broken off, alert time, post) instead of starting over, which removes most snapping back.
   - **Asleep when nobody is near:** an actor with no mission player within 140 m is frozen (no game could simulate it with the world's collision loaded, which is how actors ended up walking into walls) and wakes at 125 m. Not during cutscenes.
