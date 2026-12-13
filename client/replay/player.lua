@@ -16,8 +16,38 @@ local function spawn(kind,f)
     return e
 end
 
+local function dress(e,look)
+    if getPedStat(e,21)~=look.fat then setPedStat(e,21,look.fat) end
+    if getPedStat(e,23)~=look.muscle then setPedStat(e,23,look.muscle) end
+    for slot=0,17 do
+        local item = look[slot]
+        local texture,model = getPedClothes(e,slot)
+        if item then
+            if texture~=item[1] or model~=item[2] then addPedClothes(e,item[1],item[2],slot) end
+        elseif texture then removePedClothes(e,slot) end
+    end
+end
+
 local moves = {walk="WALK_player",jog="run_player",sprint="sprint_civi",run="run_player"}
+-- Visual poses only. Never replay controls or damage on live mission elements.
+local function animation(f)
+    if f.dead then return "ped","KO_shot_front",false end
+    if f.action=="hit" then return "ped","HIT_front",false end
+    if f.action=="strike" then return "ped","FightA_1",true end
+    if f.action=="shot" then
+        if f.item>=22 and f.item<=24 then return "COLT45","colt45_fire",true end
+        return "RIFLE","RIFLE_fire",true
+    end
+    if f.anim then return f.block,f.anim,true end
+    return "ped",moves[f.move],true
+end
+
+local lengths = {strike=450,shot=220,hit=300}
 local function pose(e,f,old,p)
+    if not old or old.item~=f.item then
+        if f.item>0 then givePedWeapon(e,f.item,1,true)
+        elseif old then setPedWeaponSlot(e,0) end
+    end
     local car = p.elements[f.vehicle]
     local current = getPedOccupiedVehicle(e)
     if current and (current ~= car or getPedOccupiedVehicleSeat(e) ~= f.seat) then
@@ -29,18 +59,21 @@ local function pose(e,f,old,p)
         if getPedOccupiedVehicle(e) then return true end
     end
     local speed = p.paused and 0 or p.rate
-    if not old or old.anim ~= f.anim or old.block ~= f.block or old.move ~= f.move
-        or old.dead ~= f.dead or old.vehicle ~= f.vehicle then
-        local block,anim = f.block,f.anim
-        if f.dead then block,anim = "ped","KO_shot_front"
-        elseif not anim then block,anim = "ped",moves[f.move] end
+    local block,anim,loop = animation(f)
+    local prevBlock,prevAnim
+    if old then prevBlock,prevAnim = animation(old) end
+    if not old or prevBlock~=block or prevAnim~=anim or old.vehicle~=f.vehicle then
         setPedAnimation(e)
-        if anim and setPedAnimation(e,block,anim,-1,not f.dead,false,false,true,0) then
+        if anim and setPedAnimation(e,block,anim,-1,loop,false,false,true,0) then
             setPedAnimationSpeed(e,anim,speed)
         end
     elseif speed ~= p.speed then
         local _,anim = getPedAnimation(e)
         if anim then setPedAnimationSpeed(e,anim,speed) end
+    end
+    if f.action and not f.dead and (p.snap or not old or old.actionStart~=f.actionStart) then
+        local phase = (p.time-f.actionStart)/lengths[f.action]
+        setPedAnimationProgress(e,anim,loop and phase%1 or math.min(phase,1))
     end
 end
 
@@ -53,9 +86,13 @@ local function update(p,id,track)
         e,old = spawn(track.kind,a),nil
         if not e then return end
         p.elements[id] = e
+        if (track.kind=="player" or track.kind=="ped") and isElement(p.light) then
+            engineApplyShaderToWorldTexture(p.light,"*",e)
+        end
     end
     if track.kind=="object" and old==a and #track==1 then return end
     if old ~= a then
+        if a.look and (not old or old.look~=a.look) then dress(e,a.look) end
         setElementInterior(e,a.interior)
         setElementAlpha(e,a.alpha)
         if track.kind=="vehicle" then
@@ -76,6 +113,7 @@ end
 
 function R.seek(t)
     local p = R.playing
+    p.snap = true
     p.time = math.min(R.clip.duration,math.max(0,t))
     if p.time == R.clip.duration then p.paused = true end
     -- Rebuild occupancy independently of the order seats were acquired.
@@ -97,6 +135,7 @@ local function render(ms)
     end
     p.speed = p.paused and 0 or p.rate
     R.camera(p,ms/1000)
+    p.snap = false
 end
 
 function R.stop(interrupted)
@@ -110,7 +149,12 @@ function R.stop(interrupted)
     setCameraInterior(p.interior)
     if isElement(p.subject) then setCameraTarget(p.subject) else setCameraMatrix(unpack(p.matrix)) end
     setElementAlpha(localPlayer,p.alpha)
+    if isElement(p.light) then destroyElement(p.light) end
     setCursorAlpha(p.cursor)
+    if p.mx then
+        local w,h = guiGetScreenSize()
+        setCursorPosition(math.floor(p.mx*w),math.floor(p.my*h))
+    end
     if not interrupted then
         DyomLayout.setVisible(true)
         R.restorePreview()
@@ -123,6 +167,10 @@ function R.play()
     R.playing = {elements={},last={},time=0,rate=1,target=1,alpha=getElementAlpha(localPlayer),
         cursor=getCursorAlpha(),matrix=matrix,subject=getCameraTarget(),interior=getCameraInterior(),
         x=matrix[1],y=matrix[2],z=matrix[3],yaw=0,pitch=0}
+    local p = R.playing
+    p.fov = matrix[8] or 70
+    p.mx,p.my = getCursorPosition()
+    p.light = dxCreateShader("client/ui/preview_skin.fx",0,0,false,"ped")
     R.clearPreview()
     DyomLayout.setVisible(false)
     setElementAlpha(localPlayer,0)

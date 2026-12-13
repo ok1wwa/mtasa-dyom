@@ -34,7 +34,10 @@ function R.at(track,t)
     local i = R.index(track,t)
     local a,b = track[i],track[i+1]
     if not a or a.removed then return end
-    local start = a.hold or a.t
+    -- Network replicas can repeat a position for several ticks before the next
+    -- update. Blend across short gaps, but keep the end of genuine stops.
+    local start = a.t
+    if a.hold and a.hold-a.t>150 then start=a.hold end
     if not b or b.removed or start >= t or a.interior ~= b.interior
         or a.model ~= b.model or a.vehicle ~= b.vehicle or b.t-start > 500
         or (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2 > 900 then

@@ -4,6 +4,43 @@ local function elapsed()
     return (getTickCount()-session.start)%4294967296
 end
 
+-- Share immutable outfits across position samples, including changes while stationary.
+local function appearance(e,track)
+    local previous = track[#track]
+    local last = previous and previous.look
+    local fat,muscle = getPedStat(e,21),getPedStat(e,23)
+    local changed = not last or last.fat~=fat or last.muscle~=muscle
+    local look = {fat=fat,muscle=muscle}
+    for slot=0,17 do
+        local texture,model = getPedClothes(e,slot)
+        local old = last and last[slot]
+        if texture then
+            if old and old[1]==texture and old[2]==model then look[slot]=old
+            else look[slot]={texture,model}; changed=true end
+        elseif old then changed=true end
+    end
+    return changed and look or last
+end
+
+-- Short actions can start and finish between two position samples.
+local function noteAction(e,action,duration)
+    if not session or not session.ids[e] then return end
+    session.actions[e] = {name=action,untilTime=elapsed()+duration}
+end
+
+local function damage(attacker,weapon)
+    if not session then return end
+    noteAction(source,"hit",260)
+    if attacker and weapon and weapon<=15 then noteAction(attacker,"strike",350) end
+end
+local function shot()
+    noteAction(source,"shot",180)
+end
+addEventHandler("onClientPlayerDamage",root,damage)
+addEventHandler("onClientPedDamage",root,damage)
+addEventHandler("onClientPlayerWeaponFire",root,shot)
+addEventHandler("onClientPedWeaponFire",root,shot)
+
 local function sample()
     local s = session
     local clip,t = s.clip,elapsed()
@@ -27,6 +64,17 @@ local function sample()
             f.broken = isVehicleBlown(e)
             f.c1,f.c2,f.c3,f.c4 = getVehicleColor(e)
         elseif kind ~= "object" then
+            if f.model==0 then f.look=appearance(e,clip.tracks[id]) end
+            f.item = getPedWeapon(e) or 0
+            local action = s.actions[e]
+            f.action = action and action.untilTime>=t and action.name or false
+            if not f.action and getPedControlState(e,"fire") then
+                if f.item<=15 then f.action="strike"
+                elseif f.item>=22 and f.item<=34 then f.action="shot" end
+            end
+            local track = clip.tracks[id]
+            local last = track[#track]
+            f.actionStart = f.action and (last and last.action==f.action and last.actionStart or t) or false
             local car = getPedOccupiedVehicle(e)
             f.vehicle,f.seat = s.ids[car] or false,getPedOccupiedVehicleSeat(e) or false
             local block,anim = getPedAnimation(e)
@@ -46,7 +94,7 @@ local function sample()
         if seen ~= t then
             R.append(clip,clip.tracks[s.ids[e]],{t=t,removed=true})
             s.live[e] = nil
-            if not isElement(e) then s.ids[e] = nil end
+            if not isElement(e) then s.ids[e],s.actions[e] = nil,nil end
         end
     end
 end
@@ -75,11 +123,11 @@ addEventHandler("dyom:started",resourceRoot,function(host,guests)
     finish()
     R.inMission = true
     if not R.enabled then return end
-    session = {clip=R.newClip(),start=getTickCount(),ids={[localPlayer]=1},live={},members={}}
+    session = {clip=R.newClip(),start=getTickCount(),ids={[localPlayer]=1},live={},members={},actions={}}
     if host then session.members[host] = true end
     for _,guest in ipairs(guests or {}) do session.members[guest] = true end
     session.clip.tracks[1] = {kind="player"}
-    session.timer = setTimer(record,100,0)
+    session.timer = setTimer(record,50,0)
     record()
 end,false,"low")
 
