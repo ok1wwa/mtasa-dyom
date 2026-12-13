@@ -790,7 +790,40 @@ local function paintTab(tab,mx,my)
     return hover
 end
 
-local dragging, windowDrag
+local dragging, windowDrag, windowResize
+
+local function resizeChildren(parent,ratio)
+    for _,child in ipairs(getElementChildren(parent)) do
+        local x,y = guiGetPosition(child,false)
+        local w,h = guiGetSize(child,false)
+        if x and y and w and h then
+            guiSetPosition(child,x*ratio,y*ratio,false)
+            guiSetSize(child,w*ratio,h*ratio,false)
+            resizeChildren(child,ratio)
+        end
+    end
+end
+
+local function resizeWindow(newScale,anchorX,anchorY)
+    local ratio = newScale/scale
+    if math.abs(ratio-1)<0.0001 then return end
+    resizeChildren(L.window,ratio)
+    for _,inset in pairs(formInsets) do
+        for _,position in pairs(inset.positions) do
+            position[1],position[2] = position[1]*ratio,position[2]*ratio
+        end
+    end
+    scale,L.scale = newScale,newScale
+    anchorX = math.max(0,math.min(anchorX,sw-frame.w*scale))
+    anchorY = math.max(0,math.min(anchorY,sh-frame.h*scale))
+    left,top = anchorX-frame.x*scale,anchorY-frame.y*scale
+    guiSetPosition(L.window,anchorX,anchorY,false)
+    guiSetSize(L.window,frame.w*scale,frame.h*scale,false)
+end
+
+local function overResize(mx,my)
+    return contains(frame.x+frame.w-22,frame.y+frame.h-22,22,22,mx,my)
+end
 local function sliderBounds()
     return pageX+settingsGeometry.x,pageY+settingsGeometry.sliderY,settingsGeometry.sliderWidth
 end
@@ -842,7 +875,7 @@ end
 addEventHandler("onClientClick",root,function(button,state)
     if button~="left" and button~="right" then return end
     if state=="up" then
-        dragging,windowDrag = nil,nil
+        dragging,windowDrag,windowResize = nil,nil,nil
         return
     end
     if not guiGetVisible(L.window) or (L.blocked and L.blocked()) then return end
@@ -865,6 +898,12 @@ addEventHandler("onClientClick",root,function(button,state)
         elseif paper and paper.right and rowArea(paper,mx,my) then
             openRowMenu(guiGridListGetRowCount(paper.grid),mx,my,true)
         end
+        return
+    end
+    if overResize(mx,my) then
+        local cx,cy = getCursorPosition()
+        windowResize = {x=cx*sw,y=cy*sh,scale=scale,
+            left=left+frame.x*scale,top=top+frame.y*scale}
         return
     end
     if selected == L.settings then
@@ -974,13 +1013,22 @@ end)
 
 addEventHandler("onClientRender",root,function()
     if not guiGetVisible(L.window) then
-        dragging,windowDrag = nil,nil
+        dragging,windowDrag,windowResize = nil,nil,nil
         L.closeRowMenu()
         restoreCursor()
         return
     end
     local mx,my
     if not (L.blocked and L.blocked()) then mx,my = cursor() end
+    if windowResize and mx and getKeyState("mouse1") then
+        local cx,cy = getCursorPosition()
+        local dx,dy = cx*sw-windowResize.x,cy*sh-windowResize.y
+        local delta = (dx*frame.w+dy*frame.h)/(frame.w*frame.w+frame.h*frame.h)
+        local maximum = math.min(sw/frame.w,sh/frame.h,1.5)
+        local minimum = math.min(0.55,maximum)
+        resizeWindow(math.max(minimum,math.min(maximum,windowResize.scale+delta)),windowResize.left,windowResize.top)
+        mx,my = cursor()
+    else windowResize = nil end
     if windowDrag and mx and getKeyState("mouse1") then
         left = math.max(-frame.x*scale,math.min(sw-(frame.x+frame.w)*scale,left+mx*scale-windowDrag.x))
         top = math.max(-frame.y*scale,math.min(sh-(frame.y+frame.h)*scale,top+my*scale-windowDrag.y))
@@ -1003,6 +1051,10 @@ addEventHandler("onClientRender",root,function()
         [L.pickups]="Mission pick-ups",[L.objects]="Placed objects",[L.objectives]="Objective sequence",
         [L.settings]="Text preview",[L.mission]="Mission description"}
     drawFrame(pageTitle,subtitles[selected] or pageTitle)
+    for i=0,2 do
+        local x,y = frame.x+frame.w-5-i*5,frame.y+frame.h-5
+        stroke(x,y,x+5,y-5,colors.muted,1)
+    end
     stroke(792,121,805,121,colors.ink,1.5)
     stroke(830,115,842,127,colors.ink,1.5)
     stroke(830,127,842,115,colors.ink,1.5)
