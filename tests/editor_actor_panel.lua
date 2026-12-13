@@ -55,6 +55,12 @@ assert(panel.fields.spawn.control.items[1]=="Mission start" and panel.fields.spa
 assert(panel.fields.hide.control.items[1]=="Never" and panel.fields.hide.control.items[4]=="3: Unavailable")
 assert(panel.fields.spawn.label.text=="Spawn at objective" and panel.fields.hide.label.text=="Hide after objective")
 assert(panel.fields.arrowSize.label.text=="Marker size" and panel.fields.arrowColor.label.text=="Marker colour")
+assert(panel.fields.special==nil and panel.fields.bar.height==30)
+actor.special="Emmet"
+assert(panel.read().special==nil)
+panel.setSkin(47)
+assert(panel.read().special=="None")
+panel.load(actor)
 guiComboBoxSetSelected(panel.fields.vehicle.control,1)
 assert(panel.read().vehicle==1)
 panel.load(actor)
