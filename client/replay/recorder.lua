@@ -88,7 +88,10 @@ local function sample()
             f.actionStart = f.action and (last and last.action==f.action and last.actionStart or t) or false
             local car = getPedOccupiedVehicle(e)
             f.vehicle,f.seat = s.ids[car] or false,getPedOccupiedVehicleSeat(e) or false
-            if e==localPlayer then f.pose=not car and R.skeleton(e) or false end
+            if e==localPlayer then
+                f.hipX,f.hipY,f.hipZ=false,false,false
+                f.pose=not car and R.skeleton(e,f) or false
+            end
             local block,anim = getPedAnimation(e)
             f.block,f.anim = block or false,anim or false
             f.move,f.dead = getPedMoveState(e) or false,isPedDead(e)
@@ -122,9 +125,10 @@ local function sample()
     end
 end
 
+local sampleFrame
 local function finish()
     if not session then return end
-    if isTimer(session.timer) then killTimer(session.timer) end
+    removeEventHandler("onClientPedsProcessed",root,sampleFrame)
     local clip = session.clip
     clip.duration = elapsed()
     session = nil
@@ -141,7 +145,15 @@ local function record()
     end
 end
 
--- Capture destruction even if the vehicle despawns before the next timer tick.
+-- Read position and bone matrices after GTA has evaluated the same frame.
+sampleFrame = function()
+    local t=elapsed()
+    if t<session.nextSample then return end
+    session.nextSample=(math.floor(t/50)+1)*50
+    record()
+end
+
+-- Capture destruction even if the vehicle despawns before the next frame.
 addEventHandler("onClientVehicleExplode",resourceRoot,function()
     if not session or not session.ids[source] then return end
     session.wrecks[source]=true
@@ -161,7 +173,8 @@ addEventHandler("dyom:started",resourceRoot,function(host,guests)
     if host then session.members[host] = true end
     for _,guest in ipairs(guests or {}) do session.members[guest] = true end
     session.clip.tracks[1] = {kind="player",localPlayer=true}
-    session.timer = setTimer(record,50,0)
+    session.nextSample = 50
+    addEventHandler("onClientPedsProcessed",root,sampleFrame)
     record()
 end,false,"low")
 
@@ -170,7 +183,7 @@ addEventHandler("dyom:ended",resourceRoot,function()
     finish()
 end)
 addEventHandler("onClientResourceStop",resourceRoot,function()
-    if session and isTimer(session.timer) then killTimer(session.timer) end
+    if session then removeEventHandler("onClientPedsProcessed",root,sampleFrame) end
     session = nil
 end)
 

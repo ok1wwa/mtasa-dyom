@@ -39,6 +39,8 @@ local function animation(f)
         return "RIFLE","RIFLE_fire",true
     end
     if f.anim then return f.block,f.anim,true end
+    -- A second gait cycle can move the pelvis independently of the recorded legs.
+    if f.pose and f.hipX then return "ped",nil,false end
     return "ped",moves[f.move],true
 end
 
@@ -90,6 +92,7 @@ end
 local function update(p,id,track)
     local a,b,k = R.at(track,p.time)
     if id==1 then
+        p.fromFrame,p.toFrame = a,b
         p.fromPose = a and a.pose
         p.toPose,p.blend = b and b.pose or p.fromPose,k
     end
