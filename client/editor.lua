@@ -327,8 +327,7 @@ local function placeObject()
     elseif t == "vehicle" then
         if #M.vehicles >= 50 then return say("Vehicle limit reached.") end
         if not isElement(placementVehicle) then return end
-        local spawn = tonumber(guiGetText(gui.vSpawn))
-        if not spawn or spawn % 1 ~= 0 or spawn < 0 or spawn > 100 then return say("Spawn objective ID must be between 0 and 100.") end
+        local spawn = 0
         x,y,z = getElementPosition(placementVehicle)
         local model = placementModel
         local row = editor.placement and W.copy(editor.placement.row) or {}
@@ -664,7 +663,7 @@ addEventHandler("onClientRender", root, function()
             local move = placementKind == "moveEntity" and editor.entityMove
             if move then placementModel = move.draft.model
             elseif placementKind == "vehicle" then placementModel = editor.placement and editor.placement.row.model
-                or fieldNum(gui.vModel,defaultVehicleModel)
+                or defaultVehicleModel
             elseif placementKind == "start" then placementModel = M.player.skin
             elseif groundPlacement(placementKind) then placementModel = 0
             elseif placementKind == "pickup" then
@@ -868,6 +867,7 @@ local function editEntity(group,index,title)
         for key,value in pairs(values) do row[key] = value end
         attackRadiusPreview = nil
         refresh()
+        if group == "vehicles" and gui.showVehicle then gui.showVehicle(true) end
     end
     local queueButton = group=="peds" and {label="Action queue",run=function(values)
         apply(values)
@@ -1339,6 +1339,7 @@ function refresh()
     for i, v in ipairs(M.vehicles) do
         addRow(gui.vehicles,i,stageText(v),("%s  /  model %d"):format(v.name or "Vehicle",v.model))
     end
+    if gui.filterVehicles then gui.filterVehicles(false) end
     local pickups = {}
     for i, pk in ipairs(M.pickups) do
         local kind,model,name = pk.kind,pk.model,pk.name
@@ -1643,6 +1644,7 @@ function layout.rowSelectionChanged(page,count)
     if isElement(control) then guiSetVisible(control,count < 2) end
     if page == layout.objects then DyomObjectsEditor.selectionChanged(count) end
     if page == layout.actors and gui.showActor then gui.showActor() end
+    if page == layout.vehicles and gui.showVehicle then gui.showVehicle() end
 end
 
 local function moveRow(group,index)
@@ -2160,83 +2162,49 @@ local function buildGui()
     addEventHandler("onClientGUIComboBoxAccepted",groups,filter,false)
     addEventHandler("onClientGUIComboBoxAccepted",stages,filter,false)
 
-    rowLabel(tVehicles,"Model",10,10,40)
-    gui.vModel = numberMenu(tVehicles,55,13,146,400,611,getVehicleNameFromModel,defaultVehicleModel)
-    button(tVehicles,"Place vehicle",205,10,175,function()
-        if guiComboBoxGetSelected(gui.vModel) < 0 then return say("No vehicle selected. Change the search.") end
-        setTool("vehicle")
-    end)
-    local vehicleSearch = edit(tVehicles,"",55,79,190)
-    rowLabel(tVehicles,"Search",10,79,40)
-    local function filterVehicles()
-        local query = fieldText(vehicleSearch):lower():match("^%s*(.-)%s*$")
-        local previous = fieldNum(gui.vModel,defaultVehicleModel)
-        guiComboBoxClear(gui.vModel)
-        combos[gui.vModel] = {}
-        local first
-        for id=400,611 do
-            local name = getVehicleNameFromModel(id)
-            if name and (name:lower():find(query,1,true) or tostring(id):find(query,1,true)) then
-                local index = guiComboBoxAddItem(gui.vModel,name)
-                combos[gui.vModel][index] = id
-                if not first then first = id end
-            end
-        end
-        if first then selectNumber(gui.vModel,previous) end
+    local vehicleFields,vehicleControls = {},{}
+    local function selectedVehicle()
+        local ids = layout.rowSelection(tVehicles)
+        return #ids == 1 and M.vehicles[ids[1]] or nil
     end
-    addEventHandler("onClientGUIChanged",vehicleSearch,filterVehicles,false)
-    button(tVehicles,"Browse vehicles",250,78,130,function()
-        P.browseVehicles(fieldNum(gui.vModel),function(item,draft,palette)
-            if draft then return setTool("vehicle",{row=draft,palette=palette}) end
-            if fieldText(vehicleSearch) ~= "" then
-                guiSetText(vehicleSearch,"")
-                filterVehicles()
-            end
-            selectNumber(gui.vModel,item.model)
-            setTool("vehicle")
-        end)
-    end)
-    editButtons[tVehicles] = button(tVehicles,"Edit selected",130,44,115,function() editRow("vehicles",selectedIndex(gui.vehicles)) end)
-    button(tVehicles,"Doors / panels",10,44,115,function()
-        local vehicle = M.vehicles[selectedIndex(gui.vehicles) or 0]
-        if not vehicle then return end
-        local labels = {"Hood","Trunk","Front left door","Front right door","Rear left door","Rear right door"}
-        local fields,current = {},{}
-        for i,name in ipairs(labels) do fields[i] = {key=tostring(i-1),label=name,default=false} end
-        for door in pairs(D.readOpenVehiclePanels(vehicle.openDoors)) do current[tostring(door)] = true end
-        dyomOpenInspector("Open vehicle panels (kept in the mission)",fields,current,function(values)
-            local open = {}
-            for door=0,5 do open[door] = values[tostring(door)] end
-            vehicle.openDoors = D.writeOpenVehiclePanels(open)
-            record()
-            rebuildPreview()
-        end)
-    end)
-    button(tVehicles,"Delete selected",250,44,130,function() removeSelected("vehicles") end)
-    rowLabel(tVehicles,"Spawn at objective ID (0 = start)",10,113,225)
-    gui.vSpawn = edit(tVehicles,0,240,113,70)
-    button(tVehicles,"Move vehicle",10,151,181,function()
+    local function vehicleControl(control)
+        vehicleControls[#vehicleControls+1] = control
+        return control
+    end
+    layout.registerVehicleAction = vehicleControl
+    vehicleControl(button(tVehicles,"Edit",143,0,71,function() editRow("vehicles",selectedIndex(gui.vehicles)) end))
+    vehicleControl(button(tVehicles,"Move",220,0,72,function()
         local ok,reason = beginEntityMove("vehicles",selectedIndex(gui.vehicles))
         if not ok then say(reason) end
-    end)
-    button(tVehicles,"Vehicle workshop",199,151,181,function()
-        local row = M.vehicles[selectedIndex(gui.vehicles) or 0]
-        if not row then return say("Select a placed vehicle first.") end
+    end))
+    vehicleControl(button(tVehicles,"Delete",298,0,78,function() removeSelected("vehicles") end))
+    local function vehicleField(key,title,x,y,labelWidth,w)
+        rowLabel(tVehicles,title,x,y,labelWidth-3)
+        vehicleFields[key] = vehicleControl(edit(tVehicles,"",x+labelWidth,y,w))
+    end
+    vehicleField("name","Name",10,55,61,305)
+    vehicleField("spawn","Spawn ID",10,90,86,87)
+    vehicleField("hide","Hide ID",202,90,83,91)
+    for i,key in ipairs({"x","y","z","rot"}) do
+        vehicleField(key,key:upper(),10+(i-1)*93,148,key=="rot" and 36 or 18,key=="rot" and 51 or 69)
+    end
+    vehicleControl(button(tVehicles,"Vehicle workshop",10,207,366,function()
+        local row = selectedVehicle()
+        if not row then return end
         dyomOpenVehicleWorkshop(row,previewVehicleColors[row],function(changes)
             for key,value in pairs(changes) do row[key] = value end
             refresh()
+            gui.showVehicle(true)
             return true
         end)
-    end)
-    local routeTitle = label(tVehicles,"Vehicle route",10,201,180)
-    guiSetFont(routeTitle,"default-bold-small")
-    button(tVehicles,"Place route waypoints",10,226,181,function()
-        local vehicle = M.vehicles[selectedIndex(gui.vehicles) or 0]
+    end))
+    button(tVehicles,"Place route waypoints",10,275,177,function()
+        local vehicle = selectedVehicle()
         if not vehicle then return say("Select a vehicle first.") end
         if not D.canDriveRoute(vehicle.model) then return say("Routes require a supported road vehicle.") end
         beginWaypoints(vehicle,"drivePath",vehicle)
     end)
-    button(tVehicles,"Draw route (freecam)",10,261,181,function()
+    vehicleControl(button(tVehicles,"Draw route (freecam)",10,310,177,function()
         local index = selectedIndex(gui.vehicles)
         local vehicle = index and M.vehicles[index]
         if not vehicle then return say("Select a vehicle first.") end
@@ -2256,9 +2224,60 @@ local function buildGui()
             showEditor()
         end)
         if not started then showEditor(); say("Finish the current camera or route tool first.") end
-    end)
-    layout.alignFormTop(tVehicles,10)
+    end))
+    vehicleControl(button(tVehicles,"Apply changes",10,433,201,function()
+        local vehicle = selectedVehicle()
+        if not vehicle then return end
+        local changes = {}
+        for _,field in ipairs(D.vehicles) do
+            if vehicleFields[field.key] then
+                local value = D.read(field,fieldText(vehicleFields[field.key]))
+                if value == nil then return say("Check "..field.label..".") end
+                changes[field.key] = value
+            end
+        end
+        local survive = vehicle.survive or 0
+        if (changes.hide>0 and changes.hide<math.max(changes.spawn,survive))
+            or (survive>0 and survive<changes.spawn) then return say("Check spawn, hide and protection IDs.") end
+        for key,value in pairs(changes) do vehicle[key]=value end
+        refresh()
+    end))
+    vehicleControl(button(tVehicles,"Cancel",220,433,156,function() gui.showVehicle(true) end))
+    local currentVehicle
+    function gui.showVehicle(force)
+        local vehicle = selectedVehicle()
+        for _,control in ipairs(vehicleControls) do guiSetEnabled(control,vehicle~=nil) end
+        if not force and currentVehicle==vehicle then return end
+        currentVehicle = vehicle
+        for _,field in ipairs(D.vehicles) do
+            if vehicleFields[field.key] then guiSetText(vehicleFields[field.key],tostring(vehicle and vehicle[field.key] or field.default)) end
+        end
+    end
+    layout.alignFormTop(tVehicles,25)
     gui.vehicles = layout.createRightList(tVehicles)
+    gui.showVehicle(true)
+    local lastVehicleModel = defaultVehicleModel
+    button(tVehicles,"Browse vehicles",10,42,130,function()
+        P.browseVehicles(lastVehicleModel,function(item,draft,palette)
+            lastVehicleModel = item.model
+            setTool("vehicle",{row=draft or {model=item.model},palette=palette})
+        end)
+    end)
+    local vehicleSearch = guiCreateEdit(148,42,232,26,"",false,tVehicles)
+    layout.styleInput(vehicleSearch,tVehicles,"Search vehicles")
+    function gui.filterVehicles(reset)
+        local query = fieldText(vehicleSearch):lower()
+        local ids
+        if query ~= "" then
+            ids = {}
+            for id,vehicle in ipairs(M.vehicles) do
+                local value = table.concat({id,vehicle.name or "Vehicle",vehicle.model,getVehicleNameFromModel(vehicle.model) or ""}," "):lower()
+                if value:find(query,1,true) then ids[#ids+1]=id end
+            end
+        end
+        layout.filterRows(tVehicles,ids,reset)
+    end
+    addEventHandler("onClientGUIChanged",vehicleSearch,function() gui.filterVehicles(true) end,false)
 
     local pickupTop = layout.formTop
     local pickupInputX = 90
@@ -2401,7 +2420,6 @@ local function buildGui()
     guiGridListSetSortingEnabled(gui.statsPaper,false)
     layout.registerStats(gui.statsPaper)
     layout.onTabSelected(tMission,refreshStats)
-    layout.onTabSelected(shell.stats,refreshStats)
     button(tMission,"Play mission (F5)",10,bottom,181,testMission)
     button(tMission,"Save mission (Ctrl+S)",199,bottom,181,saveMission)
     button(tMission,"Saved missions & co-op",10,bottom+34,181,openMissions)

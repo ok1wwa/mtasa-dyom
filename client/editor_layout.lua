@@ -166,11 +166,10 @@ for _,entry in ipairs({
     {"vehicles","Vehicles",{2,14,2,8,4,3,12,3,14,8,2,8,2,12,14,12,14,8,14,14}},
     {"pickups","Pick-ups",{8,1,15,5,8,9,1,5,8,1,15,5,15,12,8,16,8,9,8,16,1,12,1,5}},
     {"objects","Objects",{1,4,15,4,15,7,1,7,1,4,1,7,2,7,2,14,14,14,14,7,8,7,8,10}},
-    {"stats","Stats",{2,4,2,14,6,14,6,8,6,14,10,14,10,1,10,14,14,14,14,6}},
     {"settings","Settings",{1,4,15,4,11,4,11,1,11,7,11,4,15,4,15,12,1,12,5,12,5,9,5,15}},
 }) do L.registerTab(unpack(entry)) end
 
-local primary = {["Add actor"]=true,["Apply changes"]=true,["Play mission (F5)"]=true,["Save mission (Ctrl+S)"]=true,["Starting point"]=true,
+local primary = {["Add actor"]=true,["Browse vehicles"]=true,["Apply changes"]=true,["Play mission (F5)"]=true,["Save mission (Ctrl+S)"]=true,["Starting point"]=true,
     ["Place actor"]=true,["Place vehicle"]=true,["Place pick-up"]=true,["Add objective..."]=true,["Place object"]=true}
 function L.styleButton(element,parent,label,x,y,w,h)
     if not L.isPanel(parent) then return end
@@ -184,7 +183,7 @@ end
 function L.isPanel(parent)
     return parent==L.window or parent==L.mission or parent==L.actors or parent==L.vehicles
         or parent==L.pickups or parent==L.objectives or parent==L.player or parent==L.settings
-        or parent==L.stats or parent==L.objects
+        or parent==L.objects
 end
 -- The underlying edit owns keyboard focus, selection and clipboard handling.
 local inputs = {}
@@ -609,7 +608,6 @@ function L.registerTextSlider(element,onChange)
 end
 
 function L.registerStats(grid)
-    L.registerList(L.stats,grid,{{"Mission statistics",740}},{x=10,y=38,w=765,h=420,rowHeight=23})
     L.registerList(L.mission,grid,{{"Mission statistics",335}},{
         x=410.5,y=184-pageY,w=list.w,h=429,rowHeight=23,
     })
@@ -738,28 +736,28 @@ local function drawFrame(title,subtitle)
         rounded(cx,cy,cw,ch,6,colors.line)
         rounded(cx+1,cy+1,cw-2,ch-2,5,colors.panel)
     end
-    if selected==L.stats then
-        card(58,151,788,468)
-    else
-        card(58,151,390,selected==L.player and 273 or 468)
-        card(454,151,392,selected==L.player and 290 or 468)
-        if selected==L.player then card(454,448,392,171) end
-    end
+    card(58,151,390,selected==L.player and 273 or 468)
+    card(454,151,392,selected==L.player and 290 or 468)
+    if selected==L.player then card(454,448,392,171) end
     local entity = rightLists[selected]
     textAt(title,68,152,365,entity and 36 or 23,white,entity and 1.4 or 1.06,headingFont,"left")
     if entity then
         local id = entity.primary
         local noun = ({[L.actors]="Actor",[L.vehicles]="Vehicle",[L.objects]="Object",[L.pickups]="Pick-up",[L.objectives]="Objective"})[selected]
         subtitle = id and (noun.."  "..id) or noun.." properties"
-        if selected~=L.actors then
+        if selected~=L.actors and selected~=L.vehicles then
             textAt("Select a row to edit  /  Right-click for actions",68,188,370,29,colors.muted,1,"default","left")
         end
     end
-    if selected~=L.stats then
-        textAt(subtitle,465,152,selected==L.actors and 125 or 368,23,white,1.06,headingFont,"left")
-    end
+    textAt(subtitle,465,152,(selected==L.actors or selected==L.vehicles) and 125 or 368,23,white,1.06,headingFont,"left")
     if selected==L.actors then
         for _,section in ipairs({{31,"General"},{112,"Spawn & visibility"},{166,"Appearance & combat"},{251,"Position & rotation"},{305,"Behavior"}}) do
+            rect(462,pageY+section[1],376,21,colors.buttons.secondary.fill)
+            textAt(section[2],471,pageY+section[1],350,21,colors.ink,1,headingFont,"left")
+        end
+    end
+    if selected==L.vehicles then
+        for _,section in ipairs({{31,"General"},{124,"Position & rotation"},{183,"Vehicle workshop"},{251,"Vehicle route"}}) do
             rect(462,pageY+section[1],376,21,colors.buttons.secondary.fill)
             textAt(section[2],471,pageY+section[1],350,21,colors.ink,1,headingFont,"left")
         end

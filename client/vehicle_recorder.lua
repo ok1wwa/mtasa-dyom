@@ -448,6 +448,7 @@ if L then
                 local recBtn = guiCreateButton(x * scale, y * scale, w * scale, h * scale,
                     "Record vehicle route", false, parent)
                 origStyleButton(recBtn, parent, "Record vehicle route", x, y, w, h)
+                if L.registerVehicleAction then L.registerVehicleAction(recBtn) end
 
                 addEventHandler("onClientGUIClick", recBtn, function(btn, state)
                     if btn ~= "left" or (state and state ~= "up") then return end
@@ -482,6 +483,7 @@ if L then
                 local clearBtn = guiCreateButton(clearX * scale, y * scale, clearW * scale, h * scale,
                     "Clear route", false, parent)
                 origStyleButton(clearBtn, parent, "Clear route", clearX, y, clearW, h)
+                if L.registerVehicleAction then L.registerVehicleAction(clearBtn) end
 
                 addEventHandler("onClientGUIClick", clearBtn, function(btn, state)
                     if btn ~= "left" or (state and state ~= "up") then return end
@@ -501,6 +503,7 @@ if L then
                 local ghostBtn = guiCreateButton((x + w + 8) * scale, (y + 35) * scale, w * scale, h * scale,
                     "Ghost preview: Off", false, parent)
                 origStyleButton(ghostBtn, parent, "Ghost preview: Off", x + w + 8, y + 35, w, h)
+                if L.registerVehicleAction then L.registerVehicleAction(ghostBtn) end
                 if dyomGhostRegisterButton then dyomGhostRegisterButton(ghostBtn) end
                 addEventHandler("onClientGUIClick", ghostBtn, function(btn, state)
                     if btn ~= "left" or (state and state ~= "up") then return end
