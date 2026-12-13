@@ -139,7 +139,7 @@ function DyomActorPanel.create(parent,scale,options)
                     if key=="weapon" then text=value==0 and "Unarmed" or getWeaponNameFromID(value)
                     elseif key=="seat" then text=value==0 and "Driver" or ("Passenger "..value)
                     elseif key=="group" then text=D.groupLabels[value] or text
-                    elseif key=="arrowColor" or key=="sightMode" or key=="patrolSpeed" or key=="driveMode" or key=="shootPreset" then text=text:gsub("^%l",string.upper)
+                    elseif key=="arrowColor" or key=="sightMode" or key=="patrolSpeed" or key=="driveMode" or key=="shootPreset" or key=="headshot" then text=text:gsub("^%l",string.upper)
                     elseif key=="behaviour" then text=D.behaviourLabels[value] or text end
                     guiComboBoxAddItem(row.control,text)
                 end
