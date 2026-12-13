@@ -68,10 +68,29 @@ function DyomActorPanel.create(parent,scale,options)
     for _,definition in ipairs(groups) do
         local section = {name=definition.name,open=definition.name=="General",rows={}}
         panel.groups[#panel.groups+1]=section
+        -- Native controls inside the scroll pane keep the section clipped while
+        -- matching the editor's secondary buttons instead of the default skin.
+        section.border = guiCreateStaticImage(2*scale,0,350*scale,25*scale,"client/ui/panel.png",false,pane)
+        guiSetProperty(section.border,"ImageColours","tl:FF424D65 tr:FF424D65 bl:FF424D65 br:FF424D65")
+        guiSetEnabled(section.border,false)
+        section.background = guiCreateStaticImage(3*scale,1*scale,348*scale,23*scale,"client/ui/panel.png",false,pane)
+        guiSetProperty(section.background,"ImageColours","tl:FF252C3D tr:FF252C3D bl:FF252C3D br:FF252C3D")
+        guiSetEnabled(section.background,false)
+        section.title = guiCreateLabel(2*scale,0,350*scale,25*scale,"",false,pane)
+        guiSetFont(section.title,"default-bold-small")
+        guiLabelSetHorizontalAlign(section.title,"center",false)
+        guiLabelSetVerticalAlign(section.title,"center")
         section.header = makeButton("",0,0,350,25,function()
             section.open=not section.open
             panel.layout()
         end)
+        guiSetAlpha(section.header,0)
+        local function setHover(hover)
+            local colour=hover and "FF354264" or "FF252C3D"
+            guiSetProperty(section.background,"ImageColours",("tl:%s tr:%s bl:%s br:%s"):format(colour,colour,colour,colour))
+        end
+        addEventHandler("onClientMouseEnter",section.header,function() setHover(true) end,false)
+        addEventHandler("onClientMouseLeave",section.header,function() setHover(false) end,false)
         for _,key in ipairs(definition.keys) do
             local field=assert(specs[key],"Unknown actor field "..key)
             local row={field=field,values=nil,height=math.max(30,math.ceil(#field.label/25)*14+6)}
@@ -123,7 +142,10 @@ function DyomActorPanel.create(parent,scale,options)
         local y=0
         for _,section in ipairs(panel.groups) do
             guiSetPosition(section.header,2*scale,y*scale,false)
-            guiSetText(section.header,(section.open and "-  " or "+  ")..section.name)
+            guiSetPosition(section.border,2*scale,y*scale,false)
+            guiSetPosition(section.background,3*scale,(y+1)*scale,false)
+            guiSetPosition(section.title,2*scale,y*scale,false)
+            guiSetText(section.title,(section.open and "-  " or "+  ")..section.name)
             y=y+29
             for _,row in ipairs(section.rows) do
                 guiSetVisible(row.label,section.open)
