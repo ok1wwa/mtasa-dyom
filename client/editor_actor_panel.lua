@@ -6,7 +6,7 @@ local groups = {
     {name="General", keys={"name","group","health","mustSurvive","spawn","hide","arrow","arrowSize","arrowColor","bar","model"}},
     {name="Appearance & combat", keys={"weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
     {name="Behaviour", keys={"survive","behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","follow"}},
-    {name="Vehicle & glue", keys={"driveMode","followVehicle","vehicleFire","vehicle","seat","glue","glueX","glueY","glueZ","glueRx","glueRy","glueRz"}},
+    {name="Vehicle settings", keys={"driveMode","followVehicle","vehicleFire","vehicle","seat","glue","glueX","glueY","glueZ","glueRx","glueRy","glueRz"}},
     {name="Animation", keys={"block","anim"}},
 }
 
@@ -162,7 +162,7 @@ function DyomActorPanel.create(parent,scale,options)
             section.extra,section.extraStyle=makeAction("Browse animations",343,animationBrowser)
         elseif definition.name=="Behaviour" then
             section.extra,section.extraStyle=makeAction("Patrol waypoints",168,options.patrol)
-        elseif definition.name=="Vehicle & glue" then
+        elseif definition.name=="Vehicle settings" then
             section.extra,section.extraStyle=makeAction("Glue position...",168,options.glue)
         end
     end
@@ -203,11 +203,11 @@ function DyomActorPanel.create(parent,scale,options)
                 local style=section.extraStyle
                 for _,element in pairs(style) do guiSetVisible(element,section.open) end
                 local extraY=section.open and y or 0
-                guiSetPosition(style.border,4*scale,extraY*scale,false)
-                guiSetPosition(style.background,5*scale,(extraY+1)*scale,false)
-                guiSetPosition(style.title,4*scale,extraY*scale,false)
-                if section.open then guiSetPosition(section.extra,4*scale,y*scale,false); y=y+30
-                else guiSetPosition(section.extra,4*scale,0,false) end
+                guiSetPosition(style.border,2*scale,extraY*scale,false)
+                guiSetPosition(style.background,3*scale,(extraY+1)*scale,false)
+                guiSetPosition(style.title,2*scale,extraY*scale,false)
+                if section.open then guiSetPosition(section.extra,2*scale,y*scale,false); y=y+30
+                else guiSetPosition(section.extra,2*scale,0,false) end
             end
         end
     end

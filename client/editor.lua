@@ -380,6 +380,24 @@ function clearPreview()
     if dyomSyncCarrecPreviews then dyomSyncCarrecPreviews(nil,false) end
 end
 
+-- Preview vehicle assignments without changing the saved actor position.
+local function previewActorVehicle(index,vehicleId,seat)
+    local actor=M.peds[index]
+    local ped=previewElements.peds[index]
+    if not actor or not isElement(ped) then return end
+    if isPedInVehicle(ped) then removePedFromVehicle(ped) end
+    setElementInterior(ped,(actor.interior and actor.interior>=0 and actor.interior) or (M.start and M.start.int) or getElementInterior(localPlayer))
+    setElementPosition(ped,actor.x,actor.y,actor.z)
+    setElementRotation(ped,0,0,actor.rot or 0)
+    if (tonumber(vehicleId) or 0)<=0 then return true end
+    local vehicle=previewElements.vehicles[vehicleId]
+    if not isElement(vehicle) then return false end
+    setElementInterior(ped,getElementInterior(vehicle))
+    if warpPedIntoVehicle(ped,vehicle,tonumber(seat) or 0) then return true end
+    setElementInterior(ped,(actor.interior and actor.interior>=0 and actor.interior) or (M.start and M.start.int) or getElementInterior(localPlayer))
+    return false
+end
+
 local function cutscenePoints(o,visit)
     if D.cameraFrameModes[o.mode] then
         if D.framed(o,false) then
@@ -533,6 +551,9 @@ function rebuildPreview()
             setElementFrozen(e,true)
             setElementCollisionsEnabled(e,false)
         end
+    end
+    for i,actor in ipairs(M.peds) do
+        if (actor.vehicle or 0)>0 then previewActorVehicle(i,actor.vehicle,actor.seat) end
     end
     for i, o in ipairs(M.objectives) do
         mapPoint(objectiveAnchor(i),2,246,190,67,0)
@@ -1890,6 +1911,13 @@ local function buildActorPanel(tActors,scale)
             return result
         end,
         preview=function(key,value)
+            if key=="vehicle" or key=="seat" then
+                local actor,index=actorSelected()
+                if actor and not previewActorVehicle(index,actorPanel.value("vehicle"),actorPanel.value("seat")) then
+                    say("Cannot place the actor in this vehicle seat.")
+                end
+                return
+            end
             if key~="attackRadius" and key~="showAttackRadius" and key~="sightMode" and key~="coneAngle" then return end
             local actor,index=actorSelected()
             if not actor then return end
@@ -1978,7 +2006,11 @@ local function buildActorPanel(tActors,scale)
         refresh()
         gui.showActor(true)
     end))
-    actorAction(button(tActors,"Cancel",220,433,156,function() gui.showActor(true) end))
+    actorAction(button(tActors,"Cancel",220,433,156,function()
+        local actor,index=actorSelected()
+        if actor then previewActorVehicle(index,actor.vehicle,actor.seat) end
+        gui.showActor(true)
+    end))
     layout.alignFormTop(tActors,25)
     gui.actors = layout.createRightList(tActors)
     gui.showActor(true)
