@@ -3,17 +3,14 @@ local active, photo, tail
 local sw,sh = guiGetScreenSize()
 local dialogue
 local personalPickups = {}
-local personalWeaponPickups = {}
-
-function dyomVisitPersonalWeaponPickups(visit)
-    for pickup,model in pairs(personalWeaponPickups) do
-        if isElement(pickup) then visit(pickup,model) end
+function dyomVisitPersonalPickups(visit)
+    for _,pickup in pairs(personalPickups) do
+        if isElement(pickup) then visit(pickup) end
     end
 end
 
 local function removePersonalPickup(shape)
     local pickup = personalPickups[shape]
-    if pickup then personalWeaponPickups[pickup]=nil end
     if isElement(pickup) then destroyElement(pickup) end
     personalPickups[shape] = nil
 end
@@ -36,7 +33,6 @@ addEventHandler("dyom:personalPickup",resourceRoot,function(shape,visible,kind,a
     setElementInterior(pickup,getElementInterior(shape))
     setElementRotation(pickup,0,0,rot or 0)
     personalPickups[shape] = pickup
-    if kind==2 then personalWeaponPickups[pickup]=model or 1274 end
 end)
 addEventHandler("onClientElementDestroy",resourceRoot,function()
     if personalPickups[source] then removePersonalPickup(source) end

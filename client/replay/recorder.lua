@@ -89,8 +89,7 @@ local function sample(only,t)
         end
         s.live[e] = t
         local rx,ry,rz = getElementRotation(e)
-        local model=options and options.model
-        if not model then model=kind=="rocket" and 345 or getElementModel(e) end
+        local model=kind=="rocket" and 345 or getElementModel(e)
         local f = {t=t,x=x,y=y,z=z,rx=rx or 0,ry=ry or 0,rz=rz or 0,model=model,
             interior=kind=="rocket" and s.rockets[e] or getElementInterior(e),
             alpha=kind=="rocket" and 255 or getElementAlpha(e),shot=s.shot or false}
@@ -177,15 +176,10 @@ local function sample(only,t)
         end
     end
     for _,pickup in ipairs(getElementsByType("pickup",resourceRoot,true) or {}) do
-        if getPickupType(pickup)==2 then
-            local model=getOriginalWeaponProperty(getPickupWeapon(pickup),"std","model")
-            if model and model>0 then capture(pickup,"pickup",{model=model}) end
-        end
+        capture(pickup,"pickup")
     end
-    if dyomVisitPersonalWeaponPickups then
-        dyomVisitPersonalWeaponPickups(function(pickup,model)
-            capture(pickup,"pickup",{model=model})
-        end)
+    if dyomVisitPersonalPickups then
+        dyomVisitPersonalPickups(function(pickup) capture(pickup,"pickup") end)
     end
     capture(localPlayer,"player")
     for rocket in pairs(s.rockets) do

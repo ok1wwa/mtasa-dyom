@@ -158,7 +158,14 @@ local function update(p,id,track)
     if (track.kind=="ped" or track.kind=="player") and pose(e,a,old,p,b,k) then return end
     if a.mount then return end
     setElementPosition(e,a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k,a.z+(b.z-a.z)*k,false)
-    setElementRotation(e,R.angle(a.rx,b.rx,k),R.angle(a.ry,b.ry,k),R.angle(a.rz,b.rz,k),"default",true)
+    if track.kind=="pickup" then
+        -- GTA spins its pickup render matrix independently of the element.
+        -- Use replay time so pause, rate changes and seeking preserve phase.
+        local angle=(p.time%2048)*360/2048
+        setElementRotation(e,0,0,angle,"default",true)
+    else
+        setElementRotation(e,R.angle(a.rx,b.rx,k),R.angle(a.ry,b.ry,k),R.angle(a.rz,b.rz,k),"default",true)
+    end
 end
 
 function R.seek(t)
