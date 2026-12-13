@@ -1645,6 +1645,7 @@ function layout.rowSelectionChanged(page,count)
     local control = editButtons[page]
     if isElement(control) then guiSetVisible(control,count < 2) end
     if page == layout.objects then DyomObjectsEditor.selectionChanged(count) end
+    if page == layout.pickups and gui.pickupSelectionChanged then gui.pickupSelectionChanged(count) end
     if page == layout.actors and gui.showActor then gui.showActor() end
     if page == layout.vehicles and gui.showVehicle then gui.showVehicle() end
 end
@@ -2331,8 +2332,13 @@ local function buildGui()
         addEventHandler("onClientGUIChanged",input,function() selectedPickupKind=nil end,false)
     end
     button(tPickups,"Place pick-up",10,pickupTop+164,120,function() setTool("pickup") end)
-    editButtons[tPickups] = button(tPickups,"Edit selected",135,pickupTop+164,120,function() editRow("pickups",layout.pickupIndex) end)
-    button(tPickups,"Delete",260,pickupTop+164,120,function() removeSelected("pickups") end)
+    local pickupEdit = button(tPickups,"Edit selected",135,pickupTop+164,120,function() editRow("pickups",layout.pickupIndex) end)
+    local pickupDelete = button(tPickups,"Delete",260,pickupTop+164,120,function() removeSelected("pickups") end)
+    function gui.pickupSelectionChanged(count)
+        guiSetEnabled(pickupEdit,count == 1)
+        guiSetEnabled(pickupDelete,count > 0)
+    end
+    gui.pickupSelectionChanged(0)
     label(tPickups,"Weapon 0 places an object.",10,pickupTop+202,370)
     label(tPickups,"Edit a pick-up to change its type.",10,pickupTop+222,370)
     layout.alignFormTop(tPickups,pickupTop)

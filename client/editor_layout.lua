@@ -746,7 +746,9 @@ local function drawFrame(title,subtitle)
         local noun = ({[L.actors]="Actor",[L.vehicles]="Vehicle",[L.objects]="Object",[L.pickups]="Pick-up",[L.objectives]="Objective"})[selected]
         subtitle = id and (noun.."  "..id) or noun.." properties"
         if selected~=L.actors and selected~=L.vehicles then
-            textAt("Select a row to edit  /  Right-click for actions",68,188,370,29,colors.muted,1,"default","left")
+            local hint = selected==L.objects and "Select an object, or right-click for more actions."
+                or "Select a row to edit  /  Right-click for actions"
+            textAt(hint,68,188,370,29,colors.muted,1,"default","left")
         end
     end
     textAt(subtitle,465,152,(selected==L.actors or selected==L.vehicles) and 125 or 368,23,white,1.06,headingFont,"left")
