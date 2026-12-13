@@ -2925,7 +2925,7 @@ addCommandHandler("dyom", function()
         layout.setVisible(true)
         showCursor(true)
         rebuildPreview()
-        say("Editor ON. " .. menuKey:upper() .. " toggles the menu. X places the selected tool.")
+        say("Editor ON. " .. menuKey:upper() .. " toggles the menu.")
     else
         dyomCloseInspector()
         editor.tool,editor.placement = nil,nil
