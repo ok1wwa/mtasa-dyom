@@ -177,7 +177,7 @@ for _,entry in ipairs({
     {"settings","Settings",{1,4,15,4,11,4,11,1,11,7,11,4,15,4,15,12,1,12,5,12,5,9,5,15}},
 }) do L.registerTab(unpack(entry)) end
 
-local primary = {["Add actor"]=true,["Browse vehicles"]=true,["Apply changes"]=true,["Play mission (F5)"]=true,["Save mission (Ctrl+S)"]=true,["Starting point"]=true,
+local primary = {["Play replay"]=true,["Add actor"]=true,["Browse vehicles"]=true,["Apply changes"]=true,["Play mission (F5)"]=true,["Save mission (Ctrl+S)"]=true,["Starting point"]=true,
     ["Place actor"]=true,["Place vehicle"]=true,["Place pick-up"]=true,["Add objective..."]=true,["Place object"]=true}
 function L.styleButton(element,parent,label,x,y,w,h)
     if not L.isPanel(parent) then return end
@@ -191,7 +191,7 @@ end
 function L.isPanel(parent)
     return parent==L.window or parent==L.mission or parent==L.actors or parent==L.vehicles
         or parent==L.pickups or parent==L.objectives or parent==L.player or parent==L.settings
-        or parent==L.objects or parent==L.coop
+        or parent==L.objects or parent==L.coop or parent==L.replay
 end
 -- The underlying edit owns keyboard focus, selection and clipboard handling.
 local inputs = {}
@@ -762,7 +762,6 @@ local function drawFrame(title,subtitle)
     local entity = rightLists[selected]
     local prominentTitle = entity or selected==L.mission or selected==L.player or selected==L.coop or selected==L.replay or selected==L.settings
     textAt(title,68,152,365,prominentTitle and 36 or 23,white,prominentTitle and 1.4 or 1.06,headingFont,"left")
-    if selected==L.replay then textAt("Coming soon",69,188,369,29,colors.muted,1,"default","left") end
     if entity then
         local id = entity.primary
         local noun = ({[L.actors]="Actor",[L.vehicles]="Vehicle",[L.objects]="Object",[L.pickups]="Pick-up",[L.objectives]="Objective"})[selected]
@@ -1030,7 +1029,7 @@ addEventHandler("onClientRender",root,function()
     for _,tab in ipairs(tabs) do if tab.page == selected then pageTitle = tab.label end end
     local subtitles = {[L.actors]="Mission actors",[L.vehicles]="Mission vehicles",[L.player]="Player preview",
         [L.pickups]="Mission pick-ups",[L.objects]="Placed objects",[L.objectives]="Objective sequence",
-        [L.settings]="Text preview",[L.mission]="Mission statistics",[L.coop]="Saved missions"}
+        [L.settings]="Text preview",[L.mission]="Mission statistics",[L.coop]="Saved missions",[L.replay]="Playback controls"}
     drawFrame(pageTitle,subtitles[selected] or pageTitle)
     stroke(792,121,805,121,colors.ink,1.5)
     stroke(830,115,842,127,colors.ink,1.5)

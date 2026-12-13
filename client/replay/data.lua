@@ -1,0 +1,48 @@
+-- Session-only format v1. Array indices are replay IDs. No MTA handles.
+DyomReplay = {enabled=true}
+local R = DyomReplay
+
+function R.newClip()
+    return {version=1, duration=0, tracks={}, events={}, count=0}
+end
+
+-- Flat snapshots allow exact change detection. Hold the last unchanged
+-- sample time so movement after a long stop isn't spread across the stop.
+function R.append(clip, track, frame)
+    local last = track[#track]
+    if last and not last.removed and not frame.removed then
+        local same = true
+        for key,value in pairs(frame) do
+            if key ~= "t" and last[key] ~= value then same = false; break end
+        end
+        if same then last.hold = frame.t; return end
+    end
+    track[#track+1] = frame
+    clip.count = clip.count+1
+end
+
+function R.index(list,t)
+    local lo,hi = 0,#list
+    while lo < hi do
+        local mid = math.ceil((lo+hi)/2)
+        if list[mid].t <= t then lo = mid else hi = mid-1 end
+    end
+    return lo
+end
+
+function R.at(track,t)
+    local i = R.index(track,t)
+    local a,b = track[i],track[i+1]
+    if not a or a.removed then return end
+    local start = a.hold or a.t
+    if not b or b.removed or start >= t or a.interior ~= b.interior
+        or a.model ~= b.model or a.vehicle ~= b.vehicle or b.t-start > 500
+        or (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2 > 900 then
+        return a,a,0
+    end
+    return a,b,(t-start)/(b.t-start)
+end
+
+function R.angle(a,b,f)
+    return a+((b-a+180)%360-180)*f
+end

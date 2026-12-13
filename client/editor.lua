@@ -3163,3 +3163,7 @@ addEventHandler("onClientResourceStop", resourceRoot, function()
     guiSetInputMode(previousInput)
     if editor.active or (isElement(listGui.window) and guiGetVisible(listGui.window)) then showCursor(false) end
 end)
+
+addEventHandler("onClientResourceStart",resourceRoot,function()
+    DyomReplay.build(layout.replay,label,button,clearPreview,rebuildPreview)
+end)
