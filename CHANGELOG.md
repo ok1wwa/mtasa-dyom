@@ -3,11 +3,44 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
-## Unreleased
+## 0.9.0 - Replay Mode
+
+### Added
+
+- **Replay recording:** the editor can automatically record mission attempts, including the local player, co-op participants, streamed actors, vehicles and mission objects. Timestamped tracks use replay IDs and record position, rotation, appearance, supported animations, creation and removal, objectives and other mission events. Recording can be switched off in the Replay tab.
+- **Replay library:** completed attempts are stored in up to 30 private client-side `.dyr` files, each limited to 64 MiB. The Replay tab lists recordings by date and duration and allows them to be played or deleted after a mission or resource restart. Files carry a version and integrity hash. A recording that cannot be saved remains available in memory until the next attempt.
+- **Playback controls:** play, pause, restart, seek in five-second steps, adjust playback speed from 0.25x to 4x and follow a selected element. The timeline displays the current time, duration and mission events. H hides or restores the Replay HUD, chat and standard GTA HUD components.
+- **Free camera:** move with WASD and Q/E, look with the mouse or arrow keys, change FOV with the wheel, and use Shift or Alt to adjust movement speed. B toggles slow camera movement and M toggles smooth acceleration and deceleration. Both modes also work while playback is paused.
+- **Character and vehicle detail:** recordings include CJ clothing, fat and muscle, supported skeletal poses for players and active NPCs, equipped weapons, combat actions, vehicle seats, door and trunk-lid positions, and trunk contents visible to the recording client. Dropped weapons and other pickups are displayed and rotate with replay time. Rocket trajectories and vehicle wrecks are reconstructed during playback.
+- **Mission atmosphere:** playback uses recorded mission time and weather changes, native particle effects for shots and explosions, and approximate wheel effects. Spatial replay audio includes footsteps, shots, impacts, reloads, engine start and engine loops. Mission music, objective audio and 3D sound objects can be replayed and independently toggled with Mission audio or N.
+- **Documentation:** `REPLAY_PL.md` describes the recording format, controls, limits and manual test scenarios.
+
+### Changed
+
+- **Playback reconstruction:** movement, rotation, recorded poses, vehicle doors and object scale are reconstructed from the timeline. Seeking rebuilds the scene across creation, removal, vehicle destruction and seat changes. Finer samples for the local player and their vehicle improve tight turns, while large jumps and long gaps avoid interpolation.
+- **Appearance and effects:** replay characters use the editor's neutral-light shader, with muzzle-flash textures excluded. Recorded particle events and audio follow the playback clock. Vehicle explosions create local visual wrecks without replaying mission damage.
+- **Legacy player routes before cutscenes:** a legacy walk immediately followed by a cutscene starts after the first shot frame. The editor's option to finish a player route before the following cutscene remains available.
+- **Teleport objective placement:** teleport objectives use the player placement controls in the editor.
+- **Editor cursor:** the native cursor remains visible in the mission editor.
+
+### Removed
+
+- Replaced the Replay tab's “Coming soon” placeholder with the recording library and controls.
+- Replay playback hides editor object previews, sound and effect markers, blips and camera cones, and restores the editor previews on exit.
+
+### Fixed
 
 - **Legacy: texts with line breaks:** some DYOM missions store every text with a line break at the end, and every objective failed with "Invalid Text.". Line breaks at the end of a text are now dropped when a .dat is read, and any inside a text become GTA's ~n~.
 - **Legacy: more than 100 actors:** converted missions may hold up to 200 actors and 100 vehicles, but their objectives could only point at actor 1-100 and vehicle 1-50 ("Invalid Actor ID"). Actor and vehicle ID fields of legacy missions now accept the larger range; the editor keeps its limits.
 - **Legacy: "leave car" actor in a taken driver's seat:** an actor that starts in a car to step out of it was put behind the wheel even when another actor was driving that car at the same time ("Two actors share the same starting seat."). It now takes a free passenger seat, or starts next to the car when every seat is taken.
+
+### Known limitations and work remaining
+
+- Replay records what the recording client can see. Streaming, network delay and the sampling interval can omit or approximate short events and remote movement. Animation, aiming, crouching, vehicle entry and tight routes need further in-game verification and tuning; exact reproduction is not guaranteed.
+- The surrounding GTA world is not fully recorded. Traffic, world changes, physics, custom vehicle colours and modifications, and some damage or effects may differ. Particle systems are recreated and individual particles are not recorded. Trunk contents are recorded when visible in the recording client's trunk view.
+- Replay sound effects include synthetic samples. Mission audio depends on the source remaining available and seekable; browser-based sources, including YouTube, are omitted. External server HUDs may remain visible when the standard HUD is hidden.
+- A recording stops at 15 minutes, 60,000 state entries or 1,000 tracks. Larger co-op missions need profiling for memory, disk usage and frame rate. Older recordings lack data introduced after they were made.
+- Replay changes were covered by automated Lua tests and require further visual, audio and co-op testing in MTA:SA, including after resource restart and while seeking.
 
 ## 0.8.0 - Mission editor rework
 
