@@ -91,6 +91,7 @@ local function computeShot(c, dt, now)
         local moves = #c.frames-1
         local progress = t*moves
         local i = math.min(math.floor(progress)+1,moves)
+        if c.preview then c.segment=i end
         local a,b = c.frames[i],c.frames[i+1]
         local k = progress-(i-1)
         if o.smooth ~= false then k = k*k*(3-2*k) end
@@ -256,7 +257,7 @@ function dyomStartCutscene(o, actor, opts)
         c.loadTimer=timer
     -- "Fade in": only a short fade in when a cutscene sequence begins. There is no fade out and no
     -- black flash between consecutive cutscenes (that blinking was distracting).
-    elseif o.fade and not opts.preview and getTickCount()-(lastCutsceneEnd or 0) > 400 then
+    elseif o.fade and (opts.preview or getTickCount()-(lastCutsceneEnd or 0) > 400) then
         fadeCamera(false,0)
         fadeCamera(true,0.6)
     end
@@ -341,10 +342,12 @@ function dyomStartFreeCam(title, frame, onDone, fov, session)
     local x, y, z, lx, ly, lz
     if frame then x, y, z, lx, ly, lz = unpack(frame) else x, y, z, lx, ly, lz = getCameraMatrix() end
     local dx, dy, dz = lx - x, ly - y, lz - z
+    local length = math.sqrt(dx*dx+dy*dy+dz*dz)
     free = {
         title = title, x = x, y = y, z = z,
         yaw = math.atan2(dx, dy), pitch = math.atan2(dz, math.sqrt(dx * dx + dy * dy)),
-        dir = { 0, 1, 0 }, onDone = onDone, wasFrozen = isElementFrozen(localPlayer),
+        dir = length>0 and {dx/length,dy/length,dz/length} or {0,1,0},
+        onDone = onDone, wasFrozen = isElementFrozen(localPlayer),
         fov = clamp(tonumber(fov) or 70,20,120), session = session,
     }
     mouseDelay = 5
@@ -359,45 +362,58 @@ function dyomCaptureCamera(row,moves,finish)
     local points = D.cameraPoints(row.cameraPath) or {}
     local linear = row.mode=="linear"
     local total = linear and (moves or #points+1)+1 or 1
-    local frames = {}
-    local function capture(index)
-        local last = linear and index==total
+    local single = linear and (row.cameraPoint or 0)>0 and row.cameraPoint
+    if single and (total~=#points+2 or single>total or not D.framed(row,false) or not D.framed(row,true)) then
+        return finish(false)
+    end
+    local first,last
+    if D.framed(row,false) then first = {row.cx,row.cy,row.cz,row.lx,row.ly,row.lz,row.fov,row.cameraInterior} end
+    if D.framed(row,true) then last = {row.ex,row.ey,row.ez,row.elx,row.ely,row.elz,D.cameraEndFov(row),row.endCameraInterior} end
+
+    local function capture(index,previous)
         local initial,fov
         if index==1 then
-            if D.framed(row,false) then initial = {row.cx,row.cy,row.cz,row.lx,row.ly,row.lz} end
-            fov = row.fov
-        elseif last then
-            if D.framed(row,true) then initial = {row.ex,row.ey,row.ez,row.elx,row.ely,row.elz} end
-            fov = (row.endFov or 0)>0 and row.endFov or frames[1][7]
+            initial,fov = first,row.fov
+        elseif index==total then
+            initial = last
+            fov = (row.endFov or 0)>0 and row.endFov or first[7]
         else
             initial = points[index-1]
-            fov = initial and initial[7] or frames[index-1][7]
+            fov = (initial or previous)[7]
         end
         local title = linear and ("Point %d / %d"):format(index,total) or "Camera frame"
-        local started = dyomStartFreeCam(title,initial or frames[index-1],function(frame)
+        local started = dyomStartFreeCam(title,initial or previous,function(frame)
             if not frame then return finish(false) end
             frame[7],frame[8] = frame.fov,getElementInterior(localPlayer)
-            frames[index] = frame
-            if index<total then return capture(index+1) end
-            local first = frames[1]
-            if linear then
+            if index==1 then first=frame
+            elseif index==total then last=frame
+            else points[index-1]=frame end
+            if not single and index<total then return capture(index+1,frame) end
+
+            if linear and (not single or (single>1 and single<total)) then
                 local encoded = {}
-                for i=2,total-1 do encoded[#encoded+1] = table.concat(frames[i],",") end
+                for i=1,total-2 do encoded[i] = table.concat(points[i],",") end
                 local path = table.concat(encoded,";")
                 if not D.cameraPoints(path) then
                     outputChatBox("Invalid camera point. Keep the shot inside the map.",255,170,90)
                     return finish(false)
                 end
                 row.cameraPath = path
-                row.ex,row.ey,row.ez,row.elx,row.ely,row.elz,row.endFov,row.endCameraInterior = unpack(frame)
-                if row.endFov == first[7] then row.endFov = 0 end
             end
-            row.cx,row.cy,row.cz,row.lx,row.ly,row.lz,row.fov,row.cameraInterior = unpack(first)
+            if linear and (not single or single==total) then
+                row.ex,row.ey,row.ez,row.elx,row.ely,row.elz,row.endFov,row.endCameraInterior = unpack(last)
+                if not single and row.endFov==first[7] then row.endFov = 0 end
+            end
+            if not single or single==1 then
+                -- A single-point zoom must not also move a previously linked end FOV.
+                if single and (row.endFov or 0)==0 and first[7]~=last[7] then row.endFov=last[7] end
+                row.cx,row.cy,row.cz,row.lx,row.ly,row.lz,row.fov,row.cameraInterior = unpack(first)
+            end
             finish(true)
         end,fov)
         if not started then finish(false) end
     end
-    capture(1)
+    capture(single or 1)
 end
 
 local function endFree(frame)
@@ -469,7 +485,14 @@ bindKey("mouse2","down",function()
         if free.session.onRightClick then free.session.onRightClick(free) end
         return
     end
-    cancelCamera()
+    -- Reopen the inspector only after the mouse button has been released.
+    free.cancelOnRelease = true
+end)
+bindKey("mouse2","up",function()
+    if free and free.cancelOnRelease then
+        free.cancelOnRelease = nil
+        cancelCamera()
+    end
 end)
 
 bindKey("mouse1","down",function()
@@ -556,8 +579,13 @@ addEventHandler("onClientRender", root, function()
             outlined(text, sw * 0.15, bottom - 110, sw * 0.85, bottom, white, 1.35, "default-bold", "center", "bottom")
         end
         if cut.preview then
-            local hint = cut.waitingAudio and "LOADING AUDIO  |  Backspace stops" or "CUTSCENE PREVIEW  |  Backspace stops"
-            outlined(hint, 0, 24, sw, 50, tocolor(255, 215, 80, 255),
+            local hint = "CUTSCENE PREVIEW"
+            if cut.waitingAudio then
+                hint = "LOADING AUDIO"
+            elseif cut.segment then
+                hint = ("%s  |  Points %d to %d"):format(hint,cut.segment,cut.segment+1)
+            end
+            outlined(hint.."  |  Backspace stops", 0, 24, sw, 50, tocolor(255, 215, 80, 255),
                 1.1, "default-bold", "center", "top")
         end
     end

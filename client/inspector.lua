@@ -466,8 +466,20 @@ function dyomCutsceneFields(row,actors)
   elseif field.key=="smooth" then
    local moves = {}
    for n=1,D.maxCameraMoves do moves[n]=n end
+   local count = 1+#(D.cameraPoints(row.cameraPath) or {})
    table.insert(fields,i,{key="cameraMoves",label="Linear moves",values=moves,
-    default=1+#(D.cameraPoints(row.cameraPath) or {}),optionLabel=tostring})
+    default=count,optionLabel=tostring})
+   if D.framed(row,false) and D.framed(row,true) then
+    local points = {0}
+    for n=1,count+1 do points[#points+1]=n end
+    table.insert(fields,i+1,{key="cameraPoint",label="Edit point",values=points,default=0,
+     optionLabel=function(n)
+      if n==0 then return "Entire path" end
+      if n==1 then return "1 - Start" end
+      if n==count+1 then return n.." - End" end
+      return "Point "..n
+     end})
+   end
    break
   end
  end
@@ -521,6 +533,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
 
  local sw,sh = guiGetScreenSize()
  local cutscene = row.type == "cutscene"
+ local cameraPreview = cutscene and extraAction and extraAction.second
  local w,h = math.min(454,sw-12),math.min(cutscene and 384 or 510,sh-12)
  local frame = guiCreateWindow(math.max(5,(sw-w)/2),math.max(5,(sh-h)/2),w,h,title,false)
  active = frame
@@ -843,9 +856,15 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    guiSetText(status,"No recorded route. Click Record route to drive & capture a path.")
   end
  end
- local save = guiCreateButton(13,h-37,125,25,"Apply changes",false,frame)
- local cancel = guiCreateButton(w-118,h-37,104,25,"Cancel",false,frame)
- addEventHandler("onClientGUIClick",cancel,dyomCloseInspector,false)
+ local save = guiCreateButton(13,h-37,cameraPreview and 108 or 125,25,"Apply changes",false,frame)
+ local cancelWidth = cameraPreview and 70 or 104
+ local cancel = guiCreateButton(w-14-cancelWidth,h-37,cancelWidth,25,"Cancel",false,frame)
+ local function leftClick(button,state)
+  return button=="left" and (not state or state=="up")
+ end
+ addEventHandler("onClientGUIClick",cancel,function(button,state)
+  if leftClick(button,state) then dyomCloseInspector() end
+ end,false)
  local function readValues(ignorePosition)
  local result = {}
  local block,clip
@@ -885,7 +904,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end
  return result
  end
- addEventHandler("onClientGUIClick",save,function()
+ addEventHandler("onClientGUIClick",save,function(button,state)
+ if not leftClick(button,state) then return end
  local result = readValues()
  if not result then return end
  local ok, err, onClose = onApply(result)
@@ -926,41 +946,31 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   else guiSetText(status,reason or "Could not move the vehicle.") end
  end,false)
  end
- if extraAction and extraAction.second then
- -- a second action button above the status line (same slot as "Move vehicle")
- local second = extraAction.second
- local secondButton = guiCreateButton(13,h-105,w-26,26,second.label,false,frame)
- addEventHandler("onClientGUIClick",secondButton,function()
-  local result = readValues()
-  if not result then return end
-  local ok, err, onClose = second.run(result)
-  if ok == false then
-   guiLabelSetColor(status,255,190,110)
-   guiSetText(status,err)
-  end
-  if onClose then
-   cancelActive = nil
-   dyomCloseInspector()
-   onClose()
-  end
- end,false)
- end
  if extraAction then
- local camera = guiCreateButton(144,h-37,w-270,25,extraAction.label,false,frame)
- addEventHandler("onClientGUIClick",camera,function()
- local result = readValues()
- if not result then return end
- local ok, err, onClose = extraAction.run(result)
- if ok == false then
-  guiLabelSetColor(status,255,190,110)
-  guiSetText(status,err)
- end
- if onClose then
- cancelActive = nil
- dyomCloseInspector()
- onClose()
- end
- end,false)
+  local function actionButton(action,x,y,width)
+   local button = guiCreateButton(x,y,width,25,action.label,false,frame)
+   addEventHandler("onClientGUIClick",button,function(mouse,state)
+    if not leftClick(mouse,state) then return end
+    local result = readValues()
+    if not result then return end
+    local ok,err,onClose = action.run(result)
+    if ok==false then
+     guiLabelSetColor(status,255,190,110)
+     guiSetText(status,err)
+    elseif onClose then
+     cancelActive = nil
+     dyomCloseInspector()
+     onClose()
+    end
+   end,false)
+  end
+  if cameraPreview then
+   actionButton(extraAction,127,h-37,w-301)
+   actionButton(cameraPreview,w-168,h-37,78)
+  else
+   actionButton(extraAction,144,h-37,w-270)
+   if extraAction.second then actionButton(extraAction.second,13,h-105,w-26) end
+  end
  elseif hasCarrec and C and dyomStartVehicleRecord then
  local midW = w-270
  local recW,clrW,colBtn

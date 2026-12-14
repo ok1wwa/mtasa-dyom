@@ -286,6 +286,13 @@ Cutscenki (cel Cutscene)
   Dla trzech ruchów zatwierdź kolejno cztery punkty. Czas Duration dzieli się
   równo między ruchy. Zmiana liczby ruchów wymaga potwierdzenia nowej trasy.
   Anulowanie w dowolnym punkcie zachowuje poprzednią trasę.
+- Aby poprawić jeden punkt zapisanej trasy Linear, wybierz go na liście
+  Edit point i kliknij Set camera position. Enter zatwierdza tylko ten punkt.
+  Prawy przycisk myszy lub Backspace anuluje zmianę kadru. Wybierz Entire path,
+  jeśli chcesz ustawić całą trasę lub zmienić liczbę ruchów.
+- Preview w oknie edycji odtwarza całą scenę z bieżącymi zmianami i pokazuje
+  numery punktów bieżącego odcinka. Po zakończeniu albo przerwaniu podglądu
+  klawiszem Backspace wrócisz do edycji. Zapisz zmiany przez Apply changes.
 - Field of view określa początkowy kąt widzenia, a End FOV końcowy (20–120°).
   Wartość 0 w End FOV oznacza taki sam kąt jak na początku. Kółkiem myszy
   ustawisz kąt osobno dla każdego punktu. Mniejszy kąt daje zbliżenie.

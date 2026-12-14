@@ -649,8 +649,8 @@ function rebuildPreview()
             local guides = {}
             cameraGuides[o] = guides
             cutscenePoints(o,function(x,y,z,int,suffix,lx,ly,lz,fov)
-                guides[#guides+1] = {x,y,z,interior=int,suffix=suffix,lx=lx,ly=ly,lz=lz,fov=fov}
                 local camera = add(createObject(cutsceneCameraModel,x,y,z),int)
+                guides[#guides+1] = {x,y,z,interior=int,suffix=suffix,lx=lx,ly=ly,lz=lz,fov=fov,camera=camera}
                 if camera then
                     setElementCollisionsEnabled(camera,false)
                     setElementFrozen(camera,true)
@@ -1096,6 +1096,18 @@ local function cutsceneReady(row)
     return true
 end
 
+-- showEditor rebuilds the preview objects when the camera session ends.
+local function enterCameraView()
+    editor.tool,editor.placement = nil,nil
+    layout.setVisible(false)
+    showCursor(false)
+    for _,guides in pairs(cameraGuides) do
+        for _,point in ipairs(guides) do
+            if isElement(point.camera) then setElementAlpha(point.camera,0) end
+        end
+    end
+end
+
 local function setCutsceneCamera(index,draft,onReturn)
     local row = draft or (index and M.objectives[index])
     if not row or row.type ~= "cutscene" then return say("Select a cutscene objective first.") end
@@ -1103,33 +1115,46 @@ local function setCutsceneCamera(index,draft,onReturn)
         return say("This camera mode follows its subject and needs no camera frame.")
     end
     if dyomCameraBusy() then return end
-    dyomCloseInspector()
-    editor.tool,editor.placement = nil,nil
-    layout.setVisible(false)
-    showCursor(false)
+    if not draft then dyomCloseInspector() end
+    enterCameraView()
     dyomCaptureCamera(row,row.cameraMoves,function()
         showEditor()
         if onReturn and editor.active and not editor.testing then onReturn() end
     end)
 end
 
+-- Validate before closing the form so an incomplete shot keeps its edits.
+local function prepareCutscenePreview(row,onReturn)
+    if dyomCameraBusy() then return false,"Finish the current camera session first." end
+    local ready, reason = cutsceneReady(row)
+    if not ready then return false,reason end
+    local actor
+    if D.cameraActorModes[row.mode] then
+        actor = previewActors[row.target]
+        if not isElement(actor) then return false,("Actor ID %s does not exist."):format(tostring(row.target)) end
+    end
+    local function finish()
+        showEditor()
+        if onReturn and editor.active and not editor.testing then onReturn() end
+    end
+    return true,nil,function()
+        enterCameraView()
+        if not dyomStartCutscene(row,actor,{preview=true,onFinish=finish}) then finish() end
+    end
+end
+
 local function previewCutscene()
     local i = selectedIndex(gui.objectives)
     local row = i and M.objectives[i]
     if not row or row.type ~= "cutscene" then return say("Select a cutscene objective first.") end
-    if dyomCameraBusy() then return end
-    local ready, reason = cutsceneReady(row)
-    if not ready then return say(reason) end
-    local actor
-    if D.cameraActorModes[row.mode] then
-        actor = previewActors[row.target]
-        if not isElement(actor) then return say(("Actor ID %s does not exist."):format(tostring(row.target))) end
-    end
+    local ok,reason,play = prepareCutscenePreview(row)
+    if not ok then return say(reason) end
     dyomCloseInspector()
-    editor.tool,editor.placement = nil,nil
-    layout.setVisible(false)
-    showCursor(false)
-    if not dyomStartCutscene(row,actor,{preview=true,onFinish=showEditor}) then showEditor() end
+    play()
+end
+
+local function cameraLengthChanged(draft,values)
+    return values.mode=="linear" and values.cameraMoves~=1+#(D.cameraPoints(draft.cameraPath) or {})
 end
 
 function editObjective(index, draft)
@@ -1226,15 +1251,29 @@ function editObjective(index, draft)
             draft = {}
             for key,value in pairs(row) do draft[key] = value end
         end
+        local function reopen()
+            if M.objectives[i] == row then editObjective(i,draft) end
+        end
+        local function updateDraft(values)
+            for key,value in pairs(values) do draft[key] = value end
+        end
         cameraAction = {label="Set camera position",run=function(values)
             if not D.cameraFrameModes[values.mode] then
                 return false,"Select a camera mode with an editable frame."
             end
             if dyomCameraBusy() then return false,"Finish the current camera session first." end
-            for key,value in pairs(values) do draft[key] = value end
-            setCutsceneCamera(i,draft,function()
-                if M.objectives[i] == row then editObjective(i,draft) end
-            end)
+            if (values.cameraPoint or 0)>0 and cameraLengthChanged(draft,values) then
+                return false,"Select Entire path to change the number of moves."
+            end
+            updateDraft(values)
+            return true,nil,function() setCutsceneCamera(i,draft,reopen) end
+        end}
+        cameraAction.second = {label="Preview",run=function(values)
+            if cameraLengthChanged(draft,values) then
+                return false,"Record the new path before previewing it."
+            end
+            updateDraft(values)
+            return prepareCutscenePreview(draft,reopen)
         end}
     end
     if row.type == "vehicleRoute" then
@@ -1295,13 +1334,14 @@ function editObjective(index, draft)
     end
     dyomOpenInspector(("Objective ID %d – %s"):format(i,D.names[row.type]),inspectorFields,draft or row,function(values)
         if row.type=="cutscene" then
-            if values.mode=="linear" and values.cameraMoves~=1+#(D.cameraPoints(draft.cameraPath) or {}) then
+            if cameraLengthChanged(draft,values) then
                 return false,"Use Set camera position to record the new number of moves."
             end
             if D.cameraActorModes[values.mode] and not M.peds[values.target] then
                 return false,"Choose an existing actor for this mode."
             end
             draft.cameraMoves,values.cameraMoves = nil,nil
+            draft.cameraPoint,values.cameraPoint = nil,nil
         end
         if row.type=="warp" and values.warpPlayer~="separate" then
             for slot=2,4 do values["warpVehicle"..slot]=0 end
