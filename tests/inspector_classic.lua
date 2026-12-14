@@ -40,3 +40,26 @@ dyomOpenEquipment({weapons=""},noop)
 dyomOpenInspector("Test",{},{},noop)
 assert(opened.actions and opened.equipment and opened.form,"classic style: menu pages open")
 print("Action queue, equipment and edit forms open in both menu styles.")
+
+classic = false
+local tabs,labels = {},{}
+function guiCreateTab(title)
+    tabs[#tabs+1] = title
+    return title
+end
+function guiCreateLabel(x,y,w,h,title,relative,parent)
+    if type(parent) == "string" then
+        assert(y+h <= 220, title.." is clipped")
+        labels[title] = parent
+    end
+    return {}
+end
+guiCreateScrollPane = function() error("Unexpected scrolling in cutscene form") end
+getElementType = function() return "gui-edit" end
+DyomPicker = {dropdown=noop}
+dyomOpenInspector("Cutscene",DyomOptions.inspector("cutscene"),{type="cutscene"},noop)
+assert(table.concat(tabs,",") == "Camera,Effects,Subtitles & Audio")
+assert(labels["Camera mode"] == "Camera" and labels["Ease in & Ease out"] == "Camera")
+assert(labels["Cinematic bars"] == "Effects")
+assert(labels.Text == tabs[3] and labels["Sound volume %"] == tabs[3])
+dyomCloseInspector()

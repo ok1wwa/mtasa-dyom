@@ -449,6 +449,24 @@ function dyomInspectorWorkshop(row,result,onApply,onShown)
  end)
 end
 
+local function cutsceneTabs(frame,w,height)
+ local panel = guiCreateTabPanel(12,30,w-24,height,false,frame)
+ local camera = guiCreateTab("Camera",panel)
+ local effects = guiCreateTab("Effects",panel)
+ local media = guiCreateTab("Subtitles & Audio",panel)
+ local tabs = {
+  bars=effects,fade=effects,shake=effects,shakeSeconds=effects,
+  text=media,subtitleKey=media,sound=media,soundVolume=media,soundLoop=media
+ }
+ local rows = {}
+ return panel,function(key)
+  local tab = tabs[key] or camera
+  local index = rows[tab] or 0
+  rows[tab] = index+1
+  return tab,12+index*38
+ end
+end
+
 function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAction,onFieldChange,onMoveVehicle,preview)
  dyomCloseInspector()
  if classicForms() then
@@ -471,14 +489,18 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  fields = visibleFields
 
  local sw,sh = guiGetScreenSize()
- local w,h = math.min(454,sw-12),math.min(510,sh-12)
+ local cutscene = row.type == "cutscene"
+ local w,h = math.min(454,sw-12),math.min(cutscene and 350 or 510,sh-12)
  local frame = guiCreateWindow(math.max(5,(sw-w)/2),math.max(5,(sh-h)/2),w,h,title,false)
  active = frame
  cancelActive = onCancel
  DyomLayout.styleWindow(frame)
  local paneHeight = h-((onMoveVehicle or (extraAction and extraAction.second)) and 138 or 105)
- local pane,trunkPane,tabPanel,trunkTab
- if hasTrunk then
+ local pane,trunkPane,tabPanel,trunkTab,placeField
+ local fieldTabs = {}
+ if cutscene then
+  tabPanel,placeField = cutsceneTabs(frame,w,paneHeight)
+ elseif hasTrunk then
   tabPanel = guiCreateTabPanel(12,30,w-24,paneHeight,false,frame)
   local vehicleTab = guiCreateTab("Vehicle",tabPanel)
   trunkTab = guiCreateTab("Trunk",tabPanel)
@@ -497,7 +519,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    guiBringToFront(frame)
   end
  end
- local inputX = math.floor(w*0.57)
+ local inputX = math.floor(w*(cutscene and 0.48 or 0.57))
  local sectionHeight = 0
  local mainRows,trunkRows = 0,0
  local function trunkSlot(field,value)
@@ -530,7 +552,10 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  else
  local pane = field.trunk and trunkPane or pane
  local y
- if field.trunk then
+ if placeField then
+  pane,y = placeField(field.key)
+  fieldTabs[i] = pane
+ elseif field.trunk then
   y = 8+trunkRows*32
   trunkRows = trunkRows+1
  else
@@ -543,7 +568,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   sectionHeight = sectionHeight+28
   y = y+28
  end
- local label = guiCreateLabel(3,y+3,field.multiline and w-40 or inputX-6,29,field.label,false,pane)
+ local label = guiCreateLabel(cutscene and 10 or 3,y+3,field.multiline and w-40 or inputX-(cutscene and 14 or 6),29,field.label,false,pane)
  if field.key == "block" or field.key == "anim" then animationLabels[field.key] = label end
  guiLabelSetVerticalAlign(label,"center")
  guiLabelSetHorizontalAlign(label,"left",true)
@@ -803,6 +828,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  else raw = guiGetText(element) end
  local value = D.read(field,raw)
  if value == nil then
+ if fieldTabs[i] then guiSetSelectedTab(tabPanel,fieldTabs[i]) end
  if field.trunk then guiSetSelectedTab(tabPanel,trunkTab) end
  guiLabelSetColor(status,255,190,110)
  guiSetText(status,field.multiline and ("Use plain text, up to %d characters."):format(field.length)
