@@ -330,7 +330,7 @@ local tail = {n("minimum","Minimum distance (m)",7,1,100),n("maximum","Maximum d
     n("route","Move forward (m, 0 = stationary)",0,0,350)}
 -- Sound that starts with an objective and stops when the objective ends (mp3 / ogg link, Drive / Dropbox or YouTube).
 local audio = {t("sound","Sound link or mission file","",400),n("soundVolume","Sound volume %",80,0,100),
-    b("soundLoop","Loop the sound",false)}
+    b("soundLoop","Loop sound",false)}
 local base = {t("text","Objective text","",100),n("timeLimit","Time limit (seconds, 0 = off)",0,0,3600),
     audio[1],audio[2],audio[3]}
 local markerColours = {c("markerColor","Marker colour","default",
@@ -348,16 +348,21 @@ local subtitleKey = t("subtitleKey","Translation key","",64)
 local cutsceneSubtitle = {t("text","Text","",160),subtitleKey}
 local cutsceneOptions = {
     c("mode","Camera mode","static",D.cutsceneModes),
-    n("target","Actor ID (actor modes)",1,1,100),
+    n("target","Actor ID",1,1,100),
     n("seconds","Duration (seconds)",4,1,120),
     f("fov","Field of view",70,20,120),
+    {key="endFov",label="End FOV (0 = match start)",default=0,min=20,max=120,float=true,allowZero=true},
     b("smooth","Ease in & Ease out",true),
     b("bars","Cinematic bars",true),
-    b("fade","Fade in when the cutscene starts",false),
-    f("shake","Camera shake strength (0 = off, 10 = violent)",0,0,10),
-    f("shakeSeconds","Shake duration (0 = whole cutscene)",0,0,120),
+    b("fade","Fade in at start",false),
+    f("shake","Shake strength (0–10)",0,0,10),
+    f("shakeSeconds","Shake seconds (0 = full shot)",0,0,120),
+    b("showCameraCone","Show view cone in editor",true),
 }
+D.maxCameraMoves = 8
+D.linearCameraFields = {smooth=true,endFov=true,cameraMoves=true}
 local cutsceneFrames = {
+    t("cameraPath","Intermediate camera frames","",1600),
     n("cameraInterior","Camera interior",-1,-1,255),n("endCameraInterior","End camera interior",-1,-1,255),
     f("cx","Start camera X",0,-8100,8100),f("cy","Start camera Y",0,-8100,8100),f("cz","Start camera Z",0,-8100,8100),
     f("lx","Start look X",0,-8100,8100),f("ly","Start look Y",0,-8100,8100),f("lz","Start look Z",0,-8100,8100),
@@ -378,6 +383,33 @@ function D.framed(o, ending)
     local dx,dy,dz = lx-x,ly-y,lz-z
     return dx*dx+dy*dy+dz*dz > 0.0001
 end
+-- Only intermediate points are packed. Older missions keep both endpoint fields.
+-- Each point stores camera XYZ, look XYZ, horizontal FOV and interior.
+function D.cameraPoints(path)
+    local points = {}
+    if path == nil or path == "" then return points end
+    if type(path) ~= "string" or #path > 1600 then return nil end
+    for part in (path..";"):gmatch("(.-);") do
+        if #points >= D.maxCameraMoves-1 then return nil end
+        local point = {}
+        for token in (part..","):gmatch("(.-),") do
+            local value = tonumber(token)
+            if not value or not (math.abs(value) <= 8100) or #point >= 8 then return nil end
+            point[#point+1] = value
+        end
+        if #point ~= 8 or point[7]<20 or point[7]>120
+            or point[8]%1~=0 or point[8]<-1 or point[8]>255 then return nil end
+        local dx,dy,dz = point[4]-point[1],point[5]-point[2],point[6]-point[3]
+        if dx*dx+dy*dy+dz*dz <= 0.0001 then return nil end
+        points[#points+1] = point
+    end
+    return points
+end
+
+function D.cameraEndFov(o)
+    return (o.endFov or 0)>0 and o.endFov or o.fov or 70
+end
+
 local coords = {n("x","Position X",0,-8000,8000),n("y","Position Y",0,-8000,8000),n("z","Position Z",0,-8000,8000)}
 local extra = {
     checkpoint=fields(size,interior,{c("marker","Marker","cylinder",{"cylinder","corona","checkpoint","invisible"}),
@@ -469,6 +501,8 @@ end
 
 function D.read(field, value)
     if value == nil then return field.default end
+    if field.allowZero and tonumber(value)==0 then return 0 end
+    if field.key=="cameraPath" and not D.cameraPoints(value) then return nil end
     if field.values then
         for _, option in ipairs(field.values) do if value == option then return value end end
     elseif type(field.default) == "boolean" then

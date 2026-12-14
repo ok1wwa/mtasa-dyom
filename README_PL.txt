@@ -282,21 +282,28 @@ Cutscenki (cel Cutscene)
 - Wolna kamera: mysz obraca widok, W A S D poruszają, Spacja i LCtrl zmieniają
   wysokość, LShift przyspiesza, LAlt zwalnia. Enter zatwierdza klatkę,
   Backspace albo prawy przycisk myszy anuluje przy zamkniętym menu.
-  Tryb linear prosi najpierw o klatkę początkową,
-  a potem o końcową.
-- Ease in & Ease out łagodnie rozpędza i wyhamowuje kamerę w trybie Linear.
+- W trybie Linear wybierz Linear moves (1–8), a potem Set camera position.
+  Dla trzech ruchów zatwierdź kolejno cztery punkty. Czas Duration dzieli się
+  równo między ruchy. Zmiana liczby ruchów wymaga potwierdzenia nowej trasy.
+  Anulowanie w dowolnym punkcie zachowuje poprzednią trasę.
+- Field of view określa początkowy kąt widzenia, a End FOV końcowy (20–120°).
+  Wartość 0 w End FOV oznacza taki sam kąt jak na początku. Kółkiem myszy
+  ustawisz kąt osobno dla każdego punktu. Mniejszy kąt daje zbliżenie.
+- Ease in & Ease out łagodnie rozpędza i wyhamowuje kamerę przy każdym
+  punkcie. Wyłącz tę opcję, aby kamera przechodziła przez punkty bez zwalniania.
 - Na początku cutscenki zatrzymywana jest postać na piechotę albo pojazd,
   którym kieruje gracz. Sterowanie wraca po zakończeniu sekwencji.
 - U otwiera lub zamyka menu podczas pracy wolnej kamery. Przy zamkniętym
   menu lewy przycisk myszy przenosi postać do aktualnej pozycji kamery.
-- Tryby: static (stała kamera), linear (płynny ruch od klatki początkowej do
-  końcowej), follow actor i follow player (stała kamera śledzi cel wzrokiem),
+- Tryby: static (stała kamera), linear (ruch między punktami),
+  follow actor i follow player (stała kamera śledzi cel wzrokiem),
   actor first person, actor third person, player first person
   i player third person (widok z oczu lub zza pleców).
-- Tryby aktora używają pola Actor ID. Aktor musi istnieć na etapie cutscenki.
-- W edytorze fioletowe znaczniki pokazują położenie kamery, a w trybie
-  linear także koniec ujęcia. Przy perspektywie pierwszej i trzeciej osoby
-  znacznik pojawia się przy pozycji wybranego aktora lub starcie gracza.
+- W trybach aktora wybierz aktora z listy Actor ID. Musi być dostępny
+  na etapie cutscenki.
+- W zakładce Effects opcja Show view cone in editor pokazuje przy każdej
+  kamerze fioletowy obrys kadru. Strzałki łączą kolejne punkty ujęcia.
+  Dla trybów śledzenia podgląd korzysta z pozycji postaci w edytorze.
 - Po upływie Duration następuje kolejny cel. Napisy pojawiają się na dole
   ekranu przez całe ujęcie.
 - Podczas cutscenki gracz nie steruje postacią, nie traci zdrowia, a HUD jest

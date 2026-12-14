@@ -5,6 +5,12 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## 0.9.3
 
+### Cutscene editor
+
+- Camera, Effects and Subtitles & Audio tabs group settings in the windowed editor. Actor ID lists mission actors by number and name.
+- Linear shots support up to eight moves. Set the field of view at each point with the mouse wheel. Each move takes an equal share of the duration and can ease in and out.
+- Show view cone in editor draws the camera framing and the path between points.
+
 ### Mission banner and sound effects
 
 - The Mission Passed banner uses gold lettering with a black outline and scales to fit above the reward and time.

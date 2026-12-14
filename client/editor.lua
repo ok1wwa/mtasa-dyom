@@ -27,6 +27,7 @@ local function showCursor(visible)
 end
 local preview = {}
 local waypointRoutes = {}
+local cameraGuides = {}
 local showWaypointGuides = true
 local previewActors = {}
 local previewPlayer
@@ -431,6 +432,7 @@ function clearPreview()
     for _, e in ipairs(preview) do if isElement(e) then destroyElement(e) end end
     preview = {}
     waypointRoutes = {}
+    cameraGuides = {}
     previewPlayer = nil
     if dyomSyncCarrecPreviews then dyomSyncCarrecPreviews(nil,false) end
 end
@@ -462,18 +464,31 @@ local function previewActorVehicle(index,vehicleId,seat,glueId)
 end
 
 local function cutscenePoints(o,visit)
-    if D.cameraFrameModes[o.mode] then
+    if o.mode=="linear" or o.mode=="static" then
         if D.framed(o,false) then
-            visit(o.cx,o.cy,o.cz,o.cameraInterior,"")
+            visit(o.cx,o.cy,o.cz,o.cameraInterior,"",o.lx,o.ly,o.lz,o.fov)
         end
-        if o.mode == "linear" and D.framed(o,true) then
-            visit(o.ex,o.ey,o.ez,o.endCameraInterior," END")
+        if o.mode=="linear" and D.framed(o,true) then
+            for index,p in ipairs(D.cameraPoints(o.cameraPath) or {}) do
+                visit(p[1],p[2],p[3],p[8]," · "..(index+1),p[4],p[5],p[6],p[7])
+            end
+            visit(o.ex,o.ey,o.ez,o.endCameraInterior," END",o.elx,o.ely,o.elz,D.cameraEndFov(o))
         end
         return
     end
     local actorMode = D.cameraActorModes[o.mode]
     local subject = actorMode and M.peds[o.target or 0] or (not actorMode and M.start)
-    if subject then visit(subject.x,subject.y,subject.z+1.4,subject.interior or subject.int,"") end
+    local tracked = D.cameraFrameModes[o.mode]
+    if tracked and not D.framed(o,false) then return end
+    local x,y,z,lx,ly,lz = dyomCameraSubjectPose(o,previewActors[o.target],previewPlayer)
+    if x then
+        local int = tracked and o.cameraInterior or (subject and (subject.interior or subject.int))
+        visit(x,y,z,int,"",lx,ly,lz,o.fov)
+    elseif tracked then
+        visit(o.cx,o.cy,o.cz,o.cameraInterior,"",o.lx,o.ly,o.lz,o.fov)
+    elseif subject then
+        visit(subject.x,subject.y,subject.z+1.4,subject.interior or subject.int,"")
+    end
 end
 
 local function objectivePoint(o)
@@ -631,7 +646,10 @@ function rebuildPreview()
     for i, o in ipairs(M.objectives) do
         mapPoint(objectiveAnchor(i),2,246,190,67,0)
         if o.type == "cutscene" then
-            cutscenePoints(o,function(x,y,z,int,suffix)
+            local guides = {}
+            cameraGuides[o] = guides
+            cutscenePoints(o,function(x,y,z,int,suffix,lx,ly,lz,fov)
+                guides[#guides+1] = {x,y,z,interior=int,suffix=suffix,lx=lx,ly=ly,lz=lz,fov=fov}
                 local camera = add(createObject(cutsceneCameraModel,x,y,z),int)
                 if camera then
                     setElementCollisionsEnabled(camera,false)
@@ -879,9 +897,19 @@ addEventHandler("onClientRender", root, function()
     for i, pk in ipairs(M.pickups) do tag("Pick-up #" .. i,pk.x,pk.y,pk.z+1.1,100,220,255,pk.interior) end
     for i, o in ipairs(M.objectives) do
         if o.type == "cutscene" then
-            cutscenePoints(o,function(x,y,z,int,suffix)
-                tag("CUTSCENE ID " .. i .. suffix,x,y,z+0.45,220,165,255,int)
-            end)
+            local previous
+            for _,p in ipairs(cameraGuides[o] or {}) do
+                local x,y,z = p[1],p[2],p[3]
+                tag("CUTSCENE ID "..i..p.suffix,x,y,z+0.45,220,165,255,p.interior)
+                local int = (p.interior and p.interior>=0 and p.interior) or (M.start and M.start.int) or interior
+                if o.showCameraCone~=false and int==interior and p.lx and getDistanceBetweenPoints3D(px,py,pz,x,y,z)<120 then
+                    dyomDrawCameraCone(x,y,z,p.lx,p.ly,p.lz,p.fov)
+                    if previous then drawWaypointArrow(previous,p,tocolor(205,146,255,200)) end
+                    previous = p
+                else
+                    previous = nil
+                end
+            end
         elseif o.x then tag("Obj " .. i,o.x,o.y,o.z+1,255,220,80,o.interior) end
     end
 
@@ -1079,36 +1107,10 @@ local function setCutsceneCamera(index,draft,onReturn)
     editor.tool,editor.placement = nil,nil
     layout.setVisible(false)
     showCursor(false)
-    local linear = row.mode == "linear"
-    local function finish()
+    dyomCaptureCamera(row,row.cameraMoves,function()
         showEditor()
         if onReturn and editor.active and not editor.testing then onReturn() end
-    end
-    local function storeFrame(frame,interior,last,lastInterior)
-        row.cx,row.cy,row.cz,row.lx,row.ly,row.lz = unpack(frame)
-        row.fov = (last or frame).fov
-        row.cameraInterior = interior
-        if last then
-            row.ex,row.ey,row.ez,row.elx,row.ely,row.elz = unpack(last)
-            row.endCameraInterior = lastInterior
-        end
-    end
-    local first = D.framed(row,false) and {row.cx,row.cy,row.cz,row.lx,row.ly,row.lz} or nil
-    local started = dyomStartFreeCam(linear and "START frame" or "Camera frame",first,function(frame)
-        if not frame then return finish() end
-        local interior = getElementInterior(localPlayer)
-        if not linear then
-            storeFrame(frame,interior)
-            return finish()
-        end
-        local second = D.framed(row,true) and {row.ex,row.ey,row.ez,row.elx,row.ely,row.elz} or frame
-        local again = dyomStartFreeCam("END frame",second,function(last)
-            if last then storeFrame(frame,interior,last,getElementInterior(localPlayer)) end
-            finish()
-        end,frame.fov)
-        if not again then finish() end
-    end,row.fov)
-    if not started then finish() end
+    end)
 end
 
 local function previewCutscene()
@@ -1270,7 +1272,7 @@ function editObjective(index, draft)
                 size=values.pictureSize,seconds=values.seconds,fade=values.pictureFade})
         end}
     end
-    local inspectorFields=D.inspector(row.type)
+    local inspectorFields = row.type=="cutscene" and dyomCutsceneFields(draft,M.peds) or D.inspector(row.type)
     if row.type=="enter" or row.type=="warp" then
         for index,field in ipairs(inspectorFields) do
             if field.key=="target" or field.key:match("^warpVehicle") then
@@ -1292,6 +1294,15 @@ function editObjective(index, draft)
         end
     end
     dyomOpenInspector(("Objective ID %d – %s"):format(i,D.names[row.type]),inspectorFields,draft or row,function(values)
+        if row.type=="cutscene" then
+            if values.mode=="linear" and values.cameraMoves~=1+#(D.cameraPoints(draft.cameraPath) or {}) then
+                return false,"Use Set camera position to record the new number of moves."
+            end
+            if D.cameraActorModes[values.mode] and not M.peds[values.target] then
+                return false,"Choose an existing actor for this mode."
+            end
+            draft.cameraMoves,values.cameraMoves = nil,nil
+        end
         if row.type=="warp" and values.warpPlayer~="separate" then
             for slot=2,4 do values["warpVehicle"..slot]=0 end
         end

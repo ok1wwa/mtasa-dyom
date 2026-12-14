@@ -2748,7 +2748,8 @@ function beginObjective(s)
             end
         end
         triggerClientEvent(audience(s),"dyom:cutscene",resourceRoot,{loadFirst=loadFirst or nil,
-            mode=o.mode,seconds=o.seconds,fov=o.fov,smooth=o.smooth,bars=o.bars,fade=o.fade,shake=o.shake,shakeSeconds=o.shakeSeconds,text=o.text,translations=Packages.subtitle(s.package,o.subtitleKey),objective=s.idx,
+            mode=o.mode,seconds=o.seconds,fov=o.fov,endFov=o.endFov,cameraPath=o.mode=="linear" and o.cameraPath or nil,
+            smooth=o.smooth,bars=o.bars,fade=o.fade,shake=o.shake,shakeSeconds=o.shakeSeconds,text=o.text,translations=Packages.subtitle(s.package,o.subtitleKey),objective=s.idx,
             cx=o.cx,cy=o.cy,cz=o.cz,lx=o.lx,ly=o.ly,lz=o.lz,
             ex=o.ex,ey=o.ey,ez=o.ez,elx=o.elx,ely=o.ely,elz=o.elz,
         },subject or false,p)

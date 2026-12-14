@@ -88,9 +88,14 @@ local function computeShot(c, dt, now)
     if mode == "static" then
         return o.cx, o.cy, o.cz, o.lx, o.ly, o.lz
     elseif mode == "linear" then
-        local k = (o.smooth ~= false) and t * t * (3 - 2 * t) or t
-        return lerp(o.cx, o.ex, k), lerp(o.cy, o.ey, k), lerp(o.cz, o.ez, k),
-               lerp(o.lx, o.elx, k), lerp(o.ly, o.ely, k), lerp(o.lz, o.elz, k)
+        local moves = #c.frames-1
+        local progress = t*moves
+        local i = math.min(math.floor(progress)+1,moves)
+        local a,b = c.frames[i],c.frames[i+1]
+        local k = progress-(i-1)
+        if o.smooth ~= false then k = k*k*(3-2*k) end
+        return lerp(a[1],b[1],k),lerp(a[2],b[2],k),lerp(a[3],b[3],k),
+               lerp(a[4],b[4],k),lerp(a[5],b[5],k),lerp(a[6],b[6],k),lerp(a[7],b[7],k)
     end
 
     local subject = mode:find("player") and c.lead or c.actor
@@ -137,6 +142,42 @@ local function computeShot(c, dt, now)
     return px, py, pz, lx, ly, lz
 end
 
+-- Sample the same tracked pose as playback, with the editor's preview peds.
+function dyomCameraSubjectPose(o,actor,player)
+    local subject = o.mode:find("player") and player or actor
+    if not isElement(subject) then return end
+    return computeShot({o=o,actor=actor,lead=player,t0=0},0,0)
+end
+
+-- Project a short wireframe frustum from the camera pickup, including pitch.
+function dyomDrawCameraCone(x,y,z,lx,ly,lz,fov)
+    local fx,fy,fz = lx-x,ly-y,lz-z
+    local length = math.sqrt(fx*fx+fy*fy+fz*fz)
+    if length<0.01 then return end
+    fx,fy,fz = fx/length,fy/length,fz/length
+    local flat = math.sqrt(fx*fx+fy*fy)
+    local rx,ry = 1,0
+    if flat>0.0001 then rx,ry = fy/flat,-fx/flat end
+    local ux,uy,uz = ry*fz,-rx*fz,flat
+    local depth = 4
+    local width = depth*math.tan(math.rad(fov or 70)/2)
+    local height = width*sh/sw
+    local cx,cy,cz = x+fx*depth,y+fy*depth,z+fz*depth
+    local color = tocolor(205,146,255,190)
+    dxDrawLine3D(x,y,z,cx,cy,cz,tocolor(235,202,255,160),1)
+    local ax,ay,az
+    for i=0,4 do
+        local u = (i==1 or i==2) and width or -width
+        local v = (i==2 or i==3) and height or -height
+        local bx,by,bz = cx+rx*u+ux*v,cy+ry*u+uy*v,cz+uz*v
+        if ax then
+            dxDrawLine3D(ax,ay,az,bx,by,bz,color,1.5)
+            dxDrawLine3D(x,y,z,bx,by,bz,color,1)
+        end
+        ax,ay,az = bx,by,bz
+    end
+end
+
 -------------------------------------------------------------------------------
 -- Starting / stopping a cutscene
 -------------------------------------------------------------------------------
@@ -152,6 +193,12 @@ function dyomStartCutscene(o, actor, opts)
         dyomStopCutscene()
     end
     cut = { o = o, actor = actor, lead = opts.lead or localPlayer, t0 = getTickCount(), preview = opts.preview, onFinish = opts.onFinish }
+    if o.mode == "linear" then
+        local frames = DyomOptions.cameraPoints(o.cameraPath) or {}
+        table.insert(frames,1,{o.cx,o.cy,o.cz,o.lx,o.ly,o.lz,o.fov or 70})
+        frames[#frames+1] = {o.ex,o.ey,o.ez,o.elx,o.ely,o.elz,DyomOptions.cameraEndFov(o)}
+        cut.frames = frames
+    end
     dyomCutsceneActive = true
     engage()
     if opts.preview and type(o.sound) == "string" and o.sound ~= "" then
@@ -306,6 +353,53 @@ function dyomStartFreeCam(title, frame, onDone, fov, session)
     return true
 end
 
+-- Collect the entire take before touching the mission or the inspector draft.
+function dyomCaptureCamera(row,moves,finish)
+    local D = DyomOptions
+    local points = D.cameraPoints(row.cameraPath) or {}
+    local linear = row.mode=="linear"
+    local total = linear and (moves or #points+1)+1 or 1
+    local frames = {}
+    local function capture(index)
+        local last = linear and index==total
+        local initial,fov
+        if index==1 then
+            if D.framed(row,false) then initial = {row.cx,row.cy,row.cz,row.lx,row.ly,row.lz} end
+            fov = row.fov
+        elseif last then
+            if D.framed(row,true) then initial = {row.ex,row.ey,row.ez,row.elx,row.ely,row.elz} end
+            fov = (row.endFov or 0)>0 and row.endFov or frames[1][7]
+        else
+            initial = points[index-1]
+            fov = initial and initial[7] or frames[index-1][7]
+        end
+        local title = linear and ("Point %d / %d"):format(index,total) or "Camera frame"
+        local started = dyomStartFreeCam(title,initial or frames[index-1],function(frame)
+            if not frame then return finish(false) end
+            frame[7],frame[8] = frame.fov,getElementInterior(localPlayer)
+            frames[index] = frame
+            if index<total then return capture(index+1) end
+            local first = frames[1]
+            if linear then
+                local encoded = {}
+                for i=2,total-1 do encoded[#encoded+1] = table.concat(frames[i],",") end
+                local path = table.concat(encoded,";")
+                if not D.cameraPoints(path) then
+                    outputChatBox("Invalid camera point. Keep the shot inside the map.",255,170,90)
+                    return finish(false)
+                end
+                row.cameraPath = path
+                row.ex,row.ey,row.ez,row.elx,row.ely,row.elz,row.endFov,row.endCameraInterior = unpack(frame)
+                if row.endFov == first[7] then row.endFov = 0 end
+            end
+            row.cx,row.cy,row.cz,row.lx,row.ly,row.lz,row.fov,row.cameraInterior = unpack(first)
+            finish(true)
+        end,fov)
+        if not started then finish(false) end
+    end
+    capture(1)
+end
+
 local function endFree(frame)
     local f = free
     if not f then return end
@@ -411,7 +505,7 @@ addEventHandler("onClientPreRender", root, function(msec)
             outputChatBox("[Audio] Preview download timed out. Continuing without sound.",255,170,90)
         end
         local now = (cut.waitingAudio or cut.waitingLoad) and cut.t0 or getTickCount()
-        local x, y, z, lx, ly, lz = computeShot(cut, dt, now)
+        local x, y, z, lx, ly, lz, fov = computeShot(cut, dt, now)
         local roll = 0
         local strength = tonumber(cut.o.shake) or 0
         if strength > 0 then
@@ -431,7 +525,7 @@ addEventHandler("onClientPreRender", root, function(msec)
             lx, ly, lz = lx - ox * 0.5, ly - oy * 0.5, lz + oz * 1.5
             roll = math.sin(a * 1.9 + 0.8) * strength * 0.25 * fade
         end
-        setCameraMatrix(x, y, z, lx, ly, lz, roll, cut.o.fov or 70)
+        setCameraMatrix(x, y, z, lx, ly, lz, roll, fov or cut.o.fov or 70)
         cut.frameSet = not cut.waitingLoad and not cut.waitingAudio
         if cut.preview and now - cut.t0 >= cut.o.seconds * 1000 + 400 then dyomStopCutscene() end
     elseif free then

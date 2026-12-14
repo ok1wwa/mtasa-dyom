@@ -42,24 +42,70 @@ assert(opened.actions and opened.equipment and opened.form,"classic style: menu 
 print("Action queue, equipment and edit forms open in both menu styles.")
 
 classic = false
-local tabs,labels = {},{}
+local tabs,labels,choices = {},{},{}
+local height,tabBottom,buttonY
+function guiCreateTabPanel(x,y,w,h)
+    height,tabBottom=h-25,y+h
+    return {}
+end
 function guiCreateTab(title)
     tabs[#tabs+1] = title
     return title
 end
+local current
 function guiCreateLabel(x,y,w,h,title,relative,parent)
     if type(parent) == "string" then
-        assert(y+h <= 220, title.." is clipped")
-        labels[title] = parent
+        assert(y>=0 and y+h<=height, title.." is clipped")
+        current = {x=x,y=y,h=h,tab=parent,title=title}
+        labels[title]=current
+        return current
     end
     return {}
 end
+local function input(x,y,w,h,_,_,parent)
+    assert(current.y==y and current.h==25 and current.x==24 and x==217,current.title)
+    current.input = {x=x,y=y}
+    return current.input
+end
+guiCreateEdit,guiCreateCheckBox=input,input
+function guiCreateComboBox(...)
+    local c=input(...)
+    c.kind,c.items="gui-combobox",{}
+    return c
+end
+function guiComboBoxAddItem(c,text) c.items[#c.items+1]=text; return #c.items-1 end
+function guiComboBoxSetSelected(c,index) c.index=index end
+function guiComboBoxGetSelected(c) return c.index end
+function guiSetEnabled(c,value) c.enabled=value end
+function guiSetAlpha(c,value) c.alpha=value end
+function guiCreateButton(x,y,w,h,title)
+    if title=="Apply changes" then buttonY=y end
+    return {}
+end
 guiCreateScrollPane = function() error("Unexpected scrolling in cutscene form") end
-getElementType = function() return "gui-edit" end
-DyomPicker = {dropdown=noop}
-dyomOpenInspector("Cutscene",DyomOptions.inspector("cutscene"),{type="cutscene"},noop)
+getElementType = function(c) return c.kind end
+DyomPicker = {dropdown=function(combo,change,title)
+    choices[title]={combo=combo,change=change}
+    return combo
+end}
+local row={type="cutscene",mode="static",target=2}
+local fields=dyomCutsceneFields(row,{{name="Alex"},{name="Sam"}})
+dyomOpenInspector("Cutscene",fields,row,noop)
 assert(table.concat(tabs,",") == "Camera,Effects,Subtitles & Audio")
-assert(labels["Camera mode"] == "Camera" and labels["Ease in & Ease out"] == "Camera")
-assert(labels["Cinematic bars"] == "Effects")
-assert(labels.Text == tabs[3] and labels["Sound volume %"] == tabs[3])
+assert(buttonY-tabBottom==25)
+assert(labels["Camera mode"].tab==tabs[1] and labels["Linear moves"].tab==tabs[1])
+assert(labels["Show view cone in editor"].tab==tabs[2])
+assert(labels.Text.tab==tabs[3] and labels["Loop sound"].tab==tabs[3])
+local actors=choices["Actor ID"].combo
+assert(actors.items[2]=="2: Sam" and actors.index==1)
+local mode=choices["Camera mode"]
+local ease=labels["Ease in & Ease out"]
+assert(not ease.enabled and not ease.input.enabled and ease.alpha<1)
+mode.combo.index=1
+mode.change()
+assert(ease.enabled and ease.input.enabled and ease.alpha==1)
+mode.combo.index=2
+mode.change()
+assert(not ease.enabled and not choices["Linear moves"].combo.enabled)
 dyomCloseInspector()
+print("Cutscene tabs, controls, actor choices and mode changes passed.")
