@@ -28,7 +28,9 @@ local mission={objectives={first,last},peds={{spawn=2}},vehicles={},pickups={}}
 local history={}
 local function snapshot() history[#history+1]=#mission.objectives end
 local source=assert(io.open("client/editor.lua")):read("*a")
-local add,edit,editor,place,finish=assert(loadstring(source..[[
+local frame
+function addEventHandler(event,_,fn) if event=="onClientPreRender" then frame=fn end end
+local add,edit,editor,place,finish,move=assert(loadstring(source..[[
 M,record=...
 refresh=function(skipHistory) if not skipHistory then record() end end
 gui.window={}
@@ -37,7 +39,7 @@ return addObjective,editObjective,editor,function()
     assert(mousePlacement[editor.tool])
     placementVehicle={}
     placeObject()
-end,finishPlacement
+end,finishPlacement,beginEntityMove
 ]]))(mission,snapshot)
 
 add("wait")
@@ -107,3 +109,16 @@ assert(apply({target=2})==false and opened.target==1)
 apply({target=1,size=7})
 assert(mission.objectives[3].size==7 and mission.objectives[2].size==3)
 print("All spatial objectives, repeated delivery, wanted forms and placement cancellation passed.")
+
+local held,centered=true,false
+function getKeyState(key) return held and key=="mouse1" end
+function isCursorShowing() return cursor end
+function setCursorPosition(x,y) centered=x==960 and y==540 end
+assert(move("peds",1))
+place()
+frame()
+assert(editor.entityMove and not visible and not cursor and not centered and not mission.peds[1].x)
+held=false
+frame()
+assert(not editor.entityMove and visible and cursor and centered and mission.peds[1].x==100)
+print("Actor move waits for mouse release and recentres the cursor.")

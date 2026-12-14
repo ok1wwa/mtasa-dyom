@@ -310,14 +310,22 @@ local function setTool(id,placement,anchor)
         or "Place with LMB. RMB returns to the editor.")
 end
 
-local function finishEntityMove(position)
+local function finishEntityMove()
     local move = editor.entityMove
+    if not move or (move.releaseKey and getKeyState(move.releaseKey)) then return end
     editor.tool,editor.entityMove = nil,nil
     clearPlacementPreview()
     layout.setVisible(true)
     showCursor(true)
-    if move and M[move.group][move.index] == move.row then move.onFinish(position) end
+    if isCursorShowing() then setCursorPosition(math.floor(sw/2),math.floor(sh/2)) end
+    if M[move.group][move.index] == move.row then move.onFinish(move.position) end
 end
+
+-- Keep the Move button hidden until the click that placed the entity is over.
+addEventHandler("onClientPreRender",root,function()
+    local move=editor.entityMove
+    if move and move.releaseKey and not isMTAWindowActive() then finishEntityMove() end
+end)
 
 local function beginEntityMove(group,index,draft,onFinish)
     local row = index and M[group][index]
@@ -351,8 +359,10 @@ local function placeObject()
         if not move or not isElement(placementVehicle) then return end
         x,y,z = getElementPosition(placementVehicle)
         if groundPlacement(t) then z=z+1 end
-        return finishEntityMove({x=x,y=y,z=z,rot=not groundPlacement(t) and placementRotation or nil,
-            interior=getElementInterior(placementVehicle)})
+        move.position={x=x,y=y,z=z,rot=not groundPlacement(t) and placementRotation or nil,
+            interior=getElementInterior(placementVehicle)}
+        move.releaseKey="mouse1"
+        return
     end
     if t == "patrolWaypoints" then
         local row = editor.patrolRow
@@ -424,7 +434,15 @@ end
 -------------------------------------------------------------------------------
 -- Preview (client-side only copies of what you placed)
 -------------------------------------------------------------------------------
+editor.arrows = {}
+function editor.previewArrow(group,element,row)
+    if not isElement(element) then return end
+    editor.arrows[element]=W.previewArrow(group,element,row,editor.arrows[element])
+end
+
 function clearPreview()
+    for _,marker in pairs(editor.arrows) do if isElement(marker) then destroyElement(marker) end end
+    editor.arrows = {}
     for _, e in ipairs(preview) do if isElement(e) then destroyElement(e) end end
     preview = {}
     waypointRoutes = {}
@@ -624,8 +642,8 @@ function rebuildPreview()
         mapPoint(v,2,86,163,245,2)
         addWaypointRoute(v,v.drivePath,v.interior,"Vehicle "..i,v.routeLoop)
         local panel=gui.vehiclePanel
-        local model=panel and panel.dirty and panel.vehicle==v and panel.draft.model or v.model
-        local e = add(createVehicle(model, v.x, v.y, v.z, 0, 0, v.rot),v.interior)
+        local display=panel and panel.dirty and panel.vehicle==v and panel.draft or v
+        local e = add(createVehicle(display.model, v.x, v.y, v.z, 0, 0, v.rot),v.interior)
         if e then
             local savedColor = previewVehicleColors[v]
             if savedColor then
@@ -636,6 +654,7 @@ function rebuildPreview()
             D.applyVehiclePaint(e,v)
             D.applyVehicleParts(e,v)
             previewElements.vehicles[i] = e
+            editor.previewArrow("vehicles",e,display)
             setElementFrozen(e,true)
             setElementCollisionsEnabled(e,false)
         end
@@ -645,6 +664,7 @@ function rebuildPreview()
         if (actor.vehicle or 0)>0 or (actor.glue or 0)>0 then
             previewActorVehicle(i,actor)
         end
+        editor.previewArrow("peds",previewElements.peds[i],actor)
     end
     for i, o in ipairs(M.objectives) do
         mapPoint(objectiveAnchor(i),2,246,190,67,0)
@@ -688,10 +708,12 @@ function rebuildPreview()
     end
     for i, pk in ipairs(M.pickups) do
         mapPoint(pk,2,183,120,255,3)
+        pk=gui.pickupForm and gui.pickupForm.draftRow(i) or pk
         local model = gui.pickupRow(pk).model
         local e = createObject(model or 1274,pk.x,pk.y,pk.z)
         if add(e,pk.interior) then
             previewElements.pickups[i] = e
+            editor.previewArrow("pickups",e,pk)
             if getElementType(e) == "object" then
                 setElementCollisionsEnabled(e,false)
                 setElementRotation(e,0,0,pk.rot or 0)
@@ -769,7 +791,7 @@ addEventHandler("onClientRender", root, function()
     local placing = editor.active and not editor.testing and mousePlacement[editor.tool]
         and not guiGetVisible(gui.window) and not dyomCameraBusy() and not P.isOpen()
     if not placing or placementKind ~= editor.tool then clearPlacementPreview() end
-    if placing then
+    if placing and not (editor.entityMove and editor.entityMove.releaseKey) then
         local teleport = teleportPlacement(editor.tool)
         local playerPlacement = editor.tool == "start" or teleport
         if not isElement(placementVehicle) then
@@ -2088,6 +2110,7 @@ local function buildActorPanel(tActors,scale)
             local actor,index=actorSelected()
             if not actor or actor~=actorPanel.actor then return end
             local ped=previewElements.peds[index]
+            if key:match("^arrow") then return editor.previewArrow("peds",ped,draft) end
             if key=="model" and isElement(ped) then setElementModel(ped,value) end
             if (key=="model" or key=="weapon" or key=="ammo") and isElement(ped) then
                 if (draft.weapon or 0)>0 then givePedWeapon(ped,draft.weapon,math.max(1,draft.ammo or 1),true)
@@ -2102,6 +2125,7 @@ local function buildActorPanel(tActors,scale)
                 if not previewActorVehicle(index,draft) then
                     say("Cannot preview this vehicle assignment.")
                 end
+                editor.previewArrow("peds",ped,draft)
                 return
             end
             if key~="attackRadius" and key~="showAttackRadius" and key~="sightMode" and key~="coneAngle" then return end
@@ -2316,14 +2340,16 @@ local function buildPickups(page)
             return names
         end,
         preview=function(key,value,draft)
-            if key~="model" and key~="kind" and key~="weapon" then return end
             local e=previewElements.pickups[layout.pickupIndex]
+            if key:match("^arrow") then return editor.previewArrow("pickups",e,draft) end
+            if key~="model" and key~="kind" and key~="weapon" then return end
             local model=gui.pickupRow(draft).model
             if isElement(e) and model then setElementModel(e,model) end
         end,
         onLoad=function(id,item)
             local e=previewElements.pickups[id]
             if item and isElement(e) then
+                editor.previewArrow("pickups",e,item)
                 local model=gui.pickupRow(item).model
                 if model and model~=getElementModel(e) then setElementModel(e,model) end
             end
@@ -2340,6 +2366,7 @@ local function buildPickups(page)
             return true
         end,
     })
+    gui.pickupForm=form
     layout.pickupDraft=function(id)
         local draft=form.draftRow(id)
         if draft then
@@ -2607,9 +2634,10 @@ local function buildGui()
         end,
         draw=drawVehicleRoute,
         ghost=function() if dyomGhostToggle then dyomGhostToggle() end end,
-    },preview=function(key,value)
-        if key~="model" then return end
+    },preview=function(key,value,draft)
         local id=selectedIndex(gui.vehicles)
+        if key:match("^arrow") then return editor.previewArrow("vehicles",previewElements.vehicles[id],draft) end
+        if key~="model" then return end
         local vehicle=M.vehicles[id]
         local element=previewElements.vehicles[id]
         if vehicle and vehicle==vehiclePanel.vehicle and isElement(element) and setElementModel(element,value) then
@@ -3419,9 +3447,10 @@ end,true,"high")
 addEventHandler("onClientKey",root,function(key,down)
     if not down or not editor.active or editor.testing or not mousePlacement[editor.tool]
         or guiGetVisible(gui.window) or dyomCameraBusy() or isCursorShowing() or isMTAWindowActive() then return end
+    if editor.entityMove and editor.entityMove.releaseKey then return end
     if key == "mouse2" then
         if editor.entityMove then
-            finishEntityMove()
+            editor.entityMove.releaseKey="mouse2"
             cancelEvent()
             return
         end

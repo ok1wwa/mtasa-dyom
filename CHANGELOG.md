@@ -7,6 +7,9 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Mission editor
 
+- Show marker previews the arrow above actors, vehicles, pick-ups and objects. Changing its colour or size updates the preview immediately. Cancel restores the saved settings.
+- Move waits for mouse release before reopening the editor and centres the cursor so the same click cannot trigger Move again.
+
 - Objectives use mission lists for actors, vehicles, objects and pick-ups. Search and select several actors or pick-ups, or change a parallel task to see its matching targets.
 - Left-click to place a spatial objective and open its settings. Checkpoint and Deliver vehicle also support Shift + left-click to place consecutive points. Right-click or use the menu key to finish placing. Clear and disable wanted level now open their settings on creation.
 - Renamed the money objective to **Add or remove money**.
