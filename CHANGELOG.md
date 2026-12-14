@@ -5,18 +5,6 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
-### Mission editor
-
-- Checkpoint and Set respawn offer automatic or custom names for the resume prompt. Choose Disabled on a checkpoint to keep the previous resume point.
-
-- Show marker previews the arrow above actors, vehicles, pick-ups and objects. Changing its colour or size updates the preview immediately. Cancel restores the saved settings.
-- Move waits for mouse release before reopening the editor and centres the cursor so the same click cannot trigger Move again.
-
-- Objectives use mission lists for actors, vehicles, objects and pick-ups. Search and select several actors or pick-ups, or change a parallel task to see its matching targets.
-- Left-click to place a spatial objective and open its settings. Checkpoint and Deliver vehicle also support Shift + left-click to place consecutive points. Right-click or use the menu key to finish placing. Clear and disable wanted level now open their settings on creation.
-- Renamed the money objective to **Add or remove money**.
-- The Actors, Vehicles, Pick-ups and Objects lists preview edits as you make them. Apply changes commits the edits and Cancel restores the original values.
-
 ### Fixes
 
 - **Legacy DYOM: drivers who "leave the car" drive their route first.** Actors with DYOM's "leave car" action and a driver route sat still on their spawn (the DYOM3 pizza boy who rides off at objective 40 with you in pursuit just stood by the motel). They now drive the route at its DYOM speed and get off where it ends; one with no route gets off right away.
@@ -47,8 +35,18 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Skills adds sliders and numeric fields for stamina, driving and weapon proficiency. Choose Manual to fine-tune driving or weapon skill.
 - The starting minute is now in Settings next to the hour and weather.
 
+### Objectives tab
+
+- Choose actors, vehicles, objects and pick-ups from searchable mission lists. Select multiple actors or pick-ups without losing selections when filtering. Changing a parallel task updates its target list.
+- Left-click to place a spatial objective and open its settings. For **Checkpoint** and **Deliver vehicle**, use Shift + left-click to place consecutive points. Right-click or press the menu key to finish.
+- **Checkpoint** and **Set respawn** let you choose an automatic name or enter a custom name for the resume prompt. **Disabled** on a checkpoint keeps the previous resume point.
+- Clearing or disabling the wanted level now opens the objective settings on creation.
+- The money and traffic objectives are now called **Add or remove money** and **Set traffic**.
+
 ### Editor controls
 
+- The Actors, Vehicles, Pick-ups and Objects lists preview edits immediately. **Show marker** previews the arrow above the selected element as you change its colour or size. **Apply changes** saves the edits and **Cancel** restores the original values.
+- **Move** waits for mouse release before reopening the editor and centres the cursor so the same click cannot trigger Move again.
 - **Cancel removes a new objective if you haven’t changed anything.** In both editor menus, once you change a field, Cancel keeps the objective and discards unapplied edits. Cancel never removes an existing objective.
 - Enter and numpad Enter confirm free camera points, routes and attachments on release. The classic menu also waits for release before closing or accepting text, so the same key press cannot trigger vehicle entry or exit.
 - The route recorder captures the last frame when you press Enter and restores vehicle controls when you release it. Holding Enter does not extend the recording.
