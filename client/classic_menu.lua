@@ -456,7 +456,7 @@ local function fieldItem(field,draft,setValue,catalogue)
             beginTyping(label,number(tonumber(get()) or field.default or 0),true,function(text)
                 local number = tonumber(text)
                 if not number or number ~= number then return false,"Enter a number." end
-                local value = D.read(field,clamp(number,field.min,field.max))
+                local value = D.read(field,field.allowZero and number==0 and 0 or clamp(number,field.min,field.max))
                 if value == nil then return false,("%s: %s to %s%s."):format(label,field.min,field.max,
                     field.float and "" or ", whole numbers") end
                 set(value)
@@ -719,6 +719,11 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
         if recorded then info = {("Recorded route: %.1fs, %.0fm"):format(recorded.duration,recorded.distance)} end
     end
     entry = push(function()
+        if row.type=="cutscene" then
+            for index,key in pairs(keys) do
+                if D.linearCameraFields[key] then items[index].disabled = draft.mode~="linear" end
+            end
+        end
         if entry.focus then
             for index,key in pairs(keys) do if key == entry.focus then entry.index = index end end
             entry.focus = nil

@@ -449,21 +449,52 @@ function dyomInspectorWorkshop(row,result,onApply,onShown)
  end)
 end
 
-local function cutsceneTabs(frame,w,height)
+-- Keep mission-specific choices out of the shared validation schema.
+function dyomCutsceneFields(row,actors)
+ local fields = D.inspector("cutscene")
+ for i,field in ipairs(fields) do
+  if field.key=="target" then
+   local ids = {}
+   for id in ipairs(actors) do ids[#ids+1] = id end
+   local current = row.target or field.default
+   if not actors[current] then ids[#ids+1] = current end
+   fields[i] = {key="target",label=field.label,default=current,values=ids,optionLabel=function(id)
+    local actor = actors[id]
+    if not actor then return #actors==0 and "No actors" or ("%d: Unavailable"):format(id) end
+    return ("%d: %s"):format(id,actor.name or "Actor")
+   end}
+  elseif field.key=="smooth" then
+   local moves = {}
+   for n=1,D.maxCameraMoves do moves[n]=n end
+   table.insert(fields,i,{key="cameraMoves",label="Linear moves",values=moves,
+    default=1+#(D.cameraPoints(row.cameraPath) or {}),optionLabel=tostring})
+   break
+  end
+ end
+ return fields
+end
+
+local function cutsceneTabs(frame,w,height,fields)
  local panel = guiCreateTabPanel(12,30,w-24,height,false,frame)
  local camera = guiCreateTab("Camera",panel)
  local effects = guiCreateTab("Effects",panel)
  local media = guiCreateTab("Subtitles & Audio",panel)
  local tabs = {
-  bars=effects,fade=effects,shake=effects,shakeSeconds=effects,
+  bars=effects,fade=effects,shake=effects,shakeSeconds=effects,showCameraCone=effects,
   text=media,subtitleKey=media,sound=media,soundVolume=media,soundLoop=media
  }
- local rows = {}
+ local rows,counts = {},{}
+ for _,field in ipairs(fields) do
+  local tab = tabs[field.key] or camera
+  counts[tab] = (counts[tab] or 0)+1
+ end
  return panel,function(key)
   local tab = tabs[key] or camera
   local index = rows[tab] or 0
   rows[tab] = index+1
-  return tab,12+index*38
+  local step = math.min(44,math.floor((height-34)/counts[tab]))
+  local top = math.floor((height-25-(counts[tab]-1)*step-25)/2)
+  return tab,top+index*step
  end
 end
 
@@ -490,16 +521,22 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
 
  local sw,sh = guiGetScreenSize()
  local cutscene = row.type == "cutscene"
- local w,h = math.min(454,sw-12),math.min(cutscene and 350 or 510,sh-12)
+ local w,h = math.min(454,sw-12),math.min(cutscene and 384 or 510,sh-12)
  local frame = guiCreateWindow(math.max(5,(sw-w)/2),math.max(5,(sh-h)/2),w,h,title,false)
  active = frame
  cancelActive = onCancel
  DyomLayout.styleWindow(frame)
  local paneHeight = h-((onMoveVehicle or (extraAction and extraAction.second)) and 138 or 105)
  local pane,trunkPane,tabPanel,trunkTab,placeField
- local fieldTabs = {}
+ local fieldTabs,linearFields = {},{}
+ local function updateMode(mode)
+  for _,item in ipairs(linearFields) do
+   guiSetEnabled(item,mode=="linear")
+   guiSetAlpha(item,mode=="linear" and 1 or 0.45)
+  end
+ end
  if cutscene then
-  tabPanel,placeField = cutsceneTabs(frame,w,paneHeight)
+  tabPanel,placeField = cutsceneTabs(frame,w,h-92,fields)
  elseif hasTrunk then
   tabPanel = guiCreateTabPanel(12,30,w-24,paneHeight,false,frame)
   local vehicleTab = guiCreateTab("Vehicle",tabPanel)
@@ -568,7 +605,9 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   sectionHeight = sectionHeight+28
   y = y+28
  end
- local label = guiCreateLabel(cutscene and 10 or 3,y+3,field.multiline and w-40 or inputX-(cutscene and 14 or 6),29,field.label,false,pane)
+ local labelX = cutscene and 24 or 3
+ local label = guiCreateLabel(labelX,cutscene and y or y+3,field.multiline and w-40 or inputX-labelX-3,
+  cutscene and 25 or 29,field.label,false,pane)
  if field.key == "block" or field.key == "anim" then animationLabels[field.key] = label end
  guiLabelSetVerticalAlign(label,"center")
  guiLabelSetHorizontalAlign(label,"left",true)
@@ -681,12 +720,6 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  local index = guiComboBoxAddItem(control,label)
  if item == value then guiComboBoxSetSelected(control,index) end
  end
- if onFieldChange then
- addEventHandler("onClientGUIComboBoxAccepted",control,function()
-  local chosen = field.values[guiComboBoxGetSelected(control)+1]
-  if chosen ~= nil then onFieldChange(field.key,chosen) end
- end,false)
- end
  elseif type(field.default) == "boolean" then
  control = guiCreateCheckBox(inputX,y,95,24,"Enabled",value,false,pane)
  if onFieldChange then
@@ -705,13 +738,23 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end,false)
  end
  end
+ local visibleControl = control
  if control and getElementType(control) == "gui-combobox" and not animationMenus[field.key] and field.key ~= "clothes" then
- DyomPicker.dropdown(control,function()
-  if field.values and onFieldChange then
+ local function selectionChanged()
+  if field.values then
    local chosen = field.values[guiComboBoxGetSelected(control)+1]
-   if chosen ~= nil then onFieldChange(field.key,chosen) end
+   if cutscene and field.key=="mode" then updateMode(chosen) end
+   if chosen ~= nil and onFieldChange then onFieldChange(field.key,chosen) end
   end
- end,field.label)
+ end
+ if field.values and (onFieldChange or cutscene) then
+  addEventHandler("onClientGUIComboBoxAccepted",control,selectionChanged,false)
+ end
+ visibleControl = DyomPicker.dropdown(control,selectionChanged,field.label)
+ end
+ if cutscene and D.linearCameraFields[field.key] then
+  linearFields[#linearFields+1] = label
+  linearFields[#linearFields+1] = visibleControl
  end
  controls[i] = control
  if field.key == "model" then
@@ -787,7 +830,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   DyomPlayerPreview.stopAnimation()
  end,false)
  end
- local status = guiCreateLabel(15,h-70,w-30,26,"",false,frame)
+ if cutscene then updateMode(row.mode or "static") end
+ local status = guiCreateLabel(15,cutscene and h-59 or h-70,w-30,cutscene and 20 or 26,"",false,frame)
  guiLabelSetColor(status,255,190,110)
  guiLabelSetHorizontalAlign(status,"left",true)
  if hasCarrec and C then
@@ -814,6 +858,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  elseif field.key=="block" and readAnimation then raw=block
  elseif field.key=="anim" and readAnimation then raw=clip
  elseif field.key=="clothes" and readClothes then raw=readClothes()
+ elseif cutscene and field.key=="endFov" and result.mode~="linear" then raw = row.endFov or 0
  elseif manualValues[i] then
  raw = guiGetText(manualValues[i])
  elseif field.key == "seat" then

@@ -237,6 +237,18 @@ cancelledForm = false
 Menu.openForm("Actor ID 1",fields,row,function() end,nil,function() cancelledForm = true end)
 Menu.formDone(); Menu.closeForms(); assert(not cancelledForm,"an applied form is not cancelled")
 
+-- The classic menu also locks easing until a linear shot is selected.
+for _,mode in ipairs({"static","linear"}) do
+    Menu.openForm("Cutscene",D.inspector("cutscene"),{type="cutscene",mode=mode},function(values) applied=values end)
+    for _=1,20 do
+        if (current() or ""):find("^Ease in") then break end
+        key("arrow_d")
+    end
+    key("arrow_r")
+    key("end"); key("arrow_u"); key("space")
+    assert(applied.mode==mode and applied.smooth==(mode=="static"))
+end
+
 -- animation pages
 Menu.openForm("Objective",D.objective("animation"),{},function(values) applied = values end)
 for _ = 1,20 do if (current() or ""):find("^Animation") then break end; key("arrow_d") end
