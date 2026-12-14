@@ -360,7 +360,7 @@ local cutsceneOptions = {
     b("showCameraCone","Show view cone in editor",true),
 }
 D.maxCameraMoves = 8
-D.linearCameraFields = {smooth=true,endFov=true,cameraMoves=true}
+D.linearCameraFields = {smooth=true,endFov=true,cameraMoves=true,cameraPoint=true}
 local cutsceneFrames = {
     t("cameraPath","Intermediate camera frames","",1600),
     n("cameraInterior","Camera interior",-1,-1,255),n("endCameraInterior","End camera interior",-1,-1,255),
