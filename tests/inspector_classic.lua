@@ -104,6 +104,16 @@ assert(labels.Text.tab==tabs[3] and labels["Loop sound"].tab==tabs[3])
 local actors=choices["Actor ID"].combo
 assert(actors.items[2]=="2: Sam" and actors.index==1)
 local mode=choices["Camera mode"]
+local actorLabel=labels["Actor ID"]
+assert(not actors.enabled and not actorLabel.enabled and actors.alpha==0.45)
+for i,name in ipairs(DyomOptions.cutsceneModes) do
+    mode.combo.index=i-1
+    mode.change()
+    local enabled=name:find("actor")~=nil
+    assert(actors.enabled==enabled and actorLabel.enabled==enabled,name)
+    assert(actors.alpha==(enabled and 1 or 0.45) and actorLabel.alpha==actors.alpha,name)
+    assert(actors.index==1,"Changing camera mode lost the actor selection")
+end
 local ease=labels["Ease in & Ease out"]
 assert(not ease.enabled and not ease.input.enabled and ease.alpha<1)
 mode.combo.index=1
