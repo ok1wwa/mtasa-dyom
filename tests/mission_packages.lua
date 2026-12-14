@@ -264,3 +264,20 @@ dyomStopCutscene()
 events["dyom:missionAsset"](cancelToken,0,#cancelClip,cancelClip)
 assert(not dyomCutsceneActive and #sounds == 2)
 print("Cutscene audio loading, timing, cancellation, and standalone preview status passed.")
+
+local delayed="OggS-timeout"
+local delayedToken="asset:ogg:"..hash("sha256",delayed)
+events["dyom:missionPackageCatalog"](folder,{{id="intro.ogg",token=delayedToken,size=#delayed}},{})
+assert(dyomStartCutscene(shot,nil,{preview=true}))
+now=now+25001
+events.onClientPreRender(16)
+assert(dyomCutsceneActive)
+events["dyom:missionAsset"](delayedToken,0,#delayed,delayed)
+assert(#sounds==2,"late audio after timeout")
+now=now+1500
+events.onClientPreRender(16)
+assert(not dyomCutsceneActive)
+assert(dyomStartCutscene(shot,nil,{preview=true,onFinish=function() error("stale preview callback") end}))
+assert(dyomStartCutscene(shot,nil,{lead=localPlayer}))
+assert(sounds[#sounds].destroyed)
+dyomStopCutscene()

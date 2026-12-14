@@ -148,9 +148,16 @@ function DyomLegacy.parse(data)
 
     local objCount,actorCount,carCount,pickupCount = r:int(),r:int(),r:int(),r:int()
     local objectCount = version >= 4 and r:int() or 0
+    if objCount<0 or objCount>objSlots or actorCount<0 or actorCount>100 or carCount<0 or carCount>carSlots
+        or pickupCount<0 or pickupCount>puSlots or objectCount<0 or objectCount>100 then
+        error("Invalid entity counts in DYOM header")
+    end
     local timeLimit,timeOfDay,weather,minWanted,maxWanted = r:int(),r:int(),r:int(),r:int(),r:int()
     local properties = version >= 3 and r:int() or 0
     local player = {x=r:float(),y=r:float(),z=r:float(),a=r:float(),interior=r:int(),model=r:int(),weapon=r:int(),ammo=r:int()}
+    if not (finite(player.x) and finite(player.y) and finite(player.z) and finite(player.a)) then
+        error("Invalid player position in DYOM header")
+    end
     player.health = version >= 4 and r:int() or 100
 
     local oX,oY,oZ,oA = r:floats(objSlots),r:floats(objSlots),r:floats(objSlots),r:floats(objSlots)
@@ -1212,9 +1219,8 @@ local cache = {}
 -- is this converted mission being played right now (solo or co-op)?
 function DyomLegacy.inUse(key)
     local entry = cache[key]
-    if not entry then return false end
     for _,s in pairs(DyomCore.running or {}) do
-        if s.m == entry.mission then return true end
+        if s.m and (s.m.legacyKey==key or entry and s.m==entry.mission) then return true end
     end
     return false
 end
@@ -1249,10 +1255,34 @@ local function readBinary(path)
     local f = fileExists(path) and fileOpen(path,true)
     if not f then return nil end
     local size = fileGetSize(f)
+    if not size or size < 4 then fileClose(f); return nil,"Empty or truncated mission." end
     if size > 2*1024*1024 then fileClose(f); return nil,"File is too large." end
     local data = fileRead(f,size)
     fileClose(f)
+    if type(data)~="string" or #data~=size then return nil,"Incomplete mission read." end
     return data
+end
+
+-- Validate downloaded bytes before replacing any local copy.
+function DyomLegacy.convert(data,key)
+    if type(data)~="string" or #data>2*1024*1024 then return nil,"Invalid mission size." end
+    local ok,parsed = pcall(DyomLegacy.parse,data)
+    if not ok then return nil,"Could not read " .. key .. ".dat: " .. tostring(parsed) end
+    local ok2,raw,skipped,info = pcall(DyomLegacy.translate,parsed,key)
+    if not ok2 then return nil,"Could not convert " .. key .. ".dat: " .. tostring(raw) end
+    local valid,clean,err = pcall(DyomCore.clean,raw,true)
+    if not valid then return nil,key .. ".dat: validation failed: " .. tostring(clean) end
+    if not clean then return nil,key .. ".dat: " .. tostring(err) end
+    clean.legacy = true
+    clean.legacyInfo = info
+    clean.legacyKey=key
+    return clean,nil,{digest=hash("sha256",data),mission=clean,skipped=skipped,author=parsed.author,
+        objectives=#clean.objectives,used=getTickCount()}
+end
+
+function DyomLegacy.remember(key,entry)
+    cache[key]=entry
+    for _,line in ipairs(entry.skipped) do outputServerLog(("[DYOM Legacy] %s: %s"):format(key,line)) end
 end
 
 -- returns mission, reason
@@ -1261,26 +1291,23 @@ function DyomLegacy.load(key)
     local path = LEGACY.FOLDER .. "/" .. key .. ".dat"
     if not fileExists(path) then
         path = LEGACY.FOLDER .. "/" .. key .. ".DAT"
-        if not fileExists(path) then return nil,"Mission not found." end
+        if not fileExists(path) then
+            path=nil
+            for _,file in ipairs(datFiles()) do if file.key==key then path=file.path; break end end
+            if not path then return nil,"Mission not found." end
+        end
     end
     local data,reason = readBinary(path)
     if not data then return nil,reason or "Could not read the file." end
     local cached = cache[key]
-    if cached and cached.size == #data then
+    if cached and cached.digest == hash("sha256",data) then
         cached.used = getTickCount()
         return cached.mission,nil,cached
     end
-    local ok,parsed = pcall(DyomLegacy.parse,data)
-    if not ok then return nil,"Could not read " .. key .. ".dat: " .. tostring(parsed) end
-    local ok2,raw,skipped,info = pcall(DyomLegacy.translate,parsed,key)
-    if not ok2 then return nil,"Could not convert " .. key .. ".dat: " .. tostring(raw) end
-    local clean,err = DyomCore.clean(raw,true)
-    if not clean then return nil,key .. ".dat: " .. tostring(err) end
-    clean.legacy = true
-    clean.legacyInfo = info
-    cache[key] = {size=#data,mission=clean,skipped=skipped,author=parsed.author,objectives=#clean.objectives,used=getTickCount()}
-    for _,line in ipairs(skipped) do outputServerLog(("[DYOM Legacy] %s: %s"):format(key,line)) end
-    return clean,nil,cache[key]
+    local clean,err,entry=DyomLegacy.convert(data,key)
+    if not clean then return nil,err end
+    DyomLegacy.remember(key,entry)
+    return clean,nil,entry
 end
 
 local function sendLegacyList(p)

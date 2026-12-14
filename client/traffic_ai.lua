@@ -147,8 +147,8 @@ local function extendRoute(st)
     end
 end
 
-local function acquire(st, x, y, heading)
-    local a, b, lane = P.nearestCarLane(x, y, heading)
+local function acquire(st, x, y, heading, z)
+    local a, b, lane = P.nearestCarLane(x, y, heading, z)
     if not a then return false end
     local seg = P.carSegment(a, b, lane)
     if not seg then return false end
@@ -162,7 +162,7 @@ local ACCEL = 2.6           -- m/s^2 when pulling away
 local EMERGENCY = 8.0       -- m/s^2 when something appears in front
 local STEP = 2.0            -- look-ahead sample spacing along the route, metres
 
-local function newCarState(veh, info, x, y, h)
+local function newCarState(veh, info, x, y, h, z)
     local st = {
         segs = {}, d = 0, v = 0, h = h,
         speedMul = 0.8 + math.random() * 0.2,
@@ -180,7 +180,8 @@ local function newCarState(veh, info, x, y, h)
         local seg = P.carSegment(info.curNode, info.nextNode, lane)
         if seg then
             local arc, _, dist = P.segProject(seg, x, y)
-            if dist < 6 then
+            local _,_,laneZ=P.segPoint(seg,arc)
+            if dist < 6 and abs(z-laneZ)<3.5 then
                 st.segs = { seg }
                 st.d = arc
                 extendRoute(st)
@@ -188,7 +189,7 @@ local function newCarState(veh, info, x, y, h)
             end
         end
     end
-    if not ok then ok = acquire(st, x, y, h) end
+    if not ok then ok = acquire(st, x, y, h, z) end
     st.valid = ok
     return st
 end
@@ -283,8 +284,16 @@ local function pathObstacles(veh, st, x, y, reach, obstacles, ignoreSide)
         -- A point behind the first sample projects onto it even when far behind the car.
         if bestSample == samples[1] and (ox-x)*fx + (oy-y)*fy <= 0 then return end
         local lateral = abs(bestLat)
+        if isCar then
+            local _,_,yaw=getElementRotation(o)
+            local angle=rad(yaw)
+            local dot=abs(-sin(angle)*bestSample[3]+cos(angle)*bestSample[4])
+            local cross=sqrt(max(0,1-dot*dot))
+            radius,alongRadius=radius*dot+alongRadius*cross,alongRadius*dot+radius*cross
+        end
         if lateral > st.halfWidth + radius then return end
-        if ignoreSide and isCar and lateral > 1.2 then return end
+        -- Only ignore the outer safety margin after a long wait, never the body of a crossing car.
+        if ignoreSide and isCar and lateral > st.halfWidth + radius - 0.25 then return end
         local gap = bestSample[5] - st.halfLength - alongRadius
         local v0 = 0
         if isCar then v0 = max(0, forwardSpeed(o, bestSample[3], bestSample[4])) end
@@ -351,7 +360,7 @@ end
 
 -- one frame of robotic driving; returns false when the car left robot mode
 local function driveCar(ped, veh, st, obstacles, now, dt)
-    local x, y = getElementPosition(veh)
+    local x, y, z = getElementPosition(veh)
     local rx, ry, h = getElementRotation(veh)
     st.h = h
 
@@ -363,7 +372,7 @@ local function driveCar(ped, veh, st, obstacles, now, dt)
         if now < st.crashUntil then releaseCar(ped) return true end
         st.crashUntil = nil
         local upright = not (abs(rx) > 60 and abs(rx) < 300 or abs(ry) > 60 and abs(ry) < 300)
-        if not upright or not acquire(st, x, y, h) then
+        if not upright or not acquire(st, x, y, h, z) then
             st.valid = false
             return false
         end
@@ -375,7 +384,7 @@ local function driveCar(ped, veh, st, obstacles, now, dt)
         releaseCar(ped)
         if not st.lostSince then st.lostSince = now end
         if now - st.lostSince > 1500 then
-            if acquire(st, x, y, h) then st.valid, st.lostSince = true, nil
+            if acquire(st, x, y, h, z) then st.valid, st.lostSince = true, nil
             elseif now - st.lostSince > 9000 and unseen(veh, x, y) then reportGone(ped, veh) end
         end
         return true
@@ -400,7 +409,7 @@ local function driveCar(ped, veh, st, obstacles, now, dt)
         if not st.offSince then st.offSince = now end
         if now - st.offSince > 1200 then
             st.offSince = nil
-            if not acquire(st, x, y, h) then st.valid = false end
+            if not acquire(st, x, y, h, z) then st.valid = false end
         end
     else
         st.offSince = nil
@@ -717,9 +726,9 @@ addEventHandler("onClientPreRender", root, function(ms)
             if info and info.kind == "driver" and not isPedDead(ped) and isElementSyncer(veh)
                 and getElementDimension(veh) == dim and not isVehicleBlown(veh) and not isElementFrozen(veh) then
                 if not st then
-                    local x, y = getElementPosition(veh)
+                    local x, y, z = getElementPosition(veh)
                     local _, _, h = getElementRotation(veh)
-                    st = newCarState(veh, info, x, y, h)
+                    st = newCarState(veh, info, x, y, h, z)
                     carState[veh] = st
                     releaseCar(ped)
                 end

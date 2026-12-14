@@ -1929,10 +1929,7 @@ local function saveMission()
     if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then say("Apply or cancel vehicle changes first."); return false end
     if not editor.active or editor.testing or layout.blocked() or dyomCameraBusy() then return false end
     syncMeta()
-    editor.saveId=(editor.saveId or 0)+1
-    DyomDrafts.pending=toJSON(M,true)
-    DyomDrafts.write(DyomDrafts.pending)
-    triggerServerEvent("dyom:save",resourceRoot,M,editor.saveId)
+    triggerServerEvent("dyom:save",resourceRoot,M,DyomDrafts.request(M))
     return true
 end
 
@@ -2793,10 +2790,10 @@ function editor.snapshot()
     return toJSON(M,true)
 end
 
-function editor.guard(action)
+function editor.guard(action,confirmed)
     if not isElement(gui.window) then return true end
     local data=editor.snapshot()
-    if not DyomDrafts.confirm(data,action) then
+    if not confirmed and not DyomDrafts.confirm(data,action) then
         say("Unsaved changes. Repeat within 8 seconds to continue, or save with Ctrl+S.")
         return false
     end
@@ -3018,9 +3015,7 @@ end)
 
 addEvent("dyom:missionPackageSaved",true)
 addEventHandler("dyom:missionPackageSaved",resourceRoot,function(key,folder,request)
-    if request and request==editor.saveId and DyomDrafts.pending then
-        DyomDrafts.baseline(DyomDrafts.pending)
-    end
+    DyomDrafts.acknowledge(request)
     PackageEditor.setMission(key,folder)
 end)
 
@@ -3592,10 +3587,13 @@ DyomEditorApi = {
     test = function(startAt) testMission(startAt) end,
     save = function() return saveMission() end,
     missions = function() if ready() then triggerServerEvent("dyom:requestList",resourceRoot) end end,
-    loadMission = function(key) if editor.guard("load"..key) then triggerServerEvent("dyom:load",resourceRoot,key) end end,
+    loadMission = function(key)
+        if not editor.guard("load"..key) then return false end
+        return triggerServerEvent("dyom:load",resourceRoot,key)
+    end,
     playSaved = function(key) triggerServerEvent("dyom:playSaved",resourceRoot,key) end,
     deleteMission = function(key) triggerServerEvent("dyom:delete",resourceRoot,key) end,
-    newMission = function() if ready() and editor.guard("new") then startNewMission() end end,
+    newMission = function() if ready() and editor.guard("new",true) then startNewMission() end end,
     publish = function()
         if not ready() then return end
         triggerServerEvent("dyom:exportMissionPackage",resourceRoot)

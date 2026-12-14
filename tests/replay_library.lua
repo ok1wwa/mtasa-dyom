@@ -56,3 +56,17 @@ files["@dyom-replay-02.dyr"]=files["@dyom-replay-02.dyr"].."broken"
 assert(not R.loadClip(2) and R.loadClip(1))
 assert(R.deleteClip(2) and #R.savedClips()==1)
 print("Replay library preserves earlier attempts, binary poses and numeric keys across reload.")
+
+function setTimer(fn) fn() end
+local damaged="@dyom-replay-03.dyr"
+local recycled="@dyom-replay-04.dyr"
+files[damaged]=string.rep(" ",128).."partial"
+files[recycled]=files["@dyom-replay-01.dyr"].."broken"
+files["@dyom-replay-05.dyr"]="DYR2 future"
+local count
+R.scanClips(false,function(n) count=n end)
+assert(count==2 and #R.savedClips()==4)
+files[recycled]=files["@dyom-replay-01.dyr"]
+R.scanClips(true,function(n) count=n end)
+assert(count==1 and not files[damaged] and R.loadClip(1) and R.loadClip(4))
+assert(files["@dyom-replay-05.dyr"]=="DYR2 future")

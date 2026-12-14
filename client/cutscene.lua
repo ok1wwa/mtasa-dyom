@@ -145,6 +145,12 @@ local lastCutsceneEnd
 function dyomStartCutscene(o, actor, opts)
     if free or type(o) ~= "table" then return false end
     opts = opts or {}
+    if cut then
+        if opts.preview then return false end
+        -- The new mission shot owns the camera. Do not reopen the editor.
+        cut.onFinish=nil
+        dyomStopCutscene()
+    end
     cut = { o = o, actor = actor, lead = opts.lead or localPlayer, t0 = getTickCount(), preview = opts.preview, onFinish = opts.onFinish }
     dyomCutsceneActive = true
     engage()
@@ -158,6 +164,7 @@ function dyomStartCutscene(o, actor, opts)
             end
         end
         local function failed(reason)
+            if cut ~= c then return end
             resume()
             outputChatBox("[Audio] Cutscene preview: " .. tostring(reason),255,170,90)
         end
@@ -199,6 +206,7 @@ function dyomStartCutscene(o, actor, opts)
                 triggerServerEvent("dyom:cutsceneReady",resourceRoot,o.objective)
             end
         end,100,0)
+        c.loadTimer=timer
     -- "Fade in": only a short fade in when a cutscene sequence begins. There is no fade out and no
     -- black flash between consecutive cutscenes (that blinking was distracting).
     elseif o.fade and not opts.preview and getTickCount()-(lastCutsceneEnd or 0) > 400 then
@@ -212,6 +220,7 @@ function dyomStopCutscene()
     local c = cut
     if not c then return end
     cut = nil
+    if c.loadTimer and isTimer(c.loadTimer) then killTimer(c.loadTimer) end
     DyomAudio.stop(c.audio)
     dyomCutsceneActive = false
     if not c.preview then lastCutsceneEnd = getTickCount() end
@@ -394,6 +403,13 @@ end)
 addEventHandler("onClientPreRender", root, function(msec)
     local dt = (msec or 16) / 1000
     if cut then
+        if cut.waitingAudio and (getTickCount()-cut.t0)%4294967296>=25000 then
+            cut.waitingAudio=false
+            cut.t0=getTickCount()
+            DyomAudio.stop(cut.audio)
+            cut.audio=nil
+            outputChatBox("[Audio] Preview download timed out. Continuing without sound.",255,170,90)
+        end
         local now = (cut.waitingAudio or cut.waitingLoad) and cut.t0 or getTickCount()
         local x, y, z, lx, ly, lz = computeShot(cut, dt, now)
         local roll = 0
@@ -471,8 +487,12 @@ addEventHandler("onClientRender", root, function()
 end)
 
 addEventHandler("onClientResourceStop", resourceRoot, function()
-    if cut or free then
-        cut, free = nil, nil
+    if cut then
+        cut.onFinish=nil
+        dyomStopCutscene()
+    end
+    if free then
+        free = nil
         setCameraTarget(localPlayer)
         setElementFrozen(localPlayer, false)
     end

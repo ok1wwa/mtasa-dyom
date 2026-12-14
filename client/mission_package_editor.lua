@@ -117,7 +117,7 @@ function E.open(draft,choose,onClose,soundSource)
         end
         button("Save copy",15+col,h-34,col,function()
             local data = draft()
-            if data then triggerServerEvent("dyom:copyMissionPackage",resourceRoot,data) end
+            if data then triggerServerEvent("dyom:copyMissionPackage",resourceRoot,data,DyomDrafts.request(data)) end
         end)
     end
     button("Close",18+col*2,h-34,col,E.close)

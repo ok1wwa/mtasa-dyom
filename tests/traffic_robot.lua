@@ -159,6 +159,19 @@ for _,case in ipairs({{"player",-8,0},{"player",5,15},{"vehicle",5,-10},{"ped",5
     c.gone,d.gone,obstacle.gone=true,true,true
 end
 
+-- A crossing car still occupies the lane when its centre is off to the side.
+do
+    local c,d=spawnCar(a,b,lane,seg,15)
+    local x,y,z,dx,dy=P.segPoint(seg,25)
+    local side=element("vehicle",{x=x+dy*2.6,y=y-dx*2.6,z=z+0.6,rz=c.rz+90})
+    run(12)
+    assert(speed(c)<0.1 and along(seg,c)<24,"crossing vehicle ignored after a wait")
+    side.gone=true
+    run(4)
+    assert(speed(c)>2)
+    c.gone,d.gone=true,true
+end
+
 -- 3. flow: a queue at a red light keeps its distance and moves off together
 lightState = 4
 local queue = {}
@@ -196,6 +209,14 @@ assert(maxTurn < 2.0,("turns smoothly (at most %.2f degrees per frame)"):format(
 
 -- 5. rammed: physics takes over for a moment, then the car drives on along its lane
 local hit = queue[3][1]
+-- The 2-D simulation does not apply gravity during the two-minute drive.
+-- Put the test car on the current road surface before applying the impact.
+local from,to,side=P.nearestCarLane(hit.x,hit.y,hit.rz)
+local road=P.carSegment(from,to,side)
+local at=P.segProject(road,hit.x,hit.y)
+local _,_,height=P.segPoint(road,at)
+hit.z=height+0.6
+assert(not P.nearestCarLane(hit.x,hit.y,hit.rz,height+100),"acquired a lane far below the car")
 for _,fn in ipairs(handlers.onClientVehicleCollision) do source = hit; fn(queue[2][1],600) end
 hit.vx,hit.vy = 0.1,0.05            -- the push
 run(1)

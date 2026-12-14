@@ -63,3 +63,15 @@ function D.confirm(data,action)
     D.warning={data=data,action=action,at=now}
     return false
 end
+
+-- Match acknowledgements to the exact snapshot sent, including Save copy.
+function D.request(mission)
+    D.saveId=(D.saveId or 0)+1
+    D.pending=toJSON(mission,true)
+    D.write(D.pending)
+    return D.saveId
+end
+
+function D.acknowledge(request)
+    if request and request==D.saveId and D.pending then D.baseline(D.pending) end
+end
