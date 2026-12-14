@@ -178,6 +178,8 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
     guiSetFont(name,"default-bold-small")
     guiLabelSetColor(name,143,178,255)
     local filter = guiCreateEdit(14,62,w-28,25,"",false,state.window)
+    addEventHandler("onClientGUIFocus",filter,function() state.typing = true end,false)
+    addEventHandler("onClientGUIBlur",filter,function() state.typing = false end,false)
     local grid = guiCreateGridList(14,96,w-28,h-(browser and 168 or 217),false,state.window)
     if vehicleBrowser then
         guiSetPosition(state.status,14,h-96,false)
@@ -347,7 +349,7 @@ addEventHandler("onClientCursorMove",root,function(_,_,x)
 end)
 addEventHandler("onClientKey",root,function(key,down)
     if not session or not down or isMTAWindowActive() then return end
-    if key == "escape" or key == dyomEditorMenuKey() then
+    if key == "escape" or (not session.typing and key == dyomEditorMenuKey()) then
         P.close()
         cancelEvent()
     elseif session.workshopLeft and (key=="mouse_wheel_up" or key=="mouse_wheel_down") then

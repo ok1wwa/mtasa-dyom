@@ -249,6 +249,11 @@ for _, name in ipairs({ "dyom:objective", "dyom:ended", "dyom:banner" }) do
     end)
 end
 
+-- A client-side matrix may survive even after the last shot was cleared by the banner.
+addEventHandler("dyom:ended",resourceRoot,function()
+    if not dyomCameraBusy() and not getCameraTarget() then setCameraTarget(localPlayer) end
+end,true,"low")
+
 -------------------------------------------------------------------------------
 -- Free camera (frame positioning)
 -------------------------------------------------------------------------------

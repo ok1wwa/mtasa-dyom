@@ -46,6 +46,7 @@ local function registerCarrecEntry(drivePath, routeRec, routeScale, routeLoop)
         end
     end
     recRegistry[drivePath] = {
+        groundRoute = drivePath:find("^legacyrec:") ~= nil,
         routeRec = routeRec,
         routeScale = clamp(tonumber(routeScale) or 100, 25, 200),
         routeLoop = routeLoop == true,
@@ -326,6 +327,7 @@ function C.startPlayback(vehicle, entry)
     local now = getTickCount()
     local pb = {
         decoded = decoded,
+        groundRoute = entry.groundRoute,
         raw = entry.routeRec,
         loop = loop,
         scale = scale,
@@ -343,6 +345,7 @@ function C.startPlayback(vehicle, entry)
         triggerClientEvent(aud, "dyom:carrecStart", resourceRoot, vehicle, entry.routeRec, {
             loop = loop,
             scale = scale,
+            groundRoute = pb.groundRoute,
             elapsed = 0,
         })
     end
@@ -426,6 +429,7 @@ setTimer(function()
                             triggerClientEvent(p, "dyom:carrecStart", resourceRoot, vehicle, pb.raw, {
                                 loop = pb.loop,
                                 scale = pb.scale,
+                                groundRoute = pb.groundRoute,
                                 elapsed = sampleT,
                             })
                         end

@@ -440,6 +440,12 @@ function C.gunfight(ped, st, target, o)
     C.crouch(ped, spot ~= nil and not bursting)
     setElementRotation(ped, 0, 0, rotationTo(x, y, tx, ty), "default", true)
     local spread = o.spread or 0.3
+    if o.actorSpread then
+        -- Mission actors lose precision with distance and sustained automatic fire.
+        local duration = bursting and math.max(0,now-f.startT-250) or 0
+        local recoil = AUTO[weapon] and math.min(0.8,duration/850) or 0
+        spread = (100-o.accuracy)*0.02 * (1 + math.min(distance,35)/25 + recoil)
+    end
     setPedAimTarget(ped, tx + (math.random() - 0.5) * spread, ty + (math.random() - 0.5) * spread,
         tz + 0.35 + (math.random() - 0.5) * spread * 0.5)
     setPedControlState(ped, "aim_weapon", aiming and true or false)

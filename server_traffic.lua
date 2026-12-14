@@ -105,15 +105,16 @@ local function destroyTrafficUnit(unit)
     if isElement(unit.vehicle) then destroyElement(unit.vehicle) end
 end
 
+local function clearUnits(units)
+    for i = #units, 1, -1 do
+        destroyTrafficUnit(units[i])
+        units[i] = nil
+    end
+end
+
 local function clearSessionTraffic(s)
-    for i = #s.vehicles, 1, -1 do
-        destroyTrafficUnit(s.vehicles[i])
-        s.vehicles[i] = nil
-    end
-    for i = #s.peds, 1, -1 do
-        destroyTrafficUnit(s.peds[i])
-        s.peds[i] = nil
-    end
+    clearUnits(s.vehicles)
+    clearUnits(s.peds)
 end
 
 local function spawnTrafficCarAt(s, target, sx, sy, sz, rot, curNode, nextNode, lane)
@@ -361,7 +362,7 @@ T._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
             members = type(a2) == "table" and a2 or {},
             dim = nil,
             m = rec.m,
-            enabled = false,
+            enabled = true,
             carDensity = 1.0,
             pedDensity = 0.5,
             vehicles = {},
@@ -392,9 +393,8 @@ T._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
             s.enabled = (o.trafficEnabled ~= false)
             s.carDensity = clamp(tonumber(o.carDensity) or 1.0, 0.0, 2.0)
             s.pedDensity = clamp(tonumber(o.pedDensity) or 0.5, 0.0, 2.0)
-            if not s.enabled then
-                clearSessionTraffic(s)
-            end
+            if not s.enabled or s.carDensity == 0 then clearUnits(s.vehicles) end
+            if not s.enabled or s.pedDensity == 0 then clearUnits(s.peds) end
             syncExternalTrafficResource()
         end
 
