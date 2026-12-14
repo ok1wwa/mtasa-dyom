@@ -144,9 +144,8 @@ local function apply(ped, st, e)
     local scripted = getElementData(ped, "dyom:anim") or getElementData(ped, "dyom:scriptedAnim")
     local combat = aiming or firing
     if e[6] then rawAim(ped, e[6], e[7], e[8]) end
-    setPedControlState(ped, "aim_weapon", combat)
-    setPedControlState(ped, "fire", firing)
-    -- ducking is a toggle: press it once when the copy is not as ducked as the original
+    -- ducking is a toggle: press it once when the copy is not as ducked as the original. GTA ignores the press
+    -- while the ped aims, so aim and fire are let go around it.
     local now = getTickCount()
     if isPedDucked(ped) ~= ducked and now - (st.crouchAt or 0) > 700 then
         st.crouchAt = now
@@ -155,6 +154,9 @@ local function apply(ped, st, e)
             if isElement(ped) and not isElementSyncer(ped) then setPedControlState(ped, "crouch", false) end
         end, 90, 1)
     end
+    if now - (st.crouchAt or 0) < 260 then combat, firing = false, false end
+    setPedControlState(ped, "aim_weapon", combat)
+    setPedControlState(ped, "fire", firing)
     -- walking: the animation in place (its position keeps coming from the owner's game, pressing "forwards" here made
     -- the copy run ahead and snap back); not while it aims, fires, ducks or plays a mission animation
     local anim = (not combat and not ducked and not scripted and gait > 0) and MOVE_ANIM[gait] or nil
