@@ -635,6 +635,28 @@ function D.waypointReached(x,y,z,point,speed,rot)
     return false
 end
 
+-- Short legs can fit entirely inside the normal running radius. Check both
+-- neighbours so the turn and the exit from a narrow doorway stay distinct.
+function D.tightActorPoint(path,index,loop,interior)
+    if interior > 0 then return true end
+    local point = path[index]
+    for side=-1,1,2 do
+        local other = path[index+side]
+        if not other and loop and #path>1 then other = path[side<0 and #path or 1] end
+        if other then
+            local dx,dy = point[1]-other[1],point[2]-other[2]
+            if dx*dx+dy*dy <= 2.5*2.5 then return true end
+        end
+    end
+    return false
+end
+
+function D.actorPointReached(x,y,z,point,speed,tight)
+    if not tight then return D.waypointReached(x,y,z,point,speed) end
+    local dx,dy = point[1]-x,point[2]-y
+    return dx*dx+dy*dy <= 0.55*0.55 and math.abs(z-(point[3] or z)) <= 1.75
+end
+
 -- Progress watch for one walker: returns true when it has not got closer to the point for `ms` (stuck at a
 -- wall, a fence, a point it can never reach) so the caller can give that point up instead of trying forever.
 function D.waypointStuck(watch,point,flat,now,ms)

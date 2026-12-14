@@ -298,19 +298,25 @@ local function seekCover(ped,home,x,y,z,tx,ty,tz)
 end
 
 local walkWatch = setmetatable({},{__mode="k"})   -- [ped] = progress watch (D.waypointStuck)
-local function followWaypoints(ped,path,index,loop,speed,x,y,z,continues)
+local function followWaypoints(ped,path,index,loop,speed,x,y,z,continues,serverTight)
     if not path or not path[index] then return index end
     local watch = walkWatch[ped] or {}
     walkWatch[ped] = watch
     for _=1,#path do
         local point = path[index]
         local horizontal = getDistanceBetweenPoints2D(x,y,point[1],point[2])
-        if not D.waypointReached(x,y,z,point,speed)
+        -- Queued steps only send one point. Patrols have the whole path here.
+        local tight = serverTight
+        if tight == nil then tight = D.tightActorPoint(path,index,loop,getElementInterior(ped)) end
+        if not D.actorPointReached(x,y,z,point,speed,tight)
             and not D.waypointStuck(watch,point,horizontal,getTickCount(),6000) then
+            -- Directly above or below the target, there is no horizontal heading.
+            if tight and horizontal < 0.1 then return index end
             setElementRotation(ped,0,0,findRotation(x,y,point[1],point[2]),"default",true)
             crouch(ped,speed=="crouch")
-            -- slow down only for the last point of a route that ends (not at every point on the way)
+            -- Brake close to tight turns so a sprint does not overshoot the smaller radius.
             local arriving = not continues and index == #path and not loop and horizontal <= 2.5
+            arriving = arriving or (tight and horizontal <= 1.7)
             setPedControlState(ped,"walk",speed=="walk" or speed=="crouch" or arriving)
             setPedControlState(ped,"sprint",speed=="sprint" and not arriving)
             setPedControlState(ped,"forwards",true)
@@ -578,7 +584,7 @@ setTimer(function()
             end
             if action.kind=="move" and type(action.path)=="table" and action.path[1] then
                 local x,y,z = getElementPosition(ped)
-                followWaypoints(ped,action.path,1,false,action.speed,x,y,z,action.continues)
+                followWaypoints(ped,action.path,1,false,action.speed,x,y,z,action.continues,action.tight)
             end
         elseif getElementData(ped,"dyom:scriptedAnim") and not vehicle and isElementSyncer(ped) then
             idle(ped)

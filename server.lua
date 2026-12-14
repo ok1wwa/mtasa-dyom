@@ -575,7 +575,7 @@ local function publishActorPoint(actor,state)
     local point = state.points[state.point]
     local continues = state.point < #state.points or (state.current.loop and #state.points>1)
     setElementData(actor,"dyom:actionStep",{kind="move",path={point},speed=state.current.speed,
-        continues=continues},true,"deny")
+        continues=continues,tight=D.tightActorPoint(state.points,state.point,state.current.loop,getElementInterior(actor))},true,"deny")
     state.sentPoint = point
 end
 
@@ -587,7 +587,9 @@ local function updateActorActions(mission,actor,state,now)
         local x,y,z = getElementPosition(actor)
         local point = state.points[state.point]
         state.watch = state.watch or {}
-        while point and (D.waypointReached(x,y,z,point,state.current.speed)
+        local interior = getElementInterior(actor)
+        while point and (D.actorPointReached(x,y,z,point,state.current.speed,
+            D.tightActorPoint(state.points,state.point,state.current.loop,interior))
             or D.waypointStuck(state.watch,point,getDistanceBetweenPoints2D(x,y,point[1],point[2]),now,8000)) do
             state.point = state.point+1
             point = state.points[state.point]
