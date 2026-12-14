@@ -21,9 +21,16 @@ local function sendLobby(host)
     local lobby = lobbies[host]
     if lobby then
         for player,invite in pairs(lobby.members) do
-            rows[#rows+1] = {name=getPlayerName(player),joined=invite.accepted == true}
+            rows[#rows+1] = {name=getPlayerName(player),joined=invite.accepted == true,id=invite.id}
         end
-        table.sort(rows,function(a,b) return a.name:lower() < b.name:lower() end)
+        table.sort(rows,function(a,b) return a.id < b.id end)
+        local number = 1
+        for _,row in ipairs(rows) do
+            if row.joined then
+                number = number + 1
+                row.number = number
+            end
+        end
     end
     triggerClientEvent(host,"dyom:lobby",resourceRoot,rows)
 end
@@ -782,7 +789,7 @@ end
 -- "Place player in vehicle" in co-op (and legacy "sit in car"): the host takes the chosen seat, every
 -- guest a free PASSENGER seat, the one closest to the host's. A guest is never put in the driver's
 -- seat (only the host's own choice can do that); guests left without a seat stand next to the vehicle.
-local function seatGuests(s, car, hostSeat)
+local function seatGuests(s, car, hostSeat, onlyOnFoot)
     if not s.members or #s.members == 0 or not isElement(car) then return end
     local seats = {}
     for seat=1,(getVehicleMaxPassengers(car) or 0) do
@@ -795,7 +802,7 @@ local function seatGuests(s, car, hostSeat)
     end)
     local x,y,z = getElementPosition(car)
     for i,guest in ipairs(s.members) do
-        if activeMember(s,guest) and getPedOccupiedVehicle(guest) ~= car then
+        if activeMember(s,guest) and getPedOccupiedVehicle(guest) ~= car and not (onlyOnFoot and isPedInVehicle(guest)) then
             if isPedInVehicle(guest) then removePedFromVehicle(guest) end
             setElementInterior(guest,getElementInterior(car))
             local seat = table.remove(seats,1)
@@ -1495,21 +1502,88 @@ local function monitor(s,o,action,ms)
     s.objTimers[#s.objTimers+1] = timer
 end
 
-local function clearVehicleRules(s)
-    if s.drivebyVehicle and isElement(s.vehiclePlayer) then setPedDoingGangDriveby(s.vehiclePlayer,false) end
-    s.stayVehicle,s.drivebyVehicle,s.vehicleRulesUntil,s.vehiclePlayer = nil,nil,nil,nil
+local function clearVehicleRules(s,player,finishedIndex)
+    for who,rule in pairs(s.vehicleRules or {}) do
+        if (not player or who == player) and (not finishedIndex or rule.expires <= finishedIndex) then
+            if rule.driveby and isElement(who) then setPedDoingGangDriveby(who,false) end
+            s.vehicleRules[who] = nil
+        end
+    end
 end
 
 local function watchVehicle(s,o,vehicle,carry,driver)
     if not o.stay and not o.driveby then return end
-    if s.vehiclePlayer and s.vehiclePlayer ~= driver then clearVehicleRules(s) end
-    s.vehiclePlayer = driver
-    if o.stay then s.stayVehicle = vehicle end
+    s.vehicleRules = s.vehicleRules or {}
+    local rule = s.vehicleRules[driver]
+    if not rule or rule.vehicle ~= vehicle then
+        if rule then clearVehicleRules(s,driver) end
+        rule = {vehicle=vehicle}
+        s.vehicleRules[driver] = rule
+    end
+    if o.stay then rule.stay = true end
     if o.driveby then
         setPedDoingGangDriveby(driver,true)
-        s.drivebyVehicle = vehicle
+        rule.driveby = true
     end
-    if carry and (o.stay or o.driveby) then s.vehicleRulesUntil = s.idx + 1 end
+    rule.expires = carry and s.idx + 1 or s.idx
+end
+
+-- Build the complete move before touching any seat. Assigned players may swap
+-- cars, but a passenger assignment must never displace an NPC or become a driver.
+local function warpPlayers(s,o)
+    local mode = o.warpPlayer or 0
+    local moves,leaving = {},{}
+    eachParticipant(s,function(player)
+        local number = s.playerNumbers[player]
+        local id
+        if mode == "separate" then
+            id = number == 1 and o.target or o["warpVehicle"..number]
+        elseif mode == number or (mode == 0 and number == 1) then
+            id = o.target
+        end
+        if id and id > 0 then
+            moves[#moves+1] = {player=player,car=s.vehs[id]}
+            leaving[player] = true
+        end
+    end)
+    -- A missing slot is skipped. Wait for a downed participant to be revived.
+    for _,move in ipairs(moves) do
+        if not activeMember(s,move.player) then return false end
+        if not isElement(move.car) or isVehicleBlown(move.car) then
+            return failMission(s,"The required vehicle was destroyed.")
+        end
+        local occupant = getVehicleOccupant(move.car,o.seat)
+        if occupant and not leaving[occupant] then
+            if mode == 0 and guests[occupant] == s and activeMember(s,occupant) then
+                leaving[occupant] = true
+            else
+                return failMission(s,"The selected seat is occupied.")
+            end
+        end
+        if occupant == move.player then leaving[occupant] = nil end
+        -- In team mode even a guest already driving this car belongs in a passenger seat.
+        if mode == 0 and o.seat ~= 0 then
+            local driver = getVehicleOccupant(move.car,0)
+            if guests[driver] == s and activeMember(s,driver) then leaving[driver] = true end
+        end
+    end
+    for player in pairs(leaving) do
+        if isPedInVehicle(player) then removePedFromVehicle(player) end
+    end
+    for _,move in ipairs(moves) do
+        local player,car = move.player,move.car
+        if leaving[player] then
+            setElementInterior(player,getElementInterior(car))
+            if not warpPedIntoVehicle(player,car,o.seat) then return failMission(s,"Cannot enter this vehicle.") end
+        end
+        watchVehicle(s,o,car,true,player)
+        if player ~= s.player then s.assignedCars[player] = car end
+    end
+    if mode == 0 then
+        s.assignedCars = {}
+        seatGuests(s,s.vehs[o.target],o.seat)
+    end
+    return true
 end
 
 local function startTailRoute(s,target,vehicle,distance)
@@ -1606,7 +1680,7 @@ local function attachRouteFollowers(s)
 end
 
 -- Cutscenes in co-op: the other players are hidden AND moved to the camera, so the world around
--- the shot loads in their game too. When the cutscenes end they are put down next to the host.
+-- the shot loads in their game too. Preserve explicitly assigned seats across the camera move.
 local function parkGuestsAtCamera(s, x, y, z, interior)
     if not x or not s.members or #s.members == 0 then return end
     s.parked = s.parked or {}
@@ -1617,9 +1691,14 @@ local function parkGuestsAtCamera(s, x, y, z, interior)
             if not s.parked[guest] then
                 -- leave a car in place (its freeze undone); the player is unfrozen when revealed
                 if isElement(hidden.body) and hidden.body ~= guest then setElementFrozen(hidden.body,hidden.frozen) end
-                if isPedInVehicle(guest) then removePedFromVehicle(guest) end
+                local vehicle = getPedOccupiedVehicle(guest)
+                local park = {}
+                if vehicle and vehicle == s.assignedCars[guest] then
+                    park.vehicle,park.seat = vehicle,getPedOccupiedVehicleSeat(guest)
+                end
+                s.parked[guest] = park
+                if vehicle then removePedFromVehicle(guest) end
                 hidden.body,hidden.frozen = guest,false
-                s.parked[guest] = true
             end
             setElementCollisionsEnabled(guest,false)
             setElementFrozen(guest,true)
@@ -1699,14 +1778,19 @@ local function returnParkedGuests(s)
     local host = s.player
     local hostCar = isElement(host) and getPedOccupiedVehicle(host)
     local i = 0
-    for guest in pairs(s.parked) do
+    for guest,park in pairs(s.parked) do
         s.parked[guest] = nil
         if isElement(guest) then removeElementData(guest,"dyom:parked") end
         if isElement(guest) and busy(guest) == s then
             i = i+1
             setElementCollisionsEnabled(guest,true)
             setElementFrozen(guest,false)
-            if isElement(host) then
+            local vehicle = park.vehicle
+            if isElement(vehicle) and not isVehicleBlown(vehicle) and not getVehicleOccupant(vehicle,park.seat) then
+                setElementInterior(guest,getElementInterior(vehicle))
+                warpPedIntoVehicle(guest,vehicle,park.seat)
+            end
+            if not isPedInVehicle(guest) and isElement(host) then
                 local x,y,z = getElementPosition(host)
                 local _,_,rz = getElementRotation(host)
                 local side = math.rad(rz+90+i*35)
@@ -1716,7 +1800,7 @@ local function returnParkedGuests(s)
         end
     end
     -- host in a car: the others take its free passenger seats (the rest stand next to it)
-    if hostCar then seatGuests(s,hostCar,getPedOccupiedVehicleSeat(host)) end
+    if hostCar then seatGuests(s,hostCar,getPedOccupiedVehicleSeat(host),true) end
 end
 
 local function revealGuests(s)
@@ -2346,20 +2430,20 @@ function beginObjective(s)
             if suspicion >= 100 then failMission(s,"You lost the target or got spotted."); return false end
             return followed >= o.seconds * 1000
         end,250)
-    elseif kind == "warp" or kind == "board" then
+    elseif kind == "warp" then
+        monitor(s,o,function() return warpPlayers(s,o) end)
+    elseif kind == "board" then
         if not liveVehicle() then return end
-        local subject = kind == "board" and actor or p
+        local subject = actor
         local function subjectUnavailable()
             if isElement(subject) and not isPedDead(subject) then return false end
-            if kind == "board" then failForActor(s,subject)
-            else failMission(s,"Wasted") end
+            failForActor(s,subject)
             return true
         end
-        if kind == "board" and subjectUnavailable() then return end
+        if subjectUnavailable() then return end
         local function enterVehicle()
             if not isCurrent(s,o) then return end
             if not liveVehicle() then return end
-            if kind == "warp" and not activeMember(s,p) then return end
             if subjectUnavailable() then return end
             if getPedOccupiedVehicle(subject) ~= car or getPedOccupiedVehicleSeat(subject) ~= o.seat then
                 if getVehicleOccupant(car,o.seat) then failMission(s,"The selected seat is occupied."); return end
@@ -2367,13 +2451,9 @@ function beginObjective(s)
                 setElementInterior(subject,getElementInterior(car))
                 if not warpPedIntoVehicle(subject,car,o.seat) then failMission(s,"Cannot enter this vehicle."); return end
             end
-            if subject == p then
-                watchVehicle(s,o,car,true,p)
-                seatGuests(s,car,o.seat)
-            end
             advance(p)
         end
-        if kind == "board" and o.entrySpeed ~= "instant" and getPedOccupiedVehicle(subject) ~= car then
+        if o.entrySpeed ~= "instant" and getPedOccupiedVehicle(subject) ~= car then
             if isPedInVehicle(subject) then return failMission(s,"Actor must leave their vehicle first.") end
             if getElementInterior(subject) ~= getElementInterior(car) then return failMission(s,"Actor and vehicle are in different interiors.") end
             if getVehicleOccupant(car,o.seat) then return failMission(s,"The selected seat is occupied.") end
@@ -2389,8 +2469,6 @@ function beginObjective(s)
                     and DyomPedSync.readyToBoard(subject,car,o.seat) then enterVehicle() end
                 return false
             end)
-        elseif kind == "warp" then
-            monitor(s,o,function() enterVehicle(); return false end)
         else
             after(s,100,enterVehicle,s.objTimers)
         end
@@ -2722,9 +2800,7 @@ function advance(p)
     if not s or s.failed or s.done then return end
     DyomTrunk.closeMission(s)
     clearCur(s)
-    if not s.vehicleRulesUntil or s.idx >= s.vehicleRulesUntil then
-        clearVehicleRules(s)
-    end
+    clearVehicleRules(s,nil,s.idx)
     s.idx = s.idx + 1
     beginObjective(s)
 end
@@ -3084,7 +3160,9 @@ local function leaveGuest(s,p,restore,notify)
     closeRescue(s,p)
     s.downed[p],s.rescues[p] = nil,nil
     if isElement(p) then removeElementData(p,"dyom:incapacitated") end
-    if s.vehiclePlayer == p then clearVehicleRules(s) end
+    clearVehicleRules(s,p)
+    s.playerNumbers[p] = nil
+    s.assignedCars[p] = nil
     guests[p] = nil
     for i,guest in ipairs(s.members) do
         if guest == p then table.remove(s.members,i); break end
@@ -3183,6 +3261,15 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
     for _,member in ipairs(members or {}) do
         if isElement(member) then participants[#participants+1] = member end
     end
+    -- Both lobby start paths collect members with pairs. Use invitation order, as in the lobby.
+    local lobby = lobbies[p]
+    if lobby and not running[p] then
+        table.sort(participants,function(a,b) return lobby.members[a].id < lobby.members[b].id end)
+    end
+    local playerNumbers = {[p]=1}
+    for i,guest in ipairs(participants) do
+        playerNumbers[guest] = running[p] and running[p].playerNumbers[guest] or i+1
+    end
     local prev,guestPrevious,guestSkins,dropped
     if running[p] then
         local old = running[p]
@@ -3198,7 +3285,8 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
     end
     clearLobby(p)
     local s = {legacy=m.legacy,player=p,m=m,package=package or m.packageFolder and Packages.prepare(m),dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
-        members=participants,guestPrevious=guestPrevious or {},guestSkins=guestSkins or {},hidden={},movementTick={},downed={},
+        members=participants,playerNumbers=playerNumbers,assignedCars={},guestPrevious=guestPrevious or {},guestSkins=guestSkins or {},
+        hidden={},movementTick={},downed={},
         personalPickups=#participants > 0 or (point and point.personalPickups),pickupPointers={},followBoard={},followPassengers={},
         moneyNet=point and point.moneyNet or 0,items={},rescues={},env=point and copyFields(point.env) or {weather=m.weather,hour=m.hour,minute=m.player.minute},
         all={},cur={},timers={},objTimers={},peds={},vehs={},pickups={},collected={},routeDrivers={},vehicleRoutes={},actorActions={},alerted={},
@@ -3228,6 +3316,9 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
     DyomObjects.prepareRun(p,m)
     if DyomEnex then DyomEnex.start(s) end   -- single-player entrances inside the mission's dimension
     triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members,m.name)
+    if #participants > 0 then
+        eachParticipant(s,function(player) msg(player,"Co-op: you are player "..playerNumbers[player]..".") end)
+    end
     if s.package then
         local first = m.objectives[startAt or (point and point.index + 1) or 1]
         local priority = first and Packages.source(s.package,first.sound)
@@ -3299,10 +3390,11 @@ end)
 
 addEventHandler("onVehicleStartExit",root,function(player)
     local s = busy(player)
-    if s and s.vehiclePlayer == player and not s.failed and s.stayVehicle == source and not isVehicleBlown(source) then
+    local rule = s and s.vehicleRules and s.vehicleRules[player]
+    if rule and rule.stay and not s.failed and rule.vehicle == source and not isVehicleBlown(source) then
         cancelEvent()
-        if not s.exitWarning or getTickCount()-s.exitWarning >= 1600 then
-            s.exitWarning = getTickCount()
+        if not rule.exitWarning or getTickCount()-rule.exitWarning >= 1600 then
+            rule.exitWarning = getTickCount()
             msg(player,"Stay in the mission vehicle.")
         end
     end
@@ -3310,10 +3402,11 @@ end)
 
 addEventHandler("onVehicleExit",root,function(player)
     local s = busy(player)
-    if s and s.vehiclePlayer == player and s.drivebyVehicle == source then
-        setPedDoingGangDriveby(player,false)
-        s.drivebyVehicle = nil
+    if s and s.assignedCars[player] == source and not (s.parked and s.parked[player]) then
+        s.assignedCars[player] = nil
     end
+    local rule = s and s.vehicleRules and s.vehicleRules[player]
+    if rule and rule.vehicle == source then clearVehicleRules(s,player) end
 end)
 
 addEvent("dyom:photographed",true)
@@ -3372,7 +3465,7 @@ addEventHandler("onPlayerWasted", root, function()
     state.health = 50
     local pos = {x=state.x,y=state.y,z=state.z,interior=state.int}
     dropCarriedItems(s,player,pos)
-    if s.vehiclePlayer == player then clearVehicleRules(s) end
+    clearVehicleRules(s,player)
     if not availableTeammate(s,player) then return failMission(s,"No squad members are standing.") end
     setElementData(player,"dyom:incapacitated",true,true,"deny")
     local rescue = {state=state,deadline=getTickCount()+25000}
@@ -3422,7 +3515,7 @@ local function keepRejoinSlot(s, p)
     end
     s.dropped = s.dropped or {}
     s.dropped[getPlayerSerial(p)] = {oldPlayer=p,name=getPlayerName(p),expires=getTickCount()+REJOIN_MINUTES*60000,weapons=weapons,
-        skin=s.guestSkins[p],previous=s.guestPrevious[p],armour=getPedArmor(p)}
+        number=s.playerNumbers[p],skin=s.guestSkins[p],previous=s.guestPrevious[p],armour=getPedArmor(p)}
 end
 
 -- the running mission that kept a slot for this player, if any
@@ -3448,9 +3541,11 @@ local function rejoinGuest(s, p, entry, serial)
     s.guestSkins[p] = entry.skin
     guests[p] = s
     s.members[#s.members+1] = p
+    s.playerNumbers[p] = entry.number
     -- this player's game starts the mission's client side (sent straight to them: the modules that watch
     -- "dyom:started" must not start their sessions again)
     raw(p,"dyom:started",resourceRoot,s.player,s.members,s.m.name)
+    msg(p,"Co-op: you are player "..entry.number..".")
     if s.package then Packages.grant(p,"run",s.package.used) end
     if (s.m.music or "") ~= "" then
         triggerClientEvent(p,"dyom:music",resourceRoot,Packages.source(s.package,s.m.music),s.m.musicVolume or 60)

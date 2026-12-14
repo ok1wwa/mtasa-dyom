@@ -42,6 +42,22 @@ oraz stan drzwi i paneli.
 Narzędzia trasy znajdują się w sekcji Vehicle route.
 
 Nowe cele i kooperacja
+- W Objectives > Vehicles > Place player in vehicle pole Player określa,
+  kogo przenieść. Gracz 1 to host, także w trybie solo. Goście dostają
+  numery 2–4 według kolejności zaproszeń wśród osób, które dołączyły.
+  Numery widać w lobby. Po starcie misji pozostają stałe, także po
+  rozłączeniu, powrocie do gry i ponowieniu misji.
+  * Team (host first) daje hostowi miejsce wybrane w Seat. Goście zajmują
+    wolne miejsca pasażerów. Kto się nie zmieści, stanie obok auta.
+    To domyślne ustawienie dla starszych misji.
+  * Wybierz numer 1–4, aby przenieść tylko tę osobę do auta z pola Vehicle.
+    Jeśli tego gracza nie ma, gra przechodzi do następnego celu.
+  * Separate vehicles przypisuje hostowi auto z pola Vehicle. Dla graczy
+    2–4 wybierz inne pojazdy lub Skip, aby pominąć daną osobę.
+    Ustaw Seat na Driver, żeby każdy prowadził własne auto. Ustawienie
+    miejsca jest wspólne dla wszystkich przypisanych pojazdów.
+  Jeśli prowadzić ma NPC, wybierz Passenger 1 lub inne miejsce pasażera.
+  Zajęte przez NPC miejsce nie zostanie zwolnione na potrzeby teleportu.
 - W Objectives > Events wybierz Parallel objectives. Ustaw dwa zadania,
   ich typy i identyfikatory elementów. Misja przejdzie dalej po ukończeniu
   obu zadań w dowolnej kolejności. Użycie obiektu wymaga E w jego pobliżu.

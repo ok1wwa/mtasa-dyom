@@ -310,6 +310,17 @@ local taskChoices = {"Use object","Destroy object","Approach actor","Defeat acto
 local targetCar = {n("target","Vehicle ID",1,1,50)}
 local targetActor = {n("target","Actor ID",1,1,100)}
 local passengers = {n("seat","Seat",0,0,8)}
+local warpPlayer = c("warpPlayer","Player",0,{0,1,2,3,4,"separate"})
+warpPlayer.optionLabel = function(value)
+    if value == 0 then return "Team (host first)" end
+    if value == "separate" then return "Separate vehicles" end
+    return value == 1 and "1 (host / solo)" or tostring(value)
+end
+local guestVehicles = {}
+for slot=2,4 do
+    guestVehicles[#guestVehicles+1] = n("warpVehicle"..slot,"Vehicle ID for player "..slot,0,0,50)
+end
+guestVehicles[1].section = "Separate vehicles only (player 1 uses the main vehicle)"
 local stay = {b("stay","Warn and block exit"),b("driveby","Allow drive-by")}
 local size = {n("size","Radius (m)",3,1,20)}
 local seconds = {n("seconds","Duration (seconds)",5,1,300)}
@@ -405,7 +416,7 @@ local extra = {
     enter=fields(targetCar,stay),
     destroy=targetCar,
     deliver=fields(targetCar,size,interior,stay),
-    warp=fields(targetCar,passengers,stay),
+    warp=fields({warpPlayer},targetCar,passengers,stay,guestVehicles),
     damage=fields(targetCar,{n("threshold","Integrity at or below (%)",50,1,199)}),
     photo=fields(targetCar,{n("maximum","Camera range (m)",35,3,100)}),
     stalkVehicle=fields(targetCar,tail,seconds),
@@ -793,6 +804,20 @@ function D.checkMission(m)
             if o.type == "destroy" and car.survive >= i then return invalid("The vehicle must survive this stage.") end
             if o.stay and (o.type == "enter" or o.type == "warp") and car.hide == i then
                 return invalid("A vehicle that must be kept cannot disappear at this stage.")
+            end
+            if o.type == "warp" and o.warpPlayer == "separate" then
+                local used = {[o.target]=true}
+                for slot=2,4 do
+                    local id = o["warpVehicle"..slot] or 0
+                    if id > 0 then
+                        if used[id] then return invalid("Choose a different vehicle for each player.") end
+                        used[id] = true
+                        local vehicle = m.vehicles[id]
+                        if not D.inStage(vehicle,i) or not seatExists(vehicle,o.seat) or (o.stay and vehicle.hide == i) then
+                            return invalid(("Vehicle or seat unavailable for player %d."):format(slot))
+                        end
+                    end
+                end
             end
         end
         if o.type == "kill" then
