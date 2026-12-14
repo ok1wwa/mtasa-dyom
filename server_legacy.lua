@@ -1653,8 +1653,9 @@ function DyomLegacy.stageBuilt(s,index)
                 startMovement(s,vehId)
             end
         end
-    end    -- a "leave car" actor whose car has no route to drive gets out right away
-    for pedId,vehId in pairs(info.leave) do
+    end
+    -- a "leave car" actor whose car has no route to drive gets out right away
+    for pedId,vehId in pairs(info.leave or {}) do
         local row = s.m.peds[pedId]
         if row and row.spawn == index and not info.routes[vehId] and not info.chase[vehId] then
             local vehicle = s.vehs[vehId]
