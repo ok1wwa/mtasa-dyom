@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.4
+
+Rejoining guests keep their checkpoint, carried-item references and one-time pickup history across retries. Resume actor routes at the saved waypoint and timed animations with the remaining duration. Avoid reviving expired loops on remote clients.
+
 ## 0.9.3
 
 Traffic checks the road height and direction, indexes nearby obstacles every 100 ms and keeps steering per frame. Preserve pitch and roll over slopes. Protect nearby co-op guests and occupied cars during cleanup. Discard delayed spawn replies from previous runs.

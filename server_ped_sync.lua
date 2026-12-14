@@ -57,7 +57,7 @@ end)
 -------------------------------------------------------------------------------
 local function isLivingPlayer(p)
     return isElement(p) and getElementType(p) == "player" and not isPedDead(p) and getElementAlpha(p) > 0
-        and not getElementData(p, "dyom:incapacitated")
+        and not getElementData(p, "dyom:incapacitated") and not getElementData(p, "dyom:parked")
 end
 
 local function isMissionPed(ped)
