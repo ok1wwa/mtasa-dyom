@@ -246,11 +246,16 @@ Animacje i wygląd
   zadanie lub ruch może zakończyć kolejkę wcześniej.
 - Player → General zawiera punkt startowy, zdrowie, pancerz i wyposażenie.
   Godzinę i minuty rozpoczęcia misji ustawisz w Settings obok pogody.
-- W Player → Appearance przeciągnij postać, aby ją obrócić. Front view
-  przywraca widok z przodu. Kliknij głowę, tułów, nogi lub buty CJ-a,
-  aby wybrać kategorię. Ubrania zmienisz z listy albo przez Previous / Next.
-  Pełna lista kategorii zawiera również dodatki i tatuaże. Ubrania, Fat
-  i Muscle są dostępne dla skina 0. Zmiana skina zachowuje ustawienia CJ-a.
+- W Player → Appearance kliknij część ciała CJ-a albo wybierz kategorię
+  z listy, aby przybliżyć widok. Przy tatuażach postać obraca się odpowiednią
+  stroną do kamery. Previous / Next zmienia ubranie bez zmiany kadru.
+  Ubrania, Fat i Muscle są dostępne dla skina 0. Zmiana skina zachowuje
+  ustawienia CJ-a.
+- Przeciągnij postać, aby ją obrócić. Kółko myszy zmienia przybliżenie.
+  Prawy przycisk myszy lub Full body pokazuje całą sylwetkę. Reset view
+  ustawia postać przodem bez zmiany przybliżenia.
+- Po wybraniu Walking style postać przez dwie sekundy chodzi w miejscu.
+  Reset appearence przywraca domyślną sylwetkę, ubrania i styl chodu CJ-a.
 - Player → Skills pozwala zmieniać kondycję i poziomy umiejętności.
   Wybierz Manual, aby użyć suwaka lub wpisać dokładną wartość od 0 do 1000.
 - W Vehicles → Edit selected można wybrać podstawowy i dodatkowy kolor.
@@ -286,7 +291,7 @@ Cutscenki (cel Cutscene)
   Przycisk Camera na liście celów służy do szybkiej zmiany kadru. Preview
   odtwarza ujęcie, a Backspace przerywa podgląd.
 - Wolna kamera: mysz obraca widok, W A S D poruszają, Spacja i LCtrl zmieniają
-  wysokość, LShift przyspiesza, LAlt zwalnia. Enter zatwierdza klatkę,
+  wysokość, LShift przyspiesza, LAlt zwalnia. Puszczenie Entera zatwierdza klatkę,
   Backspace albo prawy przycisk myszy anuluje przy zamkniętym menu.
 - W trybie Linear wybierz Linear moves (1–8), a potem Set camera position.
   Dla trzech ruchów zatwierdź kolejno cztery punkty. Czas Duration dzieli się

@@ -2401,6 +2401,7 @@ local function buildGui()
             if layout.dressing and isElement(previewPlayer) then previewClothes(previewPlayer) end
             record()
         end,
+        refresh=refresh,
         start=function() syncMeta(); setTool("start") end,
         skin=function()
             syncMeta()

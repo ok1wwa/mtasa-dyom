@@ -19,31 +19,59 @@ function getElementInterior() return 0 end
 function getKeyState(key) return key=="d" end
 dofile("client/cutscene.lua")
 local render=events.onClientPreRender
+local cancelled,controls=false,true
+function cancelEvent() cancelled=true end
+function toggleAllControls(enabled) controls=enabled end
+local function confirm(key)
+    key=key or "enter"
+    cancelled=false
+    events.onClientKey(key,true)
+    assert(cancelled and not controls and dyomFreeCamActive())
+    events.onClientKey(key,false)
+end
+assert(not keys.enter and not keys.num_enter)
+events.onClientKey("enter",true)
+assert(not cancelled and controls)
+local handled=0
+dyomStartFreeCam("Attachment",nil,noop,70,{onKey=function(key)
+    assert(key=="num_enter")
+    handled=handled+1
+    dyomFreeCamFinish(true)
+    return true
+end})
+events.onClientKey("enter",false)
+assert(handled==0)
+confirm("num_enter")
+assert(handled==1 and controls and not dyomFreeCamActive())
+cancelled=false
+events.onClientKey("enter",true)
+assert(not cancelled)
+
 local shot={type="cutscene",mode="linear",seconds=4,fov=70,endFov=40,smooth=false}
 local done
 local function finish(ok) done=ok end
 dyomCaptureCamera(shot,2,finish)
 render(0)
-keys.enter()
+confirm()
 events.onClientKey("mouse_wheel_up",true)
 render(1000)
-keys.enter()
+confirm()
 render(1000)
-keys.enter()
+confirm()
 assert(done and shot.cx==0 and shot.ex==24 and shot.fov==70 and shot.endFov==40)
 local points = D.cameraPoints(shot.cameraPath)
 assert(#points==1 and points[1][1]==12 and points[1][7]==65)
 local path = shot.cameraPath
 dyomCaptureCamera(shot,3,finish)
 render(1000)
-keys.enter()
+confirm()
 render(1000)
 keys.backspace()
 assert(done==false and shot.cameraPath==path and shot.cx==0 and shot.ex==24 and not dyomCameraBusy())
 
 local longest={mode="linear",fov=70}
 dyomCaptureCamera(longest,8,finish)
-for i=1,9 do render(1000); keys.enter() end
+for i=1,9 do render(1000); confirm() end
 assert(done and #D.cameraPoints(longest.cameraPath)==7 and longest.ex==108)
 assert(longest.endFov==0 and D.cameraEndFov(longest)==70)
 
@@ -61,7 +89,7 @@ render(0)
 assert(matrix[1]==60 and matrix[8]==70)
 events.onClientKey("mouse_wheel_up",true)
 render(500)
-keys.enter()
+confirm()
 assert(done and not dyomCameraBusy() and longest.cx==12 and longest.ex==108)
 local edited=D.cameraPoints(longest.cameraPath)
 for i,p in ipairs(D.cameraPoints(original)) do
@@ -73,12 +101,12 @@ longest.cameraPoint=1
 dyomCaptureCamera(longest,8,finish)
 events.onClientKey("mouse_wheel_down",true)
 render(250)
-keys.enter()
+confirm()
 assert(done and longest.cx==15 and longest.fov==75 and D.cameraEndFov(longest)==70)
 longest.cameraPoint=9
 dyomCaptureCamera(longest,8,finish)
 render(250)
-keys.enter()
+confirm()
 assert(done and longest.ex==111 and longest.cx==15 and longest.cameraPath==middle)
 dyomCaptureCamera(longest,2,finish)
 assert(not done and not dyomCameraBusy())

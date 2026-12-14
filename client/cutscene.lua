@@ -426,14 +426,6 @@ local function endFree(frame)
     if f.onDone then f.onDone(frame) end
 end
 
-local function confirmFree()
-    local f = free
-    if not f or isCursorShowing() or isMTAWindowActive() then return end
-    local d = f.dir
-    local function r(v) return math.floor(v * 1000 + 0.5) / 1000 end
-    endFree({ r(f.x), r(f.y), r(f.z), r(f.x + d[1] * 20), r(f.y + d[2] * 20), r(f.z + d[3] * 20), fov=f.fov })
-end
-
 -- Lets a free camera session end itself: save = true confirms the current frame, false cancels.
 function dyomFreeCamFinish(save)
     if not free then return end
@@ -453,8 +445,26 @@ addEventHandler("dyom:started",resourceRoot,function()
 end,true,"high")
 
 addEventHandler("onClientKey",root,function(key,down)
-    if not free or not down or isCursorShowing() or isMTAWindowActive() then return end
+    if not free then return end
     local session = free.session
+    if key=="enter" or key=="num_enter" then
+        -- End the session only after release. Restoring GTA controls while
+        -- Enter is held can also activate enter_exit beside a vehicle.
+        if isCursorShowing() or isMTAWindowActive() then
+            free.confirmKey=nil
+            return
+        end
+        cancelEvent()
+        if down then
+            free.confirmKey=free.confirmKey or key
+        elseif free.confirmKey==key then
+            free.confirmKey=nil
+            if session and session.onKey and session.onKey(key,free) then return end
+            dyomFreeCamFinish(true)
+        end
+        return
+    end
+    if not down or isCursorShowing() or isMTAWindowActive() then return end
     if session and session.onKey and session.onKey(key,free) then cancelEvent(); return end
     if session then return end
     if key ~= "mouse_wheel_up" and key ~= "mouse_wheel_down" then return end
@@ -468,8 +478,6 @@ local function cancelCamera()
     elseif cut and cut.preview then dyomStopCutscene() end
 end
 
-bindKey("enter", "down", confirmFree)
-bindKey("num_enter", "down", confirmFree)
 bindKey("backspace", "down", cancelCamera)
 bindKey("space","down",function()
     if not cut or isMTAWindowActive() then return end
