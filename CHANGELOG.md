@@ -5,6 +5,14 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## 0.9.3
 
+### Player tab
+
+- General, Appearance and Skills replace the separate Player options window in the windowed editor. General groups the starting point, health, armour and equipment. Enter health directly from 1 to 200.
+- Appearance opens with a front view of the character. Drag to rotate or choose Front view to reset the angle. Click a body part on CJ to select a clothing category, then try items with Previous and Next or pick one from the list.
+- Clothing, Fat and Muscle are dimmed and disabled for skins other than CJ (skin 0). Switching back to CJ restores his outfit and build.
+- Skills adds sliders and numeric fields for stamina, driving and weapon proficiency. Choose Manual to fine-tune driving or weapon skill.
+- The starting minute is now in Settings next to the hour and weather.
+
 ### Cutscene editor
 
 - Camera, Effects and Subtitles & Audio tabs group settings in the windowed editor. Actor ID lists mission actors by number and name.
