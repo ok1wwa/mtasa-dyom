@@ -547,10 +547,7 @@ local function objectiveAnchor(index)
 end
 
 local function previewClothes(ped)
-    if M.player.skin~=0 then return end
-    for _, item in ipairs(D.clothing(M.player.clothes or "") or {}) do
-        addPedClothes(ped,item[2],item[3],item[1])
-    end
+    if (M.player.skin or 0)==0 then V.style(ped,M.player.clothes,M.player.fat,M.player.muscle) end
 end
 
 local function createTeleportGlow(x,y,z,objective)
@@ -1445,7 +1442,8 @@ function syncMeta()
         M.timerSeconds = math.max(5,math.floor(fieldNum(gui.timerSeconds,600)))
     end
     M.player.weapon = fieldNum(gui.pWeapon,0)
-    M.player.ammo,M.player.health = fieldNum(gui.pAmmo,100),tonumber(gui.pHealth.get()) or 100
+    M.player.ammo = fieldNum(gui.pAmmo,100)
+    M.player.minute = math.max(0,math.min(59,math.floor(fieldNum(gui.minute,0))))
     if M.player.equippedWeapon~=nil then M.player.equippedWeapon=D.initialEquipped(M.player) end
 end
 
@@ -1574,7 +1572,8 @@ local function applyMissionToGui()
     gui.syncArmour(pl.armour or 0)
     selectNumber(gui.pWeapon,pl.weapon or 0)
     guiSetText(gui.pAmmo, tostring(pl.ammo or 100))
-    gui.pHealth.set(tostring(pl.health or 100))
+    guiSetText(gui.minute,tostring(pl.minute or 0))
+    gui.playerPanel.load()
     refresh()
 end
 
@@ -1972,9 +1971,8 @@ function updatePlayerPortrait(direction)
     end
     guiSetText(gui.previewItem,"Equipped: "..(weaponName(equipped) or ("Item "..equipped)))
     guiSetEnabled(gui.previewItem,#choices>1)
-    guiSetVisible(gui.previewItem,true)
     local outfit = M.player.skin==0 and M.player.clothes or ""
-    V.set(M.player.skin or 0,outfit or "",equipped)
+    V.set(M.player.skin or 0,outfit or "",equipped,M.player.fat,M.player.muscle)
     if isElement(previewPlayer) then
         if equipped==0 then setPedWeaponSlot(previewPlayer,0)
         else givePedWeapon(previewPlayer,equipped,1,true) end
@@ -2339,49 +2337,17 @@ local function buildGui()
     end,false)
     layout.registerMissionSummary(gui.name)
     rowLabel(shell.settings,"Weather",20,220,58)
-    gui.weather = numberMenu(shell.settings,82,222,160,0,22,
+    gui.weather = numberMenu(shell.settings,82,222,123,0,22,
         function(id) return D.weatherNames[id+1] or ("Weather " .. id) end,M.weather)
-    rowLabel(shell.settings,"Hour",258,220,42)
-    gui.hour = edit(shell.settings,M.hour,305,220,65)
-
-    local function updatePlayerSkin(skin)
-        if not validPlayerSkins[skin] or skin == M.player.skin then return end
-        M.player.skin = skin
-        if isElement(previewPlayer) then
-            setElementModel(previewPlayer,skin)
-            previewClothes(previewPlayer)
-        end
-        updatePlayerPortrait()
-    end
-    label(tPlayer,"Primary weapon",10,108,181); gui.pWeapon = numberMenu(tPlayer,10,131,181,0,46,weaponName,0)
-    addEventHandler("onClientGUIComboBoxAccepted",gui.pWeapon,function()
+    rowLabel(shell.settings,"Hour",215,220,33)
+    gui.hour = edit(shell.settings,M.hour,249,220,37)
+    rowLabel(shell.settings,"Min",296,220,30)
+    gui.minute = edit(shell.settings,M.player.minute or 0,330,220,40)
+    addEventHandler("onClientGUIBlur",gui.minute,function()
         syncMeta()
-        refresh()
+        guiSetText(gui.minute,tostring(M.player.minute))
     end,false)
-    label(tPlayer,"Ammo",199,108,85); gui.pAmmo = edit(tPlayer,100,199,131,85)
-    addEventHandler("onClientGUIChanged",gui.pAmmo,function() updatePlayerPortrait() end,false)
-    gui.pHealth = cycleButton(tPlayer,"Health: ",{"20","50","100","200"},10,72,181)
-    gui.pHealth.set("100")
-    button(tPlayer,"Player options",199,72,181,function()
-        syncMeta()
-        local fields = {}
-        for _,field in ipairs(D.player) do
-            if field.key~="clothes" or M.player.skin==0 then fields[#fields+1] = field end
-        end
-        dyomOpenInspector("Player options",fields,M.player,function(values)
-            for key,value in pairs(values) do M.player[key] = value end
-            refresh()
-        end)
-    end)
-    button(tPlayer,"Select equipment",10,164,370,function()
-        syncMeta()
-        dyomOpenEquipment(M.player,function(values)
-            M.player.armour,M.player.weapons = values.armour,values.weapons
-            if M.player.equippedWeapon~=nil then M.player.equippedWeapon=D.initialEquipped(M.player) end
-            gui.syncArmour(values.armour)
-            refresh()
-        end)
-    end)
+
     local missionDescriptionLabel=label(tMission,"Description",11,90,369)
     guiSetFont(missionDescriptionLabel,"default-normal")
     guiLabelSetVerticalAlign(missionDescriptionLabel,"center")
@@ -2415,22 +2381,48 @@ local function buildGui()
         showCursor(false)
         if not dyomStartFreeCam("Freecam",nil,showEditor) then showEditor() end
     end)
-    button(tPlayer,"Starting point",10,40,181,function() syncMeta(); setTool("start") end)
-    button(tPlayer,"Select skin",199,40,181,function()
-        P.browse("Player skins","ped",P.skins(),M.player.skin or 0,function(item)
-            updatePlayerSkin(item.model)
-            refresh()
-        end,nil,{})
-    end)
-    label(tPlayer,"Armour",292,108,88)
-    gui.pArmour = guiCreateComboBox(292,131,88,164,"",false,tPlayer)
+    gui.playerPanel=dyomBuildPlayerPanel({
+        label=label,edit=edit,button=button,combo=guiCreateComboBox,
+        player=function() return M.player end,
+        weapon=function(x,y,w) return numberMenu(tPlayer,x,y,w,0,46,weaponName,0) end,
+        switch=function()
+            if gui.previewItem then
+                syncMeta()
+                updatePlayerPortrait()
+            end
+        end,
+        preview=function()
+            if layout.dressing then
+                local p=M.player
+                V.set(p.skin or 0,p.clothes or "",D.initialEquipped(p),p.fat,p.muscle)
+            elseif gui.updateLoadout then gui.updateLoadout() end
+        end,
+        record=function()
+            if layout.dressing and isElement(previewPlayer) then previewClothes(previewPlayer) end
+            record()
+        end,
+        start=function() syncMeta(); setTool("start") end,
+        skin=function()
+            syncMeta()
+            P.browse("Player skins","ped",P.skins(),M.player.skin or 0,function(item)
+                DyomEditorApi.setSkin(item.model)
+            end,nil,{})
+        end,
+        equipment=function() DyomEditorApi.equipment() end,
+        cycle=function() updatePlayerPortrait(1) end,
+    })
+    gui.pArmour,gui.pWeapon=gui.playerPanel.armour,gui.playerPanel.weapon
+    gui.pAmmo,gui.previewItem=gui.playerPanel.ammo,gui.playerPanel.equipped
     gui.syncArmour(M.player.armour or 0)
     addEventHandler("onClientGUIComboBoxAccepted",gui.pArmour,function()
         M.player.armour = fieldNum(gui.pArmour,0)
         refresh()
     end,false)
-    local heldX,heldY,heldWidth = layout.playerPreviewButtonPosition()
-    gui.previewItem = button(tPlayer,"Equipped: Unarmed",heldX,heldY,heldWidth,function() updatePlayerPortrait(1) end)
+    addEventHandler("onClientGUIComboBoxAccepted",gui.pWeapon,function()
+        syncMeta()
+        refresh()
+    end,false)
+    addEventHandler("onClientGUIChanged",gui.pAmmo,function() updatePlayerPortrait() end,false)
     reverseClicks[gui.previewItem] = function() updatePlayerPortrait(-1) end
 
     local settingsPosition = layout.settingsGeometry
@@ -2722,8 +2714,9 @@ local function buildGui()
         {x=407,y=304,w=370,h=158,rowHeight=21,noScrollbar=true})
     local function updateLoadout()
         guiGridListClear(gui.loadout)
+        if gui.playerPanel.summary(function(key,v) addRow(gui.loadout,key,v) end) then return end
         addRow(gui.loadout,"Skin",M.player.skin or 0)
-        addRow(gui.loadout,"Health",gui.pHealth.get())
+        addRow(gui.loadout,"Health",M.player.health or 100)
         addRow(gui.loadout,"Armour",M.player.armour or 0)
         addRow(gui.loadout,"Weapon",weaponName(fieldNum(gui.pWeapon,0)) or "Unarmed")
         addRow(gui.loadout,"Ammunition",fieldNum(gui.pAmmo,0))
@@ -2736,11 +2729,6 @@ local function buildGui()
     end
     gui.updateLoadout = updateLoadout
     layout.onTabSelected(tPlayer,updateLoadout)
-    addEventHandler("onClientGUIChanged",gui.pAmmo,updateLoadout,false)
-    for _,actions in ipairs({clicks,reverseClicks}) do
-        local cycle = actions[gui.pHealth.button]
-        actions[gui.pHealth.button] = function() cycle(); updateLoadout() end
-    end
     local coopPage = shell.coop
     local function coopGrid(x,y,w,h,columns,empty)
         local grid = guiCreateGridList(x,y,w,h,false,coopPage)
@@ -3498,8 +3486,7 @@ DyomEditorApi = {
     setSkin = function(skin)
         if not validPlayerSkins[skin] then return end
         M.player.skin = skin
-        if isElement(previewPlayer) then setElementModel(previewPlayer,skin); previewClothes(previewPlayer) end
-        updatePlayerPortrait()
+        gui.playerPanel.load()
         refresh()
     end,
     cycleEquipped = function(direction) updatePlayerPortrait(direction) end,
@@ -3507,10 +3494,14 @@ DyomEditorApi = {
         syncMeta()
         local fields = {}
         for _,field in ipairs(D.player) do
-            if field.key~="clothes" or M.player.skin==0 then fields[#fields+1] = field end
+            if M.player.skin==0 or (field.key~="clothes" and field.key~="fat" and field.key~="muscle") then
+                fields[#fields+1] = field
+            end
         end
         dyomOpenInspector("Player options",fields,M.player,function(values)
             for key,value in pairs(values) do M.player[key] = value end
+            guiSetText(gui.minute,tostring(M.player.minute or 0))
+            gui.playerPanel.load()
             refresh()
         end)
     end,
