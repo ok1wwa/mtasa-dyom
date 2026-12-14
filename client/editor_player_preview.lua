@@ -8,8 +8,12 @@ local feedWidth = math.min(sw,960)
 local feedHeight = math.floor(feedWidth*sh/sw)
 local crop = math.floor(math.min(feedWidth,feedHeight)*0.63)
 local bg,feed
-local backgroundWidth = math.min(sw,1280)
-local backgroundHeight = math.floor(backgroundWidth*sh/sw)
+local function createBackground()
+    local source = dxCreateScreenSource(sw,sh)
+    -- Keep the preview usable on clients with limited video memory.
+    if not source and sw>1280 then return dxCreateScreenSource(1280,math.floor(1280*sh/sw)) end
+    return source
+end
 local appearance,capture,status
 local showBackground = false
 local dressing,chooseSlot,viewport,drag
@@ -153,13 +157,23 @@ local function framePlayer(stage,ped,ms)
     else
         v.x,v.z=x,z
     end
-    stage.panX,stage.panZ,stage.yaw=v.x,v.z,v.yaw
+    stage.panX,stage.panY,stage.panZ,stage.yaw=v.x,0,v.z,v.yaw
+    if walk and walk.started and not shot then
+        -- Some clips move the skeleton inside the frozen ped. Cancel only
+        -- forward travel, keeping the natural side-to-side sway and bounce.
+        local bx,by=getPedBonePosition(ped,1)
+        if bx and math.abs(bx-stage.x)<4 and math.abs(by-stage.y)<4 then
+            local angle=math.rad(v.yaw)
+            local fx,fy=-math.sin(angle),math.cos(angle)
+            local forward=(bx-stage.x)*fx+(by-stage.y)*fy
+            stage.panX,stage.panY=v.x+fx*forward,fy*forward
+        end
+    end
     -- Narrow the camera lens instead of enlarging pixels from the screen source.
     stage.fov=2*math.deg(math.atan(math.tan(math.rad(25))/v.zoom))
 end
 
--- The catalogue ped is frozen above the map. Play the locomotion clips
--- without root motion so the demo cannot move him out of the portrait.
+local walkDuration=1000
 local walks={
     [0]="WALK_player",[54]="WALK_player",[55]="FatWalk",[56]="MuscleWalk",
     [57]="WALK_rocket",[58]="FatWalk_Rocket",[59]="Musclewalk_rocket",
@@ -181,15 +195,19 @@ function V.walk(style)
     walk={style=style}
 end
 
-local function previewWalk(ped)
+local function previewWalk(ped,stage)
     if not walk or not isElementStreamedIn(ped) then return end
+    local x,y,z=getElementPosition(ped)
+    if x~=stage.x or y~=stage.y or z~=stage.z then
+        setElementPosition(ped,stage.x,stage.y,stage.z,false)
+    end
     if not walk.started then
         local clip=walks[walk.style]
         local block=clip:find("^Fat") and "FAT" or clip:find("^Muscle") and "MUSCULAR"
             or walk.style==138 and "SKATE" or "ped"
-        setPedAnimation(ped,block,clip,2000,true,false,false,false,100)
+        setPedAnimation(ped,block,clip,walkDuration,true,false,false,false,100)
         walk.started=getTickCount()
-    elseif getTickCount()-walk.started>=2000 then
+    elseif getTickCount()-walk.started>=walkDuration then
         setPedAnimation(ped)
         walk=nil
     end
@@ -248,7 +266,9 @@ local function startStage(portrait)
 end
 
 addEventHandler("onClientPreRender",root,function(ms)
-    showBackground = false
+    -- Keep covering the outgoing stage even if the portrait was interrupted
+    -- or the editor closed. A catalogue takes over the screen itself.
+    if not capture and (P.worldReady() or P.isOpen()) then showBackground = false end
     if not canCapture() then
         V.interrupt()
         if animation then status = nil end
@@ -258,8 +278,8 @@ addEventHandler("onClientPreRender",root,function(ms)
         if not P.worldReady() then return end
         if status=="unavailable" then return end
         if status=="ready" and not (dressing and (view.move or view.dirty or walk)) then return end
-        bg = isElement(bg) and bg or dxCreateScreenSource(backgroundWidth,backgroundHeight)
         feed = isElement(feed) and feed or dxCreateScreenSource(feedWidth,feedHeight)
+        bg = isElement(bg) and bg or createBackground()
         if not isElement(bg) or not isElement(feed) then
             status = "unavailable"
             return
@@ -285,10 +305,11 @@ addEventHandler("onClientPreRender",root,function(ms)
             if view.move or view.dirty or drag or walk then capture.idle=0
             else capture.idle=(capture.idle or 0)+ms end
             view.dirty=nil
-            previewWalk(ped)
+            previewWalk(ped,capture.stage)
             framePlayer(capture.stage,ped,ms)
         end
         P.drawStage(capture,ms)
+        showBackground = true
         capture.frames = capture.frames+1
     end
 end)
@@ -321,16 +342,7 @@ end
 
 addEventHandler("onClientHUDRender",root,function()
     local portrait = capture
-    if not portrait then return end
-    if not portrait.stage then
-        if not dxUpdateScreenSource(bg,true) or not startStage(portrait) then
-            status = "unavailable"
-            V.interrupt()
-        end
-        return
-    end
-    if portrait.frames == 0 then return end
-    showBackground = true
+    if not portrait or portrait.frames == 0 then return end
     if portrait.styledAt and (portrait.ready or portrait.frames>=portrait.styledAt+3) and portrait.stage.distance then
         portrait.ready=true
         status = dxUpdateScreenSource(feed,true) and "ready" or "unavailable"
@@ -346,7 +358,16 @@ addEventHandler("onClientHUDRender",root,function()
 end)
 
 addEventHandler("onClientRender",root,function()
-    if (showBackground or (capture and capture.stage)) and isElement(bg) then dxDrawImage(0,0,sw,sh,bg) end
+    -- Save the world after GTA draws its radar but before the editor draws.
+    -- The portrait itself is still sampled before the HUD.
+    if capture and not capture.stage then
+        if not dxUpdateScreenSource(bg,true) or not startStage(capture) then
+            status = "unavailable"
+            V.interrupt()
+        end
+    elseif showBackground and isElement(bg) then
+        dxDrawImage(0,0,sw,sh,bg)
+    end
 end,true,"high+2")
 
 local function slotAt(mx,my)
@@ -441,6 +462,7 @@ end
 addEventHandler("onClientRestore",root,function(cleared)
     if not cleared then return end
     V.interrupt()
+    showBackground = false
     status = nil
 end)
 addEventHandler("onClientResourceStop",resourceRoot,function()

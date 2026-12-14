@@ -108,7 +108,7 @@ function P.workshopHint(left,text)
     dxDrawText(text,28,14,left-14,52,tocolor(236,240,251),1,"default-bold","left","center",true)
 end
 
--- setCameraTarget can take a rendered frame to replace the outgoing stage.
+-- Allow a frame for setCameraTarget and another for world markers to return.
 -- Keep the original camera across an immediate portrait -> catalogue handoff.
 local restoring
 function P.worldReady() return not restoring end
@@ -330,20 +330,25 @@ function P.drawStage(state,ms)
         stage.cameraX,stage.cameraY,stage.cameraZ = P.workshopCamera(stage.x,stage.y,centerZ-0.25,distance,state.workshopLeft)
     else
         local x = stage.x+(stage.panX or 0)
+        local y = stage.y+(stage.panY or 0)
         centerZ = centerZ+(stage.panZ or 0)
-        stage.cameraX,stage.cameraY,stage.cameraZ = x,stage.y-distance,centerZ+distance*(stage.level and 0 or 0.23)
-        setCameraMatrix(stage.cameraX,stage.cameraY,stage.cameraZ,x,stage.y,centerZ,0,stage.fov or 50)
+        stage.cameraX,stage.cameraY,stage.cameraZ = x,y-distance,centerZ+distance*(stage.level and 0 or 0.23)
+        setCameraMatrix(stage.cameraX,stage.cameraY,stage.cameraZ,x,y,centerZ,0,stage.fov or 50)
     end
 end
 
 addEventHandler("onClientPreRender",root,function(ms)
+    -- A release in HUDRender is still displaying the outgoing stage. Only
+    -- count complete frames that started after the restore request.
+    if restoring then restoring.inFrame=true end
     if not session then return end
     if session.stage then P.drawStage(session,ms)
     else P.draw(session,-0.43,0.27,false) end
 end)
 
 addEventHandler("onClientRender",root,function()
-    if restoring then
+    if restoring and restoring.inFrame then
+        restoring.inFrame=false
         restoring.frames=restoring.frames-1
         if restoring.frames==0 then restoring=nil end
     end
