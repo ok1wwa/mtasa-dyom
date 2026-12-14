@@ -3106,6 +3106,8 @@ end)
 addEvent("dyom:missionPackageSaved",true)
 addEventHandler("dyom:missionPackageSaved",resourceRoot,function(key,folder,request)
     DyomDrafts.acknowledge(request)
+    -- Deleting the current mission also sends this event with a false key.
+    if key then playSound("client/missionsaved.wav") end
     PackageEditor.setMission(key,folder)
 end)
 
