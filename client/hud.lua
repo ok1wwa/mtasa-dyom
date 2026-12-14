@@ -4,6 +4,7 @@ local sw, sh = guiGetScreenSize()
 dyomHudProviders = dyomHudProviders or {}   -- other files add functions returning {{text=,color=,scale=,bar={0..1,r,g,b}},...}
 local hud = { objective = nil, idx = 0, total = 0, limit = 0, t0 = 0, banner = nil, sub = nil }
 local savedEnv
+local passedTexture
 
 for _, e in ipairs({ "dyom:objective", "dyom:banner", "dyom:subtitle", "dyom:env", "dyom:parallelStatus", "dyom:inventory", "dyom:rescueState", "dyom:missionClock", "dyom:objectiveCounter" }) do
     addEvent(e, true)
@@ -43,7 +44,10 @@ addEventHandler("dyom:banner", resourceRoot, function(title, subtitle, duration,
     clearMissionHud()
     hud.banner = {title=title,sub=subtitle,t0=getTickCount(),dur=duration or 4000,host=host,ticket=ticket,retryName=retryName}
     hud.banner.passed = title:find("PASSED") ~= nil
-    if hud.banner.passed then playSound("client/missionpassed.mp3") end
+    if hud.banner.passed then
+        playSound("client/missionpassed.mp3")
+        passedTexture = passedTexture or dxCreateTexture("client/ui/mission-passed.png", "argb", true, "clamp")
+    end
 end)
 
 addEventHandler("onClientKey",root,function(key,down)
@@ -193,8 +197,16 @@ addEventHandler("onClientRender", root, function()
             local a = 255
             if age < 300 then a = 255 * age / 300
             elseif not hud.banner.ticket and age > hud.banner.dur - 500 then a = 255 * (hud.banner.dur - age) / 500 end
-            local color = hud.banner.passed and tocolor(255, 215, 80, a) or tocolor(255, 70, 70, a)
-            outlined(hud.banner.title, 0, sh * 0.30, sw, sh * 0.42, color, 4, "bankgothic", "center", "center")
+            if hud.banner.passed and passedTexture then
+                -- Keep the title above the reward and time, even at maximum text scale.
+                local width = math.min(sh * 0.8 * (DyomTextScale or 1), sw * 0.9, sh * 0.96)
+                local height = width * 220 / 1600
+                dxDrawImage((sw - width) / 2, sh * 0.36 - height / 2, width, height,
+                    passedTexture, 0, 0, 0, tocolor(255, 255, 255, a))
+            else
+                local color = hud.banner.passed and tocolor(255, 173, 20, a) or tocolor(255, 70, 70, a)
+                outlined(hud.banner.title, 0, sh * 0.30, sw, sh * 0.42, color, 4, "bankgothic", "center", "center")
+            end
             if hud.banner.sub and hud.banner.sub ~= "" then
                 outlined(hud.banner.sub, 0, sh * 0.43, sw, sh * 0.50, tocolor(255, 255, 255, a), 1.6,
                     "default-bold", "center", "top")
