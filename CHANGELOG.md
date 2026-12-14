@@ -7,6 +7,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Mission editor
 
+- Checkpoint and Set respawn offer automatic or custom names for the resume prompt. Choose Disabled on a checkpoint to keep the previous resume point.
+
 - Show marker previews the arrow above actors, vehicles, pick-ups and objects. Changing its colour or size updates the preview immediately. Cancel restores the saved settings.
 - Move waits for mouse release before reopening the editor and centres the cursor so the same click cannot trigger Move again.
 

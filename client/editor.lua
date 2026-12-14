@@ -1376,6 +1376,10 @@ function editObjective(index, draft, pending)
         if row.type=="warp" and values.warpPlayer~="separate" then
             for slot=2,4 do values["warpVehicle"..slot]=0 end
         end
+        if values.retryMode then
+            local ok,reason=W.applyRetryMode(row.type,values)
+            if not ok then return false,reason end
+        end
         values.type=row.type
         local ok,reason=W.checkObjectiveTargets(missionRowsByGroup(),values,i)
         if not ok then return false,reason end

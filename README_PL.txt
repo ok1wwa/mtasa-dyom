@@ -68,8 +68,11 @@ Nowe cele i kooperacja
 - W kooperacji podejdź do powalonego gracza i naciśnij E w ciągu 25 sekund.
   Jeśli nikt nie może podnieść drużyny albo minie czas na ratowanie hosta,
   misja kończy się porażką.
-- Set respawn zapamiętuje stan misji przed kolejnym celem. Można to
-  również włączyć dla zwykłego Checkpointa. Po porażce host naciska R, aby
+- Set respawn zapamiętuje stan misji przed kolejnym celem. Wybierz nazwę
+  automatyczną (Objective N) lub Custom name i wpisz własną nazwę.
+  W celu Checkpoint te opcje znajdziesz na liście Respawn on completion.
+  Disabled pozostawia poprzedni punkt wznowienia bez zmian.
+  Po porażce host naciska R, aby
   wznowić od ostatniego punktu, T, aby zacząć od początku, lub N, aby wyjść.
   Bez punktu wznowienia R uruchamia misję od początku.
 
