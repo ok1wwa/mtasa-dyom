@@ -119,6 +119,7 @@
  <script src="client/textcolors.lua" type="client" />
  <script src="client/effects.lua" type="client" />
  <file src="client/missionpassed.mp3" />
+ <file src="client/ui/mission-passed.png" />
  <script src="client/hud.lua" type="client" />
  <script src="client/vehicle_trunk.lua" type="client" />
  <script src="client/combat_tactics.lua" type="client" />

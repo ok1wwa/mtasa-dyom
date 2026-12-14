@@ -5,8 +5,9 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## 0.9.3
 
-### Sound effects
+### Mission banner and sound effects
 
+- The Mission Passed banner uses gold lettering with a black outline and scales to fit above the reward and time.
 - A sound plays once when the Mission Passed banner appears in solo or co-op missions.
 - Both editor menus play a click at 50% volume when you select an option. Rapid clicks replace the previous sound to prevent overlap.
 
