@@ -38,6 +38,25 @@ addEventHandler("onClientElementStreamIn", root, function()
     end
 end)
 
+-- Check once after a queued animation starts. The host can still be releasing
+-- movement controls when the server clip arrives. Never restart a later step.
+addEventHandler("onClientElementDataChange",resourceRoot,function(key)
+    if key ~= "dyom:actionStep" then return end
+    local ped = source
+    local step = getElementData(ped,key)
+    if not step or step.kind ~= "animation" or not isElementStreamedIn(ped) then return end
+    local clip = getElementData(ped,"dyom:anim")
+    if not clip or not clip.n then return end
+    setTimer(function()
+        if not isElement(ped) or not isElementStreamedIn(ped) or isPedDead(ped) or isPedInVehicle(ped) then return end
+        local current = getElementData(ped,key)
+        local a = getElementData(ped,"dyom:anim")
+        if not current or current.kind ~= "animation" or not a or a.n ~= clip.n then return end
+        local block,anim = getPedAnimation(ped)
+        if not (block and anim and block:lower()==a.b:lower() and anim:lower()==a.a:lower()) then replay(ped) end
+    end,50,1)
+end)
+
 -- A looping clip that went missing on a copy (an animation packet that came before the actor was in view, or a
 -- local reset) is put back; one-shots are never restarted here (the stream-in replay knows how far they are).
 setTimer(function()

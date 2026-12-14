@@ -7,6 +7,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Changed and fixed
 
+- **Actor action queue** keeps the selected running speed at intermediate waypoints. Movement controls release when a route ends. A one-time check restores a queued animation if it failed to start.
 - **Mission end** restores the player camera if there is no valid camera target.
 - **Legacy vehicle routes** use nearby road or object surfaces to correct small height offsets during playback, including cutscenes. Aircraft and editor recordings keep their recorded heights.
 - **Traffic** starts enabled. Set traffic and Legacy restrictions still control cars and pedestrians.
