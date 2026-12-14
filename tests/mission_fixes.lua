@@ -17,16 +17,17 @@ function setElementData(e,k,v) e[k]=v end
 function removeElementData(e,k) e[k]=nil end
 function isPedDead() return false end
 function getResourceFromName() return false end
-local requests = {}
-function triggerClientEvent(_,event,_,_,kind)
+local requests,vehicleRequest = {},nil
+function triggerClientEvent(_,event,_,id,kind)
+    if event=="dyom:trafficFindSpawn" and kind=="vehicle" then vehicleRequest=id end
     if event=="dyom:trafficFindSpawn" then requests[#requests+1]=kind end
 end
 dofile("traffic.lua")
 dofile("server_traffic.lua")
-local host={}
+local host,guest={x=200},{x=2}
 DyomTraffic._onMissionValidated({objectives={{type="wait"},{type="setTraffic",trafficEnabled=false},
     {type="setTraffic",trafficEnabled=true,pedDensity=0}}})
-triggerClientEvent(host,"dyom:started",resourceRoot,host)
+triggerClientEvent(host,"dyom:started",resourceRoot,host,{guest})
 local function traffic(i,expected)
     requests={}
     triggerClientEvent(host,"dyom:objective",resourceRoot,"",0,i)
@@ -37,6 +38,30 @@ traffic(1,"vehicle,ped")
 traffic(2,"")
 function getTickCount() return 7000 end
 traffic(3,"vehicle")
+local car,driver,occupants
+function createVehicle() car={kind="vehicle",x=0}; return car end
+function createPed() driver={kind="ped"}; return driver end
+function getElementPosition(e) return e.x,0,0 end
+function getDistanceBetweenPoints3D(x,_,_,y) return math.abs(x-y) end
+function getVehicleOccupants() return occupants or {} end
+function isVehicleBlown() return false end
+local function noop() end
+setElementInterior,setElementDimension,setElementSyncer,setVehicleEngineState=noop,noop,noop,noop
+warpPedIntoVehicle,setElementVelocity=noop,noop
+source,client=resourceRoot,host
+events["dyom:trafficSpawnPoint"](vehicleRequest,0,0,0,0,1,2,1)
+assert(car and driver)
+timers[900]()
+events["dyom:trafficGone"](driver,car)
+assert(not car.destroyed,"car vanished next to guest")
+guest.x=120
+occupants={guest}
+events["dyom:trafficGone"](driver,car)
+assert(not car.destroyed,"occupied car vanished")
+occupants={}
+events["dyom:trafficGone"](driver,car)
+assert(car.destroyed and driver.destroyed)
+source,client=nil,nil
 triggerClientEvent(host,"dyom:ended",resourceRoot)
 assert(not host["dyom:trafficHost"])
 

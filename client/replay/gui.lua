@@ -33,7 +33,7 @@ function R.refresh()
     for _,entry in ipairs(R.savedClips()) do
         local row=guiGridListAddRow(list)
         local name=("Unreadable replay #%02d"):format(entry.slot)
-        if entry.duration then
+        if not entry.damaged and entry.duration then
             local date=getRealTime(entry.stamp)
             name=("%02d-%02d-%02d %02d:%02d  #%02d"):format(
                 (date.year+1900)%100,date.month+1,date.monthday,date.hour,date.minute,entry.slot)
@@ -105,6 +105,26 @@ function R.build(page,label,button,hide,restore,grid)
     end
     R.refresh()
 end
+
+local checkedAt
+addCommandHandler("dyomreplays",function(_,arg)
+    local function say(text) outputChatBox("[Replay] "..text,120,220,255) end
+    if R.scanning then return say("Check in progress.") end
+    local remove=arg=="clean"
+    if remove and (not checkedAt or (getTickCount()-checkedAt)%4294967296>60000) then
+        return say("Run /dyomreplays first to identify damaged recordings.")
+    end
+    checkedAt=nil
+    say(remove and "Rechecking damaged recordings..." or "Checking saved recordings...")
+    R.scanClips(remove,function(count)
+        R.refresh()
+        if remove then say("Removed damaged recordings: "..count)
+        elseif count>0 then
+            checkedAt=getTickCount()
+            say("Damaged recordings: "..count..". Use /dyomreplays clean within 60 seconds to delete them.")
+        else say("No checksum failures or incomplete writes detected.") end
+    end)
+end)
 
 local components={"ammo","armour","breath","clock","health","money","weapon","wanted",
     "vehicle_name","area_name","radar","radio","crosshair","help_text","vital_stats"}

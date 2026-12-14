@@ -90,16 +90,6 @@ local function remember(key)
 end
 setTimer(sweep,60000,0)
 
-local function saveMission(key,data)
-    local path = "legacy/" .. key .. ".dat"
-    if fileExists(path) then fileDelete(path) end
-    local f = fileCreate(path)
-    if not f then return false end
-    fileWrite(f,data)
-    fileClose(f)
-    return true
-end
-
 local function playLocal(p,reason)
     local files = {}
     for _,name in ipairs(pathListDir("legacy") or {}) do
@@ -132,17 +122,18 @@ local clientJobs = {}   -- [player] = true while their game is downloading a mis
 -- checks, saves and plays a downloaded .dat; returns false when it is not a playable mission (try another one)
 local function useMission(p,id,data)
     local key = "random_" .. id
-    if not saveMission(key,data) then
+    if DyomLegacy.inUse(key) then return false end
+    local mission,reason,entry = DyomLegacy.convert(data,key)
+    if not mission then
+        outputServerLog("[DYOM Legacy] random mission " .. id .. ": " .. tostring(reason))
+        return false
+    end
+    if not DyomPackages.write("legacy/"..key..".dat",data) then
         finish(p)
         say(p,"Could not save the downloaded mission (legacy folder not writable).")
         return nil
     end
-    local mission,reason,entry = DyomLegacy.load(key)
-    if not mission then
-        outputServerLog("[DYOM Legacy] random mission " .. id .. ": " .. tostring(reason))
-        fileDelete("legacy/" .. key .. ".dat")
-        return false
-    end
+    DyomLegacy.remember(key,entry)
     remember(key)
     finish(p)
     if DyomCore.running[p] then say(p,"Finish your current mission first."); return true end

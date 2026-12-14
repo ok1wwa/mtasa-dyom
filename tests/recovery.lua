@@ -28,10 +28,18 @@ end
 dofile("client/editor_drafts.lua")
 local rows=DyomDrafts.list()
 assert(#rows==5 and rows[1].mission.name=="M7" and rows[5].mission.name=="M3")
+local first=D.request(rows[1].mission)
+local second=D.request(rows[2].mission)
+local pending=D.pending
+D.acknowledge(first)
+assert(D.pending==pending and D.saved~=pending)
+D.acknowledge(second)
+assert(D.saved==pending and not D.pending)
+rows=D.list()
 function fileFlush() return false end
 assert(not D.write("bad") and #D.list()==5)
 files["@dyom-draft-"..rows[1].slot..".dat"]="broken"
-assert(D.list()[1].mission.name=="M6")
+assert(D.list()[1].mission.name==rows[2].mission.name)
 dofile("server_library.lua")
 local L=DyomLibrary
 assert(L.truncate("zażółć",3)=="za" and L.truncate("zażółć",4)=="zaż")

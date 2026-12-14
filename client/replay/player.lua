@@ -121,6 +121,7 @@ local function update(p,id,track)
     else
         p.poses[id]=nil
     end
+    if old and old.mount and not a.mount and isElementAttached(e) then detachElements(e) end
     if a.mount then
         local vehicle=p.elements[a.mount]
         if not isElement(vehicle) then return remove(p,id) end
@@ -179,6 +180,7 @@ end
 
 function R.seek(t)
     local p = R.playing
+    if not p then return end
     R.stopSounds(p)
     R.stopMissionAudio(p)
     R.clearEffects(p)

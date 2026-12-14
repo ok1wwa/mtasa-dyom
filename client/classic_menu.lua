@@ -899,7 +899,7 @@ local function filePage(index)
         if not entry then return {title="Dyom Files",header="Missing",items={link("This mission was removed",nil,true)}} end
         local a = api()
         return {title="Dyom Files",header=short(entry.name,30),items={
-            link("Edit Mission",function() Menu.reset(); a.loadMission(entry.key) end),
+            link("Edit Mission",function() if a.loadMission(entry.key)~=false then Menu.reset() end end),
             link("Play Mission",function() a.playSaved(entry.key) end),
             link("Delete Mission",function()
                 if confirmed("delete"..tostring(entry.key),"Press SPACE again to delete \""..short(entry.name,24).."\".") then
@@ -1394,7 +1394,7 @@ function pages.replays()
     end
     for _,entry in ipairs(R.savedClips()) do
         local name = ("Unreadable replay #%02d"):format(entry.slot)
-        if entry.duration then
+        if not entry.damaged and entry.duration then
             local date = getRealTime(entry.stamp)
             name = ("%04d-%02d-%02d %02d:%02d  %s"):format(date.year+1900,date.month+1,date.monthday,
                 date.hour,date.minute,clock(entry.duration))

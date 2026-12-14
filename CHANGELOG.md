@@ -3,6 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.6
+
+Check replay integrity with /dyomreplays and confirm cleanup with /dyomreplays clean. Preserve discrete playback changes across seeks. Cancel stale cutscene work and let previews continue after an audio timeout. Validate Legacy bytes before replacement, handle mixed-case extensions and use content hashes for the conversion cache.
+
+Traffic now accounts for the footprint of crossing cars and road height after collisions. The classic editor shares the unsaved-project check and Save copy acknowledges the submitted revision.
+
 ## 0.9.5
 
 Five local draft revisions, /dyomdraft recovery as a copy, unsaved-change warnings, independent undo history per project and UTF-8-safe byte limits. Back up the library index, block writes on corruption and support console recovery via dyomrebuild.

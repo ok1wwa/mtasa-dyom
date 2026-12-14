@@ -18,6 +18,7 @@ root,resourceRoot,localPlayer = {},{},{x=1}
 local car = {x=2}
 local world = {vehicle={car},ped={},object={},player={localPlayer}}
 local function noop() end
+addCommandHandler=noop
 function addEventHandler(name,target,fn) handlers[name]=fn end
 function removeEventHandler(name,target,fn) assert(handlers[name]==fn); handlers[name]=nil end
 function getTickCount() return now end
@@ -696,3 +697,11 @@ assert(live==2)
 triggerServerEvent("dyom:editor",resourceRoot,false)
 assert(live==0)
 print("Editor sound markers and blips stay hidden during replay. Real arrow props survive.")
+
+local changes={}
+R.append(clip,changes,{t=0,x=0,y=0,z=0,mount=1})
+R.append(clip,changes,{t=100,x=0,y=0,z=0})
+R.append(clip,changes,{t=200,x=1,y=0,z=0,broken=true})
+R.append(clip,changes,{t=300,x=2,y=0,z=0,broken=true,interior=1})
+assert(#changes==4 and not R.at(changes,100).mount)
+for _,time in ipairs({50,150,250}) do assert(select(3,R.at(changes,time))==0) end

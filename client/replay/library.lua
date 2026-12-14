@@ -1,6 +1,7 @@
 local R = DyomReplay
 local maxSlots,maxSize = 30,64*1024*1024
 local headerSize = 128
+local damaged,candidates = {},{}
 local function path(slot)
     return ("@dyom-replay-%02d.dyr"):format(slot)
 end
@@ -49,7 +50,7 @@ local function header(file)
     local value=fileRead(file,headerSize)
     if type(value)~="string" then return end
     local stamp,duration,digest,title=value:match("^DYR1 (%d+) (%d+) (%x+)%s*(.-)%s*$")
-    if digest and #digest==64 then
+    if digest and #digest==64 and tonumber(stamp)<=2147483647 and tonumber(duration)<2147483648 then
         return tonumber(stamp),tonumber(duration),digest,title~="" and title or nil
     end
 end
@@ -61,7 +62,8 @@ function R.savedClips()
         if file then
             local stamp,duration,_,title=header(file)
             fileClose(file)
-            entries[#entries+1]={slot=slot,stamp=stamp or 0,duration=duration,missionName=title}
+            entries[#entries+1]={slot=slot,stamp=stamp or 0,duration=duration,missionName=title,
+                damaged=not duration or damaged[slot]~=nil}
         end
     end
     table.sort(entries,function(a,b)
@@ -102,23 +104,73 @@ function R.saveClip(clip)
         fileDelete(path(slot))
         return nil,"Could not write replay file."
     end
+    damaged[slot],candidates[slot]=nil,nil
     return slot
 end
 
-function R.loadClip(slot)
+-- Only mark files known to be corrupt. An unavailable file, a short read or
+-- a newer format must never become a bulk deletion candidate.
+local function verify(slot,load)
     local file=fileOpen(path(slot),true)
     if not file then return end
-    local _,_,digest=header(file)
-    local size=fileGetSize(file)-headerSize
-    local data=digest and size>0 and size<=maxSize and fileRead(file,size)
+    local size=fileGetSize(file)
+    local head=size and size>0 and fileRead(file,math.min(size,headerSize))
+    local length=size and size-headerSize
+    local data=length and length>0 and length<=maxSize and fileRead(file,length)
     fileClose(file)
-    if not data or hash("sha256",data)~=digest then return end
+    if size==0 then return nil,"empty" end
+    if not head or #head~=math.min(size,headerSize) then return end
+    if not head:match("^DYR1 ") and not head:match("^%s+$") then return end
+    if length<=0 then return nil,hash("sha256",head) end
+    if not data or #data~=length then return end
+    local digest=head:match("^DYR1 %d+ %d+ (%x+)")
+    local actual=hash("sha256",data)
+    if actual~=digest then return nil,head..actual end
+    if not load then return true end
     local clip=fromJSON(data)
-    if type(clip)~="table" or clip.version~=1 or type(clip.tracks)~="table" then return end
+    if type(clip)~="table" or clip.version~=1 or type(clip.tracks)~="table"
+        or type(clip.duration)~="number" or clip.duration<0 then return end
     local ok,result=pcall(convert,clip,false)
     if ok then return result end
 end
 
+function R.loadClip(slot)
+    local clip,fingerprint=verify(slot,true)
+    damaged[slot]=fingerprint
+    return clip
+end
+
 function R.deleteClip(slot)
-    return fileDelete(path(slot))
+    if not fileDelete(path(slot)) then return false end
+    damaged[slot],candidates[slot]=nil,nil
+    return true
+end
+
+-- One slot per timer tick. Recheck each fingerprint on confirmation so a
+-- replay saved in a reused slot cannot be removed by a previous scan.
+function R.scanClips(confirm,done)
+    if R.scanning then return false end
+    R.scanning=true
+    if not confirm then candidates={} end
+    local slot,count=0,0
+    local function step()
+        slot=slot+1
+        local fingerprint
+        if fileExists(path(slot)) then
+            local _,bad=verify(slot,false)
+            fingerprint=bad
+        end
+        if confirm then
+            if fingerprint and candidates[slot]==fingerprint and R.deleteClip(slot) then
+                count=count+1
+                fingerprint=nil
+            end
+        elseif fingerprint then candidates[slot]=fingerprint; count=count+1 end
+        damaged[slot]=fingerprint
+        if slot<maxSlots then return setTimer(step,100,1) end
+        R.scanning=false
+        done(count)
+    end
+    step()
+    return true
 end

@@ -75,3 +75,12 @@ Nowe nagrania zapisują czas odtwarzania, głośność, pozycję i odnośnik do 
 ## Nazwa misji od 0.9.1
 
 Kolumna **Mission** pokazuje nazwę z chwili rozpoczęcia misji. Zaznacz nagranie, żeby zobaczyć pełną nazwę pod listą. Starsze pliki bez nazwy są oznaczone jako **Unknown**. Zachowaj starsze nagrania do porównań, a do sprawdzenia wysiadania i drive-by nagraj nową próbę.
+
+## Sprawdzanie zapisów
+
+Polecenie `/dyomreplays` sprawdza sumy kontrolne powtórek i szuka przerwanych
+zapisów. Wynik pojawia się na czacie. Biblioteka oznacza wykryte uszkodzenia
+jako „Unreadable replay”. Polecenie `/dyomreplays clean` w ciągu 60 sekund od
+zakończenia kontroli usuwa tylko ponownie sprawdzone, niezmienione uszkodzone
+nagrania. Pliki nieznanego formatu oraz pliki, których nie udało się odczytać,
+pozostają na dysku. Możesz je sprawdzić osobno.

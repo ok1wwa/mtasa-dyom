@@ -727,6 +727,7 @@ local function releaseGlue(s)
 end
 
 local function clearCur(s)
+    s.cutsceneLoaded=nil
     s.pickupPointers, s.objectiveInteract = {}, nil
     if isElement(s.animationActor) then
         actorAnimation(s.animationActor)
@@ -3597,7 +3598,7 @@ end)
 addEvent("dyom:cutsceneReady",true)
 addEventHandler("dyom:cutsceneReady",resourceRoot,function(objective)
     local s = client and running[client]
-    if s and s.idx == objective and s.cutsceneLoaded then s.cutsceneLoaded() end
+    if source==resourceRoot and s and not s.failed and not s.done and s.idx == objective and s.cutsceneLoaded then s.cutsceneLoaded() end
 end)
 
 -- the host's game finished the player route (every point reached or given up as unreachable)
@@ -4003,7 +4004,7 @@ addEventHandler("dyom:exportMissionPackage",resourceRoot,function()
 end)
 
 addEvent("dyom:copyMissionPackage",true)
-addEventHandler("dyom:copyMissionPackage",resourceRoot,function(draft)
+addEventHandler("dyom:copyMissionPackage",resourceRoot,function(draft,request)
     local p = client
     if not packageRequest(p) then return end
     local author = accountOf(p)
@@ -4044,7 +4045,7 @@ addEventHandler("dyom:copyMissionPackage",resourceRoot,function(draft)
     index[folder] = {name=mission.name,author=author,objectives=#mission.objectives,folder=folder,managed=true}
     if not saveIndex(index) then rollback(); return msg(p,"Could not update the mission library.") end
     packageEditorKeys[p] = folder
-    triggerClientEvent(p,"dyom:missionPackageSaved",resourceRoot,folder,folder)
+    triggerClientEvent(p,"dyom:missionPackageSaved",resourceRoot,folder,folder,tonumber(request))
     sendPackageCatalog(p,folder,Packages.catalog(folder))
     msg(p,"Saved a copy as " .. folder .. "/mission.json.")
 end)

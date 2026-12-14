@@ -669,7 +669,7 @@ function P.segProject(seg, x, y, dFrom, dTo)
 end
 
 -- best lane for an arbitrary world position + heading (degrees, MTA convention). a, b, lane or nil
-function P.nearestCarLane(x, y, headingDeg)
+function P.nearestCarLane(x, y, headingDeg, z)
     local hx, hy = -sin(math.rad(headingDeg)), cos(math.rad(headingDeg))
     local bestA, bestB, bestL, bestScore = nil, nil, nil, 1e9
     local list = P.carConnsNear(x, y)
@@ -684,10 +684,10 @@ function P.nearestCarLane(x, y, headingDeg)
                 for l = 1, lanes do
                     local seg = buildSegment(a, b, c, (travelLanes(a, c) == 0) and 0 or l, true)
                     local arc, _, dist = P.segProject(seg, x, y)
-                    local _, _, _, dx, dy = P.segPoint(seg, arc)
+                    local _, _, sz, dx, dy = P.segPoint(seg, arc)
                     local dot = dx * hx + dy * hy
-                    if dot > 0.5 then
-                        local score = dist + (1 - dot) * 6
+                    if dot > 0.5 and (not z or abs(sz-z)<3.5) then
+                        local score = dist + (1 - dot) * 6 + (z and abs(sz-z) or 0)
                         if score < bestScore then bestScore, bestA, bestB, bestL = score, a, b, seg.lane end
                     end
                 end
