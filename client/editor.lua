@@ -1015,7 +1015,7 @@ local function editEntity(group,index,title)
         attackRadiusPreview = nil
         previewRotation(originalRotation)
     end,queueButton,function(key,value)
-        if not attackRadiusPreview then return end
+        if not attackRadiusPreview or value == nil then return end
         if key == "attackRadius" then attackRadiusPreview.radius = value end
         if key == "showAttackRadius" then attackRadiusPreview.visible = value end
         if key == "sightMode" then attackRadiusPreview.mode = value end
@@ -1031,12 +1031,12 @@ end
 -------------------------------------------------------------------------------
 -- Cutscene camera: frame positioning (free camera) and preview
 -------------------------------------------------------------------------------
-function showEditor()
+function showEditor(skipHistory)
     if editor.active and isElement(gui.window) then
         layout.setVisible(true)
         showCursor(true)
     end
-    refresh()
+    refresh(skipHistory == true)
 end
 
 local function beginWaypoints(row,key,subject,onFinish)
@@ -1114,9 +1114,9 @@ local function setCutsceneCamera(index,draft,onReturn)
     if dyomCameraBusy() then return end
     if not draft then dyomCloseInspector() end
     enterCameraView()
-    dyomCaptureCamera(row,row.cameraMoves,function()
-        showEditor()
-        if onReturn and editor.active and not editor.testing then onReturn() end
+    dyomCaptureCamera(row,row.cameraMoves,function(captured)
+        showEditor(onReturn ~= nil)
+        if onReturn and editor.active and not editor.testing then onReturn(captured) end
     end)
 end
 
@@ -1131,7 +1131,7 @@ local function prepareCutscenePreview(row,onReturn)
         if not isElement(actor) then return false,("Actor ID %s does not exist."):format(tostring(row.target)) end
     end
     local function finish()
-        showEditor()
+        showEditor(onReturn ~= nil)
         if onReturn and editor.active and not editor.testing then onReturn() end
     end
     return true,nil,function()
@@ -1154,10 +1154,26 @@ local function cameraLengthChanged(draft,values)
     return values.mode=="linear" and values.cameraMoves~=1+#(D.cameraPoints(draft.cameraPath) or {})
 end
 
-function editObjective(index, draft)
+function editObjective(index, draft, pending)
     local i = index or selectedIndex(gui.objectives)
     local row = i and M.objectives[i]
     if not row then return say("Select an objective first.") end
+    -- Only the initial inspector can roll back an insertion, even across camera sessions.
+    local function markChanged()
+        if pending then pending.changed = true end
+    end
+    local function reopen(changed)
+        if changed then markChanged() end
+        if M.objectives[i] == row then editObjective(i,draft,pending) end
+    end
+    local function cancel()
+        if not pending or M.objectives[i] ~= row then return end
+        if pending.changed then record(); return end
+        if not spliceRows("objectives",i,{},{[i]=true}) then return end
+        refresh()
+        local previous = pending.selected
+        layout.selectRows(layout.objectives,previous and {previous} or {},previous,true)
+    end
     local cameraAction, radiusMarker
     local radiusTarget, radiusValue = row.target, row.radius or 3
     local originalMarker = approachMarkers[i]
@@ -1193,22 +1209,22 @@ function editObjective(index, draft)
             if gunner and values.gunnerAnchor == "ground" then
                 if dyomCameraBusy() then return false,"Finish the current camera session first." end
                 for key,value in pairs(values) do draft[key] = value end
-                local function reopenGround() if M.objectives[i] == row then editObjective(i,draft) end end
                 return true,nil,function()
                     layout.setVisible(false)
                     showCursor(false)
                     local started = DyomGlueEditor.startGround(("Objective ID %d - gunner position"):format(i),M.player.skin,
                         {x=draft.gunnerGX,y=draft.gunnerGY,z=draft.gunnerGZ,rz=draft.gunnerRz},function(result)
                         if result then
+                            markChanged()
                             draft.gunnerGX,draft.gunnerGY,draft.gunnerGZ,draft.gunnerRz = result.x,result.y,result.z,result.rz
                         end
-                        showEditor()
-                        reopenGround()
+                        showEditor(pending ~= nil)
+                        reopen()
                     end)
                     if not started then
-                        showEditor()
+                        showEditor(pending ~= nil)
                         say("Finish the current camera or route tool first.")
-                        reopenGround()
+                        reopen()
                     end
                 end
             end
@@ -1218,13 +1234,13 @@ function editObjective(index, draft)
             for key,value in pairs(values) do draft[key] = value end
             local initial = gunner and {x=draft.gunnerX,y=draft.gunnerY,z=draft.gunnerZ,rx=0,ry=0,rz=draft.gunnerRz}
                 or {x=draft.glueX,y=draft.glueY,z=draft.glueZ,rx=draft.glueRx,ry=draft.glueRy,rz=draft.glueRz}
-            local function reopen() if M.objectives[i] == row then editObjective(i,draft) end end
             return true,nil,function()
                 layout.setVisible(false)
                 showCursor(false)
                 local started = DyomGlueEditor.start(("Objective ID %d - position on the vehicle"):format(i),car,M.player.skin,initial,
                     nil,function(result)
                     if result then
+                        markChanged()
                         if gunner then
                             draft.gunnerX,draft.gunnerY,draft.gunnerZ,draft.gunnerRz = result.x,result.y,result.z,result.rz
                         else
@@ -1232,11 +1248,11 @@ function editObjective(index, draft)
                             draft.glueRx,draft.glueRy,draft.glueRz = result.rx,result.ry,result.rz
                         end
                     end
-                    showEditor()
+                    showEditor(pending ~= nil)
                     reopen()
                 end)
                 if not started then
-                    showEditor()
+                    showEditor(pending ~= nil)
                     say("Finish the current camera or route tool first.")
                     reopen()
                 end
@@ -1247,9 +1263,6 @@ function editObjective(index, draft)
         if not draft then
             draft = {}
             for key,value in pairs(row) do draft[key] = value end
-        end
-        local function reopen()
-            if M.objectives[i] == row then editObjective(i,draft) end
         end
         local function updateDraft(values)
             for key,value in pairs(values) do draft[key] = value end
@@ -1285,17 +1298,19 @@ function editObjective(index, draft)
             if not DyomCarrec.canRecordModel(car.model) then return false,"This vehicle model does not support routes." end
             if dyomCameraBusy() then return false,"Finish the current camera session first." end
             for key,value in pairs(values) do draft[key] = value end
-            local function reopen() if M.objectives[i] == row then editObjective(i,draft) end end
             return true,nil,function()
                 layout.setVisible(false)
                 showCursor(false)
                 local started = DyomVehicleDraw.draw(draft,car,("Objective %d route"):format(i),function(changes)
-                    if changes then for key,value in pairs(changes) do draft[key] = value end end
-                    showEditor()
+                    if changes then
+                        markChanged()
+                        for key,value in pairs(changes) do draft[key] = value end
+                    end
+                    showEditor(pending ~= nil)
                     reopen()
                 end)
                 if not started then
-                    showEditor()
+                    showEditor(pending ~= nil)
                     say("Finish the current camera or route tool first.")
                     reopen()
                 end
@@ -1329,6 +1344,20 @@ function editObjective(index, draft)
             end
         end
     end
+    local function changed(key,value)
+        if pending and not pending.changed then
+            local initial = (draft or row)[key]
+            if initial == nil then
+                for _,field in ipairs(inspectorFields) do
+                    if field.key == key then initial = field.default; break end
+                end
+            end
+            if tostring(initial) ~= tostring(value) then markChanged() end
+        end
+        if row.type == "approach" and (key == "target" or (key == "radius" and type(value) == "number")) then
+            updateRadius(key,value)
+        end
+    end
     dyomOpenInspector(("Objective ID %d – %s"):format(i,D.names[row.type]),inspectorFields,draft or row,function(values)
         if row.type=="cutscene" then
             if cameraLengthChanged(draft,values) then
@@ -1354,7 +1383,10 @@ function editObjective(index, draft)
         for key,value in pairs(values) do row[key] = value end
         closeRadius()
         refresh()
-    end,nil,closeRadius,cameraAction,row.type == "approach" and updateRadius or nil,nil,{skin=function(target)
+    end,nil,function()
+        closeRadius()
+        cancel()
+    end,cameraAction,changed,nil,{skin=function(target)
         local actor = row.type == "actorAnimation" and M.peds[target]
         return actor and actor.model or M.player.skin
     end})
@@ -1415,9 +1447,10 @@ local function addObjective(kind)
     end
     local index = insertObjective(o,anchor)
     if not index then return end
-    refresh()
+    local openForm = kind ~= "clearWantedLevel" and kind ~= "disableWantedLevel"
+    refresh(openForm)
     layout.selectRows(layout.objectives,{index},index,true)
-    if kind ~= "clearWantedLevel" and kind ~= "disableWantedLevel" then editObjective(index) end
+    if openForm then editObjective(index,nil,{selected=selected}) end
 end
 
 
@@ -1511,9 +1544,9 @@ end
 
 addEventHandler("dyom:missionAudioStatsChanged",resourceRoot,refreshStats)
 
-function refresh()
+function refresh(skipHistory)
     DyomObjectsEditor.sync(M)
-    record()
+    if not skipHistory then record() end
     refreshStats()
     if gui.updateLoadout then gui.updateLoadout() end
     guiGridListClear(gui.actors)
