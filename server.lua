@@ -1803,6 +1803,11 @@ local function releaseCutsceneMotion(s)
 end
 
 local function stopCutsceneMotion(s)
+    -- The host waits hidden at the camera (parkHostAtCamera): that freeze belongs to the parking and is undone by
+    -- returnHost. Taking the parked, frozen host as the cutscene's element here (the next cutscene after one that
+    -- parked a host who was in a car) saved "frozen" as their normal state, and the end of the cutscenes froze
+    -- them for good: the player ran on the spot next to their car or bike.
+    if s.hostPark then return end
     local vehicle = getPedOccupiedVehicle(s.player)
     local element = s.player
     if vehicle then
