@@ -1,4 +1,4 @@
-DYOM MTA 0.9.4
+DYOM MTA 0.9.5
 Rozbudowa dołączonego resource’u dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
 
 Edytor ma jeden ciemny motyw z niebieskim oznaczeniem aktywnej zakładki.
@@ -368,3 +368,18 @@ Walka i AI aktorów / policji (0.3.7.0)
 - Policja: nie szuka osłon; strzela rzadziej (dłuższe pauzy); pałką uderza co ok. 1,7 s.
 - 0.3.8.1: po postawieniu checkpointu w świecie edytor otwiera się z zaznaczonym celem, ale
   okno edycji celu nie otwiera się już samo (Edit otwiera je ręcznie).
+
+Kopie robocze i odzyskiwanie
+- Edytor zapisuje lokalnie pięć ostatnich różnych wersji projektu, wspólnie
+  dla wszystkich misji. Zapis co 30 sekund obejmuje zatwierdzone zmiany
+  i pola misji. Zastosuj zmiany w panelach przed wyjściem.
+- /dyomdraft wyświetla listę. /dyomdraft 1 otwiera najnowszą kopię,
+  /dyomdraft 2 poprzednią itd. Przed zapisem wybierz nową nazwę.
+  Kopia nie zawiera zewnętrznych plików audio, obrazów i tłumaczeń.
+- Gdy są niezapisane zmiany, powtórz zamknięcie lub zmianę projektu
+  w ciągu 8 sekund albo zapisz misję przez Ctrl+S.
+- Serwer odzyskuje indeks z mission_library_v2.json.recovery. Gdy obie
+  wersje są uszkodzone, blokuje zapis. W konsoli serwera wpisz dyomrebuild,
+  aby zachować uszkodzone pliki z końcówką .damaged i przeskanować missions.
+  Odbudowa wykorzystuje index.json i dane zapisane w plikach misji.
+  Informacje dostępne wyłącznie w utraconym indeksie mogą przepaść.

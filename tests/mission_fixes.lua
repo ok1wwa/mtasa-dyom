@@ -57,7 +57,7 @@ events.onClientRender()
 assert(table.concat(image,",")=="0,0,1920,1080")
 events["dyom:picture"]("test","ready",{size=25})
 events.onClientRender()
-assert(table.concat(image,",")=="720,220,480,640")
+assert(image[1]==720 and image[2]==220 and image[3]==480 and image[4]==640)
 
 local phone,walking,animation
 function createObject(id) assert(id==330); phone={}; return phone end
