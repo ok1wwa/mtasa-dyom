@@ -18,10 +18,10 @@ local function replay(ped)
     if type(a) ~= "table" or not a.b or not a.a or isPedDead(ped) then return end
     local elapsed = offset and math.max(0, getTickCount() + offset - (a.s or 0)) or 0
     local time = a.t or -1
-    if not a.l and time > 0 then
+    if time > 0 then
         if elapsed >= time then
             -- over: only a pose that holds its last frame is still visible
-            if not a.f then return end
+            if a.l or not a.f then return end
             setPedAnimation(ped, a.b, a.a, -1, false, false, a.i, true)
             setPedAnimationProgress(ped, a.a, 1)
             return

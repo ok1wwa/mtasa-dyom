@@ -1,4 +1,4 @@
-DYOM MTA 0.9.3
+DYOM MTA 0.9.4
 Rozbudowa dołączonego resource’u dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
 
 Edytor ma jeden ciemny motyw z niebieskim oznaczeniem aktywnej zakładki.

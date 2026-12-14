@@ -147,3 +147,10 @@ seated=false
 action(4,0,0,0)
 assert(not ped.driveby and not ped.vehicle_fire and not ped.vehicle_look_left)
 print("Remote gait, scripted animation and drive-by handoff passed.")
+
+emit("dyom:clock",5000)
+source=ped
+ped["dyom:anim"]={b="TEST",a="expired",t=1000,l=true,s=3000}
+setPedAnimation(ped)
+timers[1000]()
+assert(not ped.name,"expired finite loop restarted")

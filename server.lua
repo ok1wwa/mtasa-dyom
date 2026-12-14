@@ -885,9 +885,11 @@ local function personalPickup(s,list,data,onCollect)
         claimed[player] = data.respawn == 0 and restored and restored[player] or nil
         visuals(player,not claimed[player])
     end)
-    -- a player rejoining the mission sees the pickup too (as not collected yet)
+    -- One-time pickups stay claimed after a reconnect.
     s.joinHooks = s.joinHooks or {}
     s.joinHooks[#s.joinHooks+1] = function(player)
+        local seen = data.index and s.collected[data.index]
+        if data.respawn == 0 and type(seen)=="table" then claimed[player]=seen[player] end
         if isElement(shape) then visuals(player,not claimed[player]) end
     end
     after(s,100,function()
@@ -2876,7 +2878,7 @@ captureRetryPoint = function(s,o)
             local state = entityState(ped)
             state.dead,state.armour = isPedDead(ped),getPedArmor(ped)
             state.task = getElementData(ped,"dyom:task")
-            state.actions = s.actorActions[ped] and copyFields(s.actorActions[ped])
+            state.actions = DyomRetry.captureAction(s.actorActions[ped],now)
             state.weapon,state.ammo = getPedWeapon(ped),getPedTotalAmmo(ped)
             occupiedSeat(s,ped,state)
             point.peds[id] = state
@@ -2949,8 +2951,7 @@ restoreRetryPoint = function(s,point)
             if state.weapon > 0 and state.ammo > 0 then giveWeapon(ped,state.weapon,state.ammo,true) end
             if type(state.task) == "table" then setElementData(ped,"dyom:task",state.task,true,"deny") end
             if state.actions then
-                local actions = state.actions
-                s.actorActions[ped] = {steps=actions.steps,index=actions.current and actions.index-1 or actions.index}
+                s.actorActions[ped] = DyomRetry.resumeAction(state.actions,now)
             else
                 s.actorActions[ped] = nil
             end
@@ -3411,7 +3412,7 @@ local function keepRejoinSlot(s, p)
         if weapon and weapon > 0 then weapons[#weapons+1] = {weapon,math.max(ammo or 0,1)} end
     end
     s.dropped = s.dropped or {}
-    s.dropped[getPlayerSerial(p)] = {name=getPlayerName(p),expires=getTickCount()+REJOIN_MINUTES*60000,weapons=weapons,
+    s.dropped[getPlayerSerial(p)] = {oldPlayer=p,name=getPlayerName(p),expires=getTickCount()+REJOIN_MINUTES*60000,weapons=weapons,
         skin=s.guestSkins[p],previous=s.guestPrevious[p],armour=getPedArmor(p)}
 end
 
@@ -3421,9 +3422,9 @@ local function rejoinSlot(p)
     for host,s in pairs(running) do
         local entry = s.dropped and s.dropped[serial]
         if entry then
-            if getTickCount() > entry.expires or s.failed or s.done or not isElement(host) then
+            if getTickCount() > entry.expires or s.done or not isElement(host) then
                 s.dropped[serial] = nil
-            else
+            elseif not s.failed then
                 return s,entry,serial
             end
         end
@@ -3449,8 +3450,10 @@ local function rejoinGuest(s, p, entry, serial)
     local ok = spawnParticipant(s,p,0)
     if not ok then
         leaveGuest(s,p,true,true)
+        s.dropped[serial] = entry
         return msg(p,"Could not bring you back into the mission.")
     end
+    DyomRetry.rebind(s,entry.oldPlayer,p)
     -- next to the host, with half health and the weapons from before
     local host = s.player
     local x,y,z = getElementPosition(host)
@@ -3657,7 +3660,7 @@ end)
 addEventHandler("dyom:retryDecision",resourceRoot,function(ticket,retry,restart)
     if source ~= resourceRoot or not client or type(retry) ~= "boolean" then return end
     local s = running[client]
-    if not s or not s.retryTicket or ticket ~= s.retryTicket then return end
+    if not s or not s.failed or not s.retryTicket or ticket ~= s.retryTicket then return end
     s.retryTicket = nil
     if retry then startMission(client,s.m,s.pays,s.members,false,not restart and s.retryPoint or nil,nil,s.package)
     else stopMission(client,true) end
