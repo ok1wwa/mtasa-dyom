@@ -50,18 +50,28 @@ end
 
 -- "crouch" toggles ducking. GTA needs a moment to duck or stand up, and isPedDucked only changes when it
 -- has; pressing again before that toggled straight back (the twitching behind cover). One press per 900 ms.
+-- GTA ignores the press while the ped holds aim, and a fighting ped aims nearly all the time, so it never
+-- ducked: around a press aim and fire are let go (C.ducking), then it aims again from the crouch.
 C.duckedAt = setmetatable({}, { __mode = "k" })
+C.DUCK_PRESS_MS = 260
+function C.ducking(ped)
+    local last = C.duckedAt[ped]
+    return last ~= nil and getTickCount() - last < C.DUCK_PRESS_MS
+end
 function C.crouch(ped, enabled)
     enabled = enabled and true or false
-    if isPedDucked(ped) == enabled then return end
+    if isPedDucked(ped) == enabled then return C.ducking(ped) end
     local now = getTickCount()
     local last = C.duckedAt[ped]
-    if last and now - last < 900 then return end
+    if last and now - last < 900 then return C.ducking(ped) end
     C.duckedAt[ped] = now
+    setPedControlState(ped, "aim_weapon", false)
+    setPedControlState(ped, "fire", false)
     setPedControlState(ped, "crouch", true)
     setTimer(function()
         if isElement(ped) and isElementSyncer(ped) then setPedControlState(ped, "crouch", false) end
     end, 80, 1)
+    return true
 end
 
 -- Can a ped on foot get to the target's height? Without a path map, a target well above (a roof, a ledge,
@@ -477,13 +487,15 @@ function C.gunfight(ped, st, target, o)
 
     -- behind low cover: duck between bursts and stand up to fire; behind a wall: crouch while hidden.
     -- In the open some fighters (more of the ones holding a post) fire from a crouch.
-    if st.kneels == nil then st.kneels = math.random() < (o.hold and 0.5 or 0.25) end
+    if st.kneels == nil then st.kneels = math.random() < (o.hold and 0.7 or 0.45) end
+    local pressing
     if spot then
-        if spot.peek then C.crouch(ped, not exposed)
-        else C.crouch(ped, not bursting) end
+        if spot.peek then pressing = C.crouch(ped, not exposed)
+        else pressing = C.crouch(ped, not bursting) end
     else
-        C.crouch(ped, st.kneels and distance > 6)
+        pressing = C.crouch(ped, st.kneels and distance > 5)
     end
+    if pressing then aiming, bursting = false, false end
     setElementRotation(ped, 0, 0, rotationTo(x, y, tx, ty), "default", true)
     local spread = o.spread or 0.3
     if o.actorSpread then

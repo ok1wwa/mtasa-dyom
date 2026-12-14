@@ -48,6 +48,18 @@ assert(ped.presses == 1,"already crouched")
 C.crouch(ped,false)
 assert(ped.presses == 2 and ped.controls.crouch,"stands up when asked")
 
+-- 1b. a fighter that kneels in the open lets go of aim for the press, then aims and fires from the crouch
+local kneeler = {kind="ped",x=0,y=0,z=1,weapon=31}
+local kst = {kneels=true,noCoverUntil=1e12,fire={mode="burst",startT=now-1000,untilT=now+5000}}
+local enemy = {kind="player",x=15,y=0,z=1}
+C.gunfight(kneeler,kst,enemy,{range=35,accuracy=80,noCover=true})
+assert(kneeler.presses == 1 and kneeler.controls.crouch,"kneels")
+assert(not kneeler.controls.aim_weapon and not kneeler.controls.fire,"no aim while pressing crouch (GTA ignores it)")
+now = now+300; runTimers(); kneeler.ducked = true
+C.gunfight(kneeler,kst,enemy,{range=35,accuracy=80,noCover=true})
+assert(kneeler.presses == 1 and not kneeler.controls.crouch,"stays down")
+assert(kneeler.controls.aim_weapon,"aims from the crouch")
+
 -- 2. targets out of reach (up on a roof) are not rushed
 assert(C.reachable(1,2.5) and not C.reachable(1,6) and C.reachable(5,1.5) and not C.reachable(10,1))
 local fighter = {kind="ped",x=0,y=0,z=1}
