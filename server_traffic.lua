@@ -28,7 +28,14 @@ end
 -- Traffic is simulated only where the host has the world loaded.
 local function trafficPlayers(s)
     if isLivingPlayer(s.host) and getElementInterior(s.host) == 0
-        and (not s.dim or getElementDimension(s.host) == s.dim) then return {s.host} end
+        and (not s.dim or getElementDimension(s.host) == s.dim) then
+        local players = {s.host}
+        for _,p in ipairs(s.members) do
+            if p ~= s.host and isLivingPlayer(p) and getElementInterior(p)==0
+                and getElementDimension(p)==s.dim then players[#players+1]=p end
+        end
+        return players
+    end
     return {}
 end
 
@@ -165,7 +172,7 @@ local function requestClientSpawn(s, kind, player)
     if not isElement(player) or not s.dim or getElementInterior(player) ~= 0 then return end
     spawnReqId = spawnReqId + 1
     pendingSpawns[spawnReqId] = {
-        host = s.host,
+        session = s, host = s.host,
         player = player,
         kind = kind,
         expires = getTickCount() + 3000,
@@ -182,7 +189,7 @@ addEventHandler("dyom:trafficSpawnPoint", resourceRoot, function(reqId, sx, sy, 
     pendingSpawns[reqId] = nil
 
     local s = sessions[req.host]
-    if not s or not s.enabled or not s.dim then return end
+    if not s or req.session ~= s or not s.enabled or not s.dim or getTickCount() > req.expires then return end
     if client ~= s.host or #trafficPlayers(s)==0 then return end
     sx, sy, sz, rot = tonumber(sx), tonumber(sy), tonumber(sz), tonumber(rot) or 0
     if not (sx and sy and sz) then return end
@@ -210,7 +217,13 @@ addEventHandler("dyom:trafficGone", resourceRoot, function(ped, veh)
     if not s then return end
     for i = #s.vehicles, 1, -1 do
         local u = s.vehicles[i]
-        if u.ped == ped and u.vehicle == veh then
+        if u.ped == ped and u.vehicle == veh and isElement(veh) then
+            local x,y,z = getElementPosition(veh)
+            local players = trafficPlayers(s)
+            if #players == 0 or nearAnyone(players,x,y,z,70) then return end
+            for _,occupant in pairs(getVehicleOccupants(veh) or {}) do
+                if getElementType(occupant) == "player" then return end
+            end
             destroyTrafficUnit(u)
             table.remove(s.vehicles, i)
             return

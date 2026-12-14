@@ -3,7 +3,9 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
-## Unreleased
+## 0.9.3
+
+Traffic checks the road height and direction, indexes nearby obstacles every 100 ms and keeps steering per frame. Preserve pitch and roll over slopes. Protect nearby co-op guests and occupied cars during cleanup. Discard delayed spawn replies from previous runs.
 
 ### Changed
 
