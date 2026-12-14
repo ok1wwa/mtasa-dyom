@@ -456,7 +456,7 @@ local function fieldItem(field,draft,setValue,catalogue)
             beginTyping(label,number(tonumber(get()) or field.default or 0),true,function(text)
                 local number = tonumber(text)
                 if not number or number ~= number then return false,"Enter a number." end
-                local value = D.read(field,clamp(number,field.min,field.max))
+                local value = D.read(field,field.allowZero and number==0 and 0 or clamp(number,field.min,field.max))
                 if value == nil then return false,("%s: %s to %s%s."):format(label,field.min,field.max,
                     field.float and "" or ", whole numbers") end
                 set(value)
@@ -719,6 +719,11 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
         if recorded then info = {("Recorded route: %.1fs, %.0fm"):format(recorded.duration,recorded.distance)} end
     end
     entry = push(function()
+        if row.type=="cutscene" then
+            for index,key in pairs(keys) do
+                if D.linearCameraFields[key] then items[index].disabled = draft.mode~="linear" end
+            end
+        end
         if entry.focus then
             for index,key in pairs(keys) do if key == entry.focus then entry.index = index end end
             entry.focus = nil
@@ -1342,10 +1347,10 @@ function pages.coop()
         end),
         link("Start Co-op",function() a.coopStart() end),
         separator("Lobby"),
-        infoLine(getPlayerName(localPlayer):gsub("#%x%x%x%x%x%x","").." - Host"),
+        infoLine(getPlayerName(localPlayer):gsub("#%x%x%x%x%x%x","").." - 1 (host)"),
     }
     for _,row in ipairs(coop.lobby or {}) do
-        items[#items+1] = infoLine(("%s - %s"):format(tostring(row.name),row.joined and "Joined" or "Invited"))
+        items[#items+1] = infoLine(("%s - %s"):format(tostring(row.name),row.joined and ("Joined ("..row.number..")") or "Invited"))
     end
     return {title="Co-op",header="Co-op",items=items}
 end
@@ -1463,7 +1468,7 @@ local function activate(index)
     if not selectable(item) then return end
     entry.index = index or entry.index
     if item.disabled then return toast("Not available right now.") end
-    if item.run then item.run() end
+    if item.run then dyomEditorClick(); item.run() end
     invalidate()
 end
 
@@ -1473,7 +1478,7 @@ local function adjust(direction)
     local item = page.items[entry.index]
     if not selectable(item) or item.disabled then return end
     local fn = direction < 0 and item.left or item.right
-    if fn then fn() end
+    if fn then dyomEditorClick(); fn() end
     invalidate()
 end
 
@@ -1483,7 +1488,7 @@ addEventHandler("onClientKey",root,function(key,down)
         if key:find("^mouse") or key:find("^f%d+$") then return end
         cancelEvent()
         if not down then return end
-        if key == "enter" or key == "num_enter" then finishTyping()
+        if key == "enter" or key == "num_enter" then dyomEditorClick(); finishTyping()
         elseif key == "backspace" then
             typing.text = typing.text:gsub("[%z\1-\127\194-\244][\128-\191]*$","")
             typing.fresh = false
@@ -1494,12 +1499,12 @@ addEventHandler("onClientKey",root,function(key,down)
     if key == "mouse1" or key == "mouse2" then
         if not isCursorShowing() then return end
         if not hovered then
-            if key == "mouse2" and down and hoverArea then back(); cancelEvent() end
+            if key == "mouse2" and down and hoverArea then dyomEditorClick(); back(); cancelEvent() end
             return
         end
         cancelEvent()
         if not down then return end
-        if key == "mouse2" then return back() end
+        if key == "mouse2" then dyomEditorClick(); return back() end
         if hovered.arrow then
             local page,entry = currentPage()
             if page then entry.index = hovered.index end
@@ -1523,7 +1528,7 @@ addEventHandler("onClientKey",root,function(key,down)
     elseif key == "arrow_l" then if down then adjust(-1) end
     elseif key == "arrow_r" then if down then adjust(1) end
     elseif key == "space" then if down then activate() end
-    elseif key == "f" or key == "enter" or key == "num_enter" or key == "backspace" then if down then back() end
+    elseif key == "f" or key == "enter" or key == "num_enter" or key == "backspace" then if down then dyomEditorClick(); back() end
     else handled = false end
     if handled then cancelEvent() end
 end,true,"high+1")

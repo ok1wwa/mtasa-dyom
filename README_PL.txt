@@ -42,6 +42,22 @@ oraz stan drzwi i paneli.
 Narzędzia trasy znajdują się w sekcji Vehicle route.
 
 Nowe cele i kooperacja
+- W Objectives > Vehicles > Place player in vehicle pole Player określa,
+  kogo przenieść. Gracz 1 to host, także w trybie solo. Goście dostają
+  numery 2–4 według kolejności zaproszeń wśród osób, które dołączyły.
+  Numery widać w lobby. Po starcie misji pozostają stałe, także po
+  rozłączeniu, powrocie do gry i ponowieniu misji.
+  * Team (host first) daje hostowi miejsce wybrane w Seat. Goście zajmują
+    wolne miejsca pasażerów. Kto się nie zmieści, stanie obok auta.
+    To domyślne ustawienie dla starszych misji.
+  * Wybierz numer 1–4, aby przenieść tylko tę osobę do auta z pola Vehicle.
+    Jeśli tego gracza nie ma, gra przechodzi do następnego celu.
+  * Separate vehicles przypisuje hostowi auto z pola Vehicle. Dla graczy
+    2–4 wybierz inne pojazdy lub Skip, aby pominąć daną osobę.
+    Ustaw Seat na Driver, żeby każdy prowadził własne auto. Ustawienie
+    miejsca jest wspólne dla wszystkich przypisanych pojazdów.
+  Jeśli prowadzić ma NPC, wybierz Passenger 1 lub inne miejsce pasażera.
+  Zajęte przez NPC miejsce nie zostanie zwolnione na potrzeby teleportu.
 - W Objectives > Events wybierz Parallel objectives. Ustaw dwa zadania,
   ich typy i identyfikatory elementów. Misja przejdzie dalej po ukończeniu
   obu zadań w dowolnej kolejności. Użycie obiektu wymaga E w jego pobliżu.
@@ -228,8 +244,16 @@ Animacje i wygląd
   Wybierz Place waypoints w kolejce, aby ustawić trasę konkretnego kroku.
   Po zakończeniu kolejki wraca zwykłe AI. Cel przypisujący aktorowi nowe
   zadanie lub ruch może zakończyć kolejkę wcześniej.
-- Dla skina 0 Player options zawiera kategorię ubrania i listę elementów.
-  W Vehicles → Edit selected można wybrać podstawowy i dodatkowy kolor.
+- Player → General zawiera punkt startowy, zdrowie, pancerz i wyposażenie.
+  Godzinę i minuty rozpoczęcia misji ustawisz w Settings obok pogody.
+- W Player → Appearance przeciągnij postać, aby ją obrócić. Front view
+  przywraca widok z przodu. Kliknij głowę, tułów, nogi lub buty CJ-a,
+  aby wybrać kategorię. Ubrania zmienisz z listy albo przez Previous / Next.
+  Pełna lista kategorii zawiera również dodatki i tatuaże. Ubrania, Fat
+  i Muscle są dostępne dla skina 0. Zmiana skina zachowuje ustawienia CJ-a.
+- Player → Skills pozwala zmieniać kondycję i poziomy umiejętności.
+  Wybierz Manual, aby użyć suwaka lub wpisać dokładną wartość od 0 do 1000.
+- W Vehicles → Edit selected można wybrać podstawowy i dodatkowy kolor.
 - Change time / weather w kategorii Events zmienia pogodę, godzinę albo oba
   ustawienia. Wybierz Unchanged dla pogody lub wpisz -1 w polu godziny,
   jeśli dane ustawienie ma pozostać bez zmian.
@@ -254,8 +278,6 @@ Etapy i cele
   Move forward ustala prosty odcinek ruchu od pozycji i kierunku celu.
   Dla pojazdu wyznacz go na przejezdnym odcinku drogi. Dystans 0 zostawia
   ruch celu jego bieżącemu zachowaniu.
-- Ubrania wymagają skina CJ (0). Przykładowy wpis w Player options to
-  16,moto,moto. Więcej elementów garderoby rozdziel średnikiem.
 
 Cutscenki (cel Cutscene)
 - Dodaj cel Cutscene w zakładce Objectives i ustaw tryb kamery, czas trwania
@@ -266,21 +288,35 @@ Cutscenki (cel Cutscene)
 - Wolna kamera: mysz obraca widok, W A S D poruszają, Spacja i LCtrl zmieniają
   wysokość, LShift przyspiesza, LAlt zwalnia. Enter zatwierdza klatkę,
   Backspace albo prawy przycisk myszy anuluje przy zamkniętym menu.
-  Tryb linear prosi najpierw o klatkę początkową,
-  a potem o końcową.
-- Smooth (Linear) łagodnie rozpędza i wyhamowuje kamerę w trybie Linear.
+- W trybie Linear wybierz Linear moves (1–8), a potem Set camera position.
+  Dla trzech ruchów zatwierdź kolejno cztery punkty. Czas Duration dzieli się
+  równo między ruchy. Zmiana liczby ruchów wymaga potwierdzenia nowej trasy.
+  Anulowanie w dowolnym punkcie zachowuje poprzednią trasę.
+- Aby poprawić jeden punkt zapisanej trasy Linear, wybierz go na liście
+  Edit point i kliknij Set camera position. Enter zatwierdza tylko ten punkt.
+  Prawy przycisk myszy lub Backspace anuluje zmianę kadru. Wybierz Entire path,
+  jeśli chcesz ustawić całą trasę lub zmienić liczbę ruchów.
+- Preview w oknie edycji odtwarza całą scenę z bieżącymi zmianami i pokazuje
+  numery punktów bieżącego odcinka. Po zakończeniu albo przerwaniu podglądu
+  klawiszem Backspace wrócisz do edycji. Zapisz zmiany przez Apply changes.
+- Field of view określa początkowy kąt widzenia, a End FOV końcowy (20–120°).
+  Wartość 0 w End FOV oznacza taki sam kąt jak na początku. Kółkiem myszy
+  ustawisz kąt osobno dla każdego punktu. Mniejszy kąt daje zbliżenie.
+- Ease in & Ease out łagodnie rozpędza i wyhamowuje kamerę przy każdym
+  punkcie. Wyłącz tę opcję, aby kamera przechodziła przez punkty bez zwalniania.
 - Na początku cutscenki zatrzymywana jest postać na piechotę albo pojazd,
   którym kieruje gracz. Sterowanie wraca po zakończeniu sekwencji.
 - U otwiera lub zamyka menu podczas pracy wolnej kamery. Przy zamkniętym
   menu lewy przycisk myszy przenosi postać do aktualnej pozycji kamery.
-- Tryby: static (stała kamera), linear (płynny ruch od klatki początkowej do
-  końcowej), follow actor i follow player (stała kamera śledzi cel wzrokiem),
+- Tryby: static (stała kamera), linear (ruch między punktami),
+  follow actor i follow player (stała kamera śledzi cel wzrokiem),
   actor first person, actor third person, player first person
   i player third person (widok z oczu lub zza pleców).
-- Tryby aktora używają pola Actor ID. Aktor musi istnieć na etapie cutscenki.
-- W edytorze fioletowe znaczniki pokazują położenie kamery, a w trybie
-  linear także koniec ujęcia. Przy perspektywie pierwszej i trzeciej osoby
-  znacznik pojawia się przy pozycji wybranego aktora lub starcie gracza.
+- W trybach aktora wybierz aktora z listy Actor ID. Musi być dostępny
+  na etapie cutscenki.
+- W zakładce Effects opcja Show view cone in editor pokazuje przy każdej
+  kamerze fioletowy obrys kadru. Strzałki łączą kolejne punkty ujęcia.
+  Dla trybów śledzenia podgląd korzysta z pozycji postaci w edytorze.
 - Po upływie Duration następuje kolejny cel. Napisy pojawiają się na dole
   ekranu przez całe ujęcie.
 - Podczas cutscenki gracz nie steruje postacią, nie traci zdrowia, a HUD jest

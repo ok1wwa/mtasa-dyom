@@ -1486,8 +1486,56 @@ DyomLegacy.objective.legacyWalk = function(s,o,p)
     end,s.objTimers)
 end
 
--- "Sit in car" / "Enter car" / "Leave car" player actions. DYOM picks the nearest car of the
--- current stage; the other co-op players take the free seats next to the host.
+-- An actor walking to a car already owns the assigned seat. The boarding
+-- timer starts the route only if the actor can actually take the wheel.
+function DyomLegacy.reservedSeats(s,car)
+    local reserved = {}
+    for _,entry in ipairs(s.legacyPending or {}) do
+        if s.vehs[entry.veh] == car and isElement(entry.ped) and not isPedDead(entry.ped) then
+            reserved[entry.seat] = true
+        end
+    end
+    return reserved
+end
+
+-- Shared by Telecar (objective 9) and the player actions in objective 22.
+function DyomLegacy.seatTeam(s,car,requested)
+    local host = s.player
+    local reserved = DyomLegacy.reservedSeats(s,car)
+    local capacity = getVehicleMaxPassengers(car) or 0
+    local function available(seat)
+        if seat > capacity or reserved[seat] then return false end
+        local occupant = getVehicleOccupant(car,seat)
+        return not occupant or occupant == host or DyomCore.active(s,occupant)
+    end
+    local seat = requested
+    if not available(seat) then
+        seat = nil
+        for i=1,capacity do
+            if available(i) then seat = i; break end
+        end
+    end
+    -- Recheck players already in this car too, including a guest driving it.
+    for _,guest in ipairs(s.members or {}) do
+        if DyomCore.active(s,guest) and getPedOccupiedVehicle(guest) == car then
+            local current = getPedOccupiedVehicleSeat(guest)
+            if current == 0 or current == seat or reserved[current] then removePedFromVehicle(guest) end
+        end
+    end
+    if not seat or getPedOccupiedVehicle(host) ~= car or getPedOccupiedVehicleSeat(host) ~= seat then
+        if isPedInVehicle(host) then removePedFromVehicle(host) end
+        setElementInterior(host,getElementInterior(car))
+        if not seat or not warpPedIntoVehicle(host,car,seat) then
+            local x,y,z = getElementPosition(car)
+            setElementPosition(host,x+2,y,z+0.5)
+            seat = nil
+        end
+    end
+    DyomCore.seatGuests(s,car,seat or 0)
+    return seat
+end
+
+-- Player actions use the host's nearest live mission vehicle in this interior.
 DyomLegacy.objective.legacySeat = function(s,o,p)
     local function done() DyomCore.after(s,150,function() DyomCore.advance(p) end,s.objTimers) end
     if o.seatAction == 0 then
@@ -1497,34 +1545,18 @@ DyomLegacy.objective.legacySeat = function(s,o,p)
         return done()
     end
     local x,y,z = getElementPosition(p)
-    local best,range
-    for _,vehicle in pairs(s.vehs) do
-        if isElement(vehicle) and not isVehicleBlown(vehicle) and getElementDimension(vehicle) == s.dim then
+    local best,range,bestId
+    for id,vehicle in pairs(s.vehs) do
+        if isElement(vehicle) and not isVehicleBlown(vehicle) and getElementDimension(vehicle) == s.dim
+            and getElementInterior(vehicle) == getElementInterior(p) then
             local vx,vy,vz = getElementPosition(vehicle)
             local d = getDistanceBetweenPoints3D(x,y,z,vx,vy,vz)
-            if not range or d < range then best,range = vehicle,d end
-        end
-    end
-    if not best then return done() end
-    if getPedOccupiedVehicle(p) ~= best then
-        local seat = o.seat
-        local occupant = getVehicleOccupant(best,seat)
-        if occupant and occupant ~= p then
-            -- the chosen seat is taken: another free PASSENGER seat. The driver's seat only when the
-            -- mission chose it: a player who picked a passenger seat never ends up driving.
-            seat = nil
-            for i=1,getVehicleMaxPassengers(best) or 0 do
-                if not getVehicleOccupant(best,i) then seat = i; break end
+            if not range or d < range or (d == range and id < bestId) then
+                best,range,bestId = vehicle,d,id
             end
         end
-        if seat then
-            if isPedInVehicle(p) then removePedFromVehicle(p) end
-            setElementInterior(p,getElementInterior(best))
-            warpPedIntoVehicle(p,best,seat)
-        end
     end
-    local seat = getPedOccupiedVehicleSeat(p)
-    if DyomCore.seatGuests and seat then DyomCore.seatGuests(s,best,seat) end
+    if best and DyomCore.active(s,p) then DyomLegacy.seatTeam(s,best,o.seat) end
     done()
 end
 

@@ -27,6 +27,7 @@ local function showCursor(visible)
 end
 local preview = {}
 local waypointRoutes = {}
+local cameraGuides = {}
 local showWaypointGuides = true
 local previewActors = {}
 local previewPlayer
@@ -196,6 +197,18 @@ local function describe(o)
     elseif t == "missionItemDeliver" then d = ("Deliver item ID %d"):format(o.itemId or 1)
     elseif t == "retryPoint" and o.retryName and o.retryName ~= "" then d = o.retryName
     elseif t == "enter" then d = "Enter Vehicle ID " .. tostring(o.target)
+    elseif t == "warp" then
+        if o.warpPlayer == "separate" then
+            local assignments = {"P1: "..o.target}
+            for slot=2,4 do
+                local id = o["warpVehicle"..slot] or 0
+                if id > 0 then assignments[#assignments+1] = "P"..slot..": "..id end
+            end
+            d = "Vehicle IDs ("..table.concat(assignments,", ")..")"
+        else
+            local who = (o.warpPlayer or 0) == 0 and "Team" or ("Player "..o.warpPlayer)
+            d = who.." in Vehicle ID "..tostring(o.target)
+        end
     elseif t == "destroy" then d = "Destroy Vehicle ID " .. tostring(o.target)
     elseif t == "cutscene" then d = "Cutscene: " .. tostring(o.mode) .. " (" .. tostring(o.seconds) .. "s)"
     elseif t == "vehicleRoute" and o.routeAction == "stop" then d = "Stop route"
@@ -419,6 +432,7 @@ function clearPreview()
     for _, e in ipairs(preview) do if isElement(e) then destroyElement(e) end end
     preview = {}
     waypointRoutes = {}
+    cameraGuides = {}
     previewPlayer = nil
     if dyomSyncCarrecPreviews then dyomSyncCarrecPreviews(nil,false) end
 end
@@ -450,18 +464,31 @@ local function previewActorVehicle(index,vehicleId,seat,glueId)
 end
 
 local function cutscenePoints(o,visit)
-    if D.cameraFrameModes[o.mode] then
+    if o.mode=="linear" or o.mode=="static" then
         if D.framed(o,false) then
-            visit(o.cx,o.cy,o.cz,o.cameraInterior,"")
+            visit(o.cx,o.cy,o.cz,o.cameraInterior,"",o.lx,o.ly,o.lz,o.fov)
         end
-        if o.mode == "linear" and D.framed(o,true) then
-            visit(o.ex,o.ey,o.ez,o.endCameraInterior," END")
+        if o.mode=="linear" and D.framed(o,true) then
+            for index,p in ipairs(D.cameraPoints(o.cameraPath) or {}) do
+                visit(p[1],p[2],p[3],p[8]," · "..(index+1),p[4],p[5],p[6],p[7])
+            end
+            visit(o.ex,o.ey,o.ez,o.endCameraInterior," END",o.elx,o.ely,o.elz,D.cameraEndFov(o))
         end
         return
     end
     local actorMode = D.cameraActorModes[o.mode]
     local subject = actorMode and M.peds[o.target or 0] or (not actorMode and M.start)
-    if subject then visit(subject.x,subject.y,subject.z+1.4,subject.interior or subject.int,"") end
+    local tracked = D.cameraFrameModes[o.mode]
+    if tracked and not D.framed(o,false) then return end
+    local x,y,z,lx,ly,lz = dyomCameraSubjectPose(o,previewActors[o.target],previewPlayer)
+    if x then
+        local int = tracked and o.cameraInterior or (subject and (subject.interior or subject.int))
+        visit(x,y,z,int,"",lx,ly,lz,o.fov)
+    elseif tracked then
+        visit(o.cx,o.cy,o.cz,o.cameraInterior,"",o.lx,o.ly,o.lz,o.fov)
+    elseif subject then
+        visit(subject.x,subject.y,subject.z+1.4,subject.interior or subject.int,"")
+    end
 end
 
 local function objectivePoint(o)
@@ -520,10 +547,7 @@ local function objectiveAnchor(index)
 end
 
 local function previewClothes(ped)
-    if M.player.skin~=0 then return end
-    for _, item in ipairs(D.clothing(M.player.clothes or "") or {}) do
-        addPedClothes(ped,item[2],item[3],item[1])
-    end
+    if (M.player.skin or 0)==0 then V.style(ped,M.player.clothes,M.player.fat,M.player.muscle) end
 end
 
 local function createTeleportGlow(x,y,z,objective)
@@ -619,8 +643,11 @@ function rebuildPreview()
     for i, o in ipairs(M.objectives) do
         mapPoint(objectiveAnchor(i),2,246,190,67,0)
         if o.type == "cutscene" then
-            cutscenePoints(o,function(x,y,z,int,suffix)
+            local guides = {}
+            cameraGuides[o] = guides
+            cutscenePoints(o,function(x,y,z,int,suffix,lx,ly,lz,fov)
                 local camera = add(createObject(cutsceneCameraModel,x,y,z),int)
+                guides[#guides+1] = {x,y,z,interior=int,suffix=suffix,lx=lx,ly=ly,lz=lz,fov=fov,camera=camera}
                 if camera then
                     setElementCollisionsEnabled(camera,false)
                     setElementFrozen(camera,true)
@@ -867,9 +894,19 @@ addEventHandler("onClientRender", root, function()
     for i, pk in ipairs(M.pickups) do tag("Pick-up #" .. i,pk.x,pk.y,pk.z+1.1,100,220,255,pk.interior) end
     for i, o in ipairs(M.objectives) do
         if o.type == "cutscene" then
-            cutscenePoints(o,function(x,y,z,int,suffix)
-                tag("CUTSCENE ID " .. i .. suffix,x,y,z+0.45,220,165,255,int)
-            end)
+            local previous
+            for _,p in ipairs(cameraGuides[o] or {}) do
+                local x,y,z = p[1],p[2],p[3]
+                tag("CUTSCENE ID "..i..p.suffix,x,y,z+0.45,220,165,255,p.interior)
+                local int = (p.interior and p.interior>=0 and p.interior) or (M.start and M.start.int) or interior
+                if o.showCameraCone~=false and int==interior and p.lx and getDistanceBetweenPoints3D(px,py,pz,x,y,z)<120 then
+                    dyomDrawCameraCone(x,y,z,p.lx,p.ly,p.lz,p.fov)
+                    if previous then drawWaypointArrow(previous,p,tocolor(205,146,255,200)) end
+                    previous = p
+                else
+                    previous = nil
+                end
+            end
         elseif o.x then tag("Obj " .. i,o.x,o.y,o.z+1,255,220,80,o.interior) end
     end
 
@@ -1056,6 +1093,18 @@ local function cutsceneReady(row)
     return true
 end
 
+-- showEditor rebuilds the preview objects when the camera session ends.
+local function enterCameraView()
+    editor.tool,editor.placement = nil,nil
+    layout.setVisible(false)
+    showCursor(false)
+    for _,guides in pairs(cameraGuides) do
+        for _,point in ipairs(guides) do
+            if isElement(point.camera) then setElementAlpha(point.camera,0) end
+        end
+    end
+end
+
 local function setCutsceneCamera(index,draft,onReturn)
     local row = draft or (index and M.objectives[index])
     if not row or row.type ~= "cutscene" then return say("Select a cutscene objective first.") end
@@ -1063,59 +1112,46 @@ local function setCutsceneCamera(index,draft,onReturn)
         return say("This camera mode follows its subject and needs no camera frame.")
     end
     if dyomCameraBusy() then return end
-    dyomCloseInspector()
-    editor.tool,editor.placement = nil,nil
-    layout.setVisible(false)
-    showCursor(false)
-    local linear = row.mode == "linear"
+    if not draft then dyomCloseInspector() end
+    enterCameraView()
+    dyomCaptureCamera(row,row.cameraMoves,function()
+        showEditor()
+        if onReturn and editor.active and not editor.testing then onReturn() end
+    end)
+end
+
+-- Validate before closing the form so an incomplete shot keeps its edits.
+local function prepareCutscenePreview(row,onReturn)
+    if dyomCameraBusy() then return false,"Finish the current camera session first." end
+    local ready, reason = cutsceneReady(row)
+    if not ready then return false,reason end
+    local actor
+    if D.cameraActorModes[row.mode] then
+        actor = previewActors[row.target]
+        if not isElement(actor) then return false,("Actor ID %s does not exist."):format(tostring(row.target)) end
+    end
     local function finish()
         showEditor()
         if onReturn and editor.active and not editor.testing then onReturn() end
     end
-    local function storeFrame(frame,interior,last,lastInterior)
-        row.cx,row.cy,row.cz,row.lx,row.ly,row.lz = unpack(frame)
-        row.fov = (last or frame).fov
-        row.cameraInterior = interior
-        if last then
-            row.ex,row.ey,row.ez,row.elx,row.ely,row.elz = unpack(last)
-            row.endCameraInterior = lastInterior
-        end
+    return true,nil,function()
+        enterCameraView()
+        if not dyomStartCutscene(row,actor,{preview=true,onFinish=finish}) then finish() end
     end
-    local first = D.framed(row,false) and {row.cx,row.cy,row.cz,row.lx,row.ly,row.lz} or nil
-    local started = dyomStartFreeCam(linear and "START frame" or "Camera frame",first,function(frame)
-        if not frame then return finish() end
-        local interior = getElementInterior(localPlayer)
-        if not linear then
-            storeFrame(frame,interior)
-            return finish()
-        end
-        local second = D.framed(row,true) and {row.ex,row.ey,row.ez,row.elx,row.ely,row.elz} or frame
-        local again = dyomStartFreeCam("END frame",second,function(last)
-            if last then storeFrame(frame,interior,last,getElementInterior(localPlayer)) end
-            finish()
-        end,frame.fov)
-        if not again then finish() end
-    end,row.fov)
-    if not started then finish() end
 end
 
 local function previewCutscene()
     local i = selectedIndex(gui.objectives)
     local row = i and M.objectives[i]
     if not row or row.type ~= "cutscene" then return say("Select a cutscene objective first.") end
-    if dyomCameraBusy() then return end
-    local ready, reason = cutsceneReady(row)
-    if not ready then return say(reason) end
-    local actor
-    if D.cameraActorModes[row.mode] then
-        actor = previewActors[row.target]
-        if not isElement(actor) then return say(("Actor ID %s does not exist."):format(tostring(row.target))) end
-    end
+    local ok,reason,play = prepareCutscenePreview(row)
+    if not ok then return say(reason) end
     dyomCloseInspector()
-    editor.tool,editor.placement = nil,nil
-    layout.setVisible(false)
-    showCursor(false)
-    if not dyomStartCutscene(row,actor,{preview=true,onFinish=showEditor}) then showEditor() end
+    play()
+end
+
+local function cameraLengthChanged(draft,values)
+    return values.mode=="linear" and values.cameraMoves~=1+#(D.cameraPoints(draft.cameraPath) or {})
 end
 
 function editObjective(index, draft)
@@ -1212,15 +1248,29 @@ function editObjective(index, draft)
             draft = {}
             for key,value in pairs(row) do draft[key] = value end
         end
+        local function reopen()
+            if M.objectives[i] == row then editObjective(i,draft) end
+        end
+        local function updateDraft(values)
+            for key,value in pairs(values) do draft[key] = value end
+        end
         cameraAction = {label="Set camera position",run=function(values)
             if not D.cameraFrameModes[values.mode] then
                 return false,"Select a camera mode with an editable frame."
             end
             if dyomCameraBusy() then return false,"Finish the current camera session first." end
-            for key,value in pairs(values) do draft[key] = value end
-            setCutsceneCamera(i,draft,function()
-                if M.objectives[i] == row then editObjective(i,draft) end
-            end)
+            if (values.cameraPoint or 0)>0 and cameraLengthChanged(draft,values) then
+                return false,"Select Entire path to change the number of moves."
+            end
+            updateDraft(values)
+            return true,nil,function() setCutsceneCamera(i,draft,reopen) end
+        end}
+        cameraAction.second = {label="Preview",run=function(values)
+            if cameraLengthChanged(draft,values) then
+                return false,"Record the new path before previewing it."
+            end
+            updateDraft(values)
+            return prepareCutscenePreview(draft,reopen)
         end}
     end
     if row.type == "vehicleRoute" then
@@ -1258,27 +1308,41 @@ function editObjective(index, draft)
                 size=values.pictureSize,seconds=values.seconds,fade=values.pictureFade})
         end}
     end
-    local inspectorFields=D.inspector(row.type)
-    if row.type=="enter" then
+    local inspectorFields = row.type=="cutscene" and dyomCutsceneFields(draft,M.peds) or D.inspector(row.type)
+    if row.type=="enter" or row.type=="warp" then
         for index,field in ipairs(inspectorFields) do
-            if field.key=="target" then
+            if field.key=="target" or field.key:match("^warpVehicle") then
                 local choice={}
                 for key,value in pairs(field) do choice[key]=value end
-                choice.label="Vehicle"
-                choice.values={}
+                local optional = field.key~="target"
+                if not optional then choice.label="Vehicle" end
+                choice.values=optional and {0} or {}
                 for id in ipairs(M.vehicles) do choice.values[#choice.values+1]=id end
-                local current=tonumber((draft or row).target) or field.default
-                if current and not M.vehicles[current] then choice.values[#choice.values+1]=current end
+                local current=tonumber((draft or row)[field.key]) or field.default
+                if current>0 and not M.vehicles[current] then choice.values[#choice.values+1]=current end
                 choice.optionLabel=function(id)
+                    if id==0 then return "Skip" end
                     local vehicle=M.vehicles[id]
                     return vehicle and ("%d: %s"):format(id,vehicle.name or "Vehicle") or ("%d: Unavailable"):format(id)
                 end
                 inspectorFields[index]=choice
-                break
             end
         end
     end
     dyomOpenInspector(("Objective ID %d – %s"):format(i,D.names[row.type]),inspectorFields,draft or row,function(values)
+        if row.type=="cutscene" then
+            if cameraLengthChanged(draft,values) then
+                return false,"Use Set camera position to record the new number of moves."
+            end
+            if D.cameraActorModes[values.mode] and not M.peds[values.target] then
+                return false,"Choose an existing actor for this mode."
+            end
+            draft.cameraMoves,values.cameraMoves = nil,nil
+            draft.cameraPoint,values.cameraPoint = nil,nil
+        end
+        if row.type=="warp" and values.warpPlayer~="separate" then
+            for slot=2,4 do values["warpVehicle"..slot]=0 end
+        end
         if O.OBJECTIVE_TYPES[row.type] then
             local object = DyomObjectsEditor.rows()[values.target]
             if not object then return false,("Object ID %d does not exist."):format(values.target) end
@@ -1378,7 +1442,8 @@ function syncMeta()
         M.timerSeconds = math.max(5,math.floor(fieldNum(gui.timerSeconds,600)))
     end
     M.player.weapon = fieldNum(gui.pWeapon,0)
-    M.player.ammo,M.player.health = fieldNum(gui.pAmmo,100),tonumber(gui.pHealth.get()) or 100
+    M.player.ammo = fieldNum(gui.pAmmo,100)
+    M.player.minute = math.max(0,math.min(59,math.floor(fieldNum(gui.minute,0))))
     if M.player.equippedWeapon~=nil then M.player.equippedWeapon=D.initialEquipped(M.player) end
 end
 
@@ -1507,7 +1572,8 @@ local function applyMissionToGui()
     gui.syncArmour(pl.armour or 0)
     selectNumber(gui.pWeapon,pl.weapon or 0)
     guiSetText(gui.pAmmo, tostring(pl.ammo or 100))
-    gui.pHealth.set(tostring(pl.health or 100))
+    guiSetText(gui.minute,tostring(pl.minute or 0))
+    gui.playerPanel.load()
     refresh()
 end
 
@@ -1905,9 +1971,8 @@ function updatePlayerPortrait(direction)
     end
     guiSetText(gui.previewItem,"Equipped: "..(weaponName(equipped) or ("Item "..equipped)))
     guiSetEnabled(gui.previewItem,#choices>1)
-    guiSetVisible(gui.previewItem,true)
     local outfit = M.player.skin==0 and M.player.clothes or ""
-    V.set(M.player.skin or 0,outfit or "",equipped)
+    V.set(M.player.skin or 0,outfit or "",equipped,M.player.fat,M.player.muscle)
     if isElement(previewPlayer) then
         if equipped==0 then setPedWeaponSlot(previewPlayer,0)
         else givePedWeapon(previewPlayer,equipped,1,true) end
@@ -2272,49 +2337,17 @@ local function buildGui()
     end,false)
     layout.registerMissionSummary(gui.name)
     rowLabel(shell.settings,"Weather",20,220,58)
-    gui.weather = numberMenu(shell.settings,82,222,160,0,22,
+    gui.weather = numberMenu(shell.settings,82,222,123,0,22,
         function(id) return D.weatherNames[id+1] or ("Weather " .. id) end,M.weather)
-    rowLabel(shell.settings,"Hour",258,220,42)
-    gui.hour = edit(shell.settings,M.hour,305,220,65)
-
-    local function updatePlayerSkin(skin)
-        if not validPlayerSkins[skin] or skin == M.player.skin then return end
-        M.player.skin = skin
-        if isElement(previewPlayer) then
-            setElementModel(previewPlayer,skin)
-            previewClothes(previewPlayer)
-        end
-        updatePlayerPortrait()
-    end
-    label(tPlayer,"Primary weapon",10,108,181); gui.pWeapon = numberMenu(tPlayer,10,131,181,0,46,weaponName,0)
-    addEventHandler("onClientGUIComboBoxAccepted",gui.pWeapon,function()
+    rowLabel(shell.settings,"Hour",215,220,33)
+    gui.hour = edit(shell.settings,M.hour,249,220,37)
+    rowLabel(shell.settings,"Min",296,220,30)
+    gui.minute = edit(shell.settings,M.player.minute or 0,330,220,40)
+    addEventHandler("onClientGUIBlur",gui.minute,function()
         syncMeta()
-        refresh()
+        guiSetText(gui.minute,tostring(M.player.minute))
     end,false)
-    label(tPlayer,"Ammo",199,108,85); gui.pAmmo = edit(tPlayer,100,199,131,85)
-    addEventHandler("onClientGUIChanged",gui.pAmmo,function() updatePlayerPortrait() end,false)
-    gui.pHealth = cycleButton(tPlayer,"Health: ",{"20","50","100","200"},10,72,181)
-    gui.pHealth.set("100")
-    button(tPlayer,"Player options",199,72,181,function()
-        syncMeta()
-        local fields = {}
-        for _,field in ipairs(D.player) do
-            if field.key~="clothes" or M.player.skin==0 then fields[#fields+1] = field end
-        end
-        dyomOpenInspector("Player options",fields,M.player,function(values)
-            for key,value in pairs(values) do M.player[key] = value end
-            refresh()
-        end)
-    end)
-    button(tPlayer,"Select equipment",10,164,370,function()
-        syncMeta()
-        dyomOpenEquipment(M.player,function(values)
-            M.player.armour,M.player.weapons = values.armour,values.weapons
-            if M.player.equippedWeapon~=nil then M.player.equippedWeapon=D.initialEquipped(M.player) end
-            gui.syncArmour(values.armour)
-            refresh()
-        end)
-    end)
+
     local missionDescriptionLabel=label(tMission,"Description",11,90,369)
     guiSetFont(missionDescriptionLabel,"default-normal")
     guiLabelSetVerticalAlign(missionDescriptionLabel,"center")
@@ -2348,22 +2381,48 @@ local function buildGui()
         showCursor(false)
         if not dyomStartFreeCam("Freecam",nil,showEditor) then showEditor() end
     end)
-    button(tPlayer,"Starting point",10,40,181,function() syncMeta(); setTool("start") end)
-    button(tPlayer,"Select skin",199,40,181,function()
-        P.browse("Player skins","ped",P.skins(),M.player.skin or 0,function(item)
-            updatePlayerSkin(item.model)
-            refresh()
-        end,nil,{})
-    end)
-    label(tPlayer,"Armour",292,108,88)
-    gui.pArmour = guiCreateComboBox(292,131,88,164,"",false,tPlayer)
+    gui.playerPanel=dyomBuildPlayerPanel({
+        label=label,edit=edit,button=button,combo=guiCreateComboBox,
+        player=function() return M.player end,
+        weapon=function(x,y,w) return numberMenu(tPlayer,x,y,w,0,46,weaponName,0) end,
+        switch=function()
+            if gui.previewItem then
+                syncMeta()
+                updatePlayerPortrait()
+            end
+        end,
+        preview=function()
+            if layout.dressing then
+                local p=M.player
+                V.set(p.skin or 0,p.clothes or "",D.initialEquipped(p),p.fat,p.muscle)
+            elseif gui.updateLoadout then gui.updateLoadout() end
+        end,
+        record=function()
+            if layout.dressing and isElement(previewPlayer) then previewClothes(previewPlayer) end
+            record()
+        end,
+        start=function() syncMeta(); setTool("start") end,
+        skin=function()
+            syncMeta()
+            P.browse("Player skins","ped",P.skins(),M.player.skin or 0,function(item)
+                DyomEditorApi.setSkin(item.model)
+            end,nil,{})
+        end,
+        equipment=function() DyomEditorApi.equipment() end,
+        cycle=function() updatePlayerPortrait(1) end,
+    })
+    gui.pArmour,gui.pWeapon=gui.playerPanel.armour,gui.playerPanel.weapon
+    gui.pAmmo,gui.previewItem=gui.playerPanel.ammo,gui.playerPanel.equipped
     gui.syncArmour(M.player.armour or 0)
     addEventHandler("onClientGUIComboBoxAccepted",gui.pArmour,function()
         M.player.armour = fieldNum(gui.pArmour,0)
         refresh()
     end,false)
-    local heldX,heldY,heldWidth = layout.playerPreviewButtonPosition()
-    gui.previewItem = button(tPlayer,"Equipped: Unarmed",heldX,heldY,heldWidth,function() updatePlayerPortrait(1) end)
+    addEventHandler("onClientGUIComboBoxAccepted",gui.pWeapon,function()
+        syncMeta()
+        refresh()
+    end,false)
+    addEventHandler("onClientGUIChanged",gui.pAmmo,function() updatePlayerPortrait() end,false)
     reverseClicks[gui.previewItem] = function() updatePlayerPortrait(-1) end
 
     local settingsPosition = layout.settingsGeometry
@@ -2655,8 +2714,9 @@ local function buildGui()
         {x=407,y=304,w=370,h=158,rowHeight=21,noScrollbar=true})
     local function updateLoadout()
         guiGridListClear(gui.loadout)
+        if gui.playerPanel.summary(function(key,v) addRow(gui.loadout,key,v) end) then return end
         addRow(gui.loadout,"Skin",M.player.skin or 0)
-        addRow(gui.loadout,"Health",gui.pHealth.get())
+        addRow(gui.loadout,"Health",M.player.health or 100)
         addRow(gui.loadout,"Armour",M.player.armour or 0)
         addRow(gui.loadout,"Weapon",weaponName(fieldNum(gui.pWeapon,0)) or "Unarmed")
         addRow(gui.loadout,"Ammunition",fieldNum(gui.pAmmo,0))
@@ -2669,11 +2729,6 @@ local function buildGui()
     end
     gui.updateLoadout = updateLoadout
     layout.onTabSelected(tPlayer,updateLoadout)
-    addEventHandler("onClientGUIChanged",gui.pAmmo,updateLoadout,false)
-    for _,actions in ipairs({clicks,reverseClicks}) do
-        local cycle = actions[gui.pHealth.button]
-        actions[gui.pHealth.button] = function() cycle(); updateLoadout() end
-    end
     local coopPage = shell.coop
     local function coopGrid(x,y,w,h,columns,empty)
         local grid = guiCreateGridList(x,y,w,h,false,coopPage)
@@ -2730,10 +2785,10 @@ local function buildGui()
         coop.lobby = rows or {}
         local joined = 1
         guiGridListClear(coop.lobbyGrid)
-        addRow(coop.lobbyGrid,getPlayerName(localPlayer),"Host")
+        addRow(coop.lobbyGrid,getPlayerName(localPlayer),"1 (host)")
         for _,row in ipairs(coop.lobby) do
             if row.joined then joined=joined+1 end
-            addRow(coop.lobbyGrid,row.name,row.joined and "Joined" or "Invited")
+            addRow(coop.lobbyGrid,row.name,row.joined and ("Joined ("..row.number..")") or "Invited")
         end
         guiSetText(coop.lobbyTitle,("Co-op lobby (%d/4)"):format(joined))
     end
@@ -2927,6 +2982,7 @@ addEventHandler("onClientGUIClick", resourceRoot, function(btn)
     if isElement(listGui.window) and guiGetVisible(listGui.window)
         and getElementParent(source) ~= listGui.window then return end
     local fn = btn == "right" and reverseClicks[source] or (btn == "left" and clicks[source])
+    if fn and btn == "right" then dyomEditorClick() end
     if fn then fn() end
 end)
 
@@ -3307,7 +3363,7 @@ addEventHandler("onClientKey",root,function(key,down)
         end
     elseif hover and not layout.rowMenuOpen()
         and (key=="home" or key=="end" or key=="arrow_u" or key=="arrow_d") then
-        if layout.moveRowSelection(key) then cancelEvent() end
+        if layout.moveRowSelection(key) then dyomEditorClick(); cancelEvent() end
     end
 end,true,"high")
 addEventHandler("onClientKey",root,function(key,down)
@@ -3430,8 +3486,7 @@ DyomEditorApi = {
     setSkin = function(skin)
         if not validPlayerSkins[skin] then return end
         M.player.skin = skin
-        if isElement(previewPlayer) then setElementModel(previewPlayer,skin); previewClothes(previewPlayer) end
-        updatePlayerPortrait()
+        gui.playerPanel.load()
         refresh()
     end,
     cycleEquipped = function(direction) updatePlayerPortrait(direction) end,
@@ -3439,10 +3494,14 @@ DyomEditorApi = {
         syncMeta()
         local fields = {}
         for _,field in ipairs(D.player) do
-            if field.key~="clothes" or M.player.skin==0 then fields[#fields+1] = field end
+            if M.player.skin==0 or (field.key~="clothes" and field.key~="fat" and field.key~="muscle") then
+                fields[#fields+1] = field
+            end
         end
         dyomOpenInspector("Player options",fields,M.player,function(values)
             for key,value in pairs(values) do M.player[key] = value end
+            guiSetText(gui.minute,tostring(M.player.minute or 0))
+            gui.playerPanel.load()
             refresh()
         end)
     end,
