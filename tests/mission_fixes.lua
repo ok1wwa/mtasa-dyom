@@ -71,17 +71,45 @@ function setPedAnimation(_,_,name) animation=name end
 function isPedInVehicle() return false end
 function isPedOnGround() return true end
 function getPedControlState(_,key) return walking and key=="left" end
-function getPedBonePosition(_,bone) assert(bone==24); return 1,2,3 end
-function getPedRotation() return 0 end
+local turned,headY,missing=false,0,false
+function getPedBonePosition(_,bone)
+    if missing then return false end
+    local x,y,z
+    if bone==24 then x,y,z=0.15,0,1.55
+    elseif bone==25 then x,y,z=0.15,0,1.65
+    elseif bone==8 then x,y,z=0,headY,1.65
+    else error("unexpected bone") end
+    if turned then return -y,x,z end
+    return x,y,z
+end
+function getElementMatrix() return {turned and {0,1,0} or {1,0,0}} end
+function getElementBoundingBox() return -0.02,-0.01,-0.05,0.06,0.03,0.25 end
 function setElementAlpha(e,a) e.alpha=a end
-function setElementPosition(e,x,y,z) e.z=z end
-function setElementRotation() end
+function setElementPosition(e,x,y,z) e.x,e.y,e.z=x,y,z end
+function setElementRotation(e,rx,ry,rz,order) e.tilt,e.yaw,e.order=ry,rz,order end
 dofile("client/phone.lua")
 source=host
 host["dyom:anim"]={b="ped",a="phone_talk",i=true}
 events.onClientElementDataChange("dyom:anim")
 events.onClientPedsProcessed()
-assert(phone.z==3 and phone.alpha==255 and animation=="phone_talk")
+assert(phone.alpha==255 and animation=="phone_talk")
+assert(phone.order=="ZYX" and phone.tilt<0 and math.abs(phone.yaw-90)<0.001)
+-- Reconstruct the casing centre with a deliberately off-centre model origin.
+local t=math.rad(phone.tilt)
+assert(math.abs(phone.x-0.01-0.12)<0.0001)
+assert(math.abs(phone.y+0.02*math.cos(t)+0.043*math.sin(t))<0.0001)
+assert(math.abs(phone.z-0.02*math.sin(t)+0.043*math.cos(t)-1.61)<0.0001)
+local x,y=phone.x,phone.y
+turned=true
+events.onClientPedsProcessed()
+assert(math.abs(phone.x+y)<0.0001 and math.abs(phone.y-x)<0.0001)
+turned,headY=false,0.08
+events.onClientPedsProcessed()
+assert(phone.yaw<90 and phone.yaw>45)
+missing=true
+events.onClientPedsProcessed()
+assert(phone.alpha==0)
+missing=false
 walking=true
 events.onClientPedsProcessed()
 assert(not animation and phone.alpha==0)
