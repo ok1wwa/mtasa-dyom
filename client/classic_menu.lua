@@ -17,7 +17,7 @@ local Menu = DyomClassicMenu
 
 local pages = {}
 local stack = {}
-local typing
+local typing, pendingEnter
 local notice,noticeUntil = nil,0
 local mouse = false
 local cursorForced = false
@@ -97,11 +97,12 @@ function Menu.show()
 end
 
 local function stopTyping()
-    if typing then guiSetInputEnabled(false) end
+    if typing then guiSetInputMode(typing.inputMode) end
     typing = nil
 end
 
 function Menu.reset()
+    pendingEnter = nil
     stopTyping()
     for i = #stack,2,-1 do stack[i] = nil end
     if stack[1] then stack[1].index = 1 end
@@ -187,7 +188,8 @@ local function pop() back() end
 -------------------------------------------------------------------------------
 local function beginTyping(label,initial,numeric,commit,maxLength)
     typing = {label=label,text=tostring(initial or ""),numeric=numeric,commit=commit,max=maxLength or 40,fresh=true}
-    guiSetInputEnabled(true)
+    typing.inputMode = guiGetInputMode()
+    guiSetInputMode("no_binds")
 end
 
 local function finishTyping()
@@ -1483,13 +1485,28 @@ local function adjust(direction)
 end
 
 addEventHandler("onClientKey",root,function(key,down)
-    if not Menu.isOpen() or isMTAWindowActive() then return end
+    if not Menu.isOpen() or isMTAWindowActive() then pendingEnter=nil; return end
+    if key=="enter" or key=="num_enter" then
+        -- Keep the menu and its input mode active until the key is released.
+        cancelEvent()
+        local context=typing or stack[#stack]
+        if down then
+            pendingEnter={key=key,context=context}
+        elseif pendingEnter and pendingEnter.key==key then
+            local pending=pendingEnter
+            pendingEnter=nil
+            if pending.context==context then
+                dyomEditorClick()
+                if typing then finishTyping() else back() end
+            end
+        end
+        return
+    end
     if typing then
         if key:find("^mouse") or key:find("^f%d+$") then return end
         cancelEvent()
         if not down then return end
-        if key == "enter" or key == "num_enter" then dyomEditorClick(); finishTyping()
-        elseif key == "backspace" then
+        if key == "backspace" then
             typing.text = typing.text:gsub("[%z\1-\127\194-\244][\128-\191]*$","")
             typing.fresh = false
         elseif key == "delete" then typing.text = ""; typing.fresh = false
@@ -1528,7 +1545,7 @@ addEventHandler("onClientKey",root,function(key,down)
     elseif key == "arrow_l" then if down then adjust(-1) end
     elseif key == "arrow_r" then if down then adjust(1) end
     elseif key == "space" then if down then activate() end
-    elseif key == "f" or key == "enter" or key == "num_enter" or key == "backspace" then if down then dyomEditorClick(); back() end
+    elseif key == "f" or key == "backspace" then if down then dyomEditorClick(); back() end
     else handled = false end
     if handled then cancelEvent() end
 end,true,"high+1")
@@ -1715,6 +1732,4 @@ addEventHandler("onClientRender",root,function()
     end
 end)
 
-addEventHandler("onClientResourceStop",resourceRoot,function()
-    if typing then guiSetInputEnabled(false) end
-end)
+addEventHandler("onClientResourceStop",resourceRoot,stopTyping)

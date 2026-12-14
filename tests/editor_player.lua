@@ -54,30 +54,52 @@ function setPedAnimation(e,block,clip,time,loop,move)
     if clip then
         local found=false
         for _,id in ipairs(DyomAnimations[block]) do if id==clip then found=true end end
-        assert(found and time==2000 and loop and not move,clip)
+        assert(found and time==1000 and loop and not move,clip)
     end
     e.clip=clip
     return true
 end
 local worldTarget={}
-local restored,backgrounds=0,0
+local restored,backgrounds,phase=0,0,nil
 function getCameraMatrix() return camera.x,camera.y,camera.z end
 function getCameraTarget() return nil end -- simulate the previous camera persisting until the next render
 function setCameraTarget(target) assert(target==worldTarget); restored=restored+1 end
-function getElementPosition() return 0,0,10 end
-function dxDrawImage() backgrounds=backgrounds+1 end
+function getElementPosition(e)
+    if e and e==ped then return e.x or 0,e.y or 0,e.z or 1000 end
+    return 0,0,10
+end
+function setElementPosition(e,x,y,z,warp)
+    assert(e==ped and warp==false)
+    e.x,e.y,e.z=x,y,z
+end
+function dxDrawImage(_,_,_,_,source)
+    assert(source.hasRadar and phase=="render")
+    backgrounds=backgrounds+1
+end
+destroyElement=noop
 dofile("client/editor_asset_preview.lua")
 local catalogue=DyomAssetPreview
 DyomAssetPreview={
-    prepareStage=function(c,viewport,yaw) c.stage={yaw=yaw,distance=4,x=0,y=0,z=1000,centerZ=0}; stage=c.stage end,
+    prepareStage=function(c,viewport,yaw)
+        c.stage={yaw=yaw,distance=4,x=0,y=0,z=1000,centerZ=0}
+        c.target,c.camera,c.interior=worldTarget,{},0
+        stage=c.stage
+    end,
     model=function(c) c.element={}; ped=c.element; return c.element end,
-    worldReady=DyomAssetPreview.worldReady,drawStage=DyomAssetPreview.drawStage,releaseStage=function() releases=releases+1 end,
+    worldReady=catalogue.worldReady,drawStage=catalogue.drawStage,isOpen=catalogue.isOpen,
+    releaseStage=function(c) releases=releases+1; catalogue.releaseStage(c) end,
 }
 local function yes() return true end
-isCursorShowing,isElementStreamedIn,dxUpdateScreenSource,getKeyState=yes,yes,yes,yes
+isCursorShowing,isElementStreamedIn,getKeyState=yes,yes,yes
 isMTAWindowActive,dyomCameraBusy,dxDrawText,dxDrawImageSection,tocolor=noop,noop,noop,noop,noop
 function isElement(e) return type(e)=="table" end
-function dxCreateScreenSource() return {} end
+function dxCreateScreenSource(w,h) return {w=w,h=h} end
+function dxUpdateScreenSource(source,now)
+    assert(now)
+    source.hasRadar=phase=="render"
+    if source.hasRadar then assert(source.w==960 and source.h==600 and catalogue.worldReady()) end
+    return true
+end
 function getTickCount() return clock end
 function getCursorPosition() return mx,my end
 function getPedStat(e,id) return e[id] or 0 end
@@ -87,6 +109,7 @@ function addPedClothes(e,texture,model,id) e[id]=texture end
 function removePedClothes(e,id) e[id]=nil end
 local bones={[8]=140,[5]=155,[4]=180,[3]=200,[2]=250,[1]=292,[41]=300,[42]=370,[43]=440,[44]=460}
 function getPedBonePosition(e,id)
+    if id==1 and e.clip then return e.sway or 0,e.travel or 0,1000 end
     if bones[id] then return 0,0,999.95+(300-bones[id])/180 end
     if id==34 then return 0.3,0,1000 end
 end
@@ -129,6 +152,8 @@ assert(labels.Equipment-labels.Armour-46==gap and labels.Ammo-labels.Equipment-2
 assert(buttons["Select equipment"].y-labels.Ammo-46==gap)
 assert(panel.equipped.visible and not item.visible and edits[1].text=="137")
 guiSetText(edits[1],"250")
+fire(edits[1],"onClientGUIAccepted")
+assert(edits[1].text=="200" and p.health==200 and edits[1].visible and panel.tab=="General")
 fire(edits[1],"onClientGUIBlur")
 assert(edits[1].text=="200" and p.health==200)
 buttons.Appearance.click()
@@ -136,7 +161,9 @@ assert(not panel.equipped.visible and item.visible and item.enabled)
 local function frame(ms)
     clock=clock+(ms or 16)
     fire(root,"onClientPreRender",ms or 16)
+    phase="hud"
     fire(root,"onClientHUDRender")
+    phase="render"
     fire(root,"onClientRender")
     V.draw(100,50,378,false,350)
 end
@@ -201,12 +228,20 @@ end
 for i=0,#walk.items-1 do showWalk(i) end
 showWalk(4)
 assert(ped.clip=="WALK_rocket")
-frame(1500)
+local startY=camera.y
+ped.sway,ped.travel=-0.5,0.04
+frame(400)
+assert(stage.yaw==90 and close(camera.x,-0.5) and close(camera.y,startY))
+buttons["Reset view"].click()
+ped.y,ped.sway,ped.travel=-0.2,0.04,-0.6
+frame(350)
+assert(ped.y==0 and close(camera.y,startY-0.6) and close(camera.x,0))
+ped.sway,ped.travel=nil,nil
 showWalk(3)
-frame(1999)
+frame(999)
 assert(ped.clip=="MuscleWalk")
 frame(1)
-assert(not ped.clip)
+assert(not ped.clip and close(camera.y,startY))
 sliders[2].change(1000)
 showWalk(3)
 local old=ped
@@ -220,17 +255,17 @@ sliders[1].change(444)
 sliders[1].commit()
 assert(p.fat==444)
 -- Switch immediately from a running portrait to the skin catalogue.
+local priorRestores=restored
 V.interrupt()
 local function releaseCamera(state)
     state.stage.cameraX,state.stage.cameraY,state.stage.cameraZ=getCameraMatrix()
     catalogue.releaseStage(state)
 end
-releaseCamera({stage={},target=worldTarget,camera={},interior=0})
 local picker={workshopLeft=750}
 catalogue.prepareStage(picker,nil,35,true)
 assert(picker.target==worldTarget)
 releaseCamera(picker)
-assert(restored==2 and not catalogue.worldReady())
+assert(restored==priorRestores+2 and not catalogue.worldReady())
 p.skin=23
 panel.load()
 preview()
@@ -246,6 +281,13 @@ local count=releases
 frame(300)
 assert(releases==count+1)
 local still=backgrounds
+-- The release frame still shows the stage. Cover both the delayed camera
+-- switch and the following frame with missing world markers.
+frame()
+assert(backgrounds==still+1 and not catalogue.worldReady())
+frame()
+assert(backgrounds==still+2 and catalogue.worldReady())
+still=backgrounds
 for i=1,10 do frame() end
 assert(backgrounds==still and releases==count+1)
 item.open=false
@@ -276,6 +318,17 @@ click(89)
 assert(item.open and category.selected==1)
 for i=1,25 do frame() end
 assert(close(camera.zoom,4))
+-- A new focus request during restoration must wait for a clean world frame.
+frame(250)
+assert(not catalogue.worldReady())
+before=ped
+V.focus(3)
+frame()
+frame()
+assert(ped==before and catalogue.worldReady())
+frame()
+frame(350)
+assert(ped~=before and close(camera.zoom,3.5))
 buttons.Skills.click()
 assert(releases>=2 and not item.visible and sliders[4].edit.visible)
 local mode=menus[5]

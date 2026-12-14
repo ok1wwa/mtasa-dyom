@@ -36,7 +36,9 @@ function showCursor(v) cursor = v and true or false end
 function getCursorPosition() if mouseAt then return mouseAt[1]/sw,mouseAt[2]/sh end end
 function isMTAWindowActive() return false end
 function getKeyState() return false end
-function guiSetInputEnabled(v) inputEnabled = v end
+local inputMode="no_binds_when_editing"
+function guiGetInputMode() return inputMode end
+function guiSetInputMode(v) inputMode,inputEnabled=v,v=="no_binds" end
 function outputDebugString(text) error(text) end
 function isElement(e) return type(e) == "table" end
 function getElementData() return true end
@@ -171,10 +173,18 @@ key("arrow_d"); key("arrow_r"); assert(M.hour == 13)
 -- typing the mission name
 key("home"); key("space"); assert(inputEnabled)
 for c in ("Ryder"):gmatch(".") do emit("onClientCharacter",c) end
-key("enter"); assert(M.name == "Ryder" and not inputEnabled)
+assert(emit("onClientKey","enter",true) and M.name=="Test" and inputEnabled)
+assert(emit("onClientKey","num_enter",false) and inputEnabled)
+assert(emit("onClientKey","enter",false) and M.name=="Ryder" and inputMode=="no_binds_when_editing")
 key("f"); key("f")
 assert(not window.visible,"F on the main menu closes it")
 window.visible = true
+for _,name in ipairs({"enter","num_enter"}) do
+    assert(emit("onClientKey",name,true) and window.visible)
+    assert(emit("onClientKey",name,false) and not window.visible)
+    assert(not key(name),"Enter must work normally outside the menu")
+    window.visible=true
+end
 
 -- Objectives
 Menu.reset()

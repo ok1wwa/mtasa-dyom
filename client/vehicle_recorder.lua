@@ -228,7 +228,7 @@ local function finishSession(resultString, notifyServer)
     if not s then return end
     session = nil
 
-    toggleControl("enter_exit", true)
+    toggleControl("enter_exit", s.enterExitEnabled)
     if notifyServer then
         triggerServerEvent("dyom:recEnd", resourceRoot)
     end
@@ -254,6 +254,7 @@ function dyomStartVehicleRecord(vehicleSpec, opts, onDone)
     end
     opts = opts or {}
     session = {
+        enterExitEnabled = isControlEnabled("enter_exit"),
         state = "pending", -- "pending" -> "ready" -> "recording" -> "paused"
         vehicle = nil,
         spec = vehicleSpec,
@@ -295,7 +296,7 @@ end, true, "high")
 
 addEventHandler("onClientResourceStop", resourceRoot, function()
     if session then
-        toggleControl("enter_exit", true)
+        toggleControl("enter_exit", session.enterExitEnabled)
         session = nil
     end
 end)
@@ -339,12 +340,13 @@ local function toggleRecording()
     end
 end
 
-local function saveRecording()
+local function saveRecording(key)
     local s = session
     if not s or s.state == "pending" then return end
     if s.state == "recording" and isElement(s.vehicle) then
         local now = getTickCount()
         s.elapsedMs = s.elapsedMs + (now - s.lastFrameTick)
+        s.lastFrameTick = now
         if #s.frames < C.MAX_FRAMES then
             s.frames[#s.frames + 1] = captureFrame(s.vehicle, s.elapsedMs)
         end
@@ -359,7 +361,13 @@ local function saveRecording()
         return
     end
     say(("Saved route: %.1fs (%d frames)."):format(s.elapsedMs / 1000, #s.frames))
-    finishSession(encoded, true)
+    -- Keep the final sample at key-down, but do not re-enable enter_exit
+    -- or reopen the editor until the confirmation key has been released.
+    if key then
+        s.finishKey,s.result,s.state=key,encoded,"paused"
+    else
+        finishSession(encoded,true)
+    end
 end
 
 local function resetRecording()
@@ -374,12 +382,16 @@ end
 
 addEventHandler("onClientKey", root, function(key, down)
     if not session or not down or isMTAWindowActive() or guiGetInputEnabled() then return end
+    if session.finishKey then
+        if key=="enter" or key=="num_enter" then cancelEvent() end
+        return
+    end
     if key == "r" then
         cancelEvent()
         toggleRecording()
     elseif key == "enter" or key == "num_enter" then
         cancelEvent()
-        saveRecording()
+        saveRecording(key)
     elseif key == "backspace" then
         cancelEvent()
         resetRecording()
@@ -393,7 +405,12 @@ end)
 -- 10 Hz frame sampling during active recording
 addEventHandler("onClientPreRender", root, function()
     local s = session
-    if not s or s.state ~= "recording" then return end
+    if not s then return end
+    if s.finishKey then
+        if not getKeyState(s.finishKey) then finishSession(s.result,true) end
+        return
+    end
+    if s.state ~= "recording" then return end
     if not isElement(s.vehicle) or getPedOccupiedVehicle(localPlayer) ~= s.vehicle then
         finishSession(nil, true)
         return
