@@ -2,6 +2,8 @@
 root,resourceRoot = {},{}
 local handlers,tabs,labels,sw,sh,mx,my
 local function noop() end
+local clicks = 0
+function dyomEditorClick() clicks = clicks + 1 end
 function addEventHandler(event,target,fn)
     if event=="onClientGUIClick" then target.click=fn; return end
     handlers[event] = handlers[event] or {}
@@ -88,6 +90,7 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
         mx,my=L.window.x+L.mission.x+x*L.scale,L.window.y+L.mission.y+y*L.scale
     end
     local g=L.settingsGeometry
+    clicks = 0
     point(g.x+g.sliderWidth*0.75,g.sliderY+10)
     emit("onClientClick","left","down")
     assert(math.abs(slider.value-75)<0.01)
@@ -115,6 +118,7 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     emit("onClientClick","left","up")
     emit("onClientRender")
     assert(L.hoveredRow()==2 and objectives.selected==1)
+    assert(clicks == 2, "one click each for slider and row selection")
     L.setVisible(false)
     assert(not L.covers(L.window.x+5,L.window.y+5,1,1))
 end

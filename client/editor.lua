@@ -2943,6 +2943,7 @@ addEventHandler("onClientGUIClick", resourceRoot, function(btn)
     if isElement(listGui.window) and guiGetVisible(listGui.window)
         and getElementParent(source) ~= listGui.window then return end
     local fn = btn == "right" and reverseClicks[source] or (btn == "left" and clicks[source])
+    if fn and btn == "right" then dyomEditorClick() end
     if fn then fn() end
 end)
 
@@ -3323,7 +3324,7 @@ addEventHandler("onClientKey",root,function(key,down)
         end
     elseif hover and not layout.rowMenuOpen()
         and (key=="home" or key=="end" or key=="arrow_u" or key=="arrow_d") then
-        if layout.moveRowSelection(key) then cancelEvent() end
+        if layout.moveRowSelection(key) then dyomEditorClick(); cancelEvent() end
     end
 end,true,"high")
 addEventHandler("onClientKey",root,function(key,down)

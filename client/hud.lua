@@ -42,6 +42,8 @@ addEventHandler("dyom:started",resourceRoot,clearMissionHud)
 addEventHandler("dyom:banner", resourceRoot, function(title, subtitle, duration, host, ticket, retryName)
     clearMissionHud()
     hud.banner = {title=title,sub=subtitle,t0=getTickCount(),dur=duration or 4000,host=host,ticket=ticket,retryName=retryName}
+    hud.banner.passed = title:find("PASSED") ~= nil
+    if hud.banner.passed then playSound("client/missionpassed.mp3") end
 end)
 
 addEventHandler("onClientKey",root,function(key,down)
@@ -191,8 +193,7 @@ addEventHandler("onClientRender", root, function()
             local a = 255
             if age < 300 then a = 255 * age / 300
             elseif not hud.banner.ticket and age > hud.banner.dur - 500 then a = 255 * (hud.banner.dur - age) / 500 end
-            local good = hud.banner.title:find("PASSED") ~= nil
-            local color = good and tocolor(255, 215, 80, a) or tocolor(255, 70, 70, a)
+            local color = hud.banner.passed and tocolor(255, 215, 80, a) or tocolor(255, 70, 70, a)
             outlined(hud.banner.title, 0, sh * 0.30, sw, sh * 0.42, color, 4, "bankgothic", "center", "center")
             if hud.banner.sub and hud.banner.sub ~= "" then
                 outlined(hud.banner.sub, 0, sh * 0.43, sw, sh * 0.50, tocolor(255, 255, 255, a), 1.6,

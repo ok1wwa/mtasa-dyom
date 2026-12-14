@@ -5,6 +5,11 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## 0.9.3
 
+### Sound effects
+
+- A sound plays once when the Mission Passed banner appears in solo or co-op missions.
+- Both editor menus play a click at 50% volume when you select an option. Rapid clicks replace the previous sound to prevent overlap.
+
 ### Editor and mission library
 
 - The editor checks for changes every 30 seconds and keeps the five most recent local drafts across projects. Use `/dyomdraft` to list them and `/dyomdraft 1` to restore the newest as a separate copy. External audio, images and translations stay in the original package.

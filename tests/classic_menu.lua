@@ -10,6 +10,8 @@ local cursor = false
 local mouseAt
 local inputEnabled = false
 local function noop() end
+local clicks = 0
+function dyomEditorClick() clicks = clicks + 1 end
 function addEventHandler(event,target,fn) handlers[event] = handlers[event] or {}; table.insert(handlers[event],fn) end
 local cancelled
 function cancelEvent() cancelled = true end
@@ -149,6 +151,7 @@ assert(has("Use UP and DOWN to select.") and has("SPACE Select") and has("F Exit
 assert(not has("Storyline"),"the Storyline Menu is not in MTA DYOM")
 assert(key("arrow_d") and key("arrow_u"),"arrow keys are taken by the menu")
 assert(key("space"))
+assert(clicks == 1, "only confirming the menu item should play a click")
 assert(has("Play Mission") and has("Publish Mission") and has("F Back"))
 assert(not has("Missionaudio") and not has("Export Objective") and not has("Import Objective"))
 key("arrow_d"); key("arrow_d"); key("arrow_d") -- Publish Mission
