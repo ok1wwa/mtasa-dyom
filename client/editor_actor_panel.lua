@@ -5,7 +5,7 @@ local D = DyomOptions
 local groups = {
     {name="General", keys={"name","group","health","mustSurvive","survive","spawn","hide","arrow","arrowSize","arrowColor","bar","model"}},
     {name="Combat settings", keys={"weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
-    {name="Behaviour", keys={"behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","follow"}},
+    {name="Behaviour", keys={"behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","routeSight","follow"}},
     {name="Vehicle settings", keys={"driveMode","followVehicle","vehicleFire","vehicle","seat","glue","glueX","glueY","glueZ","glueRx","glueRy","glueRz"}},
     {name="Animation", keys={"block","anim"}},
 }
@@ -117,7 +117,7 @@ function DyomActorPanel.create(parent,scale,options)
             local row={field=field,values=nil,height=math.max(30,math.ceil(#field.label/25)*14+6)}
             if definition.name=="General" then row.height=30 end
             -- This label wraps to two lines, not the three estimated from its length.
-            if key=="routeFirst" then row.height=38 end
+            if key=="routeFirst" or key=="routeSight" then row.height=38 end
             if key=="vehicle" or key=="glue" or key=="spawn" or key=="hide" or key=="survive" or key=="bar" or key=="driveMode" then row.height=30 end
             local label = key=="model" and "Skin" or key=="vehicle" and "Put in a vehicle" or key=="glue" and "Glue to vehicle"
                 or key=="spawn" and "Spawn at objective" or key=="hide" and "Hide after objective"

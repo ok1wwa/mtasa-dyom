@@ -48,13 +48,26 @@ function C.isGun(weapon, ammo)
     return weapon >= 22 and weapon <= 34 and (ammo or 0) > 0
 end
 
+-- "crouch" toggles ducking. GTA needs a moment to duck or stand up, and isPedDucked only changes when it
+-- has; pressing again before that toggled straight back (the twitching behind cover). One press per 900 ms.
+C.duckedAt = setmetatable({}, { __mode = "k" })
 function C.crouch(ped, enabled)
-    if isPedDucked(ped) ~= enabled then
-        setPedControlState(ped, "crouch", true)
-        setTimer(function()
-            if isElement(ped) and isElementSyncer(ped) then setPedControlState(ped, "crouch", false) end
-        end, 50, 1)
-    end
+    enabled = enabled and true or false
+    if isPedDucked(ped) == enabled then return end
+    local now = getTickCount()
+    local last = C.duckedAt[ped]
+    if last and now - last < 900 then return end
+    C.duckedAt[ped] = now
+    setPedControlState(ped, "crouch", true)
+    setTimer(function()
+        if isElement(ped) and isElementSyncer(ped) then setPedControlState(ped, "crouch", false) end
+    end, 80, 1)
+end
+
+-- Can a ped on foot get to the target's height? Without a path map, a target well above (a roof, a ledge,
+-- a balcony) or far below counts as out of reach: the ped fights from where it is instead of running at it.
+function C.reachable(z, tz)
+    return tz - z <= 2.0 and z - tz <= 4.0
 end
 
 function C.clearPath(ped, x, y, z, tx, ty, tz)
@@ -126,6 +139,12 @@ function C.melee(ped, st, x, y, z, tx, ty, tz, opts)
     if d > reach then
         setPedControlState(ped, "fire", false)
         setPedControlState(ped, "walk", false)
+        if not C.reachable(z, tz) then
+            -- the target is up on something we cannot climb: wait below instead of running into the wall
+            setPedControlState(ped, "sprint", false)
+            setPedControlState(ped, "forwards", false)
+            return false
+        end
         setPedControlState(ped, "sprint", d > 7)
         setPedControlState(ped, "forwards", true)
         return false
@@ -328,7 +347,8 @@ function C.gunfight(ped, st, target, o)
     local tx, ty, tz = getElementPosition(target)
     local distance = dist3(x, y, z, tx, ty, tz)
 
-    if o.approach then
+    local reachable = C.reachable(z, tz)
+    if o.approach and reachable then
         st.cover = nil
         C.release(ped)
         C.crouch(ped, false)
@@ -339,7 +359,7 @@ function C.gunfight(ped, st, target, o)
 
     -- rare charge: forget cover and close in for a few seconds
     if st.rushUntil then
-        if now < st.rushUntil and distance > 6.5 then
+        if now < st.rushUntil and distance > 6.5 and reachable then
             st.cover = nil
             C.release(ped)
             C.crouch(ped, false)
@@ -350,7 +370,7 @@ function C.gunfight(ped, st, target, o)
         end
         st.rushUntil = nil
         st.noCoverUntil = now + 6000
-    elseif o.rush and distance <= 16 and now >= (st.rushRollAt or 0) then
+    elseif o.rush and reachable and distance <= 16 and now >= (st.rushRollAt or 0) then
         st.rushRollAt = now + 4000
         if now >= (st.rushCooldown or 0) then
             local hidden = not C.clearPath(ped, x, y, z + 0.7, tx, ty, tz + 0.5)
@@ -422,12 +442,31 @@ function C.gunfight(ped, st, target, o)
             exposed = e.out
             if e.out then goalX, goalY = spot.peek[1], spot.peek[2] end
         end
-        if dist2(x, y, goalX, goalY) > 0.8 then
-            C.crouch(ped, false)
-            setPedControlState(ped, "aim_weapon", false)
-            setPedControlState(ped, "fire", false)
-            C.moveTo(ped, st, x, y, goalX, goalY, o.hold and not spot.peek, false)
-            return "toCover"
+        local away = dist2(x, y, goalX, goalY)
+        if away > 0.9 then
+            -- watch the trip: a spot it does not get closer to (a fence, a car in the way) is given up
+            local trip = st.coverTrip
+            if not trip or trip.goalX ~= goalX or trip.goalY ~= goalY then
+                trip = { goalX = goalX, goalY = goalY, best = away, at = now }
+                st.coverTrip = trip
+            elseif away < trip.best - 0.4 then
+                trip.best, trip.at = away, now
+            end
+            if now - trip.at > 3000 then
+                st.cover, st.coverWanted, st.expose, st.coverTrip = nil, false, nil, nil
+                st.noCoverUntil = now + 8000
+                C.release(ped)
+                spot, exposed = nil, true
+            else
+                C.crouch(ped, false)
+                setPedControlState(ped, "aim_weapon", false)
+                setPedControlState(ped, "fire", false)
+                -- walk the last metres: running at a spot a metre away made peds circle around it
+                C.moveTo(ped, st, x, y, goalX, goalY, (o.hold and not spot.peek) or away < 4, false)
+                return "toCover"
+            end
+        else
+            st.coverTrip = nil
         end
     end
 
@@ -436,8 +475,15 @@ function C.gunfight(ped, st, target, o)
     if exposed then bursting, f = rhythm(st, weapon, o.accuracy, o.pauseScale, now) end
     local aiming = bursting or (f and f.mode == "pause" and f.untilT - now < 400)
 
-    -- behind cover we duck between bursts; in the open we simply stand and fight
-    C.crouch(ped, spot ~= nil and not bursting)
+    -- behind low cover: duck between bursts and stand up to fire; behind a wall: crouch while hidden.
+    -- In the open some fighters (more of the ones holding a post) fire from a crouch.
+    if st.kneels == nil then st.kneels = math.random() < (o.hold and 0.5 or 0.25) end
+    if spot then
+        if spot.peek then C.crouch(ped, not exposed)
+        else C.crouch(ped, not bursting) end
+    else
+        C.crouch(ped, st.kneels and distance > 6)
+    end
     setElementRotation(ped, 0, 0, rotationTo(x, y, tx, ty), "default", true)
     local spread = o.spread or 0.3
     if o.actorSpread then

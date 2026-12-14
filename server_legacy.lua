@@ -476,7 +476,7 @@ local function pedRow(o)
         mustSurvive=false,name="Actor",bar=false,model=0,health=100,weapon=0,ammo=500,dropWeapon=true,accuracy=50,
         group="neutral",behaviour="Legacy",followVehicle=true,attackRadius=45.0,showAttackRadius=true,fightRivals=true,
         patrolPath="",patrolLoop=true,patrolSpeed="walk",shoot=500,shootPreset="manual",follow=20,vehicleFire=true,dual=false,
-        vehicle=0,seat=0,block="",anim="",actions={},routeFirst=false}
+        vehicle=0,seat=0,block="",anim="",actions={},routeFirst=false,routeSight=false}
     for k,v in pairs(o) do row[k] = v end
     return row
 end
@@ -619,12 +619,13 @@ function DyomLegacy.translate(m,fileKey)
     -- DYOM gangs: 24 enemy, 26 second enemy gang, 25 friend, 4 neutral
     local function group(g) return g == 24 and "enemy1" or g == 26 and "enemy2" or g == 25 and "friend" or "neutral" end
     -- actor property bits: 1 hold, 2 aware, 3 follow, 4 headshot, 6 health bar (DYOM_actorpropbit_*)
+    -- Headshots kill at once in DYOM; the headshot bit makes the actor immune to that.
     local function actorTraits(props,gang,row)
         local friend,enemy = gang == 25,gang == 24 or gang == 26
         if bit(props,1) and (friend or enemy) then row.behaviour = friend and "ALLY_HOLD" or "GUARD" end
         if bit(props,3) and friend then row.behaviour = "ALLY_FOLLOW" end
         if bit(props,2) then row.attackRadius = 60 end
-        if bit(props,4) then row.headshot = "instant" end
+        row.headshot = bit(props,4) and "immune" or "instant"
         if bit(props,6) then row.bar = true end
     end
 
@@ -793,7 +794,8 @@ function DyomLegacy.translate(m,fileKey)
         end
         -- DYOM actors walk their route or play their animation first; they only break off when a player
         -- comes close or shoots at them
-        if row.behaviour == "PATROL" or #(row.actions or {}) > 0 or row.block ~= "" then row.routeFirst = true end
+        -- (DYOM enemies also break off when they see the player within their attack radius: routeSight)
+        if row.behaviour == "PATROL" or #(row.actions or {}) > 0 or row.block ~= "" then row.routeFirst,row.routeSight = true,true end
         -- -8 jump: DYOM makes the actor jump once when it appears (a one-step action, the actor behaves
         -- normally afterwards, so it does not hold its ground like a route / animation actor)
         if an == -8 then row.actions = {{kind="jump",forward=true}} end
@@ -948,7 +950,7 @@ function DyomLegacy.translate(m,fileKey)
                     if #pts > 0 then
                         if #pts < 2 then table.insert(pts,1,{x=o.x,y=o.y,z=o.z}) end
                         target.behaviour,target.patrolPath,target.patrolLoop,target.patrolSpeed = "PATROL",routePath(pts),loop and #pts > 1,WALK_SPEED[o.anim]
-                        target.routeFirst = true
+                        target.routeFirst,target.routeSight = true,true
                     end
                 end
                 peds[#peds+1] = target

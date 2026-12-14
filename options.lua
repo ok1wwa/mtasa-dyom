@@ -199,7 +199,8 @@ D.peds = fields(stage(true),position,{
     b("randomSkin","Random skin each run",false),
     b("randomWeapon","Random weapon each run",false),
     n("accuracy","Accuracy (%)",30,0,100),
-    c("headshot","Headshot (normal / instant kill / immune)","normal",{"normal","instant","immune"}),
+    -- like the original DYOM, a headshot kills at once unless the actor is set otherwise
+    c("headshot","Headshot (instant kill / normal / immune)","instant",{"instant","normal","immune"}),
     c("group","Group","neutral",D.groups),
     c("driveMode","Driver AI (when driving a vehicle)","off",{"off","follow player","attack player"}),
     c("behaviour","Behaviour","Legacy",{"Legacy","GUARD","ASSAULT","PATROL","ALLY_HOLD","ALLY_FOLLOW"}),
@@ -214,6 +215,7 @@ D.peds = fields(stage(true),position,{
     b("patrolLoop","Loop patrol",true),
     c("patrolSpeed","Patrol speed","walk",patrolSpeeds),
     b("routeFirst","Keep route / animation until a player is close or shoots",false),
+    b("routeSight","...or until it sees a player in its attack radius",false),
     n("shoot","Weapon skill",300,0,1000),preset("shootPreset","Weapon skill preset"),
     n("follow","Follow radius (m)",5,3,100),
     b("vehicleFire","Shoot from vehicle",true),

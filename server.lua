@@ -838,6 +838,31 @@ local function nearestPlayer(s, element)
 end
 
 local pickupModels = {bribe=1247,jetpack=370}
+
+-- Weapon pick-ups are taken with TAB (client/weapon_pickup.lua), not by walking over them: running over a gun
+-- in a fight used to switch the player's weapon. Walking onto one shows the hint; TAB sends dyom:takeWeapon.
+local weaponOffers = {}   -- [pickup or col shape] = {s=mission, weapon=id, take=function(player)}
+local function offerWeapon(s,element,weapon,take)
+    weaponOffers[element] = {s=s,weapon=weapon,take=take}
+end
+local function hintWeapon(player,element)
+    local offer = weaponOffers[element]
+    if offer and isElement(player) and getElementType(player) == "player" then
+        triggerClientEvent(player,"dyom:weaponNear",resourceRoot,element,offer.weapon)
+    end
+end
+addEvent("dyom:takeWeapon",true)
+addEventHandler("dyom:takeWeapon",resourceRoot,function(element)
+    if source ~= resourceRoot or not client or not isElement(element) then return end
+    local offer = weaponOffers[element]
+    if not offer or busy(client) ~= offer.s or isPedDead(client) or isPedInVehicle(client) then return end
+    if getElementDimension(client) ~= getElementDimension(element) then return end
+    local x,y,z = getElementPosition(client)
+    local ex,ey,ez = getElementPosition(element)
+    if getDistanceBetweenPoints3D(x,y,z,ex,ey,ez) > 2.5 then return end
+    offer.take(client)
+end)
+addEventHandler("onElementDestroy",root,function() weaponOffers[source] = nil end)
 local function pickupEffect(s,player,dataKind)
     if dataKind == "jetpack" then
         setPedWearingJetpack(player,true)
@@ -881,13 +906,19 @@ local function personalPickup(s,list,data,onCollect)
                 if isElement(shape) and busy(player) == s and not s.failed and not s.done then
                     claimed[player] = nil
                     visuals(player,true)
-                    if isElementWithinColShape(player,shape) then collect(player) end
+                    if isElementWithinColShape(player,shape) then
+                        if kind == 2 then hintWeapon(player,shape) else collect(player) end
+                    end
                 end
             end,list == s.cur and s.objTimers or nil)
         end
     end
+    if kind == 2 then offerWeapon(s,shape,amount,collect) end
     addEventHandler("onColShapeHit",shape,function(player,matching)
-        if matching and getElementType(player) == "player" then collect(player) end
+        if not matching or getElementType(player) ~= "player" then return end
+        if kind == 2 then
+            if not claimed[player] then hintWeapon(player,shape) end
+        else collect(player) end
     end)
     eachParticipant(s,function(player)
         local restored = s.restoring and data.index and s.collected[data.index]
@@ -904,7 +935,9 @@ local function personalPickup(s,list,data,onCollect)
     after(s,100,function()
         if not isElement(shape) then return end
         eachParticipant(s,function(player)
-            if isElementWithinColShape(player,shape) then collect(player) end
+            if isElementWithinColShape(player,shape) then
+                if kind == 2 then hintWeapon(player,shape) else collect(player) end
+            end
         end)
     end,list == s.cur and s.objTimers or nil)
     return shape
@@ -930,12 +963,29 @@ local function startPickup(s, data, index)
         setElementInterior(shape,data.interior)
         setElementDimension(shape,s.dim)
     end
+    local function allowed(player)
+        return activeMember(s,player) and not (data.respawn == 0 and s.collected[index]) and not s.failed and not s.done
+            and getElementInterior(player) == data.interior and not isPedInVehicle(player)
+    end
+    local taken
+    if kind == 2 then
+        offerWeapon(s,pk,data.weapon,function(player)
+            if allowed(player) and usePickup(pk,player) ~= false then taken(player) end
+        end)
+    end
     addEventHandler("onPickupHit",pk,function(player)
-        if not activeMember(s,player) or (data.respawn == 0 and s.collected[index]) or s.failed or s.done
-            or getElementInterior(player) ~= data.interior or isPedInVehicle(player) then
+        if not allowed(player) then
             cancelEvent()
             return
         end
+        if kind == 2 then
+            cancelEvent()
+            hintWeapon(player,pk)
+            return
+        end
+        taken(player)
+    end)
+    taken = function(player)
         s.collected[index] = true
         pickupEffect(s,player,data.kind)
         for _,pointer in ipairs(s.pickupPointers[pk] or {}) do
@@ -950,7 +1000,7 @@ local function startPickup(s, data, index)
         if data.respawn == 0 then
             after(s,100,function() if isElement(pk) then destroyElement(pk) end end)
         end
-    end)
+    end
     if data.respawn > 0 then
         addEventHandler("onPickupSpawn",pk,function()
             local mark = s.marks.pickups[index]
@@ -988,14 +1038,18 @@ local function dropActorWeapon(s,ped,row)
         setElementDimension(shape,s.dim)
     end
     local claimed = false
-    addEventHandler("onPickupHit",pickup,function(player)
-        if claimed or busy(player) ~= s or s.failed or s.done or isPedInVehicle(player)
-            or getElementDimension(player) ~= s.dim or getElementInterior(player) ~= interior then
-            cancelEvent()
-            return
-        end
+    local function allowed(player)
+        return not claimed and busy(player) == s and not s.failed and not s.done and not isPedInVehicle(player)
+            and getElementDimension(player) == s.dim and getElementInterior(player) == interior
+    end
+    offerWeapon(s,pickup,weapon,function(player)
+        if not allowed(player) or usePickup(pickup,player) == false then return end
         claimed = true
         after(s,100,function() if isElement(pickup) then destroyElement(pickup) end end)
+    end)
+    addEventHandler("onPickupHit",pickup,function(player)
+        cancelEvent()
+        if allowed(player) then hintWeapon(player,pickup) end
     end)
 end
 
@@ -2224,9 +2278,24 @@ function beginObjective(s)
         if shape then setElementInterior(shape,interior); setElementDimension(shape,s.dim) end
         mark(pk,0,200,255,0.9,0.35)
         local claimed = false
+        local function allowed(player)
+            return not claimed and activeMember(s,player) and isCurrent(s,o) and not isPedInVehicle(player)
+                and getElementDimension(player) == s.dim and getElementInterior(player) == interior
+        end
+        if o.weapon > 0 then
+            offerWeapon(s,pk,o.weapon,function(player)
+                if not allowed(player) or usePickup(pk,player) == false then return end
+                claimed = true
+                after(s,100,function() if isCurrent(s,o) then advance(p) end end,s.objTimers)
+            end)
+        end
         addEventHandler("onPickupHit",pk,function(player)
-            if not claimed and activeMember(s,player) and isCurrent(s,o) and not isPedInVehicle(player)
-                and getElementDimension(player) == s.dim and getElementInterior(player) == interior then
+            if o.weapon > 0 then
+                cancelEvent()
+                if allowed(player) then hintWeapon(player,pk) end
+                return
+            end
+            if allowed(player) then
                 claimed = true
                 -- health, armour, bribe and jetpack pick-up models do what they show
                 if o.weapon <= 0 then

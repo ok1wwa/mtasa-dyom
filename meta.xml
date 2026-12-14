@@ -122,6 +122,7 @@
  <script src="client/actors.lua" type="client" />
  <script src="client/coop_combat.lua" type="client" />
  <script src="client/actor_flags.lua" type="client" />
+ <script src="client/weapon_pickup.lua" type="client" />
  <script src="client/player_route.lua" type="client" />
  <script src="client/objects.lua" type="client" />
  <script src="client/wanted_ai.lua" type="client" />

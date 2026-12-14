@@ -3,6 +3,17 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## Unreleased
+
+### Enemy AI (editor and Legacy DYOM)
+
+- **Headshots kill at once by default,** as in the original DYOM. New editor actors start with Headshot = instant (the list now reads instant / normal / immune); actors in saved missions keep the value they were saved with. Legacy DYOM actors die from a headshot unless the mission sets the actor's headshot bit, which now makes them immune to it.
+- **Weapon pick-ups are taken with TAB.** Walking onto a weapon (mission pick-ups, Collect objectives and weapons dropped by actors) shows "Press TAB to pick up the ..." instead of switching your weapon in the middle of a fight. Health, armour and other pick-ups still work by walking over them.
+- **Legacy DYOM enemies react to the player.** Actors on a route or playing an animation used to ignore you until you were within 9 m or shot them; they now also break off when they see you within their attack radius (new actor option "...or until it sees a player in its attack radius", on for every Legacy route / animation actor). Legacy gunmen further than 28 m away close in before they fight, so they no longer stand aiming without shooting.
+- **Enemies hear gunfire and call their friends.** Shots fired by a mission player alert enemies within 30 m (6 m for the silenced pistol, 45 m for the sniper rifle). An enemy that starts fighting a player pulls the others of its group within 15 m into the fight.
+- **No rushing a player they cannot reach.** A player more than 2 m above an actor (a roof, a ledge, a balcony) or more than 4 m below is not charged or chased on foot: gunmen fight from where they are, melee actors wait below.
+- **Taking cover fixed.** Actors no longer twitch between crouching and standing (one crouch toggle per 0.9 s, waiting for GTA to finish ducking), walk the last metres to a cover spot instead of running circles around it, and give up a spot they do not get closer to within 3 s instead of freezing in front of it. Behind low cover they duck between bursts and stand up to fire; behind a wall they crouch while hidden and step out to fire. In the open some of them fire from a crouch (half of the actors holding a post, a quarter of the others). The police use the same cover code.
+
 ## 0.9.3
 
 ### Editor and mission library
