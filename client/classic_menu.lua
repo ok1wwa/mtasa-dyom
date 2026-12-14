@@ -408,6 +408,10 @@ local function fieldItem(field,draft,setValue,catalogue)
     local label = tostring(field.label or key)
     local function get() return draft[key] end
     local function set(value) setValue(field,value) end
+    if field.multiple then
+        return link(function() return label..": "..(get()=="" and "None" or short(get(),20)) end,
+            function() DyomPicker.pickIds(field,get(),set) end)
+    end
     if field.values then
         return cycleItem(label,field.values,get,set,function(value) return optionLabel(field,value) end)
     end
@@ -621,6 +625,9 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     local entry
     local function setValue(field,value)
         draft[field.key] = value
+        for _,other in ipairs(shown) do
+            if other.dependsOn==field.key then other.updateChoices(value,draft[other.key]) end
+        end
         if field.key == "rot" and onRotation and type(value) == "number" then onRotation(value) end
         if onChange then onChange(field.key,value) end
     end

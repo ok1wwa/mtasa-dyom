@@ -66,9 +66,13 @@ assert(panel.fields.trunkItem4.control.y>panel.fields.trunkItem1.control.y)
 assert(panel.fields.trunkAmount1.control.y==panel.fields.trunkAmount3.control.y)
 fire(panel.fields.model.button,"onClientGUIClick","left","up")
 assert(panel.dirty and panel.read().model==458 and vehicle.model==405)
+assert(panel.draft.model==458 and panel.draft.name=="Test car")
+guiComboBoxSetSelected(panel.fields.spawn.control,0)
+fire(panel.fields.spawn.control,"onClientGUIComboBoxAccepted")
+assert(panel.draft.spawn==0 and vehicle.spawn==1)
 panel.load(vehicle)
 guiSetText(panel.fields.name.control,"Changed"); assert(panel.dirty and vehicle.name=="Test car")
-assert(panel.read().name=="Changed")
+assert(panel.read().name=="Changed" and panel.draft.name=="Changed")
 panel.load(vehicle); assert(not panel.dirty)
 guiComboBoxSetSelected(panel.fields.hide.control,0)
 assert(panel.read().hide==0)
@@ -168,7 +172,9 @@ guiGridListClear,guiGridListAddRow,guiGridListSetItemText=noop,noop,noop
 function guiGetScreenSize() return 1280,720 end
 function isElement(e) return type(e)=="table" and not e.deleted end
 function destroyElement(e) e.deleted=true end
-function createObject() return {} end
+function createObject(model) return {model=model} end
+function getElementModel(e) return e.model end
+function setElementModel(e,model) e.model=model end
 function setObjectScale(e,v) e.scale=v end
 function getElementInterior() return 0 end
 getElementDimension=getElementInterior
@@ -196,10 +202,12 @@ editor.visitPreviews(function(_,_,el) preview=el end)
 assert(not form.fields.x and not form.fields.rz)
 guiSetText(form.fields.scale.control,"2")
 assert(preview.scale==2 and obj.scale==1)
+guiSetText(form.fields.model.control,"1229")
+assert(preview.model==1229 and form.draftRow(1).model==1229 and obj.model==1228)
 guiSetText(form.fields.scale.control,"6")
 assert(preview.scale==2)
 click("Cancel")
-assert(preview.scale==1 and not form.dirty)
+assert(preview.scale==1 and preview.model==1228 and not form.dirty and not form.draftRow(1))
 local rayZ
 function processLineOfSight(_,_,z) rayZ=rayZ or z; return false end
 getElementBoundingBox,getObjectScale,isElementFrozen,showCursor=noop,noop,noop,noop

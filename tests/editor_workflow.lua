@@ -117,3 +117,56 @@ doorRatios[0] = 1
 DyomOptions.applyVehicleParts({}, {})
 assert(doorRatios[0] == 1)
 print("Vehicle panel state remains intact through placement, reopening and clearing.")
+
+-- Objective choices use real mission rows, while server validation keeps numeric fields.
+local D=DyomOptions
+assert(D.names.money=="Add or remove money")
+m=mission()
+m.peds={{name="Guard"},{name="Sam"}}
+m.vehicles={{name="Van"},{name="Cab"}}
+m.pickups={{name="Health"},{name="Armour"}}
+m.objects={{name="Sign"},{name="Crate",breakable=true}}
+m.objectives={{type="missionItemCollect",itemId=8,itemName="Keys"},
+    {type="missionItemCollect",itemId=3,itemName="Card"},{type="missionItemDeliver",itemId=3,consumeItem=true}}
+local function choices(kind,initial)
+    local row=initial or {}
+    row.type=kind
+    assert(D.apply(D.objective(kind),row,row))
+    local fields={}
+    for _,field in ipairs(W.objectiveFields(row,m,4)) do fields[field.key]=field end
+    return fields
+end
+for kind in pairs(D.actorTargets) do assert(choices(kind).target.optionLabel(2)=="2: Sam",kind) end
+for kind in pairs(D.vehicleTargets) do assert(choices(kind).target.optionLabel(2)=="2: Cab",kind) end
+for kind in pairs(O.OBJECTIVE_TYPES) do assert(choices(kind).target.optionLabel(2)=="2: Crate",kind) end
+assert(choices("board").vehicle.optionLabel(1)=="1: Van")
+assert(choices("warp").warpVehicle4.optionLabel(0)=="Skip")
+assert(choices("kill").target.optionLabel(0)=="Enemy group")
+assert(choices("kill").actors.multiple[2].label=="2: Sam")
+for _,kind in ipairs({"checkpoint","collectSet"}) do
+    assert(choices(kind).pickups.multiple[2].label=="2: Armour")
+end
+local f=choices("parallel")
+local ids=f.refA.values
+assert(f.refA.optionLabel(1)=="1: Sign" and f.refA.dependsOn=="taskA")
+f.refA.updateChoices("Approach actor",1)
+assert(ids==f.refA.values and f.refA.optionLabel(1)=="1: Guard" and f.refB.optionLabel(1)=="1: Sign")
+f.refB.updateChoices("Enter vehicle",2)
+assert(f.refB.optionLabel(2)=="2: Cab")
+local destroy=choices("destroyObject",{target=2}).target
+assert(#destroy.values==1 and destroy.values[1]==2)
+for _,field in ipairs(D.inspector("destroyObject")) do
+    if field.key=="target" then assert(not field.values) end
+end
+local missing=choices("destroy",{target=8}).target
+assert(missing.optionLabel(8)=="8: Unavailable")
+local item=choices("missionItemDeliver",{itemId=8}).itemId
+assert(#item.values==1 and item.optionLabel(8)=="8: Keys")
+assert(not W.checkObjectiveTargets(m,{type="missionItemDeliver",itemId=3},4))
+assert(not W.checkObjectiveTargets(m,{type="board",target=1,vehicle=4},4))
+assert(not W.checkObjectiveTargets(m,{type="collectSet",pickups=""},4))
+assert(W.checkObjectiveTargets(m,{type="checkpoint",pickups=""},4))
+assert(W.checkObjectiveTargets(m,{type="kill",target=9,actors="2,1"},4))
+assert(W.checkObjectiveTargets(m,{type="gunner",gunnerAnchor="ground",target=9},4))
+assert(not W.checkObjectiveTargets(m,{type="parallel",taskA="Destroy object",refA=1,taskB="Enter vehicle",refB=1},4))
+print("Objective target lists, task changes, unavailable references and multiple selections passed.")

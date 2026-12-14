@@ -5,6 +5,13 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Mission editor
+
+- Objectives use mission lists for actors, vehicles, objects and pick-ups. Search and select several actors or pick-ups, or change a parallel task to see its matching targets.
+- Left-click to place a spatial objective and open its settings. Checkpoint and Deliver vehicle also support Shift + left-click to place consecutive points. Right-click or use the menu key to finish placing. Clear and disable wanted level now open their settings on creation.
+- Renamed the money objective to **Add or remove money**.
+- The Actors, Vehicles, Pick-ups and Objects lists preview edits as you make them. Apply changes commits the edits and Cancel restores the original values.
+
 ### Fixes
 
 - **Legacy DYOM: drivers who "leave the car" drive their route first.** Actors with DYOM's "leave car" action and a driver route sat still on their spawn (the DYOM3 pizza boy who rides off at objective 40 with you in pursuit just stood by the motel). They now drive the route at its DYOM speed and get off where it ends; one with no route gets off right away.

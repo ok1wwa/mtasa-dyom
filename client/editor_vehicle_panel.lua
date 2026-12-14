@@ -12,7 +12,13 @@ function DyomVehiclePanel.create(parent,scale,options)
     local panel={pane=pane,fields={},groups={},dirty=false,loading=false}
     local specs={}
     for _,field in ipairs(options.fields or D.vehicles) do specs[field.key]=field end
-    local function dirty() if not panel.loading then panel.dirty=true end end
+    local function readControl(row)
+        local raw
+        if row.values then raw=row.values[guiComboBoxGetSelected(row.control)+1]
+        elseif type(row.field.default)=="boolean" then raw=guiCheckBoxGetSelected(row.control)
+        else raw=guiGetText(row.control) end
+        return D.read(row.field,raw)
+    end
     for _,group in ipairs(options.groups or groups) do
         local section={name=group.name,open=group.name=="General",rows={}}
         panel.groups[#panel.groups+1]=section
@@ -38,6 +44,14 @@ function DyomVehiclePanel.create(parent,scale,options)
             if field then
                 local label=(options.labels and options.labels[key]) or ({name="Vehicle name",model="Vehicle",spawn="Spawn at objective",hide="Hide after objective",arrowSize="Marker size",arrowColor="Marker colour",survive="Protect through objective",trunkEnabled="Enable trunk",trunkRefill="Refill delay (seconds)"})[key] or field.label
                 local row={field=field,values=nil,height=math.max(30,math.ceil(#label/25)*14+6)}
+                local function dirty()
+                    if panel.loading or not panel.vehicle then return end
+                    panel.dirty=true
+                    local value=readControl(row)
+                    if value==nil or rawget(panel.draft,key)==value then return end
+                    panel.draft[key]=value
+                    if options.preview then options.preview(key,value,panel.draft) end
+                end
                 local slotItem=key:match("^trunkItem(%d)$")
                 local slotAmmo=key:match("^trunkAmount(%d)$")
                 if slotAmmo then label="Ammo" end
@@ -209,6 +223,7 @@ function DyomVehiclePanel.create(parent,scale,options)
     end
     function panel.load(vehicle)
         panel.vehicle=vehicle; panel.loading=true
+        panel.draft=vehicle and setmetatable({},{__index=vehicle})
         for key,row in pairs(panel.fields) do
             local source=vehicle
             if source and row.field.section then source=source[row.field.section] end
@@ -234,11 +249,9 @@ function DyomVehiclePanel.create(parent,scale,options)
     function panel.read()
         local changes={}
         for key,row in pairs(panel.fields) do
-            local raw=row.values and row.values[guiComboBoxGetSelected(row.control)+1] or type(row.field.default)=="boolean" and guiCheckBoxGetSelected(row.control) or guiGetText(row.control)
-            if type(row.field.default)=="boolean" then raw=guiCheckBoxGetSelected(row.control) end
             -- An unfinished ammo edit must not block saving a different pickup type.
-            if row.inactive then raw=panel.vehicle and panel.vehicle[key] end
-            local value=D.read(row.field,raw)
+            local value=readControl(row)
+            if row.inactive then value=D.read(row.field,panel.vehicle and panel.vehicle[key]) end
             if value==nil then return nil,"Check "..row.field.label.."." end
             changes[key]=value
         end

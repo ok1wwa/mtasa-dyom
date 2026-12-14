@@ -582,7 +582,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end
  local controls,weaponRows,manualValues = {},{},{}
  local animationMenus,animationLabels,readClothes = {},{},nil
- local modelControl,targetControl
+ local modelControl,readTarget
+ local dependents,lists = {},{}
  local audioFiles = {}
  local function restorePreview()
   if isElement(frame) then
@@ -646,7 +647,19 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  guiLabelSetVerticalAlign(label,"center")
  guiLabelSetHorizontalAlign(label,"left",true)
  local control
- if field.filePicker then
+ if field.multiple then
+  lists[i]=value
+  control=guiCreateButton(inputX,y,w-inputX-48,25,value~="" and value or "None",false,pane)
+  addEventHandler("onClientGUIClick",control,function(button)
+   if button~="left" then return end
+   DyomPicker.pickIds(field,lists[i],function(ids)
+    if not isElement(control) then return end
+    lists[i]=ids
+    guiSetText(control,ids~="" and ids or "None")
+    if onFieldChange then onFieldChange(field.key,ids) end
+   end)
+  end,false)
+ elseif field.filePicker then
  audioFiles[i] = value
  control = guiCreateButton(inputX,y,w-inputX-48,25,"Choose",false,pane)
  addEventHandler("onClientGUIClick",control,function(button)
@@ -785,6 +798,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   if field.values then
    local chosen = field.values[index+1]
    if cutscene and field.key=="mode" then updateMode(chosen) end
+   if chosen and dependents[field.key] then dependents[field.key](chosen) end
    if chosen ~= nil and onFieldChange then onFieldChange(field.key,chosen) end
   elseif onFieldChange and index >= 0 then
    onFieldChange(field.key,weaponRows[i] and weaponRows[i][index] or index)
@@ -793,7 +807,20 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  if onFieldChange or (field.values and cutscene) then
   addEventHandler("onClientGUIComboBoxAccepted",control,selectionChanged,false)
  end
- visibleControl = DyomPicker.dropdown(control,selectionChanged,field.label)
+ local sync
+ visibleControl,sync = DyomPicker.dropdown(control,selectionChanged,field.label)
+ if field.dependsOn then
+  dependents[field.dependsOn]=function(task)
+   local id=field.values[guiComboBoxGetSelected(control)+1] or field.default
+   field.updateChoices(task,id)
+   guiComboBoxClear(control)
+   for _,item in ipairs(field.values) do
+    local index=guiComboBoxAddItem(control,field.optionLabel(item))
+    if item==id then guiComboBoxSetSelected(control,index) end
+   end
+   sync()
+  end
+ end
  end
  if cutscene and D.linearCameraFields[field.key] then
   linearFields[#linearFields+1] = label
@@ -826,7 +853,12 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    end,restorePreview) then guiSetVisible(frame,false) end
   end,false)
  end
- if field.key == "target" then targetControl = control end
+ if field.key == "target" then
+  readTarget=function()
+   if field.values then return field.values[guiComboBoxGetSelected(control)+1] end
+   return tonumber(guiGetText(control))
+  end
+ end
  end
  end
  local readAnimation
@@ -846,7 +878,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  local clearButton = guiCreateButton(cx,cy,bwidth,26,"Clear animation",false,pane)
  local function previewModel()
   local model = modelControl and tonumber(guiGetText(modelControl))
-  local target = targetControl and tonumber(guiGetText(targetControl))
+  local target = readTarget and readTarget()
   return model or (preview and preview.skin and preview.skin(target)) or 0
  end
  local function previewCurrent()
@@ -909,7 +941,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  if not (ignorePosition and (field.key=="x" or field.key=="y" or field.key=="z" or field.key=="interior")) then
  local element = controls[i]
  local raw
- if field.filePicker then raw = audioFiles[i]
+ if field.multiple then raw=lists[i]
+ elseif field.filePicker then raw = audioFiles[i]
  elseif field.key=="block" and readAnimation then raw=block
  elseif field.key=="anim" and readAnimation then raw=clip
  elseif field.key=="clothes" and readClothes then raw=readClothes()

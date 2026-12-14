@@ -106,16 +106,21 @@ local function rebuildObjectPreviews()
     end
 end
 
+local function objectColumns(obj)
+    local stageStr = (obj.hide and obj.hide > 0) and (("%d-%d"):format(obj.spawn or 0, obj.hide)) or tostring(obj.spawn or 0)
+    local brkTag = obj.camera and " [CAM]" or (obj.sound and " [SND]" or obj.effect and " [FX]" or (obj.breakable and " [BRK]" or ""))
+    return {[2]=stageStr,[3]=("%s [%d]%s"):format(obj.name or "Object", obj.model, brkTag)}
+end
+
 local function fillPlacedList(keepSel)
     if not isElement(placedGrid) then return end
     guiGridListClear(placedGrid)
     for i, obj in ipairs(objects) do
         local row = guiGridListAddRow(placedGrid)
-        local stageStr = (obj.hide and obj.hide > 0) and (("%d-%d"):format(obj.spawn or 0, obj.hide)) or tostring(obj.spawn or 0)
-        local brkTag = obj.camera and " [CAM]" or (obj.sound and " [SND]" or obj.effect and " [FX]" or (obj.breakable and " [BRK]" or ""))
+        local columns=objectColumns(obj)
         guiGridListSetItemText(placedGrid, row, 1, tostring(i), false, true)
-        guiGridListSetItemText(placedGrid, row, 2, stageStr, false, false)
-        guiGridListSetItemText(placedGrid, row, 3, ("%s [%d]%s"):format(obj.name or "Object", obj.model, brkTag), false, false)
+        guiGridListSetItemText(placedGrid, row, 2, columns[2], false, false)
+        guiGridListSetItemText(placedGrid, row, 3, columns[3], false, false)
     end
     if itemPanel then itemPanel.filter(false) end
     if keepSel and objects[keepSel] then L.selectRows(objectsPage,{keepSel},keepSel,true)
@@ -1030,7 +1035,10 @@ local function buildObjectsTab()
             itemPanel.dirty=true
         end,
     }
-    placedGrid = L.createRightList(objectsPage)
+    placedGrid = L.createRightList(objectsPage,{draft=function(id)
+        local draft=itemPanel and itemPanel.draftRow(id)
+        if draft then return objectColumns(draft) end
+    end})
     itemPanel = DyomItemPanel.create(objectsPage,{
         title="objects",catalogue=catalogue,fields=panelFields,actions=actions,labels={name="Object name",model="Model ID",car="Attach to vehicle"},
         vehicleNames=function()
@@ -1062,6 +1070,14 @@ local function buildObjectsTab()
         caption=function(obj)
             return (obj.name or "").." "..obj.model.." "..(obj.camera and "camera" or obj.effect and "effect" or obj.sound and "sound" or "")
         end,
+        preview=function(key,value)
+            local id=L.rowSelection(objectsPage)[1]
+            local entry=previewObjs[id]
+            if not entry or not isElement(entry.el) or objects[id]~=itemPanel.vehicle then return end
+            if key=="scale" then setObjectScale(entry.el,value)
+            elseif key=="model" then setElementModel(entry.el,value)
+            elseif key=="doublesided" then setElementDoubleSided(entry.el,value) end
+        end,
         onLoad=function(id,item,form)
             local enabled=item and not (item.camera or item.sound or item.effect)
             guiSetEnabled(form.fields.model.browse,enabled==true)
@@ -1070,7 +1086,11 @@ local function buildObjectsTab()
             for _,key in ipairs(routeKeys) do guiSetEnabled(form.fields[key].control,enabled==true) end
             for _,action in ipairs(route.actions) do guiSetEnabled(action.button,enabled==true) end
             local entry=previewObjs[id]
-            if item and entry and isElement(entry.el) then setObjectScale(entry.el,item.scale or 1) end
+            if item and entry and isElement(entry.el) then
+                if getElementModel(entry.el)~=item.model then setElementModel(entry.el,item.model) end
+                setObjectScale(entry.el,item.scale or 1)
+                setElementDoubleSided(entry.el,item.doublesided==true)
+            end
         end,
         apply=function(id,changes)
             local candidate,err
@@ -1093,15 +1113,6 @@ local function buildObjectsTab()
             return true
         end,
     })
-    local scaleRow=itemPanel.fields.scale
-    addEventHandler("onClientGUIChanged",scaleRow.control,function()
-        if itemPanel.loading then return end
-        local id=L.rowSelection(objectsPage)[1]
-        local entry=previewObjs[id]
-        if not entry or not isElement(entry.el) or objects[id]~=itemPanel.vehicle then return end
-        local value=DyomOptions.read(scaleRow.field,guiGetText(scaleRow.control))
-        if value then setObjectScale(entry.el,value) end
-    end,false)
     fillPlacedList()
 end
 

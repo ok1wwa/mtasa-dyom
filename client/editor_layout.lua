@@ -288,7 +288,7 @@ function L.registerList(page,grid,columns,options)
         w=options.w,h=options.h,rowHeight=options.rowHeight} or list
     local paper = {grid=grid,page=page,columns=columns,offset=0,box=box,
         right=not options.x,visibleRows=math.floor((box.h-(options.x and 30 or 45))/box.rowHeight),
-        select=options.select,icon=options.icon,empty=options.empty,noScrollbar=options.noScrollbar,multi={}}
+        select=options.select,icon=options.icon,draft=options.draft,empty=options.empty,noScrollbar=options.noScrollbar,multi={}}
     pageLists[page] = pageLists[page] or {}
     table.insert(pageLists[page],paper)
     if paper.right then rightLists[page] = paper end
@@ -547,6 +547,7 @@ local function selectPickup(row)
 end
 local nativePickups = L.createRightList(L.pickups,{
     select=selectPickup,empty="No pick-ups placed",
+    draft=function(id) return L.pickupDraft and L.pickupDraft(id) end,
     icon=function(row)
         local id=row+1
         return (L.pickupDraftKind and L.pickupDraftKind(id)) or (rows[id] and rows[id].kind)
@@ -702,8 +703,10 @@ local function drawList(paper,mx,my)
             fill(x+5,rowY,w-23,box.rowHeight,colors.rowHover)
         end
         offsetX = x+8
+        -- Filtering changes display order. Drafts are keyed by the original mission row.
+        local draft = paper.draft and paper.draft(row+1)
         for columnIndex,column in ipairs(paper.columns) do
-            local value = guiGridListGetItemText(paper.grid,row,columnIndex) or ""
+            local value = draft and draft[columnIndex] or guiGridListGetItemText(paper.grid,row,columnIndex) or ""
             caption(value,offsetX,rowY,column[2]-8,box.rowHeight,ink,0.94,"sans","left")
             offsetX = offsetX+column[2]
         end

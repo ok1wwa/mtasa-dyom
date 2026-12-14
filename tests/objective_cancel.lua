@@ -5,8 +5,11 @@ dofile("objects.lua")
 dofile("client/editor_workflow.lua")
 local function noop() end
 local selected = 1
-DyomWanted,DyomTraffic={},{}
-DyomLayout = {actors=1,vehicles=2,pickups=3,objects=4,objectives=5,setVisible=noop,selectRows=function(_,_,index) selected=index end}
+dofile("wanted.lua")
+dofile("traffic.lua")
+local visible,cursor,shift
+function showCursor(show) cursor=show end
+DyomLayout = {actors=1,vehicles=2,pickups=3,objects=4,objectives=5,setVisible=function(show) visible=show end,rowSelection=function() return {} end,selectRows=function(_,_,index) selected=index end}
 DyomObjectsEditor = {rows=function() return {} end,commit=noop}
 guiGetInputMode = noop
 guiGetScreenSize = function() return 1920,1080 end
@@ -15,8 +18,9 @@ guiGridListGetSelectedItem = function() return (selected or 0)-1 end
 addEventHandler,addEvent,addCommandHandler,bindKey,setTimer,guiSetInputMode=noop,noop,noop,noop,noop,noop
 fileExists,isElement = function() return false end,function() return false end
 outputChatBox = error
-local apply,cancel,change
-function dyomOpenInspector(_,_,_,save,_,close,_,changed)
+local apply,cancel,change,opened
+function dyomOpenInspector(_,_,row,save,_,close,_,changed)
+    opened=row
     apply,cancel,change=save,close,changed
 end
 local first,last={type="wait"},{type="wait"}
@@ -24,10 +28,16 @@ local mission={objectives={first,last},peds={{spawn=2}},vehicles={},pickups={}}
 local history={}
 local function snapshot() history[#history+1]=#mission.objectives end
 local source=assert(io.open("client/editor.lua")):read("*a")
-local add,edit=assert(loadstring(source..[[
+local add,edit,editor,place,finish=assert(loadstring(source..[[
 M,record=...
 refresh=function(skipHistory) if not skipHistory then record() end end
-return addObjective,editObjective
+gui.window={}
+editor.active=true
+return addObjective,editObjective,editor,function()
+    assert(mousePlacement[editor.tool])
+    placementVehicle={}
+    placeObject()
+end,finishPlacement
 ]]))(mission,snapshot)
 
 add("wait")
@@ -50,3 +60,50 @@ add("wait")
 apply({seconds=42})
 assert(mission.objectives[3].seconds==42 and history[3]==4)
 print("Objective cancellation, history and reference restoration passed.")
+
+local function no() return false end
+function isElement(e) return type(e)=="table" end
+function guiGetVisible() return visible end
+function getElementPosition() return 100,200,30 end
+function getElementRotation() return 0,0,180 end
+function getElementInterior() return 5 end
+function getKeyState(key) return shift and key=="lshift" end
+dyomFreeCamActive,dyomCameraBusy,dyomVehicleWorkshopOpen,isMTAWindowActive=no,no,no,no
+destroyElement,outputChatBox=noop,noop
+mission.vehicles={{name="Van"}}
+selected=1
+local count=#mission.objectives
+for kind in pairs(DyomOptions.positions) do
+    opened=nil
+    add(kind)
+    assert(editor.tool==kind and not visible and not cursor and #mission.objectives==count)
+    finish()
+    assert(visible and cursor and not editor.tool and #mission.objectives==count)
+    add(kind)
+    place()
+    local o=mission.objectives[2]
+    assert(visible and cursor and not editor.tool and opened==o and selected==2,kind)
+    assert(o.x==100 and o.y==200 and o.interior==5)
+    if kind=="teleport" then assert(o.z==30 and o.rot==180) else assert(o.z==31) end
+    cancel()
+    assert(#mission.objectives==count and selected==1)
+end
+for _,kind in ipairs({"clearWantedLevel","disableWantedLevel"}) do
+    opened=nil
+    add(kind)
+    assert(opened==mission.objectives[2] and opened.type==kind)
+    cancel()
+    assert(#mission.objectives==count and selected==1)
+end
+opened=nil
+add("deliver")
+shift=true
+place()
+assert(not visible and not opened and selected==2)
+shift=false
+place()
+assert(opened==mission.objectives[3] and opened~=mission.objectives[2] and visible)
+assert(apply({target=2})==false and opened.target==1)
+apply({target=1,size=7})
+assert(mission.objectives[3].size==7 and mission.objectives[2].size==3)
+print("All spatial objectives, repeated delivery, wanted forms and placement cancellation passed.")

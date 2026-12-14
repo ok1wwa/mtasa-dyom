@@ -20,13 +20,15 @@ function DyomActorPanel.create(parent,scale,options)
     end
     local function fieldChanged(key,row)
         onChange()
-        if panel.loading or not options.preview then return end
+        if panel.loading or not panel.actor then return end
         local raw
         if row.values then raw=row.values[guiComboBoxGetSelected(row.control)+1]
         elseif type(row.field.default)=="boolean" then raw=guiCheckBoxGetSelected(row.control)
         else raw=guiGetText(row.control) end
         local value=D.read(row.field,raw)
-        if value~=nil then options.preview(key,value) end
+        if value==nil or rawget(panel.draft,key)==value or (key=="model" and not options.validSkin(value)) then return end
+        panel.draft[key]=value
+        if options.preview then options.preview(key,value,panel.draft) end
     end
     local function makeButton(text,x,y,w,h,fn)
         local element = guiCreateButton(x*scale,y*scale,w*scale,h*scale,text,false,pane)
@@ -155,7 +157,7 @@ function DyomActorPanel.create(parent,scale,options)
                 row.extra,row.extraStyle=makeAction("Select skin",175,function()
                         DyomAssetPreview.browseActorSkins(tonumber(guiGetText(row.control)) or 0,function(item)
                             guiSetText(row.control,tostring(item.model))
-                            onChange()
+                            fieldChanged(key,row)
                         end)
                     end)
                 end
@@ -261,6 +263,7 @@ function DyomActorPanel.create(parent,scale,options)
     end
     function panel.load(actor)
         panel.actor=actor
+        panel.draft=actor and setmetatable({},{__index=actor})
         panel.loading=true
         panel.refreshVehicles(actor)
         panel.refreshObjectives(actor)
