@@ -196,6 +196,18 @@ local function describe(o)
     elseif t == "missionItemDeliver" then d = ("Deliver item ID %d"):format(o.itemId or 1)
     elseif t == "retryPoint" and o.retryName and o.retryName ~= "" then d = o.retryName
     elseif t == "enter" then d = "Enter Vehicle ID " .. tostring(o.target)
+    elseif t == "warp" then
+        if o.warpPlayer == "separate" then
+            local assignments = {"P1: "..o.target}
+            for slot=2,4 do
+                local id = o["warpVehicle"..slot] or 0
+                if id > 0 then assignments[#assignments+1] = "P"..slot..": "..id end
+            end
+            d = "Vehicle IDs ("..table.concat(assignments,", ")..")"
+        else
+            local who = (o.warpPlayer or 0) == 0 and "Team" or ("Player "..o.warpPlayer)
+            d = who.." in Vehicle ID "..tostring(o.target)
+        end
     elseif t == "destroy" then d = "Destroy Vehicle ID " .. tostring(o.target)
     elseif t == "cutscene" then d = "Cutscene: " .. tostring(o.mode) .. " (" .. tostring(o.seconds) .. "s)"
     elseif t == "vehicleRoute" and o.routeAction == "stop" then d = "Stop route"
@@ -1259,26 +1271,30 @@ function editObjective(index, draft)
         end}
     end
     local inspectorFields=D.inspector(row.type)
-    if row.type=="enter" then
+    if row.type=="enter" or row.type=="warp" then
         for index,field in ipairs(inspectorFields) do
-            if field.key=="target" then
+            if field.key=="target" or field.key:match("^warpVehicle") then
                 local choice={}
                 for key,value in pairs(field) do choice[key]=value end
-                choice.label="Vehicle"
-                choice.values={}
+                local optional = field.key~="target"
+                if not optional then choice.label="Vehicle" end
+                choice.values=optional and {0} or {}
                 for id in ipairs(M.vehicles) do choice.values[#choice.values+1]=id end
-                local current=tonumber((draft or row).target) or field.default
-                if current and not M.vehicles[current] then choice.values[#choice.values+1]=current end
+                local current=tonumber((draft or row)[field.key]) or field.default
+                if current>0 and not M.vehicles[current] then choice.values[#choice.values+1]=current end
                 choice.optionLabel=function(id)
+                    if id==0 then return "Skip" end
                     local vehicle=M.vehicles[id]
                     return vehicle and ("%d: %s"):format(id,vehicle.name or "Vehicle") or ("%d: Unavailable"):format(id)
                 end
                 inspectorFields[index]=choice
-                break
             end
         end
     end
     dyomOpenInspector(("Objective ID %d – %s"):format(i,D.names[row.type]),inspectorFields,draft or row,function(values)
+        if row.type=="warp" and values.warpPlayer~="separate" then
+            for slot=2,4 do values["warpVehicle"..slot]=0 end
+        end
         if O.OBJECTIVE_TYPES[row.type] then
             local object = DyomObjectsEditor.rows()[values.target]
             if not object then return false,("Object ID %d does not exist."):format(values.target) end
@@ -2730,10 +2746,10 @@ local function buildGui()
         coop.lobby = rows or {}
         local joined = 1
         guiGridListClear(coop.lobbyGrid)
-        addRow(coop.lobbyGrid,getPlayerName(localPlayer),"Host")
+        addRow(coop.lobbyGrid,getPlayerName(localPlayer),"1 (host)")
         for _,row in ipairs(coop.lobby) do
             if row.joined then joined=joined+1 end
-            addRow(coop.lobbyGrid,row.name,row.joined and "Joined" or "Invited")
+            addRow(coop.lobbyGrid,row.name,row.joined and ("Joined ("..row.number..")") or "Invited")
         end
         guiSetText(coop.lobbyTitle,("Co-op lobby (%d/4)"):format(joined))
     end

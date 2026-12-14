@@ -1342,10 +1342,10 @@ function pages.coop()
         end),
         link("Start Co-op",function() a.coopStart() end),
         separator("Lobby"),
-        infoLine(getPlayerName(localPlayer):gsub("#%x%x%x%x%x%x","").." - Host"),
+        infoLine(getPlayerName(localPlayer):gsub("#%x%x%x%x%x%x","").." - 1 (host)"),
     }
     for _,row in ipairs(coop.lobby or {}) do
-        items[#items+1] = infoLine(("%s - %s"):format(tostring(row.name),row.joined and "Joined" or "Invited"))
+        items[#items+1] = infoLine(("%s - %s"):format(tostring(row.name),row.joined and ("Joined ("..row.number..")") or "Invited"))
     end
     return {title="Co-op",header="Co-op",items=items}
 end

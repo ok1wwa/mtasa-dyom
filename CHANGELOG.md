@@ -21,6 +21,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Co-op and checkpoints
 
+- **Place player in vehicle** can target one player by number or assign up to four different vehicles in one objective. The host is player 1, including in solo play. Guests keep their numbers on rejoin and retry.
+- Existing missions give the host first choice of seat and put guests in passenger seats. After a cutscene, guests return to their assigned seats when available.
 - Reconnecting guests retain their checkpoint state, carried items at the checkpoint and one-time pickup history across retries.
 - Actors resume routes at the saved waypoint and timed animations with the remaining duration. Remote clients stop restarting expired loops. Actors ignore players temporarily parked for a scene.
 

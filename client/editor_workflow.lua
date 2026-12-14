@@ -18,6 +18,9 @@ local function references(kind,row,visit)
         local actorIds = row.type == "kill" and D.ids(row.actors or "",100)
         if D.refsActor(row) and not (actorIds and #actorIds>0) then visit("peds","target") end
         if D.vehicleTargets[row.type] and not (row.type == "gunner" and row.gunnerAnchor == "ground") then visit("vehicles","target") end
+        if row.type == "warp" and row.warpPlayer == "separate" then
+            for slot=2,4 do visit("vehicles","warpVehicle"..slot) end
+        end
         if O.OBJECTIVE_TYPES[row.type] then visit("objects","target") end
         if row.type == "board" then visit("vehicles","vehicle") end
         if row.type == "kill" then visit("peds","actors",true) end
