@@ -351,7 +351,7 @@ local cutsceneOptions = {
     n("target","Actor ID (actor modes)",1,1,100),
     n("seconds","Duration (seconds)",4,1,120),
     f("fov","Field of view",70,20,120),
-    b("smooth","Smooth (Linear)",true),
+    b("smooth","Ease in & Ease out",true),
     b("bars","Cinematic bars",true),
     b("fade","Fade in when the cutscene starts",false),
     f("shake","Camera shake strength (0 = off, 10 = violent)",0,0,10),

@@ -284,7 +284,7 @@ Cutscenki (cel Cutscene)
   Backspace albo prawy przycisk myszy anuluje przy zamkniętym menu.
   Tryb linear prosi najpierw o klatkę początkową,
   a potem o końcową.
-- Smooth (Linear) łagodnie rozpędza i wyhamowuje kamerę w trybie Linear.
+- Ease in & Ease out łagodnie rozpędza i wyhamowuje kamerę w trybie Linear.
 - Na początku cutscenki zatrzymywana jest postać na piechotę albo pojazd,
   którym kieruje gracz. Sterowanie wraca po zakończeniu sekwencji.
 - U otwiera lub zamyka menu podczas pracy wolnej kamery. Przy zamkniętym
