@@ -110,7 +110,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | 6 | Bit 8 slow motion | — | Missing |
 | 7 | Teleport | Teleport player | Done |
 | 8 | Countdown | Countdown | Done |
-| 9 | Telecar | Place player in vehicle | Done |
+| 9 | Telecar | Use the objective vehicle. Keep seats reserved for boarding NPCs and give the host priority over guests | Done |
 | 10 | Timeout | Timeout | Done |
 | 11 | Weather | Change environment (weather) | Done |
 | 12 | Time | Change environment (hour) | Done |
@@ -126,7 +126,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | 21 | Subtract money | Take money (taken from the payout) | Done |
 | 22 | Player animation | Player animation | Done |
 | 22 | -2 / -3 / -9 / -10 walk, run, sprint, crouched walk route | Walk route (legacy-only objective); in co-op the other players are hidden and carried with the host | Done |
-| 22 | -4 enter car / -6 sit in car / -5 leave car | The player sits in the nearest car (seat from the route field); co-op partners take the free seats | Done |
+| 22 | -4 enter car / -6 sit in car / -5 leave car | Use the nearest car in the host’s interior and the seat from the route field. Reserve seats for boarding NPCs. Guests use free passenger seats | Done |
 | 22 | -11 hide | Teleport to a random route point | Done |
 | 22 | -12 aim | Aim animation | Done |
 

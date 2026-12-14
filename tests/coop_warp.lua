@@ -191,3 +191,55 @@ assert(s.idx==2 and not rider.car and driver.car==cars[2])
 timers[3000]()
 assert(s.idx==3 and cars[1][0]==rider and not cars[2][1])
 print("Co-op numbering, individual seats, team priority, separate vehicles and rejoin passed.")
+
+-- Imported .dat missions cannot be configured in the editor. Exercise both
+-- the Telecar objective and the nearest-car player action with the real boarding timer.
+dofile("server_legacy.lua")
+DyomLegacy.playRandom=noop
+DyomPedSync={readyToBoard=function() return true end}
+local routed
+DyomCore.setVehicleRoute=function(_,vehicle) routed=vehicle end
+local owner,partner={name="Owner"},{name="Partner"}
+invite(owner,partner)
+local legacy=mission(warp(nil,1,0))
+legacy.legacy=true
+legacy.legacyInfo={routes={{path="test"}},chase={},enter={}}
+local target,other={},{}
+s=start(owner,legacy,{target,other})
+local chauffeur,passenger={},{}
+s.legacyPending={{ped=chauffeur,veh=1,seat=0,deadline=30000},{ped=passenger,veh=1,seat=2,deadline=30000}}
+warpPedIntoVehicle(partner,target,0)
+timers[150]()
+assert(target[1]==owner and target[3]==partner and not target[0] and not target[2])
+timers[250]()
+assert(target[0]==chauffeur and target[2]==passenger and routed==target)
+assert(legacy.objectives[1].seat==0,"must not mutate cached missions")
+function getElementInterior(e) return e.int or 0 end
+function getElementPosition(e) return e.x or 0,0,0 end
+function getDistanceBetweenPoints3D(x,y,z,a,b,c) return math.abs(x-a) end
+other.dim,target.dim=s.dim,s.dim
+other.int,target.x=1,2
+removePedFromVehicle(chauffeur)
+removePedFromVehicle(owner)
+warpPedIntoVehicle(owner,target,0)
+DyomLegacy.objective.legacySeat(s,{seatAction=1,seat=3},owner)
+assert(target[3]==owner and target[1]==partner and not target[0] and not other[3])
+s.legacyPending={{ped=chauffeur,veh=1,seat=0,deadline=30000}}
+DyomLegacy.objective.legacySeat(s,{seatAction=1,seat=0},owner)
+assert(target[1]==owner and target[3]==partner and not target[0])
+timers[250]()
+assert(target[0]==chauffeur)
+DyomLegacy.objective.legacySeat(s,{seatAction=1,seat=0},owner)
+assert(target[0]==chauffeur and target[1]==owner)
+-- Solo play, all passenger seats taken. Do not steal the approaching driver's seat.
+local single={name="Solo legacy"}
+local full={}
+s=start(single,legacy,{full})
+for i=1,3 do warpPedIntoVehicle({},full,i) end
+local npcDriver={}
+s.legacyPending={{ped=npcDriver,veh=1,seat=0,deadline=30000}}
+timers[150]()
+assert(s.idx==2 and not single.car and not full[0])
+timers[250]()
+assert(full[0]==npcDriver and routed==full)
+print("Legacy Telecar, nearest-car seating, NPC reservations and route start passed.")

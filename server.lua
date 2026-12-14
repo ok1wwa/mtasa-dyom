@@ -791,9 +791,12 @@ end
 -- seat (only the host's own choice can do that); guests left without a seat stand next to the vehicle.
 local function seatGuests(s, car, hostSeat, onlyOnFoot)
     if not s.members or #s.members == 0 or not isElement(car) then return end
+    local reserved = s.legacy and DyomLegacy.reservedSeats(s,car)
     local seats = {}
     for seat=1,(getVehicleMaxPassengers(car) or 0) do
-        if seat ~= hostSeat and not getVehicleOccupant(car,seat) then seats[#seats+1] = seat end
+        if seat ~= hostSeat and not (reserved and reserved[seat]) and not getVehicleOccupant(car,seat) then
+            seats[#seats+1] = seat
+        end
     end
     table.sort(seats,function(a,b)
         local da,db = math.abs(a-hostSeat),math.abs(b-hostSeat)
@@ -1531,6 +1534,13 @@ end
 -- Build the complete move before touching any seat. Assigned players may swap
 -- cars, but a passenger assignment must never displace an NPC or become a driver.
 local function warpPlayers(s,o)
+    if s.legacy then
+        if not activeMember(s,s.player) then return false end
+        local car = s.vehs[o.target]
+        if not isElement(car) or isVehicleBlown(car) then return failMission(s,"The required vehicle was destroyed.") end
+        if DyomLegacy.seatTeam(s,car,o.seat) then watchVehicle(s,o,car,true,s.player) end
+        return true
+    end
     local mode = o.warpPlayer or 0
     local moves,leaving = {},{}
     eachParticipant(s,function(player)
