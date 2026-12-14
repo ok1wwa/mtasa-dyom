@@ -37,28 +37,61 @@ function getElementInterior() return 0 end
 dofile("client/combat_tactics.lua")
 local C = DyomCombat
 
--- 1. crouch: one press, then nothing until GTA has ducked (no twitching back and forth)
+-- 1. crouch: the button is down for two frames; aim stays off until GTA ducked plus a settle; no re-press meanwhile
+local function frames(n) for _ = 1, n do for _,fn in ipairs(handlers.onClientPreRender) do fn() end end end
 local ped = {kind="ped",x=0,y=0,z=1}
-C.crouch(ped,true); C.crouch(ped,true)
-now = now+200; C.crouch(ped,true)
-assert(ped.presses == 1,"one crouch press while GTA is still ducking")
-now = now+1000; runTimers(); ped.ducked = true
-C.crouch(ped,true)
-assert(ped.presses == 1,"already crouched")
+assert(C.crouch(ped,true) == true and ped.presses == 1 and ped.controls.crouch,"pressed")
+frames(1); assert(ped.controls.crouch,"still down after one frame")
+frames(1); assert(not ped.controls.crouch,"released after two frames")
+now = now+200
+assert(C.crouch(ped,true) == true and ped.presses == 1,"GTA still ducking: no second press, aim stays off")
+now = now+300; ped.ducked = true
+assert(C.crouch(ped,true) == true,"settling")
+now = now+400
+assert(C.crouch(ped,true) == false and ped.presses == 1,"down: aim allowed again")
+now = now+1000
+assert(C.crouch(ped,false) == true and ped.presses == 2,"stands up when asked")
+frames(2); now = now+300; ped.ducked = false
 C.crouch(ped,false)
-assert(ped.presses == 2 and ped.controls.crouch,"stands up when asked")
+now = now+400
+assert(C.crouch(ped,false) == false,"up")
 
--- 1b. a fighter that kneels in the open lets go of aim for the press, then aims and fires from the crouch
+-- 1a. a ped GTA keeps standing back up stops trying (no twitching)
+local twitcher = {kind="ped",x=0,y=0,z=1}
+for round = 1, 2 do
+    now = now+2000
+    C.crouch(twitcher,true); frames(2)
+    now = now+300; twitcher.ducked = true; C.crouch(twitcher,true)
+    now = now+500; twitcher.ducked = false   -- GTA stood it up by itself
+    C.crouch(twitcher,true)
+end
+local presses = twitcher.presses
+now = now+2000
+assert(C.crouch(twitcher,true) == false and twitcher.presses == presses,"gave up crouching for a while")
+now = now+C.DUCK_GIVE_UP_MS
+C.crouch(twitcher,true)
+assert(twitcher.presses == presses+1,"tries again later")
+
+-- 1b. a fighter that kneels in the open lets go of aim until it is down, then aims and fires from the crouch
 local kneeler = {kind="ped",x=0,y=0,z=1,weapon=31}
-local kst = {kneels=true,noCoverUntil=1e12,fire={mode="burst",startT=now-1000,untilT=now+5000}}
+local kst = {kneels=true,noCoverUntil=1e12}
 local enemy = {kind="player",x=15,y=0,z=1}
 C.gunfight(kneeler,kst,enemy,{range=35,accuracy=80,noCover=true})
 assert(kneeler.presses == 1 and kneeler.controls.crouch,"kneels")
-assert(not kneeler.controls.aim_weapon and not kneeler.controls.fire,"no aim while pressing crouch (GTA ignores it)")
-now = now+300; runTimers(); kneeler.ducked = true
+assert(not kneeler.controls.aim_weapon and not kneeler.controls.fire,"no aim while ducking (it would abort the duck)")
+frames(2); now = now+300
 C.gunfight(kneeler,kst,enemy,{range=35,accuracy=80,noCover=true})
-assert(kneeler.presses == 1 and not kneeler.controls.crouch,"stays down")
-assert(kneeler.controls.aim_weapon,"aims from the crouch")
+assert(not kneeler.controls.aim_weapon,"still ducking")
+kneeler.ducked = true; now = now+100
+C.gunfight(kneeler,kst,enemy,{range=35,accuracy=80,noCover=true})
+now = now+400
+local aimed
+for _ = 1, 30 do
+    C.gunfight(kneeler,kst,enemy,{range=35,accuracy=80,noCover=true})
+    aimed = aimed or kneeler.controls.aim_weapon
+    now = now+200
+end
+assert(kneeler.presses == 1 and aimed,"aims from the crouch, stays down")
 
 -- 2. targets out of reach (up on a roof) are not rushed
 assert(C.reachable(1,2.5) and not C.reachable(1,6) and C.reachable(5,1.5) and not C.reachable(10,1))
