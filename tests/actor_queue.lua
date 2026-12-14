@@ -86,3 +86,49 @@ change("dyom:anim",nil)
 timers[50]()
 assert(plays==1,"restarted a cancelled action")
 print("Actor queue pace, movement release and animation handoff passed.")
+
+-- Two short legs through a doorway. Both points used to fit inside the
+-- sprint arrival radius, so the server started the animation at the spawn.
+local interior,y,z=0,0,0
+function getElementInterior() return interior end
+function getElementPosition() return position,y,z end
+local function startRoute(path)
+    position,y,z=0,0,0
+    queue={index=0,steps={
+        {kind="move",path=path,speed="sprint",timeout=0},
+        {kind="animation",block="TEST",anim="wave",seconds=2,loop=false}
+    }}
+    server.DyomCore.running[localPlayer].actorActions[ped]=queue
+    timers[150]()
+    timers[150]()
+    timers[200]()
+end
+for _,room in ipairs({0,3}) do
+    interior=room
+    startRoute("1,0,0;1,1,0")
+    assert(queue.point==1 and ped.forwards,"skipped the doorway")
+    position=1
+    timers[150]()
+    timers[200]()
+    assert(queue.point==2 and ped.forwards,"skipped the turn")
+    y=1
+    timers[150]()
+    assert(queue.current.kind=="animation" and not ped.forwards)
+end
+startRoute("1,0,0")
+assert(queue.point==1 and ped.forwards,"skipped a single indoor point")
+startRoute("1,0,3")
+position=1
+timers[150]()
+timers[200]()
+assert(queue.point==1 and not ped.forwards,"accepted or walked away from a point on another floor")
+z=3
+timers[150]()
+assert(queue.current.kind=="animation")
+interior=0
+startRoute("1,0,0;12,0,0")
+assert(queue.point==2 and ped.sprint,"changed the arrival radius on an open route")
+local loop={{0,0,0},{10,0,0},{0,1,0}}
+assert(DyomOptions.tightActorPoint(loop,1,true,0) and DyomOptions.tightActorPoint(loop,3,true,0))
+assert(not DyomOptions.tightActorPoint(loop,2,true,0))
+print("Short turns, indoor stops, floor separation and open routes passed.")
