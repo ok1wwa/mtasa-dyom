@@ -1,6 +1,7 @@
 -- Generic searchable picker window, used instead of long native drop-down menus.
 --   DyomPicker.open{title=, items={{label=,value=}}  or  groups={{name=,items={{label=,value=}}}},
 --                   group=<name of the group to show first>, current=<value>, onPick=function(value,label,groupName)}
+--   multiple=true takes an ordered array of IDs as current and returns the selected IDs to onPick.
 --   DyomPicker.dropdown(comboBox, onChanged, title) hides a native combo box, puts a button in its place
 --   and lets the button choose the combo box item through the picker.
 DyomPicker = {}
@@ -20,6 +21,17 @@ function DyomPicker.isOpen() return current ~= nil and isElement(current.window)
 
 function DyomPicker.open(opts)
     DyomPicker.close()
+    local selectedIds,checked = {},{}
+    if opts.multiple then
+        for _,id in ipairs(opts.current or {}) do
+            selectedIds[#selectedIds+1]=id
+            checked[id]=true
+        end
+    end
+    local function caption(item)
+        if not opts.multiple then return item.label end
+        return (checked[item.value] and "[x]  " or "[ ]  ")..item.label
+    end
     local groups = opts.groups
     local grouped = type(groups) == "table" and #groups > 0
     if not grouped then groups = {{name="",items=opts.items or {}}} end
@@ -66,7 +78,7 @@ function DyomPicker.open(opts)
         for _,item in ipairs(group.items) do
             if showAll or lower(item.label):find(q,1,true) then
                 local row = guiGridListAddRow(itemGrid)
-                guiGridListSetItemText(itemGrid,row,1,item.label,false,false)
+                guiGridListSetItemText(itemGrid,row,1,caption(item),false,false)
                 state.visibleItems[row+1] = item
                 if opts.current ~= nil and item.value == opts.current then selected = row end
             end
@@ -100,7 +112,7 @@ function DyomPicker.open(opts)
         end
         fillItems()
         local empty = (grouped and #state.visibleGroups == 0) or (not grouped and #state.visibleItems == 0)
-        guiSetText(status,empty and "Nothing matches the search." or "")
+        guiSetText(status,empty and "Nothing matches the search." or opts.multiple and (#selectedIds.." selected") or "")
     end
 
     -- start on the group that holds the current value, or the requested group
@@ -119,6 +131,13 @@ function DyomPicker.open(opts)
         return row and row >= 0 and state.visibleItems[row+1] or nil
     end
     local function pick()
+        if opts.multiple then
+            if opts.maxLength and #table.concat(selectedIds,",")>opts.maxLength then
+                return guiSetText(status,"Too many selected. Remove some entries and try again.")
+            end
+            DyomPicker.close()
+            return opts.onPick(selectedIds)
+        end
         local item = chosen()
         if not item then return guiSetText(status,"Select an entry first.") end
         local groupName = state.group and state.group.name
@@ -141,12 +160,44 @@ function DyomPicker.open(opts)
             if group and group ~= state.group then state.group = group; fillItems() end
         end,false)
     end
-    addEventHandler("onClientGUIDoubleClick",itemGrid,function() pick() end,false)
+    if opts.multiple then
+        addEventHandler("onClientGUIClick",itemGrid,function(button,state)
+            if button~="left" or (state and state~="up") then return end
+            local item=chosen()
+            if not item then return end
+            local id=item.value
+            if checked[id] then
+                for i,value in ipairs(selectedIds) do
+                    if value==id then table.remove(selectedIds,i); break end
+                end
+            else
+                selectedIds[#selectedIds+1]=id
+            end
+            checked[id]=not checked[id]
+            guiGridListSetItemText(itemGrid,guiGridListGetSelectedItem(itemGrid),1,caption(item),false,false)
+            guiSetText(status,#selectedIds.." selected")
+        end,false)
+    else
+        addEventHandler("onClientGUIDoubleClick",itemGrid,pick,false)
+    end
 
     fillGroups()
     guiBringToFront(win)
     guiFocus(search)
     return true
+end
+
+-- Mission lists keep their comma-separated storage and selection order.
+function DyomPicker.pickIds(field,value,onPick)
+    local items={}
+    for i,item in ipairs(field.multiple) do items[i]=item end
+    local ids=DyomOptions.ids(value,math.huge) or {}
+    for _,id in ipairs(ids) do
+        if not field.multiple[id] then items[#items+1]={value=id,label=id..": Unavailable"} end
+    end
+    DyomPicker.open{title=field.label,items=items,multiple=true,maxLength=field.length,current=ids,onPick=function(selected)
+        onPick(table.concat(selected,","))
+    end}
 end
 
 -- Replace a native combo box by a button that opens the picker. The combo box stays as the data holder.

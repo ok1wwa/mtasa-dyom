@@ -47,9 +47,12 @@ function DyomItemPanel.create(page,options)
         form.show(true)
     end)
     controls.cancel=button("Cancel",616,433,156,function() form.show(true) end)
+    function form.draftRow(id)
+        if form.dirty and id==index and current and current==options.rows()[id] then return form.draft end
+    end
     function form.draftKind(id)
         local kind=form.fields.kind
-        if kind and form.dirty and id==index and current and current==options.rows()[id] then
+        if kind and form.draftRow(id) then
             local value=kind.values[guiComboBoxGetSelected(kind.control)+1]
             if value~=current.kind then return value end
         end

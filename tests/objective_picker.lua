@@ -1,0 +1,109 @@
+-- Lua 5.1. Drive the actual inspector and picker with small CEGUI stand-ins.
+dofile("options.lua")
+dofile("objects.lua")
+dofile("client/editor_workflow.lua")
+local D,W=DyomOptions,DyomEditorWorkflow
+local function noop() end
+local function control(_,_,_,_,text,_,parent)
+    return {text=text,parent=parent,items={},selected=-1}
+end
+resourceRoot={}
+DyomLayout={styleWindow=noop}
+function addEventHandler(name,e,fn) e[name]=fn end
+function isElement(e) return e and not e.deleted end
+function destroyElement(e) e.deleted=true end
+function getElementParent(e) return e.parent end
+function getElementType(e) return e.kind end
+function guiGetScreenSize() return 1280,720 end
+function guiGetPosition() return 0,0 end
+function guiGetSize() return 140,25 end
+function guiSetText(e,text) e.text=text end
+function guiGetText(e) return e.text end
+guiCreateWindow,guiCreateScrollPane,guiCreateLabel,guiCreateCheckBox=control,control,control,control
+guiCheckBoxGetSelected=function() return false end
+guiSetVisible,guiSetSize,guiBringToFront,guiFocus,guiEditSetMaxLength=noop,noop,noop,noop,noop
+guiLabelSetColor,guiLabelSetVerticalAlign,guiLabelSetHorizontalAlign=noop,noop,noop
+guiGridListSetSortingEnabled,guiGridListAddColumn=noop,noop
+local buttons,search,grid={}
+function guiCreateButton(...)
+    local b=control(...)
+    buttons[#buttons+1]=b
+    return b
+end
+function guiCreateEdit(...) search=control(...); return search end
+function guiCreateGridList(...) grid=control(...); return grid end
+function guiGridListClear(e) e.items={}; e.selected=-1 end
+function guiGridListAddRow(e) e.items[#e.items+1]=""; return #e.items-1 end
+function guiGridListSetItemText(e,row,_,text) e.items[row+1]=text end
+function guiGridListGetSelectedItem(e) return e.selected end
+function guiGridListSetSelectedItem(e,row) e.selected=row end
+function guiCreateComboBox(...) local e=control(...); e.kind="gui-combobox"; return e end
+guiComboBoxClear,guiComboBoxGetSelected,guiComboBoxSetSelected=guiGridListClear,guiGridListGetSelectedItem,guiGridListSetSelectedItem
+function guiComboBoxGetItemCount(e) return #e.items end
+function guiComboBoxGetItemText(e,i) return e.items[i+1] end
+function guiComboBoxAddItem(e,label) e.items[#e.items+1]=label; return #e.items-1 end
+dofile("client/picker.lua")
+dofile("client/inspector.lua")
+local function click(text)
+    for i=#buttons,1,-1 do
+        local b=buttons[i]
+        if b.text==text then return b.onClientGUIClick("left","up") end
+    end
+    error("Missing button "..text)
+end
+local function choose(text)
+    for i,label in ipairs(grid.items) do
+        if label==text then grid.selected=i-1; click("Select"); return end
+    end
+    error("Missing choice "..text)
+end
+local function toggle(i)
+    grid.selected=i-1
+    grid.onClientGUIClick("left","up")
+end
+local m={peds={{name="Alex"},{name="Sam"}},vehicles={{name="Car"}},objects={{name="Box"},{name="Bell"}},
+    pickups={{name="Red"},{name="Blue"},{name="Green"}}}
+local saved,changed
+local function open(row)
+    buttons,saved,changed={},nil,{}
+    assert(D.apply(D.objective(row.type),row,row))
+    dyomOpenInspector("Test",W.objectiveFields(row,m,1),row,function(values) saved=values end,nil,nil,nil,
+        function(k,v) changed[k]=v end)
+end
+open({type="board"})
+click("1: Alex")
+choose("2: Sam")
+click("Apply changes")
+assert(saved.target==2 and saved.vehicle==1 and changed.target==2)
+open({type="parallel"})
+click("Use object")
+choose("Enter vehicle")
+click("2: Unavailable")
+choose("1: Car")
+click("Apply changes")
+assert(saved.taskA=="Use object" and saved.refA==1 and saved.taskB=="Enter vehicle" and saved.refB==1)
+open({type="collectSet",pickups="2"})
+click("2")
+toggle(1)
+click("Cancel")
+assert(not changed.pickups)
+click("2")
+assert(grid.items[2]=="[x]  2: Blue")
+search.text="green"
+search.onClientGUIChanged()
+assert(#grid.items==1)
+toggle(1)
+search.text=""
+search.onClientGUIChanged()
+assert(grid.items[3]=="[x]  3: Green")
+toggle(1)
+click("Select")
+click("Apply changes")
+assert(saved.pickups=="2,3,1" and changed.pickups==saved.pickups)
+open({type="kill",target=0,actors="1"})
+click("1")
+toggle(1)
+click("Select")
+click("Apply changes")
+assert(saved.actors=="" and saved.target==0)
+print("Objective picker controls, dependent choices, selection order, filtering and cancellation passed.")

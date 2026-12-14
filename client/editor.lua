@@ -1,5 +1,5 @@
 -- Mission editor (client)
--- /dyom or F7 (default) = toggle editor | U = show/hide menu | X = place selected tool at crosshair
+-- /dyom or F7 (default) = toggle editor | U = show/hide menu | LMB = place at crosshair
 -- /missions = browse saved missions | /exitmission = quit a running mission
 
 local sw, sh = guiGetScreenSize()
@@ -251,28 +251,18 @@ local function spliceRows(group,index,insert,remove)
     return ids
 end
 
-local function insertObjective(objective,anchor)
-    local index = #M.objectives+1
-    if anchor then
-        for i,row in ipairs(M.objectives) do
-            if row == anchor then index = i+1; break end
-        end
-    end
-    local ids = spliceRows("objectives",index,{objective},{})
-    return ids and ids[1]
-end
-
 local rotatingPlacement = {actor=true,vehicle=true,start=true,teleport=true,pickup=true}
-local mousePlacement = {moveEntity=true,checkpoint=true,patrolWaypoints=true}
+local mousePlacement = {moveEntity=true,patrolWaypoints=true}
+local repeatable = {checkpoint=true,deliver=true}
 for kind in pairs(rotatingPlacement) do mousePlacement[kind] = true end
-for kind in pairs(D.itemObjectives) do mousePlacement[kind] = true end
+for kind in pairs(D.positions) do mousePlacement[kind] = true end
 local function teleportPlacement(kind)
     local move = editor.entityMove
     return kind == "teleport" or kind == "moveEntity" and move and move.group == "objectives" and move.row.type == "teleport"
 end
 
 local function groundPlacement(kind)
-    return kind == "checkpoint" or kind == "patrolWaypoints" or D.itemObjectives[kind]
+    return kind == "patrolWaypoints" or D.positions[kind] and kind ~= "teleport"
         or kind == "moveEntity" and editor.entityMove and editor.entityMove.group == "objectives" and not teleportPlacement(kind)
 end
 
@@ -280,6 +270,30 @@ local function clearPlacementPreview()
     if isElement(placementVehicle) then destroyElement(placementVehicle) end
     if isElement(placementGlow) then destroyElement(placementGlow) end
     placementVehicle,placementGlow = nil,nil
+end
+
+local function insertObjective(objective,anchor,repeatPlacement)
+    local index = #M.objectives+1
+    local previous
+    if anchor then
+        for i,row in ipairs(M.objectives) do
+            if row == anchor then previous,index = i,i+1; break end
+        end
+    end
+    local ids = spliceRows("objectives",index,{objective},{})
+    if not ids then return end
+    if repeatPlacement then
+        editor.placementAnchor = objective
+        refresh()
+    elseif editor.tool then
+        editor.tool,editor.placement,editor.placementAnchor = nil,nil,nil
+        clearPlacementPreview()
+        showEditor(true)
+    else
+        refresh(true)
+    end
+    layout.selectRows(layout.objectives,{index},index,true)
+    if not repeatPlacement then editObjective(index,nil,{selected=previous}) end
 end
 
 local function setTool(id,placement,anchor)
@@ -293,7 +307,7 @@ local function setTool(id,placement,anchor)
         placementRotation = (rot + (id == "actor" and 180 or 0)) % 360
     end
     say(rotatingPlacement[id] and "Place with LMB. Rotate with mouse wheel. RMB returns to the editor."
-        or ("Tool: " .. id .. ". Aim and press X to place. " .. menuKey:upper() .. " reopens the editor."))
+        or "Place with LMB. RMB returns to the editor.")
 end
 
 local function finishEntityMove(position)
@@ -336,6 +350,7 @@ local function placeObject()
         local move = editor.entityMove
         if not move or not isElement(placementVehicle) then return end
         x,y,z = getElementPosition(placementVehicle)
+        if groundPlacement(t) then z=z+1 end
         return finishEntityMove({x=x,y=y,z=z,rot=not groundPlacement(t) and placementRotation or nil,
             interior=getElementInterior(placementVehicle)})
     end
@@ -390,32 +405,13 @@ local function placeObject()
             weapon=weapon>0 and weapon or 28,ammo=pickupDraft.ammo,spawn=spawn}
     elseif editor.placement then
         if #M.objectives >= 100 then return say("Objective limit reached.") end
-        local objective = editor.placement
-        if t == "checkpoint" then
-            objective = {}
-            for key,value in pairs(editor.placement) do objective[key] = value end
-        end
-        local rot
-        if t == "teleport" then
-            if not isElement(placementVehicle) then return end
-            x,y,z = getElementPosition(placementVehicle)
-            rot,interior = placementRotation,getElementInterior(placementVehicle)
-        else
-            x,y,z = crosshairPos()
-            local _,_,facing = getElementRotation(localPlayer)
-            rot,z = facing,z+1
-        end
-        objective.x,objective.y,objective.z,objective.rot,objective.interior = x,y,z,rot,interior
-        local index = insertObjective(objective,editor.placementAnchor)
-        if not index then return end
-        if t == "checkpoint" then
-            editor.placementAnchor = objective
-        else
-            editor.tool,editor.placement,editor.placementAnchor = nil,nil,nil
-        end
-        refresh()
-        layout.selectRows(layout.objectives,{index},index,true)
-        return
+        if not isElement(placementVehicle) then return end
+        local objective = W.copy(editor.placement)
+        x,y,z = getElementPosition(placementVehicle)
+        objective.x,objective.y,objective.z = x,y,z+(groundPlacement(t) and 1 or 0)
+        objective.interior = getElementInterior(placementVehicle)
+        if t == "teleport" then objective.rot = placementRotation end
+        return insertObjective(objective,editor.placementAnchor,repeatable[t] and (getKeyState("lshift") or getKeyState("rshift")))
     end
     refresh()
     -- the classic menu works on the selected row: select what was just placed, like the original DYOM
@@ -438,10 +434,16 @@ function clearPreview()
 end
 
 -- Preview vehicle assignments without changing the saved actor position.
-local function previewActorVehicle(index,vehicleId,seat,glueId)
-    local actor=M.peds[index]
+function gui.actorPreview(actor)
+    local panel=gui.actorPanel
+    if panel and panel.dirty and panel.actor==actor then return panel.draft end
+    return actor
+end
+
+local function previewActorVehicle(index,actor)
+    local vehicleId,seat,glueId=actor.vehicle,actor.seat,actor.glue
     local ped=previewElements.peds[index]
-    if not actor or not isElement(ped) then return end
+    if not isElement(ped) then return end
     if isElementAttached(ped) then detachElements(ped) end
     if isPedInVehicle(ped) then removePedFromVehicle(ped) end
     setElementInterior(ped,(actor.interior and actor.interior>=0 and actor.interior) or (M.start and M.start.int) or getElementInterior(localPlayer))
@@ -600,6 +602,7 @@ function rebuildPreview()
         previewPlayer = addPlayerPed(M.start,M.start.int)
     end
     for i, p in ipairs(M.peds) do
+        p=gui.actorPreview(p)
         mapPoint(p,2,236,108,105,1)
         local e = add(createPed(p.model, p.x, p.y, p.z, p.rot),p.interior)
         if e then
@@ -620,7 +623,9 @@ function rebuildPreview()
     for i, v in ipairs(M.vehicles) do
         mapPoint(v,2,86,163,245,2)
         addWaypointRoute(v,v.drivePath,v.interior,"Vehicle "..i,v.routeLoop)
-        local e = add(createVehicle(v.model, v.x, v.y, v.z, 0, 0, v.rot),v.interior)
+        local panel=gui.vehiclePanel
+        local model=panel and panel.dirty and panel.vehicle==v and panel.draft.model or v.model
+        local e = add(createVehicle(model, v.x, v.y, v.z, 0, 0, v.rot),v.interior)
         if e then
             local savedColor = previewVehicleColors[v]
             if savedColor then
@@ -636,8 +641,9 @@ function rebuildPreview()
         end
     end
     for i,actor in ipairs(M.peds) do
+        actor=gui.actorPreview(actor)
         if (actor.vehicle or 0)>0 or (actor.glue or 0)>0 then
-            previewActorVehicle(i,actor.vehicle,actor.seat,actor.glue)
+            previewActorVehicle(i,actor)
         end
     end
     for i, o in ipairs(M.objectives) do
@@ -682,8 +688,7 @@ function rebuildPreview()
     end
     for i, pk in ipairs(M.pickups) do
         mapPoint(pk,2,183,120,255,3)
-        local model = pk.kind == "weapon" and getOriginalWeaponProperty(pk.weapon,"std","model")
-            or pk.kind == "health" and 1240 or pk.kind == "armour" and 1242 or pk.model
+        local model = gui.pickupRow(pk).model
         local e = createObject(model or 1274,pk.x,pk.y,pk.z)
         if add(e,pk.interior) then
             previewElements.pickups[i] = e
@@ -791,7 +796,7 @@ addEventHandler("onClientRender", root, function()
                     D.applyVehiclePaint(placementVehicle,appearance)
                     D.applyVehicleParts(placementVehicle,appearance)
                 end
-            elseif placementKind == "checkpoint" or D.itemObjectives[placementKind] or move and groundPlacement(placementKind) then
+            elseif placementKind ~= "patrolWaypoints" and groundPlacement(placementKind) then
                 local objective = move and move.draft or editor.placement
                 placementVehicle = createMarker(0,0,0,"cylinder",objective.size or 3,255,200,0,100)
             elseif placementKind == "patrolWaypoints" then
@@ -887,6 +892,7 @@ addEventHandler("onClientRender", root, function()
 
     if M.start then tag("Objective 0 · Player start",M.start.x,M.start.y,M.start.z+1.5,90,232,92,M.start.int) end
     for i, p in ipairs(M.peds) do
+        p=gui.actorPreview(p)
         local c = GROUP_COLORS[p.group] or GROUP_COLORS.neutral
         tag("Actor ID " .. i .. " (" .. (D.groupLabels[p.group] or "Neutral") .. ")", p.x, p.y, p.z + 1.2, c[1], c[2], c[3],p.interior)
     end
@@ -941,10 +947,9 @@ addEventHandler("onClientRender", root, function()
             and "Waypoints: [LMB] add   [Backspace] remove last   [RMB / " .. menuKey:upper() .. "] finish"
             or editor.tool == "moveEntity" and ("Move: [LMB] confirm%s   [RMB / %s] cancel"):format(
                 groundPlacement(editor.tool) and "" or "   [Wheel] rotate",menuKey:upper())
-            or editor.tool == "checkpoint" and "Checkpoints: [LMB] add   [RMB / " .. menuKey:upper() .. "] finish"
-            or (D.itemObjectives[editor.tool] and "Place with LMB\nRMB: editor"
-                or (rotatingPlacement[editor.tool] and "Place with LMB\nRotate with mouse wheel"
-                or ("Tool: " .. editor.tool .. "   [X] place   [" .. menuKey:upper() .. "] menu")))
+            or ("[LMB] place%s   [RMB / %s] cancel"):format(
+                repeatable[editor.tool] and "   [Shift + LMB] place another" or rotatingPlacement[editor.tool] and "   [Wheel] rotate" or "",
+                menuKey:upper())
         dxDrawText(hint, 0, sh * 0.55, sw, sh * 0.6,
             tocolor(255, 255, 255, 255), 1.1, "default-bold", "center", "center")
     end
@@ -1323,27 +1328,7 @@ function editObjective(index, draft, pending)
                 size=values.pictureSize,seconds=values.seconds,fade=values.pictureFade})
         end}
     end
-    local inspectorFields = row.type=="cutscene" and dyomCutsceneFields(draft,M.peds) or D.inspector(row.type)
-    if row.type=="enter" or row.type=="warp" then
-        for index,field in ipairs(inspectorFields) do
-            if field.key=="target" or field.key:match("^warpVehicle") then
-                local choice={}
-                for key,value in pairs(field) do choice[key]=value end
-                local optional = field.key~="target"
-                if not optional then choice.label="Vehicle" end
-                choice.values=optional and {0} or {}
-                for id in ipairs(M.vehicles) do choice.values[#choice.values+1]=id end
-                local current=tonumber((draft or row)[field.key]) or field.default
-                if current>0 and not M.vehicles[current] then choice.values[#choice.values+1]=current end
-                choice.optionLabel=function(id)
-                    if id==0 then return "Skip" end
-                    local vehicle=M.vehicles[id]
-                    return vehicle and ("%d: %s"):format(id,vehicle.name or "Vehicle") or ("%d: Unavailable"):format(id)
-                end
-                inspectorFields[index]=choice
-            end
-        end
-    end
+    local inspectorFields = W.objectiveFields(draft or row,missionRowsByGroup(),i)
     local function changed(key,value)
         if pending and not pending.changed then
             local initial = (draft or row)[key]
@@ -1363,22 +1348,15 @@ function editObjective(index, draft, pending)
             if cameraLengthChanged(draft,values) then
                 return false,"Use Set camera position to record the new number of moves."
             end
-            if D.cameraActorModes[values.mode] and not M.peds[values.target] then
-                return false,"Choose an existing actor for this mode."
-            end
             draft.cameraMoves,values.cameraMoves = nil,nil
             draft.cameraPoint,values.cameraPoint = nil,nil
         end
         if row.type=="warp" and values.warpPlayer~="separate" then
             for slot=2,4 do values["warpVehicle"..slot]=0 end
         end
-        if O.OBJECTIVE_TYPES[row.type] then
-            local object = DyomObjectsEditor.rows()[values.target]
-            if not object then return false,("Object ID %d does not exist."):format(values.target) end
-            if row.type == "destroyObject" and not object.breakable then
-                return false,("Object ID %d requires the Breakable flag."):format(values.target)
-            end
-        end
+        values.type=row.type
+        local ok,reason=W.checkObjectiveTargets(missionRowsByGroup(),values,i)
+        if not ok then return false,reason end
         if draft then for key,value in pairs(draft) do row[key] = value end end
         for key,value in pairs(values) do row[key] = value end
         closeRadius()
@@ -1412,18 +1390,18 @@ local function addObjective(kind)
         end
         o.target = preferred
     end
-    if D.itemObjectives[kind] then
+    if kind=="missionItemCollect" then
         local used = {}
-        for i,row in ipairs(M.objectives) do
-            if row.type == "missionItemCollect" then
-                used[row.itemId or 1] = true
-                if kind == "missionItemDeliver" and i <= (selected or #M.objectives) then
-                    o.itemId = row.itemId or 1
-                end
-            end
+        for _,row in ipairs(M.objectives) do
+            if row.type=="missionItemCollect" then used[row.itemId or 1]=true end
         end
-        if kind == "missionItemCollect" then
-            while used[o.itemId] do o.itemId = o.itemId+1 end
+        while used[o.itemId] do o.itemId = o.itemId+1 end
+    elseif kind=="missionItemDeliver" then
+        local last=selected or #M.objectives
+        local items=W.availableItems(M.objectives,last+1)
+        for i=last,1,-1 do
+            local row=M.objectives[i]
+            if row.type=="missionItemCollect" and items[row.itemId or 1] then o.itemId=row.itemId or 1; break end
         end
     end
     if kind == "board" then o.entrySpeed = "walk" end
@@ -1432,25 +1410,14 @@ local function addObjective(kind)
     if kind == "board" then o.vehicle = selectedIndex(gui.vehicles) or 1 end
     if kind == "cutscene" then o.target = selectedIndex(gui.actors) or 1 end
     if kind == "collectSet" or kind == "checkpoint" then
-        local pk = layout.pickupIndex
-        if pk then o.pickups = tostring(pk) end
+        o.pickups = table.concat(layout.rowSelection(layout.pickups),",")
+    elseif kind=="kill" then
+        local ids=layout.rowSelection(layout.actors)
+        local list=table.concat(ids,",")
+        if #ids>1 and #list<=120 then o.actors=list end
     end
-    if kind == "teleport" then return setTool(kind,o,anchor) end
-    if D.positions[kind] then
-        editor.placement,editor.tool,editor.placementAnchor = o,kind,anchor
-        layout.setVisible(false)
-        showCursor(false)
-        say(kind == "checkpoint" and "Left click to place checkpoints. Right click or " .. menuKey:upper() .. " finishes."
-            or mousePlacement[kind] and "Place with LMB. RMB returns to the editor."
-            or "Aim at the world and press X to place. " .. menuKey:upper() .. " reopens the editor.")
-        return
-    end
-    local index = insertObjective(o,anchor)
-    if not index then return end
-    local openForm = kind ~= "clearWantedLevel" and kind ~= "disableWantedLevel"
-    refresh(openForm)
-    layout.selectRows(layout.objectives,{index},index,true)
-    if openForm then editObjective(index,nil,{selected=selected}) end
+    if D.positions[kind] then return setTool(kind,o,anchor) end
+    insertObjective(o,anchor)
 end
 
 
@@ -1496,6 +1463,21 @@ end
 local function stageText(row)
     if (row.hide or 0) > 0 then return ("%d–%d"):format(row.spawn or 0,row.hide) end
     return tostring(row.spawn or 0)
+end
+
+function gui.pickupRow(pk)
+    local kind,model,name = pk.kind,pk.model,pk.name
+    if kind == "weapon" then
+        model = getOriginalWeaponProperty(pk.weapon,"std","model")
+        if not name or name == "Pick-up" then name = getWeaponNameFromID(pk.weapon) end
+    elseif kind == "armour" or (kind == "object" and model == 1242) then
+        kind,model = "armour",1242
+        if not name or name == "Pick-up" then name = "Armor" end
+    elseif kind == "health" or kind == "bribe" or kind == "jetpack" then
+        model = ({health=1240,bribe=1247,jetpack=370})[kind]
+        if not name or name == "Pick-up" then name = kind:gsub("^%l",string.upper) end
+    end
+    return {kind=kind,model=model,caption=("%s [%s]"):format(name or "Pick-up",tostring(model or "-")),stage=stageText(pk)}
 end
 
 local function refreshStats()
@@ -1563,18 +1545,7 @@ function refresh(skipHistory)
     if gui.filterVehicles then gui.filterVehicles(false) end
     local pickups = {}
     for i, pk in ipairs(M.pickups) do
-        local kind,model,name = pk.kind,pk.model,pk.name
-        if kind == "weapon" then
-            model = getOriginalWeaponProperty(pk.weapon,"std","model") or pk.weapon
-            if not name or name == "Pick-up" then name = getWeaponNameFromID(pk.weapon) end
-        elseif kind == "armour" or (kind == "object" and model == 1242) then
-            kind,model = "armour",1242
-            if not name or name == "Pick-up" then name = "Armor" end
-        elseif kind == "health" then
-            model = 1240
-            if not name or name == "Pick-up" then name = "Health" end
-        end
-        pickups[i] = {kind=kind,caption=("%s [%s]"):format(name or "Pick-up",tostring(model or "-")),stage=stageText(pk)}
+        pickups[i] = gui.pickupRow(pk)
     end
     layout.setPickups(pickups)
 
@@ -2113,17 +2084,27 @@ local function buildActorPanel(tActors,scale)
             for i,objective in ipairs(M.objectives) do result[i]=describe(objective) end
             return result
         end,
-        preview=function(key,value)
-            if key=="vehicle" or key=="seat" then
-                local actor,index=actorSelected()
-                if actor and not previewActorVehicle(index,actorPanel.value("vehicle"),actorPanel.value("seat"),actorPanel.value("glue")) then
-                    say("Cannot place the actor in this vehicle seat.")
+        preview=function(key,value,draft)
+            local actor,index=actorSelected()
+            if not actor or actor~=actorPanel.actor then return end
+            local ped=previewElements.peds[index]
+            if key=="model" and isElement(ped) then setElementModel(ped,value) end
+            if (key=="model" or key=="weapon" or key=="ammo") and isElement(ped) then
+                if (draft.weapon or 0)>0 then givePedWeapon(ped,draft.weapon,math.max(1,draft.ammo or 1),true)
+                else setPedWeaponSlot(ped,0) end
+            end
+            if (key=="model" or key=="block" or key=="anim") and isElement(ped) and #(actor.actions or {})==0 then
+                if draft.block and draft.block~="" and draft.anim and draft.anim~="" then
+                    setPedAnimation(ped,draft.block,draft.anim,-1,true,false,false)
+                else setPedAnimation(ped) end
+            end
+            if key=="vehicle" or key=="seat" or key:match("^glue") then
+                if not previewActorVehicle(index,draft) then
+                    say("Cannot preview this vehicle assignment.")
                 end
                 return
             end
             if key~="attackRadius" and key~="showAttackRadius" and key~="sightMode" and key~="coneAngle" then return end
-            local actor,index=actorSelected()
-            if not actor then return end
             attackRadiusPreview = attackRadiusPreview or {index=index,radius=actor.attackRadius or D.attackRadius.default,
                 visible=actor.showAttackRadius~=false,mode=actor.sightMode,angle=actor.coneAngle}
             if key=="attackRadius" then attackRadiusPreview.radius=value
@@ -2216,12 +2197,17 @@ local function buildActorPanel(tActors,scale)
         say("Actor changes applied.")
     end))
     actorAction(button(tActors,"Cancel",220,433,156,function()
-        local actor,index=actorSelected()
-        if actor then previewActorVehicle(index,actor.vehicle,actor.seat,actor.glue) end
         gui.showActor(true)
+        rebuildPreview()
     end))
     layout.alignFormTop(tActors,25)
-    gui.actors = layout.createRightList(tActors)
+    gui.actors = layout.createRightList(tActors,{draft=function(id)
+        local actor=M.peds[id]
+        if actor and actorPanel.dirty and actorPanel.actor==actor then
+            local row=actorPanel.draft
+            return {[2]=stageText(row),[3]=row.name,[4]=tostring(row.model),[5]=D.groupLabels[row.group] or "Neutral"}
+        end
+    end})
     gui.showActor(true)
     button(tActors,"Add actor",10,42,130,function()
         if not cleanActorDraft() then return end
@@ -2329,22 +2315,38 @@ local function buildPickups(page)
             for i,o in ipairs(M.objectives) do names[i]=describe(o) end
             return names
         end,
+        preview=function(key,value,draft)
+            if key~="model" and key~="kind" and key~="weapon" then return end
+            local e=previewElements.pickups[layout.pickupIndex]
+            local model=gui.pickupRow(draft).model
+            if isElement(e) and model then setElementModel(e,model) end
+        end,
+        onLoad=function(id,item)
+            local e=previewElements.pickups[id]
+            if item and isElement(e) then
+                local model=gui.pickupRow(item).model
+                if model and model~=getElementModel(e) then setElementModel(e,model) end
+            end
+        end,
         details=function(id) editRow("pickups",id) end,
         move=function(id) moveRow("pickups",id) end,
         remove=function() removeSelected("pickups") end,
         apply=function(id,changes)
-            if changes.kind=="weapon" then
-                local model=getOriginalWeaponProperty(changes.weapon,"std","model")
-                if not model or model<=0 then return false,"Check the weapon ID." end
-                changes.model=model
-            else
-                changes.model=({health=1240,armour=1242,bribe=1247,jetpack=370})[changes.kind] or changes.model
-            end
+            local model=gui.pickupRow(changes).model
+            if not model or model<=0 then return false,"Check the pick-up model." end
+            changes.model=model
             for key,v in pairs(changes) do M.pickups[id][key]=v end
             refresh()
             return true
         end,
     })
+    layout.pickupDraft=function(id)
+        local draft=form.draftRow(id)
+        if draft then
+            local row=gui.pickupRow(draft)
+            return {[2]=row.stage,[3]=row.caption}
+        end
+    end
     layout.pickupDraftKind=form.draftKind
     layout.filterPickups=form.filter
     gui.pickupSelectionChanged=function() form.show() end
@@ -2605,7 +2607,16 @@ local function buildGui()
         end,
         draw=drawVehicleRoute,
         ghost=function() if dyomGhostToggle then dyomGhostToggle() end end,
-    },browse=function(model,onPick)
+    },preview=function(key,value)
+        if key~="model" then return end
+        local id=selectedIndex(gui.vehicles)
+        local vehicle=M.vehicles[id]
+        local element=previewElements.vehicles[id]
+        if vehicle and vehicle==vehiclePanel.vehicle and isElement(element) and setElementModel(element,value) then
+            D.applyVehiclePaint(element,vehicle)
+            D.applyVehicleParts(element,vehicle)
+        end
+    end,browse=function(model,onPick)
         P.browseVehicles(model,function(item) onPick(item.model) end)
     end,objectives=function()
         local rows={}; for i,objective in ipairs(M.objectives) do rows[i]=describe(objective) end
@@ -2640,7 +2651,7 @@ local function buildGui()
         vehiclePanel.dirty=false
         refresh(); gui.showVehicle(true); say("Vehicle changes applied.")
     end))
-    vehicleControl(button(tVehicles,"Cancel",220,433,156,function() gui.showVehicle(true) end))
+    vehicleControl(button(tVehicles,"Cancel",220,433,156,function() gui.showVehicle(true); rebuildPreview() end))
     local currentVehicle
     function gui.showVehicle(force)
         local vehicle = selectedVehicle()
@@ -2651,7 +2662,12 @@ local function buildGui()
         vehiclePanel.load(vehicle)
     end
     layout.alignFormTop(tVehicles,25)
-    gui.vehicles = layout.createRightList(tVehicles)
+    gui.vehicles = layout.createRightList(tVehicles,{draft=function(id)
+        if vehiclePanel.dirty and vehiclePanel.vehicle==M.vehicles[id] then
+            local row=vehiclePanel.draft
+            return {[2]=stageText(row),[3]=row.name,[4]=tostring(row.model)}
+        end
+    end})
     gui.showVehicle(true)
     local lastVehicleModel = defaultVehicleModel
     button(tVehicles,"Browse vehicles",10,42,130,function()
@@ -2861,7 +2877,7 @@ local function buildGui()
 end
 
 function layout.blocked()
-    return invitePrompt ~= nil or P.isOpen() or (DyomAnimationBrowser and DyomAnimationBrowser.isOpen()) or PackageEditor.isOpen() or editor.entityMove ~= nil or dyomVehicleWorkshopOpen() or dyomInspectorOpen()
+    return invitePrompt ~= nil or P.isOpen() or DyomPicker.isOpen() or (DyomAnimationBrowser and DyomAnimationBrowser.isOpen()) or PackageEditor.isOpen() or editor.entityMove ~= nil or dyomVehicleWorkshopOpen() or dyomInspectorOpen()
         or (isElement(listGui.window) and guiGetVisible(listGui.window))
 end
 
@@ -3012,7 +3028,7 @@ local function buildList()
 end
 
 addEventHandler("onClientGUIClick", resourceRoot, function(btn)
-    if invitePrompt or P.isOpen() or PackageEditor.isOpen() or layout.rowMenuOpen() or (btn ~= "left" and btn ~= "right") or dyomInspectorOpen() then return end
+    if invitePrompt or P.isOpen() or DyomPicker.isOpen() or PackageEditor.isOpen() or layout.rowMenuOpen() or (btn ~= "left" and btn ~= "right") or dyomInspectorOpen() then return end
     if isElement(listGui.window) and guiGetVisible(listGui.window)
         and getElementParent(source) ~= listGui.window then return end
     local fn = btn == "right" and reverseClicks[source] or (btn == "left" and clicks[source])
@@ -3251,7 +3267,7 @@ local function finishPlacement()
 end
 
 local function toggleEditorMenu()
-    if choosingMenuKey or P.isOpen() or isMTAWindowActive() or guiGetInputEnabled() then return end
+    if choosingMenuKey or P.isOpen() or DyomPicker.isOpen() or isMTAWindowActive() or guiGetInputEnabled() then return end
     if not editor.active or editor.testing or dyomVehicleWorkshopOpen() or (dyomCameraBusy() and not dyomFreeCamActive()) then return end
     if editor.entityMove then return finishEntityMove() end
     if dyomInspectorOpen() then dyomCloseInspector(); return end
@@ -3260,7 +3276,7 @@ local function toggleEditorMenu()
     if show and editor.tool == "patrolWaypoints" then
         return finishWaypoints()
     end
-    if show and editor.tool == "checkpoint" then
+    if show and mousePlacement[editor.tool] then
         return finishPlacement()
     end
     layout.setVisible(show)
@@ -3331,9 +3347,6 @@ bindKey("F4","down",function()
     say(cursor and "Cursor enabled. F4 returns to movement." or "Movement enabled. F4 returns to the editor cursor.")
 end)
 
-bindKey("x", "down", function()
-    if not mousePlacement[editor.tool] then placeObject() end
-end)
 addEventHandler("onClientKey",root,function(key,down)
     if key ~= "e" or not down then return end
     local nearby = nearbyElement()

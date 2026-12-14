@@ -195,21 +195,29 @@ Skróty edytora
 
 Pierwsza misja
 1. W zakładce Mission wpisz nazwę. W zakładce Player wybierz Starting point.
-   Naceluj na miejsce w świecie, naciśnij X i wróć do menu przez U.
+   Wskaż miejsce w świecie, kliknij LPM i wróć do menu przez PPM lub U.
 2. Umieść aktorów, pojazdy i pick-upy w ich zakładkach.
-   Zaznacz aktora, aby edytować jego ustawienia w prawym panelu. Rozwiń
-   potrzebne sekcje i wybierz Apply changes albo Cancel przed zmianą wyboru.
+   W zakładkach Actors, Vehicles, Pick-ups i Objects zaznacz jeden wiersz.
+   Zmiany w prawym panelu zobaczysz od razu na liście, np. grupę aktora,
+   model pojazdu lub etap pojawienia się elementu. Apply changes zatwierdza
+   zmiany w misji, a Cancel przywraca poprzedni stan.
    Action queue otwiera kolejkę akcji po zapisaniu zmian w panelu.
    Dla pozostałych elementów wybierz Edit selected, żeby ustawić szczegóły.
    W Vehicles użyj Browse vehicles, aby wybrać model nowego pojazdu.
    Opcja Arrow colour wybiera kolor strzałki. Włącz Show marker,
    aby ją pokazać. Default przywraca domyślny kolor danego typu elementu.
-3. W Objectives wybierz typ z listy i wybierz Add objective.
+3. W Objectives kliknij Add objective i wybierz typ celu.
+   Aktorów, pojazdy, obiekty i pick-upy wybierasz z listy elementów misji.
+   W polach wielokrotnego wyboru klikaj wiersze, aby je zaznaczyć lub
+   odznaczyć. Select potwierdza wybór. W celu Kill lista aktorów ma
+   pierwszeństwo przed pojedynczym aktorem i grupą.
    Go to objective przenosi do celu albo w pobliże powiązanego elementu.
    Cel bez własnego miejsca korzysta z ostatniego miejsca na liście celów
    lub z pozycji startowej.
-   Cele przestrzenne ustawiasz w świecie przez X. Otwórz Edit selected,
-   żeby zmienić warunki lub współrzędne. Up i Down zmieniają kolejność.
+   LPM stawia cel w miejscu podglądu i otwiera jego formularz. PPM lub
+   klawisz menu przerywa stawianie. W Checkpoint i Deliver vehicle użyj
+   Shift + LPM, aby dodać punkt i od razu ustawiać następny. Zwykły LPM
+   otworzy formularz ostatniego punktu. Up i Down zmieniają kolejność.
 4. Test od razu uruchamia szkic. Save zapisuje misję w bibliotece pod jej nazwą.
    Wczytanie cudzej misji do edytora pozwala zapisać ją pod inną nazwą.
 

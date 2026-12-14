@@ -68,7 +68,8 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     L.registerSettingsControls({},{text="110%"},{text="Version 1"})
     L.registerMissionSummary({text="Test mission"})
     L.registerStats({count=40})
-    L.createRightList(L.actors).count=50
+    local draft
+    L.createRightList(L.actors,{draft=function(id) if id==15 then return draft end end}).count=50
     local objectives=L.createRightList(L.objectives)
     objectives.count=3
     L.styleButton({text="Add objective...",visible=true},L.objectives,"Add objective...",406,27,370,26)
@@ -122,6 +123,12 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     L.selectAllVisible(L.actors,4)
     assert(table.concat(L.rowSelection(L.actors),",")=="4,15,28")
     assert(L.moveRowSelection("arrow_d") and L.rowSelection(L.actors)[1]==15)
+    draft={[3]="Draft name",[5]="Enemy1"}
+    emit("onClientRender")
+    assert(labels["Draft name"] and labels.Enemy1)
+    draft,labels=nil,{}
+    emit("onClientRender")
+    assert(not labels["Draft name"] and not labels.Enemy1)
     L.filterRows(L.actors,{},true)
     assert(not L.hoveredRow() and not L.moveRowSelection("home"))
     L.selectPage(L.objectives)

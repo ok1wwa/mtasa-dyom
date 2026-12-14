@@ -13,9 +13,97 @@ function W.copy(value)
     return copy
 end
 
+-- Build fresh UI choices. Some objective types return shared validation fields.
+local function targetLabel(group,id,row)
+    if not row then return ("%d: Unavailable"):format(id) end
+    local name = row.name
+    if not name or name=="" or name==W.labels[group] then
+        name = group=="vehicles" and row.model and getVehicleNameFromModel(row.model)
+            or group=="pickups" and (row.kind=="weapon" and getWeaponNameFromID(row.weapon) or row.kind)
+            or W.labels[group]
+    end
+    return ("%d: %s%s"):format(id,name,row.model and (" ["..row.model.."]") or "")
+end
+
+local function targetChoices(field,group,rows,current,zero,breakable)
+    local labels = {[0]=zero}
+    -- Classic menu cycles the same table even after changing a parallel task.
+    local ids = field.values or {}
+    for i=#ids,1,-1 do ids[i]=nil end
+    if zero then ids[1]=0 end
+    for id,row in ipairs(rows) do
+        if not breakable or row.breakable then
+            ids[#ids+1]=id
+            labels[id]=targetLabel(group,id,row)
+        end
+    end
+    if not labels[current] then
+        ids[#ids+1]=current
+        labels[current]=targetLabel(group,current)
+    end
+    field.values=ids
+    field.optionLabel=function(id) return labels[id] end
+end
+
+function W.availableItems(objectives,index)
+    local items={}
+    for i=1,index-1 do
+        local o=objectives[i]
+        if o.type=="missionItemCollect" then items[o.itemId or 1]=o.itemName or "Item"
+        elseif o.type=="missionItemDeliver" and o.consumeItem~=false then items[o.itemId or 1]=nil end
+    end
+    return items
+end
+
+function W.objectiveFields(row,groups,index)
+    local kind = row.type
+    if kind=="cutscene" then return dyomCutsceneFields(row,groups.peds) end
+    local fields = {}
+    for i,spec in ipairs(D.inspector(kind)) do
+        local field = W.copy(spec)
+        fields[i]=field
+        local key = field.key
+        local current = row[key] or field.default
+        local group,zero
+        if key=="target" then
+            group = D.actorTargets[kind] and "peds" or D.vehicleTargets[kind] and "vehicles"
+                or O.OBJECTIVE_TYPES[kind] and "objects"
+            if kind=="kill" then zero="Enemy group" end
+        elseif key=="vehicle" then group="vehicles"
+        elseif key:match("^warpVehicle") then group,zero="vehicles","Skip"
+        elseif key=="actors" or key=="pickups" then
+            local actors=key=="actors"
+            field.label=actors and "Actor list (overrides single target)" or "Pick-ups"
+            field.multiple={}
+            for id,item in ipairs(actors and groups.peds or groups.pickups) do
+                field.multiple[id]={value=id,label=targetLabel(actors and "peds" or "pickups",id,item)}
+            end
+        elseif key=="refA" or key=="refB" then
+            field.dependsOn="task"..key:sub(-1)
+            field.updateChoices=function(task,id)
+                local spec=D.parallelTasks[task or "Use object"]
+                targetChoices(field,spec.group,groups[spec.group],id,nil,spec.group=="objects" and spec.action=="destroy")
+            end
+            field.updateChoices(row[field.dependsOn],current)
+        elseif kind=="missionItemDeliver" and key=="itemId" then
+            local items=W.availableItems(groups.objectives,index)
+            field.values={}
+            for id in pairs(items) do field.values[#field.values+1]=id end
+            if not items[current] then field.values[#field.values+1]=current end
+            table.sort(field.values)
+            field.optionLabel=function(id) return ("%d: %s"):format(id,items[id] or "Unavailable") end
+        end
+        if group then
+            if key=="target" or key=="vehicle" then field.label=W.labels[group] end
+            targetChoices(field,group,groups[group],current,zero,kind=="destroyObject")
+        end
+    end
+    return fields
+end
+
 local function references(kind,row,visit)
     if kind == "objectives" then
-        local actorIds = row.type == "kill" and D.ids(row.actors or "",100)
+        local actorIds = row.type == "kill" and D.ids(row.actors or "",math.huge)
         if D.refsActor(row) and not (actorIds and #actorIds>0) then visit("peds","target") end
         if D.vehicleTargets[row.type] and not (row.type == "gunner" and row.gunnerAnchor == "ground") then visit("vehicles","target") end
         if row.type == "warp" and row.warpPlayer == "separate" then
@@ -36,6 +124,30 @@ local function references(kind,row,visit)
         if kind == "peds" then visit("vehicles","vehicle"); visit("vehicles","glue") end
         if kind == "objects" then visit("vehicles","car") end
     end
+end
+
+-- Keep unavailable IDs visible on load, but require valid active references on Apply.
+function W.checkObjectiveTargets(groups,row,index)
+    if row.type=="collectSet" and row.pickups=="" then return false,"Select at least one pick-up." end
+    if row.type=="missionItemDeliver" and not W.availableItems(groups.objectives,index)[row.itemId] then
+        return false,"Collect this mission item before delivering it."
+    end
+    local problem
+    references("objectives",row,function(group,key,isList)
+        local id=row[key]
+        if isList then
+            if not D.ids(id or "",#groups[group]) then problem="Check the selected "..W.labels[group].." list." end
+        elseif id and id>0 then
+            local item=groups[group][id]
+            if not item then
+                problem=("%s ID %d does not exist."):format(W.labels[group],id)
+            elseif group=="objects" and not item.breakable and (row.type=="destroyObject"
+                or row["task"..key:sub(-1)]=="Destroy object") then
+                problem=("Object ID %d requires the Breakable flag."):format(id)
+            end
+        end
+    end)
+    return not problem,problem
 end
 
 local function remap(kind,row,group,map,limit)
