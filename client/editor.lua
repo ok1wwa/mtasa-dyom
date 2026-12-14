@@ -3188,6 +3188,7 @@ addCommandHandler("dyom", function()
         layout.setVisible(true)
         showCursor(true)
         rebuildPreview()
+        playSound("client/openeditor.wav")
         say("Editor ON. " .. menuKey:upper() .. " toggles the menu.")
     else
         dyomCloseInspector()

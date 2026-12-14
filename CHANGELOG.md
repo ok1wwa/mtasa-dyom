@@ -52,6 +52,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 - The Mission Passed banner uses gold lettering with a black outline and scales to fit above the reward and time.
 - A sound plays once when the Mission Passed banner appears in solo or co-op missions.
+- Opening the mission editor with F7 or `/dyom` plays a sound once per session.
 - Both editor menus play a click at 50% volume when you select an option. Rapid clicks replace the previous sound to prevent overlap.
 - Saving a mission or a copy plays a confirmation sound once the server confirms the save. Automatic drafts stay silent.
 

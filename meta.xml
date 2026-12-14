@@ -44,6 +44,7 @@
  <file src="legacy/DYOM5.dat" download="false" />
  <file src="client/click.mp3" />
  <file src="client/missionsaved.wav" />
+ <file src="client/openeditor.wav" />
  <script src="client/editor_audio.lua" type="client" />
  <script src="client/editor_layout.lua" type="client" />
  <script src="client/editor_skin_names.lua" type="client" />
