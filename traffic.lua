@@ -29,7 +29,7 @@ T.PED_SKINS = {
 -------------------------------------------------------------------------------
 local D = DyomOptions
 if D then
-    local row = { "setTraffic", "Set traffic (On / Off)" }
+    local row = { "setTraffic", "Set traffic" }
     D.names[row[1]] = row[2]
     local found = false
     for _, existing in ipairs(D.types) do
