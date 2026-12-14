@@ -653,10 +653,16 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   if button ~= "left" then return end
   if DyomMissionPackageEditor.open(nil,function(source)
    audioFiles[i] = source
+   if onFieldChange then onFieldChange(field.key,source) end
   end,restorePreview,audioFiles[i]) then guiSetVisible(frame,false) end
  end,false)
  elseif field.multiline then
  control = guiCreateMemo(3,y+35,w-34,h-152,value,false,pane)
+ if onFieldChange then
+  addEventHandler("onClientGUIChanged",control,function()
+   onFieldChange(field.key,(guiGetText(control):gsub("[\r\n]+$","")))
+  end,false)
+ end
  elseif field.key == "block" or field.key == "anim" then
  control = guiCreateComboBox(inputX,y,w-inputX-48,146,"",false,pane)
  animationMenus[field.key] = control
@@ -664,7 +670,9 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  control = guiCreateComboBox(inputX,y,w-inputX-48,146,"",false,pane)
  local item = guiCreateComboBox(inputX,y+32,w-inputX-48,146,"",false,pane)
  guiCreateLabel(3,y+37,inputX-6,29,"Clothing item",false,pane)
- readClothes = dyomBindClothingMenus(control,item,value)
+ readClothes = dyomBindClothingMenus(control,item,value,function()
+  if onFieldChange then onFieldChange(field.key,readClothes()) end
+ end)
  elseif field.slider or (field.key == "rot" and onRotation) then
  local width = w-inputX-48
  control = guiCreateScrollBar(inputX,y,width-62,24,true,false,pane)
@@ -690,7 +698,10 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  addEventHandler("onClientGUIChanged",entry,function()
  if updating then return end
  local number = D.read(field,guiGetText(entry))
- if not number then return end
+ if not number then
+  if onFieldChange then onFieldChange(field.key,nil) end
+  return
+ end
  updating = true
  guiScrollBarSetScrollPosition(control,(number-field.min)*100/span)
  updating = false
@@ -759,22 +770,27 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  else
  control = guiCreateEdit(inputX,y,w-inputX-48,25,tostring(value),false,pane)
  guiEditSetMaxLength(control,field.length or 16)
- if onFieldChange and field.key == "target" then
+ if onFieldChange then
  addEventHandler("onClientGUIChanged",control,function()
- onFieldChange(field.key,tonumber(guiGetText(control)))
+ local text = guiGetText(control)
+ if field.key == "target" then text = tonumber(text) end
+ onFieldChange(field.key,text)
  end,false)
  end
  end
  local visibleControl = control
  if control and getElementType(control) == "gui-combobox" and not animationMenus[field.key] and field.key ~= "clothes" then
  local function selectionChanged()
+  local index = guiComboBoxGetSelected(control)
   if field.values then
-   local chosen = field.values[guiComboBoxGetSelected(control)+1]
+   local chosen = field.values[index+1]
    if cutscene and field.key=="mode" then updateMode(chosen) end
    if chosen ~= nil and onFieldChange then onFieldChange(field.key,chosen) end
+  elseif onFieldChange and index >= 0 then
+   onFieldChange(field.key,weaponRows[i] and weaponRows[i][index] or index)
   end
  end
- if field.values and (onFieldChange or cutscene) then
+ if onFieldChange or (field.values and cutscene) then
   addEventHandler("onClientGUIComboBoxAccepted",control,selectionChanged,false)
  end
  visibleControl = DyomPicker.dropdown(control,selectionChanged,field.label)
@@ -844,6 +860,11 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   data.onSelect = function(block,clip) DyomPlayerPreview.animation(previewModel(),block,clip) end
   data.onPick = function(block,value)
    pickAnimation(block,value)
+   if onFieldChange then
+    local selectedBlock,clip = readAnimation()
+    onFieldChange("block",selectedBlock)
+    onFieldChange("anim",clip)
+   end
    guiSetText(chooseButton,describeAnimation())
   end
   data.onClose = function() DyomPlayerPreview.stopAnimation() end
@@ -853,6 +874,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  addEventHandler("onClientGUIClick",clearButton,function(button)
   if button ~= "left" then return end
   pickAnimation("",nil)
+  if onFieldChange then onFieldChange("block",""); onFieldChange("anim","") end
   guiSetText(chooseButton,describeAnimation())
   DyomPlayerPreview.stopAnimation()
  end,false)

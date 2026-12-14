@@ -124,7 +124,11 @@ local extra={label="Set camera position",run=function(values) entered=values.cam
     second={label="Preview",run=function(values)
         return true,nil,function() assert(not dyomInspectorOpen()); preview=values end
     end}}
-dyomOpenInspector("Cutscene",dyomCutsceneFields(row,{{},{}}),row,noop,nil,nil,extra)
+local edits={}
+dyomOpenInspector("Cutscene",dyomCutsceneFields(row,{{},{}}),row,noop,nil,nil,extra,function(key,value)
+    edits[key]=value
+end)
+assert(not next(edits))
 local scope=choices["Edit point"].combo
 assert(table.concat(scope.items,",")=="Entire path,1 - Start,Point 2,3 - End")
 scope.index=2
@@ -138,7 +142,10 @@ end
 assert(not entered and not preview and dyomInspectorOpen() and right<454)
 actions["Set camera position"].onClientGUIClick("left","up")
 assert(entered==2)
-labels["Duration (seconds)"].input.value="8"
+local duration=labels["Duration (seconds)"].input
+duration.value="8"
+duration.onClientGUIChanged()
+assert(tonumber(edits.seconds)==8)
 actions.Preview.onClientGUIClick("left","up")
 assert(preview.seconds==8 and preview.cameraPoint==2 and row.seconds==nil)
 print("Point selector, footer click filtering and draft preview passed.")

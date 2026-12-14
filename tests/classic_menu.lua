@@ -247,6 +247,18 @@ cancelledForm = false
 Menu.openForm("Actor ID 1",fields,row,function() end,nil,function() cancelledForm = true end)
 Menu.formDone(); Menu.closeForms(); assert(not cancelledForm,"an applied form is not cancelled")
 
+local seconds
+Menu.openForm("Timeout",D.inspector("wait"),{type="wait",seconds=5},function() error("Unexpected apply") end,
+    nil,function() cancelledForm=true end,nil,function(key,value) if key=="seconds" then seconds=value end end)
+assert(not seconds)
+for _=1,20 do
+    if (current() or ""):find("^Duration") then break end
+    key("arrow_d")
+end
+key("arrow_r")
+key("end"); key("space")
+assert(seconds==6 and cancelledForm and not Menu.formOpen())
+
 -- The classic menu also locks easing until a linear shot is selected.
 for _,mode in ipairs({"static","linear"}) do
     Menu.openForm("Cutscene",D.inspector("cutscene"),{type="cutscene",mode=mode},function(values) applied=values end)
