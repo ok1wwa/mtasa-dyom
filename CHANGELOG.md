@@ -5,6 +5,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Fixes
+
+- **Player stuck on the spot after cutscenes.** When you were in a car or on a bike and two or more cutscenes in a row were filmed far away (you wait hidden at the camera meanwhile), the second cutscene took that waiting freeze for your normal state, and the end of the cutscenes froze you for good: you could turn and run on the spot but not move. The freeze of the waiting host is now left to the waiting itself, and you move again after the cutscenes.
+
 ### Enemy AI (editor and Legacy DYOM)
 
 - **Headshots kill at once by default,** as in the original DYOM. New editor actors start with Headshot = instant (the list now reads instant / normal / immune); actors in saved missions keep the value they were saved with. Legacy DYOM actors die from a headshot unless the mission sets the actor's headshot bit, which now makes them immune to it.
