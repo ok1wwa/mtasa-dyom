@@ -1929,7 +1929,10 @@ local function saveMission()
     if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then say("Apply or cancel vehicle changes first."); return false end
     if not editor.active or editor.testing or layout.blocked() or dyomCameraBusy() then return false end
     syncMeta()
-    triggerServerEvent("dyom:save",resourceRoot,M)
+    editor.saveId=(editor.saveId or 0)+1
+    DyomDrafts.pending=toJSON(M,true)
+    DyomDrafts.write(DyomDrafts.pending)
+    triggerServerEvent("dyom:save",resourceRoot,M,editor.saveId)
     return true
 end
 
@@ -2777,14 +2780,68 @@ function layout.blocked()
 end
 
 
-local function startNewMission()
+function editor.resetHistory(recovered)
+    syncMeta()
+    undo,redo,last={},{},toJSON(M,true)
+    DyomDrafts.baseline(last)
+    if recovered then DyomDrafts.saved=nil end
+end
+
+function editor.snapshot()
+    if not isElement(gui.window) then return end
+    syncMeta()
+    return toJSON(M,true)
+end
+
+function editor.guard(action)
+    if not isElement(gui.window) then return true end
+    local data=editor.snapshot()
+    if not DyomDrafts.confirm(data,action) then
+        say("Unsaved changes. Repeat within 8 seconds to continue, or save with Ctrl+S.")
+        return false
+    end
+    if data~=DyomDrafts.saved and not DyomDrafts.write(data) then
+        say("Local draft failed. Save the mission before continuing.")
+        return false
+    end
+    return true
+end
+
+function editor.autosave()
+    if not editor.active or editor.testing or editor.entityMove or not isElement(gui.window) then return end
+    local data=editor.snapshot()
+    if data~=DyomDrafts.saved and not DyomDrafts.write(data) then say("Could not save local draft.") end
+end
+setTimer(editor.autosave,30000,0)
+
+local function startNewMission(recovered)
     editor.tool,editor.placement = nil,nil
     PackageEditor.setMission()
     triggerServerEvent("dyom:newMissionPackage",resourceRoot)
-    M = newMission()
+    M = recovered or newMission()
     if not editor.active then executeCommandHandler("dyom") end
     applyMissionToGui()
+    editor.resetHistory(recovered)
 end
+
+addCommandHandler("dyomdraft",function(_,arg)
+    if editor.testing or layout.blocked() or dyomCameraBusy() or editor.tool then return say("Finish the current tool or mission first.") end
+    if (gui.actorPanel and gui.actorPanel.dirty) or (gui.vehiclePanel and gui.vehiclePanel.dirty) then
+        return say("Apply or cancel panel changes first.")
+    end
+    local rows=DyomDrafts.list()
+    if #rows==0 then return say("No local drafts available.") end
+    local row=rows[tonumber(arg)]
+    if not row then
+        say("Use /dyomdraft 1 to restore the newest draft as a copy.")
+        for i=1,math.min(5,#rows) do say(i.."  "..rows[i].mission.name.."  (#"..rows[i].seq..")") end
+        return
+    end
+    if not editor.guard("draft"..row.seq) then return end
+    row.mission.packageFolder=nil
+    startNewMission(row.mission)
+    say("Draft restored as a copy. Choose a new name before saving. External files are separate.")
+end)
 
 local function buildList()
     local W, H = 440, 281
@@ -2815,6 +2872,7 @@ local function buildList()
     end)
     button(w, "Edit", 144, 242, 61, function()
         local m = current(); if not m then return end
+        if not editor.guard("load"..m.key) then return end
         triggerServerEvent("dyom:load", resourceRoot, m.key)
         closeList()
     end)
@@ -2854,6 +2912,7 @@ local function buildList()
     end
     addEventHandler("onClientGUIChanged",search,function() listGui.filter(current()) end,false)
     button(w, "New", 78, 242, 61, function()
+        if not editor.guard("new") then return end
         closeList()
         startNewMission()
     end)
@@ -2958,7 +3017,10 @@ addEventHandler("dyom:closeInvitePrompt",resourceRoot,function(id)
 end)
 
 addEvent("dyom:missionPackageSaved",true)
-addEventHandler("dyom:missionPackageSaved",resourceRoot,function(key,folder)
+addEventHandler("dyom:missionPackageSaved",resourceRoot,function(key,folder,request)
+    if request and request==editor.saveId and DyomDrafts.pending then
+        DyomDrafts.baseline(DyomDrafts.pending)
+    end
     PackageEditor.setMission(key,folder)
 end)
 
@@ -2974,7 +3036,7 @@ addEventHandler("dyom:missionData", resourceRoot, function(m,key)
     layout.resetRightLists()
     if not gui.window then buildGui() end
     applyMissionToGui()
-    undo,redo,last = {},{},toJSON(M,true)
+    editor.resetHistory()
     say("Loaded '" .. tostring(m.name) .. "'.")
 end)
 
@@ -3026,7 +3088,12 @@ addCommandHandler("dyom", function()
     if dyomCameraBusy() then return say("Finish or cancel the camera session first (Enter / Backspace).") end
     if editor.active and gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
     if editor.active and gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
-    if not gui.window then buildGui() end
+    if not gui.window then
+        buildGui()
+        editor.resetHistory()
+        if #DyomDrafts.list()>0 then say("Local drafts available. Type /dyomdraft to list them.") end
+    end
+    if editor.active and not editor.guard("close") then return end
     editor.active = not editor.active
     triggerServerEvent("dyom:editor", resourceRoot, editor.active)
     if editor.active then
@@ -3278,6 +3345,7 @@ local previousInput = guiGetInputMode()
 guiSetInputMode("no_binds_when_editing")
 
 addEventHandler("onClientResourceStop", resourceRoot, function()
+    editor.autosave()
     closeInvitePrompt()
     clearPlacementPreview()
     guiSetInputMode(previousInput)
@@ -3524,10 +3592,10 @@ DyomEditorApi = {
     test = function(startAt) testMission(startAt) end,
     save = function() return saveMission() end,
     missions = function() if ready() then triggerServerEvent("dyom:requestList",resourceRoot) end end,
-    loadMission = function(key) triggerServerEvent("dyom:load",resourceRoot,key) end,
+    loadMission = function(key) if editor.guard("load"..key) then triggerServerEvent("dyom:load",resourceRoot,key) end end,
     playSaved = function(key) triggerServerEvent("dyom:playSaved",resourceRoot,key) end,
     deleteMission = function(key) triggerServerEvent("dyom:delete",resourceRoot,key) end,
-    newMission = function() if ready() then startNewMission() end end,
+    newMission = function() if ready() and editor.guard("new") then startNewMission() end end,
     publish = function()
         if not ready() then return end
         triggerServerEvent("dyom:exportMissionPackage",resourceRoot)

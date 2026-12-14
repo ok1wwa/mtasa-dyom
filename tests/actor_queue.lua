@@ -40,6 +40,7 @@ dofile("client/anim_sync.lua")
 local position=0
 function getElementPosition() return position,0,0 end
 DyomPackages={}
+dofile("server_library.lua")
 function getValidPedModels() return {} end
 function getThisResource() end
 function getResourceInfo() return "test" end

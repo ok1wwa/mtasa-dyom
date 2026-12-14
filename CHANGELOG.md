@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5
+
+Five local draft revisions, /dyomdraft recovery as a copy, unsaved-change warnings, independent undo history per project and UTF-8-safe byte limits. Back up the library index, block writes on corruption and support console recovery via dyomrebuild.
+
 ## 0.9.4
 
 Rejoining guests keep their checkpoint, carried-item references and one-time pickup history across retries. Resume actor routes at the saved waypoint and timed animations with the remaining duration. Avoid reviving expired loops on remote clients.

@@ -99,7 +99,7 @@ local function int(v, default, limit) return math.floor(num(v, default, limit)) 
 
 local function str(v, maxLen)
     local s = (type(v) == "string" and v or ""):gsub("%c", " ")
-    return s:sub(1, maxLen or 80)
+    return DyomLibrary.truncate(s,maxLen or 80)
 end
 
 local function keyOf(name)
@@ -125,16 +125,14 @@ end
 local writeFile = Packages.write
 
 local function loadIndex()
-    local data = readFile("mission_library_v2.json") or readFile("index.json")
-    local t = data and fromJSON(data)
-    return type(t) == "table" and t or {}
+    return DyomLibrary.load(readFile)
 end
 
 local function writeLibraryJSON(path,data)
     return writeFile(path,toJSON(data,false,"spaces"))
 end
 
-local function saveIndex(t) return writeLibraryJSON("mission_library_v2.json",t) end
+local saveIndex = DyomLibrary.save
 
 local function missionPath(key) return "missions/__dyom_v2_" .. key .. ".json" end
 local function legacyMissionPath(key) return "missions/" .. key .. ".json" end
@@ -434,13 +432,15 @@ local function decodeMissionFile(path)
 end
 
 local reportedImports = {}
-local function syncLibrary()
-    local index = loadIndex()
+local function syncLibrary(seed)
+    local index,blocked = seed,false
+    if not seed then index,blocked = loadIndex() end
+    if blocked then return index,0,0,"Library damaged. Ask the server administrator to restore it." end
     local files = pathListDir("missions")
     if type(files) ~= "table" then
         return index,0,0,"For automatic imports, use the unpacked resource with a missions directory."
     end
-    local count,skipped,changed = 0,0,false
+    local count,skipped,changed = 0,0,seed ~= nil
     local keys, indexedFiles, indexedFolders = {}, {}, {}
     for key,info in pairs(index) do
         if type(key) == "string" and type(info) == "table" then
@@ -534,7 +534,10 @@ end
 local lastLibraryScan
 local function refreshLibrary()
     local now = getTickCount()
-    if lastLibraryScan and now-lastLibraryScan < 750 then return loadIndex(),0,0 end
+    if lastLibraryScan and now-lastLibraryScan < 750 then
+        local index,blocked=loadIndex()
+        return index,0,0,blocked and "Library damaged. Ask the server administrator to restore it." or nil
+    end
     lastLibraryScan = now
     return syncLibrary()
 end
@@ -544,6 +547,11 @@ addEventHandler("onResourceStart",resourceRoot,function()
     if reason then outputServerLog("[DYOM] " .. reason) end
 end)
 setTimer(refreshLibrary,10000,0)
+addCommandHandler("dyomrebuild",function(player)
+    if isElement(player) and getElementType(player)~="console" then return end
+    local _,count,skipped,err=DyomLibrary.rebuild(readFile,syncLibrary)
+    outputServerLog(err or ("[DYOM] Imported %d missions, skipped %d."):format(count,skipped))
+end)
 
 -------------------------------------------------------------------------------
 -- Mission runtime
@@ -3800,7 +3808,7 @@ addEventHandler("dyom:stop", resourceRoot, function()
     else stopMission(client,true) end
 end)
 
-addEventHandler("dyom:save", resourceRoot, function(m)
+addEventHandler("dyom:save", resourceRoot, function(m,request)
     local p = client
     if source ~= resourceRoot or not p or busy(p) then return end
     local author = accountOf(p)
@@ -3808,7 +3816,8 @@ addEventHandler("dyom:save", resourceRoot, function(m)
     local c, err = cleanMission(m)
     if not c then return msg(p, err or "Invalid mission.") end
     c.rewardApproved = c.reward > 0 and hasObjectPermissionTo(p,"resource.dyom_mta.reward",false)
-    local index = refreshLibrary()
+    local index,_,_,reason = refreshLibrary()
+    if reason then return msg(p,reason) end
     local key = packageEditorKeys[p]
     local info = key and index[key]
     if info and info.missing then return msg(p,"Restore the mission folder before saving, or use Save copy.") end
@@ -3850,7 +3859,7 @@ addEventHandler("dyom:save", resourceRoot, function(m)
     end
     if oldPath and fileExists(oldPath .. ".bak") then fileDelete(oldPath .. ".bak") end
     packageEditorKeys[p] = key
-    triggerClientEvent(p,"dyom:missionPackageSaved",resourceRoot,key,folder)
+    triggerClientEvent(p,"dyom:missionPackageSaved",resourceRoot,key,folder,tonumber(request))
     sendPackageCatalog(p,key,Packages.catalog(folder))
     outputChatBox(("[Missions] Saved as %s/mission.json."):format(folder),p,120,225,140,false)
     if c.reward > 0 and not c.rewardApproved then msg(p,"Reward saved as a draft. An approved account must save to enable payouts.") end
@@ -4001,7 +4010,8 @@ addEventHandler("dyom:copyMissionPackage",resourceRoot,function(draft)
     if not author then return msg(p,"Log in to copy missions.") end
     local mission,reason = cleanMission(draft)
     if not mission then return msg(p,reason) end
-    local index = refreshLibrary()
+    local index,_,_,issue = refreshLibrary()
+    if issue then return msg(p,issue) end
     local info = index[packageEditorKeys[p] or ""]
     local folder = accountMissionFolder(author,mission.name)
     if folderTaken(folder) or findLibraryKey(index,folder) then
