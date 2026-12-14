@@ -1,5 +1,6 @@
 -- Ambient traffic & pedestrian AI (client side, driven by the syncer = mission host).
--- Cars follow real GTA lanes (DyomPaths) with pure-pursuit steering and a braking planner,
+-- Cars follow real GTA lanes (DyomPaths) with robotic movement (position, yaw and pitch set every frame) and a
+-- speed planner that keeps the flow: red lights, bends, junctions, the car ahead, pedestrians and players;
 -- pedestrians walk the real sidewalk graph and only enter the road on marked crossings.
 
 local P = DyomPaths
@@ -13,8 +14,6 @@ local pedState = setmetatable({}, { __mode = "k" })   -- [ped]
 
 local CAR_TICK = 60
 local ACCEL_BRAKE = 3.4      -- planned comfortable braking, m/s^2
-local WHEELBASE = 2.8
-local MAX_STEER = 0.52       -- rad, the lock we assume the car can reach
 local ROUTE_SEGS = 5
 
 local function clamp(v, lo, hi)
@@ -118,8 +117,14 @@ addEventHandler("dyom:trafficFindSpawn", resourceRoot, function(reqId, kind)
 end)
 
 -------------------------------------------------------------------------------
--- Car AI
+-- Car AI: robotic movement (like Legacy DYOM route vehicles, client/legacy_robot.lua)
 -------------------------------------------------------------------------------
+-- The car is not driven with the pedals: every frame its syncer (the mission host) moves it along the
+-- lane polyline, sets its yaw to the lane, puts its wheels on the ground (pitch from the road under the
+-- front and rear axle) and gives it the matching velocity, so it never skids, spins or climbs kerbs.
+-- Its speed comes from a planner: the lane's cruise speed, bends, junction turns and red lights, then
+-- the gap to whatever is ahead on its path (cars, also ones crossing it, pedestrians, players).
+-- A car that is hit hard, loses its driver or has a player at the wheel drops out of robot mode.
 local function endOf(seg)
     local p = seg.pts[#seg.pts]
     return p[1], p[2]
@@ -151,13 +156,22 @@ local function acquire(st, x, y, heading)
     return true
 end
 
+local ACCEL = 2.6           -- m/s^2 when pulling away
+local EMERGENCY = 8.0       -- m/s^2 when something appears in front
+local STEP = 2.0            -- look-ahead sample spacing along the route, metres
+
 local function newCarState(veh, info, x, y, h)
     local st = {
-        segs = {}, d = 0,
+        segs = {}, d = 0, v = 0, h = h,
         speedMul = 0.8 + math.random() * 0.2,
-        stuckSince = nil, blockedSince = nil, reverseUntil = 0, lostSince = nil,
+        blockedSince = nil, lostSince = nil, hornUntil = 0,
         bornAt = getTickCount(),
     }
+    local x0, y0, z0, x1, y1 = getElementBoundingBox(veh)
+    st.halfLength = (y1 and y0) and max(1.6, (y1 - y0) * 0.5) or 2.4
+    st.halfWidth = (x1 and x0) and max(0.8, (x1 - x0) * 0.5) or 1.0
+    st.base = getElementDistanceFromCentreOfMassToBaseOfModel(veh) or 0.6
+    st.health = getElementHealth(veh)
     local ok = false
     if info.curNode and info.nextNode then
         local lane = tonumber(info.lane) or 0
@@ -175,55 +189,6 @@ local function newCarState(veh, info, x, y, h)
     if not ok then ok = acquire(st, x, y, h) end
     st.valid = ok
     return st
-end
-
--- vehicle & ped obstacles in front of us: returns allowed speed (m/s) and the gap to the closest one
-local function scanObstacles(veh, vehicles, peds, x, y, h, speed, dim)
-    local hr = rad(h)
-    local fx, fy = -sin(hr), cos(hr)
-    local rx, ry = cos(hr), sin(hr)
-    local allowed, minGap = 1e9, 1e9
-    local reach = 9 + speed * 1.8
-
-    for i = 1, #vehicles do
-        local o = vehicles[i]
-        if o ~= veh and getElementDimension(o) == dim then
-            local ox, oy = getElementPosition(o)
-            local dx, dy = ox - x, oy - y
-            local f = dx * fx + dy * fy
-            if f > 0.5 and f < reach then
-                local l = dx * rx + dy * ry
-                if abs(l) < 2.2 + min(f, 12) * 0.05 then
-                    local vx, vy = getElementVelocity(o)
-                    local vo = (vx * fx + vy * fy) * 50
-                    local gap = f - 4.6
-                    if gap < minGap then minGap = gap end
-                    local ok = max(0, vo + (gap - 2.2) * 0.7)
-                    if gap < 2.2 then ok = 0 end
-                    if ok < allowed then allowed = ok end
-                end
-            end
-        end
-    end
-
-    for i = 1, #peds do
-        local o = peds[i]
-        if not getPedOccupiedVehicle(o) and getElementDimension(o) == dim and not isPedDead(o) then
-            local ox, oy = getElementPosition(o)
-            local dx, dy = ox - x, oy - y
-            local f = dx * fx + dy * fy
-            if f > 0.5 and f < reach then
-                local l = dx * rx + dy * ry
-                if abs(l) < 1.9 then
-                    local gap = f - 2.8
-                    if gap < minGap then minGap = gap end
-                    local ok = max(0, (gap - 2.0) * 0.8)
-                    if ok < allowed then allowed = ok end
-                end
-            end
-        end
-    end
-    return allowed, minGap
 end
 
 local function jointSpeed(seg, nxt)
@@ -271,159 +236,212 @@ local function planSpeed(st, speed)
     return vt
 end
 
+-- point at arc distance d along the route (it may run into the following segments)
+local function routePoint(st, d)
+    local segs = st.segs
+    local i = 1
+    while d > segs[i].len and segs[i + 1] do
+        d = d - segs[i].len
+        i = i + 1
+    end
+    return P.segPoint(segs[i], d)
+end
+
+-- road height under (x,y): the real ground near the lane's height, else the lane itself
+local function groundAt(x, y, laneZ)
+    local g = getGroundPosition(x, y, laneZ + 2.5)
+    if g and g ~= 0 and abs(g - laneZ) < 3 then return g end
+    return laneZ
+end
+
+local function forwardSpeed(element, fx, fy)
+    local vx, vy = getElementVelocity(element)
+    return (vx * fx + vy * fy) * 50
+end
+
+-- what is on the car's path within reach: returns the allowed speed (m/s), the gap (m) and the obstacle
+local function pathObstacles(veh, st, x, y, reach, obstacles, players, ignoreSide)
+    -- samples of the route ahead, from the front bumper on
+    local samples, n = {}, 0
+    for a = st.halfLength * 0.6, reach, STEP do
+        local sx, sy, _, dx, dy = routePoint(st, st.d + a)
+        n = n + 1
+        samples[n] = { sx, sy, dx, dy, a }
+    end
+    local allowed, bestGap, culprit = 1e9, 1e9, nil
+    local reach2 = (reach + 6) ^ 2
+    local hr = rad(st.h)
+    local fx, fy = -sin(hr), cos(hr)
+
+    local function test(o, ox, oy, radius, alongRadius, isCar, isPerson)
+        local best, bestSample, bestLat = 1e9, nil, 0
+        for i = 1, n do
+            local sp = samples[i]
+            local dx, dy = ox - sp[1], oy - sp[2]
+            local d2 = dx * dx + dy * dy
+            if d2 < best then best, bestSample, bestLat = d2, sp, dx * sp[4] - dy * sp[3] end
+        end
+        if not bestSample then return end
+        local lateral = abs(bestLat)
+        if lateral > st.halfWidth + radius then return end
+        if ignoreSide and isCar and lateral > 1.2 then return end
+        local gap = bestSample[5] - st.halfLength - alongRadius
+        local v0 = 0
+        if isCar then v0 = max(0, forwardSpeed(o, bestSample[3], bestSample[4])) end
+        local want = isPerson and 3.0 or (2.5 + st.v * 0.9)
+        local ok
+        if gap <= (isPerson and 2.0 or 1.5) then ok = 0
+        else ok = min(v0 + (gap - want) * 0.8, sqrt(v0 * v0 + 2 * 6 * max(0, gap - want * 0.6))) end
+        if ok < 0.6 then ok = 0 end      -- no creeping up a metre at a time in a queue
+        if ok < allowed then allowed, culprit = ok, o end
+        if gap < bestGap then bestGap = gap end
+    end
+
+    for i = 1, #obstacles do
+        local o = obstacles[i]
+        if o ~= veh then
+            local ox, oy = getElementPosition(o)
+            local rx, ry = ox - x, oy - y
+            if rx * rx + ry * ry < reach2 and rx * fx + ry * fy > -2 then
+                local kind = getElementType(o)
+                if kind == "vehicle" then
+                    test(o, ox, oy, 1.1, 2.3, true, false)
+                    -- a car about to cross our path: where it is in one second
+                    local vx, vy = getElementVelocity(o)
+                    if vx * vx + vy * vy > 0.0004 then test(o, ox + vx * 50, oy + vy * 50, 1.1, 2.3, true, false) end
+                elseif not getPedOccupiedVehicle(o) and not isPedDead(o) then
+                    test(o, ox, oy, 0.6, 0.4, false, true)
+                    local vx, vy = getElementVelocity(o)
+                    if vx * vx + vy * vy > 0.0001 then test(o, ox + vx * 40, oy + vy * 40, 0.6, 0.4, false, true) end
+                end
+            end
+        end
+    end
+    for i = 1, #players do
+        local o = players[i]
+        if not isPedDead(o) and not getPedOccupiedVehicle(o) then
+            local ox, oy = getElementPosition(o)
+            local rx, ry = ox - x, oy - y
+            if rx * rx + ry * ry < reach2 then test(o, ox, oy, 0.6, 0.4, false, true) end
+        end
+    end
+    return allowed, bestGap, culprit
+end
+
 local function releaseCar(ped)
+    if not isElement(ped) then return end
     setPedAnalogControlState(ped, "accelerate", 0)
     setPedAnalogControlState(ped, "brake_reverse", 0)
     setPedAnalogControlState(ped, "vehicle_left", 0)
     setPedAnalogControlState(ped, "vehicle_right", 0)
     setPedControlState(ped, "handbrake", false)
+    setPedControlState(ped, "horn", false)
 end
 
 local function reportGone(ped, veh)
     triggerServerEvent("dyom:trafficGone", resourceRoot, ped, veh)
 end
 
-local function driveCar(ped, veh, info, vehicles, peds, now, dim)
-    local st = carState[veh]
-    local x, y, z = getElementPosition(veh)
-    local rxr, ryr, h = getElementRotation(veh)
-    if not st then
-        st = newCarState(veh, info, x, y, h)
-        carState[veh] = st
-    end
-    local vx, vy = getElementVelocity(veh)
-    local speed = sqrt(vx * vx + vy * vy) * 50
+-- out of sight (or far): a car that cannot go on may be removed without popping away in front of the player
+local function unseen(veh, x, y, z)
+    local px, py, pz = getElementPosition(localPlayer)
+    return not isElementOnScreen(veh) or (px - x) ^ 2 + (py - y) ^ 2 > 70 * 70
+end
 
-    -- upside down / on its side: give up
-    if abs(rxr) > 100 and abs(rxr) < 260 or abs(ryr) > 70 and abs(ryr) < 290 then
-        releaseCar(ped)
-        if not st.flipSince then st.flipSince = now end
-        if now - st.flipSince > 5000 then reportGone(ped, veh) end
-        return
+-- one frame of robotic driving; returns false when the car left robot mode
+local function driveCar(ped, veh, st, obstacles, players, now, dt)
+    local x, y = getElementPosition(veh)
+
+    -- hit hard (a player rams it, an explosion ...): physics takes over for a moment
+    local health = getElementHealth(veh)
+    if health < (st.health or health) - 60 then
+        st.crashUntil = now + 3500
     end
-    st.flipSince = nil
+    st.health = health
+    if st.crashUntil then
+        if now < st.crashUntil then releaseCar(ped) return true end
+        st.crashUntil = nil
+        local rx, ry, h = getElementRotation(veh)
+        local upright = not (abs(rx) > 60 and abs(rx) < 300 or abs(ry) > 60 and abs(ry) < 300)
+        if not upright or not acquire(st, x, y, h) then
+            st.valid = false
+            return false
+        end
+        st.h, st.v = h, 0
+    end
 
     if not st.valid or #st.segs == 0 then
-        releaseCar(ped)
         if not st.lostSince then st.lostSince = now end
         if now - st.lostSince > 1500 then
-            if acquire(st, x, y, h) then st.valid = true; st.lostSince = nil
-            elseif now - st.lostSince > 9000 then reportGone(ped, veh) end
+            local _, _, h = getElementRotation(veh)
+            if acquire(st, x, y, h) then st.valid, st.lostSince, st.h = true, nil, h
+            elseif now - st.lostSince > 9000 and unseen(veh, x, y) then reportGone(ped, veh) end
         end
-        return
+        return true
     end
 
-    -- progress along the current segment
-    local seg = st.segs[1]
-    local arc, lat, dist = P.segProject(seg, x, y, max(0, st.d - 4), st.d + 22)
-    if arc > st.d then st.d = arc end
-    local advanced = 0
-    while advanced < 3 and st.d >= seg.len - 1.2 and #st.segs > 1 do
-        table.remove(st.segs, 1)
-        seg = st.segs[1]
-        arc, lat, dist = P.segProject(seg, x, y, 0, 25)
-        st.d = arc
-        advanced = advanced + 1
-        extendRoute(st)
-    end
-    if #st.segs < 2 then
-        extendRoute(st)
-        -- dead end of the road network: retire the car once it has reached the end
-        if #st.segs < 2 and seg.len - st.d < 3.5 and speed < 2.5 then
-            reportGone(ped, veh)
-            return
-        end
-    end
-
-    -- lost the lane (pushed off, teleported ...): re-acquire
-    if dist > 10 then
-        if not st.offSince then st.offSince = now end
-        if now - st.offSince > 1200 then
-            st.offSince = nil
-            if not acquire(st, x, y, h) then st.valid = false end
-            return
-        end
-    else
-        st.offSince = nil
-    end
-
-    -- reversing out of a jam
-    if now < st.reverseUntil then
-        setPedAnalogControlState(ped, "accelerate", 0)
-        setPedControlState(ped, "handbrake", false)
-        setPedAnalogControlState(ped, "brake_reverse", 0.6)
-        local dirSign = ((st.stuckCount or 0) % 2 == 0) and 1 or -1
-        setPedAnalogControlState(ped, "vehicle_left", dirSign > 0 and 0.8 or 0)
-        setPedAnalogControlState(ped, "vehicle_right", dirSign < 0 and 0.8 or 0)
-        return
-    end
-
-    -- pure pursuit target
-    local L = clamp(3.6 + speed * 0.8, 4.2, 15)
-    local s, dd, si = seg, st.d + L, 1
-    while dd > s.len and st.segs[si + 1] do
-        dd = dd - s.len
-        si = si + 1
-        s = st.segs[si]
-    end
-    local tx, ty = P.segPoint(s, dd)
-    local ddx, ddy = tx - x, ty - y
-    local tdist = max(sqrt(ddx * ddx + ddy * ddy), 1.0)
-    local alpha = rad(angleDiff(headingOf(ddx, ddy), h))
-    local delta = atan(2 * WHEELBASE * sin(alpha) / tdist)
-    local steer = clamp(delta / MAX_STEER, -1, 1)
-    -- slow down while still far from the line
-    local vt = planSpeed(st, speed)
-    if abs(lat) > 2.2 then vt = min(vt, 6) end
-
-    -- obstacles
-    local allowed, gap = scanObstacles(veh, vehicles, peds, x, y, h, speed, dim)
+    -- the speed the road allows, then what is in front on the path
+    local vt = planSpeed(st, st.v)
+    local reach = 10 + st.v * 2.4
+    local blockedFor = st.blockedSince and now - st.blockedSince or 0
+    -- stuck for long behind something that is not in our lane (a crossing car waiting for us): creep on
+    local allowed, gap, culprit = pathObstacles(veh, st, x, y, reach, obstacles, players, blockedFor > 7000)
     if allowed < vt then vt = allowed end
 
-    -- stuck / blocked bookkeeping
-    if speed < 0.5 and vt > 1.5 then
-        if not st.stuckSince then st.stuckSince = now end
-    else
-        st.stuckSince = nil
+    -- speed: smooth pulling away, comfortable braking, hard braking when something is close
+    local rate = vt > st.v and ACCEL or ((gap < 8 or st.v - vt > 6) and EMERGENCY or ACCEL_BRAKE)
+    st.v = clamp(st.v + clamp(vt - st.v, -rate * dt, rate * dt), 0, 40)
+    if st.v < 0.05 and vt < 0.05 then st.v = 0 end
+
+    -- move along the lane
+    st.d = st.d + st.v * dt
+    local guard = 0
+    while st.segs[2] and st.d >= st.segs[1].len and guard < 4 do
+        st.d = st.d - st.segs[1].len
+        table.remove(st.segs, 1)
+        extendRoute(st)
+        guard = guard + 1
     end
-    if st.stuckSince and now - st.stuckSince > 3500 and gap > 2.5 then
-        -- physically wedged (not waiting for someone): back up a bit
-        st.reverseUntil = now + 1300
-        st.stuckSince = now
-        st.stuckCount = (st.stuckCount or 0) + 1
-        if st.stuckCount >= 4 then reportGone(ped, veh) end
-        return
+    if not st.segs[2] then extendRoute(st) end
+    local seg = st.segs[1]
+    if not st.segs[2] and st.d >= seg.len - 0.5 then
+        -- the road network ends here: stop, and leave once nobody sees it
+        st.d = seg.len - 0.5
+        st.v = 0
+        if unseen(veh, x, y) then reportGone(ped, veh) end
     end
-    if vt < 1 and speed < 0.5 then
+
+    -- position, yaw and pitch on the road
+    local px, py, pz = routePoint(st, st.d)
+    local ax, ay = routePoint(st, st.d + 2.5)
+    local wanted = headingOf(ax - px, ay - py)
+    st.h = (st.h + angleDiff(wanted, st.h) * min(1, dt * 10)) % 360
+    local hr = rad(st.h)
+    local fx, fy = -sin(hr), cos(hr)
+    local axle = st.halfLength * 0.6
+    local zf = groundAt(px + fx * axle, py + fy * axle, pz)
+    local zr = groundAt(px - fx * axle, py - fy * axle, pz)
+    local pitch = deg(atan2(zf - zr, axle * 2))
+    setElementPosition(veh, px, py, (zf + zr) * 0.5 + st.base, false)
+    setElementRotation(veh, pitch, 0, st.h)
+    local climb = (zf - zr) / (axle * 2)
+    setElementVelocity(veh, fx * st.v / 50, fy * st.v / 50, climb * st.v / 50)
+    setElementAngularVelocity(veh, 0, 0, 0)
+
+    -- waiting: honk at a player in the way, give up on a road that stays blocked
+    if vt < 0.3 and st.v < 0.3 then
         if not st.blockedSince then st.blockedSince = now end
-        if now - st.blockedSince > 45000 then reportGone(ped, veh) end
+        local byPlayer = culprit and getElementType(culprit) == "player"
+            or culprit and getElementType(culprit) == "vehicle" and getVehicleOccupant(culprit, 0)
+                and getElementType(getVehicleOccupant(culprit, 0)) == "player"
+        local waiting = now - st.blockedSince
+        setPedControlState(ped, "horn", byPlayer and waiting > 2500 and (waiting % 2200) < 400 or false)
+        if waiting > 45000 and unseen(veh, x, y) then reportGone(ped, veh) end
     else
         st.blockedSince = nil
+        setPedControlState(ped, "horn", false)
     end
-
-    -- steering
-    setPedAnalogControlState(ped, "vehicle_left", max(0, steer))
-    setPedAnalogControlState(ped, "vehicle_right", max(0, -steer))
-
-    -- throttle / brake
-    local err = vt - speed
-    if vt < 0.3 and speed < 1.2 then
-        setPedAnalogControlState(ped, "accelerate", 0)
-        setPedAnalogControlState(ped, "brake_reverse", 0)
-        setPedControlState(ped, "handbrake", true)
-    elseif err > 0.25 then
-        setPedControlState(ped, "handbrake", false)
-        setPedAnalogControlState(ped, "brake_reverse", 0)
-        setPedAnalogControlState(ped, "accelerate", clamp(0.25 + err * 0.3, 0.25, 1))
-    elseif err < -0.8 and speed > 1.0 then
-        setPedControlState(ped, "handbrake", false)
-        setPedAnalogControlState(ped, "accelerate", 0)
-        setPedAnalogControlState(ped, "brake_reverse", clamp(0.2 + (-err) * 0.12, 0.2, 1))
-    else
-        setPedControlState(ped, "handbrake", false)
-        setPedAnalogControlState(ped, "brake_reverse", 0)
-        setPedAnalogControlState(ped, "accelerate", clamp(0.08 + err * 0.3, 0, 0.5))
-    end
+    return true
 end
 
 -------------------------------------------------------------------------------
@@ -620,30 +638,72 @@ end)
 -------------------------------------------------------------------------------
 -- Driver loops
 -------------------------------------------------------------------------------
+local function trafficDimension()
+    if not missionActive or not P.isReady then return nil end
+    local dim = getElementDimension(localPlayer)
+    if dim == 0 or getElementInterior(localPlayer) ~= 0 then return nil end
+    return dim
+end
+
+-- cars: every frame (robotic movement must be smooth)
+addEventHandler("onClientPreRender", root, function(ms)
+    local dim = trafficDimension()
+    if not dim then return end
+    local now = getTickCount()
+    local dt = clamp((ms or 16) / 1000, 0, 0.06)
+    local vehicles = getElementsByType("vehicle", root, true)
+    local obstacles, count = {}, 0
+    for i = 1, #vehicles do
+        if getElementDimension(vehicles[i]) == dim then count = count + 1; obstacles[count] = vehicles[i] end
+    end
+    local peds = getElementsByType("ped", root, true)
+    for i = 1, #peds do
+        if getElementDimension(peds[i]) == dim then count = count + 1; obstacles[count] = peds[i] end
+    end
+    local players = {}
+    for _, player in ipairs(getElementsByType("player", root, true)) do
+        if getElementDimension(player) == dim then players[#players + 1] = player end
+    end
+    for i = 1, #vehicles do
+        local veh = vehicles[i]
+        local st = carState[veh]
+        local ped = getVehicleOccupant(veh, 0)
+        local info = ped and getElementType(ped) == "ped" and getElementData(ped, "dyom:traffic")
+        if info and info.kind == "driver" and not isPedDead(ped) and isElementSyncer(veh)
+            and getElementDimension(veh) == dim and not isVehicleBlown(veh) and not isElementFrozen(veh) then
+            if not st then
+                local x, y = getElementPosition(veh)
+                local _, _, h = getElementRotation(veh)
+                st = newCarState(veh, info, x, y, h)
+                carState[veh] = st
+                releaseCar(ped)
+            end
+            if not st.off and not driveCar(ped, veh, st, obstacles, players, now, dt) then
+                st.off = true      -- crashed or lost for good: an ordinary parked car from now on
+                releaseCar(ped)
+            end
+        elseif st and not st.off and ped and getElementType(ped) == "player" then
+            st.off = true          -- a player took the wheel
+        end
+    end
+end)
+
+-- pedestrians: a few times a second
 local pedTick = 0
 setTimer(function()
-    if not missionActive or not P.isReady then return end
-    local dim = getElementDimension(localPlayer)
-    if dim == 0 or getElementInterior(localPlayer) ~= 0 then return end
+    local dim = trafficDimension()
+    if not dim then return end
+    pedTick = pedTick + 1
+    if pedTick % 2 ~= 0 then return end
     local now = getTickCount()
-
     local vehicles = getElementsByType("vehicle", root, true)
     local peds = getElementsByType("ped", root, true)
-    pedTick = pedTick + 1
-    local doPeds = (pedTick % 2 == 0)
-
     for i = 1, #peds do
         local ped = peds[i]
         local info = getElementData(ped, "dyom:traffic")
-        if info and not isPedDead(ped) and isElementSyncer(ped) and getElementDimension(ped) == dim then
-            local veh = getPedOccupiedVehicle(ped)
-            if veh then
-                if getVehicleOccupant(veh, 0) == ped and info.kind == "driver" then
-                    driveCar(ped, veh, info, vehicles, peds, now, dim)
-                end
-            elseif doPeds and info.kind == "ped" then
-                walkPed(ped, info, vehicles, now, dim)
-            end
+        if info and info.kind == "ped" and not isPedDead(ped) and isElementSyncer(ped)
+            and getElementDimension(ped) == dim and not getPedOccupiedVehicle(ped) then
+            walkPed(ped, info, vehicles, now, dim)
         end
     end
 end, CAR_TICK, 0)

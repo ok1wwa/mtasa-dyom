@@ -3,6 +3,15 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## Unreleased
+
+### Changed
+
+- **Mission traffic drives robotically,** like Legacy DYOM route vehicles: the host's game moves each traffic car along its GTA lane every frame instead of steering it with the pedals. Cars keep the lane through bends and junctions, face along the road, sit on the ground with their nose following slopes, and no longer skid, spin out, climb kerbs or get wedged.
+  - **Traffic flow:** cars cruise at the road's speed, slow down for bends and turns, stop before red lights and go at green, and keep a distance to the car ahead that grows with speed. Queues at lights move off together.
+  - **Stopping for people:** cars stop for pedestrians, actors and players on their path (also ones about to step onto it) and for cars crossing their path. A car honks at a player who blocks it.
+  - **Leaving robot mode:** a car that is hit hard is left to the game's physics for a few seconds and then continues if it is still upright on its lane; otherwise, or when its driver is gone or a player takes the wheel, it stays an ordinary car. A car stuck behind something for long, or at the end of the road network, is removed only when nobody sees it.
+
 ## 0.9.2
 
 ### Changed and fixed
