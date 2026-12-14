@@ -277,6 +277,13 @@ function DyomActorPanel.create(parent,scale,options)
         panel.loading=false
         panel.dirty=false
     end
+    -- Freecam saves directly to the mission. Keep Apply from writing the old
+    -- offsets back when the same actor stays selected.
+    function panel.saveGluePosition(actor,result)
+        actor.glueX,actor.glueY,actor.glueZ = result.x,result.y,result.z
+        actor.glueRx,actor.glueRy,actor.glueRz = result.rx,result.ry,result.rz
+        if panel.actor==actor then panel.load(actor) end
+    end
     function panel.read()
         local changes={}
         for key,row in pairs(panel.fields) do

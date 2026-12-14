@@ -424,15 +424,23 @@ function clearPreview()
 end
 
 -- Preview vehicle assignments without changing the saved actor position.
-local function previewActorVehicle(index,vehicleId,seat)
+local function previewActorVehicle(index,vehicleId,seat,glueId)
     local actor=M.peds[index]
     local ped=previewElements.peds[index]
     if not actor or not isElement(ped) then return end
+    if isElementAttached(ped) then detachElements(ped) end
     if isPedInVehicle(ped) then removePedFromVehicle(ped) end
     setElementInterior(ped,(actor.interior and actor.interior>=0 and actor.interior) or (M.start and M.start.int) or getElementInterior(localPlayer))
     setElementPosition(ped,actor.x,actor.y,actor.z)
     setElementRotation(ped,0,0,actor.rot or 0)
-    if (tonumber(vehicleId) or 0)<=0 then return true end
+    if (tonumber(vehicleId) or 0)<=0 then
+        if (glueId or 0)<=0 then return true end
+        local vehicle=previewElements.vehicles[glueId]
+        if not isElement(vehicle) then return false end
+        setElementInterior(ped,getElementInterior(vehicle))
+        return attachElements(ped,vehicle,actor.glueX or 0,actor.glueY or 0,actor.glueZ or 0,
+            actor.glueRx or 0,actor.glueRy or 0,actor.glueRz or 0)
+    end
     local vehicle=previewElements.vehicles[vehicleId]
     if not isElement(vehicle) then return false end
     setElementInterior(ped,getElementInterior(vehicle))
@@ -604,7 +612,9 @@ function rebuildPreview()
         end
     end
     for i,actor in ipairs(M.peds) do
-        if (actor.vehicle or 0)>0 then previewActorVehicle(i,actor.vehicle,actor.seat) end
+        if (actor.vehicle or 0)>0 or (actor.glue or 0)>0 then
+            previewActorVehicle(i,actor.vehicle,actor.seat,actor.glue)
+        end
     end
     for i, o in ipairs(M.objectives) do
         mapPoint(objectiveAnchor(i),2,246,190,67,0)
@@ -2008,7 +2018,7 @@ local function buildActorPanel(tActors,scale)
         preview=function(key,value)
             if key=="vehicle" or key=="seat" then
                 local actor,index=actorSelected()
-                if actor and not previewActorVehicle(index,actorPanel.value("vehicle"),actorPanel.value("seat")) then
+                if actor and not previewActorVehicle(index,actorPanel.value("vehicle"),actorPanel.value("seat"),actorPanel.value("glue")) then
                     say("Cannot place the actor in this vehicle seat.")
                 end
                 return
@@ -2041,11 +2051,13 @@ local function buildActorPanel(tActors,scale)
             syncMeta()
             layout.setVisible(false)
             showCursor(false)
+            -- The placement tool creates its own actor. showEditor rebuilds the preview on exit.
+            local previewPed=previewElements.peds[index]
+            if isElement(previewPed) then setElementAlpha(previewPed,0) end
             local started=DyomGlueEditor.start(("Actor ID %d - glue position"):format(index),car,row.model,
                 {x=row.glueX,y=row.glueY,z=row.glueZ,rx=row.glueRx,ry=row.glueRy,rz=row.glueRz},nil,function(result)
                 if result and M.peds[index]==row then
-                    row.glueX,row.glueY,row.glueZ = result.x,result.y,result.z
-                    row.glueRx,row.glueRy,row.glueRz = result.rx,result.ry,result.rz
+                    actorPanel.saveGluePosition(row,result)
                     record()
                 end
                 showEditor()
@@ -2107,7 +2119,7 @@ local function buildActorPanel(tActors,scale)
     end))
     actorAction(button(tActors,"Cancel",220,433,156,function()
         local actor,index=actorSelected()
-        if actor then previewActorVehicle(index,actor.vehicle,actor.seat) end
+        if actor then previewActorVehicle(index,actor.vehicle,actor.seat,actor.glue) end
         gui.showActor(true)
     end))
     layout.alignFormTop(tActors,25)
