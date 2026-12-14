@@ -1,0 +1,26 @@
+-- Run from the repository root. DYOM3 objective 40: the pizza boy ("leave car" actor) rides his whole route
+-- (95 points, ~1.6 km) with the player in pursuit and gets off at its end.
+root,resourceRoot={},{}
+local function noop() end
+setTimer,addEventHandler,addEvent,addCommandHandler,outputServerLog=noop,noop,noop,noop,noop
+function getTickCount() return 100 end
+function hash(_,s) return s end
+function getVehicleType() return "Bike" end
+function getVehicleNameFromModel(m) return "veh"..m end
+function getWeaponNameFromID(w) return "w"..w end
+DyomCore={running={},clean=function(m) return m end}
+dofile("options.lua"); dofile("legacy_data.lua"); dofile("carrec.lua"); dofile("carrec_build.lua")
+dofile("objects.lua"); dofile("enex_data.lua"); dofile("cameras.lua"); dofile("vehicle_colors.lua")
+dofile("server_legacy.lua")
+local f = assert(io.open("legacy/DYOM3.dat","rb")); local bytes = f:read("*a"); f:close()
+local mission,skipped,info = DyomLegacy.translate(DyomLegacy.parse(bytes),"DYOM3")
+for _,line in ipairs(skipped) do assert(not line:find("route cut",1,true),line) end
+local rider = mission.peds[34]
+assert(rider.vehicle == 16 and rider.seat == 0 and info.leave[34] == 16,"the pizza boy starts on his bike and gets off")
+local route = assert(info.routes[16],"the pizza boy's bike has a route")
+assert(route.kmh == 108 and route.rec,"recorded at DYOM's speed")
+local ok,decoded = DyomCarrec.validate(route.rec)
+assert(ok,"valid recording")
+local last = decoded.frames[#decoded.frames]
+assert(math.abs(last[2]-2526.39) < 1 and math.abs(last[3]+1104.75) < 1,"rides to the end of the DYOM route")
+print("Legacy leave-car driver routes: the DYOM3 pizza boy rides his whole route.")

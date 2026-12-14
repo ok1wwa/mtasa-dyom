@@ -154,7 +154,11 @@ local function apply(ped, st, e)
             if isElement(ped) and not isElementSyncer(ped) then setPedControlState(ped, "crouch", false) end
         end, 90, 1)
     end
-    if now - (st.crouchAt or 0) < 260 then combat, firing = false, false end
+    -- aim stays released until the copy finished ducking / standing (aim during the move aborts it)
+    if isPedDucked(ped) == ducked then st.crouchDone = st.crouchDone or now else st.crouchDone = nil end
+    if now - (st.crouchAt or 0) < 1500 and (not st.crouchDone or now - st.crouchDone < 350) then
+        combat, firing = false, false
+    end
     setPedControlState(ped, "aim_weapon", combat)
     setPedControlState(ped, "fire", firing)
     -- walking: the animation in place (its position keeps coming from the owner's game, pressing "forwards" here made

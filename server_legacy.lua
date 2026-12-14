@@ -26,7 +26,7 @@ local LEGACY = {
     HIDE_SHIFT = 0,    -- extra shift for hide numbers
     Z_PED = 1.0,       -- DYOM stores ground level, MTA places the centre
     Z_CAR = 1.0,
-    ROUTE_MAX_POINTS = 64,
+    ROUTE_MAX_POINTS = 256, -- DYOM3's pizza chase alone has 95
     PATH_MAX_CHARS = 1800, -- must match D.maxPath
     FOLDER = "legacy",
 }
@@ -724,6 +724,26 @@ function DyomLegacy.translate(m,fileKey)
                             end
                         end
                     end
+                end
+            end
+        end
+    end
+    -- "leave car" actors (-5) drive their car's route too (distInt is a driver route, as for -6) and step out
+    -- where it ends (routeEnded); ignoring it left them sitting where they spawned: the DYOM3 pizza boy who
+    -- rides off with the player in pursuit just stood still. Only when no other actor drives that car.
+    for i,a in ipairs(m.actors) do
+        local head,kmh
+        if a.anim == -5 and a.distInt < 0 then head,kmh = driverInfo(a.distInt) end
+        local found = head and findActorCar(m,a,objVehicle)
+        if found and not carRoutes[found.index] and not seatUse[found.index .. ":0"] then
+            if NON_ROUTE[found.model] then skip(("Actor %d: vehicle model %d cannot follow a route"):format(i-1,found.model))
+            else
+                local pts,loop,truncated = followChain(m.points,head)
+                if #pts == 0 then skip(("Actor %d: driver route point %d does not exist"):format(i-1,head))
+                else
+                    if truncated then skip(("Actor %d: driver route cut at %d points"):format(i-1,LEGACY.ROUTE_MAX_POINTS)) end
+                    local path,count = routePath(pts)
+                    carRoutes[found.index] = {path=path,loop=loop and count > 1,kmh=kmh,actor=i,points=pts}
                 end
             end
         end
@@ -1600,6 +1620,15 @@ function DyomLegacy.stageBuilt(s,index)
                 s.legacyMoving[vehId] = driver
                 startMovement(s,vehId)
             end
+        end
+    end    -- a "leave car" actor whose car has no route to drive gets out right away
+    for pedId,vehId in pairs(info.leave) do
+        local row = s.m.peds[pedId]
+        if row and row.spawn == index and not info.routes[vehId] and not info.chase[vehId] then
+            local vehicle = s.vehs[vehId]
+            setTimer(function()
+                if DyomCore.running[s.player] == s and isElement(vehicle) then DyomLegacy.routeEnded(s,vehicle) end
+            end,1500,1)
         end
     end
 end

@@ -48,29 +48,63 @@ function C.isGun(weapon, ammo)
     return weapon >= 22 and weapon <= 34 and (ammo or 0) > 0
 end
 
--- "crouch" toggles ducking. GTA needs a moment to duck or stand up, and isPedDucked only changes when it
--- has; pressing again before that toggled straight back (the twitching behind cover). One press per 900 ms.
--- GTA ignores the press while the ped holds aim, and a fighting ped aims nearly all the time, so it never
--- ducked: around a press aim and fire are let go (C.ducking), then it aims again from the crouch.
-C.duckedAt = setmetatable({}, { __mode = "k" })
-C.DUCK_PRESS_MS = 260
-function C.ducking(ped)
-    local last = C.duckedAt[ped]
-    return last ~= nil and getTickCount() - last < C.DUCK_PRESS_MS
+-- "crouch" toggles ducking (press one frame, release). MTA peds are fragile here (mtasa-blue #488): the duck
+-- is aborted when aim is pressed while GTA is still ducking, and a press held too long stands them up again.
+-- So: the button is down for two frames only, aim and fire stay released until GTA reports the ped ducked
+-- (or standing) plus a short settle, and a ped GTA keeps standing back up stops trying for a while instead of
+-- twitching up and down.
+C.duck = setmetatable({}, { __mode = "k" })
+C.DUCK_WINDOW_MS = 1500   -- longest a duck / stand-up may take
+C.DUCK_SETTLE_MS = 350    -- aim stays released this long after GTA finished
+C.DUCK_GIVE_UP_MS = 30000 -- after two failed crouches
+local pressed = {}        -- [ped] = frames left before the crouch button is released
+
+addEventHandler("onClientPreRender", root, function()
+    for ped, frames in pairs(pressed) do
+        if frames <= 1 or not isElement(ped) then
+            pressed[ped] = nil
+            if isElement(ped) and isElementSyncer(ped) then setPedControlState(ped, "crouch", false) end
+        else
+            pressed[ped] = frames - 1
+        end
+    end
+end)
+
+local function failed(d, now)
+    d.fails = (d.fails or 0) + 1
+    d.sawDown = false
+    if d.fails >= 2 then d.fails, d.offUntil = 0, now + C.DUCK_GIVE_UP_MS end
 end
+
+-- Returns true while a duck / stand-up is in progress: the caller must not aim or fire meanwhile.
 function C.crouch(ped, enabled)
     enabled = enabled and true or false
-    if isPedDucked(ped) == enabled then return C.ducking(ped) end
     local now = getTickCount()
-    local last = C.duckedAt[ped]
-    if last and now - last < 900 then return C.ducking(ped) end
-    C.duckedAt[ped] = now
+    local d = C.duck[ped]
+    if not d then d = {}; C.duck[ped] = d end
+    local ducked = isPedDucked(ped) and true or false
+    if ducked then d.sawDown = true end
+    -- GTA stood a ped up that was asked to stay down, or a duck never happened
+    if d.want and not ducked and not pressed[ped] then
+        if d.sawDown and d.doneAt then failed(d, now); d.want = false
+        elseif d.at and now - d.at >= C.DUCK_WINDOW_MS and not d.doneAt then failed(d, now); d.want = false end
+    end
+    if enabled and d.offUntil and now < d.offUntil then enabled = false end
+    if d.at and now - d.at < C.DUCK_WINDOW_MS then
+        if ducked == d.want then
+            d.doneAt = d.doneAt or now
+            if now - d.doneAt < C.DUCK_SETTLE_MS then return true end
+        else
+            return true
+        end
+    end
+    if ducked == enabled then return false end
+    d.want, d.at, d.doneAt = enabled, now, nil
+    if enabled then d.sawDown = false end
     setPedControlState(ped, "aim_weapon", false)
     setPedControlState(ped, "fire", false)
     setPedControlState(ped, "crouch", true)
-    setTimer(function()
-        if isElement(ped) and isElementSyncer(ped) then setPedControlState(ped, "crouch", false) end
-    end, 80, 1)
+    pressed[ped] = 2
     return true
 end
 
