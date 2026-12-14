@@ -1,5 +1,16 @@
-DYOM MTA 0.9.6
+DYOM MTA 0.9.3
 Rozbudowa dołączonego resource’u dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.3
+- Ruch uliczny uwzględnia wysokość drogi, kierunek jazdy i ustawienie aut
+  na skrzyżowaniach. Po kolizji samochód szuka pasa na właściwym poziomie.
+- Po ponownym dołączeniu do gry gość zachowuje stan z punktu kontrolnego.
+  Aktorzy wznawiają trasę od zapamiętanego punktu.
+- Edytor zapisuje pięć ostatnich wersji roboczych i ostrzega przed utratą
+  zmian. Polecenie /dyomdraft wyświetla kopie. Serwer chroni indeks misji.
+- /dyomreplays sprawdza powtórki. Poprawiono przewijanie nagrań,
+  przerywanie scen i wczytywanie zmienionych plików Legacy.
+Pełna lista zmian znajduje się w CHANGELOG.md.
 
 Edytor ma jeden ciemny motyw z niebieskim oznaczeniem aktywnej zakładki.
 Zakładki wybierasz z paska po lewej. Przycisk minus ukrywa okno,
