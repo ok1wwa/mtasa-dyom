@@ -244,8 +244,16 @@ Animacje i wygląd
   Wybierz Place waypoints w kolejce, aby ustawić trasę konkretnego kroku.
   Po zakończeniu kolejki wraca zwykłe AI. Cel przypisujący aktorowi nowe
   zadanie lub ruch może zakończyć kolejkę wcześniej.
-- Dla skina 0 Player options zawiera kategorię ubrania i listę elementów.
-  W Vehicles → Edit selected można wybrać podstawowy i dodatkowy kolor.
+- Player → General zawiera punkt startowy, zdrowie, pancerz i wyposażenie.
+  Godzinę i minuty rozpoczęcia misji ustawisz w Settings obok pogody.
+- W Player → Appearance przeciągnij postać, aby ją obrócić. Front view
+  przywraca widok z przodu. Kliknij głowę, tułów, nogi lub buty CJ-a,
+  aby wybrać kategorię. Ubrania zmienisz z listy albo przez Previous / Next.
+  Pełna lista kategorii zawiera również dodatki i tatuaże. Ubrania, Fat
+  i Muscle są dostępne dla skina 0. Zmiana skina zachowuje ustawienia CJ-a.
+- Player → Skills pozwala zmieniać kondycję i poziomy umiejętności.
+  Wybierz Manual, aby użyć suwaka lub wpisać dokładną wartość od 0 do 1000.
+- W Vehicles → Edit selected można wybrać podstawowy i dodatkowy kolor.
 - Change time / weather w kategorii Events zmienia pogodę, godzinę albo oba
   ustawienia. Wybierz Unchanged dla pogody lub wpisz -1 w polu godziny,
   jeśli dane ustawienie ma pozostać bez zmian.
@@ -270,8 +278,6 @@ Etapy i cele
   Move forward ustala prosty odcinek ruchu od pozycji i kierunku celu.
   Dla pojazdu wyznacz go na przejezdnym odcinku drogi. Dystans 0 zostawia
   ruch celu jego bieżącemu zachowaniu.
-- Ubrania wymagają skina CJ (0). Przykładowy wpis w Player options to
-  16,moto,moto. Więcej elementów garderoby rozdziel średnikiem.
 
 Cutscenki (cel Cutscene)
 - Dodaj cel Cutscene w zakładce Objectives i ustaw tryb kamery, czas trwania

@@ -317,9 +317,17 @@ local function bindAnimationMenus(blockMenu,clipMenu,row)
  return read,pick,browse,describe
 end
 
-local function bindClothingMenus(category,item,current)
+D.walkNames = {[0]="DEFAULT",[54]="PLAYER",[55]="PLAYER_FAT",[56]="PLAYER_MUSCULAR",
+ [57]="ROCKET",[58]="ROCKET_FAT",[59]="ROCKET_MUSCULAR",[60]="ARMED",[61]="ARMED_FAT",
+ [62]="ARMED_MUSCULAR",[63]="BASEBALLBAT",[64]="BASEBALLBAT_FAT",[65]="BASEBALLBAT_MUSCULAR",
+ [66]="CHAINSAW",[67]="CHAINSAW_FAT",[68]="CHAINSAW_MUSCULAR",[69]="SNEAK",[70]="JETPACK",
+ [118]="MAN",[119]="SHUFFLE",[120]="OLDMAN",[121]="GANG1",[122]="GANG2",[123]="OLDFATMAN",
+ [124]="FATMAN",[125]="JOGGER",[126]="DRUNKMAN",[127]="BLINDMAN",[128]="SWAT",
+ [129]="WOMAN",[130]="SHOPPING",[131]="BUSYWOMAN",[132]="SEXYWOMAN",[133]="PRO",
+ [134]="OLDWOMAN",[135]="FATWOMAN",[136]="JOGWOMAN",[137]="OLDFATWOMAN",[138]="SKATE"}
+
+function dyomBindClothingMenus(category,item,current,onChange)
  local outfit,choices = {},{}
- for _,piece in ipairs(D.clothing(current) or {}) do outfit[piece[1]] = piece end
  for slot=0,17 do guiComboBoxAddItem(category,getClothesTypeName(slot) or ("Slot "..slot)) end
  local function fillItems()
  local slot = guiComboBoxGetSelected(category)
@@ -345,20 +353,33 @@ local function bindClothingMenus(category,item,current)
  end
  guiComboBoxSetSelected(item,selected)
  end
- guiComboBoxSetSelected(category,0)
+ local function load(value)
+ outfit = {}
+ for _,piece in ipairs(D.clothing(value) or {}) do outfit[piece[1]] = piece end
  fillItems()
+ end
+ local function choose(slot)
+ guiComboBoxSetSelected(category,slot)
+ fillItems()
+ end
+ guiComboBoxSetSelected(category,0)
+ load(current)
  addEventHandler("onClientGUIComboBoxAccepted",category,fillItems,false)
- addEventHandler("onClientGUIComboBoxAccepted",item,function()
+ local function applyItem()
  local slot = guiComboBoxGetSelected(category)
- if slot>=0 then outfit[slot] = choices[guiComboBoxGetSelected(item)] end
- end,false)
+ if slot>=0 then
+ outfit[slot] = choices[guiComboBoxGetSelected(item)]
+ if onChange then onChange() end
+ end
+ end
+ addEventHandler("onClientGUIComboBoxAccepted",item,applyItem,false)
  return function()
  local entries = {}
  for slot=0,17 do
  if outfit[slot] then entries[#entries+1] = table.concat(outfit[slot],",") end
  end
  return table.concat(entries,";")
- end
+ end,load,choose,applyItem
 end
 
 -- Recorded vehicle routes and the vehicle workshop, shared by the inspector window and the classic menu.
@@ -643,7 +664,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  control = guiCreateComboBox(inputX,y,w-inputX-48,146,"",false,pane)
  local item = guiCreateComboBox(inputX,y+32,w-inputX-48,146,"",false,pane)
  guiCreateLabel(3,y+37,inputX-6,29,"Clothing item",false,pane)
- readClothes = bindClothingMenus(control,item,value)
+ readClothes = dyomBindClothingMenus(control,item,value)
  elseif field.slider or (field.key == "rot" and onRotation) then
  local width = w-inputX-48
  control = guiCreateScrollBar(inputX,y,width-62,24,true,false,pane)
@@ -678,14 +699,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  elseif field.key == "walk" then
  control = guiCreateComboBox(inputX,y,w-inputX-48,144,"",false,pane)
  weaponRows[i] = {}
- local names = {[0]="DEFAULT",[54]="PLAYER",[55]="PLAYER_FAT",[56]="PLAYER_MUSCULAR",
- [57]="ROCKET",[58]="ROCKET_FAT",[59]="ROCKET_MUSCULAR",[60]="ARMED",[61]="ARMED_FAT",
- [62]="ARMED_MUSCULAR",[63]="BASEBALLBAT",[64]="BASEBALLBAT_FAT",[65]="BASEBALLBAT_MUSCULAR",
- [66]="CHAINSAW",[67]="CHAINSAW_FAT",[68]="CHAINSAW_MUSCULAR",[69]="SNEAK",[70]="JETPACK",
- [118]="MAN",[119]="SHUFFLE",[120]="OLDMAN",[121]="GANG1",[122]="GANG2",[123]="OLDFATMAN",
- [124]="FATMAN",[125]="JOGGER",[126]="DRUNKMAN",[127]="BLINDMAN",[128]="SWAT",
- [129]="WOMAN",[130]="SHOPPING",[131]="BUSYWOMAN",[132]="SEXYWOMAN",[133]="PRO",
- [134]="OLDWOMAN",[135]="FATWOMAN",[136]="JOGWOMAN",[137]="OLDFATWOMAN",[138]="SKATE"}
+ local names = D.walkNames
  for id=0,138 do
  if D.walks[id] then
  local index = guiComboBoxAddItem(control,("MOVE_%s (%d)"):format(names[id],id))

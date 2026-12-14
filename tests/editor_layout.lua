@@ -23,7 +23,7 @@ function guiSetPosition(e,x,y) e.x,e.y=x,y end
 function guiSetSize(e,w,h) e.w,e.h=w,h end
 function guiSetVisible(e,v) e.visible=v end
 function guiGetVisible(e) return e.visible end
-function guiGetEnabled() return true end
+function guiGetEnabled(e) return e.enabled~=false end
 function guiSetText(e,v) e.text=v end
 function guiGetText(e) return e.text end
 function guiCheckBoxGetSelected() return true end
@@ -95,6 +95,23 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     emit("onClientClick","left","down")
     assert(math.abs(slider.value-75)<0.01)
     emit("onClientClick","left","up")
+    L.selectPage(L.player)
+    L.dressing=true
+    local fat,commits={visible=true,text="0"},0
+    L.registerPlayerSlider(fat,207,function(v) fat.text=tostring(v) end,function() commits=commits+1 end)
+    for _,amount in ipairs({0,250,750,1000}) do
+        point(19+274*amount/1000,219)
+        emit("onClientClick","left","down")
+        emit("onClientClick","left","up")
+        emit("onClientRender")
+        assert(tonumber(fat.text)==amount)
+    end
+    fat.enabled=false
+    point(19,219)
+    emit("onClientClick","left","down")
+    emit("onClientClick","left","up")
+    assert(commits==4 and fat.text=="1000")
+    L.dressing=false
     L.selectPage(L.actors)
     point(40,117)
     assert(L.hoveredRow()==1)
