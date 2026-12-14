@@ -162,6 +162,7 @@ print("Item panel filters, selection guards, Apply and Cancel passed.")
 
 -- Exercise the actual Objects panel against a map preview and a sky catalogue.
 dofile("objects.lua")
+dofile("client/editor_workflow.lua")
 root,resourceRoot=element("root"),element("resource")
 page,selection=element("objects"),{1}
 DyomLayout.window,DyomLayout.objects=element("window"),page
@@ -208,6 +209,39 @@ guiSetText(form.fields.scale.control,"6")
 assert(preview.scale==2)
 click("Cancel")
 assert(preview.scale==1 and preview.model==1228 and not form.dirty and not form.draftRow(1))
+local marker
+function getElementPosition() return 1,2,3 end
+function createMarker(x,y,z,kind,size,r,g,b,a)
+    assert(kind=="arrow" and not isElement(marker))
+    marker={size=size,r=r,g=g,b=b,alpha=a}
+    return marker
+end
+function attachElements(m,target,x,y,z) m.target,m.offset=target,z end
+function setMarkerColor(m,r,g,b,a) m.r,m.g,m.b,m.alpha=r,g,b,a end
+function setMarkerSize(m,size) m.size=size end
+local arrow=form.fields.arrow.control
+local function toggle(enabled)
+    guiCheckBoxSetSelected(arrow,enabled)
+    fire(arrow,"onClientGUIClick","left","up")
+end
+toggle(true)
+assert(marker.target==preview and marker.offset==1.4 and marker.g==195 and not obj.arrow)
+guiComboBoxSetSelected(form.fields.arrowColor.control,2)
+fire(form.fields.arrowColor.control,"onClientGUIComboBoxAccepted")
+guiSetText(form.fields.arrowSize.control,"2")
+assert(marker.g==230 and marker.size==1.4)
+toggle(false)
+assert(marker.deleted)
+toggle(true)
+click("Cancel")
+assert(marker.deleted and not obj.arrow)
+for group,height in pairs({peds=2.4,vehicles=2.5,pickups=1.2}) do
+    local update=DyomEditorWorkflow.previewArrow
+    local m=update(group,preview,{arrow=true,arrowColor="blue",arrowSize=2})
+    assert(m.offset==height and m.size==2 and m.b==255 and m.r==60)
+    assert(not update(group,preview,{arrow=false},m) and m.deleted)
+end
+print("Editor marker visibility, size, colour, attachment and Cancel passed.")
 local rayZ
 function processLineOfSight(_,_,z) rayZ=rayZ or z; return false end
 getElementBoundingBox,getObjectScale,isElementFrozen,showCursor=noop,noop,noop,noop

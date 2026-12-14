@@ -6,6 +6,37 @@ local D,O = DyomOptions,DyomObjects
 W.labels = {objectives="Objective",peds="Actor",vehicles="Vehicle",pickups="Pick-up",objects="Object"}
 W.limits = {objectives=100,peds=100,vehicles=50,pickups=20,objects=O.MAX_OBJECTS}
 
+-- Match the persistent mission arrows in server.lua and server_objects.lua.
+local arrowStyles = {
+    peds={height=2.4,color={255,100,80}},
+    vehicles={height=2.5,color={110,210,255}},
+    pickups={height=1.2,color={255,220,100}},
+    objects={height=1.4,color={255,195,70},scale=0.7,alpha=230},
+}
+
+function W.previewArrow(group,element,row,marker)
+    if not row.arrow or not isElement(element) then
+        if isElement(marker) then destroyElement(marker) end
+        return nil
+    end
+    local style=arrowStyles[group]
+    local rgb=D.arrowColors[row.arrowColor] or style.color
+    local size=(row.arrowSize or 1)*(style.scale or 1)
+    local alpha=style.alpha or 210
+    if isElement(marker) then
+        setMarkerColor(marker,rgb[1],rgb[2],rgb[3],alpha)
+        setMarkerSize(marker,size)
+    else
+        local x,y,z=getElementPosition(element)
+        marker=createMarker(x,y,z+style.height,"arrow",size,rgb[1],rgb[2],rgb[3],alpha)
+        if not marker then return nil end
+        attachElements(marker,element,0,0,style.height)
+    end
+    setElementInterior(marker,getElementInterior(element))
+    setElementDimension(marker,getElementDimension(element))
+    return marker
+end
+
 function W.copy(value)
     if type(value) ~= "table" then return value end
     local copy = {}

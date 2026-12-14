@@ -67,6 +67,7 @@ end
 -------------------------------------------------------------------------------
 local function clearObjectPreviews()
     for _, entry in pairs(previewObjs) do
+        if isElement(entry.arrow) then destroyElement(entry.arrow) end
         if isElement(entry.el) then destroyElement(entry.el) end
         if isElement(entry.blip) then destroyElement(entry.blip) end
     end
@@ -101,7 +102,9 @@ local function rebuildObjectPreviews()
                 setElementInterior(blip, intId)
                 setElementDimension(blip, dim)
             end
-            previewObjs[i] = { el = el, blip = blip }
+            local display=itemPanel and itemPanel.draftRow(i) or obj
+            local arrow=display.arrow and DyomEditorWorkflow.previewArrow("objects",el,display)
+            previewObjs[i] = { el = el, blip = blip, arrow = arrow }
         end
     end
 end
@@ -1070,11 +1073,12 @@ local function buildObjectsTab()
         caption=function(obj)
             return (obj.name or "").." "..obj.model.." "..(obj.camera and "camera" or obj.effect and "effect" or obj.sound and "sound" or "")
         end,
-        preview=function(key,value)
+        preview=function(key,value,draft)
             local id=L.rowSelection(objectsPage)[1]
             local entry=previewObjs[id]
             if not entry or not isElement(entry.el) or objects[id]~=itemPanel.vehicle then return end
-            if key=="scale" then setObjectScale(entry.el,value)
+            if key:match("^arrow") then entry.arrow=DyomEditorWorkflow.previewArrow("objects",entry.el,draft,entry.arrow)
+            elseif key=="scale" then setObjectScale(entry.el,value)
             elseif key=="model" then setElementModel(entry.el,value)
             elseif key=="doublesided" then setElementDoubleSided(entry.el,value) end
         end,
@@ -1087,6 +1091,7 @@ local function buildObjectsTab()
             for _,action in ipairs(route.actions) do guiSetEnabled(action.button,enabled==true) end
             local entry=previewObjs[id]
             if item and entry and isElement(entry.el) then
+                entry.arrow=DyomEditorWorkflow.previewArrow("objects",entry.el,item,entry.arrow)
                 if getElementModel(entry.el)~=item.model then setElementModel(entry.el,item.model) end
                 setObjectScale(entry.el,item.scale or 1)
                 setElementDoubleSided(entry.el,item.doublesided==true)
