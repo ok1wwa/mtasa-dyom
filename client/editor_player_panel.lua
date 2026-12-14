@@ -73,18 +73,22 @@ function dyomBuildPlayerPanel(ui)
     end
 
     active="General"
-    button("Starting point",10,89,370,ui.start)
-    heading("Vitals",141)
-    label("Health (1 - 200)",11,168,180)
-    numeric("health",10,190,181,100,1,200)
-    label("Armour",200,168,180)
-    panel.armour=combo(199,190,181,164)
-    heading("Equipment",245)
-    label("Primary weapon",11,272,239)
-    panel.weapon=add(ui.weapon(10,294,245))
-    label("Ammo",265,272,115)
-    panel.ammo=add(ui.edit(page,100,264,294,116))
-    button("Select equipment",10,336,370,ui.equipment)
+    local gap=18
+    local startY=40+26+gap
+    local healthY=startY+26+gap
+    local equipmentY=healthY+22+24+gap
+    local weaponY=equipmentY+20+gap
+    button("Starting point",10,startY,370,ui.start)
+    label("Health (1 - 200)",11,healthY,180)
+    numeric("health",10,healthY+22,181,100,1,200)
+    label("Armour",200,healthY,180)
+    panel.armour=combo(199,healthY+22,181,164)
+    heading("Equipment",equipmentY)
+    label("Primary weapon",11,weaponY,239)
+    panel.weapon=add(ui.weapon(10,weaponY+22,245))
+    label("Ammo",265,weaponY,115)
+    panel.ammo=add(ui.edit(page,100,264,weaponY+22,116))
+    button("Select equipment",10,weaponY+22+24+gap,370,ui.equipment)
     local x,y,w=L.playerPreviewButtonPosition()
     panel.equipped=button("Equipped: Unarmed",x,y,w,ui.cycle)
 
@@ -105,6 +109,7 @@ function dyomBuildPlayerPanel(ui)
     addEventHandler("onClientGUIComboBoxAccepted",walk,function()
         ui.player().walk=walks[guiComboBoxGetSelected(walk)] or 0
         changed()
+        V.walk(ui.player().walk)
     end,false)
     heading("Body",163,true)
     label("Fat",11,189,180,true)
@@ -120,9 +125,13 @@ function dyomBuildPlayerPanel(ui)
         ui.player().clothes=read()
         changed()
     end)
+    addEventHandler("onClientGUIComboBoxAccepted",category,function()
+        V.focus(guiComboBoxGetSelected(category))
+    end,false)
     local function pick(slot)
         if panel.tab~="Appearance" or (ui.player().skin or 0)~=0 then return end
         choose(slot)
+        V.focus(slot)
         guiBringToFront(item)
         if guiComboBoxSetOpen then guiComboBoxSetOpen(item,true) end
     end
@@ -135,14 +144,17 @@ function dyomBuildPlayerPanel(ui)
     button("<  Previous",10,353,181,function() step(-1) end,true)
     button("Next  >",199,353,181,function() step(1) end,true)
     local tip=label("",11,389,369)
-    button("Reset CJ body and clothing",10,416,370,function()
+    button("Reset appearence",10,416,370,function()
         local p=ui.player()
-        p.fat,p.muscle,p.clothes=0,0,""
+        p.fat,p.muscle,p.clothes,p.walk=0,0,"",0
+        V.resetAppearance()
         panel.load()
-        changed()
+        ui.refresh() -- rebuild the starting-point ped as well
     end,true)
-    label("Drag to rotate",425,434,185)
-    button("Front view",640,427,125,V.front)
+    button("Full body",417,409,178,V.fullBody)
+    button("Reset view",602,409,178,V.resetView)
+    local hint=label("Drag to rotate  /  Scroll to zoom  /  Right-click for full body",407,440,370)
+    guiLabelSetHorizontalAlign(hint,"center")
 
     active="Skills"
     heading("Stamina",93)

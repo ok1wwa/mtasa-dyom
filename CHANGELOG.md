@@ -5,8 +5,17 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Player preview and controls
+
+- Click CJ or select a clothing category in Appearance to zoom in. The preview turns to show the relevant side for tattoos. Previous and Next keep the same framing.
+- Drag to rotate and scroll to zoom. Right-click or choose Full body to zoom out. Reset view faces the character forward at the current zoom.
+- Selecting a walking style plays a two-second preview in place. Reset appearence clears CJ’s clothes and body stats, restores the default walk and removes the previous idle pose.
+- The skin picker now returns the camera to the game before the portrait captures its background. The preview releases the camera when idle so the last catalogue frame no longer stays behind the editor.
+- General groups health, armour and equipment more closely and removes the Vitals heading.
+
 ### Fixes
 
+- The editor’s free camera now confirms on release of Enter or numpad Enter. Confirming a camera point, route or attachment near a vehicle no longer doubles as a request to enter or exit it.
 - **Legacy DYOM: drivers who "leave the car" drive their route first.** Actors with DYOM's "leave car" action and a driver route sat still on their spawn (the DYOM3 pizza boy who rides off at objective 40 with you in pursuit just stood by the motel). They now drive the route at its DYOM speed and get off where it ends; one with no route gets off right away.
 - **Legacy DYOM routes are no longer cut at 64 points.** Long actor and driver routes (the pizza chase has 95 points, 1.6 km) were cut short and the actor stopped halfway; up to 256 points are kept now.
 - **Player stuck on the spot after cutscenes.** When you were in a car or on a bike and two or more cutscenes in a row were filmed far away (you wait hidden at the camera meanwhile), the second cutscene took that waiting freeze for your normal state, and the end of the cutscenes froze you for good: you could turn and run on the spot but not move. The freeze of the waiting host is now left to the waiting itself, and you move again after the cutscenes.

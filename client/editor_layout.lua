@@ -790,7 +790,7 @@ end
 local function drawPlayerPreview()
     local x,w = playerPreviewX,playerPreviewWidth
     local y = 184
-    local h = (L.dressing and 571 or playerPreviewBottom-40)-y
+    local h = (L.dressing and 554 or playerPreviewBottom-40)-y
     local bg = colors.field
     local border = colors.buttons.secondary.line
     rect(x,y,w,h,border,false)

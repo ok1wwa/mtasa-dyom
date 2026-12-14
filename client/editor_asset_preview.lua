@@ -108,9 +108,18 @@ function P.workshopHint(left,text)
     dxDrawText(text,28,14,left-14,52,tocolor(236,240,251),1,"default-bold","left","center",true)
 end
 
+-- setCameraTarget can take a rendered frame to replace the outgoing stage.
+-- Keep the original camera across an immediate portrait -> catalogue handoff.
+local restoring
+function P.worldReady() return not restoring end
+
 function P.prepareStage(state,viewport,yaw,rotate)
     local x,y,z = getElementPosition(localPlayer)
-    state.camera,state.target,state.interior = {getCameraMatrix()},getCameraTarget(),getCameraInterior()
+    if restoring then
+        state.camera,state.target,state.interior=restoring.camera,restoring.target,restoring.interior
+    else
+        state.camera,state.target,state.interior = {getCameraMatrix()},getCameraTarget(),getCameraInterior()
+    end
     state.stage = {x=x,y=y,z=state.workshopLeft and z+85 or math.max(z+85,1000),yaw=yaw,zoom=1,autoRotate=rotate}
     state.viewport = viewport
 end
@@ -124,6 +133,7 @@ function P.releaseStage(state)
     if math.abs(cz-stage.cameraZ)<1 and math.abs(cx-stage.cameraX)<1 and math.abs(cy-stage.cameraY)<1 then
         if isElement(state.target) then setCameraTarget(state.target) else setCameraMatrix(unpack(state.camera)) end
         setCameraInterior(state.interior)
+        restoring={camera=state.camera,target=state.target,interior=state.interior,frames=2}
     end
 end
 
@@ -319,8 +329,10 @@ function P.drawStage(state,ms)
     if state.workshopLeft then
         stage.cameraX,stage.cameraY,stage.cameraZ = P.workshopCamera(stage.x,stage.y,centerZ-0.25,distance,state.workshopLeft)
     else
-        stage.cameraX,stage.cameraY,stage.cameraZ = stage.x,stage.y-distance,centerZ+distance*(stage.level and 0 or 0.23)
-        setCameraMatrix(stage.cameraX,stage.cameraY,stage.cameraZ,stage.x,stage.y,centerZ,0,50)
+        local x = stage.x+(stage.panX or 0)
+        centerZ = centerZ+(stage.panZ or 0)
+        stage.cameraX,stage.cameraY,stage.cameraZ = x,stage.y-distance,centerZ+distance*(stage.level and 0 or 0.23)
+        setCameraMatrix(stage.cameraX,stage.cameraY,stage.cameraZ,x,stage.y,centerZ,0,stage.fov or 50)
     end
 end
 
@@ -331,6 +343,10 @@ addEventHandler("onClientPreRender",root,function(ms)
 end)
 
 addEventHandler("onClientRender",root,function()
+    if restoring then
+        restoring.frames=restoring.frames-1
+        if restoring.frames==0 then restoring=nil end
+    end
     if session and session.workshopLeft then P.workshopHint(session.workshopLeft,"Drag to rotate  /  Scroll to zoom") end
 end)
 
