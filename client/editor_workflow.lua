@@ -129,7 +129,38 @@ function W.objectiveFields(row,groups,index)
             targetChoices(field,group,groups[group],current,zero,kind=="destroyObject")
         end
     end
+    if kind=="checkpoint" or kind=="retryPoint" then
+        local checkpoint=kind=="checkpoint"
+        local labels={off="Disabled",auto=("Objective %d (auto)"):format(index),custom="Custom name"}
+        local mode={key="retryMode",label=checkpoint and "Respawn on completion" or "Respawn point",
+            default=checkpoint and not row.saveRetryPoint and "off" or (row.retryName or "")~="" and "custom" or "auto",
+            values=checkpoint and {"off","auto","custom"} or {"auto","custom"},
+            optionLabel=function(value) return labels[value] end}
+        for i,field in ipairs(fields) do
+            if field.key=="saveRetryPoint" then fields[i]=mode end
+            if field.key=="retryName" then
+                field.label="Custom respawn name"
+                field.enabledBy="retryMode"
+                field.enabledValue="custom"
+                field.initialMode=mode.default
+                if not checkpoint then table.insert(fields,i,mode) end
+                break
+            end
+        end
+    end
     return fields
+end
+
+-- Only the existing checkpoint flag and label belong in the mission.
+function W.applyRetryMode(kind,values)
+    local mode=values.retryMode
+    if mode=="custom" and not (values.retryName or ""):find("%S") then
+        return false,"Enter a respawn name or choose the automatic name."
+    end
+    if kind=="checkpoint" then values.saveRetryPoint=mode~="off" end
+    if mode=="auto" then values.retryName="" end
+    values.retryMode=nil
+    return true
 end
 
 local function references(kind,row,visit)

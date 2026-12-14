@@ -18,6 +18,8 @@ function guiGetScreenSize() return 1280,720 end
 function guiGetPosition() return 0,0 end
 function guiGetSize() return 140,25 end
 function guiSetText(e,text) e.text=text end
+function guiSetEnabled(e,value) e.enabled=value end
+guiSetAlpha=noop
 function guiGetText(e) return e.text end
 guiCreateWindow,guiCreateScrollPane,guiCreateLabel,guiCreateCheckBox=control,control,control,control
 guiCheckBoxGetSelected=function() return false end
@@ -107,3 +109,33 @@ click("Select")
 click("Apply changes")
 assert(saved.actors=="" and saved.target==0)
 print("Objective picker controls, dependent choices, selection order, filtering and cancellation passed.")
+
+open({type="checkpoint"})
+local name=search
+assert(name.enabled==false)
+click("Disabled")
+choose("Custom name")
+assert(name.enabled)
+name.text="Garage"
+click("Apply changes")
+assert(W.applyRetryMode("checkpoint",saved))
+assert(saved.saveRetryPoint and saved.retryName=="Garage" and not saved.retryMode)
+open({type="checkpoint",saveRetryPoint=true,retryName="Garage"})
+name=search
+assert(name.enabled)
+click("Custom name")
+choose("Objective 1 (auto)")
+assert(not name.enabled)
+click("Apply changes")
+assert(W.applyRetryMode("checkpoint",saved) and saved.saveRetryPoint and saved.retryName=="")
+open({type="retryPoint"})
+click("Objective 1 (auto)")
+assert(#grid.items==2)
+choose("Custom name")
+click("Apply changes")
+assert(not W.applyRetryMode("retryPoint",saved))
+saved.retryName="Dock"
+assert(W.applyRetryMode("retryPoint",saved) and saved.retryName=="Dock" and saved.saveRetryPoint==nil)
+local off={retryMode="off",retryName="Garage"}
+assert(W.applyRetryMode("checkpoint",off) and off.saveRetryPoint==false and not off.retryMode)
+print("Checkpoint and standalone respawn choices preserve mission fields.")

@@ -822,6 +822,16 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   end
  end
  end
+ if field.enabledBy then
+  local function updateEnabled(mode)
+   local enabled=mode==field.enabledValue
+   guiSetEnabled(visibleControl,enabled)
+   guiSetAlpha(visibleControl,enabled and 1 or 0.45)
+   guiSetAlpha(label,enabled and 1 or 0.45)
+  end
+  dependents[field.enabledBy]=updateEnabled
+  updateEnabled(field.initialMode)
+ end
  if cutscene and D.linearCameraFields[field.key] then
   linearFields[#linearFields+1] = label
   linearFields[#linearFields+1] = visibleControl

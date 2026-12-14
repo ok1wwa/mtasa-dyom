@@ -728,10 +728,10 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
         if recorded then info = {("Recorded route: %.1fs, %.0fm"):format(recorded.duration,recorded.distance)} end
     end
     entry = push(function()
-        if row.type=="cutscene" then
-            for index,key in pairs(keys) do
-                if D.linearCameraFields[key] then items[index].disabled = draft.mode~="linear" end
-            end
+        for index,key in pairs(keys) do
+            local field=fieldsByKey[key]
+            if field.enabledBy then items[index].disabled=draft[field.enabledBy]~=field.enabledValue end
+            if row.type=="cutscene" and D.linearCameraFields[key] then items[index].disabled = draft.mode~="linear" end
         end
         if entry.focus then
             for index,key in pairs(keys) do if key == entry.focus then entry.index = index end end
