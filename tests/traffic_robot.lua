@@ -65,7 +65,7 @@ local guard = 0
 while not P.isReady and #timers > 0 and guard < 100000 do
     guard = guard+1
     local t = table.remove(timers,1)
-    t.fn(table.unpack(t.args))
+    t.fn((table.unpack or unpack)(t.args))
     if t.times == 0 and not P.isReady then timers[#timers+1] = t end
 end
 assert(P.isReady,"path map loaded")
@@ -147,6 +147,16 @@ do
     run(6)
     assert(speed(c) > 2,"drives on when the player steps away")
     c.gone,d.gone = true,true
+end
+
+-- A player behind, or traffic on a different road level, must not block this lane.
+for _,case in ipairs({{"player",-8,0},{"player",5,15},{"vehicle",5,-10},{"ped",5,12}}) do
+    local c,d=spawnCar(a,b,lane,seg,15)
+    local x,y,z=P.segPoint(seg,15+case[2])
+    local obstacle=element(case[1],{x=x,y=y,z=z+1+case[3]})
+    run(4)
+    assert(along(seg,c)>25 and not d.controls.horn,"false obstacle: "..case[1])
+    c.gone,d.gone,obstacle.gone=true,true,true
 end
 
 -- 3. flow: a queue at a red light keeps its distance and moves off together
