@@ -731,7 +731,8 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
         for index,key in pairs(keys) do
             local field=fieldsByKey[key]
             if field.enabledBy then items[index].disabled=draft[field.enabledBy]~=field.enabledValue end
-            if row.type=="cutscene" and D.linearCameraFields[key] then items[index].disabled = draft.mode~="linear" end
+            local modes = row.type=="cutscene" and D.cameraFieldModes[key]
+            if modes then items[index].disabled = not modes[draft.mode] end
         end
         if entry.focus then
             for index,key in pairs(keys) do if key == entry.focus then entry.index = index end end

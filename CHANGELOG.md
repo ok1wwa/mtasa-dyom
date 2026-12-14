@@ -53,7 +53,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Cutscene editor
 
-- Camera, Effects and Subtitles & Audio tabs group settings in the windowed editor. Actor ID lists mission actors by number and name.
+- Camera, Effects and Subtitles & Audio tabs group settings in the windowed editor. Actor ID lists mission actors by number and name. Both menus dim and disable the field when the camera mode does not use an actor. Switching back restores the selection.
 - Linear shots support up to eight moves. Set the field of view at each point with the mouse wheel. Each move takes an equal share of the duration and can ease in and out.
 - Edit point lets you reposition just one point of an existing linear shot. Preview plays the draft in-game and shows the current segment before you apply changes.
 - Show view cone in editor draws the camera framing and the path between points.

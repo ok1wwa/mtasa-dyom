@@ -562,11 +562,12 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  DyomLayout.styleWindow(frame)
  local paneHeight = h-((onMoveVehicle or (extraAction and extraAction.second)) and 138 or 105)
  local pane,trunkPane,tabPanel,trunkTab,placeField
- local fieldTabs,linearFields = {},{}
+ local fieldTabs,modeFields = {},{}
  local function updateMode(mode)
-  for _,item in ipairs(linearFields) do
-   guiSetEnabled(item,mode=="linear")
-   guiSetAlpha(item,mode=="linear" and 1 or 0.45)
+  for item,modes in pairs(modeFields) do
+   local enabled = modes[mode] == true
+   guiSetEnabled(item,enabled)
+   guiSetAlpha(item,enabled and 1 or 0.45)
   end
  end
  if cutscene then
@@ -832,9 +833,10 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   dependents[field.enabledBy]=updateEnabled
   updateEnabled(field.initialMode)
  end
- if cutscene and D.linearCameraFields[field.key] then
-  linearFields[#linearFields+1] = label
-  linearFields[#linearFields+1] = visibleControl
+ local modes = cutscene and D.cameraFieldModes[field.key]
+ if modes then
+  modeFields[label] = modes
+  modeFields[visibleControl] = modes
  end
  controls[i] = control
  if field.key == "model" then
