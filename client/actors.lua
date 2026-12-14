@@ -328,6 +328,46 @@ local function followWaypoints(ped,path,index,loop,speed,x,y,z)
     return index
 end
 
+-- Keep a short trail so a follower can retrace a turn behind a wall.
+local trails = setmetatable({},{__mode="k"})
+local function followOnFoot(ped,x,y,z,stop,radius)
+    local leader = followLead(ped)
+    if leadAway(leader) or isPedDead(leader) or getElementDimension(leader) ~= getElementDimension(ped)
+        or getElementInterior(leader) ~= getElementInterior(ped) then return end
+    local tx,ty,tz = getElementPosition(leader)
+    local d = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
+    local trail,now = trails[ped],getTickCount()
+    if not trail or trail.leader ~= leader or now-trail.time > 2000 then
+        trail = {leader=leader}
+        trails[ped] = trail
+    end
+    trail.time = now
+    local last = trail[#trail]
+    if not last or getDistanceBetweenPoints3D(tx,ty,tz,unpack(last)) > 1 then
+        if #trail == 24 then table.remove(trail,1) end
+        trail[#trail+1] = {tx,ty,tz}
+    end
+    if d > radius then return end
+    local function clear(a,b,c)
+        return math.abs(c-z)<2 and clearPath(ped,x,y,z-0.35,a,b,c-0.35)
+    end
+    if clear(tx,ty,tz) then
+        if d <= stop then trail.mvT = nil; return end
+    else
+        local found = false
+        for i=#trail,1,-1 do
+            local a,b,c = unpack(trail[i])
+            if getDistanceBetweenPoints2D(x,y,a,b)>0.8 and clear(a,b,c) then
+                tx,ty,found = a,b,true
+                break
+            end
+        end
+        if not found and (math.abs(tz-z)>2 or getDistanceBetweenPoints2D(x,y,tx,ty)<0.8) then return end
+    end
+    crouch(ped,false)
+    C.moveTo(ped,trail,x,y,tx,ty,d<stop+2,d>10)
+end
+
 local function updateTactical(ped,ai,target,task)
     local state = tactical[ped]
     local mode,now = ai.behaviour,getTickCount()
@@ -361,7 +401,7 @@ local function updateTactical(ped,ai,target,task)
             C.gunfight(ped,state,target,{
                 home=home,radius=D.holdRadius-1,hold=hold,
                 approach=canAdvance and distance>16,sprintFrom=22,
-                spread=(100-accuracy)*0.006,range=FIRE_RANGE,accuracy=accuracy,
+                actorSpread=true,range=FIRE_RANGE,accuracy=accuracy,
                 coverChance=hold and 0.45 or 0.3,rush=D.enemy(getElementData(ped,"dyom:group")) and true or false})
         else
             idle(ped)
@@ -400,10 +440,8 @@ local function updateTactical(ped,ai,target,task)
         end
     elseif mode=="PATROL" then
         state.waypoint = followWaypoints(ped,ai.path,state.waypoint,ai.patrolLoop~=false,ai.patrolSpeed or "walk",x,y,z)
-    elseif mode=="ALLY_FOLLOW" and not isPedDead(followLead(ped)) and not leadAway(followLead(ped)) then
-        local tx,ty,tz = getElementPosition(followLead(ped))
-        local distance = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
-        if distance>5 and math.abs(tz-z)<3 then move(tx,ty,distance<8,distance>18) end
+    elseif mode=="ALLY_FOLLOW" then
+        followOnFoot(ped,x,y,z,5,math.huge)
     end
 end
 
@@ -656,7 +694,7 @@ setTimer(function()
                     idle(ped)
                     local accuracy = getElementData(ped,"dyom:accuracy") or 50
                     C.gunfight(ped,st,target,{home=st.anchor,radius=8,hold=false,approach=false,
-                        spread=(100-accuracy)/100*2.0,range=FIRE_RANGE,accuracy=accuracy,
+                        actorSpread=true,range=FIRE_RANGE,accuracy=accuracy,
                         coverChance=0.3,rush=D.enemy(group) and true or false})
                     st.fighting = true
                 else
@@ -670,15 +708,7 @@ setTimer(function()
                 end
             elseif group == "follow" then
                 idle(ped)
-                local leader = followLead(ped)
-                local tx,ty,tz = getElementPosition(leader)
-                local d = distance(leader)
-                local radius = tonumber(getElementData(ped,"dyom:follow")) or 20
-                if d > 2.8 and d <= radius and not isPedDead(leader) and not leadAway(leader) then
-                    setPedRotation(ped,findRotation(x,y,tx,ty))
-                    setPedControlState(ped,"forwards",true)
-                    setPedControlState(ped,"sprint",d > 10)
-                end
+                followOnFoot(ped,x,y,z,2.8,tonumber(getElementData(ped,"dyom:follow")) or 20)
             else idle(ped) end
         end
     end

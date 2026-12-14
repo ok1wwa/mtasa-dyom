@@ -26,7 +26,6 @@ local LEGACY = {
     HIDE_SHIFT = 0,    -- extra shift for hide numbers
     Z_PED = 1.0,       -- DYOM stores ground level, MTA places the centre
     Z_CAR = 1.0,
-    Z_ROUTE = 0.3,     -- DYOM route points are stored at the car's position; small lift so recordings never sink in
     ROUTE_MAX_POINTS = 64,
     PATH_MAX_CHARS = 1800, -- must match D.maxPath
     FOLDER = "legacy",
@@ -1110,9 +1109,8 @@ function DyomLegacy.translate(m,fileKey)
     for vehId,route in pairs(carRoutes) do
         local v = vehicles[vehId]
         if v and C and C.encodeRoute and C.canRecordModel(v.model) and #route.points > 0 then
-            local air = D.isAircraft(v.model)
             local points = {}
-            for _,p in ipairs(route.points) do points[#points+1] = {p.x,p.y,p.z+(air and 0 or LEGACY.Z_ROUTE)} end
+            for _,p in ipairs(route.points) do points[#points+1] = {p.x,p.y,p.z} end
             local rec,reason = C.encodeRoute({x=v.x,y=v.y,z=v.z,rz=v.rot},points,{speed=route.kmh/3.6,loop=route.loop,tilt=true})
             if rec and #rec <= C.MAX_STRING_LEN then
                 route.rec,route.path = rec,("legacyrec:%s:%d"):format(fileKey or "",vehId)

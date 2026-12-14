@@ -13,7 +13,10 @@ function getDistanceBetweenPoints2D() return 10 end
 local events,frames={},{}
 function addEventHandler(name,_,fn)
     if name=="onClientPreRender" then frames[#frames+1]=fn end
-    events[name]=fn
+    if name=="dyom:ended" and events[name] then
+        local previous=events[name]
+        events[name]=function() previous(); fn() end
+    else events[name]=fn end
 end
 local sent,delay,forward,camera
 function triggerClientEvent(_,name) sent=name end
@@ -57,3 +60,13 @@ events["dyom:playerRoute"](route)
 frames[1](16)
 assert(forward)
 print("Filmed walks wait for the matching camera frame. Standalone walks still start immediately.")
+
+local target
+function getCameraTarget() return target end
+function setCameraTarget(player) target=player end
+events["dyom:ended"]()
+assert(target==localPlayer)
+local other={}
+target=other
+events["dyom:ended"]()
+assert(target==other)

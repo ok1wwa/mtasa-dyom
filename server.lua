@@ -1780,6 +1780,10 @@ end
 
 -- Stops the player animation objective on everyone it was played on.
 local function stopPlayerAnimation(s)
+    if s.phoneUp then
+        if isElement(s.player) then setPedWeaponSlot(s.player,s.phoneSlot) end
+        s.phoneUp,s.phoneSlot = nil,nil
+    end
     if not s.playerAnimation then return end
     for _,player in ipairs(s.animatedPlayers or {s.player}) do
         if isElement(player) then setPedAnimation(player) end
@@ -2502,7 +2506,7 @@ function beginObjective(s)
         local nextCall = m.objectives[s.idx+1] and m.objectives[s.idx+1].type == "phoneCall"
         local free = not o.phoneLock
         local function talk()
-            if isPedInVehicle(p) or not isPedOnGround(p) then return end
+            if isPedInVehicle(p) then return end
             setPedAnimation(p,"ped","phone_talk",-1,true,false,free,false)
         end
         local function finish()
@@ -2511,19 +2515,19 @@ function beginObjective(s)
                 -- consecutive phone calls: keep the phone up
                 advance(p)
             else
-                s.phoneUp = nil
                 if isPedInVehicle(p) then
-                    s.playerAnimation = nil
+                    stopPlayerAnimation(s)
                     return advance(p)
                 end
                 setPedAnimation(p,"ped","phone_out",1400,false,false,free,false)
                 after(s,1400,function()
-                    if s.playerAnimation == o then setPedAnimation(p); s.playerAnimation = nil end
+                    if s.playerAnimation == o then stopPlayerAnimation(s) end
                     if isCurrent(s,o) then advance(p) end
                 end,s.objTimers)
             end
         end
         if isPedInVehicle(p) then
+            if s.phoneUp then stopPlayerAnimation(s) end
             triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,who..(o.text or ""),o.seconds*1000,Packages.subtitle(s.package,o.subtitleKey),who)
             after(s,o.seconds*1000,function() if isCurrent(s,o) then advance(p) end end,s.objTimers)
         else
@@ -2531,24 +2535,13 @@ function beginObjective(s)
             triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,who..(o.text or ""),(o.seconds+lead/1000)*1000,Packages.subtitle(s.package,o.subtitleKey),who)
             if s.animatedPlayers then stopPlayerAnimation(s) end
             s.playerAnimation = o
+            if not s.phoneUp then s.phoneSlot = getPedWeaponSlot(p) end
+            setPedWeaponSlot(p,0)
             s.phoneUp = true
             if lead > 0 then setPedAnimation(p,"ped","phone_in",lead,false,false,free,true) end
             after(s,lead,function()
                 if not isCurrent(s,o) then return end
                 talk()
-                -- the game drops the animation while the player walks; bring it back when they stand still
-                local dropped = false
-                local watch = setTimer(function()
-                    if running[s.player] ~= s or not isCurrent(s,o) then return end
-                    local vx,vy = getElementVelocity(p)
-                    if vx*vx+vy*vy >= 0.0004 then
-                        dropped = true                    -- walking: the game has dropped the phone animation
-                    elseif dropped then
-                        dropped = false
-                        talk()
-                    end
-                end,250,0)
-                s.objTimers[#s.objTimers+1] = watch
                 after(s,o.seconds*1000,finish,s.objTimers)
             end,s.objTimers)
         end
@@ -2767,7 +2760,7 @@ local function snapshot(p)
     local prev = {x=x,y=y,z=z,rot=getPedRotation(p),int=getElementInterior(p),dim=getElementDimension(p),
         skin=getElementModel(p),team=getPlayerTeam(p) or nil,health=getElementHealth(p),armour=getPedArmor(p),walk=getPedWalkingStyle(p),
         frozen=isElementFrozen(p),jetpack=isPedWearingJetpack(p),target=getCameraTarget(p),
-        camera={getCameraMatrix(p)},slot=getPedWeaponSlot(p),weapons={},stats={},clothes={}}
+        slot=getPedWeaponSlot(p),weapons={},stats={},clothes={}}
     for _, id in ipairs(affectedStats) do prev.stats[id] = getPedStat(p,id) end
     for slot=0,12 do
         local weapon, ammo = getPedWeapon(p,slot),getPedTotalAmmo(p,slot)
@@ -2814,9 +2807,8 @@ local function restorePlayer(p,v)
     for _, weapon in ipairs(v.weapons) do giveWeapon(p,weapon[1],weapon[2],false) end
     setPedWeaponSlot(p,v.slot)
     fadeCamera(p,true)
-    if isElement(v.target) then setCameraTarget(p,v.target)
-    elseif #v.camera >= 6 then setCameraMatrix(p,unpack(v.camera))
-    else setCameraTarget(p,p) end
+    -- A missing target can be a transient death/respawn view. Never pin the camera there.
+    setCameraTarget(p,isElement(v.target) and v.target or p)
 end
 
 local function copyFields(row)
@@ -3110,7 +3102,7 @@ function stopMission(p, restore, silent)
     stopVehicleRoutes(s)
     clearVehicleRules(s)
     releaseGlue(s)
-    if s.animatedPlayers then stopPlayerAnimation(s) end
+    if s.animatedPlayers or s.phoneUp then stopPlayerAnimation(s) end
     for i=#(s.members or {}),1,-1 do leaveGuest(s,s.members[i],true,true) end
     for _, timer in ipairs(s.timers) do if isTimer(timer) then killTimer(timer) end end
     clearCur(s)

@@ -88,6 +88,7 @@ addEventHandler("dyom:carrecStart", resourceRoot, function(vehicle, rawRec, opts
 
     legacyRoutes[vehicle] = nil
     carrecActive[vehicle] = {
+        groundRoute = opts.groundRoute,
         decoded = decoded,
         loop = opts.loop == true,
         scale = scale,
@@ -229,6 +230,18 @@ local function driveLegacy(vehicle, route, dt)
     setElementVelocity(vehicle, fx * targetSpeed / 50 + sidewaysX * grip, fy * targetSpeed / 50 + sidewaysY * grip, vz)
 end
 
+local function routeHeight(vehicle, pb, x, y, z)
+    if not pb.groundRoute then return z end
+    local kind = getVehicleType(vehicle)
+    if kind ~= "Automobile" and kind ~= "Bike" and kind ~= "BMX" and kind ~= "Quad" and kind ~= "Monster Truck" then return z end
+    local base = getElementDistanceFromCentreOfMassToBaseOfModel(vehicle)
+    if not base or base <= 0 then return z end
+    -- Only correct small offsets on nearby roads or solid props. Preserve jumps and stacked roads.
+    local hit, _, _, floorZ = processLineOfSight(x,y,z+0.25,x,y,z-base-1.6,true,false,false,true,false)
+    if hit and math.abs(floorZ+base-z) <= 1.5 then return floorZ+base end
+    return z
+end
+
 -- Helicopters and planes follow route points in 3D (the point's Z is the altitude to fly at).
 -- Like DYOM, a point counts as reached when the aircraft is close to it horizontally; the server advances the
 -- route, so this only has to steer, climb and set the speed.
@@ -316,7 +329,7 @@ addEventHandler("onClientPreRender", root, function(ms)
                 if not pb.loop and rawElapsed >= dur then
                     if isElementStreamedIn(vehicle) then
                         local f = pb.decoded.frames[#pb.decoded.frames]
-                        setElementPosition(vehicle, f[2], f[3], f[4], false)
+                        setElementPosition(vehicle, f[2], f[3], routeHeight(vehicle,pb,f[2],f[3],f[4]), false)
                         setElementRotation(vehicle, f[5], f[6], f[7])
                     end
                     -- The server clock finishes the route and runs Legacy exit actions.
@@ -353,7 +366,7 @@ addEventHandler("onClientPreRender", root, function(ms)
                         end
                     end
 
-                    setElementPosition(vehicle, x, y, z, false)
+                    setElementPosition(vehicle, x, y, routeHeight(vehicle,pb,x,y,z), false)
                     setElementRotation(vehicle, rx, ry, rz)
                     setElementVelocity(vehicle, vx * pb.scale, vy * pb.scale, vz * pb.scale)
                     setElementAngularVelocity(vehicle, 0, 0, 0)

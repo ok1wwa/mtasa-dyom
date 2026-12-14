@@ -102,6 +102,7 @@ end)
 local function placement(item)
     local s = item.settings
     local pos = s.pos or "center"
+    if (tonumber(s.size) or 40) >= 100 then return 0,0,sw,sh,true end
     if pos == "fullscreen" then
         local scale = math.min(sw/item.tw,sh/item.th)
         local w,h = item.tw*scale,item.th*scale
