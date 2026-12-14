@@ -82,6 +82,44 @@ addEventHandler("onClientPedDamage",resourceRoot,function(attacker)
     local player = getElementType(attacker) == "vehicle" and getVehicleController(attacker) or attacker
     if isElement(player) and getElementType(player) == "player" then dyomProvokePed(source,player) end
 end)
+-- Gunfire is heard: enemies around a mission player who fires turn on that player (a silenced pistol only
+-- close by, a sniper rifle far away), also while walking a route or playing an animation.
+local function missionPlayer(player)
+    if player == lead then return true end
+    for _,partner in ipairs(partners) do if partner == player then return true end end
+    return false
+end
+local heardAt = setmetatable({},{__mode="k"})
+addEventHandler("onClientPlayerWeaponFire",root,function(weapon)
+    local player,now = source,getTickCount()
+    if not missionPlayer(player) or now-(heardAt[player] or 0) < 400 then return end
+    heardAt[player] = now
+    local radius = weapon == 23 and 6 or weapon == 34 and 45 or 30
+    local x,y,z = getElementPosition(player)
+    local dim,int = getElementDimension(player),getElementInterior(player)
+    for _,ped in ipairs(getElementsByType("ped",resourceRoot,true)) do
+        if isElementSyncer(ped) and not isPedDead(ped) and D.enemy(getElementData(ped,"dyom:group"))
+            and getElementDimension(ped) == dim and getElementInterior(ped) == int then
+            local px,py,pz = getElementPosition(ped)
+            if getDistanceBetweenPoints3D(x,y,z,px,py,pz) <= radius then dyomProvokePed(ped,player) end
+        end
+    end
+end)
+-- An enemy that starts fighting a player calls the others of its group close by (15 m) into the fight.
+local calledAt = setmetatable({},{__mode="k"})
+local function callFriends(ped,group,x,y,z,player,peds)
+    local now = getTickCount()
+    if now-(calledAt[ped] or 0) < 2000 then return end
+    calledAt[ped] = now
+    for _,other in ipairs(peds) do
+        if other ~= ped and not provoked[other] and getElementData(other,"dyom:group") == group and isElementSyncer(other)
+            and not isPedDead(other) and getElementDimension(other) == getElementDimension(ped) then
+            local ox,oy,oz = getElementPosition(other)
+            if getDistanceBetweenPoints3D(x,y,z,ox,oy,oz) <= 15 then dyomProvokePed(other,player) end
+        end
+    end
+end
+
 local remoteMovement = {}
 local sentMovement = false
 -- Co-op: an actor steered by another player's game is only moved by MTA's position updates here.
@@ -262,7 +300,9 @@ local function followRoute(ped,route)
     end
 end
 
+-- one crouch toggle for all actor code (client/combat_tactics.lua: at most one press per 900 ms)
 local function crouch(ped, enabled)
+    if C and C.crouch then return C.crouch(ped, enabled) end
     if isPedDucked(ped) ~= enabled then
         setPedControlState(ped,"crouch",true)
         setTimer(function()
@@ -643,8 +683,11 @@ setTimer(function()
                 end
                 -- route / animation first: ignore players until one is close (or someone shot at it)
                 if ai.routeFirst and not routeBroken[ped] then
-                    if d > D.routeBreakRadius and not anger then return end
+                    -- "...or until it sees a player in its attack radius" (Legacy DYOM actors have this on)
+                    local sees = ai.routeSight and d <= attackRadius and C.lineOfFire(ped,other,x,y,z+0.7,tx,ty,tz+0.7)
+                    if d > D.routeBreakRadius and not anger and not sees then return end
                     routeBroken[ped] = true
+                    if sees then triggerServerEvent("dyom:actorNoticed",resourceRoot,ped) end
                 end
                 -- the player who just shot it counts as closer: it answers its attacker first
                 local rank = (anger and anger.by == other) and d*0.5 or d
@@ -678,6 +721,7 @@ setTimer(function()
                 crouch(ped,false)
             end
             if #partners > 0 then checkHandover(ped,target) end
+            if target and getElementType(target) == "player" and D.enemy(group) then callFriends(ped,group,x,y,z,target,peds) end
             -- the server's target is out of sight: assault and patrol units go and look where it is
             if not target and useTactics and tactical[ped] and (ai.behaviour == "ASSAULT" or ai.behaviour == "PATROL")
                 and (not ai.routeFirst or routeBroken[ped]) then
@@ -699,7 +743,11 @@ setTimer(function()
                     -- legacy gunmen hold their ground but now use nearby low cover (within 8 m of their post)
                     idle(ped)
                     local accuracy = getElementData(ped,"dyom:accuracy") or 50
-                    C.gunfight(ped,st,target,{home=st.anchor,radius=8,hold=false,approach=false,
+                    -- like DYOM's "kill the player" task: close in to firing distance, then fight from cover
+                    local tx,ty,tz = getElementPosition(target)
+                    local far = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz) > 28
+                    if far then st.anchor = {x,y} end
+                    C.gunfight(ped,st,target,{home=st.anchor,radius=8,hold=false,approach=far,sprintFrom=40,
                         actorSpread=true,range=FIRE_RANGE,accuracy=accuracy,
                         coverChance=0.3,rush=D.enemy(group) and true or false})
                     st.fighting = true
