@@ -23,6 +23,27 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## 0.9.3
 
+### Player tab
+
+- General, Appearance and Skills replace the separate Player options window in the windowed editor. General groups the starting point, health, armour and equipment. Enter health directly from 1 to 200.
+- Appearance opens with a front view of the character. Drag to rotate or choose Front view to reset the angle. Click a body part on CJ to select a clothing category, then try items with Previous and Next or pick one from the list.
+- Clothing, Fat and Muscle are dimmed and disabled for skins other than CJ (skin 0). Switching back to CJ restores his outfit and build.
+- Skills adds sliders and numeric fields for stamina, driving and weapon proficiency. Choose Manual to fine-tune driving or weapon skill.
+- The starting minute is now in Settings next to the hour and weather.
+
+### Cutscene editor
+
+- Camera, Effects and Subtitles & Audio tabs group settings in the windowed editor. Actor ID lists mission actors by number and name.
+- Linear shots support up to eight moves. Set the field of view at each point with the mouse wheel. Each move takes an equal share of the duration and can ease in and out.
+- Edit point lets you reposition just one point of an existing linear shot. Preview plays the draft in-game and shows the current segment before you apply changes.
+- Show view cone in editor draws the camera framing and the path between points.
+
+### Mission banner and sound effects
+
+- The Mission Passed banner uses gold lettering with a black outline and scales to fit above the reward and time.
+- A sound plays once when the Mission Passed banner appears in solo or co-op missions.
+- Both editor menus play a click at 50% volume when you select an option. Rapid clicks replace the previous sound to prevent overlap.
+
 ### Editor and mission library
 
 - The editor checks for changes every 30 seconds and keeps the five most recent local drafts across projects. Use `/dyomdraft` to list them and `/dyomdraft 1` to restore the newest as a separate copy. External audio, images and translations stay in the original package.
@@ -39,6 +60,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Co-op and checkpoints
 
+- **Legacy .dat missions** reserve seats for NPCs walking to a vehicle. Telecar and Enter/Sit in car give the host first choice of the remaining passenger seats when an NPC is driving or approaching the wheel. Guests never take the wheel during these actions. Nearest-car actions ignore vehicles in other interiors.
+
+- **Place player in vehicle** can target one player by number or assign up to four different vehicles in one objective. The host is player 1, including in solo play. Guests keep their numbers on rejoin and retry.
+- Existing missions give the host first choice of seat and put guests in passenger seats. After a cutscene, guests return to their assigned seats when available.
 - Reconnecting guests retain their checkpoint state, carried items at the checkpoint and one-time pickup history across retries.
 - Actors resume routes at the saved waypoint and timed animations with the remaining duration. Remote clients stop restarting expired loops. Actors ignore players temporarily parked for a scene.
 

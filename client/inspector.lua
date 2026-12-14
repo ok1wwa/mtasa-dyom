@@ -317,9 +317,17 @@ local function bindAnimationMenus(blockMenu,clipMenu,row)
  return read,pick,browse,describe
 end
 
-local function bindClothingMenus(category,item,current)
+D.walkNames = {[0]="DEFAULT",[54]="PLAYER",[55]="PLAYER_FAT",[56]="PLAYER_MUSCULAR",
+ [57]="ROCKET",[58]="ROCKET_FAT",[59]="ROCKET_MUSCULAR",[60]="ARMED",[61]="ARMED_FAT",
+ [62]="ARMED_MUSCULAR",[63]="BASEBALLBAT",[64]="BASEBALLBAT_FAT",[65]="BASEBALLBAT_MUSCULAR",
+ [66]="CHAINSAW",[67]="CHAINSAW_FAT",[68]="CHAINSAW_MUSCULAR",[69]="SNEAK",[70]="JETPACK",
+ [118]="MAN",[119]="SHUFFLE",[120]="OLDMAN",[121]="GANG1",[122]="GANG2",[123]="OLDFATMAN",
+ [124]="FATMAN",[125]="JOGGER",[126]="DRUNKMAN",[127]="BLINDMAN",[128]="SWAT",
+ [129]="WOMAN",[130]="SHOPPING",[131]="BUSYWOMAN",[132]="SEXYWOMAN",[133]="PRO",
+ [134]="OLDWOMAN",[135]="FATWOMAN",[136]="JOGWOMAN",[137]="OLDFATWOMAN",[138]="SKATE"}
+
+function dyomBindClothingMenus(category,item,current,onChange)
  local outfit,choices = {},{}
- for _,piece in ipairs(D.clothing(current) or {}) do outfit[piece[1]] = piece end
  for slot=0,17 do guiComboBoxAddItem(category,getClothesTypeName(slot) or ("Slot "..slot)) end
  local function fillItems()
  local slot = guiComboBoxGetSelected(category)
@@ -345,20 +353,33 @@ local function bindClothingMenus(category,item,current)
  end
  guiComboBoxSetSelected(item,selected)
  end
- guiComboBoxSetSelected(category,0)
+ local function load(value)
+ outfit = {}
+ for _,piece in ipairs(D.clothing(value) or {}) do outfit[piece[1]] = piece end
  fillItems()
+ end
+ local function choose(slot)
+ guiComboBoxSetSelected(category,slot)
+ fillItems()
+ end
+ guiComboBoxSetSelected(category,0)
+ load(current)
  addEventHandler("onClientGUIComboBoxAccepted",category,fillItems,false)
- addEventHandler("onClientGUIComboBoxAccepted",item,function()
+ local function applyItem()
  local slot = guiComboBoxGetSelected(category)
- if slot>=0 then outfit[slot] = choices[guiComboBoxGetSelected(item)] end
- end,false)
+ if slot>=0 then
+ outfit[slot] = choices[guiComboBoxGetSelected(item)]
+ if onChange then onChange() end
+ end
+ end
+ addEventHandler("onClientGUIComboBoxAccepted",item,applyItem,false)
  return function()
  local entries = {}
  for slot=0,17 do
  if outfit[slot] then entries[#entries+1] = table.concat(outfit[slot],",") end
  end
  return table.concat(entries,";")
- end
+ end,load,choose,applyItem
 end
 
 -- Recorded vehicle routes and the vehicle workshop, shared by the inspector window and the classic menu.
@@ -449,6 +470,67 @@ function dyomInspectorWorkshop(row,result,onApply,onShown)
  end)
 end
 
+-- Keep mission-specific choices out of the shared validation schema.
+function dyomCutsceneFields(row,actors)
+ local fields = D.inspector("cutscene")
+ for i,field in ipairs(fields) do
+  if field.key=="target" then
+   local ids = {}
+   for id in ipairs(actors) do ids[#ids+1] = id end
+   local current = row.target or field.default
+   if not actors[current] then ids[#ids+1] = current end
+   fields[i] = {key="target",label=field.label,default=current,values=ids,optionLabel=function(id)
+    local actor = actors[id]
+    if not actor then return #actors==0 and "No actors" or ("%d: Unavailable"):format(id) end
+    return ("%d: %s"):format(id,actor.name or "Actor")
+   end}
+  elseif field.key=="smooth" then
+   local moves = {}
+   for n=1,D.maxCameraMoves do moves[n]=n end
+   local count = 1+#(D.cameraPoints(row.cameraPath) or {})
+   table.insert(fields,i,{key="cameraMoves",label="Linear moves",values=moves,
+    default=count,optionLabel=tostring})
+   if D.framed(row,false) and D.framed(row,true) then
+    local points = {0}
+    for n=1,count+1 do points[#points+1]=n end
+    table.insert(fields,i+1,{key="cameraPoint",label="Edit point",values=points,default=0,
+     optionLabel=function(n)
+      if n==0 then return "Entire path" end
+      if n==1 then return "1 - Start" end
+      if n==count+1 then return n.." - End" end
+      return "Point "..n
+     end})
+   end
+   break
+  end
+ end
+ return fields
+end
+
+local function cutsceneTabs(frame,w,height,fields)
+ local panel = guiCreateTabPanel(12,30,w-24,height,false,frame)
+ local camera = guiCreateTab("Camera",panel)
+ local effects = guiCreateTab("Effects",panel)
+ local media = guiCreateTab("Subtitles & Audio",panel)
+ local tabs = {
+  bars=effects,fade=effects,shake=effects,shakeSeconds=effects,showCameraCone=effects,
+  text=media,subtitleKey=media,sound=media,soundVolume=media,soundLoop=media
+ }
+ local rows,counts = {},{}
+ for _,field in ipairs(fields) do
+  local tab = tabs[field.key] or camera
+  counts[tab] = (counts[tab] or 0)+1
+ end
+ return panel,function(key)
+  local tab = tabs[key] or camera
+  local index = rows[tab] or 0
+  rows[tab] = index+1
+  local step = math.min(44,math.floor((height-34)/counts[tab]))
+  local top = math.floor((height-25-(counts[tab]-1)*step-25)/2)
+  return tab,top+index*step
+ end
+end
+
 function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAction,onFieldChange,onMoveVehicle,preview)
  dyomCloseInspector()
  if classicForms() then
@@ -471,14 +553,25 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  fields = visibleFields
 
  local sw,sh = guiGetScreenSize()
- local w,h = math.min(454,sw-12),math.min(510,sh-12)
+ local cutscene = row.type == "cutscene"
+ local cameraPreview = cutscene and extraAction and extraAction.second
+ local w,h = math.min(454,sw-12),math.min(cutscene and 384 or 510,sh-12)
  local frame = guiCreateWindow(math.max(5,(sw-w)/2),math.max(5,(sh-h)/2),w,h,title,false)
  active = frame
  cancelActive = onCancel
  DyomLayout.styleWindow(frame)
  local paneHeight = h-((onMoveVehicle or (extraAction and extraAction.second)) and 138 or 105)
- local pane,trunkPane,tabPanel,trunkTab
- if hasTrunk then
+ local pane,trunkPane,tabPanel,trunkTab,placeField
+ local fieldTabs,linearFields = {},{}
+ local function updateMode(mode)
+  for _,item in ipairs(linearFields) do
+   guiSetEnabled(item,mode=="linear")
+   guiSetAlpha(item,mode=="linear" and 1 or 0.45)
+  end
+ end
+ if cutscene then
+  tabPanel,placeField = cutsceneTabs(frame,w,h-92,fields)
+ elseif hasTrunk then
   tabPanel = guiCreateTabPanel(12,30,w-24,paneHeight,false,frame)
   local vehicleTab = guiCreateTab("Vehicle",tabPanel)
   trunkTab = guiCreateTab("Trunk",tabPanel)
@@ -497,7 +590,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    guiBringToFront(frame)
   end
  end
- local inputX = math.floor(w*0.57)
+ local inputX = math.floor(w*(cutscene and 0.48 or 0.57))
  local sectionHeight = 0
  local mainRows,trunkRows = 0,0
  local function trunkSlot(field,value)
@@ -530,7 +623,10 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  else
  local pane = field.trunk and trunkPane or pane
  local y
- if field.trunk then
+ if placeField then
+  pane,y = placeField(field.key)
+  fieldTabs[i] = pane
+ elseif field.trunk then
   y = 8+trunkRows*32
   trunkRows = trunkRows+1
  else
@@ -543,7 +639,9 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   sectionHeight = sectionHeight+28
   y = y+28
  end
- local label = guiCreateLabel(3,y+3,field.multiline and w-40 or inputX-6,29,field.label,false,pane)
+ local labelX = cutscene and 24 or 3
+ local label = guiCreateLabel(labelX,cutscene and y or y+3,field.multiline and w-40 or inputX-labelX-3,
+  cutscene and 25 or 29,field.label,false,pane)
  if field.key == "block" or field.key == "anim" then animationLabels[field.key] = label end
  guiLabelSetVerticalAlign(label,"center")
  guiLabelSetHorizontalAlign(label,"left",true)
@@ -566,7 +664,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  control = guiCreateComboBox(inputX,y,w-inputX-48,146,"",false,pane)
  local item = guiCreateComboBox(inputX,y+32,w-inputX-48,146,"",false,pane)
  guiCreateLabel(3,y+37,inputX-6,29,"Clothing item",false,pane)
- readClothes = bindClothingMenus(control,item,value)
+ readClothes = dyomBindClothingMenus(control,item,value)
  elseif field.slider or (field.key == "rot" and onRotation) then
  local width = w-inputX-48
  control = guiCreateScrollBar(inputX,y,width-62,24,true,false,pane)
@@ -601,14 +699,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  elseif field.key == "walk" then
  control = guiCreateComboBox(inputX,y,w-inputX-48,144,"",false,pane)
  weaponRows[i] = {}
- local names = {[0]="DEFAULT",[54]="PLAYER",[55]="PLAYER_FAT",[56]="PLAYER_MUSCULAR",
- [57]="ROCKET",[58]="ROCKET_FAT",[59]="ROCKET_MUSCULAR",[60]="ARMED",[61]="ARMED_FAT",
- [62]="ARMED_MUSCULAR",[63]="BASEBALLBAT",[64]="BASEBALLBAT_FAT",[65]="BASEBALLBAT_MUSCULAR",
- [66]="CHAINSAW",[67]="CHAINSAW_FAT",[68]="CHAINSAW_MUSCULAR",[69]="SNEAK",[70]="JETPACK",
- [118]="MAN",[119]="SHUFFLE",[120]="OLDMAN",[121]="GANG1",[122]="GANG2",[123]="OLDFATMAN",
- [124]="FATMAN",[125]="JOGGER",[126]="DRUNKMAN",[127]="BLINDMAN",[128]="SWAT",
- [129]="WOMAN",[130]="SHOPPING",[131]="BUSYWOMAN",[132]="SEXYWOMAN",[133]="PRO",
- [134]="OLDWOMAN",[135]="FATWOMAN",[136]="JOGWOMAN",[137]="OLDFATWOMAN",[138]="SKATE"}
+ local names = D.walkNames
  for id=0,138 do
  if D.walks[id] then
  local index = guiComboBoxAddItem(control,("MOVE_%s (%d)"):format(names[id],id))
@@ -656,12 +747,6 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  local index = guiComboBoxAddItem(control,label)
  if item == value then guiComboBoxSetSelected(control,index) end
  end
- if onFieldChange then
- addEventHandler("onClientGUIComboBoxAccepted",control,function()
-  local chosen = field.values[guiComboBoxGetSelected(control)+1]
-  if chosen ~= nil then onFieldChange(field.key,chosen) end
- end,false)
- end
  elseif type(field.default) == "boolean" then
  control = guiCreateCheckBox(inputX,y,95,24,"Enabled",value,false,pane)
  if onFieldChange then
@@ -680,13 +765,23 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end,false)
  end
  end
+ local visibleControl = control
  if control and getElementType(control) == "gui-combobox" and not animationMenus[field.key] and field.key ~= "clothes" then
- DyomPicker.dropdown(control,function()
-  if field.values and onFieldChange then
+ local function selectionChanged()
+  if field.values then
    local chosen = field.values[guiComboBoxGetSelected(control)+1]
-   if chosen ~= nil then onFieldChange(field.key,chosen) end
+   if cutscene and field.key=="mode" then updateMode(chosen) end
+   if chosen ~= nil and onFieldChange then onFieldChange(field.key,chosen) end
   end
- end,field.label)
+ end
+ if field.values and (onFieldChange or cutscene) then
+  addEventHandler("onClientGUIComboBoxAccepted",control,selectionChanged,false)
+ end
+ visibleControl = DyomPicker.dropdown(control,selectionChanged,field.label)
+ end
+ if cutscene and D.linearCameraFields[field.key] then
+  linearFields[#linearFields+1] = label
+  linearFields[#linearFields+1] = visibleControl
  end
  controls[i] = control
  if field.key == "model" then
@@ -762,7 +857,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   DyomPlayerPreview.stopAnimation()
  end,false)
  end
- local status = guiCreateLabel(15,h-70,w-30,26,"",false,frame)
+ if cutscene then updateMode(row.mode or "static") end
+ local status = guiCreateLabel(15,cutscene and h-59 or h-70,w-30,cutscene and 20 or 26,"",false,frame)
  guiLabelSetColor(status,255,190,110)
  guiLabelSetHorizontalAlign(status,"left",true)
  if hasCarrec and C then
@@ -774,9 +870,15 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    guiSetText(status,"No recorded route. Click Record route to drive & capture a path.")
   end
  end
- local save = guiCreateButton(13,h-37,125,25,"Apply changes",false,frame)
- local cancel = guiCreateButton(w-118,h-37,104,25,"Cancel",false,frame)
- addEventHandler("onClientGUIClick",cancel,dyomCloseInspector,false)
+ local save = guiCreateButton(13,h-37,cameraPreview and 108 or 125,25,"Apply changes",false,frame)
+ local cancelWidth = cameraPreview and 70 or 104
+ local cancel = guiCreateButton(w-14-cancelWidth,h-37,cancelWidth,25,"Cancel",false,frame)
+ local function leftClick(button,state)
+  return button=="left" and (not state or state=="up")
+ end
+ addEventHandler("onClientGUIClick",cancel,function(button,state)
+  if leftClick(button,state) then dyomCloseInspector() end
+ end,false)
  local function readValues(ignorePosition)
  local result = {}
  local block,clip
@@ -789,6 +891,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  elseif field.key=="block" and readAnimation then raw=block
  elseif field.key=="anim" and readAnimation then raw=clip
  elseif field.key=="clothes" and readClothes then raw=readClothes()
+ elseif cutscene and field.key=="endFov" and result.mode~="linear" then raw = row.endFov or 0
  elseif manualValues[i] then
  raw = guiGetText(manualValues[i])
  elseif field.key == "seat" then
@@ -803,6 +906,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  else raw = guiGetText(element) end
  local value = D.read(field,raw)
  if value == nil then
+ if fieldTabs[i] then guiSetSelectedTab(tabPanel,fieldTabs[i]) end
  if field.trunk then guiSetSelectedTab(tabPanel,trunkTab) end
  guiLabelSetColor(status,255,190,110)
  guiSetText(status,field.multiline and ("Use plain text, up to %d characters."):format(field.length)
@@ -814,7 +918,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end
  return result
  end
- addEventHandler("onClientGUIClick",save,function()
+ addEventHandler("onClientGUIClick",save,function(button,state)
+ if not leftClick(button,state) then return end
  local result = readValues()
  if not result then return end
  local ok, err, onClose = onApply(result)
@@ -855,41 +960,31 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   else guiSetText(status,reason or "Could not move the vehicle.") end
  end,false)
  end
- if extraAction and extraAction.second then
- -- a second action button above the status line (same slot as "Move vehicle")
- local second = extraAction.second
- local secondButton = guiCreateButton(13,h-105,w-26,26,second.label,false,frame)
- addEventHandler("onClientGUIClick",secondButton,function()
-  local result = readValues()
-  if not result then return end
-  local ok, err, onClose = second.run(result)
-  if ok == false then
-   guiLabelSetColor(status,255,190,110)
-   guiSetText(status,err)
-  end
-  if onClose then
-   cancelActive = nil
-   dyomCloseInspector()
-   onClose()
-  end
- end,false)
- end
  if extraAction then
- local camera = guiCreateButton(144,h-37,w-270,25,extraAction.label,false,frame)
- addEventHandler("onClientGUIClick",camera,function()
- local result = readValues()
- if not result then return end
- local ok, err, onClose = extraAction.run(result)
- if ok == false then
-  guiLabelSetColor(status,255,190,110)
-  guiSetText(status,err)
- end
- if onClose then
- cancelActive = nil
- dyomCloseInspector()
- onClose()
- end
- end,false)
+  local function actionButton(action,x,y,width)
+   local button = guiCreateButton(x,y,width,25,action.label,false,frame)
+   addEventHandler("onClientGUIClick",button,function(mouse,state)
+    if not leftClick(mouse,state) then return end
+    local result = readValues()
+    if not result then return end
+    local ok,err,onClose = action.run(result)
+    if ok==false then
+     guiLabelSetColor(status,255,190,110)
+     guiSetText(status,err)
+    elseif onClose then
+     cancelActive = nil
+     dyomCloseInspector()
+     onClose()
+    end
+   end,false)
+  end
+  if cameraPreview then
+   actionButton(extraAction,127,h-37,w-301)
+   actionButton(cameraPreview,w-168,h-37,78)
+  else
+   actionButton(extraAction,144,h-37,w-270)
+   if extraAction.second then actionButton(extraAction.second,13,h-105,w-26) end
+  end
  elseif hasCarrec and C and dyomStartVehicleRecord then
  local midW = w-270
  local recW,clrW,colBtn

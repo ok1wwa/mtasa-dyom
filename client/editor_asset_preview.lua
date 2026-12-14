@@ -319,7 +319,7 @@ function P.drawStage(state,ms)
     if state.workshopLeft then
         stage.cameraX,stage.cameraY,stage.cameraZ = P.workshopCamera(stage.x,stage.y,centerZ-0.25,distance,state.workshopLeft)
     else
-        stage.cameraX,stage.cameraY,stage.cameraZ = stage.x,stage.y-distance,centerZ+distance*0.23
+        stage.cameraX,stage.cameraY,stage.cameraZ = stage.x,stage.y-distance,centerZ+distance*(stage.level and 0 or 0.23)
         setCameraMatrix(stage.cameraX,stage.cameraY,stage.cameraZ,stage.x,stage.y,centerZ,0,50)
     end
 end

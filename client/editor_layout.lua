@@ -207,6 +207,12 @@ function L.styleButton(element,parent,label,x,y,w,h)
     }
 end
 
+function L.setButtonActive(element,active)
+    for _,item in ipairs(buttons) do
+        if item.element==element then item.style=active and "primary" or "secondary"; return end
+    end
+end
+
 function L.isPanel(parent)
     return parent==L.window or parent==L.mission or parent==L.actors or parent==L.vehicles
         or parent==L.pickups or parent==L.objectives or parent==L.player or parent==L.settings
@@ -308,6 +314,7 @@ function L.createRightList(page,options)
 end
 
 local function paperAt(mx,my)
+    if selected==L.player and L.dressing then return end
     for _,paper in ipairs(pageLists[selected] or {}) do
         local b = paper.box
         if contains(b.x,b.y,b.w,b.h,mx,my) then return paper end
@@ -434,6 +441,7 @@ local function openRowMenu(row,mx,my,blank)
     lastClick = nil
     local items = L.rowActions and L.rowActions(selected,row,blank)
     if not items or #items == 0 then return end
+    dyomEditorClick()
     local rowHeight = 26
     local w,h = 176,rowHeight*#items+8
     local x = math.max(-left/scale,math.min(mx+6,(sw-left)/scale-w-3))
@@ -758,10 +766,31 @@ function L.playerPreviewButtonPosition()
     return playerPreviewX+70-pageX,playerPreviewBottom-33-pageY,playerPreviewWidth-140
 end
 
+local playerSliders = {}
+function L.registerPlayerSlider(input,y,change,commit)
+    playerSliders[#playerSliders+1] = {input=input,y=pageY+y,change=change,commit=commit}
+end
+
+local function playerSlider(slider,mx,my)
+    local x,y,w = pageX+19,slider.y,274
+    if not guiGetVisible(slider.input) then return end
+    local enabled = guiGetEnabled(slider.input)
+    local hover = enabled and contains(x-8,y,w+16,24,mx,my)
+    local amount = math.min(1000,math.max(0,tonumber(guiGetText(slider.input)) or 0))
+    rect(x,y+10,w,4,colors.line)
+    rect(x,y+10,w*amount/1000,4,enabled and colors.blue or colors.track)
+    local tint = enabled and (hover and white or colors.accent) or colors.line
+    dxDrawCircle(left+(x+w*amount/1000)*scale,top+(y+12)*scale,7*scale,0,360,tint,tint,24)
+end
+
+local function movePlayerSlider(slider,mx)
+    slider.change(math.floor(math.max(0,math.min(1,(mx-pageX-19)/274))*1000+0.5))
+end
+
 local function drawPlayerPreview()
     local x,w = playerPreviewX,playerPreviewWidth
     local y = 184
-    local h = playerPreviewBottom-y-40
+    local h = (L.dressing and 571 or playerPreviewBottom-40)-y
     local bg = colors.field
     local border = colors.buttons.secondary.line
     rect(x,y,w,h,border,false)
@@ -794,8 +823,8 @@ local function drawFrame(title,subtitle)
         rounded(cx+1,cy+1,cw-2,ch-2,5,colors.panel)
     end
     card(58,151,390,468)
-    card(454,151,392,selected==L.player and 290 or 468)
-    if selected==L.player then card(454,448,392,171) end
+    card(454,151,392,selected==L.player and not L.dressing and 290 or 468)
+    if selected==L.player and not L.dressing then card(454,448,392,171) end
     local entity = rightLists[selected]
     local prominentTitle = entity or selected==L.mission or selected==L.player or selected==L.coop or selected==L.replay or selected==L.settings
     textAt(title,68,152,365,prominentTitle and 36 or 23,white,prominentTitle and 1.4 or 1.06,headingFont,"left")
@@ -874,6 +903,7 @@ end
 addEventHandler("onClientClick",root,function(button,state)
     if button~="left" and button~="right" then return end
     if state=="up" then
+        if type(dragging)=="table" and dragging.input then dragging.commit() end
         dragging,windowDrag = nil,nil
         return
     end
@@ -884,7 +914,7 @@ addEventHandler("onClientClick",root,function(button,state)
         L.closeRowMenu()
         if contains(menu.x,menu.y,menu.w,menu.h,mx,my) then
             local item = menu.items[math.floor((my-menu.y-4)/menu.rowHeight)+1]
-            if button == "left" and item and item.run then item.run() end
+            if button == "left" and item and item.run then dyomEditorClick(); item.run() end
             return
         end
         if button == "left" then return end
@@ -899,17 +929,34 @@ addEventHandler("onClientClick",root,function(button,state)
         end
         return
     end
+    if selected == L.player then
+        -- A native dropdown can cover the slider below it.
+        if guiComboBoxIsOpen then
+            for _,e in ipairs(getElementChildren(L.player)) do
+                if getElementType(e)=="gui-combobox" and guiGetVisible(e) and guiComboBoxIsOpen(e) then return end
+            end
+        end
+        for _,slider in ipairs(playerSliders) do
+            if guiGetVisible(slider.input) and guiGetEnabled(slider.input)
+                and contains(pageX+11,slider.y,290,24,mx,my) then
+                dragging=slider
+                movePlayerSlider(slider,mx)
+                return
+            end
+        end
+    end
     if selected == L.settings then
         local x,y,w = sliderBounds()
         local hit = contains(x-7,y,w+14,20,mx,my)
         if textSlider and hit then
+            dyomEditorClick()
             dragging = "textSlider"
             setSliderFromCursor(mx)
             return
         end
     end
-    if contains(817,101,39,40,mx,my) then executeCommandHandler("dyom"); return end
-    if contains(779,101,38,40,mx,my) then L.setVisible(false); showCursor(false); return end
+    if contains(817,101,39,40,mx,my) then dyomEditorClick(); executeCommandHandler("dyom"); return end
+    if contains(779,101,38,40,mx,my) then dyomEditorClick(); L.setVisible(false); showCursor(false); return end
     if overTitle(mx,my) then
         lastClick = nil
         windowDrag = {x=mx*scale,y=my*scale}
@@ -930,10 +977,12 @@ addEventHandler("onClientClick",root,function(button,state)
         else
             local row = rowAt(paper,mx,my)
             if row and paper.right then
+                dyomEditorClick()
                 clickRow(paper,row,button,mx,my)
             else
                 lastClick = nil
                 if row then
+                    dyomEditorClick()
                     guiGridListSetSelectedItem(paper.grid,row-1,1)
                     if paper.select then paper.select(row-1) end
                 end
@@ -1088,6 +1137,9 @@ addEventHandler("onClientRender",root,function()
     else windowDrag = nil end
     if dragging == "textSlider" and selected == L.settings and mx and getKeyState("mouse1") then
         setSliderFromCursor(mx)
+    elseif type(dragging)=="table" and dragging.input then
+        if mx and selected==L.player and getKeyState("mouse1") then movePlayerSlider(dragging,mx)
+        else dragging.commit(); dragging=nil end
     elseif type(dragging)=="table" and my and selected==dragging.page and getKeyState("mouse1") then
         local paper=dragging.paper
         local limit,_,_,travel=paperScroll(paper)
@@ -1107,6 +1159,9 @@ addEventHandler("onClientRender",root,function()
     stroke(830,127,842,115,colors.ink,1.5)
     if selected==L.objectives then drawObjectiveColours()
     elseif selected==L.player and not (L.blocked and L.blocked()) then drawPlayerPreview() end
+    if selected==L.player then
+        for _,slider in ipairs(playerSliders) do playerSlider(slider,mx,my) end
+    end
     drawInputs(mx,my)
     for _,tab in ipairs(tabs) do paintTab(tab,mx,my) end
     for _, item in ipairs(buttons) do
@@ -1114,7 +1169,9 @@ addEventHandler("onClientRender",root,function()
             paintButton(item,mx,my,item.style)
         end
     end
-    for _,paper in ipairs(pageLists[selected] or {}) do drawList(paper,mx,my) end
+    if selected~=L.player or not L.dressing then
+        for _,paper in ipairs(pageLists[selected] or {}) do drawList(paper,mx,my) end
+    end
     if selected == L.settings then drawSettings(mx,my) end
     drawRowMenu()
 end)

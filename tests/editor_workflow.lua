@@ -15,6 +15,14 @@ local function object()
 end
 
 local m = mission()
+local warp = {type="warp",warpPlayer="separate",target=1,warpVehicle2=3,warpVehicle3=0,warpVehicle4=2}
+m.objectives = {warp}
+m.vehicles = {{},{},{}}
+assert(W.reorder(m,"vehicles",{3,1,2}))
+assert(warp.target==2 and warp.warpVehicle2==1 and warp.warpVehicle3==0 and warp.warpVehicle4==3)
+assert(not W.splice(m,"vehicles",1,{}, {[1]=true}))
+
+m = mission()
 local cutscene = {type="cutscene",mode="linear",cx=22,ex=50,seconds=4,text="Scene"}
 m.objectives = {cutscene,{type="wait"}}
 m.peds = {{spawn=2,hide=2,survive=2}, {spawn=0,hide=0}}
