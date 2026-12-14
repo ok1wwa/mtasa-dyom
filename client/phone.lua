@@ -2,6 +2,44 @@
 local phones = {}
 local clips = {phone_in=true, phone_talk=true, phone_out=true}
 
+-- Model 330 includes a long antenna. Centre the grip on the casing and
+-- compensate for the model origin after rotating it into the hand.
+local gripX,gripY,gripZ
+local tilt = math.rad(-22)
+local function placePhone(player,phone)
+    local x,y,z = getPedBonePosition(player,24)
+    local fx,fy,fz = getPedBonePosition(player,25)
+    local body = getElementMatrix(player)
+    if not x or not fx or not body then return false end
+    x,y,z = x+(fx-x)*0.6,y+(fy-y)*0.6,z+(fz-z)*0.6
+
+    -- Face inwards while lifting the hand. Near the ear, follow the head
+    -- without letting the handset flip when the wrist crosses the body.
+    local nx,ny = -body[1][1],-body[1][2]
+    local hx,hy,hz = getPedBonePosition(player,8)
+    if hx then
+        local dx,dy,dz = hx-x,hy-y,hz-z
+        local distance = math.sqrt(dx*dx+dy*dy+dz*dz)
+        local weight = math.max(0,math.min(1,(0.32-distance)/0.14))
+        if dx*nx+dy*ny > 0.04 then
+            nx,ny = nx+weight*dx/0.15,ny+weight*dy/0.15
+        end
+    end
+    local yaw = math.atan2(-nx,ny)
+    if not gripX then
+        local x0,y0,z0,x1,y1,z1 = getElementBoundingBox(phone)
+        if not x0 then return false end
+        gripX,gripY,gripZ = (x0+x1)/2,(y0+y1)/2,z0+(z1-z0)*0.31
+    end
+    -- ZYX rotation. Place the handset 3 cm inside the palm, toward the ear.
+    local a = gripX*math.cos(tilt)+gripZ*math.sin(tilt)
+    local b = gripY-0.03
+    local c = gripZ*math.cos(tilt)-gripX*math.sin(tilt)
+    setElementRotation(phone,0,math.deg(tilt),math.deg(yaw),"ZYX")
+    setElementPosition(phone,x-a*math.cos(yaw)+b*math.sin(yaw),y-a*math.sin(yaw)-b*math.cos(yaw),z-c)
+    return true
+end
+
 local function removePhone(player)
     local phone = phones[player]
     phones[player] = nil
@@ -16,6 +54,7 @@ local function refresh(player)
     if phones[player] or not isElementStreamedIn(player) then return end
     local phone = createObject(330,getElementPosition(player))
     if not phone then return end
+    setElementAlpha(phone,0)
     setElementCollisionsEnabled(phone,false)
     setElementInterior(phone,getElementInterior(player))
     setElementDimension(phone,getElementDimension(player))
@@ -46,12 +85,8 @@ addEventHandler("onClientPedsProcessed",root,function()
             if clip.i and clip.a == "phone_talk" and not anim then
                 setPedAnimation(player,"ped","phone_talk",-1,true,false,true,false)
             end
-            local x,y,z = getPedBonePosition(player,24)
-            if x then
-                setElementPosition(phone,x,y,z)
-                setElementRotation(phone,0,0,getPedRotation(player))
-            end
-            setElementAlpha(phone,x and not moving and getElementAlpha(player) or 0)
+            local visible = not moving and placePhone(player,phone)
+            setElementAlpha(phone,visible and getElementAlpha(player) or 0)
         end
     end
 end)

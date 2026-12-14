@@ -10,7 +10,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - **Mission end** restores the player camera if there is no valid camera target.
 - **Legacy vehicle routes** use nearby road or object surfaces to correct small height offsets during playback, including cutscenes. Aircraft and editor recordings keep their recorded heights.
 - **Traffic** starts enabled. Set traffic and Legacy restrictions still control cars and pedestrians.
-- **Phone calls** show a handset and put away the equipped item. During unlocked calls, walking interrupts the pose and standing still resumes it.
+- **Phone calls** show a handset and put away the equipped item. The handset now sits in the right palm with the keypad facing the cheek and the antenna tilted back. During unlocked calls, walking interrupts the pose and standing still resumes it.
 - **Allies** can retrace recent turns and try to jump small obstacles. Mission actors lose accuracy at range and during sustained automatic fire.
 - **Show picture** at 100% fills the entire screen, stretching the image if necessary.
 - **Model browser** accepts the editor shortcut key in search text. Escape still closes the window.
