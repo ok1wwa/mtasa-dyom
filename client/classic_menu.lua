@@ -1463,7 +1463,7 @@ local function activate(index)
     if not selectable(item) then return end
     entry.index = index or entry.index
     if item.disabled then return toast("Not available right now.") end
-    if item.run then item.run() end
+    if item.run then dyomEditorClick(); item.run() end
     invalidate()
 end
 
@@ -1473,7 +1473,7 @@ local function adjust(direction)
     local item = page.items[entry.index]
     if not selectable(item) or item.disabled then return end
     local fn = direction < 0 and item.left or item.right
-    if fn then fn() end
+    if fn then dyomEditorClick(); fn() end
     invalidate()
 end
 
@@ -1483,7 +1483,7 @@ addEventHandler("onClientKey",root,function(key,down)
         if key:find("^mouse") or key:find("^f%d+$") then return end
         cancelEvent()
         if not down then return end
-        if key == "enter" or key == "num_enter" then finishTyping()
+        if key == "enter" or key == "num_enter" then dyomEditorClick(); finishTyping()
         elseif key == "backspace" then
             typing.text = typing.text:gsub("[%z\1-\127\194-\244][\128-\191]*$","")
             typing.fresh = false
@@ -1494,12 +1494,12 @@ addEventHandler("onClientKey",root,function(key,down)
     if key == "mouse1" or key == "mouse2" then
         if not isCursorShowing() then return end
         if not hovered then
-            if key == "mouse2" and down and hoverArea then back(); cancelEvent() end
+            if key == "mouse2" and down and hoverArea then dyomEditorClick(); back(); cancelEvent() end
             return
         end
         cancelEvent()
         if not down then return end
-        if key == "mouse2" then return back() end
+        if key == "mouse2" then dyomEditorClick(); return back() end
         if hovered.arrow then
             local page,entry = currentPage()
             if page then entry.index = hovered.index end
@@ -1523,7 +1523,7 @@ addEventHandler("onClientKey",root,function(key,down)
     elseif key == "arrow_l" then if down then adjust(-1) end
     elseif key == "arrow_r" then if down then adjust(1) end
     elseif key == "space" then if down then activate() end
-    elseif key == "f" or key == "enter" or key == "num_enter" or key == "backspace" then if down then back() end
+    elseif key == "f" or key == "enter" or key == "num_enter" or key == "backspace" then if down then dyomEditorClick(); back() end
     else handled = false end
     if handled then cancelEvent() end
 end,true,"high+1")

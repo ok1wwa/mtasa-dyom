@@ -434,6 +434,7 @@ local function openRowMenu(row,mx,my,blank)
     lastClick = nil
     local items = L.rowActions and L.rowActions(selected,row,blank)
     if not items or #items == 0 then return end
+    dyomEditorClick()
     local rowHeight = 26
     local w,h = 176,rowHeight*#items+8
     local x = math.max(-left/scale,math.min(mx+6,(sw-left)/scale-w-3))
@@ -884,7 +885,7 @@ addEventHandler("onClientClick",root,function(button,state)
         L.closeRowMenu()
         if contains(menu.x,menu.y,menu.w,menu.h,mx,my) then
             local item = menu.items[math.floor((my-menu.y-4)/menu.rowHeight)+1]
-            if button == "left" and item and item.run then item.run() end
+            if button == "left" and item and item.run then dyomEditorClick(); item.run() end
             return
         end
         if button == "left" then return end
@@ -903,13 +904,14 @@ addEventHandler("onClientClick",root,function(button,state)
         local x,y,w = sliderBounds()
         local hit = contains(x-7,y,w+14,20,mx,my)
         if textSlider and hit then
+            dyomEditorClick()
             dragging = "textSlider"
             setSliderFromCursor(mx)
             return
         end
     end
-    if contains(817,101,39,40,mx,my) then executeCommandHandler("dyom"); return end
-    if contains(779,101,38,40,mx,my) then L.setVisible(false); showCursor(false); return end
+    if contains(817,101,39,40,mx,my) then dyomEditorClick(); executeCommandHandler("dyom"); return end
+    if contains(779,101,38,40,mx,my) then dyomEditorClick(); L.setVisible(false); showCursor(false); return end
     if overTitle(mx,my) then
         lastClick = nil
         windowDrag = {x=mx*scale,y=my*scale}
@@ -930,10 +932,12 @@ addEventHandler("onClientClick",root,function(button,state)
         else
             local row = rowAt(paper,mx,my)
             if row and paper.right then
+                dyomEditorClick()
                 clickRow(paper,row,button,mx,my)
             else
                 lastClick = nil
                 if row then
+                    dyomEditorClick()
                     guiGridListSetSelectedItem(paper.grid,row-1,1)
                     if paper.select then paper.select(row-1) end
                 end

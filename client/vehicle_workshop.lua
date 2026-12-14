@@ -292,6 +292,7 @@ addEventHandler("onClientClick",root,function(button,state,x,y)
             for i=#w.hotspots,1,-1 do
                 local spot = w.hotspots[i]
                 if x>=spot.x-4 and x<=spot.x+86 and math.abs(y-spot.y)<=10 then
+                    dyomEditorClick()
                     w.selectPart(spot.part)
                     break
                 end
