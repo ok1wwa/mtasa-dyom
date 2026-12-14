@@ -571,6 +571,14 @@ local function stopActorActions(mission,actor)
     mission.actorActions[actor] = nil
 end
 
+local function publishActorPoint(actor,state)
+    local point = state.points[state.point]
+    local continues = state.point < #state.points or (state.current.loop and #state.points>1)
+    setElementData(actor,"dyom:actionStep",{kind="move",path={point},speed=state.current.speed,
+        continues=continues},true,"deny")
+    state.sentPoint = point
+end
+
 local function updateActorActions(mission,actor,state,now)
     if not isElement(actor) or isPedDead(actor) then return stopActorActions(mission,actor) end
     if isPedInVehicle(actor) or isElementFrozen(actor) then return end
@@ -591,8 +599,7 @@ local function updateActorActions(mission,actor,state,now)
         if not point then
             clearActorStep(actor,state)
         elseif point~=state.sentPoint then
-            setElementData(actor,"dyom:actionStep",{kind="move",path={point},speed=state.current.speed},true,"deny")
-            state.sentPoint = point
+            publishActorPoint(actor,state)
         end
     end
     if state.current then return end
@@ -617,8 +624,7 @@ local function updateActorActions(mission,actor,state,now)
     else
         state.points,state.point = D.waypoints(step.path),1
         if step.timeout>0 then state.deadline = now+step.timeout*1000 end
-        setElementData(actor,"dyom:actionStep",{kind="move",path={state.points[1]},speed=step.speed},true,"deny")
-        state.sentPoint = state.points[1]
+        publishActorPoint(actor,state)
     end
 end
 

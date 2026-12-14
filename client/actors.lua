@@ -298,7 +298,7 @@ local function seekCover(ped,home,x,y,z,tx,ty,tz)
 end
 
 local walkWatch = setmetatable({},{__mode="k"})   -- [ped] = progress watch (D.waypointStuck)
-local function followWaypoints(ped,path,index,loop,speed,x,y,z)
+local function followWaypoints(ped,path,index,loop,speed,x,y,z,continues)
     if not path or not path[index] then return index end
     local watch = walkWatch[ped] or {}
     walkWatch[ped] = watch
@@ -310,7 +310,7 @@ local function followWaypoints(ped,path,index,loop,speed,x,y,z)
             setElementRotation(ped,0,0,findRotation(x,y,point[1],point[2]),"default",true)
             crouch(ped,speed=="crouch")
             -- slow down only for the last point of a route that ends (not at every point on the way)
-            local arriving = index == #path and not loop and horizontal <= 2.5
+            local arriving = not continues and index == #path and not loop and horizontal <= 2.5
             setPedControlState(ped,"walk",speed=="walk" or speed=="crouch" or arriving)
             setPedControlState(ped,"sprint",speed=="sprint" and not arriving)
             setPedControlState(ped,"forwards",true)
@@ -319,7 +319,7 @@ local function followWaypoints(ped,path,index,loop,speed,x,y,z)
         index = index + 1
         if index > #path then
             if not loop then
-                if speed == "crouch" then crouch(ped,false) end
+                if speed == "crouch" and not continues then crouch(ped,false) end
                 return index
             end
             index = 1
@@ -578,7 +578,7 @@ setTimer(function()
             end
             if action.kind=="move" and type(action.path)=="table" and action.path[1] then
                 local x,y,z = getElementPosition(ped)
-                followWaypoints(ped,action.path,1,false,action.speed,x,y,z)
+                followWaypoints(ped,action.path,1,false,action.speed,x,y,z,action.continues)
             end
         elseif getElementData(ped,"dyom:scriptedAnim") and not vehicle and isElementSyncer(ped) then
             idle(ped)
@@ -737,7 +737,15 @@ setTimer(function()
     -- (what this game's actors do is sent to the partners by client/ped_acts.lua)
 end, 200, 0)
 
-addEventHandler("onClientElementDataChange",resourceRoot,function(key)
+addEventHandler("onClientElementDataChange",resourceRoot,function(key,old)
+    -- The server can finish a route between AI ticks. Release movement before the next clip.
+    if key == "dyom:actionStep" and type(old)=="table" and old.kind=="move" then
+        local step = getElementData(source,key)
+        if (not step or step.kind~="move") and isElementStreamedIn(source) and isElementSyncer(source) then
+            idle(source)
+            if old.speed=="crouch" and not isPedInVehicle(source) then crouch(source,false) end
+        end
+    end
     if key == "dyom:task" then
         tasks[source] = nil
         if tactical[source] then tactical[source].waypoint=1 end
