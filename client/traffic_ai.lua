@@ -119,9 +119,9 @@ end)
 -------------------------------------------------------------------------------
 -- Car AI: robotic movement (like Legacy DYOM route vehicles, client/legacy_robot.lua)
 -------------------------------------------------------------------------------
--- The car is not driven with the pedals: every frame its syncer (the mission host) moves it along the
--- lane polyline, sets its yaw to the lane, puts its wheels on the ground (pitch from the road under the
--- front and rear axle) and gives it the matching velocity, so it never skids, spins or climbs kerbs.
+-- The car is not driven with the pedals: every frame its syncer (the mission host) sets its velocity along its
+-- own heading and its turn rate (pure pursuit on the lane), so it holds the lane exactly and never skids or
+-- spins. Gravity and suspension keep it on the road, so its wheels roll and it follows hills by itself.
 -- Its speed comes from a planner: the lane's cruise speed, bends, junction turns and red lights, then
 -- the gap to whatever is ahead on its path (cars, also ones crossing it, pedestrians, players).
 -- A car that is hit hard, loses its driver or has a player at the wheel drops out of robot mode.
@@ -247,13 +247,6 @@ local function routePoint(st, d)
     return P.segPoint(segs[i], d)
 end
 
--- road height under (x,y): the real ground near the lane's height, else the lane itself
-local function groundAt(x, y, laneZ)
-    local g = getGroundPosition(x, y, laneZ + 2.5)
-    if g and g ~= 0 and abs(g - laneZ) < 3 then return g end
-    return laneZ
-end
-
 local function forwardSpeed(element, fx, fy)
     local vx, vy = getElementVelocity(element)
     return (vx * fx + vy * fy) * 50
@@ -351,82 +344,110 @@ end
 -- one frame of robotic driving; returns false when the car left robot mode
 local function driveCar(ped, veh, st, obstacles, players, now, dt)
     local x, y = getElementPosition(veh)
+    local rx, ry, h = getElementRotation(veh)
+    st.h = h
 
-    -- hit hard (a player rams it, an explosion ...): physics takes over for a moment
+    -- hit (rammed, shot at, an explosion ...): the game's physics takes over for a moment
     local health = getElementHealth(veh)
-    if health < (st.health or health) - 60 then
-        st.crashUntil = now + 3500
-    end
+    if health < (st.health or health) - 15 then st.crashUntil = max(st.crashUntil or 0, now + 2500) end
     st.health = health
     if st.crashUntil then
         if now < st.crashUntil then releaseCar(ped) return true end
         st.crashUntil = nil
-        local rx, ry, h = getElementRotation(veh)
         local upright = not (abs(rx) > 60 and abs(rx) < 300 or abs(ry) > 60 and abs(ry) < 300)
         if not upright or not acquire(st, x, y, h) then
             st.valid = false
             return false
         end
-        st.h, st.v = h, 0
+        local vx, vy = getElementVelocity(veh)
+        st.v, st.w = sqrt(vx * vx + vy * vy) * 50, 0
     end
 
     if not st.valid or #st.segs == 0 then
+        releaseCar(ped)
         if not st.lostSince then st.lostSince = now end
         if now - st.lostSince > 1500 then
-            local _, _, h = getElementRotation(veh)
-            if acquire(st, x, y, h) then st.valid, st.lostSince, st.h = true, nil, h
+            if acquire(st, x, y, h) then st.valid, st.lostSince = true, nil
             elseif now - st.lostSince > 9000 and unseen(veh, x, y) then reportGone(ped, veh) end
         end
         return true
     end
 
+    -- where the car is along its route
+    local seg = st.segs[1]
+    local arc, lat, dist = P.segProject(seg, x, y, max(0, st.d - 4), st.d + 12)
+    st.d = arc
+    local guard = 0
+    while st.segs[2] and st.d >= seg.len - 0.6 and guard < 4 do
+        table.remove(st.segs, 1)
+        extendRoute(st)
+        seg = st.segs[1]
+        arc, lat, dist = P.segProject(seg, x, y, 0, 14)
+        st.d = arc
+        guard = guard + 1
+    end
+    if not st.segs[2] then extendRoute(st) end
+    if dist > 8 then
+        -- pushed off the road: find a lane again, else it becomes an ordinary car
+        if not st.offSince then st.offSince = now end
+        if now - st.offSince > 1200 then
+            st.offSince = nil
+            if not acquire(st, x, y, h) then st.valid = false end
+        end
+    else
+        st.offSince = nil
+    end
+
     -- the speed the road allows, then what is in front on the path
     local vt = planSpeed(st, st.v)
+    if abs(lat) > 2.5 then vt = min(vt, 7) end
     local reach = 10 + st.v * 2.4
     local blockedFor = st.blockedSince and now - st.blockedSince or 0
     -- stuck for long behind something that is not in our lane (a crossing car waiting for us): creep on
     local allowed, gap, culprit = pathObstacles(veh, st, x, y, reach, obstacles, players, blockedFor > 7000)
     if allowed < vt then vt = allowed end
+    if not st.segs[2] and seg.len - st.d < 3 then
+        -- the road network ends here: stop, and leave once nobody sees it
+        vt = 0
+        if unseen(veh, x, y) then reportGone(ped, veh) end
+    end
 
     -- speed: smooth pulling away, comfortable braking, hard braking when something is close
     local rate = vt > st.v and ACCEL or ((gap < 8 or st.v - vt > 6) and EMERGENCY or ACCEL_BRAKE)
     st.v = clamp(st.v + clamp(vt - st.v, -rate * dt, rate * dt), 0, 40)
     if st.v < 0.05 and vt < 0.05 then st.v = 0 end
 
-    -- move along the lane
-    st.d = st.d + st.v * dt
-    local guard = 0
-    while st.segs[2] and st.d >= st.segs[1].len and guard < 4 do
-        st.d = st.d - st.segs[1].len
-        table.remove(st.segs, 1)
-        extendRoute(st)
-        guard = guard + 1
-    end
-    if not st.segs[2] then extendRoute(st) end
-    local seg = st.segs[1]
-    if not st.segs[2] and st.d >= seg.len - 0.5 then
-        -- the road network ends here: stop, and leave once nobody sees it
-        st.d = seg.len - 0.5
-        st.v = 0
-        if unseen(veh, x, y) then reportGone(ped, veh) end
-    end
+    -- steering: pure pursuit on a point ahead on the lane gives round, even turns; the turn rate
+    -- itself changes gradually, so the car eases into and out of a bend
+    local look = clamp(3.5 + st.v * 0.7, 4.5, 14)
+    local tx, ty = routePoint(st, st.d + look)
+    local alpha = rad(angleDiff(headingOf(tx - x, ty - y), h))
+    local curvature = 2 * sin(alpha) / look
+    local wanted = clamp(st.v * curvature, -1.6, 1.6)            -- rad/s
+    if st.v < 0.3 then wanted = 0 end
+    st.w = st.w or 0
+    st.w = st.w + clamp(wanted - st.w, -3.5 * dt, 3.5 * dt)
 
-    -- position, yaw and pitch on the road
-    local px, py, pz = routePoint(st, st.d)
-    local ax, ay = routePoint(st, st.d + 2.5)
-    local wanted = headingOf(ax - px, ay - py)
-    st.h = (st.h + angleDiff(wanted, st.h) * min(1, dt * 10)) % 360
-    local hr = rad(st.h)
+    -- move: velocity along the car's own heading (no sliding sideways), gravity and suspension keep the
+    -- wheels on the road, so the wheels roll and the car tilts over hills by itself
+    local hr = rad(h)
     local fx, fy = -sin(hr), cos(hr)
-    local axle = st.halfLength * 0.6
-    local zf = groundAt(px + fx * axle, py + fy * axle, pz)
-    local zr = groundAt(px - fx * axle, py - fy * axle, pz)
-    local pitch = deg(atan2(zf - zr, axle * 2))
-    setElementPosition(veh, px, py, (zf + zr) * 0.5 + st.base, false)
-    setElementRotation(veh, pitch, 0, st.h)
-    local climb = (zf - zr) / (axle * 2)
-    setElementVelocity(veh, fx * st.v / 50, fy * st.v / 50, climb * st.v / 50)
-    setElementAngularVelocity(veh, 0, 0, 0)
+    local _, _, vz = getElementVelocity(veh)
+    setElementVelocity(veh, fx * st.v / 50, fy * st.v / 50, vz)
+    local _, _, wz = getElementAngularVelocity(veh)
+    setElementAngularVelocity(veh, 0, 0, st.w / 50)
+
+    -- the driver's hands and feet, for the wheels' steering angle, the engine sound and the brake lights
+    setPedAnalogControlState(ped, "vehicle_left", clamp(alpha * 2, 0, 1))
+    setPedAnalogControlState(ped, "vehicle_right", clamp(-alpha * 2, 0, 1))
+    setPedControlState(ped, "handbrake", false)
+    if st.v > 0.3 and vt >= st.v - 0.5 then
+        setPedAnalogControlState(ped, "accelerate", clamp(0.25 + (vt - st.v) * 0.2, 0.25, 0.8))
+        setPedAnalogControlState(ped, "brake_reverse", 0)
+    else
+        setPedAnalogControlState(ped, "accelerate", 0)
+        setPedAnalogControlState(ped, "brake_reverse", 0)
+    end
 
     -- waiting: honk at a player in the way, give up on a road that stays blocked
     if vt < 0.3 and st.v < 0.3 then
@@ -443,6 +464,16 @@ local function driveCar(ped, veh, st, obstacles, players, now, dt)
     end
     return true
 end
+
+-- a traffic car that is rammed (by a vehicle or a player) is left to physics for a moment
+addEventHandler("onClientVehicleCollision", root, function(hit, impulse)
+    local st = carState[source]
+    if not st or st.off or not isElement(hit) then return end
+    local kind = getElementType(hit)
+    if (kind == "vehicle" or kind == "player") and (tonumber(impulse) or 0) > 150 then
+        st.crashUntil = max(st.crashUntil or 0, getTickCount() + 2000)
+    end
+end)
 
 -------------------------------------------------------------------------------
 -- Pedestrian AI
