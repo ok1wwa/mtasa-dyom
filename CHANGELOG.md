@@ -3,30 +3,33 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
-## 0.9.6
-
-Check replay integrity with /dyomreplays and confirm cleanup with /dyomreplays clean. Preserve discrete playback changes across seeks. Cancel stale cutscene work and let previews continue after an audio timeout. Validate Legacy bytes before replacement, handle mixed-case extensions and use content hashes for the conversion cache.
-
-Traffic now accounts for the footprint of crossing cars and road height after collisions. The classic editor shares the unsaved-project check and Save copy acknowledges the submitted revision.
-
-## 0.9.5
-
-Five local draft revisions, /dyomdraft recovery as a copy, unsaved-change warnings, independent undo history per project and UTF-8-safe byte limits. Back up the library index, block writes on corruption and support console recovery via dyomrebuild.
-
-## 0.9.4
-
-Rejoining guests keep their checkpoint, carried-item references and one-time pickup history across retries. Resume actor routes at the saved waypoint and timed animations with the remaining duration. Avoid reviving expired loops on remote clients.
-
 ## 0.9.3
 
-Traffic checks the road height and direction, indexes nearby obstacles every 100 ms and keeps steering per frame. Preserve pitch and roll over slopes. Protect nearby co-op guests and occupied cars during cleanup. Discard delayed spawn replies from previous runs.
+### Editor and mission library
 
-### Changed
+- The editor checks for changes every 30 seconds and keeps the five most recent local drafts across projects. Use `/dyomdraft` to list them and `/dyomdraft 1` to restore the newest as a separate copy. External audio, images and translations stay in the original package.
+- Both editor menus warn before closing or replacing an unsaved project. Each project starts with a fresh undo history. Save and Save copy acknowledge the exact revision submitted, so edits made while saving remain unsaved.
+- Mission names and other byte-limited text retain complete UTF-8 characters.
+- The server backs up the mission index and restores it automatically when possible. If recovery fails, it blocks writes. Server administrators can run `dyomrebuild` in the console to archive damaged files and rescan the missions directory.
 
-- **Mission traffic drives robotically:** instead of steering with the pedals, the host's game sets each traffic car's speed along its own heading and its turn rate every frame, following its GTA lane (pure pursuit, with the turn rate easing in and out of bends). Cars hold the lane through bends and junctions and no longer skid, spin out or get wedged. Gravity and suspension keep them on the road, so the wheels roll, the front wheels steer and the cars follow hills.
-  - **Traffic flow:** cars cruise at the road's speed, slow down for bends and turns, stop before red lights and go at green, and keep a distance to the car ahead that grows with speed. Queues at lights move off together.
-  - **Stopping for people:** cars stop for pedestrians, actors and players on their path (also ones about to step onto it) and for cars crossing their path. A car honks at a player who blocks it.
-  - **Leaving robot mode:** a car that is rammed (by a vehicle or a player) or damaged is left to the game's physics for 2–2.5 seconds, so it gets pushed and spun, and then continues if it is still upright near a lane; otherwise, or when its driver is gone or a player takes the wheel, it stays an ordinary car. A car stuck behind something for long, or at the end of the road network, is removed only when nobody sees it.
+### Traffic and collisions
+
+- The host adjusts vehicle speed and steering every frame to follow GTA lanes. Cars slow down for turns, respect traffic lights, keep a speed-dependent following distance and preserve pitch and roll on slopes.
+- Nearby obstacles are grouped by location every 100 ms. Cars account for pedestrians entering the lane and the angle of crossing vehicles. A player behind a car or on a different road level no longer blocks it.
+- After a strong impact or damage, physics takes over for 2–2.5 seconds. An upright car can resume driving on a nearby lane at the correct height. Taking the wheel ends automatic control.
+- Traffic cleanup checks for nearby co-op guests and player occupants. Late spawn replies from earlier attempts are ignored.
+
+### Co-op and checkpoints
+
+- Reconnecting guests retain their checkpoint state, carried items at the checkpoint and one-time pickup history across retries.
+- Actors resume routes at the saved waypoint and timed animations with the remaining duration. Remote clients stop restarting expired loops. Actors ignore players temporarily parked for a scene.
+
+### Replays, cutscenes and Legacy missions
+
+- Use `/dyomreplays` to check saved recordings. Within 60 seconds, `/dyomreplays clean` rechecks and removes only unchanged recordings identified as damaged. Both menus mark unreadable recordings.
+- Replays preserve attachment changes and avoid interpolating through vehicle destruction or detachment.
+- Replacing or skipping a cutscene clears pending work. A preview continues without audio after a 25-second timeout and ignores late audio.
+- Legacy imports accept mixed-case `.dat` extensions, check headers and incomplete reads, and validate downloads before replacing local files. The conversion cache detects changes even when the file size stays the same.
 
 ## 0.9.2
 
