@@ -7,10 +7,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Changed
 
-- **Mission traffic drives robotically,** like Legacy DYOM route vehicles: the host's game moves each traffic car along its GTA lane every frame instead of steering it with the pedals. Cars keep the lane through bends and junctions, face along the road, sit on the ground with their nose following slopes, and no longer skid, spin out, climb kerbs or get wedged.
+- **Mission traffic drives robotically:** instead of steering with the pedals, the host's game sets each traffic car's speed along its own heading and its turn rate every frame, following its GTA lane (pure pursuit, with the turn rate easing in and out of bends). Cars hold the lane through bends and junctions and no longer skid, spin out or get wedged. Gravity and suspension keep them on the road, so the wheels roll, the front wheels steer and the cars follow hills.
   - **Traffic flow:** cars cruise at the road's speed, slow down for bends and turns, stop before red lights and go at green, and keep a distance to the car ahead that grows with speed. Queues at lights move off together.
   - **Stopping for people:** cars stop for pedestrians, actors and players on their path (also ones about to step onto it) and for cars crossing their path. A car honks at a player who blocks it.
-  - **Leaving robot mode:** a car that is hit hard is left to the game's physics for a few seconds and then continues if it is still upright on its lane; otherwise, or when its driver is gone or a player takes the wheel, it stays an ordinary car. A car stuck behind something for long, or at the end of the road network, is removed only when nobody sees it.
+  - **Leaving robot mode:** a car that is rammed (by a vehicle or a player) or damaged is left to the game's physics for 2–2.5 seconds, so it gets pushed and spun, and then continues if it is still upright near a lane; otherwise, or when its driver is gone or a player takes the wheel, it stays an ordinary car. A car stuck behind something for long, or at the end of the road network, is removed only when nobody sees it.
 
 ## 0.9.2
 

@@ -34,7 +34,8 @@ function getElementRotation(e) return e.rx,e.ry,e.rz end
 function setElementRotation(e,x,y,z) e.rx,e.ry,e.rz = x,y,z end
 function getElementVelocity(e) return e.vx,e.vy,e.vz end
 function setElementVelocity(e,x,y,z) e.vx,e.vy,e.vz = x,y,z end
-function setElementAngularVelocity() end
+function setElementAngularVelocity(e,x,y,z) e.az = z end
+function getElementAngularVelocity(e) return 0,0,e.az or 0 end
 function getElementHealth(e) return e.health end
 function getElementBoundingBox() return -1,-2.3,-0.8,1,2.3,0.8 end
 function getElementDistanceFromCentreOfMassToBaseOfModel() return 0.6 end
@@ -47,6 +48,7 @@ function isElementSyncer() return true end
 function isVehicleBlown() return false end
 function isElementFrozen() return false end
 function isElementOnScreen() return true end
+source = nil
 function setPedControlState(p,c,v) p.controls[c] = v end
 function setPedAnalogControlState(p,c,v) p.controls[c] = v end
 local gone = {}
@@ -68,8 +70,18 @@ while not P.isReady and #timers > 0 and guard < 100000 do
 end
 assert(P.isReady,"path map loaded")
 local frame = handlers.onClientPreRender[1]
+-- the game's part: velocity moves the cars, angular velocity turns them, the road holds them up
+local function physics(dt)
+    for _,e in ipairs(elements) do
+        if e.kind == "vehicle" and not e.gone then
+            e.x,e.y = e.x+e.vx*50*dt,e.y+e.vy*50*dt
+            e.rz = (e.rz+math.deg((e.az or 0)*50*dt))%360
+        end
+    end
+end
+local function tick() now = now+20; frame(20); physics(0.02) end
 local function run(seconds)
-    for _ = 1,math.floor(seconds*50) do now = now+20; frame(20) end
+    for _ = 1,math.floor(seconds*50) do tick() end
 end
 
 -- a lane with a traffic light at its end, long enough to approach it
@@ -105,8 +117,7 @@ run(25)
 local arc,dist = along(seg,car)
 assert(dist < 0.5,"on the lane")
 assert(speed(car) < 0.1 and arc < seg.len-3 and arc > seg.len-12,("waits at the red light (%.1f m before the end)"):format(seg.len-arc))
-local _,_,laneZ = P.segPoint(seg,arc)
-assert(math.abs(car.z-(laneZ+0.6)) < 0.2,"wheels on the road")
+assert(car.driver.controls.handbrake == false and car.driver.controls.brake_reverse == 0,"no brakes locking the wheels")
 local _,_,_,dx,dy = P.segPoint(seg,arc)
 local laneHeading = (-math.deg(math.atan2(dx,dy)))%360
 assert(math.abs(((car.rz-laneHeading+180)%360)-180) < 5,"faces along the lane")
@@ -130,7 +141,7 @@ do
     local gap = 45-arcC-2.3
     assert(speed(c) < 0.1 and gap > 1.5 and gap < 8,("stops in front of the player (gap %.1f m)"):format(gap))
     local honked = false
-    for _ = 1,200 do now = now+20; frame(20); if d.controls.horn then honked = true end end
+    for _ = 1,200 do tick(); if d.controls.horn then honked = true end end
     assert(honked,"honks at a player in the way")
     playerOnRoad.gone = true
     run(6)
@@ -159,18 +170,27 @@ end
 
 -- 4. a long drive: stays on its lanes through junctions for two minutes
 local lead = queue[1][1]
-local lost = 0
+local lost,maxTurn,lastH,maxSide = 0,0,lead.rz,0
 for _ = 1,120*5 do
-    run(0.2)
+    for _ = 1,10 do
+        tick()
+        local turn = math.abs(((lead.rz-lastH+180)%360)-180)
+        if turn > maxTurn then maxTurn = turn end
+        lastH = lead.rz
+    end
     local near = P.nearestCarLane(lead.x,lead.y,lead.rz)
     if not near then lost = lost+1 end
 end
 assert(lost < 10 and not gone[lead],("follows the road network (%d samples off a lane)"):format(lost))
+assert(maxTurn < 2.0,("turns smoothly (at most %.2f degrees per frame)"):format(maxTurn))
 
--- 5. a hard hit: physics takes over
+-- 5. rammed: physics takes over for a moment, then the car drives on along its lane
 local hit = queue[3][1]
-local x0,y0 = hit.x,hit.y
-hit.health = hit.health-200
+for _,fn in ipairs(handlers.onClientVehicleCollision) do source = hit; fn(queue[2][1],600) end
+hit.vx,hit.vy = 0.1,0.05            -- the push
 run(1)
-assert(math.abs(hit.x-x0) < 0.01 and math.abs(hit.y-y0) < 0.01,"after a crash the robot lets go")
-print("Traffic robot: red lights, players, queues, two minutes of driving and crashes passed.")
+assert(hit.vx == 0.1 and hit.vy == 0.05,"while rammed the robot does not hold the car")
+hit.vx,hit.vy = 0,0
+run(8)
+assert(speed(hit) > 2 and P.nearestCarLane(hit.x,hit.y,hit.rz),"drives on along a lane afterwards")
+print("Traffic robot: red lights, players, queues, two minutes of driving, smooth turns and rams passed.")
