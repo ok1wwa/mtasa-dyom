@@ -24,6 +24,14 @@ local function isLivingPlayer(p)
         and not isPedDead(p) and getElementAlpha(p) > 0 and not getElementData(p,"dyom:incapacitated")
 end
 
+-- A rider shot dead falls off a bike, BMX or quad instead of dying in the saddle.
+local OPEN_SEATS = {Bike = true, BMX = true, Quad = true}
+local function killActor(ped, killer, weapon, bodypart)
+    local vehicle = getPedOccupiedVehicle(ped)
+    if isElement(vehicle) and OPEN_SEATS[getVehicleType(vehicle)] then removePedFromVehicle(ped) end
+    killPed(ped, killer, weapon, bodypart)
+end
+
 -- (owners and the hand-over to the player an actor fights: server_ped_sync.lua)
 
 -- Authoritative damage relay for co-op players shooting peds synced by a teammate
@@ -58,7 +66,7 @@ addEventHandler("dyom:coopPedHit", resourceRoot, function(ped, weapon, bodypart,
 
     local hp = getElementHealth(ped)
     if hp <= 0 then
-        killPed(ped, client, weapon, bodypart)
+        killActor(ped, client, weapon, bodypart)
         return
     end
 
@@ -70,7 +78,7 @@ addEventHandler("dyom:coopPedHit", resourceRoot, function(ped, weapon, bodypart,
     -- Normal actors use the damage reported by GTA, regardless of who syncs them.
     local newHp = firearmHead and headshotMode == "instant" and 0 or (hp - loss)
     if newHp <= 0.1 then
-        killPed(ped, client, weapon, bodypart)
+        killActor(ped, client, weapon, bodypart)
     else
         setElementHealth(ped, newHp)
         local owner = getElementSyncer(ped)
@@ -92,7 +100,7 @@ addEventHandler("dyom:headshotKill", resourceRoot, function(ped, weapon)
     local px, py, pz = getElementPosition(client)
     local tx, ty, tz = getElementPosition(ped)
     if (px - tx) ^ 2 + (py - ty) ^ 2 + (pz - tz) ^ 2 > 180 * 180 then return end
-    killPed(ped, client, weapon, 9)
+    killActor(ped, client, weapon, 9)
 end)
 
 addEventHandler("onPlayerQuit", root, function()
