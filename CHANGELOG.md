@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## Unreleased
+
+- Actors and the player can use different DFF/TXD appearances for the same weapon ID. Both editor styles support selection, and co-op clients share fallback decisions.
+- The mission guides in `actors/`, `vehicles/` and `weapons/` now list IDs and names. Saving updates untouched templates and preserves edited guides.
+
 ## 0.9.4 - Mission Assets
 
 ### Added

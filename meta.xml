@@ -19,6 +19,7 @@
  <script src="cameras.lua" type="shared" />
  <script src="server_vehicle_trunk.lua" type="server" />
  <script src="mission_zip.lua" type="server" />
+ <script src="client/editor_skin_names.lua" type="shared" />
  <script src="server_mission_packages.lua" type="server" />
  <script src="server_ped_sync.lua" type="server" />
  <script src="server_library.lua" type="server" />
@@ -48,7 +49,6 @@
  <file src="client/openeditor.wav" />
  <script src="client/editor_audio.lua" type="client" />
  <script src="client/editor_layout.lua" type="client" />
- <script src="client/editor_skin_names.lua" type="client" />
  <script src="client/editor_asset_preview.lua" type="client" />
  <script src="client/editor_player_preview.lua" type="client" />
  <file src="client/invisible.dff" />
@@ -110,6 +110,7 @@
  <script src="client/vehicle_colors.lua" type="client" />
  <script src="client/vehicle_workshop.lua" type="client" />
  <script src="client/mission_assets.lua" type="client" />
+ <script src="client/mission_weapons.lua" type="client" />
  <script src="client/mission_models.lua" type="client" />
  <script src="client/mission_package_editor.lua" type="client" />
  <script src="client/inspector.lua" type="client" />

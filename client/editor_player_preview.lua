@@ -227,8 +227,8 @@ function V.style(ped,outfit,fat,muscle)
     end
 end
 
-function V.set(model,outfit,weapon,fat,muscle)
-    if appearance and appearance.model==model and appearance.outfit==outfit and appearance.weapon==weapon
+function V.set(model,outfit,weapon,fat,muscle,variant)
+    if appearance and appearance.model==model and appearance.outfit==outfit and appearance.weapon==weapon and appearance.variant==variant
         and appearance.fat==fat and appearance.muscle==muscle then return end
     if dressing and not animation and appearance and model==appearance.model then
         if capture then capture.styledAt=nil end
@@ -238,7 +238,7 @@ function V.set(model,outfit,weapon,fat,muscle)
         status = nil
         resetCamera()
     end
-    appearance = {model=model,outfit=outfit,weapon=weapon,fat=fat,muscle=muscle}
+    appearance = {model=model,outfit=outfit,weapon=weapon,fat=fat,muscle=muscle,variant=variant}
 end
 
 local function canCapture()
@@ -297,7 +297,10 @@ addEventHandler("onClientPreRender",root,function(ms)
             if not animation and appearance.model==0 then
                 V.style(ped,appearance.outfit,appearance.fat,appearance.muscle)
             end
-            if not animation and not dressing and appearance.weapon>0 then givePedWeapon(ped,appearance.weapon,1,true) end
+            if not animation and not dressing and appearance.weapon>0 then
+                givePedWeapon(ped,appearance.weapon,1,true)
+                DyomMissionModels.previewWeapon(ped,appearance.variant)
+            end
             capture.styledAt = capture.frames
         end
         if dressing and not animation then

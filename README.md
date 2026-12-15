@@ -35,6 +35,14 @@ Open **Select vehicles**, choose **Mission vehicles** and click **Refresh**. The
 
 If you leave out the number, the editor tries to recognise the GTA model name. If it can't find a match, choose the base yourself. Pick a vehicle with the right body type and seating layout. The workshop disables upgrade parts and rims for custom vehicles. You can still adjust colours, paintjobs, plates, headlights and doors where the model supports them.
 
+### Choosing weapon appearances per character
+
+Save your mission to generate the ID lists in `actors/README.txt`, `vehicles/README.txt` and `weapons/README.txt`. Saving updates unchanged templates and preserves your own notes.
+
+Place `24_Red.dff`, `24_Red.txd`, `24_Blue.dff` and `24_Blue.txd` in `weapons/`. Use the weapon ID (`24`) as the prefix. The model ID (`348`) is listed for reference. Click **Mission files → Check mission files**. In **Actors → Combat settings → Weapon**, choose Red for one actor and Blue for another, then apply each change. In the classic menu press Space on **Weapon**. Select the ordinary entry to restore the GTA appearance.
+
+**Player → Primary weapon** sets the shared appearance for co-op players. Only the held model changes. Ground pickups and actors with random weapons use the original models. The ZIP includes all pairs, while gameplay downloads only selected variants.
+
 ### Adding sound, pictures and translations
 
 For recorded dialogue or music, place MP3, OGG or WAV files in `audio/`. Open **Mission files** and click **Refresh audio**. You can then use a track as background music, play it during an objective or cutscene, or attach it to a sound source in the world.

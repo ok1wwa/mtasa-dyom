@@ -308,6 +308,11 @@ local function cleanMission(m,legacyLimits)
         ammo = clamp(int(pl.ammo, 100, 99999), 0, 99999),
         health = clamp(int(pl.health, 100, 200), 1, 200),
     }
+    if pl.customWeapon then
+        local id,base=D.weaponVariant(pl.customWeapon)
+        if not id or base~=c.player.weapon then return nil,"Invalid player weapon variant." end
+        c.player.customWeapon=id
+    end
     if pl.customModel then
         c.player.customModel=D.assetName(pl.customModel)
         if not c.player.customModel then return nil,"Invalid mission skin." end
@@ -357,6 +362,11 @@ local function cleanMission(m,legacyLimits)
             row.special,row.model="None",7
         end
         row.weapon = weaponAllowed(w) and w or 0
+        if p.customWeapon then
+            local id,base=D.weaponVariant(p.customWeapon)
+            if not id or base~=row.weapon then return nil,"Invalid actor weapon variant." end
+            row.customWeapon=id
+        end
         if p.group == nil and p.hostile == true then row.group = "enemy1" end
         row.group = D.enemy(row.group) or row.group
         if row.dual and not D.dualStats[row.weapon] then return nil,"Akimbo needs weapon 22, 26, 28 or 32." end
@@ -1111,6 +1121,9 @@ local function startActor(s, data)
     end
     local ped = track(s,s.all,createPed(data.model,data.x,data.y,data.z,data.rot),data.interior)
     if not ped then return nil end
+    if data.customWeapon and not data.randomWeapon then
+        setElementData(ped,"dyom:weaponVariant",{s.dim,data.customWeapon},true,"deny")
+    end
     if data.customModel and not data.randomSkin then
         setElementData(ped,"dyom:missionModel",{s.dim,data.customModel,data.model},true,"deny")
     end
@@ -3300,6 +3313,7 @@ end
 local function leaveGuest(s,p,restore,notify)
     Packages.clear(p,"run")
     if s.m.player.customModel and isElement(p) then removeElementData(p,"dyom:missionModel") end
+    if s.m.player.customWeapon and isElement(p) then removeElementData(p,"dyom:weaponVariant") end
     if s.pendingAssets then s.pendingAssets[p]=nil end
     revealGuest(s,p)
     if s.parked and s.parked[p] then
@@ -3352,6 +3366,7 @@ function stopMission(p, restore, silent)
     running[p] = nil
     Assets.cancelReturns(s)
     if s.m.player.customModel and isElement(p) then removeElementData(p,"dyom:missionModel") end
+    if s.m.player.customWeapon and isElement(p) then removeElementData(p,"dyom:weaponVariant") end
     Packages.clear(p,"run")
     if isElement(p) then removeElementData(p,"dyom:incapacitated") end
     returnHost(s)
@@ -3389,6 +3404,7 @@ local function spawnParticipant(s,p,offset)
     if not spawnPlayer(p,x,y,st.z,st.rot,skin,st.int,s.dim,getPlayerTeam(p) or nil) then
         return false,"Could not spawn a mission player."
     end
+    if pl.customWeapon then setElementData(p,"dyom:weaponVariant",{s.dim,pl.customWeapon},true,"deny") end
     if pl.customModel and not s.guestSkins[p] and not s.teleportSkin then
         setElementData(p,"dyom:missionModel",{s.dim,pl.customModel,skin},true,"deny")
     elseif pl.customModel then
@@ -3429,6 +3445,7 @@ function Assets.init(s)
     s.modelKeys,s.fallbacks={},{}
     local visuals=s.package.visuals or {}
     for id in pairs(visuals.actors or {}) do s.modelKeys[D.modelKey("actors",id,7)]=true end
+    for id,row in pairs(visuals.weapons or {}) do s.modelKeys[D.modelKey("weapons",id,row.model)]=true end
     for id,row in pairs(visuals.vehicles or {}) do
         for base in pairs(row.bases) do s.modelKeys[D.modelKey("vehicles",id,base)]=true end
     end
@@ -3492,6 +3509,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
         for _,guest in ipairs(old.members) do
             Packages.clear(guest,"run")
             if old.m.player.customModel then removeElementData(guest,"dyom:missionModel") end
+            if old.m.player.customWeapon then removeElementData(guest,"dyom:weaponVariant") end
             guests[guest] = nil
             removeElementData(guest,"dyom:incapacitated")
         end

@@ -369,6 +369,36 @@ end
 
 local weaponIds = D.weaponIds
 
+local function characterWeapon(label,character,change)
+    local list=weaponIds(0)
+    local names={}
+    for _,row in ipairs(DyomMissionModels.rows("weapons")) do
+        if not row.error then
+            list[#list+1]=row.id
+            names[row.id]=weaponLabel(row.weapon).." / "..row.name
+        end
+    end
+    local function get() return character.customWeapon or character.weapon or 0 end
+    local function set(value)
+        local id,base=D.weaponVariant(value)
+        change(base or value,id)
+    end
+    local function name(value)
+        if type(value)=="string" then return names[value] or value end
+        return weaponLabel(value)
+    end
+    return cycleItem(label,list,get,set,name,function()
+        push(function()
+            local items,initial={},1
+            for i,value in ipairs(list) do
+                if value==get() then initial=i end
+                items[i]=link(name(value),function() set(value); pop() end)
+            end
+            return {title="Weapons",header=label,items=items,initial=initial}
+        end)
+    end)
+end
+
 local function optionLabel(field,item)
     if field.optionLabel then return field.optionLabel(item) end
     local key = field.key
@@ -426,6 +456,12 @@ local function fieldItem(field,draft,setValue,catalogue)
             end,
             left=function() set("") end,
         }
+    end
+    if key=="weapon" and catalogue and catalogue.kind=="ped" then
+        return characterWeapon(label,draft,function(base,id)
+            draft.customWeapon=id
+            set(base)
+        end)
     end
     if field.min and (key == "weapon" or (field.max == 46 and tostring(label):find("[Ww]eapon"))) then
         local list = weaponIds(field.min)
@@ -626,7 +662,7 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
         draft[field.key] = value
     end
     local catalogue = preview and preview.catalogue
-    if catalogue then draft.customModel=row.customModel end
+    if catalogue then draft.customModel=row.customModel; draft.customWeapon=row.customWeapon end
     local entry
     local function setValue(field,value)
         draft[field.key] = value
@@ -639,6 +675,7 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     local function collect(ignorePosition)
         local result = {}
         if catalogue then result.customModel=draft.customModel or false end
+        if catalogue and catalogue.kind=="ped" then result.customWeapon=draft.customWeapon or false end
         for index,field in ipairs(shown) do
             local key = field.key
             if not (ignorePosition and (key == "x" or key == "y" or key == "z" or key == "interior")) then
@@ -1017,7 +1054,9 @@ function pages.player()
             function(value) return player().customModel or ("%s (%d)"):format(skinNames[value] or "?",value) end,function()
                 P.browsePlayerSkins(player(),function(item) a.setSkin(item.model,item.customModel) end)
             end),
-        cycleItem("Weapon",weaponIds(0),function() return player().weapon or 0 end,setPlayer("weapon"),weaponLabel),
+        characterWeapon("Weapon",player(),function(base,id)
+            a.setMission(nil,{weapon=base,customWeapon=id or false})
+        end),
         numberItem("Ammo",function() return player().ammo or 100 end,function(value) setPlayer("ammo")(math.floor(value)) end,0,99999,10),
         cycleItem("Health",healthValues,function() return player().health or 100 end,setPlayer("health")),
         numberItem("Armour",function() return player().armour or 0 end,function(value) setPlayer("armour")(math.floor(value)) end,0,100,5),

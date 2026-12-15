@@ -582,6 +582,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   pane = guiCreateScrollPane(12,30,w-24,paneHeight,false,frame)
  end
  local controls,weaponRows,manualValues = {},{},{}
+ local variants,variantControl
  local animationMenus,animationLabels,readClothes = {},{},nil
  local modelControl,readTarget
  local dependents,lists = {},{}
@@ -742,12 +743,17 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end
  elseif field.key == "weapon" then
  control = guiCreateComboBox(inputX,y,w-inputX-48,124,"",false,pane)
+ if preview and preview.catalogue and preview.catalogue.kind=="ped" then
+ variantControl=control
+ weaponRows[i],variants=DyomWeaponVariants.menu(control,value,row.customWeapon,0)
+ else
  weaponRows[i] = {}
  for _,id in ipairs(D.weaponIds(field.min)) do
  local name = id == 0 and "Unarmed" or getWeaponNameFromID(id)
  local index = guiComboBoxAddItem(control,name)
  weaponRows[i][index] = id
  if id == value then guiComboBoxSetSelected(control,index) end
+ end
  end
  elseif field.values then
  local visibleCount = math.min(5,#field.values)
@@ -994,6 +1000,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end
  if preview and preview.catalogue then
   result.customModel=result.model==customBase and customModel or false
+  if variants then result.customWeapon=variants[guiComboBoxGetSelected(variantControl)] or false end
  end
  return result
  end

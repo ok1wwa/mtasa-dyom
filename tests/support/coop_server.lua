@@ -52,6 +52,9 @@ DyomTrunk={closeMission=noop}
 DyomLegacy={playRandom=noop}
 DyomCameras={stop=noop}
 dofile("options.lua")
+dofile("client/editor_skin_names.lua")
+function getVehicleNameFromModel(id) return id==411 and "Infernus" or nil end
+function getWeaponNameFromID(id) return "Item "..id end
 dofile("server_mission_packages.lua")
 dofile("server_library.lua")
 dofile("server_retry.lua")

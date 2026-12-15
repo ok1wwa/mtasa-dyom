@@ -1,6 +1,20 @@
 DYOM MTA 0.9.4
 Rozbudowa dołączonego resource’u dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
 
+Własne modele broni i listy ID
+- Zapisz misję. W actors/README.txt, vehicles/README.txt i weapons/README.txt
+  znajdziesz odpowiednie ID i nazwy z MTA. Edytor uzupełni starsze,
+  niezmienione instrukcje. Pliki z własnymi notatkami zostaną zachowane.
+- Do weapons/ dodaj np. 24_Red.dff i 24_Red.txd oraz 24_Blue.dff i 24_Blue.txd.
+  Pierwsza liczba to ID broni (24), a nie ID modelu GTA (348).
+- Wybierz Mission files > Check mission files. W Actors > Combat settings
+  wybierz wariant w polu Weapon i kliknij Apply changes. Drugiemu aktorowi
+  możesz przypisać inny wariant tego samego ID. Zwykła pozycja przywraca
+  wygląd GTA. W menu klasycznym otwórz listę Weapon spacją.
+- W Player > Primary weapon ustawisz wspólny wariant dla graczy w co-opie.
+  Zmiana dotyczy wyglądu w dłoni. Przedmioty na ziemi i aktorzy z losową
+  bronią zachowują standardowe modele. Eksport ZIP obejmuje wszystkie pary.
+
 Zmiany w 0.9.4 – Mission Assets
 - Po zapisie zajrzyj do katalogu misji na serwerze. W każdym podfolderze
   znajdziesz instrukcję README.txt. Edytor zachowuje własne zmiany w niej.
