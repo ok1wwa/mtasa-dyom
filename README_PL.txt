@@ -1,5 +1,10 @@
-DYOM MTA 0.9.5.17 – Gamemode Foundation
+DYOM MTA 0.9.5.18 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.18
+- Fly mode i No clip automatycznie chronią przed obrażeniami podczas lotu.
+  Po wyłączeniu lotu w powietrzu ochrona przed upadkiem trwa do lądowania.
+  Ręczne ustawienie God mode pozostaje bez zmian.
 
 Zmiany w 0.9.5.17
 - W Ustawieniach menu głównego zmienisz skróty powrotu do menu (F1),

@@ -44,7 +44,15 @@ local function exercise(w,h,pl)
     function resetFarClipDistance() clip=nil end
     function guiCreateEdit(l,t,_,_,text) edit={text=text,x=l,y=t}; return edit end
     function guiSetPosition(el,l,t) el.x,el.y=l,t end
-    cancelEvent=noop
+    local cancelled,grounded,wet=false,true,false
+    function cancelEvent() cancelled=true end
+    function isPedOnGround() return grounded end
+    function isElementInWater() return wet end
+    local function protected(cause)
+        cancelled=false
+        emit("onClientPlayerDamage",nil,cause,3,200)
+        return cancelled
+    end
     function guiGetText(box) return box.text end
     function guiGetVisible() return visible end
     function isCursorShowing() return cursor end
@@ -180,7 +188,7 @@ local function exercise(w,h,pl)
     T.toggleFly()
     assert(T.state.fly=="fly" and not cursor and not T.isOpen())
     T.toggleFly()
-    assert(not T.state.fly)
+    assert(not T.state.fly and T.state.god and protected(51))
     isChatBoxInputActive=yes
     T.toggleFly()
     isChatBoxInputActive=no
@@ -225,14 +233,42 @@ local function exercise(w,h,pl)
     testing=true
     assert(collisions and not T.state.god and weather==4 and clouds and not fog)
     emit("dyom:playStarted",localPlayer,{},"Test",true)
+    assert(not protected(54) and not protected(51))
     emit("dyom:objective","Check",0,1)
     dyomInputUses=function(k) return k=="r" end
     T.toggleFly()
     assert(not T.state.fly)
     dyomInputUses=no
+    -- Protection stays independent of the manual toggle. A long fall must
+    -- remain safe even if contact is reported before the damage event.
+    for _,mode in ipairs({"fly","noclip"}) do
+        if mode=="fly" then T.toggleFly() else T.fly(mode) end
+        grounded=false
+        assert(T.state.fly==mode and not T.state.god and protected(51) and protected(54))
+        if mode=="fly" then T.toggleFly() else T.fly(nil) end
+        assert(not T.state.god and not protected(51))
+        now=now+12000
+        emit("onClientPreRender",16)
+        assert(protected(54))
+        grounded=true
+        emit("onClientPreRender",16)
+        assert(protected(54) and not protected(51))
+        now=now+500
+        emit("onClientPreRender",16)
+        assert(not protected(54))
+    end
+    grounded=false
     T.toggleFly()
-    assert(T.state.fly=="fly")
     T.toggleFly()
+    wet=true
+    emit("onClientPreRender",16)
+    wet,grounded=false,true
+    assert(not protected(54))
+    T.toggleFly()
+    T.toggleFly()
+    assert(protected(54))
+    emit("onClientPlayerSpawn")
+    assert(not protected(54))
     T.toggle()
     click("Mission debug","Diagnostyka misji")
     click("Skip objective","Pomiń cel")
@@ -245,7 +281,7 @@ local function exercise(w,h,pl)
     T.toggle()
     click("Freecam")
     assert(done and not cursor)
-    now=900
+    now=now+550
     assert(T.cameraTeleport({x=11,y=12,z=13}) and sent[2]==11)
     T.toggle()
     click("Camera tools","Kamera")
@@ -273,7 +309,7 @@ local function exercise(w,h,pl)
     emit("dyom:playStarted",localPlayer,{},"Saved",false)
     T.toggle()
     T.toggleFly()
-    assert(not T.state.fly and not T.isOpen() and not T.available())
+    assert(not T.state.fly and not T.isOpen() and not T.available() and not protected(54))
     testing=false
     emit("dyom:ended")
     emit("dyom:screen","menu","Guest","Home",22003)

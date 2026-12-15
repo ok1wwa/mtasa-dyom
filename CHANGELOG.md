@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.18 - Gamemode Foundation
+
+- Fly mode and No clip prevent damage while active. Turning flight off midair keeps fall protection through landing without changing manual God mode.
+
 ## 0.9.5.17 - Gamemode Foundation
 
 - Settings now lets players rebind Return to menu, Developer tools, Test mission, Exit mission and Editor menu. Bindings persist locally and reject duplicate keys.
