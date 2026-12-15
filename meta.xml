@@ -153,6 +153,7 @@
  <script src="client/audio.lua" type="client" />
  <script src="client/music.lua" type="client" />
  <script src="client/phone.lua" type="client" />
+ <file src="client/ui/gif.html" />
  <script src="client/pictures.lua" type="client" />
  <script src="client/object_sound.lua" type="client" />
  <script src="client/object_route.lua" type="client" />

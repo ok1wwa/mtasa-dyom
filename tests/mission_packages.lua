@@ -335,16 +335,21 @@ assert(not P.files(visual,"{}"))
 put("actors/Bad.dff",nil)
 put("vehicles/Bad.txd",nil)
 put("images/bad.jpg",nil)
+local gif="GIF89a\1\0\1\0\128\0\0\0\0\0\255\255\255,\0\0\0\0\1\0\1\0\0\2\2D\1\0;"
+put("images/Intro.GIF",gif)
+assert(DyomOptions.pictureUrl("image:Intro.GIF")=="image:intro.gif")
 local mission={packageFolder=visual,player={customModel="guard"},peds={{customModel="guard"}},
     vehicles={{customModel="411_a",model=411},{customModel="411_b",model=411}},
-    objectives={{type="picture",image="image:photo.jpg"}}}
+    objectives={{type="picture",image="image:photo.jpg"},{type="picture",image="image:intro.gif"}}}
 local result=P.prepare(mission)
-assert(#result.used==7 and #result.issues==0)
+assert(result.visuals.images["intro.gif"].token:match("^asset:gif:"))
+assert(#result.used==8 and #result.issues==0)
 assert(result.visuals.vehicles["411_a"].bases["411"] and not result.visuals.vehicles.custom)
 assert(result.visuals.images["photo.jpg"].token:match("^asset:jpg:"))
 for _,file in ipairs(result.used) do assert(not file.name:find("README")) end
 local exported={}
 for _,file in ipairs(assert(P.files(visual,"{}"))) do exported[file.name]=file.data end
+assert(exported["images/Intro.GIF"]==gif)
 assert(exported["actors/README.txt"]=="Keep me" and exported["README.txt"])
 assert(exported["vehicles/Custom.DFF"] and exported["vehicles/vehicles.xml"] and exported["images/card.png"])
 assert(exported["subtitles/pl.json"]=="new" and exported["text/pl.json"]=="old")
