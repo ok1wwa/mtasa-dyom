@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.9 - Gamemode Foundation
+
+- **Optional: Player** now includes **Pager** with three skins, scrolling text and subtitle translations.
+- **Optional: Actors** now includes **Photograph dead actor**. Set the actor ID and camera range. Any team member can take the photo once the actor is dead.
+
 ## 0.9.5.8 - Gamemode Foundation
 
 - The main menu uses a charcoal panel, cream Bungee lettering and a gold highlight with an arrow. Sign-in, registration, co-op, replays and settings share the same style.
