@@ -1,6 +1,11 @@
 -- Real 0.9.5 account gate, runtime and dimension allocation; only MTA is simulated.
 local events,commands,timers=assert(loadfile("tests/support/coop_server.lua"))("gamemode")
 local accounts,players={},{}
+local reveals={}
+function fadeCamera(player,visible,duration)
+    assert(visible and duration==0,"timed camera fade changes GTA volume")
+    reveals[player]=(reveals[player] or 0)+1
+end
 local noop=function() end
 local function no() return false end
 getElementsByType=function() return players end
@@ -166,6 +171,14 @@ DyomCore.start(host,m,false)
 assert(host.shown==shown,"retry showed menu")
 emit(host,"stop")
 assert(host.dim==100 and not host.frozen and host.shown==shown)
+-- Success returns to the editor while the 9.4 s jingle is still playing.
+DyomCore.start(host,m,false)
+timers[1200]()
+local before=reveals[host]
+DyomCore.advance(host)
+assert(DyomCore.running[host].done and reveals[host]==before)
+timers[6000]()
+assert(not DyomCore.running[host] and host.dim==100 and reveals[host]==before+1)
 emit(host,"editor",false)
 assert(host.screen=="menu" and host.dim==0 and host.frozen)
 emit(guest,"editor",false)

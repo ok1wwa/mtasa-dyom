@@ -250,3 +250,28 @@ addCommandHandler("dyomaudiostatus",function()
 end)
 
 addEventHandler("onClientResourceStop",resourceRoot,A.stopAll)
+
+-- GTA's world mixer is separate from playSound and /dyommusic. Only reset
+-- per-client filters on request, since other resources may own those filters.
+local worldEvents
+local function countWorldSound()
+    worldEvents = worldEvents + 1
+end
+
+addCommandHandler("dyomsfx",function(_,action)
+    if worldEvents then return say("World sound test already running.") end
+    if action=="reset" then
+        local world = resetWorldSounds()
+        local ambient = resetAmbientSounds()
+        say(("Reset GTA sound filters: world=%s, ambient=%s"):format(tostring(world),tostring(ambient)))
+    end
+    say(("GTA archives: GENRL=%s, FEET=%s. Walk or drive for 5 seconds."):format(
+        tostring(getSFXStatus("genrl")),tostring(getSFXStatus("feet"))))
+    worldEvents = 0
+    addEventHandler("onClientWorldSound",root,countWorldSound)
+    setTimer(function()
+        removeEventHandler("onClientWorldSound",root,countWorldSound)
+        say(("GTA world sound events in 5 s: %d"):format(worldEvents))
+        worldEvents = nil
+    end,5000,1)
+end)

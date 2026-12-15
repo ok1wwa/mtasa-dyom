@@ -63,7 +63,7 @@ local function spawn(p,dim)
         return false
     end
     setCameraTarget(p,p)
-    fadeCamera(p,true)
+    fadeCamera(p,true,0)
     return true
 end
 

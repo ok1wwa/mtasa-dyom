@@ -3114,7 +3114,9 @@ local function restorePlayer(p,v)
     takeAllWeapons(p)
     for _, weapon in ipairs(v.weapons) do giveWeapon(p,weapon[1],weapon[2],false) end
     setPedWeaponSlot(p,v.slot)
-    fadeCamera(p,true)
+    -- Native timed fades also ramp GTA audio. Restore the camera immediately,
+    -- even when the previous view was still fading out.
+    fadeCamera(p,true,0)
     -- A missing target can be a transient death/respawn view. Never pin the camera there.
     setCameraTarget(p,isElement(v.target) and v.target or p)
 end
@@ -3328,7 +3330,7 @@ end
 local function spectate(s,player)
     local teammate = availableTeammate(s,player)
     if teammate then setCameraTarget(player,teammate) end
-    fadeCamera(player,true)
+    fadeCamera(player,true,0)
 end
 
 local function tryRescue(s,helper)
@@ -3467,7 +3469,7 @@ local function spawnParticipant(s,p,offset)
     setPedWearingJetpack(p,false)
     setPedArmor(p,pl.armour)
     takeAllWeapons(p)
-    fadeCamera(p,true)
+    fadeCamera(p,true,0)
     setCameraTarget(p,p)
     setStartHealth(p,pl.health)
     setPedStat(p,21,pl.fat)

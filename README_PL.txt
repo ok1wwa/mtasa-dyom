@@ -103,6 +103,10 @@ Tworzenie misji
   Animację widać też podczas przenoszenia kopii i po powrocie w jej zasięg.
 - Przyciemnienie obrazu podczas ładowania i na początku cutscenki
   nie zmienia głośności dźwięków GTA.
+- Jeśli nie słychać kroków lub silników, wpisz /dyomsfx i chodź lub jedź
+  przez 5 sekund. Wynik pokazuje dostępność archiwów GTA oraz liczbę zdarzeń
+  dźwiękowych, bez pomiaru głośności. /dyomsfx reset przywraca domyślne
+  filtry dźwięków świata i otoczenia w kliencie MTA i powtarza test.
 
 Narzędzia twórcy
 - F2 otwiera Narzędzia twórcy w edytorze i podczas testu własnego szkicu.
