@@ -1476,11 +1476,22 @@ local function moveObjective(dir)
     layout.selectRows(layout.objectives,{j},j,true)
 end
 
+local function clockField(control, default, maximum)
+    return math.max(0,math.min(maximum,math.floor(fieldNum(control,default))))
+end
+
+function editor.previewEnvironment()
+    if not editor.active or editor.testing then return end
+    -- Leave the current preview intact while a time field is being replaced.
+    if not fieldNum(gui.hour) or not fieldNum(gui.minute) then return end
+    DyomEnvironment.apply(fieldNum(gui.weather,0),clockField(gui.hour,12,23),clockField(gui.minute,0,59))
+end
+
 function syncMeta()
     M.name = fieldText(gui.name)
     M.reward = guiCheckBoxGetSelected(gui.rewardEnabled) and fieldNum(gui.reward,0) or 0
     M.weather = fieldNum(gui.weather, 0)
-    M.hour = fieldNum(gui.hour, 12)
+    M.hour = clockField(gui.hour,12,23)
     if gui.timerMode then
         M.timerMode = gui.timerMode.get()
         M.timerSeconds = math.max(5,math.floor(fieldNum(gui.timerSeconds,600)))
@@ -1488,7 +1499,7 @@ function syncMeta()
     M.player.weapon = fieldNum(gui.pWeapon,0)
     if gui.weaponVariants then M.player.customWeapon=gui.weaponVariants[guiComboBoxGetSelected(gui.pWeapon)] end
     M.player.ammo = fieldNum(gui.pAmmo,100)
-    M.player.minute = math.max(0,math.min(59,math.floor(fieldNum(gui.minute,0))))
+    M.player.minute = clockField(gui.minute,0,59)
     if M.player.equippedWeapon~=nil then M.player.equippedWeapon=D.initialEquipped(M.player) end
 end
 
@@ -1622,6 +1633,7 @@ local function applyMissionToGui()
     combos[gui.pWeapon],gui.weaponVariants=DyomWeaponVariants.menu(gui.pWeapon,pl.weapon or 0,pl.customWeapon,0)
     guiSetText(gui.pAmmo, tostring(pl.ammo or 100))
     guiSetText(gui.minute,tostring(pl.minute or 0))
+    editor.previewEnvironment()
     gui.playerPanel.load()
     refresh()
 end
@@ -2408,6 +2420,18 @@ local function buildPickups(page)
     gui.pickupSelectionChanged=function() form.show() end
 end
 
+function editor.bindEnvironmentFields()
+    addEventHandler("onClientGUIComboBoxAccepted",gui.weather,editor.previewEnvironment,false)
+    for _,control in ipairs({gui.hour,gui.minute}) do
+        addEventHandler("onClientGUIChanged",control,editor.previewEnvironment,false)
+        addEventHandler("onClientGUIBlur",control,function()
+            syncMeta()
+            guiSetText(source,tostring(source == gui.hour and M.hour or M.player.minute))
+            editor.previewEnvironment()
+        end,false)
+    end
+end
+
 local function buildGui()
     local shell = DyomLayout
     gui.window = shell.window
@@ -2434,10 +2458,7 @@ local function buildGui()
     gui.hour = edit(shell.settings,M.hour,249,220,37)
     rowLabel(shell.settings,"Min",296,220,30)
     gui.minute = edit(shell.settings,M.player.minute or 0,330,220,40)
-    addEventHandler("onClientGUIBlur",gui.minute,function()
-        syncMeta()
-        guiSetText(gui.minute,tostring(M.player.minute))
-    end,false)
+    editor.bindEnvironmentFields()
 
     local missionDescriptionLabel=label(tMission,"Description",11,90,369)
     guiSetFont(missionDescriptionLabel,"default-normal")
@@ -3241,8 +3262,9 @@ addEventHandler("dyom:ended", resourceRoot, function()
         layout.setVisible(true)
         showCursor(true)
         refresh()
+        editor.previewEnvironment()
     end
-end)
+end,true,"low") -- Run after the mission HUD restores the original environment.
 
 -------------------------------------------------------------------------------
 -- Commands / keys
@@ -3279,6 +3301,7 @@ addCommandHandler("dyom", function()
     triggerServerEvent("dyom:editor", resourceRoot, editor.active)
     if editor.active then
         editor.testing = false
+        editor.previewEnvironment()
         layout.setVisible(true)
         showCursor(true)
         rebuildPreview()
@@ -3292,6 +3315,7 @@ addCommandHandler("dyom", function()
         showCursor(isElement(listGui.window) and guiGetVisible(listGui.window) or false)
         clearPreview()
         DyomMissionModels.release()
+        DyomEnvironment.restore()
         say("Editor OFF.")
     end
 end)
