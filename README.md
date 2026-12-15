@@ -30,14 +30,14 @@ For an existing installation, replace `meta.xml` along with the scripts and asse
 
 - Sign in with an account on **this server** or create one. Use Tab to move between fields and Enter to submit. Only the username can be remembered. An existing MTA login survives a resource restart.
 - Chat stays hidden in the login and main menus. Entering the editor or a mission restores your prior chat visibility.
-- **F1** returns to the main menu from the editor, mission list or Legacy browser. During a mission or test, press F1 again within eight seconds to confirm. If the host leaves, the session ends for everyone. F6 ends a test and returns to the editor.
+- **F1** returns to the main menu from the editor, mission list or Legacy browser. During a mission or test, press F1 again within eight seconds to confirm. If the host leaves, the session ends for everyone. F4 ends a test and returns to the editor.
 - Move the pointer over a main menu entry to highlight it in gold. Click to open it. Use **Back** or Esc to go up one level.
 - **Play missions** opens the local library. **My missions** filters by the signed-in author. Search by mission name or author and use the arrows to change pages. Click a row to select it, then choose an action. Deleting a mission requires confirmation.
 - **DYOM Legacy** lists original .dat missions. Select a partner before inviting them. Leave the mission unselected for a random online invitation. Start the session from **Co-op**.
-- **Settings** opens your local preferences over the panorama. Adjust **Text size** from 80% to 140% with a live sample, switch **Menu style** between Modern and Classic, or rebind **Editor menu** (U), **Return to menu** (F1), **Developer tools** (F2), **Test mission** (F5) and **Exit mission** (F6). Click a key and press an unused replacement. Esc cancels key selection. The shortcut references below use the default keys. Changes save automatically on your computer.
+- **Settings** opens your local preferences over the panorama. Adjust **Text size** from 80% to 140% with a live sample, switch **Menu style** between Modern and Classic, or rebind **Editor menu** (U), **Return to menu** (F1), **Developer tools** (F2), **Test mission** (F3) and **Exit mission** (F4). Click a key and press an unused replacement. Esc cancels key selection. The shortcut references below use the default keys. Changes save automatically on your computer.
 - **Replays** opens your local recordings without starting the editor. Choose a recording and select **Play**. Backspace takes you back to the list and F1 opens the main menu. **Playback controls** lists the camera and audio shortcuts.
 - **Co-op** opens the lobby. Choose a saved mission and a player, then click **Invite**. You can invite up to three guests. Click **Start co-op** once someone accepts. **Back** keeps the lobby open. Use **Cancel lobby** as host or **Leave lobby** as guest to exit.
-- **Mission editor** opens the editor. F7 or `/dyom` opens or closes the editor. Its private dimension stays reserved during F5 tests. A session started from the editor returns there, a session started from the main menu returns to the menu. Use `/exitmission` to leave a mission.
+- **Mission editor** opens the editor. F7 or `/dyom` opens or closes the editor. Its private dimension stays reserved during F3 tests. A session started from the editor returns there, a session started from the main menu returns to the menu. Use `/exitmission` to leave a mission.
 - A disconnected guest can sign back into the same account on the same device within 10 minutes and select **Rejoin**, or use `/dyomrejoin`. Log out from the main menu.
 
 ### Developer Tools
@@ -49,7 +49,7 @@ Press **F2** while editing or testing your draft. In either editor style, drag t
 - **Mission debug** shows IDs, routes, trigger radii and coordinates. During a test you can skip a step or rebuild the test from that objective. This uses the editor's Play from selected logic. Earlier actions and inventory changes are not replayed.
 - **Camera tools** includes a clean cinematic view. In Freecam, scroll for FOV, click to teleport, press Enter to capture a frame or Backspace to cancel. F2 → Camera tools lets you save up to eight frames or explicitly add a cutscene. Named frames and locations stay on your computer, separated by account and server.
 
-F5 suspends preview settings. Tools can be enabled separately during a draft test. F6 restores the editor settings. Neither Developer Tools nor the manual Jetpack switch requires Admin.
+F3 suspends preview settings. Tools can be enabled separately during a draft test. F4 restores the editor settings. Neither Developer Tools nor the manual Jetpack switch requires Admin.
 
 ### Key input objective
 
@@ -61,7 +61,7 @@ Edit [gamemode/config.lua](gamemode/config.lua) and restart DYOM. Set `registrat
 
 ### Verification
 
-Run the Lua 5.1 tests from the project root with `for t in tests/*.lua; do lua5.1 "$t" || exit 1; done`. The tests simulate MTA. Before deploying, connect two real clients with `debugscript 3`, check registration and login, switch panorama, test simultaneous editors at the same location, play and retry an F5 test, invite a partner and reconnect as the guest. Check camera, cursor, character visibility and return location after leaving each mode.
+Run the Lua 5.1 tests from the project root with `for t in tests/*.lua; do lua5.1 "$t" || exit 1; done`. The tests simulate MTA. Before deploying, connect two real clients with `debugscript 3`, check registration and login, switch panorama, test simultaneous editors at the same location, play and retry an F3 test, invite a partner and reconnect as the guest. Check camera, cursor, character visibility and return location after leaving each mode.
 
 ## 0.9.4 — Mission Assets
 

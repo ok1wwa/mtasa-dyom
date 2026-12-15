@@ -1,7 +1,7 @@
 -- Reload the real editor with MTA's private XML file and keyboard simulated.
 local function noop() end
 local function no() return false end
-local file,binds,commands,editor
+local file,binds,commands,editor,gui
 function fileExists(path) return path=="@dyom-interface.xml" and file~=nil end
 function xmlCreateFile(path)
     assert(path=="@dyom-interface.xml")
@@ -37,7 +37,7 @@ local function loadEditor()
     local source=assert(io.open("client/editor.lua"))
     local code=source:read("*a")
     source:close()
-    editor=assert(loadstring(code.."\nreturn editor"))()
+    editor,gui=assert(loadstring(code.."\nreturn editor,gui"))()
     return DyomEditorApi
 end
 local api=loadEditor()
@@ -45,7 +45,7 @@ assert(api.style()=="modern" and api.textScale()==100 and binds.u)
 assert(api.textScale(5)==80 and api.textScale(145)==140)
 assert(api.textScale(115)==115 and DyomTextScale==1.15)
 assert(api.setStyle("classic"))
-for _,key in ipairs({"f1","f5","f6","f7","f8","mouse1","escape","invalid"}) do
+for _,key in ipairs({"f1","f3","f4","f7","f8","mouse1","escape","invalid"}) do
     assert(not api.setMenuKey(key) and binds.u)
 end
 local toggled=false
@@ -53,29 +53,29 @@ DyomTools={toggleFly=function() toggled=true end}
 binds.r()
 assert(toggled and not api.setMenuKey("r") and not api.setToolsKey("r"))
 assert(binds.f2 and not api.setMenuKey("f2"))
-assert(not api.setToolsKey("f5") and not api.setToolsKey("u"))
-assert(api.setToolsKey("f3") and binds.f3 and not binds.f2)
+assert(not api.setToolsKey("f3") and not api.setToolsKey("u"))
+assert(api.setToolsKey("f5") and binds.f5 and not binds.f2)
 assert(api.setMenuKey("k") and binds.k and not binds.u)
 commands.dyomexitkey("dyomexitkey","n")
 assert(not api.setMenuKey("n") and api.menuKey()=="k")
 api=loadEditor()
 assert(api.style()=="classic" and api.textScale()==115 and api.menuKey()=="k")
-assert(binds.f3 and api.toolsKey()=="f3" and not api.setToolsKey("k"))
+assert(binds.f5 and api.toolsKey()=="f5" and not api.setToolsKey("k"))
 assert(binds.k and not binds.u and dyomEditorMenuKey()=="k")
 assert(api.setStyle("modern") and api.setMenuKey("u"))
 file.textSize="invalid"
 api=loadEditor()
 assert(api.style()=="modern" and api.textScale()==100 and api.menuKey()=="u")
-assert(api.shortcut("exitKey")=="n" and binds.n and not binds.f6)
-local originalTest,originalExit=binds.f5,binds.n
-assert(api.setShortcut("testKey","f6") and binds.f6==originalTest and not binds.f5)
-assert(api.setShortcut("exitKey","f5") and binds.f5==originalExit and not binds.n)
-assert(not api.setShortcut("homeKey","f6") and not api.setShortcut("testKey","r"))
+assert(api.shortcut("exitKey")=="n" and binds.n and not binds.f4)
+local originalTest,originalExit=binds.f3,binds.n
+assert(api.setShortcut("testKey","f4") and binds.f4==originalTest and not binds.f3)
+assert(api.setShortcut("exitKey","f3") and binds.f3==originalExit and not binds.n)
+assert(not api.setShortcut("homeKey","f4") and not api.setShortcut("testKey","r"))
 assert(not api.setShortcut("homeKey","invalid") and binds.f1)
 assert(api.setShortcut("homeKey","f2") and not binds.f1)
-assert(api.setShortcut("toolsKey","f1") and not binds.f3)
+assert(api.setShortcut("toolsKey","f1") and not binds.f5)
 api=loadEditor()
-assert(api.shortcut("testKey")=="f6" and api.shortcut("exitKey")=="f5")
+assert(api.shortcut("testKey")=="f4" and api.shortcut("exitKey")=="f3")
 assert(api.shortcut("toolsKey")=="f1" and api.shortcut("homeKey")=="f2")
 isMTAWindowActive,isChatBoxInputActive,guiGetInputEnabled=no,no,no
 local action
@@ -86,17 +86,62 @@ DyomLayout.blocked=function() return true end
 binds.f2("f2"); assert(action=="home")
 binds.f1("f1"); assert(action=="tools")
 editor.active=true
-binds.f5("f5"); assert(action=="tools")
-binds.f6("f6"); assert(action=="test")
+binds.f3("f3"); assert(action=="tools")
+binds.f4("f4"); assert(action=="test")
 editor.testing=true
-dyomInputUses=function(k) return k=="f5" end
-binds.f5("f5"); assert(action=="test")
+dyomInputUses=function(k) return k=="f3" end
+binds.f3("f3"); assert(action=="test")
 dyomInputUses=no
-binds.f5("f5"); assert(action=="exitmission")
-binds.f6("f6"); assert(action=="exitmission")
+binds.f3("f3"); assert(action=="exitmission")
+binds.f4("f4"); assert(action=="exitmission")
 isChatBoxInputActive=function() return true end
 binds.f2("f2"); assert(action=="exitmission")
 file.homeKey="invalid"
 api=loadEditor()
-assert(binds.f1 and binds.f2 and binds.f5 and binds.f6 and binds.u and not binds.f3)
+assert(binds.f1 and binds.f2 and binds.f3 and binds.f4 and binds.u and not binds.f5)
 print("Local preferences, conflicts, mission shortcuts, swapped keys and restart passed.")
+
+-- The number-row shortcut must yield to existing bindings.
+local cursor=true
+function showCursor(on) cursor=on end
+function isCursorShowing() return cursor end
+isChatBoxInputActive,dyomCameraBusy,dyomInspectorOpen=no,no,no
+function isElement(el) return el~=nil end
+function guiGetVisible(el) return el.visible end
+local control,command,other
+function getBoundKeys(name) return name==control and {["1"]="down"} end
+function getCommandsBoundToKey(key) assert(key=="1"); return command or {} end
+function getFunctionsBoundToKey(key) return {binds[key],other} end
+api=loadEditor()
+gui.window={visible=true}
+local one=assert(binds["1"])
+one("1"); assert(cursor)
+editor.active=true
+one("1"); assert(not cursor and gui.window.visible)
+one("1"); assert(cursor)
+control="jump"
+one("1"); assert(cursor)
+assert(binds.f3 and binds.f4 and not binds.f5 and not binds.f6)
+action=nil
+DyomLayout.blocked=function() return true end
+binds.f4("f4"); assert(not action and cursor)
+binds.f3("f3"); assert(action=="test")
+editor.testing=true
+binds.f4("f4"); assert(action=="exitmission")
+editor.testing=false
+control=nil
+one("1"); assert(not cursor)
+command={custom=""}
+one("1"); assert(not cursor)
+command,other=nil,noop
+one("1"); assert(not cursor)
+other=nil
+editor.testing=true
+one("1"); assert(not cursor)
+editor.testing=false
+guiGetInputEnabled=function() return true end
+one("1"); assert(not cursor)
+guiGetInputEnabled=no
+assert(api.setMenuKey("1"))
+one("1"); assert(not cursor)
+print("Editor cursor shortcut and binding priority passed.")

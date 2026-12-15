@@ -191,7 +191,7 @@ local function exercise(width,height,lang)
     function DyomEditorApi.style() return style end
     function DyomEditorApi.setStyle(v) style=v; return true,true end
     function DyomEditorApi.textScale(v) percent=v or percent; return percent,true end
-    local shortcuts={menuKey="u",homeKey="f1",toolsKey="f2",testKey="f5",exitKey="f6"}
+    local shortcuts={menuKey="u",homeKey="f1",toolsKey="f2",testKey="f3",exitKey="f4"}
     function DyomEditorApi.shortcut(id) return shortcuts[id] end
     function DyomEditorApi.setShortcut(id,v)
         for other,k in pairs(shortcuts) do if other~=id and k==v then return false end end
@@ -348,8 +348,8 @@ local function exercise(width,height,lang)
     assert(style=="classic" and percent==100)
     click("Classic","Klasyczny")
     click("F2","F2")
-    emit("onClientKey","f3",true)
-    assert(shortcuts.toolsKey=="f3" and shortcuts.menuKey=="u")
+    emit("onClientKey","f5",true)
+    assert(shortcuts.toolsKey=="f5" and shortcuts.menuKey=="u")
     click("U","U")
     emit("onClientKey","f1",true)
     home()
@@ -361,11 +361,11 @@ local function exercise(width,height,lang)
     home()
     assert(DyomHome.settingsOpen() and shortcuts.homeKey=="f2")
     emit("onClientKey","f2",false)
-    click("F5","F5")
+    click("F3","F3")
     emit("onClientKey","f1",true)
-    click("F6","F6")
-    emit("onClientKey","f5",true)
-    assert(shortcuts.testKey=="f1" and shortcuts.exitKey=="f5")
+    click("F4","F4")
+    emit("onClientKey","f3",true)
+    assert(shortcuts.testKey=="f1" and shortcuts.exitKey=="f3")
     click("K","K")
     emit("onClientKey","escape",true)
     assert(DyomHome.settingsOpen() and shortcuts.menuKey=="k")

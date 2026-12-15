@@ -1,6 +1,6 @@
 -- Classic DYOM menu: the keyboard menu of the original DYOM mod, as an optional editor style
 -- (Main menu > Settings > Menu style). UP / DOWN select, SPACE chooses, LEFT / RIGHT change a value, F goes back
--- (F on the main menu closes it). F4 switches the mouse on: hover selects, left click chooses,
+-- (F on the main menu closes it). 1 switches the mouse on: hover selects, left click chooses,
 -- right click goes back, the wheel scrolls.
 --
 -- Everything the menu does goes through DyomEditorApi (end of client/editor.lua). The editor's forms
@@ -87,8 +87,8 @@ function Menu.wantsCursor() return mouse or windowOpen() end
 function Menu.toggleMouse()
     mouse = not mouse
     showCursor(mouse)
-    toast(mouse and "Mouse on: point and click, right click goes back. F4 switches it off."
-        or "Mouse off. F4 switches it on again.")
+    toast(mouse and "Mouse on: point and click, right click goes back. Press 1 to turn the mouse off."
+        or "Mouse off. Press 1 to turn it back on.")
 end
 
 function Menu.show()
@@ -1689,7 +1689,7 @@ addEventHandler("onClientRender",root,function()
     local lines = {}
     for _,line in ipairs(page.info or {}) do if line then lines[#lines+1] = {line,hintColor} end end
     if notice and getTickCount() < noticeUntil then lines[#lines+1] = {notice,noticeColor} end
-    if mouse then lines[#lines+1] = {"Mouse: click selects, right click goes back. F4 mouse off.",sectionColor} end
+    if mouse then lines[#lines+1] = {"Mouse: click selects, right click goes back. 1 turns the mouse off.",sectionColor} end
     for i,line in ipairs(lines) do
         outlined(line[1],x,infoY+(i-1)*lineHeight,x+panelWidth*1.6,infoY+i*lineHeight,line[2],
             fit(line[1],font,0.95*u,panelWidth*1.6),font,"left","center")

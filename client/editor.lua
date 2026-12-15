@@ -47,7 +47,7 @@ local pickupDraft = {model=1274,weapon=0,ammo=500,spawn=0}
 local M
 local layout = DyomLayout
 local preferencePath = "@dyom-interface.xml"
-local keys = {menuKey="u",homeKey="f1",toolsKey="f2",testKey="f5",exitKey="f6"}
+local keys = {menuKey="u",homeKey="f1",toolsKey="f2",testKey="f3",exitKey="f4"}
 function dyomEditorMenuKey() return keys.menuKey end
 -- read-only access for the route ghost preview (client/carrec_ghost.lua)
 function dyomEditorMission() return M end
@@ -3296,7 +3296,7 @@ local function toggleEditorMenu()
 end
 
 local reservedMenuKeys = {
-    escape=true, f4=true, f7=true, f8=true, f11=true, enter=true, num_enter=true, tab=true,
+    escape=true, f7=true, f8=true, f11=true, enter=true, num_enter=true, tab=true,
     backspace=true, space=true, x=true, delete=true,
     b=true, v=true, z=true, y=true, home=true, ["end"]=true, f=true, g=true, r=true, w=true, a=true, s=true, d=true, e=true, q=true, c=true,
     arrow_u=true, arrow_d=true, arrow_l=true, arrow_r=true, pgup=true, pgdn=true,
@@ -3382,7 +3382,7 @@ bindKey("backspace","down",function()
     row[key] = table.concat(entries,";")
     refresh()
 end)
-bindKey("F4","down",function()
+local function toggleEditorCursor()
     if layout.classic and DyomClassicMenu and editor.active and not editor.testing and DyomClassicMenu.isOpen() then
         return DyomClassicMenu.toggleMouse()
     end
@@ -3391,8 +3391,39 @@ bindKey("F4","down",function()
         or (isElement(listGui.window) and guiGetVisible(listGui.window)) then return end
     local cursor = not isCursorShowing()
     showCursor(cursor)
-    say(cursor and "Cursor enabled. F4 returns to movement." or "Movement enabled. F4 returns to the editor cursor.")
-end)
+    say(cursor and "Cursor enabled. Press 1 to move." or "Movement enabled. Press 1 to use the editor cursor.")
+end
+
+-- MTA exposes GTA bindings by control name. Check on press so changes in
+-- Settings and custom DYOM shortcuts take precedence without a restart.
+do
+    local controls = {
+        "fire","next_weapon","previous_weapon","forwards","backwards","left","right",
+        "zoom_in","zoom_out","enter_exit","change_camera","jump","sprint","look_behind",
+        "crouch","action","walk","vehicle_fire","vehicle_secondary_fire","vehicle_left",
+        "vehicle_right","steer_forward","steer_back","accelerate","brake_reverse",
+        "radio_next","radio_previous","radio_user_track_skip","horn","sub_mission",
+        "handbrake","vehicle_look_left","vehicle_look_right","vehicle_look_behind",
+        "vehicle_mouse_look","special_control_left","special_control_right",
+        "special_control_down","special_control_up","aim_weapon","conversation_yes",
+        "conversation_no","group_control_forwards","group_control_back",
+    }
+    local function tryCursorShortcut(key)
+        if not editor.active or editor.testing or isMTAWindowActive()
+            or isChatBoxInputActive() or guiGetInputEnabled() then return end
+        for _,used in pairs(keys) do if used==key then return end end
+        if next(getCommandsBoundToKey(key)) then return end
+        for _,fn in pairs(getFunctionsBoundToKey(key)) do
+            if fn~=tryCursorShortcut then return end
+        end
+        for _,control in ipairs(controls) do
+            local bound = getBoundKeys(control)
+            if bound and bound[key] then return end
+        end
+        toggleEditorCursor()
+    end
+    bindKey("1","down",tryCursorShortcut)
+end
 
 addEventHandler("onClientKey",root,function(key,down)
     if key ~= "e" or not down then return end

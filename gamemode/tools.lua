@@ -329,7 +329,7 @@ addEventHandler("dyom:ended",resourceRoot,function()
     end
     paused=nil
 end,true,"low-50")
--- F1 may have confirmed a return to the main menu instead of F6.
+-- F1 may have confirmed a return to the main menu instead of F4.
 addEventHandler("dyom:ended",resourceRoot,function()
     local frame=T.state.resumeCamera
     T.state.resumeCamera=nil

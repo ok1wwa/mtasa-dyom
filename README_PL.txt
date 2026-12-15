@@ -25,7 +25,7 @@ Logowanie i rozgrywka
 - Graj w misje otwiera bibliotekę, Moje misje filtruje ją według autora,
   a DYOM Legacy otwiera listę klasycznych misji .dat.
 - Edytor misji możesz też otworzyć i zamknąć przez F7 lub /dyom.
-- Edytor ma prywatny wymiar, który pozostaje zarezerwowany podczas testu F5.
+- Edytor ma prywatny wymiar, który pozostaje zarezerwowany podczas testu F3.
   Po misji uruchomionej z edytora wracasz do niego. Po grze z głównego
   menu wracasz do menu. Ponowienie misji pozostawia graczy w rozgrywce.
 - Po rozłączeniu gość ma 10 minut na powrót z tego samego urządzenia
@@ -70,7 +70,7 @@ Ustawienia i skróty
   Obie opcje zapisują się lokalnie i są też dostępne w Settings obu wersji edytora.
   Styl menu (Menu style) przełącza edytor między Modern i Classic.
 - W Ustawieniach menu głównego zmienisz skróty powrotu do menu (F1),
-  narzędzi twórcy (F2), testowania misji (F5), wyjścia z misji (F6)
+  narzędzi twórcy (F2), testowania misji (F3), wyjścia z misji (F4)
   i menu edytora (U). Kliknij skrót i naciśnij wolny klawisz. Esc anuluje
   wybór. Gra zapisuje zmiany lokalnie.
 - Przycisk Play mission zachowuje tę samą nazwę po zmianie skrótu.
@@ -106,8 +106,8 @@ Tworzenie misji
 
 Narzędzia twórcy
 - F2 otwiera Narzędzia twórcy w edytorze i podczas testu własnego szkicu.
-  Klawisz zmienisz w Settings. U nadal otwiera menu edytora. F5 zawiesza
-  podgląd na czas testu. Po F6 wracają ustawienia edycji. Zwykła rozgrywka,
+  Klawisz zmienisz w Settings. U nadal otwiera menu edytora. F3 zawiesza
+  podgląd na czas testu. Po F4 wracają ustawienia edycji. Zwykła rozgrywka,
   Co-op i powtórki nie udostępniają narzędzi twórcy.
 - Latanie i No clip korzystają z WASD, Space i lewego Ctrl. Lewy Shift
   przyspiesza, lewy Alt spowalnia. W panelu naciśnij F11 i kliknij punkt
@@ -396,7 +396,8 @@ Instalacja
 4. Połącz się i zaloguj na lokalne konto MTA lub utwórz nowe.
    Wybierz Edytor misji albo użyj /dyom.
    /missions otwiera bibliotekę, a /exitmission przerywa bieżącą misję.
-   F4 przełącza sterowanie postacią i kursor przy otwartym edytorze.
+   1 (nad literami) przełącza kursor i chodzenie bez ukrywania HUD-u edytora.
+   Skrót działa, jeśli klawisz jest wolny.
    Przeciągnij tytuł Mission Editor, aby przesunąć okno.
    W zakładce Player ustawisz wygląd, zdrowie, pancerz i wyposażenie postaci.
    Przycisk Equipped wybiera przedmiot trzymany na początku misji: lewy
@@ -405,7 +406,7 @@ Instalacja
 Skróty edytora (domyślne)
 - F1 wraca do menu głównego z edytora, biblioteki i DYOM Legacy. W trakcie
   misji lub testu naciśnij F1 ponownie w ciągu 8 sekund. Wyjście hosta
-  kończy sesję dla wszystkich. F6 kończy test i przywraca edytor.
+  kończy sesję dla wszystkich. F4 kończy test i przywraca edytor.
 - F7 domylnie włącza lub wyłącza edytor (tak jak /dyom).
 - U domyślnie pokazuje lub chowa menu podczas edycji. Skrót zmienisz
   w menu głównym w Settings → Editor menu.
