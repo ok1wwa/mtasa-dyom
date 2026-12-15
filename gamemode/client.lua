@@ -7,13 +7,13 @@ local scale = screenScale*0.70
 local w,h = sw/screenScale,sh/screenScale
 local menuWidth,menuHeight = sw/scale,sh/scale
 local logo
-local logoGap,loginHeight=12,448
+local logoGap,loginHeight=32,448
 local function controlsTop(height,logoHeight)
     return (menuHeight-height+logoHeight+logoGap)/2
 end
 local x,y = (menuWidth-386)/2,controlsTop(loginHeight,150)
 local page,server,sessionName,slot
-local choosingKey,settingsMessage
+local choosingKey,settingsMessage,invitation
 local fields,buttons,focus = {},{},1
 local registering,remember,reveal,busy,notice,preferences,input
 local lang = cfg.language=="auto" and getLocalization().code:sub(1,2):lower() or cfg.language
@@ -112,7 +112,7 @@ function H.leave()
     if not page then return end
     closeBrowser()
     page,buttons,slot,H.mine=nil,{},nil,nil
-    choosingKey,settingsMessage=false,nil
+    choosingKey,settingsMessage,invitation=false,nil,nil
     clearFields()
     if isElement(logo) then destroyElement(logo) end
     logo=nil
@@ -121,7 +121,8 @@ function H.leave()
 end
 
 function H.loggedIn() return sessionName~=nil end
-function H.submenuOpen() return page=="settings" or page=="replay" end
+function H.coopOpen() return page=="coop" end
+function H.submenuOpen() return invitation~=nil or page=="settings" or page=="replay" or H.coopOpen() end
 function H.inMenu() return page=="menu" or H.submenuOpen() end
 function H.settingsOpen() return page=="settings" end
 
@@ -129,11 +130,18 @@ local function showPage(id)
     if page=="replay" then closeBrowser() end
     page=id
     buttons,choosingKey,settingsMessage={},false,nil
-    if id=="replay" then R.openBrowser() end
+    if id=="replay" then R.openBrowser()
+    elseif id=="coop" then DyomCoop.open() end
+end
+
+function H.joinedCoop()
+    if H.inMenu() and not H.coopOpen() and not H.legacyOpen() and not DyomEditorApi.listOpen() then showPage("coop") end
 end
 
 local function back()
-    if page=="replay" and R.browser.help then
+    if H.coopOpen() and DyomCoop.back() then
+        buttons={}
+    elseif page=="replay" and R.browser.help then
         R.choose("back",tr)
         buttons={}
     else
@@ -154,11 +162,12 @@ addEventHandler("dyom:screen",resourceRoot,function(state,name,host,port,rejoin)
     local first=name and not sessionName
     page,server,sessionName,slot=state,host,name or nil,rejoin
     busy,notice,buttons=false,nil,{}
-    choosingKey,settingsMessage=false,nil
+    choosingKey,settingsMessage,invitation=false,nil,nil
     P.open()
     if not logo then logo=dxCreateTexture("client/ui/dyom-logo.png","argb",true,"clamp") end
     if page=="login" then
         H.mine=nil
+        DyomCoop.reset()
         DyomEditorApi.resetAccount()
         H.closeLegacy()
         preferences="@dyom-login-"..hash("sha256",host..":"..port)..".xml"
@@ -202,6 +211,7 @@ bindKey("f1","down",function()
     if not H.loggedIn() or returning or isMTAWindowActive() or guiGetInputEnabled()
         or DyomEditorApi.promptOpen() or getKeyState("lctrl") or getKeyState("rctrl")
         or getKeyState("lalt") or getKeyState("ralt") then return end
+    if invitation then return end
     if R.playing then R.stop(); showPage("menu"); return end
     if H.submenuOpen() then
         if not choosingKey then showPage("menu") end
@@ -254,7 +264,10 @@ local function drawing(unit,shadow)
 end
 local rect,caption=drawing(screenScale)
 local menuRect,label,button=drawing(scale,tocolor(0,0,0,220))
-local replayUI={tr=tr,label=label,button=button,white=white,mint=mint,soft=soft,width=410}
+local function backButton(bottom,id)
+    button(id or "back",tr("Back","Wróć"),(menuWidth-136)/2,bottom-43,136,32,"main")
+end
+local menuUI={tr=tr,label=label,button=button,back=backButton,white=white,mint=mint,soft=soft,width=410}
 
 local function drawLogo(top,logoHeight)
     local logoTop=top-logoGap-logoHeight
@@ -296,9 +309,10 @@ local function drawLogin()
     label(notice or hint,x+8,y+289,370,36,notice and tocolor(255,168,146) or soft,1,"center","default")
     button("submit",busy and "..." or registering and tr("Register and enter","Utwórz konto i wejdź")
         or tr("Sign in","Zaloguj się"),x+28,y+334,330,47,"main")
-    if cfg.registration then
-        button("register",registering and tr("Back to sign in","Wróć do logowania")
-            or tr("Create an account","Utwórz konto na tym serwerze"),x+20,y+390,346,45,"link")
+    if registering then
+        backButton(y+loginHeight,"register")
+    elseif cfg.registration then
+        button("register",tr("Create an account","Utwórz konto na tym serwerze"),x+20,y+390,346,45,"link")
     end
 end
 
@@ -317,6 +331,28 @@ local function blocked()
     return DyomEditorApi.listOpen() or DyomEditorApi.promptOpen() or H.legacyOpen()
 end
 
+function H.offerCoop(id,host,mission,timeout)
+    if not H.inMenu() or blocked() then return false end
+    buttons,choosingKey={},false
+    invitation={id=id,host=host:gsub("#%x%x%x%x%x%x",""),mission=mission,timeout=timeout,at=getTickCount()}
+    return true
+end
+
+function H.closeOffer(id)
+    if invitation and invitation.id==id then invitation,buttons=nil,{} end
+end
+
+local function drawOffer()
+    local left,top=drawPanel(410,219,162)
+    local seconds=math.max(0,math.ceil((invitation.timeout-(getTickCount()-invitation.at)%4294967296)/1000))
+    label(tr("Co-op invitation","Zaproszenie do kooperacji"),left,top,410,38,white,1.4,"center")
+    label(invitation.host,left,top+46,410,28,mint,1.16,"center")
+    label(invitation.mission,left,top+78,410,32,white,1.16,"center")
+    label(tr("Time left","Pozostało").."  "..seconds.." s",left,top+120,410,26,soft,1,"center")
+    button("accept",tr("Accept","Przyjmij"),left,top+169,200,39,"main")
+    button("decline",tr("Decline","Odrzuć"),left+210,top+169,200,39,"row")
+end
+
 local function preferenceResult(ok,saved)
     settingsMessage=nil
     if not ok then
@@ -327,7 +363,7 @@ local function preferenceResult(ok,saved)
 end
 
 addEventHandler("onClientKey",root,function(key,down)
-    if not down or not H.submenuOpen() or R.playing or blocked() or isMTAWindowActive() or key:match("^mouse") then return end
+    if invitation or not down or not H.submenuOpen() or R.playing or blocked() or isMTAWindowActive() or key:match("^mouse") then return end
     if key=="escape" then
         cancelEvent()
         if choosingKey then choosingKey,settingsMessage=false,nil else back() end
@@ -362,11 +398,10 @@ local function drawSettings()
     label(settingsMessage or (choosingKey and tr("Esc to cancel","Esc anuluje wybór") or tr("Text preview","Podgląd tekstu")),
         left,top+186,332,26,settingsMessage and tocolor(255,168,146) or mint,1,"center")
     label(tr("Reach the checkpoint.","Dotrzyj do punktu."),left,top+212,332,41,white,size/100,"center")
-    button("back",tr("Back","Wróć"),left,top+269,332,47,"main")
+    backButton(top+316)
 end
 
 local function chooseSetting(id)
-    if id=="back" then return back() end
     settingsMessage=nil
     if id=="key" then choosingKey=not choosingKey; return end
     choosingKey=false
@@ -381,12 +416,17 @@ end
 
 local function drawMenu()
     if blocked() then return end
+    if invitation then return drawOffer() end
     if H.settingsOpen() then return drawSettings() end
+    if H.coopOpen() then
+        local left,top=drawPanel(menuUI.width,DyomCoop.height(),162)
+        return DyomCoop.draw(menuUI,left,top)
+    end
     if page=="replay" then
-        local left,top=drawPanel(replayUI.width,R.browserHeight(),162)
+        local left,top=drawPanel(menuUI.width,R.browserHeight(),162)
         label(R.browser.help and tr("Playback controls","Sterowanie") or tr("Replays","Powtórki"),
-            left,top,replayUI.width,38,white,1.55,"center")
-        return R.drawBrowser(replayUI,left,top)
+            left,top,menuUI.width,38,white,1.55,"center")
+        return R.drawBrowser(menuUI,left,top)
     end
     local secs=slot and math.ceil((slot.remaining-(getTickCount()-slot.at)%4294967296)/1000)
     if secs and secs<=0 then slot=nil end
@@ -426,6 +466,10 @@ end)
 local function choose(id)
     if busy then return end
     dyomInterfaceClick()
+    if invitation then
+        triggerServerEvent("dyom:answerInvite",resourceRoot,invitation.id,id=="accept")
+        return
+    end
     if page=="login" then
         if id=="submit" then submit()
         elseif id=="remember" then remember=not remember
@@ -435,12 +479,15 @@ local function choose(id)
             guiSetText(fields[3],"")
             guiSetVisible(fields[3],registering)
         end
+    elseif id=="back" then back()
     elseif H.settingsOpen() then chooseSetting(id)
+    elseif H.coopOpen() then
+        DyomCoop.choose(id)
+        buttons={}
     elseif page=="replay" then
-        if id=="back" then return back() end
         R.choose(id,tr)
         buttons={}
-    elseif id=="settings" or id=="replay" then showPage(id)
+    elseif id=="settings" or id=="replay" or id=="coop" then showPage(id)
     elseif id=="logout" then
         busy=triggerServerEvent("dyom:account",resourceRoot,"logout")
     elseif id=="resume" then triggerServerEvent("dyom:resume",resourceRoot)

@@ -937,7 +937,6 @@ function pages.main()
         link("Objects & Effects",function() api().page("objects"); push(pages.objects) end),
         link("Tools",function() push(pages.tools) end),
         separator("MTA"),
-        link("Co-op",function() api().coopRequest(); push(pages.coop) end),
     }
     return {title="Dyom",header="Main Menu",items=items,info={("Mission: %s"):format(short(mission().name,30))}}
 end
@@ -1368,54 +1367,10 @@ function pages.tools()
         info={selected and ("Selected objective: %d"):format(selected) or "Select an objective in Objectives first."}}
 end
 
--- Co-op (MTA)
-local coopChoice = {mission=nil,player=nil}
-function pages.coop()
-    local a = api()
-    local coop = a.coop
-    local missions,players = coop.missions or {},{}
-    for _,player in ipairs(coop.players or {}) do
-        if isElement(player) and player ~= localPlayer then players[#players+1] = player end
-    end
-    local missionIds,playerIds = {},{}
-    for i in ipairs(missions) do missionIds[i] = i end
-    for i in ipairs(players) do playerIds[i] = i end
-    local function findMission()
-        for i,m in ipairs(missions) do if coopChoice.mission and m.key == coopChoice.mission then return i end end
-    end
-    local function findPlayer()
-        for i,player in ipairs(players) do if player == coopChoice.player then return i end end
-    end
-    local items = {
-        cycleItem("Mission",missionIds,findMission,function(i) coopChoice.mission = missions[i] and missions[i].key end,function(i)
-            return i and missions[i] and short(missions[i].name,24) or (#missions == 0 and "no saved missions" or "choose")
-        end),
-        cycleItem("Player",playerIds,findPlayer,function(i) coopChoice.player = players[i] end,function(i)
-            return i and players[i] and short(getPlayerName(players[i]):gsub("#%x%x%x%x%x%x",""),24)
-                or (#players == 0 and "nobody online" or "choose")
-        end),
-        toggleItem("Random Guest Skins",function() return a.coopRandomSkins() end,function(value) a.coopRandomSkins(value) end),
-        link("Invite Player",function()
-            local m,player = missions[findMission() or 0],players[findPlayer() or 0]
-            if not m then return toast("Choose a saved mission first.") end
-            if not isElement(player) then return toast("Choose another player first.") end
-            a.coopInvite(m.key,player)
-        end),
-        link("Start Co-op",function() a.coopStart() end),
-        separator("Lobby"),
-        infoLine(getPlayerName(localPlayer):gsub("#%x%x%x%x%x%x","").." - 1 (host)"),
-    }
-    for _,row in ipairs(coop.lobby or {}) do
-        items[#items+1] = infoLine(("%s - %s"):format(tostring(row.name),row.joined and ("Joined ("..row.number..")") or "Invited"))
-    end
-    return {title="Co-op",header="Co-op",items=items}
-end
-
 stack[1] = {build=pages.main,index=1,offset=0}
 
 function Menu.openPage(id)
     Menu.reset()
-    if id=="coop" then api().coopRequest() end
     if pages[id] then push(pages[id]) end
 end
 

@@ -24,10 +24,12 @@ function setElementFrozen(p,b) p.frozen=b end
 function setElementCollisionsEnabled(p,b) p.collisions=b end
 function setElementAlpha(p,n) p.alpha=n end
 function setElementDimension(p,n) p.dim=n end
-function triggerClientEvent(p,ev,_,value)
+function triggerClientEvent(p,ev,_,value,info)
     if ev=="dyom:screen" then p.screen=value; p.shown=(p.shown or 0)+1 end
     if ev=="dyom:accountResult" then p.error=value end
-    if ev=="dyom:invitePrompt" then p.invited=true end
+    if ev=="dyom:invitePrompt" then p.invited=value end
+    if ev=="dyom:lobby" then p.lobby,p.members=info,value end
+    if ev=="dyom:coopError" then p.problem=value end
     return true
 end
 function isPedDead(p) return p.dead end
@@ -118,7 +120,20 @@ emit(host,"editor",false)
 assert(host.screen=="menu" and host.dim==0 and host.frozen)
 emit(guest,"editor",false)
 emit(host,"invite",DyomCore.RANDOM_KEY,guest)
-assert(guest.invited)
+assert(guest.invited and host.lobby.host==host and host.members[1].player==guest)
+emit(host,"startCoop")
+assert(host.problem=="wait")
+emit(guest,"answerInvite",guest.invited,true)
+assert(guest.lobby.host==host and guest.members[1].number==2 and host.members[1].joined)
+emit(host,"randomGuestSkins",true)
+assert(guest.lobby.randomSkins)
+emit(guest,"leaveLobby")
+assert(not guest.lobby and not host.lobby)
+emit(host,"invite",DyomCore.RANDOM_KEY,guest)
+commands.dyomjoin(guest)
+emit(host,"leaveLobby")
+assert(not guest.lobby and not host.lobby)
+emit(host,"invite",DyomCore.RANDOM_KEY,guest)
 commands.dyomjoin(guest)
 DyomCore.startForLobby(host,m,false)
 assert(host.dim==100 and host.dim==guest.dim and guest.alpha==255)

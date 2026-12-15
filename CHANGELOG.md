@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.6 - Gamemode Foundation
+
+- Moved Co-op from both editors to a standalone main menu screen. Hosts and guests can see who joined and leave or cancel the lobby. The menu shows invitations and errors while chat is hidden.
+- Increased the gap below the logo and centered a smaller Back button across the menu screens.
+
 ## 0.9.5.5 - Gamemode Foundation
 
 - Moved Replays out of both editors into a standalone main menu page with recording and audio switches, paginated recordings, playback controls and deletion confirmation.
