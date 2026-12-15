@@ -2713,11 +2713,9 @@ local function buildGui()
         end
     end})
     gui.showVehicle(true)
-    local lastVehicleModel = defaultVehicleModel
     button(tVehicles,"Browse vehicles",10,42,130,function()
         if not layout.vehicleDraftClean() then return end
-        P.browseVehicles(lastVehicleModel,function(item,draft,palette)
-            lastVehicleModel = item.model
+        P.browseNewVehicle(M,function(item,draft,palette)
             setTool("vehicle",{row=draft or {model=item.model,customModel=item.customModel},palette=palette})
         end)
     end)

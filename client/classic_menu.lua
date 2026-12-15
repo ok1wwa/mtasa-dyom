@@ -1137,16 +1137,15 @@ function pages.actors()
     },info=entityInfo("peds","Actor"),marker={"peds",index}}
 end
 
-local carDraft = {model=410}
 function pages.addCar()
+    local carDraft = P.vehicleChoice(mission())
     local vehicles = P.vehicles()
     local ids,names = {},{}
     for _,row in ipairs(vehicles) do ids[#ids+1] = row.model; names[row.model] = row.name end
     return {title="Cars",header="Add Car",items={
-        cycleItem("Model",ids,function() return carDraft.model end,function(value) carDraft.model = value end,
-            function(value) return ("%s (%d)"):format(names[value] or "?",value) end,function()
-                P.browseVehicles(carDraft.model,function(item,draft,palette)
-                    carDraft.model = item.model
+        cycleItem("Model",ids,function() return carDraft.model end,function(value) carDraft.model,carDraft.customModel = value,nil end,
+            function(value) return ("%s (%d)"):format(carDraft.customModel or names[value] or "?",value) end,function()
+                P.browseNewVehicle(mission(),function(item,draft,palette)
                     pop()
                     api().placeVehicle(draft or {model=item.model,customModel=item.customModel},palette)
                 end)
@@ -1154,7 +1153,7 @@ function pages.addCar()
         separator(""),
         link("Place Car",function()
             pop()
-            api().placeVehicle({model=carDraft.model})
+            api().placeVehicle({model=carDraft.model,customModel=carDraft.customModel})
         end),
     },info={"SPACE on Model opens the vehicle catalogue and workshop."}}
 end
