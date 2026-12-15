@@ -778,6 +778,9 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     entry = push(function()
         for index,key in pairs(keys) do
             local field=fieldsByKey[key]
+            if key=="clothes" and fieldsByKey.model then
+                items[index].disabled=draft.model~=0 or not not draft.customModel
+            end
             if field.enabledBy then items[index].disabled=draft[field.enabledBy]~=field.enabledValue end
             local modes = row.type=="cutscene" and D.cameraFieldModes[key]
             if modes then items[index].disabled = not modes[draft.mode] end

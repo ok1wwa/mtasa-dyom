@@ -354,6 +354,7 @@ local function cleanMission(m,legacyLimits)
         end
         local ok, err = D.apply(widened(D.peds,legacyLimits),p,row)
         if not ok then return nil,("Actor #%d. %s"):format(i,err) end
+        if not D.clothing(row.clothes) then return nil,("Actor #%d. Invalid CJ outfit."):format(i) end
         row.model = validPed[model] and model or 0
         if D.specialSkin[row.special or "None"] and validPed[D.specialSkin[row.special]] then row.model = D.specialSkin[row.special] end
         if p.customModel then
@@ -1121,6 +1122,11 @@ local function startActor(s, data)
     end
     local ped = track(s,s.all,createPed(data.model,data.x,data.y,data.z,data.rot),data.interior)
     if not ped then return nil end
+    if data.model==0 and data.clothes and data.clothes~="" then
+        for _,item in ipairs(D.clothing(data.clothes)) do
+            addPedClothes(ped,item[2],item[3],item[1])
+        end
+    end
     if data.customWeapon and not data.randomWeapon then
         setElementData(ped,"dyom:weaponVariant",{s.dim,data.customWeapon},true,"deny")
     end
