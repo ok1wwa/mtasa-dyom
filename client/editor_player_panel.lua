@@ -198,7 +198,7 @@ function dyomBuildPlayerPanel(ui)
     function panel.load()
         local p=ui.player()
         local id=p.skin or 0
-        guiSetText(skin,("Skin %d  /  %s"):format(id,id==0 and "CJ" or DyomSkinNames[id] or ""))
+        guiSetText(skin,p.customModel or ("Skin %d  /  %s"):format(id,id==0 and "CJ" or DyomSkinNames[id] or ""))
         for _,e in ipairs(exclusive) do
             guiSetEnabled(e,id==0)
             if getElementType(e)~="gui-edit" and getElementType(e)~="gui-button" then

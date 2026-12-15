@@ -302,6 +302,11 @@ local function cleanMission(m,legacyLimits)
         ammo = clamp(int(pl.ammo, 100, 99999), 0, 99999),
         health = clamp(int(pl.health, 100, 200), 1, 200),
     }
+    if pl.customModel then
+        c.player.customModel=D.assetName(pl.customModel)
+        if not c.player.customModel then return nil,"Invalid mission skin." end
+        c.player.skin=7
+    end
     local ok, err = D.apply(D.player,pl,c.player)
     if not ok then return nil,err end
     ok, err = D.apply(D.equipment,pl,c.player)
@@ -340,6 +345,11 @@ local function cleanMission(m,legacyLimits)
         if not ok then return nil,("Actor #%d. %s"):format(i,err) end
         row.model = validPed[model] and model or 0
         if D.specialSkin[row.special or "None"] and validPed[D.specialSkin[row.special]] then row.model = D.specialSkin[row.special] end
+        if p.customModel then
+            row.customModel=D.assetName(p.customModel)
+            if not row.customModel then return nil,"Invalid actor skin." end
+            row.special,row.model="None",7
+        end
         row.weapon = weaponAllowed(w) and w or 0
         if p.group == nil and p.hostile == true then row.group = "enemy1" end
         row.group = D.enemy(row.group) or row.group
@@ -362,7 +372,14 @@ local function cleanMission(m,legacyLimits)
         if not row.model then return nil,("Vehicle #%d has an unknown model."):format(i) end
         ok,err = DyomTrunk.validate(row)
         if not ok then return nil,("Vehicle #%d. %s"):format(i,err) end
-        row.upgrades = readVehicleUpgrades(row.model,v.upgrades)
+        if v.customModel then
+            row.customModel=D.assetName(v.customModel)
+            local base=row.customModel and tonumber(row.customModel:match("^(%d%d%d)_.+"))
+            if not row.customModel or (base and base~=row.model) then return nil,"Invalid custom vehicle or base ID." end
+            row.rims,row.upgrades=0,{}
+        else
+            row.upgrades = readVehicleUpgrades(row.model,v.upgrades)
+        end
         if not row.upgrades then return nil,("Vehicle #%d has incompatible or duplicate upgrades."):format(i) end
         if v.plateText ~= nil and (type(v.plateText) ~= "string" or #v.plateText > 8
             or v.plateText:find("[^A-Za-z0-9 %-]")) then
@@ -1088,6 +1105,9 @@ local function startActor(s, data)
     end
     local ped = track(s,s.all,createPed(data.model,data.x,data.y,data.z,data.rot),data.interior)
     if not ped then return nil end
+    if data.customModel and not data.randomSkin then
+        setElementData(ped,"dyom:missionModel",{s.dim,data.customModel,data.model},true,"deny")
+    end
     DyomPedSync.initial(ped,s)
     setStartHealth(ped,data.health)
     -- actors deal reduced damage to players (client/legacy_player.lua applies it): legacy missions use their own
@@ -1170,6 +1190,9 @@ end
 local function startVehicle(s, data)
     local vehicle = track(s,s.all,createVehicle(data.model,data.x,data.y,data.z,0,0,data.rot),data.interior)
     if not vehicle then return nil end
+    if data.customModel then
+        setElementData(vehicle,"dyom:missionModel",{s.dim,data.customModel,data.model},true,"deny")
+    end
     setElementHealth(vehicle,D.vehicleHealth(data.hp))
     if data.bar then setElementData(vehicle,"dyom:healthbar",{data.name,D.vehicleHealth(data.hp)},true,"deny") end
     setVehicleLocked(vehicle,data.locked)
@@ -2645,6 +2668,7 @@ function beginObjective(s)
             -- DYOM's teleport also hands out a weapon and sets the health, for every player here
             eachParticipant(s,function(player)
                 if not isElement(player) or isPedDead(player) then return end
+                if (o.skin or -1) >= 0 and s.m.player.customModel then removeElementData(player,"dyom:missionModel") end
                 if (o.skin or -1) >= 0 and getElementModel(player) ~= o.skin then
                     setElementModel(player,o.skin)
                 end
@@ -2863,7 +2887,7 @@ function beginObjective(s)
     elseif kind == "picture" then
         -- "wait": the objective ends with the picture; otherwise the next objective starts and the picture stays up
         DyomPictures.show(audience(s),o.image,{pos=o.picturePos,size=o.pictureSize,seconds=o.seconds,
-            fade=o.pictureFade,bound=o.pictureWait and true or false,objective=s.idx})
+            fade=o.pictureFade,bound=o.pictureWait and true or false,objective=s.idx},s.package)
         after(s,o.pictureWait and o.seconds*1000 or 50,function() advance(p) end,s.objTimers)
     elseif kind == "wait" or kind == "message" or kind == "countdown" then
         if kind ~= "countdown" then triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,text,o.seconds*1000,Packages.subtitle(s.package,o.subtitleKey)) end
@@ -3229,7 +3253,8 @@ end
 
 local function leaveGuest(s,p,restore,notify)
     Packages.clear(p,"run")
-    if s.waitForAudio then s.waitForAudio[p] = nil end
+    if s.m.player.customModel and isElement(p) then removeElementData(p,"dyom:missionModel") end
+    if s.pendingAssets then s.pendingAssets[p]=nil end
     revealGuest(s,p)
     if s.parked and s.parked[p] then
         s.parked[p] = nil
@@ -3266,7 +3291,7 @@ local function leaveGuest(s,p,restore,notify)
     end
     if running[s.player] == s then triggerClientEvent(audience(s),"dyom:partnerLeft",resourceRoot,p) end
     s.guestPrevious[p] = nil
-    if running[s.player] == s then
+    if running[s.player] == s and not s.pendingAssets then
         refreshRescue(s)
         if not s.failed and not s.done and not availableTeammate(s) then failMission(s,"No squad members are standing.") end
     end
@@ -3276,6 +3301,7 @@ function stopMission(p, restore, silent)
     local s = running[p]
     if not s then return end
     running[p] = nil
+    if s.m.player.customModel and isElement(p) then removeElementData(p,"dyom:missionModel") end
     Packages.clear(p,"run")
     if isElement(p) then removeElementData(p,"dyom:incapacitated") end
     returnHost(s)
@@ -3312,6 +3338,9 @@ local function spawnParticipant(s,p,offset)
     local skin = s.teleportSkin or s.guestSkins[p] or pl.skin
     if not spawnPlayer(p,x,y,st.z,st.rot,skin,st.int,s.dim,getPlayerTeam(p) or nil) then
         return false,"Could not spawn a mission player."
+    end
+    if pl.customModel and not s.guestSkins[p] and not s.teleportSkin then
+        setElementData(p,"dyom:missionModel",{s.dim,pl.customModel,skin},true,"deny")
     end
     setElementFrozen(p,false)
     setPedWearingJetpack(p,false)
@@ -3404,73 +3433,83 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
     if #participants > 0 then
         eachParticipant(s,function(player) msg(player,"Co-op: you are player "..playerNumbers[player]..".") end)
     end
-    if s.package then
-        local first = m.objectives[startAt or (point and point.index + 1) or 1]
-        local priority = first and Packages.source(s.package,first.sound)
-        local background = Packages.source(s.package,m.music)
-        local preload = {}
-        if priority and priority:match("^asset:") then
-            preload[#preload+1] = priority
-            s.waitForAudio,s.openingAudio = {},priority
+    local function launch()
+        if s.failed or s.done then return end
+        if (m.music or "") ~= "" then
+            triggerClientEvent(audience(s),"dyom:music",resourceRoot,Packages.source(s.package,m.music),m.musicVolume or 60)
         end
-        if background and background:match("^asset:") and background ~= priority then preload[#preload+1] = background end
-        eachParticipant(s,function(player)
-            Packages.grant(player,"run",s.package.used)
-            if s.waitForAudio then s.waitForAudio[player] = true end
-            triggerClientEvent(player,"dyom:preloadMissionAudio",resourceRoot,preload,s.openingAudio,s.dim)
+        local ok,reason = spawnParticipant(s,p,0)
+        for i,guest in ipairs(s.members) do
+            if not ok then break end
+            local offset = (i%2 == 1 and 1 or -1)*math.ceil(i/2)*1.5
+            ok,reason = spawnParticipant(s,guest,offset)
+        end
+        if not ok then return failMission(s,reason) end
+        triggerClientEvent(audience(s),"dyom:env",resourceRoot,s.env.weather,s.env.hour,s.env.minute)
+        local ready, err
+        if point then ready,err = restoreRetryPoint(s,point)
+        else ready,err = updateStage(s,0) end
+        if not ready then return failMission(s,err) end
+        if startAt and not point then
+            -- test from a chosen objective: build the world as it is after objectives 1..startAt-1
+            for stage=1,startAt-1 do
+                local staged,stagedError = updateStage(s,stage)
+                if not staged then return failMission(s,stagedError) end
+            end
+            for stage=startAt-1,1,-1 do
+                local o = m.objectives[stage]
+                if o and D.positions[o.type] and tonumber(o.x) and tonumber(o.y) and tonumber(o.z) then
+                    setElementInterior(p,o.interior or m.start.int)
+                    setElementPosition(p,o.x,o.y,o.z+1)
+                    break
+                end
+            end
+            s.idx = startAt-1
+            msg(p,("Testing from objective %d."):format(startAt))
+        end
+        after(s,point and 100 or 1200,function()
+            if s.failed then return end
+            initClock(s,point and point.clock or nil)
+            s.idx = s.idx + 1
+            beginObjective(s)
         end)
     end
-    if (m.music or "") ~= "" then
-        triggerClientEvent(audience(s),"dyom:music",resourceRoot,Packages.source(s.package,m.music),m.musicVolume or 60)
+    if not s.package then return launch() end
+    if s.package.issues and s.package.issues[1] then
+        eachParticipant(s,function(player) msg(player,s.package.issues[1].." Using defaults where necessary.") end)
     end
-    local ok,reason = spawnParticipant(s,p,0)
-    for i,guest in ipairs(s.members) do
-        if not ok then break end
-        local offset = (i%2 == 1 and 1 or -1)*math.ceil(i/2)*1.5
-        ok,reason = spawnParticipant(s,guest,offset)
-    end
-    if not ok then return failMission(s,reason) end
-    triggerClientEvent(audience(s),"dyom:env",resourceRoot,s.env.weather,s.env.hour,s.env.minute)
-    local ready, err
-    if point then ready,err = restoreRetryPoint(s,point)
-    else ready,err = updateStage(s,0) end
-    if not ready then return failMission(s,err) end
-    if startAt and not point then
-        -- test from a chosen objective: build the world as it is after objectives 1..startAt-1
-        for stage=1,startAt-1 do
-            local staged,stagedError = updateStage(s,stage)
-            if not staged then return failMission(s,stagedError) end
-        end
-        for stage=startAt-1,1,-1 do
-            local o = m.objectives[stage]
-            if o and D.positions[o.type] and tonumber(o.x) and tonumber(o.y) and tonumber(o.z) then
-                setElementInterior(p,o.interior or m.start.int)
-                setElementPosition(p,o.x,o.y,o.z+1)
-                break
+    if #s.package.used==0 then return launch() end
+    s.pendingAssets={}
+    eachParticipant(s,function(player)
+        s.pendingAssets[player]=true
+        Packages.sendRunAssets(s,player,true)
+    end)
+    local since=getTickCount()
+    local function waitForAssets()
+        if s.failed or s.done then return end
+        if next(s.pendingAssets) then
+            if (getTickCount()-since)%4294967296 > 300000 then
+                eachParticipant(s,function(player) msg(player,"Mission file loading timed out.") end)
+                return stopMission(p,true)
             end
+            return after(s,250,waitForAssets)
         end
-        s.idx = startAt-1
-        msg(p,("Testing from objective %d."):format(startAt))
+        s.pendingAssets=nil
+        triggerClientEvent(audience(s),"dyom:assetsReady",resourceRoot,s.dim)
+        launch()
     end
-    local pendingSince = getTickCount()
-    local function openObjectives()
-        if s.failed then return end
-        if s.waitForAudio and next(s.waitForAudio) and (getTickCount()-pendingSince) % 4294967296 < 25000 then
-            return after(s,200,openObjectives)
-        end
-        s.waitForAudio = nil
-        initClock(s,point and point.clock or nil)
-        s.idx = s.idx + 1
-        beginObjective(s)
-    end
-    after(s,point and 100 or 1200,openObjectives)
+    waitForAssets()
 end
 
-addEvent("dyom:openingAudioReady",true)
-addEventHandler("dyom:openingAudioReady",resourceRoot,function(dimension,token)
-    if source ~= resourceRoot or not client then return end
-    local s = busy(client)
-    if s and s.waitForAudio and s.dim == dimension and s.openingAudio == token then s.waitForAudio[client] = nil end
+addEvent("dyom:runAssetsReady",true)
+addEventHandler("dyom:runAssetsReady",resourceRoot,function(dimension)
+    if source~=resourceRoot or not client then return end
+    local s=busy(client)
+    if not s or not s.pendingAssets or s.dim~=dimension or not s.pendingAssets[client] then return end
+    s.pendingAssets[client]=nil
+    local names={}
+    for player in pairs(s.pendingAssets) do names[#names+1]=getPlayerName(player) end
+    triggerClientEvent(audience(s),"dyom:assetsWaiting",resourceRoot,s.dim,names)
 end)
 
 addEventHandler("onVehicleStartExit",root,function(player)
@@ -3543,7 +3582,7 @@ end)
 addEventHandler("onPlayerWasted", root, function()
     local player = source
     local s = busy(player)
-    if not s or s.failed or s.done or s.downed[player] then return end
+    if not s or s.pendingAssets or s.failed or s.done or s.downed[player] then return end
     if #s.members == 0 then return failMission(s,"Wasted") end
     s.downed[player] = true
     local state = snapshot(player)
@@ -3631,7 +3670,14 @@ local function rejoinGuest(s, p, entry, serial)
     -- "dyom:started" must not start their sessions again)
     raw(p,"dyom:started",resourceRoot,s.player,s.members,s.m.name)
     msg(p,"Co-op: you are player "..entry.number..".")
-    if s.package then Packages.grant(p,"run",s.package.used) end
+    if s.package and #s.package.used>0 then
+        if s.pendingAssets then s.pendingAssets[p]=true end
+        Packages.sendRunAssets(s,p,s.pendingAssets~=nil)
+    end
+    if s.pendingAssets then
+        DyomRetry.rebind(s,entry.oldPlayer,p)
+        return
+    end
     if (s.m.music or "") ~= "" then
         triggerClientEvent(p,"dyom:music",resourceRoot,Packages.source(s.package,s.m.music),s.m.musicVolume or 60)
     end
@@ -4039,6 +4085,8 @@ addEventHandler("dyom:save", resourceRoot, function(m,request)
         return msg(p,"Could not migrate the previous mission file.")
     end
     if oldPath and fileExists(oldPath .. ".bak") then fileDelete(oldPath .. ".bak") end
+    local guided,missing=Packages.ensureGuides(folder)
+    if not guided then msg(p,"Could not create "..missing) end
     packageEditorKeys[p] = key
     triggerClientEvent(p,"dyom:missionPackageSaved",resourceRoot,key,folder,tonumber(request))
     sendPackageCatalog(p,key,Packages.catalog(folder))
@@ -4101,6 +4149,25 @@ local function packageRequest(player)
     if lastPackageRequest[player] and (now-lastPackageRequest[player]) % 4294967296 < 400 then return false end
     lastPackageRequest[player] = now
     return true
+end
+
+do
+    local scanned=setmetatable({},{__mode="k"})
+    addEvent("dyom:scanVisuals",true)
+    addEventHandler("dyom:scanVisuals",resourceRoot,function(key,refresh)
+        local p=client
+        if source~=resourceRoot or not p or busy(p) or not validLibraryKey(key) or packageEditorKeys[p]~=key then return end
+        local info=loadIndex()[key]
+        if not info or info.missing or not validLibraryKey(info.folder) then return end
+        local now=getTickCount()
+        if scanned[p] and scanned[p].key==key and (now-scanned[p].time)%4294967296<800 then
+            return triggerClientEvent(p,"dyom:visualCatalog",resourceRoot,key,false,"Please refresh again in a moment.")
+        end
+        scanned[p]={key=key,time=now}
+        local rows,entries=Packages.visuals(info.folder,refresh==true and editablePackage(p,info))
+        if rows then Packages.grant(p,"visual",entries) end
+        triggerClientEvent(p,"dyom:visualCatalog",resourceRoot,key,rows or false,not rows and entries or nil)
+    end)
 end
 
 addEvent("dyom:missionPackageFiles",true)
@@ -4224,6 +4291,8 @@ addEventHandler("dyom:copyMissionPackage",resourceRoot,function(draft,request)
     written[#written+1] = dir .. "mission.json"
     index[folder] = {name=mission.name,author=author,objectives=#mission.objectives,folder=folder,managed=true}
     if not saveIndex(index) then rollback(); return msg(p,"Could not update the mission library.") end
+    local guided,missing=Packages.ensureGuides(folder)
+    if not guided then msg(p,"Could not create "..missing) end
     packageEditorKeys[p] = folder
     triggerClientEvent(p,"dyom:missionPackageSaved",resourceRoot,folder,folder,tonumber(request))
     sendPackageCatalog(p,folder,Packages.catalog(folder))

@@ -145,7 +145,7 @@ files[dir .. "audio/broken.wav"] = nil
 files[dir .. "audio/empty.mp3"] = nil
 files[dir .. "audio/oversize.mp3"] = nil
 local package = assert(P.files(folder,'{"name":"Nocna zmiana"}'))
-assert(#package == 7 and package[1].name == "mission.json")
+assert(#package == 13 and package[1].name == "mission.json") -- includes six portable guides
 assert(P.cover(folder).ext == "jpg")
 print("Mission catalog, references, translations, export inputs and transfer permissions passed.")
 
@@ -281,3 +281,69 @@ assert(dyomStartCutscene(shot,nil,{preview=true,onFinish=function() error("stale
 assert(dyomStartCutscene(shot,nil,{lead=localPlayer}))
 assert(sounds[#sounds].destroyed)
 dyomStopCutscene()
+
+-- Portable folders, shared naming, references and editor/run download scopes.
+local visual="Visuals"
+local base=P.root(visual)
+local function put(path,data) files[base..path]=data end
+function getVehicleNameFromModel(id) return id==411 and "Infernus" or nil end
+function fromJSON(raw)
+    if raw=="old" then return {a="old",b="legacy"} end
+    if raw=="new" then return {a="new"} end
+end
+put("text/pl.json","old")
+put("subtitles/pl.json","new")
+assert(P.texts(visual).pl.a=="new" and P.texts(visual).pl.b=="legacy")
+assert(P.ensureGuides(visual))
+for _,folder in ipairs({"actors","vehicles","audio","images","subtitles"}) do
+    assert(files[base..folder.."/README.txt"]:find("in this folder",1,true))
+end
+put("actors/README.txt","Keep me")
+assert(P.ensureGuides(visual) and files[base.."actors/README.txt"]=="Keep me")
+assert(#P.refresh(visual)==0)
+assert(not DyomOptions.assetName("../actor"))
+assert(not DyomOptions.imageId("image:..\\secret.jpg"))
+assert(DyomOptions.pictureUrl("image:Photo.JPG")=="image:photo.jpg")
+assert(not DyomOptions.pictureUrl("image:test.lua"))
+local function pair(name,id)
+    local header="\0\0\0\1\0\0\0\0\0\0\0"..id
+    put(name..".DFF","\16"..header)
+    put(name..".txd","\22"..header)
+end
+pair("actors/Guard","a")
+pair("vehicles/411_A","b")
+pair("vehicles/411_B","c")
+pair("vehicles/Custom","d")
+put("images/Photo.JPG","\255\216\255jpeg")
+put("images/card.png","\137PNG\r\n\26\n\0\0\0\13IHDR...")
+put("actors/Bad.dff","broken")
+put("vehicles/Bad.txd","\22\0\0\0\1\0\0\0\0\0\0\0x")
+put("images/bad.jpg","not a picture")
+local cat,assets,errors=P.visuals(visual,true)
+assert(#errors==3 and #cat.actors==2 and #cat.vehicles==4 and #cat.images==3)
+assert(cat.actors[1].error and cat.actors[2].id=="guard")
+assert(cat.vehicles[1].model==411 and cat.vehicles[2].model==411)
+assert(cat.vehicles[3].error=="Missing DFF file." and not cat.vehicles[4].model)
+assert(files[base.."actors/actors.xml"]:find('id="guard"',1,true))
+assert(not P.files(visual,"{}"))
+put("actors/Bad.dff",nil)
+put("vehicles/Bad.txd",nil)
+put("images/bad.jpg",nil)
+local mission={packageFolder=visual,player={customModel="guard"},peds={{customModel="guard"}},
+    vehicles={{customModel="411_a",model=411},{customModel="411_b",model=411}},
+    objectives={{type="picture",image="image:photo.jpg"}}}
+local result=P.prepare(mission)
+assert(#result.used==7 and #result.issues==0)
+assert(result.visuals.vehicles["411_a"].bases["411"] and not result.visuals.vehicles.custom)
+assert(result.visuals.images["photo.jpg"].token:match("^asset:jpg:"))
+for _,file in ipairs(result.used) do assert(not file.name:find("README")) end
+local exported={}
+for _,file in ipairs(assert(P.files(visual,"{}"))) do exported[file.name]=file.data end
+assert(exported["actors/README.txt"]=="Keep me" and exported["README.txt"])
+assert(exported["vehicles/Custom.DFF"] and exported["vehicles/vehicles.xml"] and exported["images/card.png"])
+assert(exported["subtitles/pl.json"]=="new" and exported["text/pl.json"]=="old")
+put("actors/Guard.txd",nil)
+assert(#P.prepare(mission).issues==1)
+local check=table.concat(P.check(visual,mission,{})," ")
+assert(check:find("actors/guard",1,true))
+print("0.9.4 package guides, model pairs, images, legacy subtitles, checks and export passed.")

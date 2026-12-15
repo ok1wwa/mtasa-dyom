@@ -38,7 +38,7 @@ local function read(path,limit,remaining)
     elseif size > limit then
         reason = ("file is %.2f MiB (limit: %g MiB)"):format(size/1048576,limit/1048576)
     elseif remaining and size > remaining then
-        reason = ("mission audio would exceed %g MiB"):format(packageLimit/1048576)
+        reason = ("mission assets would exceed %g MiB"):format(packageLimit/1048576)
     end
     local data = not reason and fileRead(file,size)
     fileClose(file)
@@ -174,16 +174,18 @@ end
 
 function P.texts(folder)
     local translations = {}
-    for _,name in ipairs(list(P.root(folder) .. "text") or {}) do
-        local language = name:match("^([a-z][a-z])%.json$")
-        local raw = language and read(P.root(folder) .. "text/" .. name,textLimit)
-        local data = raw and fromJSON((raw:gsub("^\239\187\191","")))
-        if type(data) == "table" then
-            local lines = {}
-            for key,line in pairs(data) do
-                if DyomOptions.subtitleKey(key) and type(line) == "string" and #line <= 500 then lines[key] = line end
+    for _,dir in ipairs({"text","subtitles"}) do
+        for _,name in ipairs(list(P.root(folder) .. dir) or {}) do
+            local language = name:match("^([a-z][a-z])%.json$")
+            local raw = language and read(P.root(folder) .. dir .. "/" .. name,textLimit)
+            local data = raw and fromJSON((raw:gsub("^\239\187\191","")))
+            if type(data) == "table" then
+                local lines = translations[language] or {}
+                for key,line in pairs(data) do
+                    if DyomOptions.subtitleKey(key) and type(line) == "string" and #line <= 500 then lines[key] = line end
+                end
+                translations[language] = lines
             end
-            translations[language] = lines
         end
     end
     return translations
@@ -215,7 +217,10 @@ function P.grant(player,scope,rows)
 end
 
 function P.clear(player,scope)
-    if grants[player] then grants[player][scope] = nil end
+    if grants[player] then
+        grants[player][scope] = nil
+        if scope=="editor" then grants[player].visual=nil end
+    end
 end
 
 local function pin(entry)
@@ -241,7 +246,9 @@ function P.prepare(mission)
             total = total+entry.size
         end
     end
-    return {tracks=tracks,used=used,texts=mission.packageFolder and P.texts(mission.packageFolder) or {}}
+    local result = {tracks=tracks,used=used,texts=mission.packageFolder and P.texts(mission.packageFolder) or {}}
+    if mission.packageFolder then P.prepareVisuals(mission.packageFolder,mission,result) end
+    return result
 end
 
 function P.source(package,source)
@@ -279,6 +286,7 @@ function P.check(folder,mission,rows)
             if not found then issues[#issues+1] = ("%d: missing subtitle %s"):format(i,key) end
         end
     end
+    P.prepareVisuals(folder,mission,nil,issues)
     table.sort(issues)
     return issues
 end
@@ -296,11 +304,13 @@ function P.files(folder,manifest)
         return true
     end
     if P.cover(folder) then add("cover.jpg",coverLimit) end
-    local textFiles,reason = list(root .. "text")
-    if not textFiles then return nil,reason end
-    for _,name in ipairs(textFiles) do
-        if name:match("^[a-z][a-z]%.json$") and not add("text/" .. name,textLimit) then
-            return nil,"Could not include text/" .. name
+    for _,dir in ipairs({"text","subtitles"}) do
+        local textFiles,reason = list(root .. dir)
+        if not textFiles then return nil,reason end
+        for _,name in ipairs(textFiles) do
+            if name:match("^[a-z][a-z]%.json$") and not add(dir.."/" .. name,textLimit) then
+                return nil,"Could not include "..dir.."/" .. name
+            end
         end
     end
     local rows,issues,xml = scan(folder)
@@ -311,7 +321,7 @@ function P.files(folder,manifest)
     for _,entry in ipairs(rows) do
         if not add("audio/" .. entry.name,audioLimit) then return nil,"Could not include " .. entry.name end
     end
-    return entries
+    return P.exportVisuals(folder,entries)
 end
 
 addEvent("dyom:requestMissionAsset",true)
@@ -344,3 +354,248 @@ addEventHandler("dyom:requestMissionAsset",resourceRoot,function(token,offset)
         if not known[handle] then transfers[p] = handle; break end
     end
 end)
+
+-- Plain text guides are part of a portable package, never part of a download grant.
+local guides = {
+    ["README.txt"] = [[MTA:SA DYOM - Mission package
+
+Keep mission.json in this folder. All additional resources are optional.
+See the README.txt in each folder for examples.
+
+audio/       Music, dialogue and sound effects
+actors/      Actor and player skins
+vehicles/    Vehicle models
+images/      Pictures for Show picture
+subtitles/   Translations
+
+Use Mission files to check your mission or export a ZIP. Only include files
+you have permission to share. Only install packages from trusted authors.
+]],
+    ["audio/README.txt"] = [[MTA:SA DYOM - Mission audio
+
+1. Place MP3, OGG or WAV files in this folder.
+2. Open Mission files and click Refresh audio.
+3. Pick a track for music, dialogue, a cutscene or a 3D sound object.
+
+Examples: intro.mp3, dialogue_01.ogg, traffic.wav
+The editor generates audio.xml. Do not edit it manually.
+]],
+    ["actors/README.txt"] = [[MTA:SA DYOM - Custom skins
+
+1. Place matching DFF and TXD files in this folder.
+2. Open the skin browser in Actors or Player.
+3. Select Mission skins, click Refresh and choose Use skin.
+
+Example: detective.dff and detective.txd
+No skin ID is needed. Use models made for GTA San Andreas.
+Random guest skins still come from GTA. The editor generates actors.xml.
+]],
+    ["vehicles/README.txt"] = [[MTA:SA DYOM - Custom vehicles
+
+1. Place matching DFF and TXD files in this folder.
+2. Open the vehicle catalogue and select Mission vehicles.
+3. Click Refresh, check the base vehicle and choose Use vehicle.
+
+Examples: 411_Ferrari.dff and 411_Ferrari.txd
+          411_Lamborghini.dff and 411_Lamborghini.txd
+The prefix selects the GTA base vehicle. Several models can share one base.
+Without a prefix, select a compatible base in the browser. The base controls
+seating and driving. Visual upgrades are disabled. The editor generates vehicles.xml.
+]],
+    ["images/README.txt"] = [[MTA:SA DYOM - Mission images
+
+1. Place PNG or JPG files in this folder (up to 4 MiB each).
+2. Edit a Show picture objective and click Files next to the picture link.
+3. Choose an image. Set its position, size, duration and fade as usual.
+
+Example: photograph.jpg (stored as image:photograph.jpg)
+]],
+    ["subtitles/README.txt"] = [[MTA:SA DYOM - Translations
+
+1. Place UTF-8 JSON files in this folder. Use a two-letter language code.
+2. Set the translation key on the objective, for example intro.
+3. Test with /dyomlanguage pl. Use /dyomlanguage auto to reset.
+
+Example file pl.json
+{"intro":"Witaj!"}
+
+Missing keys use the original text. Keys here override matching keys in text/.
+]],
+}
+
+function P.ensureGuides(folder)
+    for name,data in pairs(guides) do
+        local path = P.root(folder)..name
+        if not fileExists(path) and not P.write(path,data) then return false,name end
+    end
+    return true
+end
+
+local limits = DyomOptions.visualLimits
+local function headerOK(data,ext)
+    if ext=="png" then return data:sub(1,8)=="\137PNG\r\n\26\n" and data:sub(13,16)=="IHDR" end
+    if ext=="jpg" or ext=="jpeg" then return data:sub(1,3)=="\255\216\255" end
+    -- RenderWare clump / texture dictionary. Check the outer chunk before
+    -- advertising it. The MTA loaders still have to accept the contents.
+    if #data<=12 or data:sub(1,4)~=(ext=="dff" and "\16\0\0\0" or "\22\0\0\0") then return false end
+    local a,b,c,d=data:byte(5,8)
+    local length=a+256*(b+256*(c+256*d))
+    return length>0 and length<=#data-12
+end
+
+local function modelXML(dir,rows)
+    local xml={'<?xml version="1.0" encoding="UTF-8"?>','<'..dir..' version="1">'}
+    for _,row in ipairs(rows) do
+        if not row.error then
+            xml[#xml+1]=('  <model id="%s" dff="%s" txd="%s" />'):format(xmlEscape(row.customModel),row.dff,row.txd)
+        end
+    end
+    xml[#xml+1]="</"..dir..">\n"
+    return table.concat(xml,"\n")
+end
+
+-- Catalog rows go to the editor. Paths and file data stay on the server.
+function P.visuals(folder,update)
+    local catalog,entries,issues,total,count={},{},{},0,0
+    for _,dir in ipairs({"actors","vehicles","images"}) do
+        local path=P.root(folder)..dir
+        local names,reason=list(path)
+        if not names then return nil,reason end
+        table.sort(names)
+        local rows,byID={},{}
+        catalog[dir]=rows
+        for _,name in ipairs(names) do
+            local stem,ext=name:match("^(.+)%.(%w+)$")
+            ext=ext and ext:lower()
+            local image=dir=="images"
+            if ((image and (ext=="png" or ext=="jpg" or ext=="jpeg"))
+                or (not image and (ext=="dff" or ext=="txd"))) and pathIsFile(path.."/"..name) then
+                count=count+1
+                if count>limits.files then return nil,"Too many model and image files (maximum "..limits.files..")." end
+                local id=DyomOptions.assetName(image and name or stem)
+                if not id then
+                    issues[#issues+1]="Unsupported file name in "..dir..": "..name
+                else
+                    local row=byID[id]
+                    if not row then
+                        row={name=image and name or stem:gsub("_"," "),id=id,size=0}
+                        if not image then row.customModel=id; row.model=7 end
+                        if dir=="vehicles" then
+                            local prefix,label=stem:match("^(%d%d%d)_(.+)$")
+                            row.model=tonumber(prefix)
+                            if prefix then
+                                row.name=label:gsub("_"," ")
+                                if not getVehicleNameFromModel(row.model) then row.error="Invalid base vehicle ID." end
+                            end
+                        end
+                        rows[#rows+1],byID[id]=row,row
+                    end
+                    local data,err=read(path.."/"..name,image and limits.imageBytes or limits.fileBytes,limits.totalBytes-total)
+                    if row[ext] then row.error="Duplicate file name."
+                    elseif not data then row.error=err
+                    elseif not headerOK(data,ext) then row.error="Invalid "..ext:upper().." header."
+                    else
+                        local entry=asset(path.."/"..name,ext,data)
+                        entry.name,entry.dir,entry.id=name,dir,id
+                        entries[#entries+1]=entry
+                        row[ext]=entry.token
+                        if image then row.token=entry.token end
+                        row.size,total=row.size+entry.size,total+entry.size
+                    end
+                end
+            end
+        end
+        for _,row in ipairs(rows) do
+            if dir~="images" then
+                row.error=row.error or (not row.dff and "Missing DFF file.") or (not row.txd and "Missing TXD file.") or nil
+            end
+            if row.error then issues[#issues+1]=dir.."/"..row.id..": "..row.error end
+        end
+        if update and dir~="images" and not P.write(path.."/"..dir..".xml",modelXML(dir,rows)) then
+            return nil,"Could not write "..dir..".xml."
+        end
+    end
+    return catalog,entries,issues
+end
+
+function P.exportVisuals(folder,files)
+    local catalog,entries,issues=P.visuals(folder)
+    if not catalog then return nil,entries end
+    if #issues>0 then return nil,issues[1] end
+    for _,entry in ipairs(entries) do
+        if not pin(entry) then return nil,"Could not include "..entry.name end
+        files[#files+1]={name=entry.dir.."/"..entry.name,data=entry.blob.data}
+    end
+    for _,dir in ipairs({"actors","vehicles"}) do
+        if #catalog[dir]>0 then files[#files+1]={name=dir.."/"..dir..".xml",data=modelXML(dir,catalog[dir])} end
+    end
+    for name,default in pairs(guides) do
+        local path=P.root(folder)..name
+        local data=default
+        if fileExists(path) then
+            data=read(path,textLimit)
+            if not data then return nil,"Could not include "..name end
+        end
+        files[#files+1]={name=name,data=data}
+    end
+    return files
+end
+
+function P.prepareVisuals(folder,m,result,issues)
+    local refs={actors={},vehicles={},images={}}
+    local bases={}
+    local function use(dir,id,model)
+        if id then refs[dir][id]=model or true end
+    end
+    use("actors",m.player.customModel)
+    for _,p in ipairs(m.peds or {}) do if not p.randomSkin then use("actors",p.customModel) end end
+    for _,v in ipairs(m.vehicles or {}) do
+        if v.customModel then
+            use("vehicles",v.customModel,v.model)
+            local set=bases[v.customModel] or {}
+            bases[v.customModel]=set
+            set[tostring(v.model)]=true
+        end
+    end
+    for _,o in ipairs(m.objectives) do if o.type=="picture" then use("images",DyomOptions.imageId(o.image)) end end
+    if result and not (next(refs.actors) or next(refs.vehicles) or next(refs.images)) then return end
+    local catalog,entries,errors=P.visuals(folder)
+    issues=issues or {}
+    if result then result.issues=issues end
+    if not catalog then issues[#issues+1]=entries; return end
+    if not result then for _,err in ipairs(errors) do issues[#issues+1]=err end end
+    local tokens,selected={}, {actors={},vehicles={},images={}}
+    for dir,ids in pairs(refs) do
+        for _,row in ipairs(catalog[dir]) do
+            if ids[row.id] and not row.error and (dir~="vehicles" or not row.model or row.model==ids[row.id]) then
+                if dir=="vehicles" then row.bases=bases[row.id] end
+                selected[dir][row.id]=row
+                ids[row.id]=nil
+                if row.token then tokens[row.token]=true else tokens[row.dff],tokens[row.txd]=true,true end
+            end
+        end
+        for id in pairs(ids) do issues[#issues+1]="Missing or invalid asset: "..dir.."/"..id end
+    end
+    if result then
+        result.visuals=selected
+        for _,entry in ipairs(entries) do
+            if tokens[entry.token] then
+                tokens[entry.token]=nil
+                if pin(entry) then result.used[#result.used+1]=entry
+                else issues[#issues+1]="Could not load "..entry.name end
+            end
+        end
+    end
+end
+
+function P.sendRunAssets(s,player,wait)
+    P.grant(player,"run",s.package.used)
+    local files,seen={},{}
+    for _,entry in ipairs(s.package.used) do
+        if not seen[entry.token] then
+            files[#files+1]={token=entry.token,name=entry.name,size=entry.size,dir=entry.dir or "audio"}
+            seen[entry.token]=true
+        end
+    end
+    triggerClientEvent(player,"dyom:runAssets",resourceRoot,s.dim,files,s.package.visuals or {},wait)
+end

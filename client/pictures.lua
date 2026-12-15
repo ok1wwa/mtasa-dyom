@@ -61,6 +61,7 @@ local function downloadHere(url,settings)
 end
 
 -- pictures the server sends ahead of time (when the mission starts); a "show" that came first waits here
+local generation=0
 local waiting = {}        -- [url] = list of settings to show once the picture is here
 
 addEvent("dyom:picturePreload",true)
@@ -87,6 +88,14 @@ addEvent("dyom:picture",true)
 addEventHandler("dyom:picture",resourceRoot,function(url,state,settings)
     if type(url) ~= "string" then return end
     if textures[url] and isElement(textures[url]) then return display(url,nil,settings) end
+    if state=="local" then
+        local ticket=generation
+        return DyomMissionAssets.fetch(url,function(path)
+            if generation~=ticket or not path then return end
+            if settings.bound and currentObjective and settings.objective~=currentObjective then return end
+            display(url,path,settings)
+        end)
+    end
     if state == "ready" or state == "sending" then
         settings = type(settings) == "table" and settings or {}
         waiting[url] = waiting[url] or {}
@@ -137,6 +146,8 @@ addEventHandler("onClientRender",root,function()
 end)
 
 local function clear(keepPreview)
+    generation=generation+1
+    currentObjective=nil
     for i = #shown,1,-1 do
         if not (keepPreview and shown[i].settings.preview) then table.remove(shown,i) end
     end

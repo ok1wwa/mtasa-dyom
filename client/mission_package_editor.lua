@@ -8,7 +8,7 @@ function E.close()
     if not window then return end
     local old = window
     window = nil
-    DyomMusic.stop()
+    if not old.images then DyomMusic.stop() end
     destroyElement(old.frame)
     if old.onClose then old.onClose() end
 end
@@ -16,6 +16,7 @@ end
 function E.setMission(key,path)
     E.close()
     missionKey,folder,catalog = key,path,{}
+    if DyomMissionModels then DyomMissionModels.setMission(path and key or nil) end
     triggerEvent("dyom:missionAudioStatsChanged",resourceRoot)
 end
 
@@ -132,7 +133,7 @@ addEventHandler("dyom:missionPackageCatalog",resourceRoot,function(key,rows,issu
     if key ~= missionKey then return end
     catalog = rows
     triggerEvent("dyom:missionAudioStatsChanged",resourceRoot)
-    if not window then return end
+    if not window or window.images then return end
     local grid = window.grid
     guiGridListClear(grid)
     for _,entry in ipairs(rows) do
@@ -154,5 +155,70 @@ end)
 
 addEvent("dyom:missionPackageError",true)
 addEventHandler("dyom:missionPackageError",resourceRoot,function(key,reason)
-    if key == missionKey and window then guiSetText(window.status,tostring(reason)) end
+    if key == missionKey and window and not window.images then guiSetText(window.status,tostring(reason)) end
 end)
+
+function E.images(choose,onClose,source)
+    if not folder or not missionKey then
+        outputChatBox("[DYOM] Save this mission in a folder before adding pictures.",255,190,110)
+        return false
+    end
+    E.close()
+    local sw,sh=guiGetScreenSize()
+    local w,h=math.min(480,sw-16),math.min(380,sh-16)
+    local frame=guiCreateWindow((sw-w)/2,(sh-h)/2,w,h,"Mission images",false)
+    DyomLayout.styleWindow(frame)
+    local grid=guiCreateGridList(12,34,w-24,h-112,false,frame)
+    guiGridListSetSortingEnabled(grid,false)
+    guiGridListAddColumn(grid,"Image",0.73)
+    guiGridListAddColumn(grid,"KiB",0.20)
+    local status=guiCreateLabel(12,h-72,w-24,28,"",false,frame)
+    local list={}
+    local function fill(reason)
+        local rows,hint=DyomMissionModels.rows("images")
+        list=rows
+        guiGridListClear(grid)
+        for _,entry in ipairs(rows) do
+            local index=guiGridListAddRow(grid)
+            guiGridListSetItemText(grid,index,1,entry.name,false,false)
+            guiGridListSetItemText(grid,index,2,entry.error and "!" or ("%.1f"):format(entry.size/1024),false,false)
+            if entry.id==DyomOptions.imageId(source) then guiGridListSetSelectedItem(grid,index,1) end
+        end
+        guiSetText(status,reason or hint or ("missions/"..folder.."/images/"))
+    end
+    window={frame=frame,onClose=onClose,images=fill}
+    local function button(i,label,action)
+        local width=(w-32)/3
+        local control=guiCreateButton(12+i*(width+4),h-39,width,26,label,false,frame)
+        addEventHandler("onClientGUIClick",control,function(b) if b=="left" then action() end end,false)
+    end
+    button(0,"Refresh",function() DyomMissionModels.scan(true) end)
+    button(1,"Use image",function()
+        local row=list[guiGridListGetSelectedItem(grid)+1]
+        if not row or row.error then return guiSetText(status,row and row.error or "Select an image.") end
+        choose("image:"..row.id)
+        E.close()
+    end)
+    button(2,"Close",E.close)
+    fill()
+    DyomMissionModels.scan(true)
+    return true
+end
+
+addEventHandler("dyom:visualsChanged",resourceRoot,function(reason)
+    if window and window.images then window.images(reason) end
+end)
+
+function E.previewPicture(source,settings)
+    local id=DyomOptions.imageId(source)
+    if not id then return triggerServerEvent("dyom:picturePreview",resourceRoot,source,settings) end
+    for _,row in ipairs(DyomMissionModels.rows("images")) do
+        if row.id==id and row.token then
+            settings.preview=true
+            settings.seconds=math.min(10,tonumber(settings.seconds) or 5)
+            triggerEvent("dyom:picture",resourceRoot,row.token,"local",settings)
+            return true
+        end
+    end
+    return false,"Missing mission picture. Refresh the image list."
+end

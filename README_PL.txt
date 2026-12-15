@@ -1,5 +1,26 @@
-DYOM MTA 0.9.3
+DYOM MTA 0.9.4
 Rozbudowa dołączonego resource’u dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.4 – Mission Assets
+- Po zapisie zajrzyj do katalogu misji na serwerze. W każdym podfolderze
+  znajdziesz instrukcję README.txt. Edytor zachowuje własne zmiany w niej.
+- Skopiuj parę detective.dff i detective.txd do actors/. W zakładce Actors
+  lub Player otwórz wybór skina, kliknij Mission skins i Refresh.
+  Losowanie skinów dla gości nadal korzysta tylko z postaci GTA.
+- Do vehicles/ możesz dodać np. 411_Ferrari.dff i 411_Ferrari.txd.
+  Wybierz Mission vehicles i Refresh. Liczba 411 oznacza bazowy model GTA.
+  Bez prefiksu sprawdź lub wybierz bazę w katalogu. Zadbaj o zgodność
+  typu pojazdu i liczby miejsc. Warsztat blokuje montaż części w takich
+  pojazdach. Kolory, malowania, tablice i drzwi zależą od modelu.
+- Wstaw pliki PNG lub JPG do images/. W celu Show picture kliknij Files,
+  wybierz zdjęcie i sprawdź je przyciskiem Preview picture. Linki nadal działają.
+- Łączny limit dla modeli i obrazów wynosi 128 plików i 64 MiB na misję.
+  Jeden DFF lub TXD może mieć do 12 MiB, a obraz do 4 MiB.
+  Używaj plików z zaufanych źródeł. Kontrola nagłówka i sumy SHA-256
+  nie gwarantuje poprawności modelu.
+- Przed startem gry uczestnicy pobierają użyte pliki. Ekran pokazuje
+  postęp i graczy, na których czekasz. Przy ponownym uruchomieniu gra
+  korzysta z lokalnej pamięci podręcznej. Brakujący model zastępuje baza GTA.
 
 Zmiany w 0.9.3
 - Ruch uliczny uwzględnia wysokość drogi, kierunek jazdy i ustawienie aut
@@ -163,10 +184,11 @@ Foldery misji i import
   hostingu. Limit wynosi 12 MiB na nagranie, 128 nagrań i 64 MiB audio
   na misję. Po podmianie nagrania odśwież katalog dla kolejnych uruchomień.
 - Opcjonalny cover.jpg (do 512 KiB) pojawia się po wybraniu misji
-  w bibliotece. Opcjonalne text/pl.json i text/en.json są obiektami JSON,
+  w bibliotece. Pliki subtitles/pl.json i subtitles/en.json to obiekty JSON,
   np. {"intro.line1":"Zaczynamy."}. Ustaw Translation key w celu
   obsługującym napisy. /dyomlanguage pl, en lub auto zmienia język gracza.
-  Tekst z celu służy jako domyślny, jeśli brakuje tłumaczenia.
+  Pliki w subtitles/ mają pierwszeństwo przed tymi samymi kluczami w starszym
+  folderze text/. Przy braku tłumaczenia gra wyświetla tekst z celu.
 - Check mission files zgłasza brakujące przypisania. Export ZIP zapisuje
   paczkę na serwerze w exports/. Rozpakuj zawarty w niej folder do
   missions na innym serwerze i użyj Refresh w Saved missions.
