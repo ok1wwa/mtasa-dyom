@@ -12,6 +12,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Added
 
+- Both editor styles let you dress actors who use CJ’s skin (ID 0). You can preview each actor’s outfit in the editor. The mission saves the outfit and applies it whenever the actor spawns.
 - Both editor styles now preview weather and time changes as you edit them. The preview resumes after a mission test. Closing the editor restores the original weather and time.
 - **Pick-ups → General → Scale** lets you preview sizes from 0.1 to 5 in real time. The chosen size applies in solo and co-op missions. Existing pick-ups keep their default scale of 1.
 - **Show picture** plays animated GIFs from the mission’s `images/` folder or a web link. **Preview picture** shows the animation with the selected position, size and fade settings.
