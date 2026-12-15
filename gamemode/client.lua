@@ -10,7 +10,7 @@ local loginHeight=448
 local x,y = (ui.screenWidth-386)/2,ui.top(loginHeight,150)
 local selected=1
 local page,server,sessionName,slot
-local choosingKey,settingsMessage,invitation
+local choosingKey,settingsMessage,invitation,capturedHome
 local fields,buttons,focus = {},{},1
 local registering,remember,reveal,busy,notice,preferences,input
 local lang = cfg.language=="auto" and getLocalization().code:sub(1,2):lower() or cfg.language
@@ -128,7 +128,7 @@ local function showPage(id)
     if page=="replay" then closeBrowser() end
     L.close()
     page=id
-    buttons,choosingKey,settingsMessage={},false,nil
+    buttons,choosingKey,settingsMessage,capturedHome={},false,nil,nil
     if id=="missions" or id=="mine" or id=="legacy" then L.open(id,sessionName)
     elseif id=="replay" then R.openBrowser()
     elseif id=="coop" then DyomCoop.open() end
@@ -212,14 +212,14 @@ local function confirming()
     return confirmAt and (getTickCount()-confirmAt)%4294967296<8000
 end
 
-bindKey("f1","down",function()
+function H.returnToMenu()
     if not H.loggedIn() or returning or isMTAWindowActive() or guiGetInputEnabled()
         or DyomEditorApi.promptOpen() or getKeyState("lctrl") or getKeyState("rctrl")
         or getKeyState("lalt") or getKeyState("ralt") then return end
     if invitation then return end
     if R.playing then R.stop(); showPage("menu"); return end
     if H.submenuOpen() then
-        if not choosingKey then showPage("menu") end
+        if not choosingKey and not capturedHome then showPage("menu") end
         return
     end
     if not DyomEditorApi.testing() then return DyomEditorApi.returnHome() end
@@ -229,7 +229,7 @@ bindKey("f1","down",function()
     end
     confirmAt=nil
     returning=triggerServerEvent("dyom:stop",resourceRoot)
-end)
+end
 addEventHandler("onClientResourceStop",resourceRoot,H.leave,true,"high+20")
 addEventHandler("onClientPlayerDamage",localPlayer,function() if page then cancelEvent() end end)
 
@@ -308,50 +308,62 @@ local function preferenceResult(ok,saved)
 end
 
 addEventHandler("onClientKey",root,function(key,down)
+    if not down and key==capturedHome then capturedHome=nil end
     if invitation or not down or not H.submenuOpen() or R.playing or blocked() or isMTAWindowActive() or key:match("^mouse") then return end
     if key=="escape" then
         cancelEvent()
         if choosingKey then choosingKey,settingsMessage=false,nil else back() end
     elseif choosingKey then
         cancelEvent()
-        local setter=choosingKey=="toolsKey" and DyomEditorApi.setToolsKey or DyomEditorApi.setMenuKey
-        local ok,saved=setter(key:lower())
-        if ok then choosingKey=false end
+        local ok,saved=DyomEditorApi.setShortcut(choosingKey,key:lower())
+        if ok then
+            -- Do not leave Settings on the same keystroke that assigned Return.
+            if choosingKey=="homeKey" then capturedHome=key end
+            choosingKey=false
+        end
         preferenceResult(ok,saved)
     end
 end,true,"high")
 
+local shortcutRows={
+    {"menuKey",tr("Editor menu","Menu edytora")},
+    {"homeKey",tr("Return to menu","Powrót do menu")},
+    {"toolsKey",tr("Developer tools","Narzędzia twórcy")},
+    {"testKey",tr("Test mission","Testuj misję")},
+    {"exitKey",tr("Exit mission","Opuść misję")}
+}
 local function drawSettings()
-    local left,top=drawPanel(332,360,162)
-    ui.title(tr("Settings","Ustawienia"),left,top,332)
+    local width,height=360,272+#shortcutRows*44
+    local left,top=drawPanel(width,height,162)
+    ui.title(tr("Settings","Ustawienia"),left,top,width)
     local size=DyomEditorApi.textScale()
     local style=DyomEditorApi.style()=="classic" and tr("Classic","Klasyczny") or tr("Modern","Nowoczesny")
     local prompt=tr("Press a key","Naciśnij klawisz")
-    local right=left+164
-    for i,title in ipairs({tr("Text size","Rozmiar tekstu"),tr("Menu style","Styl menu"),tr("Menu key","Klawisz menu"),tr("Developer tools","Narzędzia twórcy")}) do
+    local right=left+width-168
+    local function row(title,i)
         local y=top+50+(i-1)*44
-        label(title,left,y,160,37,white,1.14)
-        if i==1 then
-            button("smaller","-",right,y,40,37,"row")
-            label(size.."%",right+40,y,88,37,white,1.14,"center")
-            button("larger","+",right+128,y,40,37,"row")
-        elseif i==2 then
-            button("style",style,right,y,168,37,"row")
-        else
-            local id=i==3 and "key" or "toolsKey"
-            local key=i==3 and DyomEditorApi.menuKey() or DyomEditorApi.toolsKey()
-            button(id,choosingKey==id and prompt or key:upper(),right,y,168,37,"row")
-        end
+        label(title,left,y,width-178,37,white,1.14)
+        return y
+    end
+    local y=row(tr("Text size","Rozmiar tekstu"),1)
+    button("smaller","-",right,y,40,37,"row")
+    label(size.."%",right+40,y,88,37,white,1.14,"center")
+    button("larger","+",right+128,y,40,37,"row")
+    button("style",style,right,row(tr("Menu style","Styl menu"),2),168,37,"row")
+    for i,entry in ipairs(shortcutRows) do
+        local id=entry[1]
+        local key=DyomEditorApi.shortcut(id)
+        button(id,choosingKey==id and prompt or key:upper(),right,row(entry[2],i+2),168,37,"row")
     end
     label(settingsMessage or (choosingKey and tr("Esc to cancel","Esc anuluje wybór") or tr("Text preview","Podgląd tekstu")),
-        left,top+230,332,26,settingsMessage and tocolor(255,168,146) or gold,1,"center")
-    label(tr("Reach the checkpoint.","Dotrzyj do punktu."),left,top+256,332,41,white,size/100,"center")
-    backButton(top+360)
+        left,top+height-130,width,26,settingsMessage and tocolor(255,168,146) or gold,1,"center")
+    label(tr("Reach the checkpoint.","Dotrzyj do punktu."),left,top+height-104,width,41,white,size/100,"center")
+    backButton(top+height)
 end
 
 local function chooseSetting(id)
     settingsMessage=nil
-    if id=="key" or id=="toolsKey" then choosingKey=choosingKey~=id and id; return end
+    if DyomEditorApi.shortcut(id) then choosingKey=choosingKey~=id and id; return end
     choosingKey=false
     if id=="style" then
         local style=DyomEditorApi.style()=="classic" and "modern" or "classic"
@@ -414,7 +426,8 @@ addEventHandler("onClientRender",root,function()
                 color,size*screenScale,"default-bold","center","center",true)
         end
         caption(title,h-98,white,1.15)
-        caption(tr("Press F1 again to return to the menu","Naciśnij ponownie F1, aby wrócić do menu"),h-68,gold,1)
+        local key=DyomEditorApi.shortcut("homeKey"):upper()
+        caption(tr("Press %s again to return to the menu","Naciśnij ponownie %s, aby wrócić do menu"):format(key),h-68,gold,1)
     end
     if not page or R.playing then return end
     buttons={}

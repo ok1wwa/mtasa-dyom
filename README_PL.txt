@@ -1,5 +1,12 @@
-DYOM MTA 0.9.5.16 – Gamemode Foundation
+DYOM MTA 0.9.5.17 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.17
+- W Ustawieniach menu głównego zmienisz skróty powrotu do menu (F1),
+  narzędzi twórcy (F2), testowania misji (F5), wyjścia z misji (F6)
+  i menu edytora (U). Kliknij skrót i naciśnij wolny klawisz. Esc anuluje
+  wybór. Gra zapisuje zmiany lokalnie.
+- Przycisk Play mission zachowuje tę samą nazwę po zmianie skrótu.
 
 Zmiany w 0.9.5.16
 - R włącza i wyłącza latanie podczas edycji i testu własnego szkicu na piechotę.
@@ -405,13 +412,13 @@ Instalacja
    Przycisk Equipped wybiera przedmiot trzymany na początku misji: lewy
    przycisk myszy przechodzi do następnego, prawy do poprzedniego.
 
-Skróty edytora
+Skróty edytora (domyślne)
 - F1 wraca do menu głównego z edytora, biblioteki i DYOM Legacy. W trakcie
   misji lub testu naciśnij F1 ponownie w ciągu 8 sekund. Wyjście hosta
   kończy sesję dla wszystkich. F6 kończy test i przywraca edytor.
 - F7 domylnie włącza lub wyłącza edytor (tak jak /dyom).
 - U domyślnie pokazuje lub chowa menu podczas edycji. Skrót zmienisz
-  w menu głównym w Settings → Menu key.
+  w menu głównym w Settings → Editor menu.
 - Move pod Delete w menu prawego przycisku zmienia pozycję wybranego aktora,
   pojazdu, obiektu lub celu z własną pozycją. Dla cutscenki otwiera ustawianie
   kadru, a dla pozostałych celów pozwala zmienić numer na liście.
