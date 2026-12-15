@@ -82,24 +82,46 @@ end)
 -- Photograph objective: the objective does not hand out a camera. Every player of the mission who has a
 -- camera (from a pick-up, the start weapons...) can take the picture with it.
 addEvent("dyom:photoTarget",true)
-addEventHandler("dyom:photoTarget",resourceRoot,function(vehicle,stage,maximum)
-    photo = {vehicle=vehicle,stage=stage,maximum=tonumber(maximum) or 35}
-    if getPedWeapon(localPlayer,9) ~= 43 then
+addEventHandler("dyom:photoTarget",resourceRoot,function(target,stage,maximum)
+    if not isElement(target) then return end
+    local actor = getElementType(target) == "ped"
+    photo = {target=target,actor=actor,stage=stage,maximum=tonumber(maximum) or 35}
+    if actor then
+        outputChatBox("Use a camera to photograph the marked actor after death.",255,200,80)
+    elseif getPedWeapon(localPlayer,9) ~= 43 then
         outputChatBox("Photograph the vehicle with a camera.",255,200,80)
     end
 end)
 
--- the element in the centre of the camera view, if it is the photo target (or someone in it)
+-- Dead peds can be missed by the camera ray. Check visible points along
+-- the actual pose, since a prone actor's origin may be above the body.
+local function bodyInFrame(actor,x,y,z)
+    for _,bone in ipairs({8,3,1,42,52}) do
+        local bx,by,bz = getPedBonePosition(actor,bone)
+        if bx then
+            local sx,sy = getScreenFromWorldPosition(bx,by,bz)
+            if sx and math.abs(sx-sw/2)<=sw*0.06 and math.abs(sy-sh/2)<=sh*0.06 then
+                local blocked,_,_,_,hit = processLineOfSight(x,y,z,bx,by,bz,true,true,true,true,false,false,false,false,localPlayer)
+                if not blocked or hit==actor then return true end
+            end
+        end
+    end
+end
+
 local function photoAim()
-    if not photo or not isElement(photo.vehicle) then return end
+    if not photo or not isElement(photo.target) then return end
+    local target = photo.target
+    if photo.actor and (not isElementStreamedIn(target) or not isPedDead(target)) then return end
     local x,y,z = getCameraMatrix()
     local tx,ty,tz = getWorldFromScreenPosition(sw/2,sh/2,photo.maximum+40)
     if not tx then return end
     local collided,_,_,_,element = processLineOfSight(x,y,z,tx,ty,tz,true,true,true,true,false,false,false,false,localPlayer)
-    if not collided or not element then return end
-    if element ~= photo.vehicle and not (getElementType(element) == "ped" and getPedOccupiedVehicle(element) == photo.vehicle) then return end
+    if photo.actor then
+        if element~=target and not bodyInFrame(target,x,y,z) then return end
+    elseif not collided or not element or (element~=target and not
+        (getElementType(element)=="ped" and getPedOccupiedVehicle(element)==target)) then return end
     local px,py,pz = getElementPosition(localPlayer)
-    local vx,vy,vz = getElementPosition(photo.vehicle)
+    local vx,vy,vz = getElementPosition(target)
     return true,getDistanceBetweenPoints3D(px,py,pz,vx,vy,vz) <= photo.maximum
 end
 
@@ -107,7 +129,7 @@ addEventHandler("onClientPlayerWeaponFire",localPlayer,function(weapon)
     if weapon ~= 43 or not photo then return end
     local aimed,inRange = photoAim()
     if aimed and inRange then
-        triggerServerEvent("dyom:photographed",resourceRoot,photo.vehicle,photo.stage)
+        triggerServerEvent("dyom:photographed",resourceRoot,photo.target,photo.stage)
     elseif aimed then
         outputChatBox("Too far away for a usable photo - get closer.",255,200,80)
     end

@@ -332,8 +332,12 @@ Etapy i cele
   przez kolejny cel. W Deliver obowiązują od zajęcia miejsca kierowcy do
   dostarczenia pojazdu. Actor boards vehicle umieszcza aktora w wybranym
   fotelu od razu.
-- Photograph vehicle dodaje aparat, jeśli potrzeba. Wyceluj w oznaczony
-  pojazd i zrób zdjęcie. W celach Follow discreetly utrzymuj się między
+- W Optional: Actors wybierz Photograph dead actor, ustaw ID aktora i zasięg
+  aparatu. Ciało musi pozostać na mapie do końca tego celu. Ustaw Hide after
+  objective na 0 lub numer celu ze zdjęciem. Zdjęcie żywego aktora nie liczy się.
+- W Photograph dead actor i Photograph vehicle zapewnij graczowi aparat
+  w ekwipunku lub jako pick-up. Wyceluj w oznaczony obiekt i zrób zdjęcie.
+- W celach Follow discreetly utrzymuj się między
   ustawionymi odległościami.
   Move forward ustala prosty odcinek ruchu od pozycji i kierunku celu.
   Dla pojazdu wyznacz go na przejezdnym odcinku drogi. Dystans 0 zostawia
