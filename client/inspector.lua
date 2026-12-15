@@ -760,15 +760,14 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  label = item == "instant" and "Teleport to vehicle" or item:gsub("^%l",string.upper)
  elseif field.key == "drivePreset" or field.key == "shootPreset" then
  label = ({manual="Manual",rookie="Poor",trained="Gangster",expert="Hitman"})[item] or item
- elseif field.key == "mode" or field.key == "patrolSpeed" or field.key == "routeAction"
-  or field.key == "markerColor" or field.key == "arrowColor" or field.key == "picturePos" then
- label = item:gsub("^%l",string.upper)
  elseif field.key == "group" or field.key == "enemyGroup" then
  label = D.groupLabels[item] or label
  elseif field.key == "behaviour" then
  label = D.behaviourLabels[item] or label
  elseif field.key == "weather" then
  label = D.weatherNames[item+1] or "Unchanged"
+ elseif type(item) == "string" then
+ label = item:gsub("^%l",string.upper)
  end
  local index = guiComboBoxAddItem(control,label)
  if item == value then guiComboBoxSetSelected(control,index) end
