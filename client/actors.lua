@@ -155,7 +155,6 @@ addEventHandler("dyom:started",resourceRoot,function(host,guests)
     lead,partners = host or localPlayer,guests or {}
 end)
 -- The roster can change while this client is downloading the mission.
-addEvent("dyom:playStarted",true)
 addEventHandler("dyom:playStarted",resourceRoot,function(host,guests)
     lead,partners=host or localPlayer,guests or {}
 end)

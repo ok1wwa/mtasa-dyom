@@ -285,6 +285,19 @@ function dyomFreeCamActive()
     return free ~= nil
 end
 
+-- Leave room for the animated lower bar and the shot's dialogue.
+function dyomCutsceneTitleInset()
+    local inset = sh * 0.11 * barsAmount
+    if not cut then return inset end
+    if cut.waitingLoad then return nil end
+    local text = DyomMissionAssets.translate(cut.o.text, cut.o.translations)
+    if text and text ~= "" then
+        local _, breaks = DyomText.strip(text):gsub("\n", "")
+        inset = inset + 18 + (breaks + 1) * dxGetFontHeight(1.35 * (DyomTextScale or 1), "default-bold")
+    end
+    return inset
+end
+
 addEvent("dyom:cutscene", true)
 addEventHandler("dyom:cutscene", resourceRoot, function(o, actor, lead)
     dyomStartCutscene(o, actor, {lead=lead})

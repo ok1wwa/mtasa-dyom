@@ -35,10 +35,18 @@ local function clearMissionHud()
     hud.objective, hud.banner, hud.sub, hud.counter = nil,nil,nil,nil
     hud.total, hud.limit = 0,0
     hud.waiting, hud.parallel, hud.inventory, hud.rescues = nil,nil,nil,nil
-    hud.mclock = nil
+    hud.mclock, hud.title = nil, nil
 end
 
 addEventHandler("dyom:started",resourceRoot,clearMissionHud)
+
+-- Wait for the mission assets and the player's spawn before starting the intro.
+addEvent("dyom:playStarted", true)
+addEventHandler("dyom:playStarted", resourceRoot, function(_, _, name)
+    local text = DyomText.strip(name):gsub("#%x%x%x%x%x%x", ""):gsub("%s+", " "):match("^%s*(.-)%s*$")
+    local width = dxGetTextWidth(text, 1, "pricedown")
+    hud.title = width > 0 and {text = text, t0 = getTickCount(), width = width} or nil
+end)
 
 addEventHandler("dyom:banner", resourceRoot, function(title, subtitle, duration, host, ticket, retryName)
     clearMissionHud()
@@ -110,6 +118,42 @@ addEventHandler("onClientResourceStop", resourceRoot, restoreEnv)
 
 local function outlined(text, x1, y1, x2, y2, color, scale, font, ax, ay)
     DyomText.draw(text, x1, y1, x2, y2, color, scale, font, ax, ay)
+end
+
+local function drawMissionTitle(now)
+    local title = hud.title
+    local inset = dyomCutsceneTitleInset()
+    if not inset then
+        title.paused = title.paused or now
+        return
+    end
+    if title.paused then
+        title.t0 = title.t0 + now - title.paused
+        title.paused = nil
+    end
+    local age = now - title.t0
+    if age >= 6000 then
+        hud.title = nil
+        return
+    end
+    local alpha = 255 * math.min(1, age / 400, (6000 - age) / 800)
+    local right = sw * 0.97
+    local bottom = sh - inset - math.min(sh * 0.035, 20)
+    -- Fit below the objective and any subtitles during gameplay.
+    local height = sh * 0.065 * (DyomTextScale or 1)
+    if hud.sub or hud.waiting then height = math.min(height, 34)
+    elseif not dyomCutsceneActive and hud.objective then height = math.min(height, 78) end
+    local scale = math.min(height * 1.5 / dxGetFontHeight(1, "pricedown"), sw * 0.77 / title.width)
+    local stroke = math.max(1, math.floor(dxGetFontHeight(scale, "pricedown") / 24 + 0.5))
+    local black = tocolor(0, 0, 0, alpha)
+    for x = -stroke, stroke, stroke do
+        for y = -stroke, stroke, stroke do
+            if x ~= 0 or y ~= 0 then
+                dxDrawText(title.text, 0, 0, right + x, bottom + y, black, scale, "pricedown", "right", "bottom")
+            end
+        end
+    end
+    dxDrawText(title.text, 0, 0, right, bottom, tocolor(190, 135, 47, alpha), scale, "pricedown", "right", "bottom")
 end
 
 addEventHandler("onClientRender", root, function()
@@ -195,6 +239,7 @@ addEventHandler("onClientRender", root, function()
         end
     end
 
+    if hud.title then drawMissionTitle(now) end
     if hud.banner then
         local age = now - hud.banner.t0
         if not hud.banner.ticket and age > hud.banner.dur then
