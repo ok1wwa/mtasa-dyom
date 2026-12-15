@@ -1,5 +1,12 @@
-DYOM MTA 0.9.5.14 – Gamemode Foundation
+DYOM MTA 0.9.5.15 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.15
+- Otwórz F2 i przeciągnij okno za tytuł lewym przyciskiem myszy. Jeśli masz
+  włączony panel diagnostyczny, możesz osobno przeciągnąć pasek z XYZ.
+  Esc anuluje przesuwanie. Położenie zapisuje się lokalnie dla danego
+  konta i serwera. Opcja F2 → Diagnostyka misji → Resetuj położenie paneli
+  przywraca oba panele po lewej stronie.
 
 Zmiany w 0.9.5.14
 - W trybach Fly i No clip przytrzymaj W i skieruj kamerę w górę lub w dół,

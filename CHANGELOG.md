@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.15 - Gamemode Foundation
+
+- Drag the Developer Tools title and the Debug HUD independently while F2 is open. Both default to the left and stay within the screen.
+- Positions are saved locally per account and server. Esc cancels a drag. Mission debug includes a reset for both positions.
+
 ## 0.9.5.14 - Gamemode Foundation
 
 - Fly and No clip now follow camera pitch when moving forward or backward. Strafing stays horizontal, including at vertical camera angles.

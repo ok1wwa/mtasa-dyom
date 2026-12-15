@@ -1,11 +1,42 @@
--- Same textures, type and hit boxes as the main menu, anchored on the left.
+-- Same textures, type and hit boxes as the main menu.
 local T,A,L,ui=DyomTools,DyomEditorApi,DyomLayout,DyomMenuUI
 local tr,request=ui.tr,T.request
 local page,buttons,previous,form,map,landing,picking
 local sw,sh=guiGetScreenSize()
-local left,width=44,336
+local width,scale=336,ui.scale
+local panel,drag
+
+-- Drag in pixels, store screen fractions. Keep the whole panel (including
+-- the texture border) visible when a taller page opens or resolution changes.
+local function box(id,x,y,w,h)
+    local pos=T.positions[id]
+    if pos then x,y=pos.x*sw,pos.y*sh end
+    if drag and drag.id==id then x,y=drag.x,drag.y end
+    return {id=id,x=math.max(0,math.min(sw-w,x)),y=math.max(0,math.min(sh-h,y)),w=w,h=h}
+end
+function T.debugBox()
+    return box("hud",16,sh-85,math.min(450,sw-32),66)
+end
+local function panelOrigin(height)
+    panel=box("panel",28*scale,(sh-(height+12)*scale)/2,(width+32)*scale,(height+12)*scale)
+    return panel.x/scale+16,panel.y/scale+6
+end
+local function inside(rect,x,y)
+    return rect and x>=rect.x and x<rect.x+rect.w and y>=rect.y and y<rect.y+rect.h
+end
+local function beginDrag(rect,x,y)
+    drag={origin=rect,id=rect.id,x=rect.x,y=rect.y,w=rect.w,h=rect.h,dx=x-rect.x,dy=y-rect.y}
+end
+local function moveDrag(x,y)
+    drag.x=math.max(0,math.min(sw-drag.w,x-drag.dx))
+    drag.y=math.max(0,math.min(sh-drag.h,y-drag.dy))
+end
+addEventHandler("onClientCursorMove",root,function(_,_,x,y)
+    if not drag then return end
+    moveDrag(x,y)
+end)
 local function value(on) return on and tr("On","Wł.") or tr("Off","Wył.") end
-local function change(id) page,buttons=id,{} end
+local function change(id) page,buttons,panel,drag=id,{},nil,nil end
 local function cancelForm()
     if not form then return end
     destroyElement(form.edit)
@@ -50,10 +81,10 @@ local function back()
 end
 
 local function ask(title,default,accept)
-    local y=(ui.screenHeight-180)/2
+    local left,y=panelOrigin(180)
     local edit=guiCreateEdit(left*ui.scale,(y+57)*ui.scale,width*ui.scale,38*ui.scale,default,false)
     guiEditSetMaxLength(edit,64)
-    form={edit=edit,title=title}
+    form={edit=edit,title=title,x=left,y=y}
     function form.submit()
         local text=guiGetText(edit):match("^%s*(.-)%s*$")
         if text=="" or not accept(text) then
@@ -270,6 +301,10 @@ function pages.debug()
     switch(tr("Trigger zones","Strefy celów"),"zones",false,inspect)
     switch(tr("Debug HUD","Panel diagnostyczny"),"info",false,inspect)
     row(tr("Copy XYZ","Kopiuj XYZ"),function() setClipboard(position()) end)
+    row(tr("Reset panel positions","Resetuj położenie paneli"),function()
+        T.positions={}
+        T.savePositions()
+    end)
     local index=T.objective
     if T.testing() and index then
         row(tr("Restart objective","Powtórz cel"),function() request("restart",index); T.close(false) end,"#"..index)
@@ -293,7 +328,11 @@ local function renderPanel()
     buttons={}
     ui.begin(buttons)
     if form then
-        local y=(ui.screenHeight-180)/2
+        local left,y=panelOrigin(180)
+        if form.x~=left or form.y~=y then
+            guiSetPosition(form.edit,left*scale,(y+57)*scale,false)
+            form.x,form.y=left,y
+        end
         ui.background(left,y,width,180)
         ui.title(form.title,left,y,width)
         if form.error then ui.label(form.error,left,y+96,width,32,ui.gold,1.1,"center") end
@@ -304,7 +343,7 @@ local function renderPanel()
     rows={}
     pages[page]()
     local height=150+#rows*41
-    local top=(ui.screenHeight-height)/2
+    local left,top=panelOrigin(height)
     ui.background(left,top,width,height)
     ui.title(names[page],left,top,width)
     local hint=tr("Editor preview","Podgląd edytora")
@@ -313,6 +352,9 @@ local function renderPanel()
     elseif page=="camera" then hint=tr("Freecam · Enter saves a frame","Freecam · Enter zapisuje kadr")
     elseif page=="debug" then hint=position()
     elseif page=="places" then hint=tr("Private · Click a name to teleport","Prywatne · Kliknij nazwę, aby się przenieść") end
+    if drag or ui.over(left,top,width,40) or page=="debug" and T.state.info then
+        hint=tr("Drag the title or Debug HUD","Przeciągnij tytuł lub panel HUD")
+    end
     ui.label(hint,left,top+44,width,30,ui.gold,1.07,"center")
     for i,item in ipairs(rows) do
         local y=top+77+(i-1)*41
@@ -330,6 +372,7 @@ end
 addEventHandler("onClientRender",root,function()
     if not T.isOpen() then return end
     if not T.available() then return T.close(false) end
+    if drag and (isMTAWindowActive() or not isCursorShowing() or not getKeyState("mouse1")) then drag=nil end
     if picking then
         if DyomPicker.isOpen() then return end
         picking=nil
@@ -338,10 +381,28 @@ addEventHandler("onClientRender",root,function()
     elseif page then renderPanel() end
 end)
 addEventHandler("onClientClick",root,function(button,state,x,y)
-    if state~="down" or not T.isOpen() or picking or (not map and isMTAWindowActive()) then return end
+    if drag and button=="left" and state=="up" then
+        if not isMTAWindowActive() and isCursorShowing() then
+            moveDrag(x,y)
+            if drag.x~=drag.origin.x or drag.y~=drag.origin.y then
+                T.positions[drag.id]={x=drag.x/sw,y=drag.y/sh}
+                T.savePositions()
+            end
+        end
+        drag=nil
+        return
+    end
+    if state~="down" or drag or not T.isOpen() or picking or (not map and isMTAWindowActive()) then return end
     if button=="right" then return back() end
     if button~="left" then return end
     if map then return selectMap(x,y) end
+    if not page or not panel then return end
+    if inside(panel,x,y) then
+        if y<panel.y+46*scale then return beginDrag(panel,x,y) end
+    elseif T.state.info and not T.cleanView() and not dyomCameraBusy() then
+        local hud=T.debugBox()
+        if inside(hud,x,y) then return beginDrag(hud,x,y) end
+    end
     for _,hit in ipairs(buttons) do
         if x>=hit[2] and x<hit[2]+hit[4] and y>=hit[3] and y<hit[3]+hit[5] then
             dyomInterfaceClick()
@@ -352,6 +413,10 @@ addEventHandler("onClientClick",root,function(button,state,x,y)
 end)
 addEventHandler("onClientKey",root,function(key,down)
     if not down or not T.isOpen() or (not map and isMTAWindowActive()) then return end
+    if drag then
+        if key=="escape" then cancelEvent(); drag=nil end
+        return
+    end
     if picking then
         if key=="escape" then cancelEvent(); DyomPicker.close(); picking=nil end
         return

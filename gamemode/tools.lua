@@ -1,6 +1,6 @@
 -- Session state and world overrides. Only an explicit camera import edits M.
 local A,L=DyomEditorApi,DyomLayout
-local T={state={},speed=18}
+local T={state={},speed=18,positions={}}
 DyomTools=T
 local tr=DyomMenuUI.tr
 local editing,test,paused=false,false
@@ -21,10 +21,14 @@ function T.cleanView() return hud~=nil end
 function T.inCamera() return camera end
 
 -- Private, bounded slots, isolated across accounts and servers.
-local function marks(write)
+local function openSettings(write)
     if not marksFile then return false end
     local f=fileExists(marksFile) and xmlLoadFile(marksFile)
     if not f and write then f=xmlCreateFile(marksFile,"tools") end
+    return f
+end
+local function marks(write)
+    local f=openSettings(write)
     if not f then return false end
     local ok=true
     for _,kind in ipairs({"places","cameras"}) do
@@ -41,9 +45,24 @@ local function marks(write)
             end
         end
     end
-    if write then ok=xmlSaveFile(f) and ok end
+    if write then
+        ok=xmlSaveFile(f) and ok
+    else
+        local positions=fromJSON(xmlNodeGetAttribute(f,"positions") or "{}")
+        for _,id in ipairs({"panel","hud"}) do
+            local pos=type(positions)=="table" and positions[id]
+            if type(pos)=="table" and type(pos.x)=="number" and type(pos.y)=="number"
+                and pos.x>=0 and pos.x<=1 and pos.y>=0 and pos.y<=1 then T.positions[id]=pos end
+        end
+    end
     xmlUnloadFile(f)
     return ok
+end
+function T.savePositions()
+    local f=openSettings(true)
+    local ok=f and xmlNodeSetAttribute(f,"positions",toJSON(T.positions,true)) and xmlSaveFile(f)
+    if f then xmlUnloadFile(f) end
+    if not ok then A.say(tr("Could not save panel positions.","Nie udało się zapisać położenia paneli.")) end
 end
 function T.save(kind,index,name)
     local list=T[kind]
@@ -229,7 +248,7 @@ end
 addEventHandler("dyom:screen",resourceRoot,function(page,name,host,port)
     if page=="editor" then editing=true; return end
     T.reset()
-    T.places,T.cameras={},{}
+    T.places,T.cameras,T.positions={},{},{}
     marksFile=name and "@dyom-tools-"..hash("sha256",host..":"..port..":"..name)..".xml"
     marks(false)
 end,true,"high")
@@ -291,7 +310,6 @@ end)
 addEventHandler("onClientResourceStop",resourceRoot,T.reset,true,"high+50")
 
 -- Debug overlays read the draft; live IDs come from the server's test run.
-local sw,sh=guiGetScreenSize()
 local gold,cyan=tocolor(255,199,46,230),tocolor(83,212,255,230)
 local function labels()
     local names={peds=tr("Actor","Aktor"),vehicles=tr("Vehicle","Pojazd"),objects=tr("Object","Obiekt")}
@@ -380,8 +398,9 @@ addEventHandler("onClientRender",root,function()
     if not s.info then return end
     local _,_,rot=getElementRotation(localPlayer)
     local pos=("XYZ   %.2f   %.2f   %.2f    /    %.1f°    /    INT %d"):format(x,y,z,rot,int)
-    local w=math.min(450,sw-32)
-    dxDrawRectangle(sw-w-16,sh-85,w,66,tocolor(8,8,8,215))
-    dxDrawText(pos,sw-w-8,sh-84,sw-24,sh-53,cyan,1,"default-bold","center","center")
-    dxDrawText(status(m,m.objectives[T.objective],x,y,z,int),sw-w-8,sh-54,sw-24,sh-21,gold,1,"default-bold","center","center",true)
+    local box=T.debugBox()
+    local l,t,r=box.x,box.y,box.x+box.w
+    dxDrawRectangle(l,t,box.w,box.h,tocolor(8,8,8,215))
+    dxDrawText(pos,l+8,t+1,r-8,t+32,cyan,1,"default-bold","center","center",true)
+    dxDrawText(status(m,m.objectives[T.objective],x,y,z,int),l+8,t+31,r-8,t+64,gold,1,"default-bold","center","center",true)
 end)

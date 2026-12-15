@@ -42,7 +42,9 @@ local function exercise(w,h,pl)
     function setFogDistance(v) fog=v end
     function resetFogDistance() fog=nil end
     function resetFarClipDistance() clip=nil end
-    function guiCreateEdit(_,_,_,_,text) edit={text=text}; return edit end
+    function guiCreateEdit(l,t,_,_,text) edit={text=text,x=l,y=t}; return edit end
+    function guiSetPosition(el,l,t) el.x,el.y=l,t end
+    cancelEvent=noop
     function guiGetText(box) return box.text end
     function guiGetVisible() return visible end
     function isCursorShowing() return cursor end
@@ -107,8 +109,48 @@ local function exercise(w,h,pl)
     emit("dyom:screen","editor")
     T.toggle()
     assert(not visible and cursor)
+    -- The title follows the cursor, stays on screen and does not activate a row.
+    local function drag(from,toX,toY,cancel)
+        keys.mouse1=true
+        emit("onClientClick","left","down",unpack(from))
+        emit("onClientCursorMove",toX/w,toY/h,toX,toY)
+        draw()
+        if cancel then emit("onClientKey","escape",true) end
+        keys.mouse1=nil
+        emit("onClientClick","left","up",toX,toY)
+        draw()
+    end
+    draw()
+    local title="DEVELOPER TOOLS"
+    local initial=assert(buttons[title])
+    local scale=DyomMenuUI.scale
+    assert(math.abs(initial[1]-212*scale)<0.01)
+    drag(initial,w,h,true)
+    assert(not T.positions.panel and buttons[title][1]==initial[1])
+    drag(initial,w,h)
+    assert(math.abs(buttons[title][1]-(w-184*scale))<0.01 and T.positions.panel)
+    click("Mission debug","Diagnostyka misji")
+    click("Debug HUD","Panel diagnostyczny")
+    draw()
+    local hud=T.debugBox()
+    assert(hud.x==16 and T.state.info)
+    drag({hud.x+50,hud.y+20},w,0)
+    hud=T.debugBox()
+    assert(hud.x+hud.w==w and hud.y==0 and T.positions.hud)
+    local coords=assert(buttons["XYZ   20.00   30.00   40.00    /    45.0°    /    INT 0"])
+    assert(coords[1]==w-hud.w/2 and coords[2]==16.5)
+    T.toggle()
+    drag({hud.x+50,20},40,40)
+    assert(T.debugBox().x==hud.x)
+    T.toggle()
+    draw()
+    assert(math.abs(buttons[title][1]-(w-184*scale))<0.01)
     click("World","Świat")
     click("Weather","Pogoda")
+    draw()
+    local inputX,inputY=edit.x,edit.y
+    drag({inputX+15,inputY-38*scale},w/2,h/2)
+    assert(math.abs(edit.x-w/2+15)<0.01 and math.abs(edit.y-h/2-38*scale)<0.01)
     submit("20"); assert(weather==4)
     submit("1"); assert(weather==1)
     click("Clouds","Chmury")
@@ -203,9 +245,19 @@ local function exercise(w,h,pl)
     testing=false
     emit("dyom:ended")
     emit("dyom:screen","menu","Guest","Home",22003)
-    assert(#T.places==0 and #T.cameras==0)
+    assert(#T.places==0 and #T.cameras==0 and not next(T.positions))
     emit("dyom:screen","menu","Test","Home",22003)
     assert(T.places[1].name=="Roof" and T.cameras[1].fov==75)
+    assert(T.positions.panel and T.debugBox().x==hud.x and T.debugBox().y==0)
+    emit("dyom:screen","editor")
+    T.toggle()
+    click("Mission debug","Diagnostyka misji")
+    click("Reset panel positions","Resetuj położenie paneli")
+    click("Back","Wróć")
+    draw()
+    assert(buttons[title][1]==initial[1] and T.debugBox().x==16)
+    emit("dyom:screen","menu","Test","Home",22003)
+    assert(not next(T.positions) and #T.places==1 and #T.cameras==1)
 end
 exercise(800,600,true)
 exercise(2048,864,false)
