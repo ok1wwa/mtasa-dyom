@@ -637,9 +637,6 @@ function rebuildPreview()
             setElementCollisionsEnabled(e,false)
             DyomMissionModels.previewWeapon(e,p.customWeapon)
             if p.weapon > 0 then givePedWeapon(e,p.weapon,math.max(1,p.ammo or 1),true) end
-            if (not p.actions or #p.actions==0) and p.block and p.block~="" and p.anim and p.anim~="" then
-                setPedAnimation(e,p.block,p.anim,-1,true,false,false)
-            end
             previewActors[i] = e
             previewElements.peds[i] = e
         end
@@ -674,6 +671,7 @@ function rebuildPreview()
         if (actor.vehicle or 0)>0 or (actor.glue or 0)>0 then
             previewActorVehicle(i,actor)
         end
+        dyomPreviewActorAnimation(previewElements.peds[i],actor)
         editor.previewArrow("peds",previewElements.peds[i],actor)
     end
     for i, o in ipairs(M.objectives) do
@@ -856,13 +854,15 @@ addEventHandler("onClientRender", root, function()
                 setElementFrozen(placementVehicle,true)
                 setElementCollisionsEnabled(placementVehicle,false)
                 setElementAlpha(placementVehicle,150)
+                if move and move.group=="peds" then dyomPreviewActorAnimation(placementVehicle,move.draft) end
             end
         end
         if isElement(placementVehicle) then
             local x,y,z = crosshairPos()
             local groundMarker = groundPlacement(placementKind)
             z = z+W.placementOffset(placementVehicle,groundMarker,placementModel)
-            setElementPosition(placementVehicle,x,y,z)
+            local movingActor=editor.entityMove and editor.entityMove.group=="peds"
+            setElementPosition(placementVehicle,x,y,z,not movingActor)
             if not groundMarker then
                 local ped = getElementType(placementVehicle) == "ped"
                 setElementRotation(placementVehicle,0,0,placementRotation,"default",ped)
@@ -1614,7 +1614,18 @@ function refresh(skipHistory)
 
     guiGridListClear(gui.objectives)
     for i, o in ipairs(M.objectives) do addRow(gui.objectives, i, objectiveCategory(o.type), describe(o), o.text or "") end
-    layout.restoreRows(layout.actors)
+    local panel=gui.actorPanel
+    if panel and panel.actor and panel.dirty then
+        -- A paste above the edited actor changes its ID. Keep the draft with that actor.
+        for id,actor in ipairs(M.peds) do
+            if actor==panel.actor then
+                layout.selectRows(layout.actors,{id},id)
+                break
+            end
+        end
+    else
+        layout.restoreRows(layout.actors)
+    end
     layout.restoreRows(layout.vehicles)
     layout.restoreRows(layout.objectives)
     local portraitOk,portraitError = pcall(updatePlayerPortrait)
@@ -1765,13 +1776,29 @@ local function captureRows(group,ids)
     local rows = missionRowsByGroup()[group]
     local captured = {}
     for _,id in ipairs(ids) do
-        if rows[id] then captured[#captured+1] = W.copy(rows[id]) end
+        local row=rows[id]
+        if row then
+            local copy=W.copy(row)
+            -- The draft inherits the saved row. Snapshot the visible clip
+            -- without committing the original or dropping inherited fields.
+            local shown=group=="peds" and gui.actorPreview(row)
+            if shown and shown~=row then
+                local block,anim=shown.block or "",shown.anim or ""
+                if (block=="")~=(anim=="") then
+                    say("Enter both actor animation fields before copying.")
+                    return
+                end
+                copy.block,copy.anim=block,anim
+            end
+            captured[#captured+1]=copy
+        end
     end
     return captured
 end
 
 local function copyRows(group,ids,cut)
     local captured = captureRows(group,ids)
+    if not captured then return end
     if #captured == 0 then return say("Select a row first.") end
     if cut and not removeRows(group,ids) then return end
     clipboard = {group=group,rows=captured,cut=cut}
@@ -1829,7 +1856,10 @@ local function insertCopies(group,anchor,rows,verb)
     local ids = spliceRows(group,anchor+1,rows,{})
     if not ids then return end
     refresh()
-    layout.selectRows(groupPages[group],ids,ids[1],true)
+    local panel=gui.actorPanel
+    if group~="peds" or not (panel and panel.actor and panel.dirty) then
+        layout.selectRows(groupPages[group],ids,ids[1],true)
+    end
     local location = anchor > 0 and ("below ID %d"):format(anchor) or "into the empty list"
     say(("%s %d row(s) %s."):format(verb,#ids,location))
     if detached then say("A copied actor starts on foot because its vehicle seat is already occupied.") end
@@ -1845,7 +1875,8 @@ end
 
 local function duplicateRows(group,ids,verb)
     if #ids == 0 then return say("Select a row first.") end
-    insertCopies(group,ids[#ids],captureRows(group,ids),verb)
+    local captured=captureRows(group,ids)
+    if captured then insertCopies(group,ids[#ids],captured,verb) end
 end
 
 local function cloneSelected(group)
@@ -2131,8 +2162,7 @@ local function buildActorPanel(tActors,scale)
     end
     layout.beforeSelectRows = function(page,rows)
         if page~=tActors or not actorPanel or not actorPanel.actor or not actorPanel.dirty then return true end
-        local old = layout.rowSelection(tActors)
-        if #rows==1 and #old==1 and rows[1]==old[1] then return true end
+        if #rows==1 and M.peds[rows[1]]==actorPanel.actor then return true end
         return cleanActorDraft()
     end
     local function actorSelected()
@@ -2162,15 +2192,14 @@ local function buildActorPanel(tActors,scale)
                 if (draft.weapon or 0)>0 then givePedWeapon(ped,draft.weapon,math.max(1,draft.ammo or 1),true)
                 else setPedWeaponSlot(ped,0) end
             end
-            if (key=="model" or key=="block" or key=="anim") and isElement(ped) and #(actor.actions or {})==0 then
-                if draft.block and draft.block~="" and draft.anim and draft.anim~="" then
-                    setPedAnimation(ped,draft.block,draft.anim,-1,true,false,false)
-                else setPedAnimation(ped) end
+            if key=="model" or key=="block" or key=="anim" then
+                dyomPreviewActorAnimation(ped,draft)
             end
             if key=="vehicle" or key=="seat" or key:match("^glue") then
                 if not previewActorVehicle(index,draft) then
                     say("Cannot preview this vehicle assignment.")
                 end
+                dyomPreviewActorAnimation(ped,draft)
                 editor.previewArrow("peds",ped,draft)
                 return
             end

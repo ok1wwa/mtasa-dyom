@@ -1,5 +1,10 @@
-DYOM MTA 0.9.5.10 – Gamemode Foundation
+DYOM MTA 0.9.5.11 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.11
+- Copy i Duplicate zachowują animację widoczną w panelu aktora nawet
+  przed kliknięciem Apply changes. Oryginał nadal możesz edytować.
+  Animację widać też podczas przenoszenia kopii i po powrocie w jej zasięg.
 
 Zmiany w 0.9.5.10
 - Po kliknięciu Losuj online w DYOM Legacy zobaczysz status pobierania
