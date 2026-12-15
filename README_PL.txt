@@ -4,7 +4,7 @@ Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
 Zmiany w 0.9.5 – Gamemode Foundation
 
 Aktualizacja serwera
-- Pobierz pełną paczkę dyom_mta.zip z wydania v0.9.5 na GitHubie.
+- W wydaniu v0.9.5 na GitHubie wybierz Source code (zip).
   Zrób kopię missions/, legacy/, index.json i plików mission_library_v2.json*.
   Zachowaj też własne ustawienia gamemode/config.lua, jeśli masz taki plik.
 - Wyłącz konkurujące tryby gry oraz skrypty logowania, spawnu i kamery,
@@ -368,7 +368,9 @@ Foldery misji i import
 Instalacja
 1. Przed aktualizacją zrób kopię katalogów missions i legacy, index.json,
    wszystkich plików mission_library_v2.json* oraz konfiguracji MTA.
-   Rozpakuj dyom_mta.zip do mods/deathmatch/resources/dyom_mta.
+   Skopiuj zawartość folderu z meta.xml do mods/deathmatch/resources/dyom_mta.
+   W archiwum Source code (zip) pomiń TRAFFIC/, tests/ i index.json.
+   Gotowa paczka dyom_mta.zip już pomija te pliki.
    Bezpośrednio w tym katalogu powinien znajdować się meta.xml.
    Zachowaj swoje misje. Serwer potrzebuje prawa zapisu w katalogu.
 2. Wyłącz inne tryby gry i skrypty przejmujące logowanie, spawn lub kamerę.

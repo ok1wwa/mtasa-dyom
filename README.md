@@ -8,9 +8,11 @@ Build and play your own missions in Multi Theft Auto: San Andreas, on your own o
 
 Host DYOM on your own MTA server. Each installation uses its existing MTA accounts, permissions and mission library. You can play with friends without a central service. Copy mission ZIPs between servers to share your work.
 
-[Download dyom_mta.zip](https://github.com/ok1wwa/mtasa-dyom/releases/download/v0.9.5/dyom_mta.zip) · [Changes in 0.9.5](CHANGELOG.md#095---gamemode-foundation)
+[Download 0.9.5 (Source code ZIP)](https://github.com/ok1wwa/mtasa-dyom/archive/refs/tags/v0.9.5.zip) · [Changes in 0.9.5](CHANGELOG.md#095---gamemode-foundation)
 
 ### Install or update
+
+For the GitHub **Source code (zip)** archive, open the folder containing `meta.xml`. Copy its contents as described below, skipping `TRAFFIC/`, `tests/` and `index.json`. The standalone `dyom_mta.zip` package already omits these files.
 
 1. Back up `missions/`, `legacy/`, `index.json`, any custom `gamemode/config.lua` and all `mission_library_v2.json*` files before updating. Keep your MTA accounts and ACLs. Extract the resource into `mods/deathmatch/resources/dyom_mta/` with `meta.xml` at its root. Keep the directory writable for the editor.
 2. Disable competing gamemodes, login screens, camera and spawn controllers, including the default `play` resource. Set their startup entries to 0 in `mtaserver.conf`. To start DYOM on boot, add `<resource src="dyom_mta" startup="1" protected="0" />` inside the server configuration.
