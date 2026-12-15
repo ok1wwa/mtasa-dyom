@@ -18,11 +18,14 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Browse Play missions, My missions and DYOM Legacy from the main menu. Co-op and Replays have dedicated pages. Replay playback takes over the panorama camera and restores it on exit.
 - Random Online shows download progress, attempts and errors in Legacy and the co-op lobby. Duplicate requests are blocked during loading and a timeout allows a retry.
 - Settings saves the gameplay field of view (70–120°) and optional compact HUD locally. Both editor menus also support these controls.
-- Settings saves mission text size, Modern or Classic editor style and five shortcuts locally. Defaults are F1 for the main menu, F2 for Developer Tools, U for the editor menu, F5 to test and F6 to exit. Returning to the menu during play requires a second press within eight seconds.
+- Settings saves mission text size, Modern or Classic editor style and five shortcuts locally. Defaults are F1 for the main menu, F2 for Developer Tools, U for the editor menu, F3 to test and F4 to exit a mission or return to the editor after a test. Returning to the menu during play requires a second press within eight seconds.
+- Press **1** on the number row to switch between movement and the cursor while keeping the editor visible. In Classic, **1** toggles mouse control. Existing bindings take priority.
 - Added click and hover sounds. Cutscene transitions fade the picture without changing GTA sound levels.
 
 ### Mission creation
 
+- Mission objectives now wrap inside a translucent panel in the upper left. Solo play temporarily hides chat while the panel is visible. In co-op, the panel sits below chat. Timers and counters sit beneath the GTA status display.
+- Area names fade in at the lower right when you enter a district, unless GTA already displays them. The mission title and subtitles take priority.
 - In solo and co-op, the mission name appears in the lower-right corner for six seconds at the start of play. The gold Pricedown title scales to fit long names and sits above cutscene dialogue and black bars.
 - Fixed **Fade in at start** for consecutive cutscenes. Each shot now follows its own setting. The 0.6-second fade starts when the map is ready or preview audio finishes loading. With the option off, the picture appears immediately after loading.
 - The objective picker separates Original and Optional categories. **Key input** accepts a key or a case-insensitive sequence of 1–16 letters with optional hints and a time limit. One co-op player can complete it for the team.
