@@ -347,3 +347,42 @@ assert(#P.prepare(mission).issues==1)
 local check=table.concat(P.check(visual,mission,{})," ")
 assert(check:find("actors/guard",1,true))
 print("0.9.4 package guides, model pairs, images, legacy subtitles, checks and export passed.")
+
+pair("actors/Guard","a")
+local original=files[base.."vehicles/411_A.DFF"]
+put("vehicles/411_A.DFF","\43\0\0\0\4\0\0\0\0\0\0\0abcd"..original)
+assert(#P.prepare(mission).issues==0)
+put("vehicles/411_A.DFF","\43\0\0\0\255\255\255\255\0\0\0\0abcd"..original)
+assert(#P.prepare(mission).issues==1)
+put("vehicles/411_A.DFF",original)
+put("images/README.txt","")
+local output=assert(P.files(visual,"{}",mission))
+for _,file in ipairs(output) do
+    if file.name=="images/README.txt" then assert(file.data:find("in this folder")) end
+end
+put("vehicles/411_A.DFF",nil)
+put("vehicles/411_A.txd",nil)
+local missing,errorText=P.files(visual,"{}",mission)
+assert(not missing and errorText:find("vehicles/411_a",1,true))
+pair("vehicles/411_A","b")
+local reads={}
+local originalRead=fileRead
+function fileRead(file,size)
+    reads[file.path]=(reads[file.path] or 0)+1
+    return originalRead(file,size)
+end
+local package=P.prepare(mission)
+assert(reads[base.."vehicles/411_A.DFF"]==1 and not reads[base.."vehicles/Custom.DFF"])
+local wait={last=0}
+P.sendRunAssets({dim=100,assetRun=77,package=package},player,wait)
+source,client=resourceRoot,player
+now=100
+event(package.used[1].token,0)
+assert(wait.last==100)
+now=200
+event(package.used[1].token,0)
+assert(wait.last==100)
+event(package.used[2].token,0)
+assert(wait.last==200)
+P.clear(player,"run")
+print("UV dictionaries, guide fallback, missing pairs, selective reads and real download progress passed.")

@@ -301,11 +301,15 @@ addEventHandler("onClientVehicleRespawn",resourceRoot,function()
     if session then session.wrecks[source]=nil end
 end)
 
-addEventHandler("dyom:started",resourceRoot,function(host,guests,missionName)
+addEventHandler("dyom:started",resourceRoot,function()
     R.stop(true)
     finish()
     R.inMission = true
-    if not R.enabled then return end
+end,false,"low")
+
+-- Downloads and other players' loading time must not consume the clip budget.
+addEventHandler("dyom:playStarted",resourceRoot,function(host,guests,missionName)
+    if not R.inMission or not R.enabled or session then return end
     session = {clip=R.newClip(),start=getTickCount(),ids={[localPlayer]=1},live={},members={},actions={},wrecks={},wheels={},rockets={},missionSounds={}}
     session.clip.missionName=missionName
     if host then session.members[host] = true end
@@ -315,6 +319,13 @@ addEventHandler("dyom:started",resourceRoot,function(host,guests,missionName)
     addEventHandler("onClientPedsProcessed",root,sampleFrame)
     record()
 end,false,"low")
+
+addEventHandler("dyom:partnerJoined",resourceRoot,function(player)
+    if session then session.members[player]=true end
+end)
+addEventHandler("dyom:partnerLeft",resourceRoot,function(player)
+    if session then session.members[player]=nil end
+end)
 
 addEventHandler("dyom:ended",resourceRoot,function()
     R.inMission = false

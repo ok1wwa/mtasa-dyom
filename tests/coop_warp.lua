@@ -1,64 +1,11 @@
 -- Lua 5.1. Run the server lobby, mission and objective timers with mock MTA seats.
-root,resourceRoot = {},{}
-local events,commands,timers,lobby = {},{},{},{}
+local lobby,blocked
 local function noop() end
 local function no() return false end
 local function zero() return 0 end
-local function empty() return {} end
-function addEventHandler(name,element,fn) events[name]=fn end
-function addCommandHandler(name,fn) commands[name]=fn end
-function setTimer(fn,ms) timers[ms]=fn; return fn end
 function triggerClientEvent(_,name,_,rows) if name=="dyom:lobby" then lobby=rows end end
-function getElementPosition() return 0,0,0 end
-getElementRotation=getElementPosition
-function isElement(e) return type(e)=="table" end
-function getElementType() return "player" end
-function getElementDimension(p) return p.dim or 0 end
-function getElementModel() return 7 end
-function getPlayerName(p) return p.name end
-getPlayerSerial=getPlayerName
-function spawnPlayer(p,x,y,z,rot,skin,int,dim,team) p.dim=dim; return true end
-function getPedOccupiedVehicle(p) return p.car end
-function getPedOccupiedVehicleSeat(p) return p.seat end
-function isPedInVehicle(p) return p.car~=nil end
-function getVehicleOccupant(car,seat) return car[seat] end
-function getVehicleMaxPassengers(car) return car==481 and 0 or 3 end
-function isVehicleBlown(car) return car.blown end
-function removePedFromVehicle(p)
-    local old=source
-    source=p.car
-    p.car[p.seat]=nil
-    p.car,p.seat=nil,nil
-    events.onVehicleExit(p)
-    source=old
-end
-function warpPedIntoVehicle(p,car,seat)
-    assert(not p.car and not car[seat])
-    p.car,p.seat,car[seat]=car,seat,p
-    return true
-end
-function setPedDoingGangDriveby(p,on) p.driveby=on end
-local blocked
 function cancelEvent() blocked=true end
-getPedArmor,getPedStat,getPedWeaponSlot,getPedTotalAmmo,getPedWeapon=zero,zero,zero,zero,zero
-getPedRotation,getElementInterior,getPedWalkingStyle,getElementHealth,getTickCount=zero,zero,zero,zero,zero
-getValidPedModels,getElementsByType=empty,empty
-isPedDead,isElementFrozen,isPedWearingJetpack,isTimer,getPlayerTeam=no,no,no,no,no
-addEvent,getResourceInfo,getThisResource,outputChatBox,getCameraTarget=noop,noop,noop,noop,noop
-setElementData,removeElementData,setElementFrozen,setElementHealth=noop,noop,noop,noop
-setPedWearingJetpack,setPedArmor,setPedStat,setPedWalkingStyle,setPedWeaponSlot=noop,noop,noop,noop,noop
-takeAllWeapons,fadeCamera,setCameraTarget,setElementInterior,setElementDimension=noop,noop,noop,noop,noop
-setElementPosition,setElementRotation=noop,noop
-DyomPackages={clear=noop,subtitle=noop}
-DyomObjects={prepareRun=noop}
-DyomPictures={prefetch=noop}
-DyomTrunk={closeMission=noop}
-DyomLegacy={playRandom=noop}
-DyomCameras={stop=noop}
-dofile("options.lua")
-dofile("server_library.lua")
-dofile("server_retry.lua")
-dofile("server.lua")
+local events,commands,timers=dofile("tests/support/coop_server.lua")
 local D=DyomOptions
 local function warp(mode,vehicle,seat)
     local o={type="warp"}
@@ -247,25 +194,107 @@ print("Legacy Telecar, nearest-car seating, NPC reservations and route start pas
 -- Wait for the correct participants in this run, even on stale, duplicate or
 -- out-of-order acknowledgements.
 local leader,guest={name="Leader"},{name="Guest"}
-local sent,models={},{}
-function DyomPackages.sendRunAssets(s,p,wait) assert(wait); sent[p]=s.dim end
+local sent,models,now,notifications={},{},0,{}
+function getTickCount() return now end
+local tickets={}
+function DyomPackages.sendRunAssets(s,p,wait)
+    assert(wait.last==now)
+    sent[p],tickets[p]=s.assetRun,wait.ticket
+end
+function triggerClientEvent(target,event,_,id,data)
+    notifications[event]={target=target,id=id,data=data}
+end
 function setElementData(p,key,value) if key=="dyom:missionModel" then models[p]=value end end
+function removeElementData(p,key) if key=="dyom:missionModel" then models[p]=nil end end
 local test=mission()
 test.player.customModel="guard"
-DyomCore.start(leader,test,false,{guest},false,nil,nil,{used={{}}})
+local package={used={{}},visuals={actors={guard={}},vehicles={red={bases={["411"]=true}},blue={bases={["411"]=true}}}}}
+DyomCore.start(leader,test,false,{guest},false,nil,nil,package)
 local session=DyomCore.running[leader]
-assert(sent[leader]==session.dim and sent[guest]==session.dim and not leader.dim and not guest.dim)
-local ack=events["dyom:runAssetsReady"]
+local run=session.assetRun
+local red,blue="vehicles:411:red","vehicles:411:blue"
+assert(sent[leader]==run and sent[guest]==run and not leader.dim and not guest.dim)
+local function ack(id,failed,ticket)
+    events["dyom:runAssetsReady"](id,failed,ticket or tickets[client])
+end
 source,client=resourceRoot,leader
-ack(session.dim+1)
+ack(run+1)
 assert(session.pendingAssets[leader])
-ack(session.dim)
-ack(session.dim)
+ack(run,{[red]=true,unknown=true})
+ack(run,{[blue]=true})
 timers[250]()
 assert(not leader.dim and session.pendingAssets[guest])
+now=301000
+session.pendingAssets[guest].last=now-2000
+timers[250]()
+assert(DyomCore.running[leader]==session and not leader.dim,"a slow but active download was terminated")
 client=guest
-ack(session.dim)
+ack(run,{})
 timers[250]()
 assert(leader.dim==session.dim and guest.dim==session.dim and not session.pendingAssets)
 assert(models[leader][2]=="guard" and models[guest][2]=="guard")
-print("Co-op package readiness and shared player model passed.")
+local agreed=notifications["dyom:assetsReady"]
+assert(agreed.id==run and agreed.data[red] and not agreed.data[blue] and not agreed.data.unknown)
+assert(notifications["dyom:playStarted"])
+print("Co-op readiness, idle timeout, per-variant fallback and shared player model passed.")
+
+source=guest
+events.onPlayerQuit("Timed out")
+local returned={name=guest.name}
+notifications={}
+commands.dyomrejoin(returned)
+assert(sent[returned]==run and not returned.dim and not DyomCore.active(session,returned))
+assert(#session.members==0 and not notifications["dyom:partnerJoined"])
+source,client=resourceRoot,returned
+ack(run+1,{[blue]=true})
+assert(not returned.dim and not session.fallbacks[blue])
+ack(run,{[blue]=true})
+assert(DyomCore.active(session,returned) and session.playerNumbers[returned]==2)
+assert(#session.members==1 and notifications["dyom:partnerJoined"])
+assert(notifications["dyom:modelFallbacks"].target==leader and notifications["dyom:modelFallbacks"].data[blue])
+assert(notifications["dyom:assetsReady"].target==returned and notifications["dyom:assetsReady"].data[red])
+ack(run,{})
+assert(#session.members==1)
+events["dyom:modelFailed"](run,"actors:7:guard")
+assert(session.fallbacks["actors:7:guard"])
+
+source=returned
+events.onPlayerQuit("Timed out")
+local retry={name=guest.name}
+commands.dyomrejoin(retry)
+now=now+300001
+timers[5000]()
+assert(#session.members==0 and DyomCore.running[leader]==session)
+source,client=resourceRoot,retry
+ack(run,{})
+assert(not retry.dim)
+commands.dyomrejoin(retry)
+local cancelled=tickets[retry]
+events["dyom:stop"]()
+ack(run,{})
+assert(not retry.dim and #session.members==0)
+commands.dyomrejoin(retry)
+ack(run,{},cancelled)
+assert(not retry.dim,"stale readiness from the cancelled rejoin")
+source=retry
+events.onPlayerQuit("Timed out")
+assert(session.dropped[guest.name] and not session.dropped[guest.name].loading)
+print("Rejoin waits for assets, preserves seats and handles cancellations and timeouts.")
+
+-- A fresh run reuses the same dimension, but never the old readiness ticket.
+DyomCore.start(leader,test,false,{},false,nil,nil,package)
+local fresh=DyomCore.running[leader]
+assert(fresh.dim==session.dim and fresh.assetRun~=run)
+source,client=resourceRoot,leader
+ack(run,{[red]=true})
+assert(fresh.pendingAssets[leader] and not fresh.fallbacks[red])
+ack(fresh.assetRun,{})
+timers[250]()
+assert(not fresh.pendingAssets)
+local point={teleportSkin=7,index=0,collected={},vehicles={},peds={},players={},items={},env={}}
+DyomCore.start(leader,test,false,{},false,point,nil,package)
+fresh=DyomCore.running[leader]
+ack(fresh.assetRun,{})
+timers[250]()
+assert(fresh.teleportSkin==7 and not models[leader],"retry restored the initial custom skin")
+print("Dimension reuse and standard-skin checkpoint restore passed.")
