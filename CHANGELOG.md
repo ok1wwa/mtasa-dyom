@@ -3,6 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.4 - Gamemode Foundation
+
+- Main menu Settings now controls mission text size, editor style and the editor menu key. Preferences are saved locally and can be changed before opening the editor.
+- Removed the duplicate options from both editors. The modern editor aligns world settings with the mission timer and audio controls.
+- Added a close shadow behind the logo. Removed the location bar, pause button and Gant Bridge shot. Five new camera paths bring the rotation to 14.
+
 ## 0.9.5.3 - Gamemode Foundation
 
 - Removed the textured backdrop and top line from sign-in, registration and the main menu. The centered logo and controls are 30% smaller. Text shadows improve contrast against the panorama.

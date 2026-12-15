@@ -137,7 +137,7 @@ DyomEditorApi = {
     test=call("test"), save=call("save"), missions=call("missions"), loadMission=call("load"), playSaved=noop,
     deleteMission=call("delete"), newMission=call("newMission"), publish=call("publish"), missionFiles=noop,
     closeEditor=noop, undo=noop, redo=noop, freecam=noop,
-    guides=function() return true end, textScale=function() return 100 end, setStyle=call("setStyle"),
+    guides=function() return true end,
     coop={missions={{key="a",name="Coop A"}},players={localPlayer,{name="Guest"}},lobby={{name="Guest",joined=true,number=2}}},
     coopRequest=noop, coopInvite=call("invite"), coopStart=noop, coopRandomSkins=function() return false end,
 }
@@ -190,6 +190,8 @@ assert(not has("Riot Mode"),"riot mode is not in MTA DYOM")
 key("arrow_d"); key("arrow_d"); key("arrow_d") -- Timed Mission
 key("arrow_r"); assert(M.timerMode == "countdown")
 key("arrow_d"); key("arrow_r"); assert(M.hour == 13)
+key("end")
+assert(has("Waypoint Guides") and not has("Menu Style") and not has("Text Size"))
 -- typing the mission name
 key("home"); key("space"); assert(inputEnabled)
 for c in ("Ryder"):gmatch(".") do emit("onClientCharacter",c) end

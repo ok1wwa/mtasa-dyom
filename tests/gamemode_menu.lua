@@ -79,7 +79,7 @@ local function exercise(width,height,lang)
     end
     function setSoundVolume(sound,volume) assert(volume>0 and volume<=1) end
     stopSound=noop
-    local logo
+    local logo,shadowTop
     function dxCreateTexture(path)
         assert(path=="client/ui/dyom-logo.png","unexpected menu texture")
         return {path=path}
@@ -88,26 +88,29 @@ local function exercise(width,height,lang)
         assert(not mat.destroyed)
         return 1536,1024
     end
-    function dxDrawImage(x,y,w,h,mat)
+    function dxDrawImage(x,y,w,h,mat,_,_,_,color)
         assert(mat.path=="client/ui/dyom-logo.png" and math.abs(w/h-1.5)<0.001)
         assert(y>0 and math.abs(2*x+w-width)<0.01)
+        if color==0 then shadowTop=shadowTop or y; return end
+        assert(shadowTop and shadowTop>y and shadowTop-y<=3*menuScale+0.01)
         logo={top=y,bottom=y+h,height=h}
     end
     function setCameraTarget(target) assert(target==localPlayer); camera=nil end
     function isElement(e) return type(e)=="table" end
     function tocolor(r,g,b,a) return r end
-    function dxDrawText(value,x,y,x2,y2)
+    function dxDrawText(value,x,y,x2,y2,_,size)
         assert(x>=0 and x2<=width+1 and y>=0 and y2<=height+1,value)
-        text[value]={x=(x+x2)/2,y=(y+y2)/2,width=x2-x}
+        text[value]={x=(x+x2)/2,y=(y+y2)/2,width=x2-x,size=size}
     end
     function dxDrawRectangle(x,y,w,h)
         assert(x>=0 and x+w<=width+1 and y>=0 and y+h<=height+1)
-        if camera and w<width-1 and y<height-54*screenScale-1 then
+        assert(not camera or y<height-54*screenScale-1,"unexpected panorama footer")
+        if camera and w<width-1 then
             assert(h<=47*menuScale+0.01 and w<=346*menuScale+0.01,"unexpected menu backdrop")
         end
     end
     local function draw()
-        text,logo={},nil
+        text,logo,shadowTop={},nil,nil
         emit("onClientPreRender")
         emit("onClientRender")
     end
@@ -119,6 +122,16 @@ local function exercise(width,height,lang)
         assert(clicks==before+1,"expected one sound for "..en)
     end
     DyomEditorApi={promptOpen=no,listOpen=no,resetAccount=noop}
+    local style,percent,menuKey="modern",100,"u"
+    function DyomEditorApi.style() return style end
+    function DyomEditorApi.setStyle(v) style=v; return true,true end
+    function DyomEditorApi.textScale(v) percent=v or percent; return percent,true end
+    function DyomEditorApi.menuKey() return menuKey end
+    function DyomEditorApi.setMenuKey(v)
+        if v=="f1" then return false end
+        menuKey=v
+        return true,true
+    end
     DyomEditorApi.testing=function() return testing end
     DyomEditorApi.returnHome=function(ok)
         returns,confirmed=(returns or 0)+1,ok
@@ -141,29 +154,24 @@ local function exercise(width,height,lang)
     end
     local function tick(ms) now=now+ms; draw() end
     local seen={}
-    for i=1,10 do
+    for i=1,14 do
         draw()
-        local location=DyomPanorama.caption()
+        local location=table.concat(camera,",",4,6)
+        assert(location~="-2680,1630,70","Gant Bridge should be excluded")
         assert(not seen[location])
         seen[location]=true
         local first=camera
         tick(4500)
         assert(distance(first,camera)>1,"stationary shot: "..location)
         assert(camera[4]==first[4] and camera[5]==first[5] and camera[6]==first[6])
-        if i==1 then
-            local stopped=camera
-            click("Pause","Pauza")
-            tick(19000)
-            assert(distance(stopped,camera)==0)
-            click("Resume","Wznów")
-            draw()
-            assert(distance(stopped,camera)<0.001)
-        end
         local quarter=camera
         tick(4500)
         assert(distance(first,camera)>distance(first,quarter))
-        assert(location==DyomPanorama.caption())
+        assert(location==table.concat(camera,",",4,6))
         tick(9000)
+    end
+    for _,target in ipairs({"2492,-1669,16","1481,-1772,26","-1780,880,87","2215,1677,25","219,1917,20"}) do
+        assert(seen[target],"missing panorama target "..target)
     end
     local function centered(first,last)
         draw()
@@ -175,10 +183,9 @@ local function exercise(width,height,lang)
     end
     assert(math.abs(logo.height-150*menuScale)<0.01)
     assert(math.abs(logo.top+logo.bottom+(448+12)*menuScale-height)<0.01)
-    local pause=text[lang=="pl" and "Pauza" or "Pause"]
-    assert(math.abs(pause.width-105*screenScale)<0.01)
-    emit("onClientClick","left","down",0,0)
-    assert(clicks==2)
+    assert(not text.Pause and not text.Pauza)
+    emit("onClientClick","left","down",width-80*screenScale,height-24*screenScale)
+    assert(clicks==0)
     click("[  ]  Remember username","[  ]  Zapamiętaj nazwę konta")
     click("Create an account","Utwórz konto na tym serwerze")
     assert(edits[3].visible and edits[3].masked)
@@ -191,6 +198,33 @@ local function exercise(width,height,lang)
     emit("dyom:screen","menu","Karo","Local",22003,{host="Host",remaining=600000})
     assert(edits[2].destroyed and not chat and blocked and cursor and mode=="no_binds_when_editing")
     centered(lang=="pl" and "Wróć · Host · 10:00" or "Rejoin · Host · 10:00",lang=="pl" and "Wyloguj się" or "Log out")
+    click("Settings","Ustawienia")
+    draw()
+    assert(DyomHome.inMenu() and DyomHome.settingsOpen() and camera and cursor and not chat)
+    local function entry(en,pl) return assert(text[lang=="pl" and pl or en],en) end
+    local size,styleRow,key=entry("Text size","Rozmiar tekstu"),entry("Menu style","Styl menu"),entry("Menu key","Klawisz menu")
+    assert(size.x==styleRow.x and key.x==size.x and math.abs(key.y-2*styleRow.y+size.y)<0.01)
+    click("+","+")
+    draw()
+    assert(percent==105 and text["105%"] and math.abs(entry("Reach the checkpoint.","Dotrzyj do punktu.").size-1.05*menuScale)<0.001)
+    click("-","-")
+    click("Modern","Nowoczesny")
+    assert(style=="classic" and percent==100)
+    click("Classic","Klasyczny")
+    click("U","U")
+    emit("onClientKey","f1",true)
+    home()
+    assert(menuKey=="u" and DyomHome.settingsOpen())
+    emit("onClientKey","k",true)
+    assert(menuKey=="k")
+    click("K","K")
+    emit("onClientKey","escape",true)
+    assert(DyomHome.settingsOpen() and menuKey=="k")
+    click("Back","Wróć")
+    assert(not DyomHome.settingsOpen() and not sent["dyom:editor"])
+    click("Settings","Ustawienia")
+    home()
+    assert(not DyomHome.settingsOpen() and not returns)
     click("Rejoin · Host · 10:00","Wróć · Host · 10:00")
     assert(sent["dyom:resume"])
     emit("dyom:started")
@@ -256,4 +290,4 @@ exercise(1920,1080,"en")
 exercise(2048,864,"en")
 exercise(2560,1080,"en")
 exercise(3840,2160,"pl")
-print("Login, 10 camera paths, pause, click sounds, centered menu, F1 and logout passed.")
+print("Login, 14 camera paths, settings, logo shadow, click sounds, centered menu, F1 and logout passed.")

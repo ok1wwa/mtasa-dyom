@@ -1,5 +1,15 @@
-DYOM MTA 0.9.5.3 – Gamemode Foundation
+DYOM MTA 0.9.5.4 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.4
+- Ustawienia w menu głównym zapisują preferencje na Twoim komputerze.
+  Rozmiar tekstu (Text size) zmienisz od 80% do 140% z podglądem na żywo.
+  Styl menu (Menu style) przełącza edytor między Modern i Classic.
+  Kliknij Klawisz menu (Menu key) i naciśnij nowy klawisz. Esc anuluje wybór.
+- W nowoczesnym edytorze ustawienia świata znajdziesz po lewej,
+  a zegar misji i dźwięk po prawej.
+- Logo ma krótki cień. Zniknął dolny pasek z nazwą miejsca i przyciskiem Pauza.
+  Zamiast ujęcia Gant Bridge w rotacji pojawiło się pięć nowych ujęć.
 
 Zmiany w 0.9.5.3
 - Ekran logowania, rejestracji i menu główne są o 30% mniejsze.
@@ -25,14 +35,14 @@ Poprawki w 0.9.5.1
 Zmiany w 0.9.5
 - Każdy serwer korzysta z własnych kont MTA i własnej biblioteki misji.
   Znajomym na innych serwerach możesz przekazać misję w paczce ZIP.
-- Po pobraniu plików zobaczysz centralny panel logowania na tle dziesięciu
-  panoram San Andreas. Przycisk Pauza zatrzymuje ruch i zmianę widoku.
+- Po pobraniu plików zobaczysz formularz logowania na tle 14 panoram
+  San Andreas. Kamera automatycznie zmienia ujęcia.
   Tab przełącza pola, Enter zatwierdza formularz. Panel może zapamiętać
   nazwę konta. Hasła nie zapisuje na dysku. Aktywne logowanie MTA pozostaje
   ważne po restarcie gamemode’u.
 - Graj w misje otwiera bibliotekę, Moje misje filtruje ją według autora,
   a DYOM Legacy otwiera listę klasycznych misji .dat.
-- Edytor misji, Kooperacja, Powtórki i Ustawienia prowadzą do odpowiednich
+- Edytor misji, Kooperacja i Powtórki prowadzą do odpowiednich
   stron istniejącego edytora. Zamknij edytor przez F7 lub /dyom.
 - Edytor ma prywatny wymiar, który pozostaje zarezerwowany podczas testu F5.
   Po misji uruchomionej z edytora wracasz do niego. Po grze z głównego
@@ -110,8 +120,7 @@ a krzyżyk zamyka edytor. Statystyki znajdziesz w Mission.
 W Mission wpiszesz nazwę, nagrodę i opis. Po prawej znajdziesz
 przewijane statystyki misji. Saved missions otwiera bibliotekę z wyszukiwaniem
 po nazwie misji lub autorze. Zakładka Co-op zawiera zaproszenia i lobby.
-W Settings ustawisz pogodę, godzinę, zegar misji, dźwięk i skrót menu.
-Suwak Text size od razu aktualizuje podgląd tekstu po prawej.
+W zakładce Settings w edytorze ustawisz pogodę, godzinę, zegar misji i dźwięk.
 
 W zakładce Pick-ups pole Spawn ID znajduje się pod Ammo, nad listą typów.
 Przyciski Place pick-up, Edit selected i Delete są w jednym rzędzie.
@@ -301,7 +310,8 @@ Skróty edytora
   misji lub testu naciśnij F1 ponownie w ciągu 8 sekund. Wyjście hosta
   kończy sesję dla wszystkich. F6 kończy test i przywraca edytor.
 - F7 domylnie włącza lub wyłącza edytor (tak jak /dyom).
-- U domyślnie pokazuje lub chowa menu podczas edycji. Skrót zmienisz w Settings → Open editor.
+- U domyślnie pokazuje lub chowa menu podczas edycji. Skrót zmienisz
+  w menu głównym w Settings → Menu key.
 - Move pod Delete w menu prawego przycisku zmienia pozycję wybranego aktora,
   pojazdu, obiektu lub celu z własną pozycją. Dla cutscenki otwiera ustawianie
   kadru, a dla pozostałych celów pozwala zmienić numer na liście.

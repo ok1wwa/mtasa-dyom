@@ -31,7 +31,6 @@ local missionSummary
 local clickShield = guiCreateStaticImage(0,0,1,1,clearImage,false)
 guiSetVisible(clickShield,false)
 guiSetProperty(clickShield,"AlwaysOnTop","True")
-local textSlider
 local settings
 local formInsets = {}
 local formScrollPanes = {}
@@ -45,7 +44,7 @@ L.formTop = formTop
 function L.registerFormScrollPane(page,pane)
     formScrollPanes[page]=pane
 end
-local settingsGeometry = {x=20,menuWidth=350,sliderY=69,sliderWidth=279,waypointsY=108,versionY=432}
+local settingsGeometry = {x=20,right=417,menuWidth=350,first=56,second=100,third=144,waypointsY=204,versionY=432}
 L.settingsGeometry = settingsGeometry
 L.window = guiCreateStaticImage(left+frame.x*scale,top+frame.y*scale,frame.w*scale,frame.h*scale,clearImage,false)
 guiSetVisible(L.window,false)
@@ -607,10 +606,9 @@ local function icon(kind,x,y)
     end
 end
 
-function L.registerSettingsControls(waypoints,scaleValue,versionLabel)
-    settings = {waypoints=waypoints,scaleValue=scaleValue,versionLabel=versionLabel}
+function L.registerSettingsControls(waypoints,versionLabel)
+    settings = {waypoints=waypoints,versionLabel=versionLabel}
     guiSetAlpha(waypoints,0)
-    guiSetAlpha(scaleValue,0)
     guiSetAlpha(versionLabel,0)
     L.updateWaypointGuidesCaption()
 end
@@ -662,11 +660,6 @@ function L.alignFormTop(page,firstY,catalog)
     end
     formInsets[page] = inset
     syncFormInset(page,inset)
-end
-
-function L.registerTextSlider(element,onChange)
-    textSlider = {element=element,change=onChange}
-    guiSetVisible(element,false)
 end
 
 function L.registerStats(grid)
@@ -839,6 +832,10 @@ local function drawFrame(title,subtitle)
             textAt("Create and arrange your mission objectives.",69,188,369,29,colors.muted,1,"default","left")
         end
     end
+    if selected==L.settings then
+        textAt(subtitle,465,152,368,36,white,1.4,headingFont,"left")
+        return
+    end
     textAt(subtitle,465,152,(entity and selected~=L.objectives) and 125 or 368,23,white,1.06,headingFont,"left")
 
 end
@@ -856,46 +853,16 @@ local function paintTab(tab,mx,my)
 end
 
 local dragging, windowDrag
-local function sliderBounds()
-    return pageX+settingsGeometry.x,pageY+settingsGeometry.sliderY,settingsGeometry.sliderWidth
-end
-
-local function setSliderFromCursor(mx)
-    local x,_,w = sliderBounds()
-    local position = math.max(0,math.min(100,(mx-x)/w*100))
-    guiScrollBarSetScrollPosition(textSlider.element,position)
-    textSlider.change()
-end
-
-local function drawSettings(mx,my)
+local function drawSettings()
     if not settings then return end
-    local x,y,w = sliderBounds()
-    local thumb = x+w*guiScrollBarGetScrollPosition(textSlider.element)/100
-    local hover = contains(x-7,y,w+14,20,mx,my)
-    textAt("Text size",x,y-31,220,25,colors.ink,1.05,headingFont,"left")
-    rect(x,y+8,w,4,colors.line)
-    rect(x,y+8,thumb-x,4,colors.blue)
-    local tint = hover and white or colors.accent
-    dxDrawCircle(left+thumb*scale,top+(y+10)*scale,7*scale,0,360,tint,tint,24)
-    textAt(guiGetText(settings.scaleValue),x+w+12,y,59,20,white,1,headingFont,"right")
+    local x=pageX+settingsGeometry.x
     local wy = pageY+settingsGeometry.waypointsY
     local enabled = guiCheckBoxGetSelected(settings.waypoints)
     textAt(guiGetText(settings.waypoints),x,wy,290,26,colors.ink,1,headingFont,"left")
     rounded(x+314,wy+4,36,18,8,enabled and colors.blue or colors.line)
     local knob = left+(x+(enabled and 341 or 323))*scale
     dxDrawCircle(knob,top+(wy+13)*scale,6*scale,0,360,white,white,20)
-    for _,section in ipairs({{337,"WORLD"},{411,"MISSION TIMER & AUDIO"}}) do
-        rect(x,section[1],350,1,colors.line)
-        textAt(section[2],x,section[1]+4,350,25,colors.accent,0.92,headingFont,"left")
-    end
-    local factor = DyomTextScale or 1
-    local previewX,previewY = 468.5,257
-    rounded(previewX,previewY,363,245,6,colors.field)
-    textAt("A Quiet Arrival",previewX+16,previewY+17,331,44,white,1.35*factor,headingFont,"left")
-    textAt("Meet your contact near the garage.",previewX+16,previewY+65,331,38,colors.ink,factor,"default","left")
-    rect(previewX+16,previewY+121,331,1,colors.line)
-    textAt("OBJECTIVE",previewX+16,previewY+134,331,26,colors.accent,0.92,headingFont,"left")
-    textAt("Reach the marked location.",previewX+16,previewY+160,331,42,white,factor,headingFont,"left")
+    rect(x,wy-17,settingsGeometry.menuWidth,1,colors.line)
     textAt(guiGetText(settings.versionLabel),475,pageY+settingsGeometry.versionY,356,24,colors.muted,0.95,"default","right")
 end
 
@@ -946,16 +913,6 @@ addEventHandler("onClientClick",root,function(button,state)
                 movePlayerSlider(slider,mx)
                 return
             end
-        end
-    end
-    if selected == L.settings then
-        local x,y,w = sliderBounds()
-        local hit = contains(x-7,y,w+14,20,mx,my)
-        if textSlider and hit then
-            dyomEditorClick()
-            dragging = "textSlider"
-            setSliderFromCursor(mx)
-            return
         end
     end
     if contains(817,101,39,40,mx,my) then dyomEditorClick(); executeCommandHandler("dyom"); return end
@@ -1138,9 +1095,7 @@ addEventHandler("onClientRender",root,function()
         guiSetPosition(L.window,left+frame.x*scale,top+frame.y*scale,false)
         mx,my = cursor()
     else windowDrag = nil end
-    if dragging == "textSlider" and selected == L.settings and mx and getKeyState("mouse1") then
-        setSliderFromCursor(mx)
-    elseif type(dragging)=="table" and dragging.input then
+    if type(dragging)=="table" and dragging.input then
         if mx and selected==L.player and getKeyState("mouse1") then movePlayerSlider(dragging,mx)
         else dragging.commit(); dragging=nil end
     elseif type(dragging)=="table" and my and selected==dragging.page and getKeyState("mouse1") then
@@ -1155,8 +1110,8 @@ addEventHandler("onClientRender",root,function()
     for _,tab in ipairs(tabs) do if tab.page == selected then pageTitle = tab.label end end
     local subtitles = {[L.actors]="Mission actors",[L.vehicles]="Mission vehicles",[L.player]="Player preview",
         [L.pickups]="Mission pick-ups",[L.objects]="Placed objects",[L.objectives]="Objective sequence",
-        [L.settings]="Text preview",[L.mission]="Mission statistics",[L.coop]="Saved missions",[L.replay]="Playback controls"}
-    drawFrame(pageTitle,subtitles[selected] or pageTitle)
+        [L.settings]="Mission timer & audio",[L.mission]="Mission statistics",[L.coop]="Saved missions",[L.replay]="Playback controls"}
+    drawFrame(selected==L.settings and "World" or pageTitle,subtitles[selected] or pageTitle)
     stroke(792,121,805,121,colors.ink,1.5)
     stroke(830,115,842,127,colors.ink,1.5)
     stroke(830,127,842,115,colors.ink,1.5)
@@ -1175,7 +1130,7 @@ addEventHandler("onClientRender",root,function()
     if selected~=L.player or not L.dressing then
         for _,paper in ipairs(pageLists[selected] or {}) do drawList(paper,mx,my) end
     end
-    if selected == L.settings then drawSettings(mx,my) end
+    if selected == L.settings then drawSettings() end
     drawRowMenu()
 end)
 

@@ -53,7 +53,6 @@ function dyomEditorMenuKey() return menuKey end
 -- read-only access for the route ghost preview (client/carrec_ghost.lua)
 function dyomEditorMission() return M end
 function dyomEditorPreviewing() return editor.active and not editor.testing end
-local choosingMenuKey = false
 
 local function getPreference(name)
     if not fileExists(preferencePath) then return end
@@ -73,12 +72,10 @@ local function savePreference(name,value)
     return saved
 end
 
-local function updateMenuKeyCaption()
-    if not isElement(gui.menuKey) then return end
-    guiSetText(gui.menuKey,choosingMenuKey and "Press a key" or "Menu key: "..menuKey:upper())
+local function textPercent(value)
+    return math.max(80,math.min(140,math.floor((tonumber(value) or 100)+0.5)))
 end
-
-local setInterfaceStyle -- defined at the end of this file
+DyomTextScale = textPercent(getPreference("textSize"))/100
 
 -- ORIGINAL = objective kinds the original DYOM has; OPTIONAL = new in MTA DYOM.
 -- `name` is shown in the category list, `label` in the objectives table.
@@ -2312,20 +2309,6 @@ local function buildActorPanel(tActors,scale)
 
 end
 
--- Settings: the editor menu key and the menu style. Kept out of buildGui, which is close to
--- Lua 5.1's limit of 60 upvalues per function (MTA does not load a script over it).
-local function buildMenuKeyButtons(parent,x,width)
-    local halfWidth = math.floor((width-8)/2)
-    gui.menuKey = button(parent,"",x,146,halfWidth,function()
-        choosingMenuKey = true
-        updateMenuKeyCaption()
-    end)
-    button(parent,"Menu style: Modern",x+halfWidth+8,146,width-halfWidth-8,function()
-        setInterfaceStyle("classic",true)
-    end)
-    updateMenuKeyCaption()
-end
-
 local function buildPickups(page)
     local pickupChoices = {
         {name="Custom model / ID",model=1274,weapon=0},
@@ -2435,13 +2418,15 @@ local function buildGui()
         guiSetEnabled(gui.reward,guiCheckBoxGetSelected(gui.rewardEnabled))
     end,false)
     layout.registerMissionSummary(gui.name)
-    rowLabel(shell.settings,"Weather",20,220,58)
-    gui.weather = numberMenu(shell.settings,82,222,123,0,22,
+    local settingsPosition = layout.settingsGeometry
+    local settingsX = settingsPosition.x
+    rowLabel(shell.settings,"Weather",settingsX,settingsPosition.first,90)
+    gui.weather = numberMenu(shell.settings,settingsX+100,settingsPosition.first,250,0,22,
         function(id) return D.weatherNames[id+1] or ("Weather " .. id) end,M.weather)
-    rowLabel(shell.settings,"Hour",215,220,33)
-    gui.hour = edit(shell.settings,M.hour,249,220,37)
-    rowLabel(shell.settings,"Min",296,220,30)
-    gui.minute = edit(shell.settings,M.player.minute or 0,330,220,40)
+    rowLabel(shell.settings,"Hour",settingsX,settingsPosition.second,90)
+    gui.hour = edit(shell.settings,M.hour,settingsX+100,settingsPosition.second,75)
+    rowLabel(shell.settings,"Minute",settingsX+195,settingsPosition.second,75)
+    gui.minute = edit(shell.settings,M.player.minute or 0,settingsX+275,settingsPosition.second,75)
     addEventHandler("onClientGUIBlur",gui.minute,function()
         syncMeta()
         guiSetText(gui.minute,tostring(M.player.minute))
@@ -2525,23 +2510,6 @@ local function buildGui()
     addEventHandler("onClientGUIChanged",gui.pAmmo,function() updatePlayerPortrait() end,false)
     reverseClicks[gui.previewItem] = function() updatePlayerPortrait(-1) end
 
-    local settingsPosition = layout.settingsGeometry
-    local settingsX = settingsPosition.x
-    local sliderY = settingsPosition.sliderY
-    local sliderHeight = 20
-    local textScale = guiCreateScrollBar(settingsX*scale,sliderY*scale,settingsPosition.sliderWidth*scale,sliderHeight*scale,true,false,shell.settings)
-    gui.textScale = textScale
-    local scaleValue = layout.createFieldLabel(shell.settings,"",303,sliderY,70,sliderHeight)
-    local function updateTextScale()
-        local percent = math.floor(80+0.6*guiScrollBarGetScrollPosition(textScale)+0.5)
-        DyomTextScale = percent/100
-        guiSetText(scaleValue,percent.."%")
-    end
-    guiScrollBarSetScrollPosition(textScale,(100/3))
-    gui.updateTextScale = updateTextScale
-    addEventHandler("onClientGUIScroll",textScale,updateTextScale,false)
-    layout.registerTextSlider(textScale,updateTextScale)
-    updateTextScale()
     local versionLabel = label(shell.settings,"Version: "..tostring(getElementData(resourceRoot,"dyom:version") or "unknown"),
         settingsX,settingsPosition.versionY,270)
     addEventHandler("onClientElementDataChange",resourceRoot,function(key)
@@ -2549,7 +2517,7 @@ local function buildGui()
             guiSetText(versionLabel,"Version: "..tostring(getElementData(resourceRoot,key) or "unknown"))
         end
     end,false)
-    local waypointGuides = guiCreateCheckBox(settingsX*scale,settingsPosition.waypointsY*scale,355*scale,26*scale,
+    local waypointGuides = guiCreateCheckBox(settingsX*scale,settingsPosition.waypointsY*scale,settingsPosition.menuWidth*scale,26*scale,
         "Waypoint guides: On",DyomEditorApi.guides(),false,shell.settings)
     gui.waypointGuides = waypointGuides
     -- buildGui goes through DyomEditorApi (end of this file) where it can: Lua 5.1 allows 60 upvalues per function
@@ -2558,13 +2526,12 @@ local function buildGui()
         DyomEditorApi.guides(guiCheckBoxGetSelected(waypointGuides))
     end
     addEventHandler("onClientGUIClick",waypointGuides,updateWaypointGuides,false)
-    buildMenuKeyButtons(shell.settings,settingsX,settingsPosition.menuWidth)
-    gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsX,295,settingsPosition.menuWidth,
+    gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsPosition.right,settingsPosition.first,settingsPosition.menuWidth,
         {off="Off",countdown="Countdown (fail at 0)",stopwatch="Stopwatch (counts up)"})
-    rowLabel(shell.settings,"Countdown seconds",settingsX,330,118)
-    gui.timerSeconds = edit(shell.settings,M.timerSeconds or 600,settingsX+123,330,80)
+    rowLabel(shell.settings,"Countdown seconds",settingsPosition.right,settingsPosition.second,188)
+    gui.timerSeconds = edit(shell.settings,M.timerSeconds or 600,settingsPosition.right+200,settingsPosition.second,150)
     -- mission audio: music link, volume, preview and the objectives where the music is muted
-    button(shell.settings,"Audio...",settingsX+215,330,settingsPosition.menuWidth-215,function()
+    button(shell.settings,"Audio...",settingsPosition.right,settingsPosition.third,settingsPosition.menuWidth,function()
         local draft = {music=M.music or "",musicVolume=M.musicVolume or 60,
             musicMuteFrom=M.musicMuteFrom or 0,musicMuteTo=M.musicMuteTo or 0}
         dyomOpenInspector("Mission audio",{
@@ -2589,7 +2556,7 @@ local function buildGui()
             return true
         end})
     end)
-    button(shell.settings,"Browse interiors...",settingsX,371,settingsPosition.menuWidth,function()
+    button(shell.settings,"Browse interiors...",settingsX,settingsPosition.third,settingsPosition.menuWidth,function()
         dyomOpenInteriorBrowser(function()
             layout.setVisible(false)
             showCursor(false)
@@ -2599,7 +2566,7 @@ local function buildGui()
     local function openMissions()
         triggerServerEvent("dyom:requestList",resourceRoot)
     end
-    layout.registerSettingsControls(waypointGuides,scaleValue,versionLabel)
+    layout.registerSettingsControls(waypointGuides,versionLabel)
 
     buildActorPanel(tActors,scale)
 
@@ -3313,7 +3280,7 @@ end
 addCommandHandler("dyom", function() editor.toggle() end)
 
 local function toggleEditorWithKey()
-    if editor.testing or choosingMenuKey or isMTAWindowActive() or guiGetInputEnabled()
+    if editor.testing or DyomHome.settingsOpen() or isMTAWindowActive() or guiGetInputEnabled()
         or layout.blocked() or dyomCutsceneActive or dyomCameraBusy()
         or dyomObjectEditorBusy() or dyomCarrecBusy()
         or getKeyState("lctrl") or getKeyState("rctrl") or getKeyState("lalt") or getKeyState("ralt") then return end
@@ -3365,7 +3332,7 @@ local function finishPlacement()
 end
 
 local function toggleEditorMenu()
-    if choosingMenuKey or P.isOpen() or DyomPicker.isOpen() or isMTAWindowActive() or guiGetInputEnabled() then return end
+    if P.isOpen() or DyomPicker.isOpen() or isMTAWindowActive() or guiGetInputEnabled() then return end
     if not editor.active or editor.testing or dyomVehicleWorkshopOpen() or (dyomCameraBusy() and not dyomFreeCamActive()) then return end
     if editor.entityMove then return finishEntityMove() end
     if dyomInspectorOpen() then dyomCloseInspector(); return end
@@ -3402,23 +3369,6 @@ end
 bindKey(menuKey,"down",toggleEditorMenu)
 local savedMenuKey = getPreference("menuKey")
 if savedMenuKey then setMenuKey(savedMenuKey) end
-
-addEventHandler("onClientKey",root,function(key,down)
-    if not choosingMenuKey or not down then return end
-    choosingMenuKey = false
-    if layout.selectedPage() == layout.settings and guiGetVisible(gui.window)
-        and not layout.blocked() and not isMTAWindowActive() and not key:match("^mouse") then
-        cancelEvent()
-        if key ~= "escape" then
-            if not setMenuKey(key) then
-                say("Choose a different keyboard key for the editor.")
-            elseif not savePreference("menuKey",menuKey) then
-                say("The editor menu key changed, but the setting could not be saved.")
-            end
-        end
-    end
-    updateMenuKeyCaption()
-end,true,"high")
 
 bindKey("backspace","down",function()
     if not editor.active or editor.testing or dyomCameraBusy() or editor.tool ~= "patrolWaypoints"
@@ -3556,27 +3506,13 @@ addEventHandler("onClientResourceStart",resourceRoot,function()
 end)
 
 -- "modern" (the editor window, default) or "classic" (the keyboard menu of the original DYOM, client/classic_menu.lua)
-setInterfaceStyle = function(style,save)
-    local classic = style == "classic"
-    if classic and not DyomClassicMenu then return end
-    if dyomInspectorOpen() then dyomCloseInspector() end
-    layout.setClassic(classic)
+local function setInterfaceStyle(style)
+    if style=="classic" and not DyomClassicMenu then return false end
+    layout.setClassic(style=="classic")
     if DyomClassicMenu then DyomClassicMenu.reset() end
-    if save and not savePreference("style",classic and "classic" or "modern") then
-        say("The menu style changed, but the setting could not be saved.")
-    end
-    if editor.active and not editor.testing and isElement(gui.window) and guiGetVisible(gui.window) then
-        setCursor(not classic or (DyomClassicMenu and DyomClassicMenu.wantsCursor()) or false)
-        if not classic then
-            refresh()
-            layout.selectPage(layout.settings)
-        end
-    end
-    if save then say(classic and "Classic DYOM menu. UP / DOWN select, SPACE chooses, F goes back. F4 toggles the mouse."
-        or "Modern editor window.") end
+    return true
 end
 
--------------------------------------------------------------------------------
 -- Bridge for the classic DYOM menu (client/classic_menu.lua)
 -------------------------------------------------------------------------------
 local function ready()
@@ -3859,14 +3795,21 @@ DyomEditorApi = {
         end
         return showWaypointGuides
     end,
-    textScale = function(percent)
-        if percent and isElement(gui.textScale) then
-            guiScrollBarSetScrollPosition(gui.textScale,(math.max(80,math.min(140,percent))-80)/0.6)
-            gui.updateTextScale()
-        end
-        return math.floor((DyomTextScale or 1)*100+0.5)
+    setMenuKey = function(key)
+        if not setMenuKey(key) then return false end
+        return true,savePreference("menuKey",menuKey)
     end,
-    setStyle = function(style) setInterfaceStyle(style,true) end,
+    textScale = function(percent)
+        if not percent then return textPercent((DyomTextScale or 1)*100) end
+        local value = textPercent(percent)
+        DyomTextScale = value/100
+        return value,savePreference("textSize",tostring(value))
+    end,
+    style = function() return layout.classic and "classic" or "modern" end,
+    setStyle = function(style)
+        if not setInterfaceStyle(style) then return false end
+        return true,savePreference("style",style)
+    end,
     -- co-op
     coop = coop,
     coopRequest = function()
