@@ -57,7 +57,7 @@ local function ghostVehicle(row, interior, decoded, points, loop, speed, scale, 
     local x, y, z = row.x, row.y, row.z
     if decoded then x, y, z = decoded.frames[1][2], decoded.frames[1][3], decoded.frames[1][4]
     elseif points then x, y, z = points[1][1], points[1][2], points[1][3] end
-    local vehicle = createVehicle(row.model, x, y, z)
+    local vehicle = createVehicle(DyomMissionModels.id("vehicles",row.model,row.customModel), x, y, z)
     if not vehicle then return end
     placeInWorld(vehicle, interior)
     setVehicleColor(vehicle, 120, 200, 255, 120, 200, 255)
@@ -78,7 +78,7 @@ end
 
 local function ghostPed(row, points, loop, gait)
     local info = GAIT[gait] or GAIT.walk
-    local ped = createPed(row.model or 0, points[1][1], points[1][2], points[1][3])
+    local ped = createPed(DyomMissionModels.id("actors",row.model or 0,row.customModel), points[1][1], points[1][2], points[1][3])
     if not ped then return end
     placeInWorld(ped, row.interior)
     setElementFrozen(ped, true)
@@ -107,7 +107,7 @@ local function build()
         if o.type == "vehicleRoute" and o.routeAction == "drive" then
             local car = M.vehicles and M.vehicles[o.target]
             if car then
-                local merged = {model = car.model, x = car.x, y = car.y, z = car.z,
+                local merged = {model = car.model, customModel=car.customModel, x = car.x, y = car.y, z = car.z,
                     driverSkin = o.driverSkin or car.driverSkin, driverHidden = o.driverHidden}
                 vehicleSource(o, merged, car.interior)
             end
@@ -140,13 +140,13 @@ local function currentSignature()
     if not M then return "" end
     local parts = {}
     for _, v in ipairs(M.vehicles or {}) do
-        parts[#parts + 1] = table.concat({v.model, v.x, v.y, v.z, #(v.routeRec or ""), v.drivePath or "", tostring(v.routeLoop),
+        parts[#parts + 1] = table.concat({DyomMissionModels.id("vehicles",v.model,v.customModel), v.x, v.y, v.z, #(v.routeRec or ""), v.drivePath or "", tostring(v.routeLoop),
             v.routeScale or "", v.routeSpeed or "", v.driverSkin or "", tostring(v.driverHidden)}, ",")
     end
     for _, p in ipairs(M.peds or {}) do
         local steps = {}
         for _, step in ipairs(p.actions or {}) do steps[#steps + 1] = (step.path or "") .. tostring(step.loop) .. (step.speed or "") end
-        parts[#parts + 1] = table.concat({p.model, p.x, p.y, p.z, p.behaviour or "", p.patrolPath or "", tostring(p.patrolLoop),
+        parts[#parts + 1] = table.concat({DyomMissionModels.id("actors",p.model,p.customModel), p.x, p.y, p.z, p.behaviour or "", p.patrolPath or "", tostring(p.patrolLoop),
             p.patrolSpeed or "", table.concat(steps, "|")}, ",")
     end
     for _, o in ipairs(M.objectives or {}) do

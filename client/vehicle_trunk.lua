@@ -143,6 +143,10 @@ local function textAt(text,x,y,w,h,color,scale,align)
     dxDrawText(text,x,y,x+w,y+h,color,scale,"default-bold",align,"center",true)
 end
 
+local function baseModel(vehicle)
+    return DyomMissionModels and DyomMissionModels.base(vehicle) or getElementModel(vehicle)
+end
+
 local function findTrunk()
     candidate = nil
     if blocked() or pending or view or returning or not acceptsInput() or isCursorShowing() then return end
@@ -152,7 +156,7 @@ local function findTrunk()
         if getElementDimension(vehicle) == getElementDimension(localPlayer)
             and getElementInterior(vehicle) == getElementInterior(localPlayer) then
             local data = getElementData(vehicle,T.dataKey,false)
-            local spec = data and T.profile(getElementModel(vehicle))
+            local spec = data and T.profile(baseModel(vehicle))
             local matrix = spec and getElementMatrix(vehicle)
             if matrix then
                 local x,y,z = T.point(matrix,spec)
@@ -386,7 +390,7 @@ addEventHandler("dyom:trunkOpened",resourceRoot,function(vehicle,token)
         return triggerServerEvent("dyom:trunkClose",resourceRoot,token)
     end
     local matrix = getElementMatrix(vehicle)
-    local model = getElementModel(vehicle)
+    local model = baseModel(vehicle)
     local spec = T.profile(model)
     if not matrix or not spec then return triggerServerEvent("dyom:trunkClose",resourceRoot,token) end
     local _,rear = getElementBoundingBox(vehicle)

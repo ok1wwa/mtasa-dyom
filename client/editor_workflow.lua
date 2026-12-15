@@ -6,6 +6,17 @@ local D,O = DyomOptions,DyomObjects
 W.labels = {objectives="Objective",peds="Actor",vehicles="Vehicle",pickups="Pick-up",objects="Object"}
 W.limits = {objectives=100,peds=100,vehicles=50,pickups=20,objects=O.MAX_OBJECTS}
 
+-- The crosshair already gives us the surface, including ramps and props.
+-- Read the live preview each frame so a streamed-in custom model supplies
+-- its own offset. MTA returns zero until the vehicle exists in GTA.
+local roadVehicles = {Automobile=true, Bike=true, BMX=true, Quad=true, ["Monster Truck"]=true, Trailer=true}
+function W.placementOffset(element,groundMarker,baseModel)
+    if groundMarker then return 0 end
+    if getElementType(element)~="vehicle" or not roadVehicles[getVehicleType(baseModel)] then return 1 end
+    local base=getElementDistanceFromCentreOfMassToBaseOfModel(element)
+    return base and base>0 and base or 0.6
+end
+
 -- Match the persistent mission arrows in server.lua and server_objects.lua.
 local arrowStyles = {
     peds={height=2.4,color={255,100,80}},

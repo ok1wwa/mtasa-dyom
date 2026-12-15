@@ -1,0 +1,59 @@
+-- Server fixture shared by seat and package integration tests.
+root,resourceRoot = {},{}
+local events,commands,timers = {},{},{}
+local function noop() end
+local function no() return false end
+local function zero() return 0 end
+local function empty() return {} end
+function addEventHandler(name,element,fn) events[name]=fn end
+function addCommandHandler(name,fn) commands[name]=fn end
+function setTimer(fn,ms) timers[ms]=fn; return fn end
+function getElementPosition() return 0,0,0 end
+getElementRotation=getElementPosition
+function isElement(e) return type(e)=="table" end
+function getElementType() return "player" end
+function getElementDimension(p) return p.dim or 0 end
+function getElementModel() return 7 end
+function getPlayerName(p) return p.name end
+getPlayerSerial=getPlayerName
+function spawnPlayer(p,x,y,z,rot,skin,int,dim,team) p.dim=dim; return true end
+function getPedOccupiedVehicle(p) return p.car end
+function getPedOccupiedVehicleSeat(p) return p.seat end
+function isPedInVehicle(p) return p.car~=nil end
+function getVehicleOccupant(car,seat) return car[seat] end
+function getVehicleMaxPassengers(car) return car==481 and 0 or 3 end
+function isVehicleBlown(car) return car.blown end
+function removePedFromVehicle(p)
+    local old=source
+    source=p.car
+    p.car[p.seat]=nil
+    p.car,p.seat=nil,nil
+    events.onVehicleExit(p)
+    source=old
+end
+function warpPedIntoVehicle(p,car,seat)
+    assert(not p.car and not car[seat])
+    p.car,p.seat,car[seat]=car,seat,p
+    return true
+end
+function setPedDoingGangDriveby(p,on) p.driveby=on end
+getPedArmor,getPedStat,getPedWeaponSlot,getPedTotalAmmo,getPedWeapon=zero,zero,zero,zero,zero
+getPedRotation,getElementInterior,getPedWalkingStyle,getElementHealth,getTickCount=zero,zero,zero,zero,zero
+getValidPedModels,getElementsByType=empty,empty
+isPedDead,isElementFrozen,isPedWearingJetpack,isTimer,getPlayerTeam=no,no,no,no,no
+addEvent,getResourceInfo,getThisResource,outputChatBox,getCameraTarget=noop,noop,noop,noop,noop
+setElementData,removeElementData,setElementFrozen,setElementHealth=noop,noop,noop,noop
+setPedWearingJetpack,setPedArmor,setPedStat,setPedWalkingStyle,setPedWeaponSlot=noop,noop,noop,noop,noop
+takeAllWeapons,fadeCamera,setCameraTarget,setElementInterior,setElementDimension=noop,noop,noop,noop,noop
+setElementPosition,setElementRotation=noop,noop
+DyomObjects={prepareRun=noop,restoreRunState=function() return true end}
+DyomPictures={prefetch=noop}
+DyomTrunk={closeMission=noop}
+DyomLegacy={playRandom=noop}
+DyomCameras={stop=noop}
+dofile("options.lua")
+dofile("server_mission_packages.lua")
+dofile("server_library.lua")
+dofile("server_retry.lua")
+dofile("server.lua")
+return events,commands,timers

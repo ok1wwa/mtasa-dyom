@@ -92,7 +92,13 @@ end)
 addEventHandler("onPlayerQuit",root,function() delivered[source] = nil end)
 
 -- to: a player or a list of players; settings: pos, size, seconds, fade, bound (hide with the objective), objective
-function P.show(to,url,settings)
+function P.show(to,url,settings,package)
+    local id=DyomOptions.imageId(url)
+    if id then
+        local row=package and package.visuals and package.visuals.images[id]
+        if row then triggerClientEvent(to,"dyom:picture",resourceRoot,row.token,"local",settings) end
+        return
+    end
     download(url,function(data,reason,clientTry)
         for _,p in ipairs(playersOf(to)) do
             if isElement(p) then
@@ -116,7 +122,7 @@ end
 function P.prefetch(m,players)
     local seen,count = {},0
     for _,o in ipairs(m.objectives or {}) do
-        if o.type == "picture" and o.image and not seen[o.image] and count < 10 then
+        if o.type == "picture" and o.image and not DyomOptions.imageId(o.image) and not seen[o.image] and count < 10 then
             seen[o.image],count = true,count+1
             P.preload(players or {},o.image)
         end
@@ -124,6 +130,7 @@ function P.prefetch(m,players)
 end
 
 function P.preload(players,url)
+    if DyomOptions.imageId(url) then return end
     download(url,function(data)
         if not data then return end
         for _,p in ipairs(playersOf(players)) do

@@ -132,7 +132,7 @@ function G.start(title,vehicleSpec,skin,values,options,onDone)
     if state or dyomCameraBusy() then return false end
     options = options or {}
     local interior = vehicleSpec.interior or getElementInterior(localPlayer)
-    local vehicle = createVehicle(vehicleSpec.model,vehicleSpec.x,vehicleSpec.y,vehicleSpec.z,0,0,vehicleSpec.rot or 0)
+    local vehicle = createVehicle(DyomMissionModels.id("vehicles",vehicleSpec.model,vehicleSpec.customModel),vehicleSpec.x,vehicleSpec.y,vehicleSpec.z,0,0,vehicleSpec.rot or 0)
     if not isElement(vehicle) then return false end
     setElementFrozen(vehicle,true)
     setElementInterior(vehicle,interior)

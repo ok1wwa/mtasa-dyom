@@ -139,3 +139,27 @@ assert(W.applyRetryMode("retryPoint",saved) and saved.retryName=="Dock" and save
 local off={retryMode="off",retryName="Garage"}
 assert(W.applyRetryMode("checkpoint",off) and off.saveRetryPoint==false and not off.retryMode)
 print("Checkpoint and standalone respawn choices preserve mission fields.")
+
+-- Exercise every built-in objective list through the windowed inspector.
+local addItem=guiComboBoxAddItem
+local count=0
+function guiComboBoxAddItem(combo,label)
+    assert(not label:match("^%l"),"Lowercase choice: "..label)
+    count=count+1
+    return addItem(combo,label)
+end
+for _,kind in ipairs(D.types) do
+    for _,field in ipairs(D.inspector(kind[1])) do
+        if field.values then
+            dyomOpenInspector("Test",{field},{},function(values) saved=values end)
+            click("Apply changes")
+            assert(saved[field.key]==field.default,kind[1].." / "..field.key)
+        end
+    end
+end
+open({type="checkpoint"})
+click("Cylinder")
+choose("Invisible")
+click("Apply changes")
+assert(saved.marker=="invisible")
+print(("Checked %d objective choices and preserved stored values."):format(count))

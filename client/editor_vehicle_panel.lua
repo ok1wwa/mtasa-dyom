@@ -110,7 +110,14 @@ function DyomVehiclePanel.create(parent,scale,options)
                         addEventHandler("onClientMouseLeave",row.button,function() highlight(false) end,false)
                         addEventHandler("onClientGUIClick",row.button,function(b,s)
                             if b=="left" and (not s or s=="up") then
-                                options.browse(tonumber(guiGetText(row.control)),function(model) guiSetText(row.control,tostring(model)); dirty() end)
+                                options.browse(tonumber(guiGetText(row.control)),function(model,customModel,workshop)
+                                    panel.customModel,panel.workshop=customModel,workshop
+                                    panel.draft.customModel=customModel or false
+                                    panel.draft.model=nil
+                                    guiSetText(row.label,customModel or label)
+                                    guiSetText(row.control,tostring(model))
+                                    dirty()
+                                end,panel.customModel)
                             end
                         end,false)
                     end
@@ -223,6 +230,10 @@ function DyomVehiclePanel.create(parent,scale,options)
     end
     function panel.load(vehicle)
         panel.vehicle=vehicle; panel.loading=true
+        panel.customModel,panel.workshop=vehicle and vehicle.customModel,nil
+        if options.browse and panel.fields.model then
+            guiSetText(panel.fields.model.label,panel.customModel or "Vehicle")
+        end
         panel.draft=vehicle and setmetatable({},{__index=vehicle})
         for key,row in pairs(panel.fields) do
             local source=vehicle
@@ -260,6 +271,9 @@ function DyomVehiclePanel.create(parent,scale,options)
             return changes
         end
         if changes.hide>0 and changes.hide<math.max(changes.spawn,changes.survive) or changes.survive>0 and changes.survive<changes.spawn then return nil,"Check spawn, hide and protection objectives." end
+        for key,value in pairs(panel.workshop or {}) do changes[key]=value end
+        changes.customModel=panel.customModel
+        if panel.customModel then changes.upgrades,changes.rims={},0 end
         local candidate={model=changes.model or (panel.vehicle and panel.vehicle.model)}
         for k,v in pairs(changes) do candidate[k]=v end
         local ok,reason=DyomTrunk.validate(candidate); if not ok then return nil,reason end

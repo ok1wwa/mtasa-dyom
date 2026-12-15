@@ -603,9 +603,10 @@ function rebuildPreview()
         end
     end
     local function addPlayerPed(position,interior)
-        local ped = add(createPed(M.player.skin,position.x,position.y,position.z,position.rot),interior)
+        local ped = add(createPed(DyomMissionModels.id("actors",M.player.skin,M.player.customModel),position.x,position.y,position.z,position.rot),interior)
         if ped then
             previewClothes(ped)
+            P.lightPed(ped)
             setElementFrozen(ped,true)
             setElementCollisionsEnabled(ped,false)
             local equipped = D.initialEquipped(M.player)
@@ -622,8 +623,9 @@ function rebuildPreview()
     for i, p in ipairs(M.peds) do
         p=gui.actorPreview(p)
         mapPoint(p,2,236,108,105,1)
-        local e = add(createPed(p.model, p.x, p.y, p.z, p.rot),p.interior)
+        local e = add(createPed(DyomMissionModels.id("actors",p.model,p.customModel), p.x, p.y, p.z, p.rot),p.interior)
         if e then
+            P.lightPed(e)
             setElementFrozen(e,true)
             setElementCollisionsEnabled(e,false)
             if p.weapon > 0 then givePedWeapon(e,p.weapon,math.max(1,p.ammo or 1),true) end
@@ -643,7 +645,7 @@ function rebuildPreview()
         addWaypointRoute(v,v.drivePath,v.interior,"Vehicle "..i,v.routeLoop)
         local panel=gui.vehiclePanel
         local display=panel and panel.dirty and panel.vehicle==v and panel.draft or v
-        local e = add(createVehicle(display.model, v.x, v.y, v.z, 0, 0, v.rot),v.interior)
+        local e = add(createVehicle(DyomMissionModels.id("vehicles",display.model,display.customModel), v.x, v.y, v.z, 0, 0, v.rot),v.interior)
         if e then
             local savedColor = previewVehicleColors[v]
             if savedColor then
@@ -809,9 +811,9 @@ addEventHandler("onClientRender", root, function()
             local _,_,rot = getElementRotation(localPlayer)
             placementRotation = placementRotation or rot
             if placementKind == "vehicle" or move and move.group == "vehicles" then
-                placementVehicle = createVehicle(placementModel,0,0,0)
                 local preset = placementKind == "vehicle" and editor.placement
                 local appearance = move and move.draft or preset and preset.row
+                placementVehicle = createVehicle(DyomMissionModels.id("vehicles",placementModel,appearance and appearance.customModel),0,0,0)
                 if appearance and isElement(placementVehicle) then
                     local colors = move and previewVehicleColors[move.row] or preset and preset.palette
                     if colors then setVehicleColor(placementVehicle,unpack(colors)) end
@@ -826,11 +828,13 @@ addEventHandler("onClientRender", root, function()
             elseif placementKind == "pickup" or move and move.group=="pickups" then
                 if placementModel then placementVehicle = createObject(placementModel,0,0,0) end
             else
-                placementVehicle = createPed(placementModel,0,0,0,placementRotation)
+                local appearance=playerPlacement and M.player or move and move.draft or gui.actorPanel
+                placementVehicle = createPed(DyomMissionModels.id("actors",placementModel,appearance and appearance.customModel),0,0,0,placementRotation)
                 if isElement(placementVehicle) then
                     local weapon = playerPlacement and fieldNum(gui.pWeapon,0) or (gui.actorPanel and gui.actorPanel.value("weapon") or 0)
                     local ammo = playerPlacement and fieldNum(gui.pAmmo,100) or (gui.actorPanel and gui.actorPanel.value("ammo") or 500)
                     if playerPlacement then previewClothes(placementVehicle) end
+                    P.lightPed(placementVehicle)
                     if weapon > 0 then givePedWeapon(placementVehicle,weapon,math.max(1,ammo),true) end
                 end
             end
@@ -843,7 +847,7 @@ addEventHandler("onClientRender", root, function()
         if isElement(placementVehicle) then
             local x,y,z = crosshairPos()
             local groundMarker = groundPlacement(placementKind)
-            z = z+(groundMarker and 0 or 1)
+            z = z+W.placementOffset(placementVehicle,groundMarker,placementModel)
             setElementPosition(placementVehicle,x,y,z)
             if not groundMarker then
                 local ped = getElementType(placementVehicle) == "ped"
@@ -1026,6 +1030,12 @@ local function editEntity(group,index,title)
             end
             values.bar = true
         end
+        if group=="peds" or group=="vehicles" then
+            if values.special and values.special~="None" and values.special~=row.special then values.customModel=nil end
+            row.customModel=values.customModel or nil
+            if row.customModel and group=="vehicles" then values.rims,values.upgrades=0,{} end
+            if row.customModel and group=="peds" then values.special="None" end
+        end
         for key,value in pairs(values) do row[key] = value end
         attackRadiusPreview = nil
         refresh()
@@ -1094,7 +1104,7 @@ openActionQueue = function(index,actor,selection,onBack)
             queue[position] = step
             refresh()
             return true,nil,function() reopen(position) end
-        end,nil,function() reopen(selected) end,nil,nil,nil,{skin=function() return actor.model end})
+        end,nil,function() reopen(selected) end,nil,nil,nil,{skin=function() return DyomMissionModels.id("actors",actor.model,actor.customModel) end})
     end,function(selected)
         if dyomCameraBusy() then return end
         dyomCloseInspector()
@@ -1239,7 +1249,7 @@ function editObjective(index, draft, pending)
                 return true,nil,function()
                     layout.setVisible(false)
                     showCursor(false)
-                    local started = DyomGlueEditor.startGround(("Objective ID %d - gunner position"):format(i),M.player.skin,
+                    local started = DyomGlueEditor.startGround(("Objective ID %d - gunner position"):format(i),DyomMissionModels.id("actors",M.player.skin,M.player.customModel),
                         {x=draft.gunnerGX,y=draft.gunnerGY,z=draft.gunnerGZ,rz=draft.gunnerRz},function(result)
                         if result then
                             markChanged()
@@ -1264,7 +1274,7 @@ function editObjective(index, draft, pending)
             return true,nil,function()
                 layout.setVisible(false)
                 showCursor(false)
-                local started = DyomGlueEditor.start(("Objective ID %d - position on the vehicle"):format(i),car,M.player.skin,initial,
+                local started = DyomGlueEditor.start(("Objective ID %d - position on the vehicle"):format(i),car,DyomMissionModels.id("actors",M.player.skin,M.player.customModel),initial,
                     nil,function(result)
                     if result then
                         markChanged()
@@ -1346,7 +1356,7 @@ function editObjective(index, draft, pending)
     end
     if row.type == "picture" then
         cameraAction = {label="Preview picture",run=function(values)
-            triggerServerEvent("dyom:picturePreview",resourceRoot,values.image,{pos=values.picturePos,
+            return PackageEditor.previewPicture(values.image,{pos=values.picturePos,
                 size=values.pictureSize,seconds=values.seconds,fade=values.pictureFade})
         end}
     end
@@ -1392,7 +1402,7 @@ function editObjective(index, draft, pending)
         cancel()
     end,cameraAction,changed,nil,{skin=function(target)
         local actor = row.type == "actorAnimation" and M.peds[target]
-        return actor and actor.model or M.player.skin
+        return actor and DyomMissionModels.id("actors",actor.model,actor.customModel) or DyomMissionModels.id("actors",M.player.skin,M.player.customModel)
     end})
 end
 
@@ -1559,14 +1569,14 @@ function refresh(skipHistory)
     if gui.updateLoadout then gui.updateLoadout() end
     guiGridListClear(gui.actors)
     for i, p in ipairs(M.peds) do
-        addRow(gui.actors,i,stageText(p),p.name or "Actor",p.model,
+        addRow(gui.actors,i,stageText(p),p.name or "Actor",p.customModel or p.model,
             D.groupLabels[p.group] or "Neutral")
     end
 
     if gui.filterActors then gui.filterActors(false) end
     guiGridListClear(gui.vehicles)
     for i, v in ipairs(M.vehicles) do
-        addRow(gui.vehicles,i,stageText(v),v.name or "Vehicle",v.model)
+        addRow(gui.vehicles,i,stageText(v),v.name or "Vehicle",v.customModel or v.model)
     end
     if gui.filterVehicles then gui.filterVehicles(false) end
     local pickups = {}
@@ -2002,7 +2012,7 @@ function updatePlayerPortrait(direction)
     guiSetText(gui.previewItem,"Equipped: "..(weaponName(equipped) or ("Item "..equipped)))
     guiSetEnabled(gui.previewItem,#choices>1)
     local outfit = M.player.skin==0 and M.player.clothes or ""
-    V.set(M.player.skin or 0,outfit or "",equipped,M.player.fat,M.player.muscle)
+    V.set(DyomMissionModels.id("actors",M.player.skin or 0,M.player.customModel),outfit or "",equipped,M.player.fat,M.player.muscle)
     if isElement(previewPlayer) then
         if equipped==0 then setPedWeaponSlot(previewPlayer,0)
         else givePedWeapon(previewPlayer,equipped,1,true) end
@@ -2115,7 +2125,7 @@ local function buildActorPanel(tActors,scale)
             if not actor or actor~=actorPanel.actor then return end
             local ped=previewElements.peds[index]
             if key:match("^arrow") then return editor.previewArrow("peds",ped,draft) end
-            if key=="model" and isElement(ped) then setElementModel(ped,value) end
+            if key=="model" and isElement(ped) then setElementModel(ped,DyomMissionModels.id("actors",value,draft.customModel)) end
             if (key=="model" or key=="weapon" or key=="ammo") and isElement(ped) then
                 if (draft.weapon or 0)>0 then givePedWeapon(ped,draft.weapon,math.max(1,draft.ammo or 1),true)
                 else setPedWeaponSlot(ped,0) end
@@ -2161,7 +2171,7 @@ local function buildActorPanel(tActors,scale)
             -- The placement tool creates its own actor. showEditor rebuilds the preview on exit.
             local previewPed=previewElements.peds[index]
             if isElement(previewPed) then setElementAlpha(previewPed,0) end
-            local started=DyomGlueEditor.start(("Actor ID %d - glue position"):format(index),car,row.model,
+            local started=DyomGlueEditor.start(("Actor ID %d - glue position"):format(index),car,DyomMissionModels.id("actors",row.model,row.customModel),
                 {x=row.glueX,y=row.glueY,z=row.glueZ,rx=row.glueRx,ry=row.glueRy,rz=row.glueRz},nil,function(result)
                 if result and M.peds[index]==row then
                     actorPanel.saveGluePosition(row,result)
@@ -2218,6 +2228,7 @@ local function buildActorPanel(tActors,scale)
             if changes.name=="" or changes.name=="Actor" or changes.name==(actor.special or "None") then changes.name=changes.special end
             changes.bar=true
         end
+        actor.customModel=changes.customModel
         for key,value in pairs(changes) do actor[key]=value end
         actorPanel.dirty=false
         refresh()
@@ -2233,17 +2244,17 @@ local function buildActorPanel(tActors,scale)
         local actor=M.peds[id]
         if actor and actorPanel.dirty and actorPanel.actor==actor then
             local row=actorPanel.draft
-            return {[2]=stageText(row),[3]=row.name,[4]=tostring(row.model),[5]=D.groupLabels[row.group] or "Neutral"}
+            return {[2]=stageText(row),[3]=row.name,[4]=row.customModel or tostring(row.model),[5]=D.groupLabels[row.group] or "Neutral"}
         end
     end})
     gui.showActor(true)
     button(tActors,"Add actor",10,42,130,function()
         if not cleanActorDraft() then return end
-        P.browseActorSkins(actorSkin,function(item)
+        P.browseNewActor(M,actorPanel.actor,function(item)
             layout.selectRows(tActors,{})
             gui.showActor(true)
             actorSkin=item.model
-            actorPanel.setSkin(item.model)
+            actorPanel.setSkin(item.model,item.customModel)
             if gui.readActor() then actorPanel.dirty=false; setTool("actor") end
         end)
     end)
@@ -2256,7 +2267,7 @@ local function buildActorPanel(tActors,scale)
         if query~="" then
             ids = {}
             for id,actor in ipairs(M.peds) do
-                local text = table.concat({id,actor.name or "Actor",actor.model}," ")
+                local text = table.concat({id,actor.name or "Actor",actor.customModel or "",actor.model}," ")
                 if text:lower():find(query,1,true) then ids[#ids+1]=id end
             end
         end
@@ -2460,7 +2471,7 @@ local function buildGui()
         preview=function()
             if layout.dressing then
                 local p=M.player
-                V.set(p.skin or 0,p.clothes or "",D.initialEquipped(p),p.fat,p.muscle)
+                V.set(DyomMissionModels.id("actors",p.skin or 0,p.customModel),p.clothes or "",D.initialEquipped(p),p.fat,p.muscle)
             elseif gui.updateLoadout then gui.updateLoadout() end
         end,
         record=function()
@@ -2471,9 +2482,9 @@ local function buildGui()
         start=function() syncMeta(); setTool("start") end,
         skin=function()
             syncMeta()
-            P.browse("Player skins","ped",P.skins(),M.player.skin or 0,function(item)
-                DyomEditorApi.setSkin(item.model)
-            end,nil,{})
+            P.browsePlayerSkins(M.player,function(item)
+                DyomEditorApi.setSkin(item.model,item.customModel)
+            end)
         end,
         equipment=function() DyomEditorApi.equipment() end,
         cycle=function() updatePlayerPortrait(1) end,
@@ -2644,12 +2655,12 @@ local function buildGui()
         if key~="model" then return end
         local vehicle=M.vehicles[id]
         local element=previewElements.vehicles[id]
-        if vehicle and vehicle==vehiclePanel.vehicle and isElement(element) and setElementModel(element,value) then
+        if vehicle and vehicle==vehiclePanel.vehicle and isElement(element) and setElementModel(element,DyomMissionModels.id("vehicles",value,draft.customModel)) then
             D.applyVehiclePaint(element,vehicle)
-            D.applyVehicleParts(element,vehicle)
+            D.applyVehicleParts(element,draft)
         end
-    end,browse=function(model,onPick)
-        P.browseVehicles(model,function(item) onPick(item.model) end)
+    end,browse=function(model,onPick,customModel)
+        P.browseVehicles(model,function(item,draft) onPick(item.model,item.customModel,draft) end,customModel)
     end,objectives=function()
         local rows={}; for i,objective in ipairs(M.objectives) do rows[i]=describe(objective) end
         return rows
@@ -2679,6 +2690,7 @@ local function buildGui()
         if not vehicle then return end
         local changes,reason=vehiclePanel.read()
         if not changes then return say(reason) end
+        vehicle.customModel=changes.customModel
         for key,value in pairs(changes) do vehicle[key]=value end
         vehiclePanel.dirty=false
         refresh(); gui.showVehicle(true); say("Vehicle changes applied.")
@@ -2697,16 +2709,14 @@ local function buildGui()
     gui.vehicles = layout.createRightList(tVehicles,{draft=function(id)
         if vehiclePanel.dirty and vehiclePanel.vehicle==M.vehicles[id] then
             local row=vehiclePanel.draft
-            return {[2]=stageText(row),[3]=row.name,[4]=tostring(row.model)}
+            return {[2]=stageText(row),[3]=row.name,[4]=row.customModel or tostring(row.model)}
         end
     end})
     gui.showVehicle(true)
-    local lastVehicleModel = defaultVehicleModel
     button(tVehicles,"Browse vehicles",10,42,130,function()
         if not layout.vehicleDraftClean() then return end
-        P.browseVehicles(lastVehicleModel,function(item,draft,palette)
-            lastVehicleModel = item.model
-            setTool("vehicle",{row=draft or {model=item.model},palette=palette})
+        P.browseNewVehicle(M,function(item,draft,palette)
+            setTool("vehicle",{row=draft or {model=item.model,customModel=item.customModel},palette=palette})
         end)
     end)
     local vehicleSearch = guiCreateEdit(148,42,232,26,"",false,tVehicles)
@@ -2723,7 +2733,7 @@ local function buildGui()
         if query ~= "" then
             ids = {}
             for id,vehicle in ipairs(M.vehicles) do
-                local value = table.concat({id,vehicle.name or "Vehicle",vehicle.model,getVehicleNameFromModel(vehicle.model) or ""}," "):lower()
+                local value = table.concat({id,vehicle.name or "Vehicle",vehicle.customModel or "",vehicle.model,getVehicleNameFromModel(vehicle.model) or ""}," "):lower()
                 if value:find(query,1,true) then ids[#ids+1]=id end
             end
         end
@@ -2797,7 +2807,7 @@ local function buildGui()
     local function updateLoadout()
         guiGridListClear(gui.loadout)
         if gui.playerPanel.summary(function(key,v) addRow(gui.loadout,key,v) end) then return end
-        addRow(gui.loadout,"Skin",M.player.skin or 0)
+        addRow(gui.loadout,"Skin",M.player.customModel or M.player.skin or 0)
         addRow(gui.loadout,"Health",M.player.health or 100)
         addRow(gui.loadout,"Armour",M.player.armour or 0)
         addRow(gui.loadout,"Weapon",weaponName(fieldNum(gui.pWeapon,0)) or "Unarmed")
@@ -3175,6 +3185,18 @@ addEventHandler("dyom:missionData", resourceRoot, function(m,key)
     say("Loaded '" .. tostring(m.name) .. "'.")
 end)
 
+function editor.loadModels()
+    if not editor.active or editor.testing then return end
+    DyomMissionModels.prepareEditor(M,function()
+        if not editor.active or editor.testing then return end
+        updatePlayerPortrait()
+        rebuildPreview()
+    end)
+end
+addEventHandler("dyom:visualsChanged",resourceRoot,function(reason)
+    if not reason then editor.loadModels() end
+end)
+
 addEvent("dyom:started",true)
 addEventHandler("dyom:started",resourceRoot,function()
     editor.testing = true
@@ -3191,6 +3213,7 @@ end)
 addEvent("dyom:ended", true)
 addEventHandler("dyom:ended", resourceRoot, function()
     editor.testing = false
+    editor.loadModels()
     if editor.active then
         layout.setVisible(true)
         showCursor(true)
@@ -3236,6 +3259,7 @@ addCommandHandler("dyom", function()
         layout.setVisible(true)
         showCursor(true)
         rebuildPreview()
+        editor.loadModels()
         playSound("client/openeditor.wav")
         say("Editor ON. " .. menuKey:upper() .. " toggles the menu.")
     else
@@ -3244,6 +3268,7 @@ addCommandHandler("dyom", function()
         layout.setVisible(false)
         showCursor(isElement(listGui.window) and guiGetVisible(listGui.window) or false)
         clearPreview()
+        DyomMissionModels.release()
         say("Editor OFF.")
     end
 end)
@@ -3566,9 +3591,9 @@ DyomEditorApi = {
         if M.player.equippedWeapon ~= nil then M.player.equippedWeapon = D.initialEquipped(M.player) end
         applyMissionToGui()
     end,
-    setSkin = function(skin)
+    setSkin = function(skin,customModel)
         if not validPlayerSkins[skin] then return end
-        M.player.skin = skin
+        M.player.skin,M.player.customModel = skin,customModel
         gui.playerPanel.load()
         refresh()
     end,

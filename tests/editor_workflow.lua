@@ -170,3 +170,18 @@ assert(W.checkObjectiveTargets(m,{type="kill",target=9,actors="2,1"},4))
 assert(W.checkObjectiveTargets(m,{type="gunner",gunnerAnchor="ground",target=9},4))
 assert(not W.checkObjectiveTargets(m,{type="parallel",taskA="Destroy object",refA=1,taskB="Enter vehicle",refB=1},4))
 print("Objective target lists, task changes, unavailable references and multiple selections passed.")
+
+-- Adding and moving vehicles use the same crosshair placement preview.
+function getElementType(e) return e.kind end
+function getVehicleType(model) return ({[411]="Automobile",[452]="Boat"})[model] end
+function getElementDistanceFromCentreOfMassToBaseOfModel(e) return e.base end
+local car={kind="vehicle",model=20001,base=0}
+assert(W.placementOffset(car,false,411)==0.6)
+car.base=0.37
+assert(W.placementOffset(car,false,411)==0.37)
+car.base=1.14
+assert(W.placementOffset(car,false,411)==1.14)
+assert(W.placementOffset({kind="vehicle",base=0.3},false,452)==1)
+assert(W.placementOffset({kind="ped"},false)==1)
+assert(W.placementOffset({kind="marker"},true)==0)
+print("Vehicle placement uses live model clearance and preserves other placement offsets.")
