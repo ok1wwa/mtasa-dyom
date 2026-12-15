@@ -9,7 +9,8 @@ function outputChatBox() warnings=warnings+1 end
 function getCameraFieldOfView(mode) return assert(camera[mode]) end
 function setCameraFieldOfView(mode,v) assert(camera[mode]); camera[mode]=v end
 function guiGetScreenSize() return 3440,1440 end
-function dxGetStatus() return {SettingAspectRatio="auto",SettingHUDMatchAspectRatio=true} end
+local matchAspect = true
+function dxGetStatus() return {SettingAspectRatio="auto",SettingHUDMatchAspectRatio=matchAspect} end
 function dxCreateScreenSource() resources=resources+1; return {} end
 dxCreateShader=dxCreateScreenSource
 function destroyElement() resources=resources-1 end
@@ -18,10 +19,23 @@ local captures,aiming,weapon = 0,false,34
 function getPedControlState(_,control) return control=="aim_weapon" and aiming end
 function getPedWeapon() return weapon end
 function dxUpdateScreenSource() captures=captures+1; return true end
-function dxDrawImage() draws=draws+1 end
+local frame = {}
+function dxDrawImage(x,y,w,h)
+    draws=draws+1
+    local pivot = values.pivotOffset
+    if values.corner[1]==0 and values.corner[2]==1 then
+        local stretch = matchAspect and (3440/1440)*0.75 or 1
+        assert(math.abs(pivot[1]-36/640)<1e-6 and math.abs(pivot[2]+24/448*stretch)<1e-6)
+    else
+        assert(pivot[1]==0 and pivot[2]==0)
+    end
+    frame[#frame+1]=table.concat({x,y,w,h,pivot[1],pivot[2],unpack(values.hudScale)},",")
+end
 function addEventHandler(event,_,fn) handlers[event]=fn end
 function removeEventHandler(event,_,fn) assert(handlers[event]==fn); handlers[event]=nil end
-function isMTAWindowActive() return false end
+local chat,otherWindow = false,false
+function isChatBoxInputActive() return chat end
+function isMTAWindowActive() return chat or otherWindow end
 function isPlayerMapVisible() return false end
 
 local vehicle,visible,now,labels = nil,true,0,0
@@ -86,6 +100,27 @@ handlers.onClientHUDRender()
 handlers.onClientRender()
 assert(captures==6 and draws==12)
 function isPlayerMapVisible() return false end
+-- Opening, typing in and closing chat must preserve all four transforms.
+local function renderFrame()
+    frame={}
+    handlers.onClientHUDRender()
+    handlers.onClientRender()
+    return table.concat(frame,"|")
+end
+for _,match in ipairs({true,false}) do
+    matchAspect=match
+    handlers.onClientRestore()
+    local normal=renderFrame()
+    assert(#frame==4)
+    chat=true
+    assert(renderFrame()==normal and renderFrame()==normal)
+    chat=false
+    assert(renderFrame()==normal)
+    otherWindow=true
+    assert(renderFrame()=="" and visible)
+    otherWindow=false
+end
+assert(v.compactHud() and writes==2)
 vehicle={}
 handlers.onClientHUDRender()
 assert(not visible)

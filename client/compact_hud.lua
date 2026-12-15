@@ -5,7 +5,8 @@ local scene,hud,effect,ready,verticalStretch
 local corners = {
     {0,0,0.40,0.31}, -- help
     {1,0,0.29,0.32}, -- status and wanted level
-    {0,1,0.24,0.33}, -- radar
+    -- Keep the radar disc's left and bottom edges fixed in GTA's 640x448 HUD.
+    {0,1,0.24,0.33,36/640,-24/448},
     {1,1,0.43,0.24}, -- area
 }
 
@@ -52,7 +53,8 @@ local fullScreenViews = {[34]=true,[35]=true,[36]=true,[43]=true}
 local function captureScene()
     restoreName()
     ready = false
-    if isPlayerMapVisible() or isMTAWindowActive() then return end
+    -- Chat input counts as an MTA window, but GTA still draws its normal HUD.
+    if isPlayerMapVisible() or (isMTAWindowActive() and not isChatBoxInputActive()) then return end
     if getPedControlState(localPlayer,"aim_weapon") and fullScreenViews[getPedWeapon(localPlayer)] then return end
     ready = dxUpdateScreenSource(scene,true)
     if ready then captureName() end
@@ -67,6 +69,7 @@ local function drawHud()
     for _,box in ipairs(corners) do
         local x,y,w,h = box[1],box[2],box[3],math.min(0.5,box[4]*verticalStretch)
         dxSetShaderValue(effect,"corner",x,y,w,h)
+        dxSetShaderValue(effect,"pivotOffset",box[5] or 0,(box[6] or 0)*verticalStretch)
         dxDrawImage(x*sw*(1-w),y*sh*(1-h),w*sw,h*sh,effect)
     end
     if showName then drawName() end

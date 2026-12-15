@@ -22,11 +22,21 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Press **1** on the number row to switch between movement and the cursor while keeping the editor visible. In Classic, **1** toggles mouse control. Existing bindings take priority.
 - Added click and hover sounds. Cutscene transitions fade the picture without changing GTA sound levels.
 
+### Compact HUD
+
+- Increased the compact HUD and radar size by 17.5%. The radar keeps GTA’s original left and bottom margins. Opening chat keeps the HUD at the same size and position.
+- Improved edge filtering to reduce bright outlines around icons, bars and text. Full-screen overlays keep their original scale while aiming.
+- Vehicle names now appear above the speedometer in a single line that fits the screen. Long names no longer split across the screen on ultrawide displays.
+
+### GTA audio
+
+- The camera now returns immediately when spawning, spectating or leaving a mission, avoiding a timed fade of GTA audio.
+- Run `/dyomsfx` to check the GENRL and FEET archives and count world sound events for five seconds. Use `/dyomsfx reset` to restore the client’s default world and ambient sound filters before testing.
+
 ### Mission creation
 
 - **Set respawn** plays a fixed checkpoint sound at 50% volume for everyone in the mission. The sound finishes even when the next objective starts immediately.
 - Editor, mission completion and replay effects now play at 50% volume. Objective sounds, cutscenes and 3D sound objects default to 50% and keep saved volume settings.
-
 - Objective text now appears at the bottom centre in the same style as **Timeout** messages. Long text wraps automatically and chat stays visible. Timers and counters sit beneath the GTA status display.
 - Area names fade in at the lower right when you enter a district, unless GTA already displays them. The mission title and subtitles take priority.
 - In solo and co-op, the mission name appears in the lower-right corner for six seconds at the start of play. The gold Pricedown title scales to fit long names and sits above cutscene dialogue and black bars.
@@ -48,7 +58,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 - F2 opens the tools while editing or testing a solo draft. Freecam and Jetpack moved here. Teleport by map or coordinates, save eight locations and eight camera frames, and turn a frame into a cutscene.
 - Preview world settings and traffic, try temporary vehicles and inspect IDs, routes, trigger zones and coordinates. Skip or restart objectives during solo draft tests. Drag the tools and Debug HUD independently and save their positions locally.
-- R toggles Fly mode. Fly and No clip follow camera pitch and share a 1–100 m/s slider saved per account and server. Shift respects the speed limit. Flight protection and landing assistance work independently of manual God mode. Active No clip still passes through surfaces.
+- R toggles Fly mode. Fly and No clip follow camera pitch and share the **Flight speed** slider. Its maximum increased from 50 to 100 m/s. The default stays at 18 m/s and existing settings are preserved per account and server. Shift respects the new limit. Flight protection and landing assistance work independently of manual God mode. Active No clip still passes through surfaces.
 
 ## 0.9.4 - Mission Assets
 

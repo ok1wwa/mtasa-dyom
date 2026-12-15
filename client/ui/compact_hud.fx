@@ -2,6 +2,7 @@ texture sceneTexture;
 texture hudTexture;
 float4 corner;
 float2 hudScale;
+float2 pivotOffset;
 float4 screenSize; // dimensions in pixels, then reciprocal dimensions
 
 sampler Scene = sampler_state {
@@ -30,7 +31,8 @@ float4 compact(float2 uv : TEXCOORD0) : COLOR0
     float2 anchor = corner.xy;
     float2 offset = (uv - anchor) * corner.zw;
     float3 background = tex2D(Scene, anchor + offset).rgb;
-    float2 source = anchor + offset / hudScale;
+    // Scale around the HUD pivot, keeping the scene and capture rectangle fixed.
+    float2 source = anchor + pivotOffset + (offset - pivotOffset) / hudScale;
     float2 pixel = source * screenSize.xy - 0.5;
     float2 weight = frac(pixel);
     float2 base = (floor(pixel) + 0.5) * screenSize.zw;
@@ -38,7 +40,8 @@ float4 compact(float2 uv : TEXCOORD0) : COLOR0
                       hudPixel(base + float2(screenSize.z, 0), background), weight.x);
     float3 bottom = lerp(hudPixel(base + float2(0, screenSize.w), background),
                          hudPixel(base + screenSize.zw, background), weight.x);
-    float2 inside = step(abs(offset), corner.zw * hudScale);
+    float2 origin = anchor * (1 - corner.zw);
+    float2 inside = step(origin, source) * step(source, origin + corner.zw);
     float3 filtered = lerp(top, bottom, weight.y);
     return float4(lerp(background, filtered, inside.x * inside.y), 1);
 }
