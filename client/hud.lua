@@ -31,32 +31,31 @@ end)
 addEvent("dyom:teamWaiting",true)
 addEventHandler("dyom:teamWaiting",resourceRoot,function(text) hud.waiting = text end)
 
-local function restoreChat()
-    if hud.hiddenChat then
-        showChat(true,hud.chatBlocked)
-        hud.hiddenChat=nil
-    end
-end
-addEventHandler("onClientResourceStop",resourceRoot,restoreChat)
-
 local function clearMissionHud()
-    restoreChat()
-    hud.solo,hud.help,hud.zone,hud.zoneCheck=nil,nil,nil,nil
+    hud.objectiveLayout, hud.zone, hud.zoneCheck = nil, nil, nil
     hud.objective, hud.banner, hud.sub, hud.counter = nil,nil,nil,nil
     hud.total, hud.limit = 0,0
     hud.waiting, hud.parallel, hud.inventory, hud.rescues = nil,nil,nil,nil
-    hud.mclock, hud.title = nil, nil
+    hud.mclock, hud.title, hud.checkpoint = nil, nil, nil
 end
 
 addEventHandler("dyom:started",resourceRoot,clearMissionHud)
 
+local function newTitle(text)
+    local width = dxGetTextWidth(text, 1, "pricedown")
+    return width > 0 and {text = text, t0 = getTickCount(), width = width} or nil
+end
+
 -- Wait for the mission assets and the player's spawn before starting the intro.
 addEvent("dyom:playStarted", true)
-addEventHandler("dyom:playStarted", resourceRoot, function(host, members, name)
-    hud.solo = host==localPlayer and #members==0
+addEventHandler("dyom:playStarted", resourceRoot, function(_, _, name)
     local text = DyomText.strip(name):gsub("#%x%x%x%x%x%x", ""):gsub("%s+", " "):match("^%s*(.-)%s*$")
-    local width = dxGetTextWidth(text, 1, "pricedown")
-    hud.title = width > 0 and {text = text, t0 = getTickCount(), width = width} or nil
+    hud.title = newTitle(text)
+end)
+
+addEvent("dyom:checkpointSet", true)
+addEventHandler("dyom:checkpointSet", resourceRoot, function()
+    hud.checkpoint = newTitle("Checkpoint set!")
 end)
 
 addEventHandler("dyom:banner", resourceRoot, function(title, subtitle, duration, host, ticket, retryName)
@@ -131,17 +130,22 @@ local function outlined(text, x1, y1, x2, y2, color, scale, font, ax, ay)
     DyomText.draw(text, x1, y1, x2, y2, color, scale, font, ax, ay)
 end
 
-local function cornerLabel(text,right,bottom,scale,font,color,alpha)
+local function drawLabel(text,right,bottom,scale,font,color,alpha,ax,ay)
     local stroke=math.max(1,math.floor(dxGetFontHeight(scale,font)/24+0.5))
     local black=tocolor(0,0,0,alpha)
     for x=-stroke,stroke,stroke do
         for y=-stroke,stroke,stroke do
             if x~=0 or y~=0 then
-                dxDrawText(text,0,0,right+x,bottom+y,black,scale,font,"right","bottom")
+                dxDrawText(text,x,y,right+x,bottom+y,black,scale,font,ax,ay)
             end
         end
     end
-    dxDrawText(text,0,0,right,bottom,color,scale,font,"right","bottom")
+    dxDrawText(text,0,0,right,bottom,color,scale,font,ax,ay)
+end
+
+local function drawGoldTitle(title, alpha, height, right, bottom, ax, ay)
+    local scale = math.min(height * 1.5 / dxGetFontHeight(1, "pricedown"), sw * 0.77 / title.width)
+    drawLabel(title.text,right,bottom,scale,"pricedown",tocolor(190,135,47,alpha),alpha,ax,ay)
 end
 
 local function drawMissionTitle(now)
@@ -165,25 +169,23 @@ local function drawMissionTitle(now)
     local bottom = sh - inset - math.min(sh * 0.035, 20)
     -- Fit below any subtitles during gameplay.
     local height = sh * 0.065 * (DyomTextScale or 1)
-    if hud.sub or hud.waiting then height = math.min(height, 34) end
-    local scale = math.min(height * 1.5 / dxGetFontHeight(1, "pricedown"), sw * 0.77 / title.width)
-    cornerLabel(title.text,right,bottom,scale,"pricedown",tocolor(190,135,47,alpha),alpha)
+    if hud.sub or hud.waiting or (hud.objective and hud.objective ~= "") then height = math.min(height, 34) end
+    drawGoldTitle(title, alpha, height, right, bottom, "right", "bottom")
 end
 
--- Reference layout at 720x405. Wrap explicitly because MTA disables word
--- wrapping for colour-coded text. Cache font measurements between frames.
 local unit = math.min(sw/720,sh/405)
-local function helpBox(text)
+
+-- MTA disables automatic wrapping for colour-coded text. Share the same
+-- bottom-centred layout for objectives and Timeout subtitles.
+local function captionLayout(text, box)
     local zoom = DyomTextScale or 1
-    local box = hud.help
     if box and box.text==text and box.zoom==zoom then return box end
     local font = "default-bold"
-    local pad = 5*unit
-    local scale = 14*unit*zoom/dxGetFontHeight(1,font)
+    local scale = 1.3 * zoom
     local function layout(width)
         local lines,line = {},""
         local function fits(value)
-            return dxGetTextWidth(DyomText.strip(value),scale,font)<=width-2*pad
+            return dxGetTextWidth(DyomText.strip(value),scale,font)<=width
         end
         local function flush()
             lines[#lines+1],line = line,""
@@ -205,26 +207,21 @@ local function helpBox(text)
             end
             flush()
         end
-        return {text=text,zoom=zoom,body=table.concat(lines,"\n"),w=width,
-            h=2*pad+#lines*dxGetFontHeight(scale,font),pad=pad,scale=scale/zoom,font=font}
+        return {text=text,zoom=zoom,body=table.concat(lines,"\n"),
+            h=#lines*dxGetFontHeight(scale,font),scale=scale/zoom,font=font}
     end
-    box=layout(151*unit)
-    if box.h>sh*0.25 then box=layout(sw*0.42) end
+    box=layout(sw*0.6)
     while box.h>sh*0.42 and scale>0.5 do
         scale=scale*0.9
-        box=layout(sw*0.42)
+        box=layout(sw*0.6)
     end
-    hud.help=box
     return box
 end
 
-local function drawHelp(text)
-    local box=helpBox(text)
-    local x,y=20*unit,16*unit
-    if isChatVisible() then y=math.min(sh*0.32,sh*0.73-box.h) end
-    dxDrawRectangle(x,y,box.w,box.h,tocolor(0,0,0,185))
-    outlined(box.body,x+box.pad,y+box.pad,x+box.w-box.pad,y+box.h-box.pad,
-        tocolor(238,236,226,255),box.scale,box.font,"left","top")
+local function drawCaption(box, bottom)
+    outlined(box.body, sw*0.2, bottom-box.h, sw*0.8, bottom, tocolor(255,240,150,255),
+        box.scale, box.font, "center", "bottom")
+    return bottom-box.h-6
 end
 
 -- Leave native area labels alone when the server already enables them.
@@ -243,7 +240,11 @@ local function drawArea(now)
     local scale=math.min(26*unit*(DyomTextScale or 1)/dxGetFontHeight(1,"diploma"),
         sw*0.4/math.max(1,dxGetTextWidth(hud.zone,1,"diploma")))
     local x,y=sw-22*unit,sh-16*unit
-    cornerLabel(hud.zone,x,y,scale,"diploma",tocolor(158,190,218,alpha),alpha)
+    if hud.objective and hud.objective ~= "" then
+        y = math.max(y,sh-18)
+        scale = math.min(scale,38/dxGetFontHeight(1,"diploma"))
+    end
+    drawLabel(hud.zone,x,y,scale,"diploma",tocolor(158,190,218,alpha),alpha,"right","bottom")
 end
 
 addEventHandler("onClientRender", root, function()
@@ -253,20 +254,22 @@ addEventHandler("onClientRender", root, function()
 
     local trunkActive = dyomTrunkCapturesInteract and dyomTrunkCapturesInteract()
     local playing = not trunkActive and not dyomCutsceneActive and not dyomGunnerActive and hud.total>0
-    local help = playing and hud.objective and hud.objective~=""
-    if help and hud.solo and not isChatBoxInputActive() then
-        if not hud.hiddenChat and isChatVisible() then
-            hud.chatBlocked=isChatInputBlocked and isChatInputBlocked() or false
-            showChat(false,hud.chatBlocked)
-            hud.hiddenChat=true
-        end
-    else
-        restoreChat()
+    if hud.sub and now - hud.sub.t0 > hud.sub.dur then hud.sub = nil end
+    local bottom = sh - 60
+    if hud.sub then
+        hud.sub.layout = captionLayout(hud.sub.text, hud.sub.layout)
+        bottom = drawCaption(hud.sub.layout, bottom)
     end
-    if help then drawHelp(hud.objective) end
-    if playing then drawArea(now) end
-    if not trunkActive and not dyomCutsceneActive and not dyomGunnerActive and hud.waiting and hud.waiting ~= "" then
-        outlined(hud.waiting,sw*0.15,sh-108,sw*0.85,sh-79,white,1.15,"default-bold","center","top")
+    if playing then
+        drawArea(now)
+        if hud.waiting and hud.waiting ~= "" then
+            outlined(hud.waiting,sw*0.15,bottom-30,sw*0.85,bottom,white,1.15,"default-bold","center","bottom")
+            bottom = bottom - 30
+        end
+        if hud.objective and hud.objective ~= "" then
+            hud.objectiveLayout = captionLayout(hud.objective, hud.objectiveLayout)
+            drawCaption(hud.objectiveLayout, bottom)
+        end
     end
 
     -- Info stack: everything that is not the objective text is listed under the regular GTA HUD (clock, money,
@@ -330,16 +333,17 @@ addEventHandler("onClientRender", root, function()
             for _,row in ipairs(rows or {}) do line(row.text or "",row.color,row.scale,row.bar) end
         end
     end
-    if hud.sub then
-        if now - hud.sub.t0 > hud.sub.dur then
-            hud.sub = nil
-        else
-            outlined(hud.sub.text, sw * 0.2, sh - 105, sw * 0.8, sh - 60, tocolor(255, 240, 150, 255),
-                1.3, "default-bold", "center", "bottom")
-        end
-    end
 
     if hud.title then drawMissionTitle(now) end
+    if hud.checkpoint then
+        local age = now - hud.checkpoint.t0
+        if age >= 2000 then
+            hud.checkpoint = nil
+        else
+            local alpha = 255 * math.min(1, age / 100, (2000 - age) / 100)
+            drawGoldTitle(hud.checkpoint, alpha, sh * 0.065 * (DyomTextScale or 1), sw, sh, "center", "center")
+        end
+    end
     if hud.banner then
         local age = now - hud.banner.t0
         if not hud.banner.ticket and age > hud.banner.dur then

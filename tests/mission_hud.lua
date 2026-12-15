@@ -1,13 +1,12 @@
 -- Simulate the mission overlay with deterministic font widths.
-local events,now,chat,typing,box,area,body,zone = {},0,true,false,nil,nil,nil,"Jefferson"
+local events,now,area,zone,captions = {},0,nil,"Jefferson",{}
+local notice
 localPlayer={}
 function addEvent() end
 function addEventHandler(name,_,fn) events[name]=fn end
 function getTickCount() return now end
 function tocolor(...) return {...} end
-function isChatVisible() return chat end
-function showChat(on) chat=on end
-function isChatBoxInputActive() return typing end
+function showChat() error("Objectives must leave chat alone") end
 function getElementInterior() return 0 end
 function getElementPosition() return 0,0,0 end
 function getZoneName() return zone end
@@ -15,15 +14,26 @@ function isPlayerHudComponentVisible(id) return id=="radar" end
 function dyomCutsceneTitleInset() return 0 end
 function dxGetTextWidth(text,scale) return #text*6*scale end
 function dxGetFontHeight(scale) return 14*scale end
-function dxDrawRectangle(x,y,w,h) box={x=x,y=y,w=w,h=h} end
-function dxDrawText(text,_,_,x,y,color,_,font)
+function dxDrawRectangle() error("Unexpected objective panel") end
+function dxDrawText(text,left,top,x,y,color,_,font,ax,ay)
     if font=="diploma" then area={text=text,x=x,y=y,alpha=color[4]} end
+    if text=="Checkpoint set!" and color[1]>0 then
+        assert(ax=="center" and ay=="center" and font=="pricedown")
+        notice={x=(left+x)/2,y=(top+y)/2}
+    end
 end
+DyomMissionAssets={translate=function(text) return text end}
 dofile("client/textcolors.lua")
-function DyomText.draw(text,_,_,_,_,_,_,_,ax) if ax=="left" then body=text end end
+function DyomText.draw(text,left,top,right,bottom,color,scale,font,ax,ay)
+    if ax=="right" then return end -- objective counter
+    assert(ax=="center" and ay=="bottom" and font=="default-bold")
+    if text~="Waiting" then assert(color[1]==255 and color[2]==240 and color[3]==150) end
+    captions[#captions+1]={text=text,left=left,top=top,right=right,bottom=bottom,scale=scale}
+end
 local function render(tick)
-    now,box,area,body=tick,nil,nil,nil
+    now,area,captions,notice=tick,nil,{},nil
     events.onClientRender()
+    return captions[1]
 end
 for _,size in ipairs({{720,405},{1920,1080},{2048,864},{640,480}}) do
     local w,h=unpack(size)
@@ -33,9 +43,13 @@ for _,size in ipairs({{720,405},{1920,1080},{2048,864},{640,480}}) do
     now,zone,DyomTextScale=0,"Jefferson",1
     events["dyom:playStarted"](localPlayer,{},"Intro")
     events["dyom:objective"]("Use UP, DOWN, LEFT~n~and RIGHT to move~n~Carl.",0,1,1)
-    render(500)
-    assert(not area and not chat and box.x==20*unit and box.y==16*unit)
-    assert(box.w==151*unit and math.abs(box.h-52*unit)<0.01)
+    local objective=render(500)
+    assert(not area and objective.text=="Use UP, DOWN, LEFT\nand RIGHT to move\nCarl.")
+    assert(objective.left==w*0.2 and objective.right==w*0.8 and objective.bottom==h-60)
+    events["dyom:objective"]("",0,2,2)
+    events["dyom:subtitle"]("Timeout",1000)
+    local timeout=render(550)
+    assert(timeout.bottom==objective.bottom and timeout.scale==objective.scale)
     render(6100)
     render(6500)
     render(6800)
@@ -48,21 +62,19 @@ for _,size in ipairs({{720,405},{1920,1080},{2048,864},{640,480}}) do
     DyomTextScale=1.4
     local long="Idź do ~r~celu~s~ "..string.rep("Łódź",60)
     events["dyom:objective"](long,0,1,1)
-    render(11800)
-    assert(body:gsub("\n",""):gsub(" ","")==long:gsub(" ","") and box.h<=h*0.42)
-    typing=true
-    render(11900)
-    assert(chat and box.y>16*unit)
-    typing=false
-    render(12000)
-    assert(not chat)
+    local wrapped=render(11800)
+    assert(wrapped.text:gsub("\n",""):gsub(" ","")==long:gsub(" ","") and wrapped.bottom-wrapped.top<=h*0.42)
     events["dyom:ended"]()
-    render(12001)
-    assert(chat and not box and not area)
+    assert(not render(12001) and not area)
     events["dyom:playStarted"](localPlayer,{{}},"")
-    events["dyom:objective"]("Go",0,1,1)
-    render(12100)
-    assert(chat and box.y>16*unit)
+    events["dyom:checkpointSet"]()
+    events["dyom:objective"]("Go",0,6,6)
+    assert(render(12100).bottom==h-60)
+    assert(notice.x==w/2 and notice.y==h/2)
+    events["dyom:teamWaiting"]("Waiting")
+    events["dyom:subtitle"]("Dialogue",1000)
+    render(12200)
+    assert(#captions==3 and captions[2].bottom<captions[1].top and captions[3].bottom<=captions[2].top)
     events["dyom:ended"]()
 end
 print("Mission HUD layout passed.")

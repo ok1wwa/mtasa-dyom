@@ -3205,7 +3205,7 @@ captureRetryPoint = function(s,o)
         point.players[player] = state
     end)
     s.retryPoint = point
-    msg(audience(s),("Respawn set at objective number %d."):format(point.index))
+    triggerClientEvent(audience(s),"dyom:checkpointSet",resourceRoot)
 end
 
 restoreRetryPoint = function(s,point)

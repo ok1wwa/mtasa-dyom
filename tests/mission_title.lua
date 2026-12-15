@@ -9,9 +9,14 @@ function getTickCount() return now end
 function tocolor(...) return {...} end
 function dxGetTextWidth(text, scale) return #text * 13 * scale end
 function dxGetFontHeight(scale) return 24 * scale end
-function dxDrawText(text, _, _, right, bottom, color, scale, font, ax, ay)
-    assert(font == "pricedown" and ax == "right" and ay == "bottom")
-    assert(right <= 640 and bottom <= 480 and right >= dxGetTextWidth(text, scale))
+function dxDrawText(text, left, top, right, bottom, color, scale, font, ax, ay)
+    assert(font == "pricedown" and right - left >= dxGetTextWidth(text, scale))
+    if text == "Checkpoint set!" then
+        assert(ax == "center" and ay == "center")
+        assert(right - left == 640 and bottom - top == 480)
+    else
+        assert(ax == "right" and ay == "bottom" and right <= 640 and bottom <= 480)
+    end
     draws[#draws + 1] = {text=text, right=right, bottom=bottom, color=color}
 end
 DyomMissionAssets = {translate=function(text) return text end}
@@ -46,3 +51,21 @@ assert(not render(8100))
 play(nil, {}, "~r~  ")
 assert(not render(8600))
 print("Mission title passed.")
+
+local checkpoint = handlers["dyom:checkpointSet"]
+checkpoint()
+local notice = render(8650)
+assert(notice.text == "Checkpoint set!" and notice.right == 640 and notice.bottom == 480)
+assert(#draws == 9 and draws[1].color[1] == 0 and draws[1].color[4] == 127.5)
+for i = 1, 4 do assert(notice.color[i] == title.color[i]) end
+-- Set respawn advances after 100 ms. The next objective must not clear the notice.
+handlers["dyom:objective"]("", 0, 2, 3)
+assert(render(8700).color[4] == 255 and render(10500).color[4] == 255)
+assert(render(10550).color[4] == 127.5 and not render(10600))
+checkpoint()
+assert(render(12000))
+checkpoint()
+assert(render(13000) and #draws == 9)
+handlers["dyom:ended"]()
+assert(not render(13100))
+print("Checkpoint notice passed.")

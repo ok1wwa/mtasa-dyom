@@ -27,9 +27,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - **Set respawn** plays a fixed checkpoint sound at 50% volume for everyone in the mission. The sound finishes even when the next objective starts immediately.
 - Editor, mission completion and replay effects now play at 50% volume. Objective sounds, cutscenes and 3D sound objects default to 50% and keep saved volume settings.
 
-- Mission objectives now wrap inside a translucent panel in the upper left. Solo play temporarily hides chat while the panel is visible. In co-op, the panel sits below chat. Timers and counters sit beneath the GTA status display.
+- Objective text now appears at the bottom centre in the same style as **Timeout** messages. Long text wraps automatically and chat stays visible. Timers and counters sit beneath the GTA status display.
 - Area names fade in at the lower right when you enter a district, unless GTA already displays them. The mission title and subtitles take priority.
 - In solo and co-op, the mission name appears in the lower-right corner for six seconds at the start of play. The gold Pricedown title scales to fit long names and sits above cutscene dialogue and black bars.
+- **Set respawn** and checkpoints with **Set respawn on completion** now show “Checkpoint set!” in the centre of each player's screen for two seconds. This replaces the chat message.
 - Fixed **Fade in at start** for consecutive cutscenes. Each shot now follows its own setting. The 0.6-second fade starts when the map is ready or preview audio finishes loading. With the option off, the picture appears immediately after loading.
 - The objective picker separates Original and Optional categories. **Key input** accepts a key or a case-insensitive sequence of 1–16 letters with optional hints and a time limit. One co-op player can complete it for the team.
 - Both editor styles let you dress actors who use CJ’s skin (ID 0). You can preview each actor’s outfit in the editor. The mission saves the outfit and applies it whenever the actor spawns.
