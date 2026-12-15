@@ -1,5 +1,9 @@
-DYOM MTA 0.9.5.2 – Gamemode Foundation
+DYOM MTA 0.9.5.3 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.3
+- Ekran logowania, rejestracji i menu główne są o 30% mniejsze.
+  Usunęliśmy prostokąt z teksturą spod przycisków. Napisy mają lekki cień.
 
 Zmiany w 0.9.5.2
 - W obu edytorach możesz dobrać ubrania CJ-a dla aktorów ze skórką 0.

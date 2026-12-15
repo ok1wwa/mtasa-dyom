@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.3 - Gamemode Foundation
+
+- Removed the textured backdrop and top line from sign-in, registration and the main menu. The centered logo and controls are 30% smaller. Text shadows improve contrast against the panorama.
+
 ## 0.9.5.2 - Gamemode Foundation
 
 - F1 returns to the main menu. During a mission or test, a second press within eight seconds confirms leaving. The editor keeps its draft safeguards.
