@@ -1,5 +1,9 @@
-DYOM MTA 0.9.5.11 – Gamemode Foundation
+DYOM MTA 0.9.5.12 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.12
+- W trzech panoramach nad dachami San Fierro i Los Santos kamera
+  pokazuje miasto bez chmur, a mgła zaczyna się dalej za budynkami.
 
 Zmiany w 0.9.5.11
 - Copy i Duplicate zachowują animację widoczną w panelu aktora nawet

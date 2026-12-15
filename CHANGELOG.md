@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.12 - Gamemode Foundation
+
+- Three high city views in San Fierro and Los Santos now hide clouds and push fog beyond the camera targets. The menu releases these settings for other shots, replays and gameplay.
+
 ## 0.9.5.11 - Gamemode Foundation
 
 - Copy and Duplicate preserve the animation displayed in the actor panel, including pending animation changes. The original actor keeps its draft.
