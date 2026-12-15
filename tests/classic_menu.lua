@@ -136,8 +136,6 @@ DyomEditorApi = {
     deleteMission=call("delete"), newMission=call("newMission"), publish=call("publish"), missionFiles=noop,
     closeEditor=noop, undo=noop, redo=noop, freecam=noop,
     guides=function() return true end,
-    coop={missions={{key="a",name="Coop A"}},players={localPlayer,{name="Guest"}},lobby={{name="Guest",joined=true,number=2}}},
-    coopRequest=noop, coopInvite=call("invite"), coopStart=noop, coopRandomSkins=function() return false end,
 }
 
 dofile("client/classic_menu.lua")
@@ -352,17 +350,13 @@ key("space"); key("space"); assert(lastCall() == "load")
 Menu.showFiles({{key="k1",name="Big Smoke",author="me",count=3}})
 key("space"); key("arrow_d"); key("arrow_d"); key("space"); key("space"); assert(lastCall() == "delete")
 
--- tools and co-op
+-- tools
 Menu.reset()
 for _ = 1,8 do key("arrow_d") end; key("space")
 assert(has("Teleport to Objective") and has("JetPack") and has("Browse Interiors") and has("Play From Selected"))
 assert(not has("Teleport to Marker") and not has("Spawn Test Vehicle"),"not in MTA DYOM")
-key("f"); key("arrow_d"); key("space")
-assert(has("Co-op") and has("Host - 1 (host)") and has("Guest - Joined (2)"))
-key("arrow_r"); key("arrow_d"); key("arrow_r"); key("arrow_d"); key("arrow_d"); key("space")
-assert(lastCall() == "invite" and calls[#calls][2] == "a")
 key("f")
-assert(not has("Replays"))
+assert(not has("Co-op") and not has("Replays"))
 
 -- mouse: hover selects, click chooses, right click goes back
 Menu.reset()
@@ -390,4 +384,4 @@ for _,size in ipairs({{800,600},{1280,720},{2560,1440}}) do
         render()
     end
 end
-print("Classic menu pages, keys, forms, equipment, action queue, files, co-op and mouse passed.")
+print("Classic menu pages, keys, forms, equipment, action queue, files and mouse passed.")

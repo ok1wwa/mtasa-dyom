@@ -16,13 +16,15 @@ local inviteId = 0
 
 setElementData(resourceRoot,"dyom:version",getResourceInfo(getThisResource(),"version"))
 
-local function sendLobby(host)
+local function sendLobby(host,recipient)
+    local incoming=invitations[host]
+    if incoming and incoming.accepted then host=incoming.host end
     if not isElement(host) then return end
     local rows = {}
     local lobby = lobbies[host]
     if lobby then
         for player,invite in pairs(lobby.members) do
-            rows[#rows+1] = {name=getPlayerName(player),joined=invite.accepted == true,id=invite.id}
+            rows[#rows+1] = {player=player,name=getPlayerName(player),joined=invite.accepted == true,id=invite.id}
         end
         table.sort(rows,function(a,b) return a.id < b.id end)
         local number = 1
@@ -33,7 +35,13 @@ local function sendLobby(host)
             end
         end
     end
-    triggerClientEvent(host,"dyom:lobby",resourceRoot,rows)
+    local info=lobby and {host=host,key=lobby.key,name=lobby.name,randomSkins=lobby.randomSkins==true} or false
+    triggerClientEvent(recipient or host,"dyom:lobby",resourceRoot,rows,info)
+    if not recipient then
+        for _,row in ipairs(rows) do
+            if row.joined then triggerClientEvent(row.player,"dyom:lobby",resourceRoot,rows,info) end
+        end
+    end
 end
 
 local function busy(p)
@@ -56,7 +64,8 @@ local function removeInvite(p)
     invite.lobby.members[p] = nil
     if next(invite.lobby.members) == nil then lobbies[invite.host] = nil end
     if invite.timer and isTimer(invite.timer) then killTimer(invite.timer) end
-    if not invite.accepted then closeInvitePrompt(p,invite) end
+    if not invite.accepted then closeInvitePrompt(p,invite)
+    elseif isElement(p) then triggerClientEvent(p,"dyom:lobby",resourceRoot,{},false) end
     sendLobby(invite.host)
     return invite
 end
@@ -4269,7 +4278,7 @@ local function sendList(p,index,eventName)
     end
     table.sort(out, function(a, b) return tostring(a.name):lower() < tostring(b.name):lower() end)
     triggerClientEvent(p, eventName or "dyom:list", resourceRoot, out)
-    sendLobby(p)
+    sendLobby(p,p)
 end
 
 local lastListRequest = setmetatable({},{__mode="k"})
@@ -4470,25 +4479,31 @@ local function available(p)
         and not isPedDead(p) and not isPedInVehicle(p)
 end
 
+-- The menu hides chat, so report failed lobby actions to its status line too.
+local function coopError(host,code,text)
+    triggerClientEvent(host,"dyom:coopError",resourceRoot,code)
+    msg(host,text)
+end
+
 addEvent("dyom:invite",true)
 DyomGame.on("dyom:invite",resourceRoot,function(key,guest,randomSkins)
     local host = client
     if source ~= resourceRoot or not host or host == guest then return end
-    if not available(host) or not available(guest) then return msg(host,"Both players must be available and on foot.") end
+    if not available(host) or not available(guest) then return coopError(host,"busy","Both players must be available and on foot.") end
     if invitations[host] or invitations[guest] or lobbies[guest] then
-        return msg(host,"A player already belongs to a co-op lobby.")
+        return coopError(host,"taken","A player already belongs to a co-op lobby.")
     end
     local lobby = lobbies[host]
-    if lobby and lobby.key ~= key then return msg(host,"Use /dyomdecline to cancel the current lobby first.") end
+    if lobby and lobby.key ~= key then return coopError(host,"locked","Use /dyomdecline to cancel the current lobby first.") end
     local count = 0
     if lobby then for _ in pairs(lobby.members) do count = count+1 end end
-    if count >= MAX_GUESTS then return msg(host,"The lobby has reached the four-player limit.") end
+    if count >= MAX_GUESTS then return coopError(host,"full","The lobby has reached the four-player limit.") end
     -- RANDOM_KEY: a lobby for a random DYOM mission, picked when the host starts it
     local m,reason
     if key == DyomCore.RANDOM_KEY and DyomLegacy and DyomLegacy.playRandom then m = {name="a random DYOM mission"}
     else m,reason = loadMission(key) end
-    if not m then return msg(host,reason or "Mission not found.") end
-    lobby = lobby or {key=key,members={}}
+    if not m then return coopError(host,"missing",reason or "Mission not found.") end
+    lobby = lobby or {key=key,name=m.name,members={}}
     if type(randomSkins) == "boolean" then lobby.randomSkins = randomSkins end
     lobbies[host] = lobby
     inviteId = inviteId + 1
@@ -4521,6 +4536,10 @@ local function declineCoop(p)
     end
 end
 DyomGame.command("dyomdecline",declineCoop)
+addEvent("dyom:leaveLobby",true)
+DyomGame.on("dyom:leaveLobby",resourceRoot,function()
+    if source==resourceRoot and client then declineCoop(client) end
+end)
 
 local function joinCoop(p)
     local invite = invitations[p]
@@ -4546,23 +4565,23 @@ end)
 
 local function startCoop(host)
     local lobby = lobbies[host]
-    if not lobby then return msg(host,"Open the Co-op tab and invite a partner first.") end
-    if not available(host) then return msg(host,"You must be available and on foot.") end
+    if not lobby then return coopError(host,"invite","Open Co-op and invite a partner first.") end
+    if not available(host) then return coopError(host,"busy","You must be available and on foot.") end
     local members = {}
     for member,invite in pairs(lobby.members) do
         if invite.accepted then
-            if not available(member) then return msg(host,getPlayerName(member) .. " must be available and on foot.") end
+            if not available(member) then return coopError(host,"busy",getPlayerName(member) .. " must be available and on foot.") end
             members[#members+1] = member
         end
     end
-    if #members == 0 then return msg(host,"Wait for at least one player to accept.") end
+    if #members == 0 then return coopError(host,"wait","Wait for at least one player to accept.") end
     if lobby.key == DyomCore.RANDOM_KEY then
         -- the download picks the mission, then it starts for this lobby (DyomCore.startForLobby)
         for _,member in ipairs(members) do msg(member,"The host is looking for a random DYOM mission...") end
         return DyomLegacy.playRandom(host)
     end
     local m,reason,pays = loadMission(lobby.key)
-    if not m then return msg(host,reason or "Mission not found.") end
+    if not m then return coopError(host,"missing",reason or "Mission not found.") end
     for member,invite in pairs(lobby.members) do
         if not invite.accepted then msg(member,"The host already started the mission.") end
     end
@@ -4610,7 +4629,10 @@ addEvent("dyom:randomGuestSkins",true)
 DyomGame.on("dyom:randomGuestSkins",resourceRoot,function(enabled)
     if source ~= resourceRoot or not client or type(enabled) ~= "boolean" then return end
     local lobby = lobbies[client]
-    if lobby then lobby.randomSkins = enabled end
+    if lobby and lobby.randomSkins~=enabled then
+        lobby.randomSkins=enabled
+        sendLobby(client)
+    end
 end)
 
 DyomGame.on("dyom:playSaved", resourceRoot, function(key)

@@ -1,5 +1,11 @@
-DYOM MTA 0.9.5.5 – Gamemode Foundation
+DYOM MTA 0.9.5.6 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.6
+- Kooperacja (Co-op) otwiera osobne lobby z menu głównego. Gospodarz
+  i goście widzą listę graczy oraz statusy zaproszeń.
+- Logo ma większy odstęp od panelu. Mniejszy przycisk Wróć jest
+  wyśrodkowany pod pozostałymi opcjami.
 
 Zmiany w 0.9.5.5
 - Powtórki (Replays) otwierają się w menu głównym. Możesz włączyć nagrywanie
@@ -50,8 +56,7 @@ Zmiany w 0.9.5
   ważne po restarcie gamemode’u.
 - Graj w misje otwiera bibliotekę, Moje misje filtruje ją według autora,
   a DYOM Legacy otwiera listę klasycznych misji .dat.
-- Edytor misji i Kooperacja prowadzą do odpowiednich
-  stron istniejącego edytora. Zamknij edytor przez F7 lub /dyom.
+- Edytor misji możesz też otworzyć i zamknąć przez F7 lub /dyom.
 - Edytor ma prywatny wymiar, który pozostaje zarezerwowany podczas testu F5.
   Po misji uruchomionej z edytora wracasz do niego. Po grze z głównego
   menu wracasz do menu. Ponowienie misji pozostawia graczy w rozgrywce.
@@ -127,7 +132,7 @@ Zakładki wybierasz z paska po lewej. Przycisk minus ukrywa okno,
 a krzyżyk zamyka edytor. Statystyki znajdziesz w Mission.
 W Mission wpiszesz nazwę, nagrodę i opis. Po prawej znajdziesz
 przewijane statystyki misji. Saved missions otwiera bibliotekę z wyszukiwaniem
-po nazwie misji lub autorze. Zakładka Co-op zawiera zaproszenia i lobby.
+po nazwie misji lub autorze. Lobby znajdziesz w menu głównym pod Co-op.
 W zakładce Settings w edytorze ustawisz pogodę, godzinę, zegar misji i dźwięk.
 
 W zakładce Pick-ups pole Spawn ID znajduje się pod Ammo, nad listą typów.
@@ -484,16 +489,17 @@ Uprawnienia serwera
 
 Kooperacja dla 2–4 graczy
 1. Gracze muszą być na tym samym serwerze i poza pojazdem. Host otwiera
-   zakładkę Co-op, wybiera zapisaną misję po prawej i gracza po lewej,
-   a następnie używa Invite to co-op osobno dla każdego z maksymalnie
-   trzech gości.
+   Kooperację (Co-op) w menu głównym, wybiera zapisaną misję i gracza,
+   a następnie klika Zaproś (Invite). Może zaprosić do trzech gości.
+   Wróć zachowuje lobby. Gospodarz może je zamknąć przyciskiem Anuluj lobby,
+   a gość może wyjść przez Opuść lobby. Obie czynności wymagają potwierdzenia.
 2. Goście widzą okno z nickiem hosta i nazwą misji. Mają 60 sekund na
-   kliknięcie „Zaakceptuj” lub „Odrzuć”. Nadal działają polecenia /dyomjoin
+   przyjęcie lub odrzucenie zaproszenia. Nadal działają polecenia /dyomjoin
    i /dyomdecline. Polecenie /dyomdecline pozwala też opuścić lobby,
    a u hosta zamyka je dla wszystkich.
    Lista Co-op lobby pokazuje, kto otrzymał zaproszenie i kto dołączył.
 3. Host klika Start co-op lub wpisuje /dyomstart. Misję zaczynają host
-   i goście, którzy zaakceptowali zaproszenia. Random guest skins w lobby
+   i goście, którzy zaakceptowali zaproszenia. Opcja Random skins w lobby
    losuje różne skiny dla gości. Host zachowuje skin ustawiony w misji.
 4. Każdy ma własne pick-upy. Jeśli cel wymaga zebrania pick-upów, każdy
    uczestnik musi zebrać własną kopię. Każdy musi odwiedzić checkpoint

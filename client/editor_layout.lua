@@ -184,7 +184,6 @@ end
 -- Small line icons in a 16 by 16 grid.
 for _,entry in ipairs({
     {"mission","Mission",{2,3,14,3,14,13,2,13,2,3,8,9,14,3}},
-    {"coop","Co-op",{1,14,2,11,5,9,3,6,5,3,7,6,5,9,8,11,11,9,9,6,11,3,13,6,11,9,14,11,15,14}},
     {"player","Player",{2,15,3,11,8,9,5,6,5,3,8,1,11,3,11,6,8,9,13,11,14,15,2,15}},
     {"objectives","Objectives",{3,15,3,2,13,2,11,5,13,8,3,8}},
     {"actors","Actors",{1,14,2,10,5,9,3,6,5,3,7,6,5,9,8,11,11,9,9,6,11,3,13,6,11,9,14,10,15,14,1,14}},
@@ -214,7 +213,7 @@ end
 function L.isPanel(parent)
     return parent==L.window or parent==L.mission or parent==L.actors or parent==L.vehicles
         or parent==L.pickups or parent==L.objectives or parent==L.player or parent==L.settings
-        or parent==L.objects or parent==L.coop
+        or parent==L.objects
 end
 -- The underlying edit owns keyboard focus, selection and clipboard handling.
 local inputs = {}
@@ -292,12 +291,6 @@ function L.registerList(page,grid,columns,options)
     if paper.right then rightLists[page] = paper end
     guiSetVisible(grid,false)
     return function() paper.offset = 0 end
-end
-
-function L.onListSelection(page,grid,callback)
-    for _,paper in ipairs(pageLists[page] or {}) do
-        if paper.grid==grid then paper.select=callback; return end
-    end
 end
 
 function L.createRightList(page,options)
@@ -821,7 +814,7 @@ local function drawFrame(title,subtitle)
     card(454,151,392,selected==L.player and not L.dressing and 290 or 468)
     if selected==L.player and not L.dressing then card(454,448,392,171) end
     local entity = rightLists[selected]
-    local prominentTitle = entity or selected==L.mission or selected==L.player or selected==L.coop or selected==L.settings
+    local prominentTitle = entity or selected==L.mission or selected==L.player or selected==L.settings
     textAt(title,68,152,365,prominentTitle and 36 or 23,white,prominentTitle and 1.4 or 1.06,headingFont,"left")
     if entity then
         local id = entity.primary
@@ -1109,7 +1102,7 @@ addEventHandler("onClientRender",root,function()
     for _,tab in ipairs(tabs) do if tab.page == selected then pageTitle = tab.label end end
     local subtitles = {[L.actors]="Mission actors",[L.vehicles]="Mission vehicles",[L.player]="Player preview",
         [L.pickups]="Mission pick-ups",[L.objects]="Placed objects",[L.objectives]="Objective sequence",
-        [L.settings]="Mission timer & audio",[L.mission]="Mission statistics",[L.coop]="Saved missions"}
+        [L.settings]="Mission timer & audio",[L.mission]="Mission statistics"}
     drawFrame(selected==L.settings and "World" or pageTitle,subtitles[selected] or pageTitle)
     stroke(792,121,805,121,colors.ink,1.5)
     stroke(830,115,842,127,colors.ink,1.5)

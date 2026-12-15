@@ -106,9 +106,9 @@ function R.drawBrowser(ui,left,top)
                 or tr("Enable recording before starting a mission.","Włącz nagrywanie przed rozpoczęciem misji.")
             label(hint,left,top+199,width,34,ui.soft,1,"center")
         end
-        button("help",tr("Playback controls","Sterowanie"),left,bottom-89,width,36,"link")
+        button("help",tr("Playback controls","Sterowanie"),left,bottom-89,width,30,"link")
     end
-    button("back",tr("Back","Wróć"),left,bottom-43,width,43,"main")
+    ui.back(bottom)
 end
 
 function R.choose(id,tr)
