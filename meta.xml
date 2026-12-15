@@ -127,6 +127,10 @@
  <file src="client/missionpassed.mp3" />
  <file src="client/ui/mission-passed.png" />
  <script src="client/hud.lua" type="client" />
+ <script src="client/pager.lua" type="client" />
+ <file src="client/ui/pager/classic.png" />
+ <file src="client/ui/pager/blue.png" />
+ <file src="client/ui/pager/red.png" />
  <script src="client/vehicle_trunk.lua" type="client" />
  <script src="client/combat_tactics.lua" type="client" />
  <script src="client/actors.lua" type="client" />
