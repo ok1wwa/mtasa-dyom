@@ -51,6 +51,7 @@ local server=setmetatable({setPedAnimation=function(_,b,a,t,l)
     change("dyom:anim",{b=b,a=a,n=1,s=1000,t=t,l=l})
     return true
 end},{__index=_G})
+dofile("tests/support/session.lua")
 local loadServer=assert(loadfile("server.lua","t",server))
 if setfenv then setfenv(loadServer,server) end
 loadServer()

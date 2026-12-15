@@ -31,7 +31,6 @@ local missionSummary
 local clickShield = guiCreateStaticImage(0,0,1,1,clearImage,false)
 guiSetVisible(clickShield,false)
 guiSetProperty(clickShield,"AlwaysOnTop","True")
-local textSlider
 local settings
 local formInsets = {}
 local formScrollPanes = {}
@@ -45,7 +44,7 @@ L.formTop = formTop
 function L.registerFormScrollPane(page,pane)
     formScrollPanes[page]=pane
 end
-local settingsGeometry = {x=20,menuWidth=350,sliderY=69,sliderWidth=279,waypointsY=108,versionY=432}
+local settingsGeometry = {x=20,right=417,menuWidth=350,first=56,second=100,third=144,waypointsY=204,versionY=432}
 L.settingsGeometry = settingsGeometry
 L.window = guiCreateStaticImage(left+frame.x*scale,top+frame.y*scale,frame.w*scale,frame.h*scale,clearImage,false)
 guiSetVisible(L.window,false)
@@ -142,6 +141,7 @@ local function paintButton(item,mx,my,style)
     local enabled = guiGetEnabled(item.element)
     local palette = colors.buttons[enabled and style or "disabled"]
     local hover = enabled and contains(x,y,w,h,mx,my)
+    if hover and dyomHover then dyomHover(item.element) end
     paintControl(x,y,w,h,palette,hover)
     local label = guiGetText(item.element)
     local size = math.min(1.02,(w-8)/math.max(1,dxGetTextWidth(label,1,headingFont)))
@@ -185,18 +185,16 @@ end
 -- Small line icons in a 16 by 16 grid.
 for _,entry in ipairs({
     {"mission","Mission",{2,3,14,3,14,13,2,13,2,3,8,9,14,3}},
-    {"coop","Co-op",{1,14,2,11,5,9,3,6,5,3,7,6,5,9,8,11,11,9,9,6,11,3,13,6,11,9,14,11,15,14}},
     {"player","Player",{2,15,3,11,8,9,5,6,5,3,8,1,11,3,11,6,8,9,13,11,14,15,2,15}},
     {"objectives","Objectives",{3,15,3,2,13,2,11,5,13,8,3,8}},
     {"actors","Actors",{1,14,2,10,5,9,3,6,5,3,7,6,5,9,8,11,11,9,9,6,11,3,13,6,11,9,14,10,15,14,1,14}},
     {"vehicles","Vehicles",{2,14,2,8,4,3,12,3,14,8,2,8,2,12,14,12,14,8,14,14}},
     {"pickups","Pick-ups",{8,1,15,5,8,9,1,5,8,1,15,5,15,12,8,16,8,9,8,16,1,12,1,5}},
     {"objects","Objects",{1,4,15,4,15,7,1,7,1,4,1,7,2,7,2,14,14,14,14,7,8,7,8,10}},
-    {"replay","Replay",{2,5,2,2,5,2,2,5,4,3,8,2,12,3,14,6,14,10,12,13,8,14,4,13,2,10,2,8,7,5,7,11,11,8,7,5}},
     {"settings","Settings",{1,4,15,4,11,4,11,1,11,7,11,4,15,4,15,12,1,12,5,12,5,9,5,15}},
 }) do L.registerTab(unpack(entry)) end
 
-local primary = {["Browse objects"]=true,["Browse pick-ups"]=true,["Play replay"]=true,["Add actor"]=true,["Browse vehicles"]=true,["Apply changes"]=true,["Play mission (F5)"]=true,["Save mission (Ctrl+S)"]=true,["Starting point"]=true,
+local primary = {["Browse objects"]=true,["Browse pick-ups"]=true,["Add actor"]=true,["Browse vehicles"]=true,["Apply changes"]=true,["Play mission"]=true,["Save mission (Ctrl+S)"]=true,["Starting point"]=true,
     ["Place actor"]=true,["Place vehicle"]=true,["Place pick-up"]=true,["Add objective..."]=true,["Place object"]=true}
 function L.styleButton(element,parent,label,x,y,w,h)
     if not L.isPanel(parent) then return end
@@ -216,7 +214,7 @@ end
 function L.isPanel(parent)
     return parent==L.window or parent==L.mission or parent==L.actors or parent==L.vehicles
         or parent==L.pickups or parent==L.objectives or parent==L.player or parent==L.settings
-        or parent==L.objects or parent==L.coop or parent==L.replay
+        or parent==L.objects
 end
 -- The underlying edit owns keyboard focus, selection and clipboard handling.
 local inputs = {}
@@ -294,12 +292,6 @@ function L.registerList(page,grid,columns,options)
     if paper.right then rightLists[page] = paper end
     guiSetVisible(grid,false)
     return function() paper.offset = 0 end
-end
-
-function L.onListSelection(page,grid,callback)
-    for _,paper in ipairs(pageLists[page] or {}) do
-        if paper.grid==grid then paper.select=callback; return end
-    end
 end
 
 function L.createRightList(page,options)
@@ -530,6 +522,7 @@ local function drawRowMenu()
         local iy = y+4+(i-1)*popup.rowHeight
         local hover = contains(x+3,iy,w-6,popup.rowHeight,mx,my)
         if hover and item.run then
+            if dyomHover then dyomHover(item) end
             fill(x+3,iy,w-6,popup.rowHeight,colors.hover)
         end
         local color = item.run and ink or colors.muted
@@ -607,10 +600,9 @@ local function icon(kind,x,y)
     end
 end
 
-function L.registerSettingsControls(waypoints,scaleValue,versionLabel)
-    settings = {waypoints=waypoints,scaleValue=scaleValue,versionLabel=versionLabel}
+function L.registerSettingsControls(waypoints,versionLabel)
+    settings = {waypoints=waypoints,versionLabel=versionLabel}
     guiSetAlpha(waypoints,0)
-    guiSetAlpha(scaleValue,0)
     guiSetAlpha(versionLabel,0)
     L.updateWaypointGuidesCaption()
 end
@@ -662,11 +654,6 @@ function L.alignFormTop(page,firstY,catalog)
     end
     formInsets[page] = inset
     syncFormInset(page,inset)
-end
-
-function L.registerTextSlider(element,onChange)
-    textSlider = {element=element,change=onChange}
-    guiSetVisible(element,false)
 end
 
 function L.registerStats(grid)
@@ -829,7 +816,7 @@ local function drawFrame(title,subtitle)
     card(454,151,392,selected==L.player and not L.dressing and 290 or 468)
     if selected==L.player and not L.dressing then card(454,448,392,171) end
     local entity = rightLists[selected]
-    local prominentTitle = entity or selected==L.mission or selected==L.player or selected==L.coop or selected==L.replay or selected==L.settings
+    local prominentTitle = entity or selected==L.mission or selected==L.player or selected==L.settings
     textAt(title,68,152,365,prominentTitle and 36 or 23,white,prominentTitle and 1.4 or 1.06,headingFont,"left")
     if entity then
         local id = entity.primary
@@ -839,12 +826,17 @@ local function drawFrame(title,subtitle)
             textAt("Create and arrange your mission objectives.",69,188,369,29,colors.muted,1,"default","left")
         end
     end
+    if selected==L.settings then
+        textAt(subtitle,465,152,368,36,white,1.4,headingFont,"left")
+        return
+    end
     textAt(subtitle,465,152,(entity and selected~=L.objectives) and 125 or 368,23,white,1.06,headingFont,"left")
 
 end
 
 local function paintTab(tab,mx,my)
     local hover = contains(tab.x,tab.y,tab.w,tab.h,mx,my)
+    if hover and dyomHover then dyomHover(tab.element) end
     local active = tab.page == selected
     if active or hover then rounded(tab.x,tab.y,tab.w,tab.h,5,active and colors.selection or colors.hover) end
     if active then rect(tab.x,tab.y+5,3,tab.h-10,colors.blue) end
@@ -856,46 +848,16 @@ local function paintTab(tab,mx,my)
 end
 
 local dragging, windowDrag
-local function sliderBounds()
-    return pageX+settingsGeometry.x,pageY+settingsGeometry.sliderY,settingsGeometry.sliderWidth
-end
-
-local function setSliderFromCursor(mx)
-    local x,_,w = sliderBounds()
-    local position = math.max(0,math.min(100,(mx-x)/w*100))
-    guiScrollBarSetScrollPosition(textSlider.element,position)
-    textSlider.change()
-end
-
-local function drawSettings(mx,my)
+local function drawSettings()
     if not settings then return end
-    local x,y,w = sliderBounds()
-    local thumb = x+w*guiScrollBarGetScrollPosition(textSlider.element)/100
-    local hover = contains(x-7,y,w+14,20,mx,my)
-    textAt("Text size",x,y-31,220,25,colors.ink,1.05,headingFont,"left")
-    rect(x,y+8,w,4,colors.line)
-    rect(x,y+8,thumb-x,4,colors.blue)
-    local tint = hover and white or colors.accent
-    dxDrawCircle(left+thumb*scale,top+(y+10)*scale,7*scale,0,360,tint,tint,24)
-    textAt(guiGetText(settings.scaleValue),x+w+12,y,59,20,white,1,headingFont,"right")
+    local x=pageX+settingsGeometry.x
     local wy = pageY+settingsGeometry.waypointsY
     local enabled = guiCheckBoxGetSelected(settings.waypoints)
     textAt(guiGetText(settings.waypoints),x,wy,290,26,colors.ink,1,headingFont,"left")
     rounded(x+314,wy+4,36,18,8,enabled and colors.blue or colors.line)
     local knob = left+(x+(enabled and 341 or 323))*scale
     dxDrawCircle(knob,top+(wy+13)*scale,6*scale,0,360,white,white,20)
-    for _,section in ipairs({{337,"WORLD"},{411,"MISSION TIMER & AUDIO"}}) do
-        rect(x,section[1],350,1,colors.line)
-        textAt(section[2],x,section[1]+4,350,25,colors.accent,0.92,headingFont,"left")
-    end
-    local factor = DyomTextScale or 1
-    local previewX,previewY = 468.5,257
-    rounded(previewX,previewY,363,245,6,colors.field)
-    textAt("A Quiet Arrival",previewX+16,previewY+17,331,44,white,1.35*factor,headingFont,"left")
-    textAt("Meet your contact near the garage.",previewX+16,previewY+65,331,38,colors.ink,factor,"default","left")
-    rect(previewX+16,previewY+121,331,1,colors.line)
-    textAt("OBJECTIVE",previewX+16,previewY+134,331,26,colors.accent,0.92,headingFont,"left")
-    textAt("Reach the marked location.",previewX+16,previewY+160,331,42,white,factor,headingFont,"left")
+    rect(x,wy-17,settingsGeometry.menuWidth,1,colors.line)
     textAt(guiGetText(settings.versionLabel),475,pageY+settingsGeometry.versionY,356,24,colors.muted,0.95,"default","right")
 end
 
@@ -946,16 +908,6 @@ addEventHandler("onClientClick",root,function(button,state)
                 movePlayerSlider(slider,mx)
                 return
             end
-        end
-    end
-    if selected == L.settings then
-        local x,y,w = sliderBounds()
-        local hit = contains(x-7,y,w+14,20,mx,my)
-        if textSlider and hit then
-            dyomEditorClick()
-            dragging = "textSlider"
-            setSliderFromCursor(mx)
-            return
         end
     end
     if contains(817,101,39,40,mx,my) then dyomEditorClick(); executeCommandHandler("dyom"); return end
@@ -1138,9 +1090,7 @@ addEventHandler("onClientRender",root,function()
         guiSetPosition(L.window,left+frame.x*scale,top+frame.y*scale,false)
         mx,my = cursor()
     else windowDrag = nil end
-    if dragging == "textSlider" and selected == L.settings and mx and getKeyState("mouse1") then
-        setSliderFromCursor(mx)
-    elseif type(dragging)=="table" and dragging.input then
+    if type(dragging)=="table" and dragging.input then
         if mx and selected==L.player and getKeyState("mouse1") then movePlayerSlider(dragging,mx)
         else dragging.commit(); dragging=nil end
     elseif type(dragging)=="table" and my and selected==dragging.page and getKeyState("mouse1") then
@@ -1155,8 +1105,12 @@ addEventHandler("onClientRender",root,function()
     for _,tab in ipairs(tabs) do if tab.page == selected then pageTitle = tab.label end end
     local subtitles = {[L.actors]="Mission actors",[L.vehicles]="Mission vehicles",[L.player]="Player preview",
         [L.pickups]="Mission pick-ups",[L.objects]="Placed objects",[L.objectives]="Objective sequence",
-        [L.settings]="Text preview",[L.mission]="Mission statistics",[L.coop]="Saved missions",[L.replay]="Playback controls"}
-    drawFrame(pageTitle,subtitles[selected] or pageTitle)
+        [L.settings]="Mission timer & audio",[L.mission]="Mission statistics"}
+    drawFrame(selected==L.settings and "World" or pageTitle,subtitles[selected] or pageTitle)
+    if dyomHover then
+        if contains(817,101,39,40,mx,my) then dyomHover("editor:close")
+        elseif contains(779,101,38,40,mx,my) then dyomHover("editor:hide") end
+    end
     stroke(792,121,805,121,colors.ink,1.5)
     stroke(830,115,842,127,colors.ink,1.5)
     stroke(830,127,842,115,colors.ink,1.5)
@@ -1175,7 +1129,7 @@ addEventHandler("onClientRender",root,function()
     if selected~=L.player or not L.dressing then
         for _,paper in ipairs(pageLists[selected] or {}) do drawList(paper,mx,my) end
     end
-    if selected == L.settings then drawSettings(mx,my) end
+    if selected == L.settings then drawSettings() end
     drawRowMenu()
 end)
 

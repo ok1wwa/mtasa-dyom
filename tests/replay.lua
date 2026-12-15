@@ -84,9 +84,8 @@ function createEffect(kind)
     return lastEffect
 end
 function setEffectSpeed(e,speed) e.speed=speed end
-DyomLayout = {setVisible=noop}
+DyomLayout = {setVisible=function() error("Replay must not open the editor") end}
 DyomObjectsEditor = {refreshPreviews=noop}
-R.clearPreview,R.restorePreview = noop,noop
 for _,file in ipairs({"camera","skeleton","audio","effects","player","gui","recorder"}) do dofile("client/replay/"..file..".lua") end
 local function startRecording(...)
     handlers["dyom:started"](...)

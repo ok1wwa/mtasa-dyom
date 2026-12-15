@@ -53,6 +53,7 @@ end
 
 dofile("options.lua")
 dofile("vehicle_trunk.lua")
+dofile("tests/support/session.lua")
 dofile("server_vehicle_trunk.lua")
 local T,D = DyomTrunk,DyomOptions
 

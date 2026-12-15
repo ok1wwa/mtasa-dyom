@@ -12,18 +12,25 @@ for _, id in ipairs(getValidPedModels(false)) do validPlayerSkins[id] = true end
 DyomLayout.setVisible(false)
 local editor = { active = false, testing = false, tool = nil }
 local gui, listGui, clicks, reverseClicks = {}, {}, {}, {}
-local coop = {players={},missions={},lobby={}}
 local missionRows = {}
 local invitePrompt
 local setCursor = showCursor
 local function showCursor(visible)
     -- the classic DYOM menu is keyboard driven: it shows the cursor itself when it is needed
-    if visible and DyomLayout.classic and DyomClassicMenu and not DyomClassicMenu.wantsCursor() then visible = false end
+    if visible and editor.active and DyomLayout.classic and DyomClassicMenu and not DyomClassicMenu.wantsCursor() then visible = false end
     if invitePrompt then
         invitePrompt.restoreCursor = visible
     else
         setCursor(visible)
     end
+end
+local function closeInvitePrompt()
+    if not invitePrompt then return end
+    local prompt=invitePrompt
+    invitePrompt=nil
+    if isTimer(prompt.countdownTimer) then killTimer(prompt.countdownTimer) end
+    if isElement(prompt.window) then destroyElement(prompt.window) end
+    setCursor(prompt.restoreCursor)
 end
 local preview = {}
 local waypointRoutes = {}
@@ -40,12 +47,11 @@ local pickupDraft = {model=1274,weapon=0,ammo=500,spawn=0}
 local M
 local layout = DyomLayout
 local preferencePath = "@dyom-interface.xml"
-local menuKey = "u"
-function dyomEditorMenuKey() return menuKey end
+local keys = {menuKey="u",homeKey="f1",toolsKey="f2",testKey="f5",exitKey="f6"}
+function dyomEditorMenuKey() return keys.menuKey end
 -- read-only access for the route ghost preview (client/carrec_ghost.lua)
 function dyomEditorMission() return M end
 function dyomEditorPreviewing() return editor.active and not editor.testing end
-local choosingMenuKey = false
 
 local function getPreference(name)
     if not fileExists(preferencePath) then return end
@@ -65,12 +71,10 @@ local function savePreference(name,value)
     return saved
 end
 
-local function updateMenuKeyCaption()
-    if not isElement(gui.menuKey) then return end
-    guiSetText(gui.menuKey,choosingMenuKey and "Press a key" or "Menu key: "..menuKey:upper())
+local function textPercent(value)
+    return math.max(80,math.min(140,math.floor((tonumber(value) or 100)+0.5)))
 end
-
-local setInterfaceStyle -- defined at the end of this file
+DyomTextScale = textPercent(getPreference("textSize"))/100
 
 -- ORIGINAL = objective kinds the original DYOM has; OPTIONAL = new in MTA DYOM.
 -- `name` is shown in the category list, `label` in the objectives table.
@@ -79,14 +83,18 @@ local objectiveCategories = {
     {name="Original: Player",label="Player",types={teleport=true,stripWeapons=true,animation=true,money=true}},
     {name="Original: Actors",label="Actors",types={kill=true}},
     {name="Original: Vehicles",label="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true}},
-    {name="Optional: Events",label="Events",types={parallel=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true,picture=true}},
+    {name="Original: Wanted",label="Police",types=DyomWanted.OBJECTIVE_TYPES},
+    {name="Original: Traffic",label="Traffic",types=DyomTraffic.OBJECTIVE_TYPES},
+    {name="Optional: Events",label="Events",types={parallel=true,keyInput=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true,picture=true}},
     {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true,pager=true,playerRoute=true,gunner=true}},
     {name="Optional: Actors",label="Actors",types={photoDeadActor=true,stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
     {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true}},
     {name="Optional: Objects",label="Objects",types=O.OBJECTIVE_TYPES},
-    {name="Original: Wanted",label="Police",types=DyomWanted.OBJECTIVE_TYPES},
-    {name="Original: Traffic",label="Traffic",types=DyomTraffic.OBJECTIVE_TYPES},
 }
+
+for _,category in ipairs(objectiveCategories) do
+    category.section,category.shortName=category.name:match("^([^:]+): (.+)$")
+end
 
 local function objectiveCategory(kind)
     for _, category in ipairs(objectiveCategories) do
@@ -181,6 +189,8 @@ local function describe(o)
         d = o.trafficEnabled ~= false
             and ("Traffic: ON (cars %.1f, peds %.1f)"):format(o.carDensity or 1,o.pedDensity or 0.5)
             or "Traffic: OFF"
+    elseif t=="keyInput" then
+        d=o.inputMode=="Type letters" and ("Type "..(o.inputLetters or "DYOM")) or ("Press "..D.keyLabel(o.inputKey or "e"))
     elseif t == "checkpoint" then d = "Go to checkpoint"
     elseif t == "collect" then
         d = (o.weapon and o.weapon > 0)
@@ -227,7 +237,7 @@ end
 local PackageEditor = DyomMissionPackageEditor
 
 local function restoreEditorCursor()
-    showCursor(editor.active and isElement(gui.window) and guiGetVisible(gui.window))
+    showCursor(DyomHome.inMenu() or editor.active and isElement(gui.window) and guiGetVisible(gui.window))
 end
 
 -------------------------------------------------------------------------------
@@ -633,9 +643,6 @@ function rebuildPreview()
             setElementCollisionsEnabled(e,false)
             DyomMissionModels.previewWeapon(e,p.customWeapon)
             if p.weapon > 0 then givePedWeapon(e,p.weapon,math.max(1,p.ammo or 1),true) end
-            if (not p.actions or #p.actions==0) and p.block and p.block~="" and p.anim and p.anim~="" then
-                setPedAnimation(e,p.block,p.anim,-1,true,false,false)
-            end
             previewActors[i] = e
             previewElements.peds[i] = e
         end
@@ -670,6 +677,7 @@ function rebuildPreview()
         if (actor.vehicle or 0)>0 or (actor.glue or 0)>0 then
             previewActorVehicle(i,actor)
         end
+        dyomPreviewActorAnimation(previewElements.peds[i],actor)
         editor.previewArrow("peds",previewElements.peds[i],actor)
     end
     for i, o in ipairs(M.objectives) do
@@ -852,13 +860,15 @@ addEventHandler("onClientRender", root, function()
                 setElementFrozen(placementVehicle,true)
                 setElementCollisionsEnabled(placementVehicle,false)
                 setElementAlpha(placementVehicle,150)
+                if move and move.group=="peds" then dyomPreviewActorAnimation(placementVehicle,move.draft) end
             end
         end
         if isElement(placementVehicle) then
             local x,y,z = crosshairPos()
             local groundMarker = groundPlacement(placementKind)
             z = z+W.placementOffset(placementVehicle,groundMarker,placementModel)
-            setElementPosition(placementVehicle,x,y,z)
+            local movingActor=editor.entityMove and editor.entityMove.group=="peds"
+            setElementPosition(placementVehicle,x,y,z,not movingActor)
             if not groundMarker then
                 local ped = getElementType(placementVehicle) == "ped"
                 setElementRotation(placementVehicle,0,0,placementRotation,"default",ped)
@@ -880,6 +890,7 @@ addEventHandler("onClientRender", root, function()
         end
     end
     if not editor.active or editor.testing or dyomCameraBusy() then return end
+    if DyomTools and DyomTools.cleanView() then return end
     local nearby = nearbyElement()
     if nearby then drawNearby(nearby.element) end
     local px, py, pz = getElementPosition(localPlayer)
@@ -917,6 +928,7 @@ addEventHandler("onClientRender", root, function()
     end
 
     local function tag(text, x, y, z, r, g, b, int)
+        if DyomTools and not DyomTools.labels() then return end
         if ((int and int >= 0 and int) or (M.start and M.start.int) or interior) ~= interior
             or getDistanceBetweenPoints3D(px, py, pz, x, y, z) > 120 then return end
         local sx, sy = getScreenFromWorldPosition(x, y, z)
@@ -980,12 +992,12 @@ addEventHandler("onClientRender", root, function()
         dxDrawText("+", sw / 2 - 20, sh / 2 - 20, sw / 2 + 20, sh / 2 + 20, tocolor(255, 255, 255, 255),
             1.6, "default-bold", "center", "center")
         local hint = editor.tool == "patrolWaypoints"
-            and "Waypoints: [LMB] add   [Backspace] remove last   [RMB / " .. menuKey:upper() .. "] finish"
+            and "Waypoints: [LMB] add   [Backspace] remove last   [RMB / " .. keys.menuKey:upper() .. "] finish"
             or editor.tool == "moveEntity" and ("Move: [LMB] confirm%s   [RMB / %s] cancel"):format(
-                groundPlacement(editor.tool) and "" or "   [Wheel] rotate",menuKey:upper())
+                groundPlacement(editor.tool) and "" or "   [Wheel] rotate",keys.menuKey:upper())
             or ("[LMB] place%s   [RMB / %s] cancel"):format(
                 repeatable[editor.tool] and "   [Shift + LMB] place another" or rotatingPlacement[editor.tool] and "   [Wheel] rotate" or "",
-                menuKey:upper())
+                keys.menuKey:upper())
         dxDrawText(hint, 0, sh * 0.55, sw, sh * 0.6,
             tocolor(255, 255, 255, 255), 1.1, "default-bold", "center", "center")
     end
@@ -1094,7 +1106,7 @@ local function beginWaypoints(row,key,subject,onFinish)
     editor.onWaypointsDone = onFinish
     layout.setVisible(false)
     showCursor(false)
-    say("Left click to place waypoints. Backspace removes the last point. Right click or " .. menuKey:upper() .. " finishes.")
+    say("Left click to place waypoints. Backspace removes the last point. Right click or " .. keys.menuKey:upper() .. " finishes.")
 end
 
 openActionQueue = function(index,actor,selection,onBack)
@@ -1487,7 +1499,9 @@ function editor.previewEnvironment()
     if not editor.active or editor.testing then return end
     -- Leave the current preview intact while a time field is being replaced.
     if not fieldNum(gui.hour) or not fieldNum(gui.minute) then return end
-    DyomEnvironment.apply(fieldNum(gui.weather,0),clockField(gui.hour,12,23),clockField(gui.minute,0,59))
+    local weather,hour,minute=fieldNum(gui.weather,0),clockField(gui.hour,12,23),clockField(gui.minute,0,59)
+    DyomEnvironment.apply(weather,hour,minute)
+    if DyomTools then DyomTools.environment(weather,hour,minute) end
 end
 
 function syncMeta()
@@ -1610,7 +1624,18 @@ function refresh(skipHistory)
 
     guiGridListClear(gui.objectives)
     for i, o in ipairs(M.objectives) do addRow(gui.objectives, i, objectiveCategory(o.type), describe(o), o.text or "") end
-    layout.restoreRows(layout.actors)
+    local panel=gui.actorPanel
+    if panel and panel.actor and panel.dirty then
+        -- A paste above the edited actor changes its ID. Keep the draft with that actor.
+        for id,actor in ipairs(M.peds) do
+            if actor==panel.actor then
+                layout.selectRows(layout.actors,{id},id)
+                break
+            end
+        end
+    else
+        layout.restoreRows(layout.actors)
+    end
     layout.restoreRows(layout.vehicles)
     layout.restoreRows(layout.objectives)
     local portraitOk,portraitError = pcall(updatePlayerPortrait)
@@ -1761,13 +1786,29 @@ local function captureRows(group,ids)
     local rows = missionRowsByGroup()[group]
     local captured = {}
     for _,id in ipairs(ids) do
-        if rows[id] then captured[#captured+1] = W.copy(rows[id]) end
+        local row=rows[id]
+        if row then
+            local copy=W.copy(row)
+            -- The draft inherits the saved row. Snapshot the visible clip
+            -- without committing the original or dropping inherited fields.
+            local shown=group=="peds" and gui.actorPreview(row)
+            if shown and shown~=row then
+                local block,anim=shown.block or "",shown.anim or ""
+                if (block=="")~=(anim=="") then
+                    say("Enter both actor animation fields before copying.")
+                    return
+                end
+                copy.block,copy.anim=block,anim
+            end
+            captured[#captured+1]=copy
+        end
     end
     return captured
 end
 
 local function copyRows(group,ids,cut)
     local captured = captureRows(group,ids)
+    if not captured then return end
     if #captured == 0 then return say("Select a row first.") end
     if cut and not removeRows(group,ids) then return end
     clipboard = {group=group,rows=captured,cut=cut}
@@ -1825,7 +1866,10 @@ local function insertCopies(group,anchor,rows,verb)
     local ids = spliceRows(group,anchor+1,rows,{})
     if not ids then return end
     refresh()
-    layout.selectRows(groupPages[group],ids,ids[1],true)
+    local panel=gui.actorPanel
+    if group~="peds" or not (panel and panel.actor and panel.dirty) then
+        layout.selectRows(groupPages[group],ids,ids[1],true)
+    end
     local location = anchor > 0 and ("below ID %d"):format(anchor) or "into the empty list"
     say(("%s %d row(s) %s."):format(verb,#ids,location))
     if detached then say("A copied actor starts on foot because its vehicle seat is already occupied.") end
@@ -1841,7 +1885,8 @@ end
 
 local function duplicateRows(group,ids,verb)
     if #ids == 0 then return say("Select a row first.") end
-    insertCopies(group,ids[#ids],captureRows(group,ids),verb)
+    local captured=captureRows(group,ids)
+    if captured then insertCopies(group,ids[#ids],captured,verb) end
 end
 
 local function cloneSelected(group)
@@ -2047,6 +2092,7 @@ end
 testMission = function(startAt)
     if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
     if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
+    if DyomTools then DyomTools.beforeTest() end
     if not editor.active or editor.testing or layout.blocked() or dyomCameraBusy() then return end
     syncMeta()
     record()
@@ -2127,8 +2173,7 @@ local function buildActorPanel(tActors,scale)
     end
     layout.beforeSelectRows = function(page,rows)
         if page~=tActors or not actorPanel or not actorPanel.actor or not actorPanel.dirty then return true end
-        local old = layout.rowSelection(tActors)
-        if #rows==1 and #old==1 and rows[1]==old[1] then return true end
+        if #rows==1 and M.peds[rows[1]]==actorPanel.actor then return true end
         return cleanActorDraft()
     end
     local function actorSelected()
@@ -2158,15 +2203,14 @@ local function buildActorPanel(tActors,scale)
                 if (draft.weapon or 0)>0 then givePedWeapon(ped,draft.weapon,math.max(1,draft.ammo or 1),true)
                 else setPedWeaponSlot(ped,0) end
             end
-            if (key=="model" or key=="block" or key=="anim") and isElement(ped) and #(actor.actions or {})==0 then
-                if draft.block and draft.block~="" and draft.anim and draft.anim~="" then
-                    setPedAnimation(ped,draft.block,draft.anim,-1,true,false,false)
-                else setPedAnimation(ped) end
+            if key=="model" or key=="block" or key=="anim" then
+                dyomPreviewActorAnimation(ped,draft)
             end
             if key=="vehicle" or key=="seat" or key:match("^glue") then
                 if not previewActorVehicle(index,draft) then
                     say("Cannot preview this vehicle assignment.")
                 end
+                dyomPreviewActorAnimation(ped,draft)
                 editor.previewArrow("peds",ped,draft)
                 return
             end
@@ -2319,20 +2363,6 @@ local function buildActorPanel(tActors,scale)
 
 end
 
--- Settings: the editor menu key and the menu style. Kept out of buildGui, which is close to
--- Lua 5.1's limit of 60 upvalues per function (MTA does not load a script over it).
-local function buildMenuKeyButtons(parent,x,width)
-    local halfWidth = math.floor((width-8)/2)
-    gui.menuKey = button(parent,"",x,146,halfWidth,function()
-        choosingMenuKey = true
-        updateMenuKeyCaption()
-    end)
-    button(parent,"Menu style: Modern",x+halfWidth+8,146,width-halfWidth-8,function()
-        setInterfaceStyle("classic",true)
-    end)
-    updateMenuKeyCaption()
-end
-
 local function buildPickups(page)
     local pickupChoices = {
         {name="Custom model / ID",model=1274,weapon=0},
@@ -2458,13 +2488,15 @@ local function buildGui()
         guiSetEnabled(gui.reward,guiCheckBoxGetSelected(gui.rewardEnabled))
     end,false)
     layout.registerMissionSummary(gui.name)
-    rowLabel(shell.settings,"Weather",20,220,58)
-    gui.weather = numberMenu(shell.settings,82,222,123,0,22,
+    local settingsPosition = layout.settingsGeometry
+    local settingsX = settingsPosition.x
+    rowLabel(shell.settings,"Weather",settingsX,settingsPosition.first,90)
+    gui.weather = numberMenu(shell.settings,settingsX+100,settingsPosition.first,250,0,22,
         function(id) return D.weatherNames[id+1] or ("Weather " .. id) end,M.weather)
-    rowLabel(shell.settings,"Hour",215,220,33)
-    gui.hour = edit(shell.settings,M.hour,249,220,37)
-    rowLabel(shell.settings,"Min",296,220,30)
-    gui.minute = edit(shell.settings,M.player.minute or 0,330,220,40)
+    rowLabel(shell.settings,"Hour",settingsX,settingsPosition.second,90)
+    gui.hour = edit(shell.settings,M.hour,settingsX+100,settingsPosition.second,75)
+    rowLabel(shell.settings,"Minute",settingsX+195,settingsPosition.second,75)
+    gui.minute = edit(shell.settings,M.player.minute or 0,settingsX+275,settingsPosition.second,75)
     editor.bindEnvironmentFields()
 
     local missionDescriptionLabel=label(tMission,"Description",11,90,369)
@@ -2494,12 +2526,7 @@ local function buildGui()
     end)
     button(tMission,"Undo",132,265,64,function() DyomEditorApi.undo() end)
     button(tMission,"Redo",202,265,64,function() DyomEditorApi.redo() end)
-    button(tMission,"Freecam",272,265,108,function()
-        if dyomCameraBusy() then return end
-        layout.setVisible(false)
-        showCursor(false)
-        if not dyomStartFreeCam("Freecam",nil,showEditor) then showEditor() end
-    end)
+    button(tMission,"Dev tools",272,265,108,function() DyomTools.toggle() end)
     gui.playerPanel=dyomBuildPlayerPanel({
         label=label,edit=edit,button=button,combo=guiCreateComboBox,
         player=function() return M.player end,
@@ -2545,23 +2572,6 @@ local function buildGui()
     addEventHandler("onClientGUIChanged",gui.pAmmo,function() updatePlayerPortrait() end,false)
     reverseClicks[gui.previewItem] = function() updatePlayerPortrait(-1) end
 
-    local settingsPosition = layout.settingsGeometry
-    local settingsX = settingsPosition.x
-    local sliderY = settingsPosition.sliderY
-    local sliderHeight = 20
-    local textScale = guiCreateScrollBar(settingsX*scale,sliderY*scale,settingsPosition.sliderWidth*scale,sliderHeight*scale,true,false,shell.settings)
-    gui.textScale = textScale
-    local scaleValue = layout.createFieldLabel(shell.settings,"",303,sliderY,70,sliderHeight)
-    local function updateTextScale()
-        local percent = math.floor(80+0.6*guiScrollBarGetScrollPosition(textScale)+0.5)
-        DyomTextScale = percent/100
-        guiSetText(scaleValue,percent.."%")
-    end
-    guiScrollBarSetScrollPosition(textScale,(100/3))
-    gui.updateTextScale = updateTextScale
-    addEventHandler("onClientGUIScroll",textScale,updateTextScale,false)
-    layout.registerTextSlider(textScale,updateTextScale)
-    updateTextScale()
     local versionLabel = label(shell.settings,"Version: "..tostring(getElementData(resourceRoot,"dyom:version") or "unknown"),
         settingsX,settingsPosition.versionY,270)
     addEventHandler("onClientElementDataChange",resourceRoot,function(key)
@@ -2569,7 +2579,7 @@ local function buildGui()
             guiSetText(versionLabel,"Version: "..tostring(getElementData(resourceRoot,key) or "unknown"))
         end
     end,false)
-    local waypointGuides = guiCreateCheckBox(settingsX*scale,settingsPosition.waypointsY*scale,355*scale,26*scale,
+    local waypointGuides = guiCreateCheckBox(settingsX*scale,settingsPosition.waypointsY*scale,settingsPosition.menuWidth*scale,26*scale,
         "Waypoint guides: On",DyomEditorApi.guides(),false,shell.settings)
     gui.waypointGuides = waypointGuides
     -- buildGui goes through DyomEditorApi (end of this file) where it can: Lua 5.1 allows 60 upvalues per function
@@ -2578,13 +2588,12 @@ local function buildGui()
         DyomEditorApi.guides(guiCheckBoxGetSelected(waypointGuides))
     end
     addEventHandler("onClientGUIClick",waypointGuides,updateWaypointGuides,false)
-    buildMenuKeyButtons(shell.settings,settingsX,settingsPosition.menuWidth)
-    gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsX,295,settingsPosition.menuWidth,
+    gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsPosition.right,settingsPosition.first,settingsPosition.menuWidth,
         {off="Off",countdown="Countdown (fail at 0)",stopwatch="Stopwatch (counts up)"})
-    rowLabel(shell.settings,"Countdown seconds",settingsX,330,118)
-    gui.timerSeconds = edit(shell.settings,M.timerSeconds or 600,settingsX+123,330,80)
+    rowLabel(shell.settings,"Countdown seconds",settingsPosition.right,settingsPosition.second,188)
+    gui.timerSeconds = edit(shell.settings,M.timerSeconds or 600,settingsPosition.right+200,settingsPosition.second,150)
     -- mission audio: music link, volume, preview and the objectives where the music is muted
-    button(shell.settings,"Audio...",settingsX+215,330,settingsPosition.menuWidth-215,function()
+    button(shell.settings,"Audio...",settingsPosition.right,settingsPosition.third,settingsPosition.menuWidth,function()
         local draft = {music=M.music or "",musicVolume=M.musicVolume or 60,
             musicMuteFrom=M.musicMuteFrom or 0,musicMuteTo=M.musicMuteTo or 0}
         dyomOpenInspector("Mission audio",{
@@ -2609,17 +2618,17 @@ local function buildGui()
             return true
         end})
     end)
-    button(shell.settings,"Browse interiors...",settingsX,371,settingsPosition.menuWidth,function()
+    button(shell.settings,"Browse interiors...",settingsX,settingsPosition.third,settingsPosition.menuWidth,function()
         dyomOpenInteriorBrowser(function()
             layout.setVisible(false)
             showCursor(false)
-            say("Teleported. Press "..menuKey:upper().." to reopen the editor.")
+            say("Teleported. Press "..keys.menuKey:upper().." to reopen the editor.")
         end)
     end)
     local function openMissions()
         triggerServerEvent("dyom:requestList",resourceRoot)
     end
-    layout.registerSettingsControls(waypointGuides,scaleValue,versionLabel)
+    layout.registerSettingsControls(waypointGuides,versionLabel)
 
     buildActorPanel(tActors,scale)
 
@@ -2791,7 +2800,7 @@ local function buildGui()
         for _,row in ipairs(D.types) do
             if entry.types[row[1]] then items[#items+1] = {label=row[2],value=row[1]} end
         end
-        objectiveGroups[#objectiveGroups+1] = {name=entry.name,items=items}
+        objectiveGroups[#objectiveGroups+1] = {name=entry.name,section=entry.section,caption=entry.shortName,items=items}
     end
     button(tObjectives,"Add objective...",10,13,376,function()
         if layout.blocked() or dyomCameraBusy() then return end
@@ -2863,96 +2872,13 @@ local function buildGui()
     end
     gui.updateLoadout = updateLoadout
     layout.onTabSelected(tPlayer,updateLoadout)
-    local coopPage = shell.coop
-    local function coopGrid(x,y,w,h,columns,empty)
-        local grid = guiCreateGridList(x,y,w,h,false,coopPage)
-        for _,column in ipairs(columns) do guiGridListAddColumn(grid,column[1],column[2]/w) end
-        guiGridListSetSortingEnabled(grid,false)
-        layout.registerList(coopPage,grid,columns,{x=x,y=y,w=w,h=h,rowHeight=24,empty=empty})
-        return grid
-    end
-    local help=label(coopPage,"Choose a player below and a mission on the right. Click Invite to co-op, then Start co-op once they accept.",10,37,370)
-    guiSetFont(help,"default-normal")
-    guiSetSize(help,370*scale,48*scale,false)
-    guiLabelSetHorizontalAlign(help,"left",true)
-    coop.playerGrid = coopGrid(10,90,370,110,{{"Available players",340}},"No players online")
-    coop.missionGrid = coopGrid(410,33,363,429,{{"Mission",205},{"Author",105},{"Obj.",35}},"No saved missions")
-    local invite = button(coopPage,"Invite to co-op",10,207,181,function()
-        local player = coop.players[(selectedIndex(coop.playerGrid) or 0)]
-        local mission = coop.missions[(selectedIndex(coop.missionGrid) or 0)]
-        if not mission then return say("Select a saved mission first.") end
-        if not isElement(player) or player == localPlayer then return say("Select another player first.") end
-        triggerServerEvent("dyom:invite",resourceRoot,mission.key,player,guiCheckBoxGetSelected(coop.randomSkins))
-    end)
-    button(coopPage,"Start co-op",199,207,181,function() triggerServerEvent("dyom:startCoop",resourceRoot) end)
-    coop.lobbyTitle = label(coopPage,"Co-op lobby (1/4)",10,237,230)
-    guiSetFont(coop.lobbyTitle,"default-normal")
-    guiLabelSetVerticalAlign(coop.lobbyTitle,"center")
-    coop.lobbyGrid = coopGrid(10,264,370,151,{{"Player",210},{"Status",130}},"No lobby members")
-    coop.randomSkins = guiCreateCheckBox(10*scale,425*scale,300*scale,25*scale,"Random guest skins",false,false,coopPage)
-    addEventHandler("onClientGUIClick",coop.randomSkins,function(mouse,state)
-        if mouse == "left" and (not state or state == "up") then
-            triggerServerEvent("dyom:randomGuestSkins",resourceRoot,guiCheckBoxGetSelected(coop.randomSkins))
-        end
-    end,false)
-    function coop.updateInvite()
-        local player = coop.players[selectedIndex(coop.playerGrid) or 0]
-        local mission = coop.missions[selectedIndex(coop.missionGrid) or 0]
-        guiSetEnabled(invite,isElement(player) and player~=localPlayer and mission~=nil)
-    end
-    function coop.updatePlayers(excluded)
-        local selected = coop.players[selectedIndex(coop.playerGrid) or 0]
-        local rows = getElementsByType("player")
-        table.sort(rows,function(a,b) return getPlayerName(a):lower()<getPlayerName(b):lower() end)
-        guiGridListClear(coop.playerGrid)
-        coop.players = {}
-        for _,player in ipairs(rows) do
-            if player~=excluded then
-                coop.players[#coop.players+1] = player
-                addRow(coop.playerGrid,getPlayerName(player)..(player==localPlayer and " (you)" or ""))
-                if selected==player then guiGridListSetSelectedItem(coop.playerGrid,#coop.players-1,1) end
-            end
-        end
-        coop.updateInvite()
-    end
-    function coop.updateLobby(rows)
-        coop.lobby = rows or {}
-        local joined = 1
-        guiGridListClear(coop.lobbyGrid)
-        addRow(coop.lobbyGrid,getPlayerName(localPlayer),"1 (host)")
-        for _,row in ipairs(coop.lobby) do
-            if row.joined then joined=joined+1 end
-            addRow(coop.lobbyGrid,row.name,row.joined and ("Joined ("..row.number..")") or "Invited")
-        end
-        guiSetText(coop.lobbyTitle,("Co-op lobby (%d/4)"):format(joined))
-    end
-    function coop.updateMissions(rows)
-        local selected = coop.missions[selectedIndex(coop.missionGrid) or 0]
-        coop.missions = rows or {}
-        guiGridListClear(coop.missionGrid)
-        for i,mission in ipairs(coop.missions) do
-            addRow(coop.missionGrid,mission.name,mission.author,mission.count)
-            if selected and selected.key==mission.key then guiGridListSetSelectedItem(coop.missionGrid,i-1,1) end
-        end
-        coop.updateInvite()
-    end
-    -- Custom lists are rendered and selected by the layout, not native click events.
-    layout.onListSelection(coopPage,coop.playerGrid,coop.updateInvite)
-    layout.onListSelection(coopPage,coop.missionGrid,coop.updateInvite)
-    coop.updatePlayers()
-    coop.updateLobby(coop.lobby)
-    coop.updateMissions(coop.missions)
-    layout.onTabSelected(coopPage,function()
-        coop.updatePlayers()
-        triggerServerEvent("dyom:requestList",resourceRoot,"coop")
-    end)
     local bottom = 392
     gui.statsPaper = guiCreateGridList(410,33,363,429,false,tMission)
     guiGridListAddColumn(gui.statsPaper,"Mission statistics",0.9)
     guiGridListSetSortingEnabled(gui.statsPaper,false)
     layout.registerStats(gui.statsPaper)
     layout.onTabSelected(tMission,refreshStats)
-    button(tMission,"Play mission (F5)",10,bottom,181,testMission)
+    button(tMission,"Play mission",10,bottom,181,testMission)
     button(tMission,"Save mission (Ctrl+S)",199,bottom,181,saveMission)
     button(tMission,"Saved missions",10,bottom+34,181,openMissions)
     button(tMission,"Close editor",199,bottom+34,181,function() executeCommandHandler("dyom") end)
@@ -3011,6 +2937,7 @@ local function startNewMission(recovered)
 end
 
 addCommandHandler("dyomdraft",function(_,arg)
+    if not DyomHome.loggedIn() or DyomHome.legacyOpen() or DyomReplay.playing then return end
     if editor.testing or layout.blocked() or dyomCameraBusy() or editor.tool then return say("Finish the current tool or mission first.") end
     if (gui.actorPanel and gui.actorPanel.dirty) or (gui.vehiclePanel and gui.vehiclePanel.dirty) then
         return say("Apply or cancel panel changes first.")
@@ -3050,6 +2977,7 @@ local function buildList()
         guiSetVisible(listGui.window, false)
         restoreEditorCursor()
     end
+    listGui.close = closeList
 
     button(w, "Play", 10, 242, 63, function()
         local m = current(); if not m then return end
@@ -3138,31 +3066,12 @@ addEventHandler("dyom:list", resourceRoot, function(list)
     showCursor(true)
 end)
 
-addEvent("dyom:coopList",true)
-addEventHandler("dyom:coopList",resourceRoot,function(rows)
-    if coop.updateMissions then coop.updateMissions(rows) else coop.missions = rows or {} end
-end)
-
-addEvent("dyom:lobby",true)
-addEventHandler("dyom:lobby",resourceRoot,function(rows)
-    coop.lobby = rows or {}
-    if coop.updateLobby then coop.updateLobby(coop.lobby) end
-end)
-
-addEventHandler("onClientPlayerJoin",root,function()
-    if coop.updatePlayers then coop.updatePlayers() end
-end)
-addEventHandler("onClientPlayerQuit",root,function()
-    if coop.updatePlayers then coop.updatePlayers(source) end
-end)
-addEventHandler("onClientPlayerChangeNick",root,function()
-    if coop.updatePlayers then coop.updatePlayers() end
-end)
-
 addEvent("dyom:invitePrompt",true)
 addEventHandler("dyom:invitePrompt",resourceRoot,function(id,hostName,missionName,timeoutMs)
+    if DyomReplay.playing then DyomReplay.stop() end
     local receivedAt = getTickCount()
     closeInvitePrompt()
+    if DyomHome.offerCoop(id,hostName,missionName,timeoutMs) then return end
     local width,height = 400,158
     local window = guiCreateWindow((sw-width)/2,(sh-height)/2,width,height,"Zaproszenie do misji co-op",false)
     invitePrompt = {id=id,window=window,restoreCursor=isCursorShowing()}
@@ -3200,6 +3109,7 @@ end)
 
 addEvent("dyom:closeInvitePrompt",true)
 addEventHandler("dyom:closeInvitePrompt",resourceRoot,function(id)
+    DyomHome.closeOffer(id)
     if invitePrompt and invitePrompt.id == id then closeInvitePrompt() end
 end)
 
@@ -3224,6 +3134,7 @@ addEventHandler("dyom:missionData", resourceRoot, function(m,key)
     if not gui.window then buildGui() end
     applyMissionToGui()
     editor.resetHistory()
+    if not editor.active then executeCommandHandler("dyom") end
     say("Loaded '" .. tostring(m.name) .. "'.")
 end)
 
@@ -3289,7 +3200,8 @@ addCommandHandler("dyompreviews", function()
     if editor.active and not editor.testing then rebuildPreview(); outputChatBox("[DYOM] previews rebuilt.",120,220,255) end
 end)
 
-addCommandHandler("dyom", function()
+function editor.toggle(confirmed)
+    if not DyomHome.loggedIn() or DyomHome.legacyOpen() or DyomReplay.playing then return end
     if PackageEditor.isOpen() then return PackageEditor.close() end
     if P.isOpen() then return P.close() end
     if dyomVehicleWorkshopOpen() then return end
@@ -3303,7 +3215,9 @@ addCommandHandler("dyom", function()
         editor.resetHistory()
         if #DyomDrafts.list()>0 then say("Local drafts available. Type /dyomdraft to list them.") end
     end
-    if editor.active and not editor.guard("close") then return end
+    if editor.active and not editor.guard("close",confirmed) then return end
+    if not editor.active then DyomHome.leave() end
+    if editor.active and DyomTools then DyomTools.reset() end
     editor.active = not editor.active
     triggerServerEvent("dyom:editor", resourceRoot, editor.active)
     if editor.active then
@@ -3314,7 +3228,7 @@ addCommandHandler("dyom", function()
         rebuildPreview()
         editor.loadModels()
         playSound("client/openeditor.wav")
-        say("Editor ON. " .. menuKey:upper() .. " toggles the menu.")
+        say("Editor ON. " .. keys.menuKey:upper() .. " toggles the menu. " .. DyomEditorApi.toolsKey():upper() .. " opens Developer Tools.")
     else
         dyomCloseInspector()
         editor.tool,editor.placement = nil,nil
@@ -3325,19 +3239,22 @@ addCommandHandler("dyom", function()
         DyomEnvironment.restore()
         say("Editor OFF.")
     end
-end)
+end
+addCommandHandler("dyom", function() editor.toggle() end)
 
-local function openEditorWithKey()
-    if editor.testing or isMTAWindowActive() or guiGetInputEnabled()
+local function toggleEditorWithKey()
+    if editor.testing or DyomHome.submenuOpen() or isMTAWindowActive() or guiGetInputEnabled()
         or layout.blocked() or dyomCutsceneActive or dyomCameraBusy()
         or dyomObjectEditorBusy() or dyomCarrecBusy()
         or getKeyState("lctrl") or getKeyState("rctrl") or getKeyState("lalt") or getKeyState("ralt") then return end
-    executeCommandHandler("dyom")
+    editor.toggle()
 end
 
-bindKey("f7","down",openEditorWithKey)
+bindKey("f7","down",toggleEditorWithKey)
 
 addCommandHandler("missions", function()
+    if DyomHome.inMenu() then return DyomHome.showLibrary("missions") end
+    if not DyomHome.loggedIn() or DyomHome.legacyOpen() or DyomReplay.playing then return end
     if P.isOpen() or dyomVehicleWorkshopOpen() or editor.entityMove then return end
     if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
     if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
@@ -3348,27 +3265,9 @@ addCommandHandler("exitmission", function()
     triggerServerEvent("dyom:stop", resourceRoot)
 end)
 
-bindKey("F5","down",testMission)
 addEventHandler("onClientKey",root,function(key,down)
     if key ~= "s" or not down or isMTAWindowActive() or getKeyState("ralt") then return end
     if (getKeyState("lctrl") or getKeyState("rctrl")) and saveMission() then cancelEvent() end
-end)
-
-local exitKey = "F6"
-local function exitWithKey()
-    if editor.testing then executeCommandHandler("exitmission") end
-end
-bindKey(exitKey,"down",exitWithKey)
-addCommandHandler("dyomexitkey",function(_,key)
-    if not key or key:lower() == "f8" or key:lower() == "f5" or key:lower() == "f7" or key:lower() == menuKey then
-        return say("Usage: /dyomexitkey <key>. F5, F7, F8 and the editor menu key are reserved.")
-    end
-    if key:lower() == exitKey:lower() then return end
-    if bindKey(key,"down",exitWithKey) then
-        unbindKey(exitKey,"down",exitWithKey)
-        exitKey = key
-        say("Mission exit key: " .. key)
-    else say("Unknown key.") end
 end)
 
 local function finishPlacement()
@@ -3379,7 +3278,8 @@ local function finishPlacement()
 end
 
 local function toggleEditorMenu()
-    if choosingMenuKey or P.isOpen() or DyomPicker.isOpen() or isMTAWindowActive() or guiGetInputEnabled() then return end
+    if DyomTools and DyomTools.isOpen() then DyomTools.close(false) end
+    if P.isOpen() or DyomPicker.isOpen() or isMTAWindowActive() or guiGetInputEnabled() then return end
     if not editor.active or editor.testing or dyomVehicleWorkshopOpen() or (dyomCameraBusy() and not dyomFreeCamActive()) then return end
     if editor.entityMove then return finishEntityMove() end
     if dyomInspectorOpen() then dyomCloseInspector(); return end
@@ -3396,7 +3296,7 @@ local function toggleEditorMenu()
 end
 
 local reservedMenuKeys = {
-    escape=true, f4=true, f5=true, f7=true, f8=true, enter=true, num_enter=true,
+    escape=true, f4=true, f7=true, f8=true, f11=true, enter=true, num_enter=true, tab=true,
     backspace=true, space=true, x=true, delete=true,
     b=true, v=true, z=true, y=true, home=true, ["end"]=true, f=true, g=true, r=true, w=true, a=true, s=true, d=true, e=true, q=true, c=true,
     arrow_u=true, arrow_d=true, arrow_l=true, arrow_r=true, pgup=true, pgdn=true,
@@ -3404,35 +3304,70 @@ local reservedMenuKeys = {
     lctrl=true, rctrl=true, lalt=true, ralt=true, lshift=true, rshift=true,
 }
 
-local function setMenuKey(key)
-    if reservedMenuKeys[key] or key == exitKey:lower() or key:match("^mouse") then return false end
-    if key == menuKey then return true end
-    if not bindKey(key,"down",toggleEditorMenu) then return false end
-    unbindKey(menuKey,"down",toggleEditorMenu)
-    menuKey = key
-    return true
-end
-
-bindKey(menuKey,"down",toggleEditorMenu)
-local savedMenuKey = getPreference("menuKey")
-if savedMenuKey then setMenuKey(savedMenuKey) end
-
-addEventHandler("onClientKey",root,function(key,down)
-    if not choosingMenuKey or not down then return end
-    choosingMenuKey = false
-    if layout.selectedPage() == layout.settings and guiGetVisible(gui.window)
-        and not layout.blocked() and not isMTAWindowActive() and not key:match("^mouse") then
-        cancelEvent()
-        if key ~= "escape" then
-            if not setMenuKey(key) then
-                say("Choose a different keyboard key for the editor.")
-            elseif not savePreference("menuKey",menuKey) then
-                say("The editor menu key changed, but the setting could not be saved.")
-            end
+-- All five actions share the same conflict checks and private settings file.
+do
+    local actions={
+        menuKey=toggleEditorMenu,
+        toolsKey=function() if DyomTools then DyomTools.toggle() end end,
+        homeKey=function() if DyomHome then DyomHome.returnToMenu() end end,
+        testKey=function() if editor.active and not editor.testing then testMission() end end,
+        exitKey=function() if editor.testing then executeCommandHandler("exitmission") end end
+    }
+    local function allowed(key)
+        return type(key)=="string" and key~="" and not reservedMenuKeys[key] and not key:match("^mouse")
+    end
+    local function handler(action)
+        return function(key)
+            if isMTAWindowActive() or isChatBoxInputActive() or guiGetInputEnabled()
+                or (dyomInputUses and dyomInputUses(key)) then return end
+            action()
         end
     end
-    updateMenuKeyCaption()
-end,true,"high")
+    local callbacks={}
+    for id,action in pairs(actions) do callbacks[id]=handler(action) end
+
+    -- Restore as a set so two bindings can exchange their factory defaults.
+    local function restore()
+        local saved,used={},{}
+        for id,default in pairs(keys) do
+            local key=getPreference(id) or default
+            if not allowed(key) or used[key] then return false end
+            saved[id],used[key]=key,true
+        end
+        local bound={}
+        for id,key in pairs(saved) do
+            if bindKey(key,"down",callbacks[id])==false then
+                for other,old in pairs(bound) do unbindKey(old,"down",callbacks[other]) end
+                return false
+            end
+            bound[id]=key
+        end
+        keys=saved
+        return true
+    end
+    if not restore() then
+        for id,key in pairs(keys) do bindKey(key,"down",callbacks[id]) end
+    end
+
+    function editor.setShortcut(id,key)
+        if not callbacks[id] or not allowed(key) then return false end
+        if key~=keys[id] then
+            for _,used in pairs(keys) do if key==used then return false end end
+            if not bindKey(key,"down",callbacks[id]) then return false end
+            unbindKey(keys[id],"down",callbacks[id])
+            keys[id]=key
+        end
+        return true,savePreference(id,key)
+    end
+end
+addCommandHandler("dyomexitkey",function(_,key)
+    local ok,saved=editor.setShortcut("exitKey",key and key:lower())
+    if not ok then return say("Usage: /dyomexitkey <key>. Choose an unused key.") end
+    say("Mission exit key: "..keys.exitKey:upper()..(saved and "" or " (not saved)"))
+end)
+bindKey("r","down",function()
+    if DyomTools then DyomTools.toggleFly() end
+end)
 
 bindKey("backspace","down",function()
     if not editor.active or editor.testing or dyomCameraBusy() or editor.tool ~= "patrolWaypoints"
@@ -3565,32 +3500,14 @@ addEventHandler("onClientResourceStop", resourceRoot, function()
     if editor.active or (isElement(listGui.window) and guiGetVisible(listGui.window)) then showCursor(false) end
 end)
 
-addEventHandler("onClientResourceStart",resourceRoot,function()
-    DyomReplay.build(layout.replay,label,button,clearPreview,rebuildPreview,guiCreateGridList)
-end)
-
 -- "modern" (the editor window, default) or "classic" (the keyboard menu of the original DYOM, client/classic_menu.lua)
-setInterfaceStyle = function(style,save)
-    local classic = style == "classic"
-    if classic and not DyomClassicMenu then return end
-    if dyomInspectorOpen() then dyomCloseInspector() end
-    layout.setClassic(classic)
+local function setInterfaceStyle(style)
+    if style=="classic" and not DyomClassicMenu then return false end
+    layout.setClassic(style=="classic")
     if DyomClassicMenu then DyomClassicMenu.reset() end
-    if save and not savePreference("style",classic and "classic" or "modern") then
-        say("The menu style changed, but the setting could not be saved.")
-    end
-    if editor.active and not editor.testing and isElement(gui.window) and guiGetVisible(gui.window) then
-        setCursor(not classic or (DyomClassicMenu and DyomClassicMenu.wantsCursor()) or false)
-        if not classic then
-            refresh()
-            layout.selectPage(layout.settings)
-        end
-    end
-    if save then say(classic and "Classic DYOM menu. UP / DOWN select, SPACE chooses, F goes back. F4 toggles the mouse."
-        or "Modern editor window.") end
+    return true
 end
 
--------------------------------------------------------------------------------
 -- Bridge for the classic DYOM menu (client/classic_menu.lua)
 -------------------------------------------------------------------------------
 local function ready()
@@ -3612,6 +3529,34 @@ local function selectedRow(group)
 end
 
 DyomEditorApi = {
+    returnHome = function(confirmed)
+        if DyomHome.legacyOpen() then DyomHome.closeLegacy() end
+        if DyomEditorApi.listOpen() then listGui.close() end
+        if not editor.active then return end
+        if confirmed then editor.toggle(true) else toggleEditorWithKey() end
+    end,
+    resetAccount = function()
+        if isElement(listGui.window) then guiSetVisible(listGui.window,false) end
+        if gui.window then
+            PackageEditor.setMission()
+            M,clipboard=newMission(),nil
+            layout.resetRightLists()
+            applyMissionToGui()
+            editor.resetHistory()
+        end
+    end,
+    refreshDimension = function()
+        if editor.active and not editor.testing then
+            rebuildPreview()
+            DyomObjectsEditor.refreshPreviews()
+        end
+    end,
+    openPage = function(id)
+        if not editor.active then executeCommandHandler("dyom") end
+        if not editor.active then return end
+        if layout.classic then DyomClassicMenu.openPage(id)
+        elseif layout[id] then layout.selectPage(layout[id]) end
+    end,
     mission = function() return M end,
     rows = function(group) return missionRowsByGroup()[group] or {} end,
     active = function() return editor.active end,
@@ -3623,7 +3568,7 @@ DyomEditorApi = {
     describe = describe,
     categories = objectiveCategories,
     weaponName = weaponName,
-    menuKey = function() return menuKey end,
+    menuKey = function() return keys.menuKey end,
     previewElement = function(group,index)
         if group == "objects" then return nil end
         local element = previewElements[group] and previewElements[group][index]
@@ -3815,6 +3760,11 @@ DyomEditorApi = {
     end,
     playSaved = function(key) triggerServerEvent("dyom:playSaved",resourceRoot,key) end,
     deleteMission = function(key) triggerServerEvent("dyom:delete",resourceRoot,key) end,
+    newFromLibrary = function()
+        if not ready() or not editor.guard("new") then return false end
+        startNewMission()
+        return true
+    end,
     newMission = function() if ready() and editor.guard("new",true) then startNewMission() end end,
     publish = function()
         if not ready() then return end
@@ -3829,10 +3779,20 @@ DyomEditorApi = {
     closeEditor = function() executeCommandHandler("dyom") end,
     undo = function() history(true) end,
     redo = function() history(false) end,
-    freecam = function()
-        if dyomCameraBusy() then return end
-        layout.setVisible(false)
-        if not dyomStartFreeCam("Freecam",nil,showEditor) then showEditor() end
+    shortcut = function(id) return keys[id] end,
+    setShortcut = editor.setShortcut,
+    toolsKey = function() return keys.toolsKey end,
+    setToolsKey = function(key) return editor.setShortcut("toolsKey",key) end,
+    addCamera = function(frame)
+        if not editor.active or editor.testing or #M.objectives>=100 then return say("Cannot add another objective.") end
+        local o={type="cutscene"}
+        local ok,reason=D.apply(D.objective("cutscene"),o,o)
+        if not ok then return say(reason) end
+        o.mode,o.cameraInterior,o.fov="static",frame.interior,frame.fov
+        o.cx,o.cy,o.cz,o.lx,o.ly,o.lz=unpack(frame)
+        layout.setVisible(true)
+        showCursor(true)
+        insertObjective(o,M.objectives[selectedIndex(gui.objectives)])
     end,
     -- editor preferences
     guides = function(value)
@@ -3845,32 +3805,17 @@ DyomEditorApi = {
         end
         return showWaypointGuides
     end,
+    setMenuKey = function(key) return editor.setShortcut("menuKey",key) end,
     textScale = function(percent)
-        if percent and isElement(gui.textScale) then
-            guiScrollBarSetScrollPosition(gui.textScale,(math.max(80,math.min(140,percent))-80)/0.6)
-            gui.updateTextScale()
-        end
-        return math.floor((DyomTextScale or 1)*100+0.5)
+        if not percent then return textPercent((DyomTextScale or 1)*100) end
+        local value = textPercent(percent)
+        DyomTextScale = value/100
+        return value,savePreference("textSize",tostring(value))
     end,
-    setStyle = function(style) setInterfaceStyle(style,true) end,
-    -- co-op
-    coop = coop,
-    coopRequest = function()
-        if coop.updatePlayers then coop.updatePlayers() end
-        triggerServerEvent("dyom:requestList",resourceRoot,"coop")
-    end,
-    coopInvite = function(missionKey,player)
-        triggerServerEvent("dyom:invite",resourceRoot,missionKey,player,
-            isElement(coop.randomSkins) and guiCheckBoxGetSelected(coop.randomSkins) or false)
-    end,
-    coopStart = function() triggerServerEvent("dyom:startCoop",resourceRoot) end,
-    coopRandomSkins = function(value)
-        if not isElement(coop.randomSkins) then return false end
-        if value ~= nil then
-            guiCheckBoxSetSelected(coop.randomSkins,value)
-            triggerServerEvent("dyom:randomGuestSkins",resourceRoot,value)
-        end
-        return guiCheckBoxGetSelected(coop.randomSkins)
+    style = function() return layout.classic and "classic" or "modern" end,
+    setStyle = function(style)
+        if not setInterfaceStyle(style) then return false end
+        return true,savePreference("style",style)
     end,
 }
 

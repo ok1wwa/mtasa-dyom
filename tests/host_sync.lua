@@ -36,6 +36,7 @@ function setElementRotation() end
 function getVehicleDoorState() return 0 end
 function getVehicleDoorOpenRatio() return 0 end
 function setVehicleDoorOpenRatio(car,door,ratio) car[door]=ratio end
+dofile("tests/support/session.lua")
 dofile("server_ped_sync.lua")
 DyomPedSync.initial(enemy,mission)
 assert(enemy.owner==host)

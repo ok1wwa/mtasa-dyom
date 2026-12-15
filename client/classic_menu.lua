@@ -1,5 +1,5 @@
 -- Classic DYOM menu: the keyboard menu of the original DYOM mod, as an optional editor style
--- (Settings > Menu style). UP / DOWN select, SPACE chooses, LEFT / RIGHT change a value, F goes back
+-- (Main menu > Settings > Menu style). UP / DOWN select, SPACE chooses, LEFT / RIGHT change a value, F goes back
 -- (F on the main menu closes it). F4 switches the mouse on: hover selects, left click chooses,
 -- right click goes back, the wheel scrolls.
 --
@@ -937,8 +937,6 @@ function pages.main()
         link("Objects & Effects",function() api().page("objects"); push(pages.objects) end),
         link("Tools",function() push(pages.tools) end),
         separator("MTA"),
-        link("Co-op",function() api().coopRequest(); push(pages.coop) end),
-        link("Replays",function() push(pages.replays) end),
     }
     return {title="Dyom",header="Main Menu",items=items,info={("Mission: %s"):format(short(mission().name,30))}}
 end
@@ -1032,12 +1030,7 @@ function pages.settings()
             function(value) set("reward")(math.floor(value)) end,0,1000000,100,function(value) return "$"..value end),
         link("Mission Audio",function() a.missionAudio() end),
         separator("Editor"),
-        cycleItem("Menu Style",{"classic","modern"},function() return "classic" end,function(value)
-            if value == "modern" then a.setStyle("modern") end
-        end,function(value) return value == "classic" and "Classic DYOM" or "Modern" end),
         toggleItem("Waypoint Guides",function() return a.guides() end,function(value) a.guides(value) end),
-        numberItem("Text Size",function() return a.textScale() end,function(value) a.textScale(value) end,80,140,5,
-            function(value) return value.."%" end),
     }
     return {title="Settings",header="Settings",items=items,
         info={"Minimum / maximum wanted level: use a Set Wanted Level objective."}}
@@ -1092,8 +1085,13 @@ end
 
 function pages.addObjective()
     local items = {}
+    local section
     for _,category in ipairs(api().categories) do
-        items[#items+1] = link(category.name,function() push(typePage(category)) end)
+        if category.section~=section then
+            section=category.section
+            items[#items+1]=separator(section)
+        end
+        items[#items+1] = link(category.shortName or category.name,function() push(typePage(category)) end)
     end
     return {title="Objectives",header="Add Objective",items=items}
 end
@@ -1361,119 +1359,22 @@ function pages.tools()
     local items = {
         link("Teleport to Objective",function() a.goTo("objectives",selected) end,not selected),
     }
-    if getElementData(localPlayer,"dyom:editorJetpack") then
-        items[#items+1] = link("JetPack",function() triggerServerEvent("dyom:editorJetpack",resourceRoot) end)
-    end
+    items[#items+1] = link("Developer Tools",function() DyomTools.toggle() end)
     items[#items+1] = link("Browse Interiors",function() push(pages.interiors) end)
     items[#items+1] = link("Play From Selected",function() a.test(selected) end,not selected)
     items[#items+1] = separator("More")
-    items[#items+1] = link("Freecam",function() a.freecam() end)
     items[#items+1] = link("Undo",function() a.undo() end)
     items[#items+1] = link("Redo",function() a.redo() end)
     return {title="Tools",header="Tools",items=items,
         info={selected and ("Selected objective: %d"):format(selected) or "Select an objective in Objectives first."}}
 end
 
--- Co-op (MTA)
-local coopChoice = {mission=nil,player=nil}
-function pages.coop()
-    local a = api()
-    local coop = a.coop
-    local missions,players = coop.missions or {},{}
-    for _,player in ipairs(coop.players or {}) do
-        if isElement(player) and player ~= localPlayer then players[#players+1] = player end
-    end
-    local missionIds,playerIds = {},{}
-    for i in ipairs(missions) do missionIds[i] = i end
-    for i in ipairs(players) do playerIds[i] = i end
-    local function findMission()
-        for i,m in ipairs(missions) do if coopChoice.mission and m.key == coopChoice.mission then return i end end
-    end
-    local function findPlayer()
-        for i,player in ipairs(players) do if player == coopChoice.player then return i end end
-    end
-    local items = {
-        cycleItem("Mission",missionIds,findMission,function(i) coopChoice.mission = missions[i] and missions[i].key end,function(i)
-            return i and missions[i] and short(missions[i].name,24) or (#missions == 0 and "no saved missions" or "choose")
-        end),
-        cycleItem("Player",playerIds,findPlayer,function(i) coopChoice.player = players[i] end,function(i)
-            return i and players[i] and short(getPlayerName(players[i]):gsub("#%x%x%x%x%x%x",""),24)
-                or (#players == 0 and "nobody online" or "choose")
-        end),
-        toggleItem("Random Guest Skins",function() return a.coopRandomSkins() end,function(value) a.coopRandomSkins(value) end),
-        link("Invite Player",function()
-            local m,player = missions[findMission() or 0],players[findPlayer() or 0]
-            if not m then return toast("Choose a saved mission first.") end
-            if not isElement(player) then return toast("Choose another player first.") end
-            a.coopInvite(m.key,player)
-        end),
-        link("Start Co-op",function() a.coopStart() end),
-        separator("Lobby"),
-        infoLine(getPlayerName(localPlayer):gsub("#%x%x%x%x%x%x","").." - 1 (host)"),
-    }
-    for _,row in ipairs(coop.lobby or {}) do
-        items[#items+1] = infoLine(("%s - %s"):format(tostring(row.name),row.joined and ("Joined ("..row.number..")") or "Invited"))
-    end
-    return {title="Co-op",header="Co-op",items=items}
-end
-
--- Replays (MTA)
-local function clock(ms)
-    return ("%02d:%02d"):format(math.floor(ms/60000),math.floor(ms/1000)%60)
-end
-
-local function replayPage(slot,name)
-    return function()
-        local R = DyomReplay
-        return {title="Replays",header=name,items={
-            link("Play Replay",function()
-                if slot ~= 0 then
-                    local clip = R.loadClip(slot)
-                    if not clip then return toast("Could not read the selected replay.") end
-                    R.clip = clip
-                elseif R.unsavedClip then R.clip = R.unsavedClip end
-                R.selectedSlot = slot
-                R.play()
-            end),
-            link("Delete Replay",function()
-                if not confirmed("replay"..slot,"Press SPACE again to delete this replay.") then return end
-                if slot == 0 then R.saveError,R.unsavedClip = nil,nil
-                elseif not R.deleteClip(slot) then return toast("Could not delete the selected replay.") end
-                R.selectedSlot = nil
-                R.refresh()
-                pop()
-            end),
-        },info={"In playback: SPACE pause, PgUp / PgDn seek, BACKSPACE returns."}}
-    end
-end
-
-function pages.replays()
-    local R = DyomReplay
-    local items = {
-        toggleItem("Recording",function() return R.enabled end,function(value) R.enabled = value; R.refresh() end),
-        toggleItem("Mission Audio",function() return not R.missionAudioMuted end,function(value)
-            R.missionAudioMuted = not value; R.refresh()
-        end),
-        separator("Saved replays"),
-    }
-    if R.saveError and R.clip then
-        items[#items+1] = link("Unsaved replay "..clock(R.clip.duration),function() push(replayPage(0,"Unsaved replay")) end)
-    end
-    for _,entry in ipairs(R.savedClips()) do
-        local name = ("Unreadable replay #%02d"):format(entry.slot)
-        if not entry.damaged and entry.duration then
-            local date = getRealTime(entry.stamp)
-            name = ("%04d-%02d-%02d %02d:%02d  %s"):format(date.year+1900,date.month+1,date.monthday,
-                date.hour,date.minute,clock(entry.duration))
-        end
-        if entry.missionName then name=short(entry.missionName,18).."  "..name end
-        items[#items+1] = link(name,function() push(replayPage(entry.slot,name)) end)
-    end
-    if #items == 3 then items[#items+1] = link("No replays yet",nil,true) end
-    return {title="Replays",header="Replays",items=items,info={R.saveError and short(R.saveError,46) or nil}}
-end
-
 stack[1] = {build=pages.main,index=1,offset=0}
+
+function Menu.openPage(id)
+    Menu.reset()
+    if pages[id] then push(pages[id]) end
+end
 
 -------------------------------------------------------------------------------
 -- Page building and input
@@ -1755,6 +1656,7 @@ addEventHandler("onClientRender",root,function()
         local adjustable = (item.left or item.right) and not item.disabled
         if mx and selectable(item) and my >= rowY and my < rowY+rowHeight and mx >= x and mx < x+panelWidth then
             hovered = {index=itemIndex}
+            if dyomHover then dyomHover("classic:"..tostring(page.title)..":"..itemIndex) end
             if adjustable and itemIndex == index then
                 if mx < x+pad+math.floor(26*u) then hovered.arrow = -1
                 elseif mx > x+panelWidth-pad-math.floor(26*u) then hovered.arrow = 1 end

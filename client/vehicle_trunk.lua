@@ -442,6 +442,7 @@ addEventHandler("onClientRender",root,function()
     end
     if pending and now-pending.start > 2000 then pending = nil end
     if not view then
+        if dyomInputUses and dyomInputUses("e") then return end
         findTrunk()
         drawPrompt(sw,sh)
         return
@@ -496,6 +497,7 @@ addEventHandler("onClientClick",root,function(button,state,x,y)
 end)
 
 addEventHandler("onClientKey",root,function(key,down)
+    if down and dyomInputUses and dyomInputUses(key) then return end
     if not acceptsInput() then return end
     if view then
         local direction, shortcut = directions[key],shortcuts[key]

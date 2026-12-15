@@ -55,7 +55,7 @@ end
 
 local s = {player = player, objTimers = {}}
 local running = {[player] = s}
-local park, returnHost, stop, release = assert(load(chunk, "server.lua parts", "t", _G))(running, 80)
+local park, returnHost, stop, release = assert((loadstring or load)(chunk, "server.lua parts", "t", _G))(running, 80)
 
 local function finish() returnHost(s); release(s) end
 

@@ -95,8 +95,6 @@ DyomAssetPreview = {
     browseVehicles=function(initial,choose) browsing = {choose=choose} end,
 }
 DyomMissionPackageEditor = {isOpen=function() return false end,open=function() return true end}
-DyomReplay = {enabled=true,missionAudioMuted=false,savedClips=function() return {{slot=1,stamp=0,duration=65000}} end,
-    refresh=noop,loadClip=function() return {duration=1} end,play=function() drawn.replay = true end,deleteClip=function() return true end}
 DyomObjects = {CATEGORIES={"Original DYOM","All other objects"},CATEGORY_ORIGINAL="Original DYOM"}
 local placedObject
 DyomObjectsEditor = {catalogue=function() return {{model=1225,name="1. barrel",cat="Original DYOM",breakable=true}} end,
@@ -115,7 +113,8 @@ DyomEditorApi = {
     active=function() return true end, testing=function() return false end,
     placing=function() return false end, promptOpen=function() return false end, listOpen=function() return false end,
     say=noop, describe=function(o) return D.names[o.type] or o.type end,
-    categories={{name="Original: Events",types={checkpoint=true,wait=true}}},
+    categories={{name="Original: Events",section="Original",shortName="Events",types={checkpoint=true,wait=true}},
+        {name="Optional: Events",section="Optional",shortName="Events",types={keyInput=true}}},
     previewElement=function() return {} end,
     page=noop,
     selected=function(group) return selected[group] end,
@@ -136,10 +135,8 @@ DyomEditorApi = {
     cutsceneCamera=noop, previewCutscene=noop, objectiveWaypoints=noop,
     test=call("test"), save=call("save"), missions=call("missions"), loadMission=call("load"), playSaved=noop,
     deleteMission=call("delete"), newMission=call("newMission"), publish=call("publish"), missionFiles=noop,
-    closeEditor=noop, undo=noop, redo=noop, freecam=noop,
-    guides=function() return true end, textScale=function() return 100 end, setStyle=call("setStyle"),
-    coop={missions={{key="a",name="Coop A"}},players={localPlayer,{name="Guest"}},lobby={{name="Guest",joined=true,number=2}}},
-    coopRequest=noop, coopInvite=call("invite"), coopStart=noop, coopRandomSkins=function() return false end,
+    closeEditor=noop, undo=noop, redo=noop,
+    guides=function() return true end,
 }
 
 dofile("client/classic_menu.lua")
@@ -190,6 +187,8 @@ assert(not has("Riot Mode"),"riot mode is not in MTA DYOM")
 key("arrow_d"); key("arrow_d"); key("arrow_d") -- Timed Mission
 key("arrow_r"); assert(M.timerMode == "countdown")
 key("arrow_d"); key("arrow_r"); assert(M.hour == 13)
+key("end")
+assert(has("Waypoint Guides") and not has("Menu Style") and not has("Text Size"))
 -- typing the mission name
 key("home"); key("space"); assert(inputEnabled)
 for c in ("Ryder"):gmatch(".") do emit("onClientCharacter",c) end
@@ -212,7 +211,11 @@ for _ = 1,3 do key("arrow_d") end; key("space")
 assert(has("Add Objective") and has("Select Objective: 1 / 2") and has("Put After Selected: On"))
 key("arrow_d"); key("arrow_d"); key("arrow_d"); key("arrow_r") -- Select Objective
 assert(selected.objectives == 2)
-key("home"); key("space"); key("space") -- Add Objective > Original: Events
+key("home"); key("space")
+assert(has("Original") and has("Optional") and has("Events"))
+key("arrow_d"); key("space")
+assert(has("Key input"))
+key("f"); key("home"); key("space")
 assert(has("Checkpoint") or has("Go to checkpoint") or has("checkpoint"))
 key("space"); assert(lastCall() == "addObjective" and calls[#calls][3] == true)
 assert(has("Objectives") and has("Add Objective"),"back on the Objectives page after adding")
@@ -352,19 +355,13 @@ key("space"); key("space"); assert(lastCall() == "load")
 Menu.showFiles({{key="k1",name="Big Smoke",author="me",count=3}})
 key("space"); key("arrow_d"); key("arrow_d"); key("space"); key("space"); assert(lastCall() == "delete")
 
--- tools, co-op and replays
+-- tools
 Menu.reset()
 for _ = 1,8 do key("arrow_d") end; key("space")
-assert(has("Teleport to Objective") and has("JetPack") and has("Browse Interiors") and has("Play From Selected"))
+assert(has("Teleport to Objective") and has("Developer Tools") and not has("JetPack") and not has("Freecam") and has("Browse Interiors") and has("Play From Selected"))
 assert(not has("Teleport to Marker") and not has("Spawn Test Vehicle"),"not in MTA DYOM")
-key("f"); key("arrow_d"); key("space")
-assert(has("Co-op") and has("Host - 1 (host)") and has("Guest - Joined (2)"))
-key("arrow_r"); key("arrow_d"); key("arrow_r"); key("arrow_d"); key("arrow_d"); key("space")
-assert(lastCall() == "invite" and calls[#calls][2] == "a")
-key("f"); key("arrow_d"); key("space")
-assert(has("Recording: On"))
-key("space"); assert(not DyomReplay.enabled)
-key("arrow_d"); key("arrow_d"); key("space"); key("space"); assert(drawn.replay or DyomReplay.play)
+key("f")
+assert(not has("Co-op") and not has("Replays"))
 
 -- mouse: hover selects, click chooses, right click goes back
 Menu.reset()
@@ -375,6 +372,8 @@ for _,entry in ipairs(render()) do if entry.text == "Tools" then target = entry 
 mouseAt = {200,target.y+5}
 render()
 assert(key("mouse1")); assert(has("Teleport to Objective"))
+for _,entry in ipairs(render()) do if entry.text=="Undo" then mouseAt={200,entry.y+5} end end
+render()
 assert(key("mouse2")); assert(has("Mission Menu"))
 Menu.toggleMouse(); mouseAt = nil
 
@@ -392,4 +391,4 @@ for _,size in ipairs({{800,600},{1280,720},{2560,1440}}) do
         render()
     end
 end
-print("Classic menu pages, keys, forms, equipment, action queue, files, co-op, replays and mouse passed.")
+print("Classic menu pages, keys, forms, equipment, action queue, files and mouse passed.")

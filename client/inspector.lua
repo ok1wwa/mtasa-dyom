@@ -838,7 +838,12 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    guiSetAlpha(visibleControl,enabled and 1 or 0.45)
    guiSetAlpha(label,enabled and 1 or 0.45)
   end
-  dependents[field.enabledBy]=updateEnabled
+  -- A mode may enable more than one field (key, sequence and HUD hint).
+  local previous=dependents[field.enabledBy]
+  dependents[field.enabledBy]=function(mode)
+   if previous then previous(mode) end
+   updateEnabled(mode)
+  end
   updateEnabled(field.initialMode)
  end
  local modes = cutscene and D.cameraFieldModes[field.key]
@@ -988,6 +993,9 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  elseif type(field.default) == "boolean" then raw = guiCheckBoxGetSelected(element)
  elseif field.multiline then raw = guiGetText(element):gsub("[\r\n]+$","")
  else raw = guiGetText(element) end
+ if field.key=="inputLetters" and result.inputMode=="Press key" and not D.read(field,raw) then
+  raw=field.default
+ end
  local value = D.read(field,raw)
  if value == nil then
  if fieldTabs[i] then guiSetSelectedTab(tabPanel,fieldTabs[i]) end

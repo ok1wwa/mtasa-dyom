@@ -75,7 +75,7 @@ end
 
 -- the game made the texture
 addEvent("dyom:pictureReady",true)
-addEventHandler("dyom:pictureReady",resourceRoot,function(url)
+DyomGame.on("dyom:pictureReady",resourceRoot,function(url)
     if source ~= resourceRoot or not client or type(url) ~= "string" then return end
     delivered[client] = delivered[client] or {}
     delivered[client][url] = "ready"
@@ -83,7 +83,7 @@ end)
 
 -- the game lost a picture it had (it keeps 12): send it again
 addEvent("dyom:pictureNeed",true)
-addEventHandler("dyom:pictureNeed",resourceRoot,function(url)
+DyomGame.on("dyom:pictureNeed",resourceRoot,function(url)
     if source ~= resourceRoot or not client or type(url) ~= "string" then return end
     local data = cache[url]
     if data and not (delivered[client] and delivered[client][url] == "sending") then sendData(client,url,data) end
@@ -142,7 +142,7 @@ end
 -- /dyompicture <link>: preview a picture (5 s, centre) for yourself
 addEvent("dyom:picturePreview",true)
 local lastPreview = {}
-addEventHandler("dyom:picturePreview",resourceRoot,function(link,options)
+DyomGame.on("dyom:picturePreview",resourceRoot,function(link,options)
     if source ~= resourceRoot or not client then return end
     local now = getTickCount()
     if lastPreview[client] and now-lastPreview[client] < 3000 then return end

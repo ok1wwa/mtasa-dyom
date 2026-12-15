@@ -181,7 +181,7 @@ local function advanceWantedObjective(s, stageIdx)
 end
 
 addEvent("dyom:skipCutscene", true)
-addEventHandler("dyom:skipCutscene", resourceRoot, function(index)
+DyomGame.on("dyom:skipCutscene", resourceRoot, function(index)
     if source ~= resourceRoot or not client then return end
     local p = pendingAdvance[client]
     if p and p.idx == index and p.obj then
@@ -189,7 +189,7 @@ addEventHandler("dyom:skipCutscene", resourceRoot, function(index)
     end
 end, false, "high")
 
-addEventHandler("dyom:skipCutscene", resourceRoot, function()
+DyomGame.on("dyom:skipCutscene", resourceRoot, function()
     if source ~= resourceRoot or not client then return end
     restorePendingAdvance(client)
 end, false, "low")
@@ -361,7 +361,7 @@ local function requestClientSpawn(s, target, kind)
 end
 
 addEvent("dyom:wantedSpawnPoint", true)
-addEventHandler("dyom:wantedSpawnPoint", resourceRoot, function(reqId, x, y, z, rot)
+DyomGame.on("dyom:wantedSpawnPoint", resourceRoot, function(reqId, x, y, z, rot)
     if source ~= resourceRoot or not client then return end
     local req = pendingSpawns[reqId]
     if not req or req.target ~= client then return end
@@ -428,7 +428,7 @@ addEventHandler("onVehicleExplode", root, function()
 end)
 
 addEvent("dyom:wantedCrime", true)
-addEventHandler("dyom:wantedCrime", resourceRoot, function(kind)
+DyomGame.on("dyom:wantedCrime", resourceRoot, function(kind)
     if source ~= resourceRoot or not client then return end
     local s = playerSession(client)
     if not s or s.disabled or not isLivingPlayer(client) then return end
@@ -450,7 +450,7 @@ addEventHandler("dyom:wantedCrime", resourceRoot, function(kind)
 end)
 
 addEvent("dyom:wantedSpotted", true)
-addEventHandler("dyom:wantedSpotted", resourceRoot, function()
+DyomGame.on("dyom:wantedSpotted", resourceRoot, function()
     if source ~= resourceRoot or not client then return end
     local s = playerSession(client)
     if not s or s.stars <= 0 then return end

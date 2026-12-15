@@ -58,7 +58,7 @@ function C.stop(mission)
 end
 
 addEvent("dyom:cameraSpotted",true)
-addEventHandler("dyom:cameraSpotted",resourceRoot,function(id)
+DyomGame.on("dyom:cameraSpotted",resourceRoot,function(id)
     if source ~= resourceRoot or not client or type(id) ~= "number" or not DyomCore then return end
     for _,s in pairs(DyomCore.running) do
         local def = s.cameras and s.cameras[id]

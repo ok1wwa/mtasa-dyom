@@ -107,7 +107,11 @@ function W.objectiveFields(row,groups,index)
         local key = field.key
         local current = row[key] or field.default
         local group,zero
-        if key=="target" then
+        if kind=="keyInput" and (key=="inputKey" or key=="inputLetters" or key=="showLetters") then
+            field.enabledBy="inputMode"
+            field.initialMode=row.inputMode or "Press key"
+            field.enabledValue=key=="inputKey" and "Press key" or "Type letters"
+        elseif key=="target" then
             group = D.actorTargets[kind] and "peds" or D.vehicleTargets[kind] and "vehicles"
                 or O.OBJECTIVE_TYPES[kind] and "objects"
             if kind=="kill" then zero="Enemy group" end

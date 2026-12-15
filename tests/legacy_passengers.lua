@@ -12,6 +12,7 @@ function getWeaponNameFromID(w) return "w"..w end
 DyomCore={running={},clean=function(m) return m end}
 dofile("options.lua"); dofile("legacy_data.lua"); dofile("carrec.lua"); dofile("carrec_build.lua")
 dofile("objects.lua"); dofile("enex_data.lua"); dofile("cameras.lua"); dofile("vehicle_colors.lua")
+dofile("tests/support/session.lua")
 dofile("server_legacy.lua")
 local f = assert(io.open("legacy/DYOM3.dat","rb")); local bytes = f:read("*a"); f:close()
 local function copy(t) local c = {}; for k,v in pairs(t) do c[k] = v end; return c end

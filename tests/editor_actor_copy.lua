@@ -1,0 +1,134 @@
+-- Lua 5.1. Use the editor's actual clipboard, splice and preview creation with mocked MTA peds.
+dofile("options.lua")
+dofile("vehicle_customization.lua")
+dofile("objects.lua")
+dofile("client/editor_workflow.lua")
+dofile("wanted.lua")
+dofile("traffic.lua")
+
+local function noop() end
+local events,timers={},{}
+root,resourceRoot,localPlayer={},{},{}
+DyomLayout={actors=1,vehicles=2,pickups=3,objects=4,objectives=5,setVisible=noop,selectRows=noop}
+DyomObjectsEditor={rows=function() return {} end,sync=noop}
+local selected
+function DyomLayout.selectRows(page,ids) if page==DyomLayout.actors then selected=ids[1] end end
+DyomLayout.restoreRows,DyomLayout.setPickups=noop,noop
+guiGridListClear,guiGridListAddRow,guiGridListSetItemText=noop,noop,noop
+DyomAssetPreview={lightPed=noop}
+DyomMissionModels={id=function(_,model) return model end,previewWeapon=noop}
+function guiGetScreenSize() return 1920,1080 end
+function getValidPedModels() return {} end
+function fileExists() return false end
+function addEventHandler(event,_,fn) events[event]=fn end
+function setTimer(fn,ms) timers[ms]=fn end
+guiGetInputMode,guiSetInputMode,showCursor=noop,noop,noop
+addEvent,addCommandHandler,bindKey,outputChatBox=noop,noop,noop,noop
+function isElement(e) return type(e)=="table" and not e.destroyed end
+function destroyElement(e) e.destroyed=true end
+function createPed() return {kind="ped",streamed=true} end
+function createBlip() return {} end
+function getElementType(e) return e.kind end
+function getElementData(e,key) return e[key] end
+function setElementData(e,key,value,sync) assert(sync==false); e[key]=value end
+function isElementStreamedIn(e) return e.streamed end
+function isPedDead() return false end
+function isPedInVehicle() return false end
+function isElementSyncer() return true end
+function getElementInterior() return 0 end
+function getElementDimension() return 1 end
+setElementInterior,setElementDimension,setElementFrozen,setElementCollisionsEnabled=noop,noop,noop,noop
+function setPedAnimation(ped,block,anim)
+    ped.block,ped.anim=block,anim
+    ped.plays=(ped.plays or 0)+1
+    return true
+end
+function getPedAnimation(ped) return ped.block,ped.anim end
+
+local file=assert(io.open("client/editor.lua"))
+local code=file:read("*a")
+file:close()
+local gui,rows,copy,paste,duplicate,preview,move,place=assert(loadstring(code..[[
+editor.active=true
+syncMeta,record,refreshStats,updatePlayerPortrait=function() end,function() end,function() end,function() end
+return gui,M.peds,copyRows,pasteRows,duplicateRows,function(i) return previewActors[i] end,beginEntityMove,placeObject
+]]))()
+dofile("client/anim_sync.lua")
+local actor={name="Dancer",model=7,weapon=0,x=1,y=2,z=3,rot=90,block="PED",anim="IDLE"}
+rows[1]=actor
+local draft=setmetatable({block="DANCING",anim="dance_loop"},{__index=actor})
+gui.actorPanel={actor=actor,dirty=true,draft=draft}
+copy("peds",{1})
+draft.anim="dnce_M_a"
+paste("peds",1)
+assert(rows[2].block=="DANCING" and rows[2].anim=="dance_loop","clipboard lost the visible animation")
+assert(rows[2].name==actor.name and rows[2].x==1 and rows[2].rot==90)
+assert(actor.block=="PED" and actor.anim=="IDLE" and gui.actorPanel.dirty)
+duplicate("peds",{1},"Duplicated")
+assert(rows[2].anim=="dnce_M_a" and rows[3].anim=="dance_loop")
+draft.block,draft.anim="",""
+duplicate("peds",{1},"Duplicated")
+assert(rows[2].anim=="" and rows[2].block=="" and not preview(2).anim)
+draft.block="DANCING"
+duplicate("peds",{1},"Duplicated")
+assert(#rows==4,"incomplete draft became a broken copy")
+paste("peds",0)
+assert(selected==2 and rows[selected]==actor and rows[1].anim=="dance_loop")
+table.remove(rows,1)
+gui.actorPanel=nil
+local queued={x=4,y=5,z=6,model=7,weapon=0,block="PED",anim="IDLE",actions={{kind="animation",block="DANCING",anim="dance_loop"}}}
+rows[5]=queued
+duplicate("peds",{1,5},"Cloned")
+assert(rows[6].block=="PED" and rows[6].anim=="IDLE" and preview(6).anim=="IDLE")
+assert(rows[7].actions[1].anim=="dance_loop" and not preview(7).anim)
+rows[7].actions[1].anim="other"
+assert(queued.actions[1].anim=="dance_loop")
+
+-- Simulate streaming out and back in, then a local reset of an already visible copy.
+source=preview(6)
+source.block,source.anim=nil,nil
+events.onClientElementStreamIn()
+assert(source.anim=="IDLE","animation missing after stream-in")
+function getElementsByType() return {source} end
+local plays=source.plays
+timers[1000]()
+assert(source.plays==plays,"healthy clip restarted")
+source.anim=nil
+timers[1000]()
+assert(source.anim=="IDLE")
+dyomPreviewActorAnimation(source,{block="",anim=""})
+assert(not source.anim and not source["dyom:anim"])
+timers[1000]()
+assert(not source.anim,"cleared animation restored")
+source.streamed=false
+dyomPreviewActorAnimation(source,actor)
+assert(not source.anim)
+source.streamed=true
+events.onClientElementStreamIn()
+assert(source.anim=="IDLE")
+
+-- The Move tool creates a separate ped, then rebuilds all previews after placement.
+local ghost
+dyomCameraBusy,dyomVehicleWorkshopOpen,guiGetVisible,DyomAssetPreview.isOpen=noop,noop,noop,noop
+isMTAWindowActive,isCursorShowing,getKeyState=noop,noop,noop
+setElementRotation,setElementAlpha,dxDrawText,tocolor=noop,noop,noop,noop
+function getElementRotation() return 0,0,0 end
+function getElementPosition(ped) return ped.x or 0,ped.y or 0,ped.z or 0 end
+function getDistanceBetweenPoints3D() return 200 end
+function getCameraMatrix() return 1,2,3 end
+function getWorldFromScreenPosition() return 10,20,30 end
+function processLineOfSight() return true,10,20,30 end
+function setElementPosition(ped,x,y,z,warp)
+    assert(warp==false)
+    ghost=ped
+    ghost.x,ghost.y,ghost.z=x,y,z
+end
+assert(move("peds",6))
+events.onClientRender()
+events.onClientRender()
+assert(ghost.anim=="IDLE" and ghost.plays==1)
+place()
+events.onClientPreRender()
+assert(ghost.destroyed and rows[6].x==10 and rows[6].anim=="IDLE" and preview(6).anim=="IDLE")
+assert(rows[1].x==1)
+print("Actor copy, paste, duplicate, queue isolation, movement and preview animations passed.")
