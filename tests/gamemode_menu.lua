@@ -37,7 +37,9 @@ local function exercise(width,height,lang)
     function destroyElement(e) e.destroyed=true end
     function guiGetInputMode() return mode end
     function guiSetInputMode(m) mode=m end
-    function showChat(v) chat=v end
+    local blocked=false
+    function showChat(v,b) chat,blocked=v,b end
+    function isChatInputBlocked() return blocked end
     function showCursor(v) cursor=v end
     function isChatVisible() return chat end
     function hash(_,key) return key end
@@ -56,8 +58,38 @@ local function exercise(width,height,lang)
     function getMinuteDuration() return duration end
     function setMinuteDuration(v) duration=v end
     function getTickCount() return now end
-    function interpolateBetween(x,y,z) return x,y,z end
-    function setCameraMatrix(x,y,z) camera=x end
+    function setCameraMatrix(x,y,z,tx,ty,tz)
+        assert(type(x)=="number" and type(y)=="number" and type(z)=="number")
+        camera={x,y,z,tx,ty,tz}
+    end
+    local clicks=0
+    function playSound(path)
+        assert(path=="client/click.mp3")
+        clicks=clicks+1
+        return {}
+    end
+    function setSoundVolume(sound,volume) assert(volume>0 and volume<=1) end
+    stopSound=noop
+    local logo,panel
+    function dxCreateTexture(path) return {path=path} end
+    function dxGetMaterialSize(mat)
+        assert(not mat.destroyed)
+        if mat.path=="client/ui/dyom-logo.png" then return 1536,1024 end
+        assert(mat.path=="client/ui/grovestreet.png")
+        return 516,387
+    end
+    function dxDrawImage(x,y,w,h,mat)
+        assert(mat.path=="client/ui/dyom-logo.png" and math.abs(w/h-1.5)<0.001)
+        assert(y>0 and math.abs(2*x+w-width)<0.01)
+        logo={top=y,bottom=y+h}
+    end
+    function dxDrawImageSection(x,y,w,h,u,v,cw,ch,mat)
+        assert(mat.path=="client/ui/grovestreet.png" and u>=0 and u+cw<=516)
+        assert(math.abs(w/h-cw/ch)<0.001 and math.abs(2*x+w-width)<0.01)
+        panel={top=y,bottom=y+h}
+        assert(logo.bottom<panel.top and math.abs(logo.top+panel.bottom-height)<0.01)
+        assert(panel.bottom < height-54*math.min(width/800,height/740,1.9))
+    end
     function setCameraTarget(target) assert(target==localPlayer); camera=nil end
     function isElement(e) return type(e)=="table" end
     function tocolor(r,g,b,a) return r end
@@ -76,10 +108,13 @@ local function exercise(width,height,lang)
     local function click(en,pl)
         draw()
         local pos=assert(text[lang=="pl" and pl or en],en)
+        local before=clicks
         emit("onClientClick","left","down",pos.x,pos.y)
+        assert(clicks==before+1,"expected one sound for "..en)
     end
     DyomEditorApi={promptOpen=no,listOpen=no,resetAccount=noop}
     dofile("gamemode/config.lua")
+    dofile("client/editor_audio.lua")
     dofile("gamemode/panoramas.lua")
     dofile("client/legacy_ui.lua")
     dofile("gamemode/client.lua")
@@ -89,15 +124,42 @@ local function exercise(width,height,lang)
     assert(cursor and not chat and mode=="no_binds" and edits[2].masked and not edits[3].visible)
     emit("onClientKey","tab",true)
     assert(focused==edits[2])
-    click("Pause","Pauza")
-    local first=camera
-    now=19000
-    draw()
-    assert(camera==first)
-    click("Resume","Wznów")
-    now=38000
-    draw()
-    assert(camera~=first)
+    local function distance(a,b)
+        return math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2)
+    end
+    local function tick(ms) now=now+ms; draw() end
+    local seen={}
+    for i=1,10 do
+        draw()
+        local location=DyomPanorama.caption()
+        assert(not seen[location])
+        seen[location]=true
+        local first=camera
+        tick(4500)
+        assert(distance(first,camera)>1,"stationary shot: "..location)
+        assert(camera[4]==first[4] and camera[5]==first[5] and camera[6]==first[6])
+        if i==1 then
+            local stopped=camera
+            click("Pause","Pauza")
+            tick(19000)
+            assert(distance(stopped,camera)==0)
+            click("Resume","Wznów")
+            draw()
+            assert(distance(stopped,camera)<0.001)
+        end
+        local quarter=camera
+        tick(4500)
+        assert(distance(first,camera)>distance(first,quarter))
+        assert(location==DyomPanorama.caption())
+        tick(9000)
+    end
+    local function centered(first,last)
+        draw()
+        assert(math.abs(text[first].x-width/2)<0.01 and math.abs(text[last].x-width/2)<0.01)
+        assert(panel.top<text[first].y and text[last].y<panel.bottom)
+    end
+    emit("onClientClick","left","down",0,0)
+    assert(clicks==2)
     click("[  ]  Remember username","[  ]  Zapamiętaj nazwę konta")
     click("Create an account","Utwórz konto na tym serwerze")
     assert(edits[3].visible and edits[3].masked)
@@ -108,19 +170,35 @@ local function exercise(width,height,lang)
     click("Register and enter","Utwórz konto i wejdź")
     assert(sent["dyom:account"][1]=="register" and edits[2].text=="" and edits[3].text=="")
     emit("dyom:screen","menu","Karo","Local",22003,{host="Host",remaining=600000})
-    assert(edits[2].destroyed and chat and cursor and mode=="no_binds_when_editing")
+    assert(edits[2].destroyed and not chat and blocked and cursor and mode=="no_binds_when_editing")
+    centered(lang=="pl" and "Wróć · Host · 10:00" or "Rejoin · Host · 10:00",lang=="pl" and "Wyloguj się" or "Log out")
     click("Rejoin · Host · 10:00","Wróć · Host · 10:00")
     assert(sent["dyom:resume"])
     emit("dyom:started")
-    assert(not cursor and not camera and weather==3 and hour==14 and minute==25 and duration==1000)
+    assert(not cursor and chat and not blocked and not camera and weather==3 and hour==14 and minute==25 and duration==1000)
     emit("dyom:screen","menu","Karo","Local",22003)
+    centered(lang=="pl" and "Graj w misje" or "Play missions",lang=="pl" and "Wyloguj się" or "Log out")
+    assert(not chat and blocked)
+    local initial=camera
+    tick(5000)
+    assert(distance(initial,camera)>1)
     click("Log out","Wyloguj się")
     assert(sent["dyom:account"][1]=="logout")
     emit("dyom:screen","login",nil,"Local",22003)
+    assert(not chat and blocked)
     assert(edits[4].text=="Karo" and edits[5].text=="")
     emit("onClientResourceStop")
-    assert(not cursor and chat and mode=="no_binds_when_editing")
+    assert(not cursor and chat and not blocked and mode=="no_binds_when_editing")
+    -- An already logged-in player with chat hidden but input enabled.
+    chat=false
+    DyomEditorApi.refreshDimension=noop
+    emit("dyom:screen","menu","Karo","Local",22003)
+    assert(not chat and blocked)
+    emit("dyom:screen","editor")
+    assert(not chat and not blocked)
 end
 exercise(800,600,"pl")
 exercise(1920,1080,"en")
-print("Login panel, camera, menu and logout at 800x600 and 1920x1080 passed.")
+exercise(2560,1080,"en")
+exercise(3840,2160,"pl")
+print("Login, 10 camera paths, pause, click sounds, centered menu and logout passed.")

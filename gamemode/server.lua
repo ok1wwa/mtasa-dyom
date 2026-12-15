@@ -170,7 +170,7 @@ addEventHandler("dyom:account",resourceRoot,function(action,name,password)
     end
     if action == "logout" then
         if s.state ~= "menu" or not G.authorized(p) then return end
-        if not allowed("logOut") then return message(p,"acl") end
+        if not allowed("logOut") then return message(p,"aclLogout") end
         if not logOut(p) then return message(p,"logoutFailed") end
         return syncAccount(p)
     end
@@ -181,14 +181,14 @@ addEventHandler("dyom:account",resourceRoot,function(action,name,password)
         or type(password) ~= "string" or #password < 1 or #password > 128 or password:find("%z") then
         return message(p,"invalid")
     end
-    if not allowed("logIn") then return message(p,"acl") end
+    if not allowed("logIn") then return message(p,"aclLogin") end
     local a
     if action == "register" then
         if not cfg.registration then return message(p,"closed") end
         if not name:match("^[%w_.%-]+$") or #name < 3 or #name > 32 or #password < 8 then
             return message(p,"format")
         end
-        if not allowed("addAccount") then return message(p,"acl") end
+        if not allowed("addAccount") then return message(p,"aclRegister") end
         a = addAccount(name,password)
         if not a then return message(p,"createFailed") end
     else
@@ -213,7 +213,11 @@ end)
 
 addEventHandler("onPlayerQuit",root,function() sessions[source] = nil end)
 addEventHandler("onResourceStart",resourceRoot,function()
-    setGameType("DYOM "..getResourceInfo(getThisResource(),"version"))
+    local resource=getThisResource()
+    setGameType("DYOM "..getResourceInfo(resource,"version"))
+    if cfg.registration and not hasObjectPermissionTo(resource,"function.addAccount",false) then
+        outputServerLog("[DYOM] To enable registration, run: aclrequest allow "..getResourceName(resource).." function.addAccount")
+    end
 end)
 addEventHandler("onResourceStop",resourceRoot,function()
     for p in pairs(sessions) do

@@ -1,10 +1,13 @@
 -- Keep rapid selections from stacking multiple copies of the sound.
 local clickSound
-function dyomEditorClick()
-    if not dyomEditorPreviewing() then return end
+function dyomInterfaceClick()
     if isElement(clickSound) then stopSound(clickSound) end
     clickSound = playSound("client/click.mp3")
     if clickSound then setSoundVolume(clickSound, 0.5) end
+end
+
+function dyomEditorClick()
+    if dyomEditorPreviewing() or (DyomHome and DyomHome.inMenu()) then dyomInterfaceClick() end
 end
 
 -- DX controls and the classic menu call dyomEditorClick directly.

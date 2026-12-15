@@ -4,7 +4,7 @@ Build and play your own missions in Multi Theft Auto: San Andreas, on your own o
 
 [Polska instrukcja](README_PL.txt) · [Full changelog](CHANGELOG.md)
 
-## 0.9.5 — Gamemode Foundation
+## 0.9.5.1 — Gamemode Foundation
 
 Host DYOM on your own MTA server. Each installation uses its existing MTA accounts, permissions and mission library. You can play with friends without a central service. Copy mission ZIPs between servers to share your work.
 
@@ -12,21 +12,20 @@ Host DYOM on your own MTA server. Each installation uses its existing MTA accoun
 
 1. Back up `missions/`, `legacy/`, `index.json` and all `mission_library_v2.json*` files before updating. Keep your MTA accounts and ACLs. Extract the resource into `mods/deathmatch/resources/dyom_mta/` with `meta.xml` at its root. Keep the directory writable for the editor.
 2. Disable competing gamemodes, login screens, camera and spawn controllers, including the default `play` resource. Set their startup entries to 0 in `mtaserver.conf`. To start DYOM on boot, add `<resource src="dyom_mta" startup="1" protected="0" />` inside the server configuration.
-3. In the **server console** run the following commands. Skip the last permission if you pre-create accounts and disable registration. Use your actual resource name if different.
+3. In the **server console** run the following commands. The permission is only needed to register new accounts. Use your actual resource name if different.
 
 ```text
 refresh
-aclrequest allow dyom_mta function.logIn
-aclrequest allow dyom_mta function.logOut
 aclrequest allow dyom_mta function.addAccount
 start dyom_mta
 ```
 
-Use `restart dyom_mta` for an already running installation. No Admin group membership is needed for the resource. The separate `function.fetchRemote` permission is optional for online Legacy random missions.
+When upgrading from 0.9.5, replace `meta.xml` as well as the scripts, then run `refresh` and `restart dyom_mta`. This removes redundant pending requests for `logIn` and `logOut`. Explicit server ACL restrictions still apply. No Admin group membership is needed for the resource. The separate `function.fetchRemote` permission is optional for online Legacy random missions.
 
 ### Sign in and play
 
 - Sign in with an account on **this server** or create one. Use Tab to move between fields and Enter to submit. Only the username can be remembered. An existing MTA login survives a resource restart.
+- Chat stays hidden in the login and main menus. Entering the editor or a mission restores your prior chat visibility.
 - **Play missions** opens the local library. **My missions** filters by the signed-in author. **DYOM Legacy** opens the original .dat browser.
 - **Mission editor**, **Co-op**, **Replays** and **Settings** open the corresponding editor pages. F7 or `/dyom` opens or closes the editor. Its private dimension stays reserved during F5 tests. A session started from the editor returns there, a session started from the main menu returns to the menu. Use `/exitmission` to leave a mission.
 - A disconnected guest can sign back into the same account on the same device within 10 minutes and select **Rejoin**, or use `/dyomrejoin`. Log out from the main menu.

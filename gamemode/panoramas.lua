@@ -32,6 +32,10 @@ function P.open()
     if saved then return end
     local h,m=getTime()
     saved={weather=getWeather(),h=h,m=m,duration=getMinuteDuration(),hud={}}
+    -- Login and home share one panorama session. Only restore chat on exit.
+    saved.chat=isChatVisible()
+    if isChatInputBlocked then saved.blocked=isChatInputBlocked() end
+    showChat(false,true)
     for _,id in ipairs({"ammo","armour","breath","clock","health","money","weapon","wanted",
         "vehicle_name","area_name","radar","radio","crosshair","help_text","vital_stats"}) do
         saved.hud[id]=isPlayerHudComponentVisible(id)
@@ -48,6 +52,8 @@ end
 function P.close()
     if not saved then return end
     for id,on in pairs(saved.hud) do setPlayerHudComponentVisible(id,on) end
+    if saved.blocked==nil then showChat(saved.chat)
+    else showChat(saved.chat,saved.blocked) end
     setTime(saved.h,saved.m)
     setWeather(saved.weather)
     setMinuteDuration(saved.duration)
@@ -69,8 +75,11 @@ addEventHandler("onClientPreRender",root,function()
     if not saved then return end
     local t=paused or (getTickCount()-started)%4294967296
     if t>=length then advance(); t=0 end
-    local u=t/length
-    local x,y,z=interpolateBetween(shot[6],shot[7],shot[8],shot[9],shot[10],shot[11],u,"InOutSine")
+    -- MTA's SineCurve returns to the start. A half cosine travels A to B once.
+    local u=(1-math.cos(math.pi*t/length))/2
+    local x=shot[6]+(shot[9]-shot[6])*u
+    local y=shot[7]+(shot[10]-shot[7])*u
+    local z=shot[8]+(shot[11]-shot[8])*u
     setCameraMatrix(x,y,z,shot[12],shot[13],shot[14],0,70)
     P.opacity=paused and 0 or math.max(0,1-math.min(t,length-t)/fade)
 end)

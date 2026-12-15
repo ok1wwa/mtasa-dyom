@@ -35,6 +35,14 @@ function spawnPlayer(p,x,y,z,rot,skin,int,dim)
     p.dim,p.dead=dim,false
     return true
 end
+-- A new aclrequest is pending (denied) until approved. Existing accounts
+-- must work on a stock MTA server without granting registration privileges.
+local meta=assert(io.open("meta.xml"))
+local manifest=meta:read("*a")
+meta:close()
+assert(not manifest:find('name="function.logIn"',1,true))
+assert(not manifest:find('name="function.logOut"',1,true))
+assert(manifest:find('name="function.addAccount"',1,true))
 local deny
 isGuestAccount,isElementAttached=no,no
 function hasObjectPermissionTo(_,right,default) return right~=deny and default end
@@ -58,7 +66,7 @@ assert(not guest.invited)
 commands.dyomrejoin(host)
 deny="function.addAccount"
 emit(host,"account","register","Chris","test-pass")
-assert(host.error=="acl" and not accounts.Chris)
+assert(host.error=="aclRegister" and not accounts.Chris)
 deny=nil
 DyomConfig.registration=false
 emit(host,"account","register","Chris","test-pass")
@@ -72,12 +80,22 @@ emit(host,"invite",DyomCore.RANDOM_KEY,guest)
 assert(not guest.invited,"a guest with no account was invited")
 emit(host,"account","logout")
 assert(host.screen=="login" and not DyomGame.authorized(host))
+deny="function.logIn"
+emit(host,"account","login","Chris","test-pass")
+assert(host.error=="aclLogin" and not host.account)
+deny="function.addAccount"
+timers[30000]()
 for i=1,DyomConfig.attempts do emit(host,"account","login","Chris","wrong") end
 assert(host.error=="invalid")
 emit(host,"account","login","Chris","test-pass")
 assert(host.error=="limit" and not host.account)
 timers[30000]()
 emit(host,"account","login","Chris","test-pass")
+assert(host.screen=="menu" and host.account==accounts.Chris)
+deny="function.logOut"
+emit(host,"account","logout")
+assert(host.error=="aclLogout" and host.account)
+deny=nil
 emit(guest,"account","register","Eddie","test-pass")
 emit(host,"editor",true)
 assert(host.dim==100 and not host.frozen and host.collisions and host.alpha==255)

@@ -1,11 +1,9 @@
 <meta>
- <info author="Gondola" name="MTA DYOM Project" version="0.9.5" type="gamemode" description="Build, test and play missions solo or in co-op for up to four players!" />
+ <info author="Gondola" name="MTA DYOM Project" version="0.9.5.1" type="gamemode" description="Build, test and play missions solo or in co-op for up to four players!" />
  <min_mta_version server="1.6.0-9.22864" client="1.6.0-9.22864" />
  <!-- /dyomrandom downloads missions from the DYOM website. Allow once in the server console:
       aclrequest allow <resource name> function.fetchRemote -->
  <aclrequest>
-  <right name="function.logIn" access="true" />
-  <right name="function.logOut" access="true" />
   <right name="function.addAccount" access="true" />
   <right name="function.fetchRemote" access="true" />
  </aclrequest>
@@ -58,6 +56,8 @@
  <script src="client/editor_player_preview.lua" type="client" />
  <file src="client/invisible.dff" />
  <file src="client/ui/panel.png" />
+ <file src="client/ui/dyom-logo.png" />
+ <file src="client/ui/grovestreet.png" />
  <file src="client/ui/clear.png" />
  <file src="client/ui/preview_skin.fx" />
  <file src="client/ui/trunk-light.png" />
