@@ -176,6 +176,11 @@ function dyomInteriorGroups()
     return groups
 end
 
+function dyomInteriorPosition(value)
+    local row=interiors[value]
+    if row then return row[3],row[4],row[5]+0.5,row[1] end
+end
+
 function dyomJumpToInterior(value)
     local row = interiors[value]
     if value == 0 then jump(0,0,0,0) elseif row then jump(row[1],row[3],row[4],row[5]) else return false end

@@ -91,27 +91,30 @@ function DyomPicker.open(opts)
         if grouped then
             guiGridListClear(groupGrid)
             state.visibleGroups = {}
-            local keep
+            local keep,first,section
             for _,group in ipairs(groups) do
                 if groupMatches(group,q) then
+                    if group.section and section~=group.section then
+                        section=group.section
+                        local header=guiGridListAddRow(groupGrid)
+                        guiGridListSetItemText(groupGrid,header,1,section,true,false)
+                        guiGridListSetItemColor(groupGrid,header,1,255,199,46)
+                    end
                     local row = guiGridListAddRow(groupGrid)
-                    guiGridListSetItemText(groupGrid,row,1,group.name,false,false)
+                    first=first or row
+                    guiGridListSetItemText(groupGrid,row,1,group.caption or group.name,false,false)
                     state.visibleGroups[row+1] = group
                     if group == state.group then keep = row end
                 end
             end
-            if not keep and #state.visibleGroups > 0 then
-                keep = 0
-                state.group = state.visibleGroups[1]
-            elseif not keep then
-                state.group = nil
-            end
+            keep=keep or first
+            state.group=keep and state.visibleGroups[keep+1] or nil
             if keep then guiGridListSetSelectedItem(groupGrid,keep,1) end
         else
             state.group = groups[1]
         end
         fillItems()
-        local empty = (grouped and #state.visibleGroups == 0) or (not grouped and #state.visibleItems == 0)
+        local empty = (grouped and not state.group) or (not grouped and #state.visibleItems == 0)
         guiSetText(status,empty and "Nothing matches the search." or opts.multiple and (#selectedIds.." selected") or "")
     end
 

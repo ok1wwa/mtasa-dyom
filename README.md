@@ -4,7 +4,7 @@ Build and play your own missions in Multi Theft Auto: San Andreas, on your own o
 
 [Polska instrukcja](README_PL.txt) · [Full changelog](CHANGELOG.md)
 
-## 0.9.5.12 — Gamemode Foundation
+## 0.9.5.13 — Gamemode Foundation
 
 Host DYOM on your own MTA server. Each installation uses its existing MTA accounts, permissions and mission library. You can play with friends without a central service. Copy mission ZIPs between servers to share your work.
 
@@ -35,6 +35,21 @@ When upgrading from 0.9.5, replace `meta.xml` as well as the scripts, then run `
 - **Co-op** opens the lobby. Choose a saved mission and a player, then click **Invite**. You can invite up to three guests. Click **Start co-op** once someone accepts. **Back** keeps the lobby open. Use **Cancel lobby** as host or **Leave lobby** as guest to exit.
 - **Mission editor** opens the editor. F7 or `/dyom` opens or closes the editor. Its private dimension stays reserved during F5 tests. A session started from the editor returns there, a session started from the main menu returns to the menu. Use `/exitmission` to leave a mission.
 - A disconnected guest can sign back into the same account on the same device within 10 minutes and select **Rejoin**, or use `/dyomrejoin`. Log out from the main menu.
+
+### Developer Tools
+
+Press **F2** while editing or testing your draft. Both editor styles share the same left panel. Rebind it in **Settings → Developer tools**. U still toggles the editor. The panel is unavailable in saved missions, co-op and replays.
+
+- **Movement** has Fly, No clip, Jetpack, Freecam, XYZ teleport, Go back and eight named locations. Use WASD, Space/Ctrl and Shift/Alt for fast/slow travel. For map teleport, press F11 with the panel open and click a spot. Esc cancels.
+- **World** previews time, weather, clouds, fog, visibility, interiors and traffic. **Player & vehicles** provides God mode, health, skins and one temporary vehicle. The editor removes this vehicle before a test or when you leave.
+- **Mission debug** shows IDs, routes, trigger radii and coordinates. During a test you can skip a step or rebuild the test from that objective. This uses the editor's Play from selected logic. Earlier actions and inventory changes are not replayed.
+- **Camera tools** includes a clean cinematic view. In Freecam, scroll for FOV, click to teleport, press Enter to capture a frame or Backspace to cancel. F2 → Camera tools lets you save up to eight frames or explicitly add a cutscene. Named frames and locations stay on your computer, separated by account and server.
+
+F5 suspends preview settings. Tools can be enabled separately during a draft test. F6 restores the editor settings. Neither Developer Tools nor the manual Jetpack switch requires Admin.
+
+### Key input objective
+
+In **Add objective → Optional → Events → Key input**, choose **Press key** or **Type letters**. The second mode accepts 1–16 letters A–Z, without case sensitivity. An incorrect letter resets progress. Disable **Show letters on HUD** to give your own clue in the objective text. The usual time limit applies. One active player can complete the step for the team. Only the completed answer is submitted.
 
 ### Server preferences
 

@@ -26,14 +26,15 @@ guiCheckBoxGetSelected=function() return false end
 guiSetVisible,guiSetSize,guiBringToFront,guiFocus,guiEditSetMaxLength=noop,noop,noop,noop,noop
 guiLabelSetColor,guiLabelSetVerticalAlign,guiLabelSetHorizontalAlign=noop,noop,noop
 guiGridListSetSortingEnabled,guiGridListAddColumn=noop,noop
-local buttons,search,grid={}
+local buttons,search,grid,previousGrid={}
 function guiCreateButton(...)
     local b=control(...)
     buttons[#buttons+1]=b
     return b
 end
 function guiCreateEdit(...) search=control(...); return search end
-function guiCreateGridList(...) grid=control(...); return grid end
+function guiGridListSetItemColor() end
+function guiCreateGridList(...) previousGrid=grid; grid=control(...); return grid end
 function guiGridListClear(e) e.items={}; e.selected=-1 end
 function guiGridListAddRow(e) e.items[#e.items+1]=""; return #e.items-1 end
 function guiGridListSetItemText(e,row,_,text) e.items[row+1]=text end
@@ -163,3 +164,24 @@ choose("Invisible")
 click("Apply changes")
 assert(saved.marker=="invisible")
 print(("Checked %d objective choices and preserved stored values."):format(count))
+
+open({type="keyInput",inputKey="space"})
+click("Press key")
+choose("Type letters")
+click("Apply changes")
+assert(saved.inputMode=="Type letters" and saved.inputLetters=="DYOM")
+local picked
+DyomPicker.open{title="Add objective",groups={
+    {section="Original",caption="Events",name="Original: Events",items={{label="Checkpoint",value="checkpoint"}}},
+    {section="Optional",caption="Events",name="Optional: Events",items={{label="Key input",value="keyInput"}}}
+},onPick=function(kind,_,name) picked={kind,name} end}
+assert(table.concat(previousGrid.items,",")=="Original,Events,Optional,Events")
+assert(previousGrid.selected==1 and grid.items[1]=="Checkpoint")
+previousGrid.selected=3
+previousGrid.onClientGUIClick()
+assert(grid.items[1]=="Key input")
+search.text="key input"; search.onClientGUIChanged()
+assert(table.concat(previousGrid.items,",")=="Optional,Events" and previousGrid.selected==1)
+choose("Key input")
+assert(picked[1]=="keyInput" and picked[2]=="Optional: Events")
+print("Section headers, search, duplicate category labels and input mode selection passed.")

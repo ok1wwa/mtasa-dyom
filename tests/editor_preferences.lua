@@ -45,11 +45,15 @@ assert(api.setStyle("classic"))
 for _,key in ipairs({"f1","f5","f6","f7","f8","mouse1","escape","invalid"}) do
     assert(not api.setMenuKey(key) and binds.u)
 end
+assert(binds.f2 and not api.setMenuKey("f2"))
+assert(not api.setToolsKey("f5") and not api.setToolsKey("u"))
+assert(api.setToolsKey("f3") and binds.f3 and not binds.f2)
 assert(api.setMenuKey("k") and binds.k and not binds.u)
 commands.dyomexitkey("dyomexitkey","n")
 assert(not api.setMenuKey("n") and api.menuKey()=="k")
 api=loadEditor()
 assert(api.style()=="classic" and api.textScale()==115 and api.menuKey()=="k")
+assert(binds.f3 and api.toolsKey()=="f3" and not api.setToolsKey("k"))
 assert(binds.k and not binds.u and dyomEditorMenuKey()=="k")
 assert(api.setStyle("modern") and api.setMenuKey("u"))
 file.textSize="invalid"

@@ -87,6 +87,7 @@ end
 
 function ui.button(id,text,x,y,w,h,style)
     local over=ui.over(x,y,w,h)
+    if over then dyomHover("menu:"..x..":"..y) end
     local active=over or style=="selected"
     local nav=style=="nav" or style=="selectedNav"
     if nav then active=style=="selectedNav" end
@@ -135,11 +136,15 @@ function ui.top(height,logoHeight)
     return (ui.screenHeight-height+logoHeight+logoGap)/2
 end
 
+function ui.background(left,top,width,height)
+    surface(materials.panel,left-16,top-6,width+32,height+12,
+        materials.panel and tocolor(255,255,255,244) or tocolor(12,12,12,244))
+end
+
 function ui.panel(width,height,logoHeight)
     logoHeight=logoHeight or 162
     local left,top=(ui.screenWidth-width)/2,ui.top(height,logoHeight)
-    surface(materials.panel,left-16,top-6,width+32,height+12,
-        materials.panel and tocolor(255,255,255,244) or tocolor(12,12,12,244))
+    ui.background(left,top,width,height)
     local y=top-logoGap-logoHeight
     if materials.logo then
         local iw,ih=dxGetMaterialSize(materials.logo)

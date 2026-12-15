@@ -3,6 +3,13 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.13 - Gamemode Foundation
+
+- F2 opens Developer Tools during editing and solo draft tests. Settings includes a separate key binding. Freecam and Jetpack moved here from the editor.
+- Added Fly, No clip, map and coordinate teleport, private bookmarks, world previews, temporary vehicles, camera frames and mission diagnostics. F5 suspends preview settings and F6 restores them.
+- Added button hover audio to the gamemode menus and both editor styles.
+- Split objective categories into Original and Optional sections. Optional → Events → Key input supports a single key or a case-insensitive sequence of letters, optional hints, a time limit and co-op.
+
 ## 0.9.5.12 - Gamemode Foundation
 
 - Three high city views in San Fierro and Los Santos now hide clouds and push fog beyond the camera targets. The menu releases these settings for other shots, replays and gameplay.

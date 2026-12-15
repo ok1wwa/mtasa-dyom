@@ -33,6 +33,10 @@ function G.editing(p)
     return sessions[p] and sessions[p].state=="editor"
 end
 
+function G.ownsEditor(p,dim)
+    return G.editing(p) and sessions[p].editor==dim
+end
+
 function G.reserve(used)
     -- An editor is temporarily empty while its owner is testing or playing.
     for _,s in pairs(sessions) do
@@ -65,6 +69,7 @@ end
 
 local function menu(p)
     local s = sessions[p]
+    if G.clearTools then G.clearTools(p,true) end
     s.editor = nil
     s.account = account(p)
     s.state = s.account and "menu" or "login"

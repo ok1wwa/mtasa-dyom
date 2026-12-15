@@ -113,7 +113,8 @@ DyomEditorApi = {
     active=function() return true end, testing=function() return false end,
     placing=function() return false end, promptOpen=function() return false end, listOpen=function() return false end,
     say=noop, describe=function(o) return D.names[o.type] or o.type end,
-    categories={{name="Original: Events",types={checkpoint=true,wait=true}}},
+    categories={{name="Original: Events",section="Original",shortName="Events",types={checkpoint=true,wait=true}},
+        {name="Optional: Events",section="Optional",shortName="Events",types={keyInput=true}}},
     previewElement=function() return {} end,
     page=noop,
     selected=function(group) return selected[group] end,
@@ -134,7 +135,7 @@ DyomEditorApi = {
     cutsceneCamera=noop, previewCutscene=noop, objectiveWaypoints=noop,
     test=call("test"), save=call("save"), missions=call("missions"), loadMission=call("load"), playSaved=noop,
     deleteMission=call("delete"), newMission=call("newMission"), publish=call("publish"), missionFiles=noop,
-    closeEditor=noop, undo=noop, redo=noop, freecam=noop,
+    closeEditor=noop, undo=noop, redo=noop,
     guides=function() return true end,
 }
 
@@ -210,7 +211,11 @@ for _ = 1,3 do key("arrow_d") end; key("space")
 assert(has("Add Objective") and has("Select Objective: 1 / 2") and has("Put After Selected: On"))
 key("arrow_d"); key("arrow_d"); key("arrow_d"); key("arrow_r") -- Select Objective
 assert(selected.objectives == 2)
-key("home"); key("space"); key("space") -- Add Objective > Original: Events
+key("home"); key("space")
+assert(has("Original") and has("Optional") and has("Events"))
+key("arrow_d"); key("space")
+assert(has("Key input"))
+key("f"); key("home"); key("space")
 assert(has("Checkpoint") or has("Go to checkpoint") or has("checkpoint"))
 key("space"); assert(lastCall() == "addObjective" and calls[#calls][3] == true)
 assert(has("Objectives") and has("Add Objective"),"back on the Objectives page after adding")
@@ -353,7 +358,7 @@ key("space"); key("arrow_d"); key("arrow_d"); key("space"); key("space"); assert
 -- tools
 Menu.reset()
 for _ = 1,8 do key("arrow_d") end; key("space")
-assert(has("Teleport to Objective") and has("JetPack") and has("Browse Interiors") and has("Play From Selected"))
+assert(has("Teleport to Objective") and has("Developer Tools") and not has("JetPack") and not has("Freecam") and has("Browse Interiors") and has("Play From Selected"))
 assert(not has("Teleport to Marker") and not has("Spawn Test Vehicle"),"not in MTA DYOM")
 key("f")
 assert(not has("Co-op") and not has("Replays"))
@@ -367,6 +372,8 @@ for _,entry in ipairs(render()) do if entry.text == "Tools" then target = entry 
 mouseAt = {200,target.y+5}
 render()
 assert(key("mouse1")); assert(has("Teleport to Objective"))
+for _,entry in ipairs(render()) do if entry.text=="Undo" then mouseAt={200,entry.y+5} end end
+render()
 assert(key("mouse2")); assert(has("Mission Menu"))
 Menu.toggleMouse(); mouseAt = nil
 

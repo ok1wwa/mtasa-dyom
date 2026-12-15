@@ -83,14 +83,18 @@ local objectiveCategories = {
     {name="Original: Player",label="Player",types={teleport=true,stripWeapons=true,animation=true,money=true}},
     {name="Original: Actors",label="Actors",types={kill=true}},
     {name="Original: Vehicles",label="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true}},
-    {name="Optional: Events",label="Events",types={parallel=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true,picture=true}},
+    {name="Original: Wanted",label="Police",types=DyomWanted.OBJECTIVE_TYPES},
+    {name="Original: Traffic",label="Traffic",types=DyomTraffic.OBJECTIVE_TYPES},
+    {name="Optional: Events",label="Events",types={parallel=true,keyInput=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true,picture=true}},
     {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true,pager=true,playerRoute=true,gunner=true}},
     {name="Optional: Actors",label="Actors",types={photoDeadActor=true,stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
     {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true}},
     {name="Optional: Objects",label="Objects",types=O.OBJECTIVE_TYPES},
-    {name="Original: Wanted",label="Police",types=DyomWanted.OBJECTIVE_TYPES},
-    {name="Original: Traffic",label="Traffic",types=DyomTraffic.OBJECTIVE_TYPES},
 }
+
+for _,category in ipairs(objectiveCategories) do
+    category.section,category.shortName=category.name:match("^([^:]+): (.+)$")
+end
 
 local function objectiveCategory(kind)
     for _, category in ipairs(objectiveCategories) do
@@ -185,6 +189,8 @@ local function describe(o)
         d = o.trafficEnabled ~= false
             and ("Traffic: ON (cars %.1f, peds %.1f)"):format(o.carDensity or 1,o.pedDensity or 0.5)
             or "Traffic: OFF"
+    elseif t=="keyInput" then
+        d=o.inputMode=="Type letters" and ("Type "..(o.inputLetters or "DYOM")) or ("Press "..D.keyLabel(o.inputKey or "e"))
     elseif t == "checkpoint" then d = "Go to checkpoint"
     elseif t == "collect" then
         d = (o.weapon and o.weapon > 0)
@@ -884,6 +890,7 @@ addEventHandler("onClientRender", root, function()
         end
     end
     if not editor.active or editor.testing or dyomCameraBusy() then return end
+    if DyomTools and DyomTools.cleanView() then return end
     local nearby = nearbyElement()
     if nearby then drawNearby(nearby.element) end
     local px, py, pz = getElementPosition(localPlayer)
@@ -921,6 +928,7 @@ addEventHandler("onClientRender", root, function()
     end
 
     local function tag(text, x, y, z, r, g, b, int)
+        if DyomTools and not DyomTools.labels() then return end
         if ((int and int >= 0 and int) or (M.start and M.start.int) or interior) ~= interior
             or getDistanceBetweenPoints3D(px, py, pz, x, y, z) > 120 then return end
         local sx, sy = getScreenFromWorldPosition(x, y, z)
@@ -1491,7 +1499,9 @@ function editor.previewEnvironment()
     if not editor.active or editor.testing then return end
     -- Leave the current preview intact while a time field is being replaced.
     if not fieldNum(gui.hour) or not fieldNum(gui.minute) then return end
-    DyomEnvironment.apply(fieldNum(gui.weather,0),clockField(gui.hour,12,23),clockField(gui.minute,0,59))
+    local weather,hour,minute=fieldNum(gui.weather,0),clockField(gui.hour,12,23),clockField(gui.minute,0,59)
+    DyomEnvironment.apply(weather,hour,minute)
+    if DyomTools then DyomTools.environment(weather,hour,minute) end
 end
 
 function syncMeta()
@@ -2082,6 +2092,7 @@ end
 testMission = function(startAt)
     if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
     if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
+    if DyomTools then DyomTools.beforeTest() end
     if not editor.active or editor.testing or layout.blocked() or dyomCameraBusy() then return end
     syncMeta()
     record()
@@ -2515,12 +2526,7 @@ local function buildGui()
     end)
     button(tMission,"Undo",132,265,64,function() DyomEditorApi.undo() end)
     button(tMission,"Redo",202,265,64,function() DyomEditorApi.redo() end)
-    button(tMission,"Freecam",272,265,108,function()
-        if dyomCameraBusy() then return end
-        layout.setVisible(false)
-        showCursor(false)
-        if not dyomStartFreeCam("Freecam",nil,showEditor) then showEditor() end
-    end)
+    button(tMission,"Dev tools",272,265,108,function() DyomTools.toggle() end)
     gui.playerPanel=dyomBuildPlayerPanel({
         label=label,edit=edit,button=button,combo=guiCreateComboBox,
         player=function() return M.player end,
@@ -2794,7 +2800,7 @@ local function buildGui()
         for _,row in ipairs(D.types) do
             if entry.types[row[1]] then items[#items+1] = {label=row[2],value=row[1]} end
         end
-        objectiveGroups[#objectiveGroups+1] = {name=entry.name,items=items}
+        objectiveGroups[#objectiveGroups+1] = {name=entry.name,section=entry.section,caption=entry.shortName,items=items}
     end
     button(tObjectives,"Add objective...",10,13,376,function()
         if layout.blocked() or dyomCameraBusy() then return end
@@ -3211,6 +3217,7 @@ function editor.toggle(confirmed)
     end
     if editor.active and not editor.guard("close",confirmed) then return end
     if not editor.active then DyomHome.leave() end
+    if editor.active and DyomTools then DyomTools.reset() end
     editor.active = not editor.active
     triggerServerEvent("dyom:editor", resourceRoot, editor.active)
     if editor.active then
@@ -3221,7 +3228,7 @@ function editor.toggle(confirmed)
         rebuildPreview()
         editor.loadModels()
         playSound("client/openeditor.wav")
-        say("Editor ON. " .. menuKey:upper() .. " toggles the menu.")
+        say("Editor ON. " .. menuKey:upper() .. " toggles the menu. " .. DyomEditorApi.toolsKey():upper() .. " opens Developer Tools.")
     else
         dyomCloseInspector()
         editor.tool,editor.placement = nil,nil
@@ -3270,8 +3277,8 @@ local function exitWithKey()
 end
 bindKey(exitKey,"down",exitWithKey)
 addCommandHandler("dyomexitkey",function(_,key)
-    if not key or key:lower() == "f1" or key:lower() == "f8" or key:lower() == "f5" or key:lower() == "f7" or key:lower() == menuKey then
-        return say("Usage: /dyomexitkey <key>. F1, F5, F7, F8 and the editor menu key are reserved.")
+    if not key or key:lower()==DyomEditorApi.toolsKey() or key:lower() == "f1" or key:lower() == "f8" or key:lower() == "f5" or key:lower() == "f7" or key:lower() == menuKey then
+        return say("Usage: /dyomexitkey <key>. F1, F5, F7, F8 and both menu keys are reserved.")
     end
     if key:lower() == exitKey:lower() then return end
     if bindKey(key,"down",exitWithKey) then
@@ -3289,6 +3296,7 @@ local function finishPlacement()
 end
 
 local function toggleEditorMenu()
+    if DyomTools and DyomTools.isOpen() then DyomTools.close(false) end
     if P.isOpen() or DyomPicker.isOpen() or isMTAWindowActive() or guiGetInputEnabled() then return end
     if not editor.active or editor.testing or dyomVehicleWorkshopOpen() or (dyomCameraBusy() and not dyomFreeCamActive()) then return end
     if editor.entityMove then return finishEntityMove() end
@@ -3314,7 +3322,24 @@ local reservedMenuKeys = {
     lctrl=true, rctrl=true, lalt=true, ralt=true, lshift=true, rshift=true,
 }
 
+local toolsKey="f2"
+local function toggleTools()
+    if DyomTools and not (dyomInputUses and dyomInputUses(toolsKey)) then DyomTools.toggle() end
+end
+local function setToolsKey(key)
+    if reservedMenuKeys[key] or key==menuKey or key==exitKey:lower() or key:match("^mouse") or key=="f11" then return false end
+    if key==toolsKey then return true end
+    if not bindKey(key,"down",toggleTools) then return false end
+    unbindKey(toolsKey,"down",toggleTools)
+    toolsKey=key
+    return true
+end
+bindKey(toolsKey,"down",toggleTools)
+local savedToolsKey=getPreference("toolsKey")
+if savedToolsKey and savedToolsKey~="u" then setToolsKey(savedToolsKey) end
+
 local function setMenuKey(key)
+    if key==toolsKey or key=="f11" then return false end
     if reservedMenuKeys[key] or key == exitKey:lower() or key:match("^mouse") then return false end
     if key == menuKey then return true end
     if not bindKey(key,"down",toggleEditorMenu) then return false end
@@ -3326,6 +3351,7 @@ end
 bindKey(menuKey,"down",toggleEditorMenu)
 local savedMenuKey = getPreference("menuKey")
 if savedMenuKey then setMenuKey(savedMenuKey) end
+if savedToolsKey=="u" and menuKey~="u" then setToolsKey("u") end
 
 bindKey("backspace","down",function()
     if not editor.active or editor.testing or dyomCameraBusy() or editor.tool ~= "patrolWaypoints"
@@ -3737,10 +3763,21 @@ DyomEditorApi = {
     closeEditor = function() executeCommandHandler("dyom") end,
     undo = function() history(true) end,
     redo = function() history(false) end,
-    freecam = function()
-        if dyomCameraBusy() then return end
-        layout.setVisible(false)
-        if not dyomStartFreeCam("Freecam",nil,showEditor) then showEditor() end
+    toolsKey = function() return toolsKey end,
+    setToolsKey = function(key)
+        if not setToolsKey(key) then return false end
+        return true,savePreference("toolsKey",toolsKey)
+    end,
+    addCamera = function(frame)
+        if not editor.active or editor.testing or #M.objectives>=100 then return say("Cannot add another objective.") end
+        local o={type="cutscene"}
+        local ok,reason=D.apply(D.objective("cutscene"),o,o)
+        if not ok then return say(reason) end
+        o.mode,o.cameraInterior,o.fov="static",frame.interior,frame.fov
+        o.cx,o.cy,o.cz,o.lx,o.ly,o.lz=unpack(frame)
+        layout.setVisible(true)
+        showCursor(true)
+        insertObjective(o,M.objectives[selectedIndex(gui.objectives)])
     end,
     -- editor preferences
     guides = function(value)

@@ -90,8 +90,10 @@ local function exercise(width,height,lang)
         assert(type(x)=="number" and type(y)=="number" and type(z)=="number")
         camera={x,y,z,tx,ty,tz}
     end
-    local clicks=0
+    function isCursorShowing() return cursor end
+    local clicks,hovers=0,0
     function playSound(path)
+        if path=="client/hover.mp3" then hovers=hovers+1; return {} end
         assert(path=="client/click.mp3")
         clicks=clicks+1
         return {}
@@ -184,6 +186,9 @@ local function exercise(width,height,lang)
     function DyomEditorApi.style() return style end
     function DyomEditorApi.setStyle(v) style=v; return true,true end
     function DyomEditorApi.textScale(v) percent=v or percent; return percent,true end
+    local toolsKey="f2"
+    function DyomEditorApi.toolsKey() return toolsKey end
+    function DyomEditorApi.setToolsKey(v) toolsKey=v; return true,true end
     function DyomEditorApi.menuKey() return menuKey end
     function DyomEditorApi.setMenuKey(v)
         if v=="f1" then return false end
@@ -332,6 +337,9 @@ local function exercise(width,height,lang)
     click("Modern","Nowoczesny")
     assert(style=="classic" and percent==100)
     click("Classic","Klasyczny")
+    click("F2","F2")
+    emit("onClientKey","f3",true)
+    assert(toolsKey=="f3" and menuKey=="u")
     click("U","U")
     emit("onClientKey","f1",true)
     home()
@@ -472,8 +480,10 @@ local function exercise(width,height,lang)
     for _,pair in ipairs({{"Co-op","Kooperacja"},{"Mission editor","Edytor misji"},{"My missions","Moje misje"},
         {"DYOM Legacy","DYOM Legacy"},{"Replays","Powtórki"},{"Settings","Ustawienia"},{"Log out","Wyloguj się"}}) do
         local pos=entry(unpack(pair))
+        local before=hovers
         mouseX,mouseY=pos.x/width,pos.y/height
-        draw()
+        draw(); draw(); draw()
+        assert(hovers==before+1)
         assert(arrow and math.abs(arrow[2]-pos.y)<0.01 and math.abs(bar.w-320*menuScale)<0.01)
     end
     mouseX,mouseY=nil,nil

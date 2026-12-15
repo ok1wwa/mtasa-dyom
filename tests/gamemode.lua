@@ -60,9 +60,19 @@ local function join(n)
     assert(p.screen=="login" and p.frozen and p.alpha==0 and not p.collisions)
     return p
 end
+function setPedWearingJetpack(p,on) p.jet=on end
+function isPedWearingJetpack(p) return p.jet==true end
+function setElementPosition(p,x,y,z) p.x,p.y,p.z=x,y,z end
+function getElementPosition(p) return p.x or 0,p.y or 0,p.z or 0 end
+local car
+function createVehicle(model) car={model=model}; return car end
+function destroyElement(el) el.removed=true end
+dofile("gamemode/tools_server.lua")
 local host,guest=join("Host"),join("Guest")
 emit(host,"editor",true)
 assert(host.dim==0 and not DyomGame.authorized(host))
+emit(host,"tool",0,"jetpack")
+assert(not host.jet)
 emit(host,"invite",DyomCore.RANDOM_KEY,guest)
 assert(not guest.invited)
 commands.dyomrejoin(host)
@@ -106,8 +116,48 @@ assert(host.account,"logout must not abandon an editor")
 local m={start={x=0,y=0,z=0,rot=0,int=0},player={skin=7,health=100,weapon=0,weapons=""},
     vehicles={},peds={},pickups={},objectives={{type="countdown",timeLimit=0,seconds=10}}}
 local shown=host.shown
+assert(not host.jet)
+emit(host,"tool",100,"jetpack")
+assert(host.jet)
+emit(host,"tool",100,"teleport",123,456,789,0)
+assert(host.x==123 and host.y==456)
+emit(host,"tool",100,"teleport",0/0,0,1,0)
+emit(host,"tool",100,"teleport",77,0,1,256)
+emit(host,"tool",101,"teleport",1,1,1,0)
+assert(host.x==123)
+emit(host,"tool",100,"back")
+assert(host.x==DyomConfig.editorSpawn[1])
+emit(host,"tool",100,"vehicle",411)
+assert(car.dim==100 and car.model==411)
+fileExists,getPedClothes=no,no
+local draft={name="Tools",player=m.player,start=m.start,peds={},vehicles={},pickups={},
+    objectives={{type="countdown",seconds=10},{type="countdown",seconds=10}}}
+emit(host,"test",draft)
+assert(DyomCore.running[host] and DyomCore.running[host].draftTest)
+assert(not host.jet and car.removed)
+timers[1200]()
+local first=DyomCore.running[host]
+assert(first.idx==1)
+emit(host,"tool",101,"skip",2)
+assert(first.idx==1)
+emit(host,"tool",101,"skip",1)
+assert(first.idx==2)
+emit(host,"tool",101,"restart",2)
+assert(DyomCore.running[host]~=first)
+timers[1200]()
+assert(DyomCore.running[host].idx==2 and DyomCore.running[host].draftTest)
+emit(host,"tool",100,"jetpack")
+assert(not host.jet)
+emit(host,"tool",host.dim,"jetpack")
+assert(host.jet)
+emit(host,"stop")
+assert(host.jet and host.dim==100)
+emit(host,"tool",100,"jetpack")
+assert(not host.jet)
 DyomCore.start(host,m,false)
 assert(host.dim==101)
+emit(host,"tool",101,"jetpack")
+assert(not host.jet,"a saved run from the editor must not grant tools")
 emit(guest,"editor",true)
 assert(guest.dim==102,"editor dimension was reused during a test")
 emit(host,"ready")
@@ -135,8 +185,29 @@ emit(host,"leaveLobby")
 assert(not guest.lobby and not host.lobby)
 emit(host,"invite",DyomCore.RANDOM_KEY,guest)
 commands.dyomjoin(guest)
+m.objectives={{type="keyInput",inputMode="Press key",inputKey="e",timeLimit=0},
+    {type="keyInput",inputMode="Type letters",inputLetters="GROVE",showLetters=true,timeLimit=0},
+    {type="countdown",timeLimit=0,seconds=10}}
 DyomCore.startForLobby(host,m,false)
+timers[1200]()
+local coop=DyomCore.running[host]
+local ticket=coop.lastObjective.input.ticket
+emit(guest,"keyInputDone",ticket,"a")
+assert(coop.idx==1)
+coop.downed[guest]=true
+emit(guest,"keyInputDone",ticket,"e")
+assert(coop.idx==1)
+coop.downed[guest]=nil
+emit(guest,"keyInputDone",ticket,"e")
+assert(coop.idx==2)
+emit(host,"keyInputDone",ticket,"GROVE")
+assert(coop.idx==2)
+emit(host,"keyInputDone",coop.lastObjective.input.ticket,"GROVE")
+assert(coop.idx==3)
 assert(host.dim==100 and host.dim==guest.dim and guest.alpha==255)
+emit(host,"tool",100,"jetpack")
+emit(guest,"tool",100,"jetpack")
+assert(not host.jet and not guest.jet)
 emit(guest,"stop")
 assert(guest.dim==0 and guest.frozen and host.dim==100)
 emit(host,"stop")
