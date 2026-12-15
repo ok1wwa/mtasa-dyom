@@ -81,7 +81,7 @@ local objectiveCategories = {
     {name="Original: Vehicles",label="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true}},
     {name="Optional: Events",label="Events",types={parallel=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true,picture=true}},
     {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true,pager=true,playerRoute=true,gunner=true}},
-    {name="Optional: Actors",label="Actors",types={stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
+    {name="Optional: Actors",label="Actors",types={photoDeadActor=true,stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
     {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true}},
     {name="Optional: Objects",label="Objects",types=O.OBJECTIVE_TYPES},
     {name="Original: Wanted",label="Police",types=DyomWanted.OBJECTIVE_TYPES},
@@ -209,6 +209,7 @@ local function describe(o)
             local who = (o.warpPlayer or 0) == 0 and "Team" or ("Player "..o.warpPlayer)
             d = who.." in Vehicle ID "..tostring(o.target)
         end
+    elseif t == "photoDeadActor" then d = "Photograph dead actor ID " .. tostring(o.target)
     elseif t == "destroy" then d = "Destroy Vehicle ID " .. tostring(o.target)
     elseif t == "cutscene" then d = "Cutscene: " .. tostring(o.mode) .. " (" .. tostring(o.seconds) .. "s)"
     elseif t == "vehicleRoute" and o.routeAction == "stop" then d = "Stop route"

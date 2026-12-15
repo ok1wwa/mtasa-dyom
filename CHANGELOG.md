@@ -5,6 +5,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+- **Optional: Actors** now includes **Photograph dead actor**. Set the actor ID and camera range. Any team member can take the photo once the actor is dead.
+
 - Pick-ups have a live Scale setting in General (0.1 to 5), available in solo and co-op missions.
 - Show picture supports animated GIFs from mission files and web links, including editor previews.
 
