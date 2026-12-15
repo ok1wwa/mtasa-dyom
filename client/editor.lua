@@ -606,6 +606,7 @@ function rebuildPreview()
         local ped = add(createPed(DyomMissionModels.id("actors",M.player.skin,M.player.customModel),position.x,position.y,position.z,position.rot),interior)
         if ped then
             previewClothes(ped)
+            P.lightPed(ped)
             setElementFrozen(ped,true)
             setElementCollisionsEnabled(ped,false)
             local equipped = D.initialEquipped(M.player)
@@ -624,6 +625,7 @@ function rebuildPreview()
         mapPoint(p,2,236,108,105,1)
         local e = add(createPed(DyomMissionModels.id("actors",p.model,p.customModel), p.x, p.y, p.z, p.rot),p.interior)
         if e then
+            P.lightPed(e)
             setElementFrozen(e,true)
             setElementCollisionsEnabled(e,false)
             if p.weapon > 0 then givePedWeapon(e,p.weapon,math.max(1,p.ammo or 1),true) end
@@ -832,6 +834,7 @@ addEventHandler("onClientRender", root, function()
                     local weapon = playerPlacement and fieldNum(gui.pWeapon,0) or (gui.actorPanel and gui.actorPanel.value("weapon") or 0)
                     local ammo = playerPlacement and fieldNum(gui.pAmmo,100) or (gui.actorPanel and gui.actorPanel.value("ammo") or 500)
                     if playerPlacement then previewClothes(placementVehicle) end
+                    P.lightPed(placementVehicle)
                     if weapon > 0 then givePedWeapon(placementVehicle,weapon,math.max(1,ammo),true) end
                 end
             end

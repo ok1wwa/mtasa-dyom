@@ -154,3 +154,31 @@ ped["dyom:anim"]={b="TEST",a="expired",t=1000,l=true,s=3000}
 setPedAnimation(ped)
 timers[1000]()
 assert(not ped.name,"expired finite loop restarted")
+
+-- The host can also lose a clip when a mission skin replaces the GTA ped.
+function isElementSyncer() return true end
+ped["dyom:missionModel"]={1,"detective",7}
+ped["dyom:anim"]={b="TEST",a="wave",n=5,t=2000,l=false,s=4500}
+local plays=0
+function setPedAnimation(e,b,a,time)
+    plays=plays+1
+    e.block,e.name,e.time=b,a,time
+end
+emit("onClientElementModelChange",7,20001)
+timers[50]()
+assert(ped.name=="wave" and ped.time==1500)
+emit("onClientElementDataChange","dyom:anim")
+timers[50]()
+assert(plays==1,"an active clip restarted")
+emit("onClientElementModelChange",20001,7)
+ped["dyom:anim"]={b="TEST",a="idle",n=6,t=-1,l=true,s=5000}
+ped.name=nil
+timers[50]()
+assert(not ped.name,"stale animation callback")
+timers[1000]()
+assert(ped.name=="idle","custom syncer loop was not repaired")
+ped.name=nil
+ped["dyom:missionModel"]=nil
+timers[1000]()
+assert(not ped.name,"standard syncer should be left alone")
+print("Custom actor animation recovery on the syncing client passed.")

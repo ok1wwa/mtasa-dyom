@@ -32,6 +32,11 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Model compatibility and Co-op fixes
 
+- Raised the mission file transfer limit from 768 KiB/s to 4 MiB/s per client. Binary 1 MiB chunks avoid Base64 overhead and halve the number of requests for large files. The next queued file can start immediately, and a busy transfer retries after 100 ms.
+- The editor uses the skin browser's neutral lighting for frozen actor and player previews, including placement. In-game lighting stays unchanged.
+- Check for missing actor animations after a mission skin swap or a new clip arrives, including on the client controlling the actor. Restore only the current clip for its remaining time and recover interrupted loops.
+- Added tests for binary transfers across chunk boundaries, repeat plays with warm and on-disk caches, individual changed or damaged files, preview lighting and custom actor animations.
+
 - Wait a full client frame before releasing a model, its DFF and its TXD. Detach any remaining preview elements first. This avoids freeing a model in the same frame as `destroyElement` on older MTA builds.
 - Discard unused browser previews and cancel pending installations when the selection changes. Keep shared models in use by the editor. Recognise GTA vehicle names via a lookup of valid IDs to avoid debug errors for arbitrary filenames.
 - Accept DFFs with a leading RenderWare UV animation dictionary. Check both chunk lengths and reject incomplete data.

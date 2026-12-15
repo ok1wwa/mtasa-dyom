@@ -17,12 +17,11 @@ function triggerClientEvent(target,event,_,...)
     end
     return true
 end
-function triggerLatentClientEvent(player,event,_,__,...)
+function triggerLatentClientEvent(player,event,rate,__,...)
+    assert(rate==4*1024*1024)
     return triggerClientEvent(player,event,...)
 end
 function getLatentEventHandles() return {} end
-function encodeString(_,bytes) return bytes end
-decodeString=encodeString
 function hash(_,bytes) return ("%064x"):format(bytes:byte(-1)) end
 function getVehicleNameFromModel(id) if id==411 then return "Infernus" end end
 local files={}
@@ -32,6 +31,9 @@ for i,name in ipairs({"411_red","411_blue"}) do
         files[path]=string.char(kind).."\0\0\0\1\0\0\0\0\0\0\0"..string.char(64+i)
     end
 end
+-- A binary DFF that crosses a 1 MiB boundary, including embedded zeroes.
+local large="missions/demo/vehicles/411_red.dff"
+files[large]="\16\0\0\0\1\0\16\0\0\0\0\0"..string.rep("\0\255",524288).."A"
 function pathIsDirectory(path) return path=="missions/demo/vehicles" end
 function pathListDir(path)
     local names={}
@@ -45,10 +47,11 @@ function fileGetSize(data) return #data end
 function fileRead(data) return data end
 function fileClose() end
 
-local function attach(player,first,reject)
-    local localFiles={}
+local function attach(player,first,reject,cache)
+    local localFiles=cache or {}
     local red,blue={model=411},{model=411}
     local c=setmetatable({events={},red=red,blue=blue,downloads=0},{__index=_G})
+    c.cache=localFiles
     clients[player]=c
     function c.addEventHandler(name,_,fn) c.events[name]=fn end
     function c.addCommandHandler() end
@@ -63,6 +66,8 @@ local function attach(player,first,reject)
         if ms<1000 then enqueue(fn,...) end
     end
     function c.fileExists(path) return localFiles[path]~=nil end
+    function c.fileOpen(path) return localFiles[path] end
+    function c.fileDelete(path) localFiles[path]=nil end
     function c.fileCreate(path) return path end
     function c.fileWrite(path,data) localFiles[path]=data; return #data end
     function c.getElementsByType(kind) return kind=="vehicle" and {red,blue} or {} end
@@ -91,10 +96,14 @@ local host,guest={name="Host"},{name="Guest"}
 local a,b=attach(host,20000),attach(guest,22000,"A")
 local mission={start={x=0,y=0,z=0,rot=0,int=0},player={skin=7,health=100,weapon=0,weapons=""},
     vehicles={},peds={},pickups={},objectives={{type="countdown",timeLimit=0,seconds=10}}}
-local package={used={}}
-DyomPackages.prepareVisuals("demo",{player={},objectives={},vehicles={
-    {model=411,customModel="411_red"},{model=411,customModel="411_blue"}}},package)
-assert(#package.used==4)
+local function scan()
+    local package={used={}}
+    DyomPackages.prepareVisuals("demo",{player={},objectives={},vehicles={
+        {model=411,customModel="411_red"},{model=411,customModel="411_blue"}}},package)
+    assert(#package.used==4)
+    return package
+end
+local package=scan()
 DyomCore.start(host,mission,false,{guest},false,nil,nil,package)
 local session=DyomCore.running[host]
 assert(session.dim==100 and not host.dim)
@@ -102,7 +111,9 @@ flush()
 assert(not next(session.pendingAssets) and not host.dim)
 timers[250]()
 flush()
-assert(a.downloads==4 and b.downloads==4)
+assert(a.downloads==5 and b.downloads==5)
+local largePath="mission_asset_cache/"..hash("sha256",files[large])..".dff"
+assert(a.cache[largePath]==files[large] and b.cache[largePath]==files[large])
 assert(a.red.model==411 and b.red.model==411)
 assert(a.blue.model>20000 and b.blue.model>22000 and a.blue.model~=b.blue.model)
 assert(host.dim==100 and guest.dim==100)
@@ -116,3 +127,26 @@ flush()
 assert(back.dim==100 and session.members[1]==back)
 assert(a.red.model==411 and a.blue.model==411 and c.red.model==411 and c.blue.model==411)
 print("Two-client transfer, different local IDs, shared model failures and Co-op rejoin passed.")
+
+-- Replay the same mission with a warm client and a new Lua VM using the
+-- previous guest's disk cache. Neither should request a single chunk.
+local function restart()
+    DyomCore.start(host,mission,false,{back},false,nil,nil,scan())
+    flush()
+    timers[250]()
+    flush()
+    assert(not DyomCore.running[host].pendingAssets)
+end
+c=attach(back,26000,nil,c.cache)
+restart()
+assert(a.downloads==5 and c.downloads==0)
+-- Corrupt just one file between client sessions. Re-fetch only that file.
+c.cache["mission_asset_cache/"..hash("sha256","A")..".txd"]="broken"
+c=attach(back,28000,nil,c.cache)
+restart()
+assert(a.downloads==5 and c.downloads==1)
+print("Restart used memory and disk caches without downloads. One damaged file triggered one request.")
+files["missions/demo/vehicles/411_blue.txd"]=files["missions/demo/vehicles/411_blue.txd"]:sub(1,-2).."C"
+restart()
+assert(a.downloads==6 and c.downloads==2)
+print("One modified asset caused just one new request per client.")

@@ -7,7 +7,8 @@ local coverLimit = 512 * 1024
 local textLimit = 64 * 1024
 local packageLimit = audioLimits.totalBytes
 local maxTracks = audioLimits.files
-local chunkSize = 512 * 1024
+local chunkSize = DyomOptions.assetChunkBytes
+local transferRate = 4 * 1024 * 1024
 local formats = {mp3=true,ogg=true,wav=true}
 local grants = setmetatable({},{__mode="k"})
 local runWait = setmetatable({},{__mode="k"})
@@ -348,8 +349,8 @@ addEventHandler("dyom:requestMissionAsset",resourceRoot,function(token,offset)
     local chunk = entry.blob.data:sub(offset+1,offset+chunkSize)
     local known = {}
     for _,handle in ipairs(getLatentEventHandles(p) or {}) do known[handle] = true end
-    if not triggerLatentClientEvent(p,"dyom:missionAsset",768*1024,false,resourceRoot,
-        token,offset,entry.size,encodeString("base64",chunk)) then
+    if not triggerLatentClientEvent(p,"dyom:missionAsset",transferRate,false,resourceRoot,
+        token,offset,entry.size,chunk) then
         return fail()
     end
     -- Only a new chunk of a granted run file counts as progress. Retries,
