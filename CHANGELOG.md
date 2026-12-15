@@ -5,6 +5,9 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+- Pick-ups have a live Scale setting in General (0.1 to 5), available in solo and co-op missions.
+- Show picture supports animated GIFs from mission files and web links, including editor previews.
+
 - Actors and the player can use different DFF/TXD appearances for the same weapon ID. Both editor styles support selection, and co-op clients share fallback decisions.
 - The mission guides in `actors/`, `vehicles/` and `weapons/` now list IDs and names. Saving updates untouched templates and preserves edited guides.
 

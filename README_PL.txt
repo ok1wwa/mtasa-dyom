@@ -26,7 +26,7 @@ Zmiany w 0.9.4 – Mission Assets
   Bez prefiksu sprawdź lub wybierz bazę w katalogu. Zadbaj o zgodność
   typu pojazdu i liczby miejsc. Warsztat blokuje montaż części w takich
   pojazdach. Kolory, malowania, tablice i drzwi zależą od modelu.
-- Wstaw pliki PNG lub JPG do images/. W celu Show picture kliknij Files,
+- Wstaw pliki PNG, JPG lub GIF (również animowane) do images/. W celu Show picture kliknij Files,
   wybierz zdjęcie i sprawdź je przyciskiem Preview picture. Linki nadal działają.
 - Łączny limit dla modeli i obrazów wynosi 128 plików i 64 MiB na misję.
   Jeden DFF lub TXD może mieć do 12 MiB, a obraz do 4 MiB.

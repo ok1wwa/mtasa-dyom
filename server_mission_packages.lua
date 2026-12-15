@@ -447,6 +447,8 @@ Missing keys use the original text. Keys here override matching keys in text/.
 
 -- Only upgrade untouched templates. A mission author may keep notes here.
 local previous={["README.txt"]=guides["README.txt"]:gsub("weapons/ +Weapon variants for actors and players\n","")}
+previous["images/README.txt"]=guides["images/README.txt"]
+guides["images/README.txt"]=guides["images/README.txt"]:gsub("PNG or JPG","PNG, JPG or GIF")
 local function appendIDs(dir,header,rows)
     local path=dir.."/README.txt"
     previous[path]=guides[path]
@@ -486,6 +488,7 @@ end
 
 local limits = DyomOptions.visualLimits
 local function headerOK(data,ext)
+    if ext=="gif" then return DyomOptions.gifSize(data)~=nil end
     if ext=="png" then return data:sub(1,8)=="\137PNG\r\n\26\n" and data:sub(13,16)=="IHDR" end
     if ext=="jpg" or ext=="jpeg" then return data:sub(1,3)=="\255\216\255" end
     -- A DFF can have a UV animation dictionary before the RenderWare clump.
@@ -529,7 +532,7 @@ function P.visuals(folder,update,refs,retain)
             local stem,ext=name:match("^(.+)%.(%w+)$")
             ext=ext and ext:lower()
             local image=dir=="images"
-            if ((image and (ext=="png" or ext=="jpg" or ext=="jpeg"))
+            if ((image and (ext=="gif" or ext=="png" or ext=="jpg" or ext=="jpeg"))
                 or (not image and (ext=="dff" or ext=="txd"))) and pathIsFile(path.."/"..name) then
                 count=count+1
                 if count>limits.files then return nil,"Too many model and image files (maximum "..limits.files..")." end
