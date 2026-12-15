@@ -721,6 +721,7 @@ function rebuildPreview()
             editor.previewArrow("pickups",e,pk)
             if getElementType(e) == "object" then
                 setElementCollisionsEnabled(e,false)
+                setObjectScale(e,pk.scale or 1)
                 setElementRotation(e,0,0,pk.rot or 0)
             end
         end
@@ -830,6 +831,7 @@ addEventHandler("onClientRender", root, function()
                 placementVehicle = createMarker(0,0,0,"cylinder",0.7,70,200,255,100)
             elseif placementKind == "pickup" or move and move.group=="pickups" then
                 if placementModel then placementVehicle = createObject(placementModel,0,0,0) end
+                if move and isElement(placementVehicle) then setObjectScale(placementVehicle,move.draft.scale or 1) end
             else
                 local appearance=playerPlacement and M.player or move and move.draft or gui.actorPanel
                 placementVehicle = createPed(DyomMissionModels.id("actors",placementModel,appearance and appearance.customModel),0,0,0,placementRotation)
@@ -2368,7 +2370,7 @@ local function buildPickups(page)
     end
     local form=DyomItemPanel.create(page,{
         title="pick-ups",fields=D.pickups,labels={name="Pick-up name",model="Model ID",weapon="Weapon"},
-        groups={{name="General",keys={"name","kind","model","spawn","hide","respawn"}},
+        groups={{name="General",keys={"name","kind","model","scale","spawn","hide","respawn"}},
             {name="Contents",keys={"weapon","ammo","amount"}},
             {name="Marker",keys={"arrow","arrowSize","arrowColor"}}},
         say=say,rows=function() return M.pickups end,add=browse,
@@ -2383,9 +2385,12 @@ local function buildPickups(page)
         preview=function(key,value,draft)
             local e=previewElements.pickups[layout.pickupIndex]
             if key:match("^arrow") then return editor.previewArrow("pickups",e,draft) end
+            if not isElement(e) then return end
+            if key=="scale" then return setObjectScale(e,value) end
             if key~="model" and key~="kind" and key~="weapon" then return end
             local model=gui.pickupRow(draft).model
-            if isElement(e) and model then setElementModel(e,model) end
+            if model then setElementModel(e,model) end
+            setObjectScale(e,draft.scale or 1)
         end,
         onLoad=function(id,item)
             local e=previewElements.pickups[id]
@@ -2393,6 +2398,7 @@ local function buildPickups(page)
                 editor.previewArrow("pickups",e,item)
                 local model=gui.pickupRow(item).model
                 if model and model~=getElementModel(e) then setElementModel(e,model) end
+                setObjectScale(e,item.scale or 1)
             end
         end,
         details=function(id) editRow("pickups",id) end,

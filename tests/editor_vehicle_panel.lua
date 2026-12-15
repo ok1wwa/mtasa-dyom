@@ -95,7 +95,7 @@ dofile("client/editor_item_panel.lua")
 local page=element("parent")
 local items={{name="Aid",kind="health",model=1240},{name="Cash",kind="object",model=1212}}
 local form=DyomItemPanel.create(page,{title="pick-ups",fields=DyomOptions.pickups,
-    groups={{name="General",keys={"name","kind","model","spawn","hide","respawn"}},
+    groups={{name="General",keys={"name","kind","model","scale","spawn","hide","respawn"}},
         {name="Contents",keys={"weapon","ammo","amount"}}},
     rows=function() return items end,caption=function(p) return p.name end,
     objectives=function() return {"Start","End"} end,say=noop,
@@ -106,6 +106,19 @@ local function click(label)
     end
     error(label)
 end
+local size=form.fields.scale.control
+assert(form.read().scale==1)
+for _,bad in ipairs({"0","5.1","abc"}) do
+    guiSetText(size,bad)
+    assert(not form.read())
+end
+guiSetText(size,"1.75")
+assert(form.draftRow(1).scale==1.75 and not items[1].scale)
+click("Apply changes")
+assert(items[1].scale==1.75)
+guiSetText(size,"0.1")
+click("Cancel")
+assert(form.read().scale==1.75)
 local respawn=form.fields.respawn.control
 assert(respawn.kind=="edit" and guiGetText(respawn)=="0")
 for _,bad in ipairs({"","-1","1.5","abc","2147484"}) do

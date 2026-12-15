@@ -922,7 +922,7 @@ local function personalPickup(s,list,data,onCollect)
     local amount = kind == 3 and (pickupModels[data.kind] or data.model) or (kind == 2 and data.weapon or data.amount)
     local claimed = {}
     local function visuals(player,visible)
-        triggerClientEvent(player,"dyom:personalPickup",resourceRoot,shape,visible,kind,amount,data.rot)
+        triggerClientEvent(player,"dyom:personalPickup",resourceRoot,shape,visible,kind,amount,data.rot,data.scale)
         local mark = s.marks.pickups[data.index]
         if isElement(mark) then setElementVisibleTo(mark,player,visible) end
         if not visible then
@@ -966,7 +966,7 @@ local function personalPickup(s,list,data,onCollect)
     end)
     eachParticipant(s,function(player)
         local restored = s.restoring and data.index and s.collected[data.index]
-        claimed[player] = data.respawn == 0 and restored and restored[player] or nil
+        claimed[player] = data.respawn == 0 and (restored == true or restored and restored[player]) or nil
         visuals(player,not claimed[player])
     end)
     -- One-time pickups stay claimed after a reconnect.
@@ -988,10 +988,15 @@ local function personalPickup(s,list,data,onCollect)
 end
 
 local function startPickup(s, data, index)
-    if s.personalPickups then
-        local row = {x=data.x,y=data.y,z=data.z,interior=data.interior,kind=data.kind,model=data.model,
+    -- Native pickups cannot be scaled. Reuse the co-op collection zone with a client-side model.
+    if s.personalPickups or (data.scale or 1) ~= 1 then
+        local row = {scale=data.scale,x=data.x,y=data.y,z=data.z,interior=data.interior,kind=data.kind,model=data.model,
             weapon=data.weapon,amount=data.amount,ammo=data.ammo,rot=data.rot,respawn=data.respawn,index=index}
         return personalPickup(s,s.all,row,function(player)
+            if not s.personalPickups then
+                s.collected[index] = true
+                return
+            end
             s.collected[index] = s.collected[index] or {}
             s.collected[index][player] = true
         end)
