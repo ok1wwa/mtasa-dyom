@@ -182,7 +182,7 @@ end
 -------------------------------------------------------------------------------
 -- Starting / stopping a cutscene
 -------------------------------------------------------------------------------
-local lastCutsceneEnd
+local FADE_IN_MS = 600
 
 function dyomStartCutscene(o, actor, opts)
     if free or type(o) ~= "table" then return false end
@@ -200,6 +200,7 @@ function dyomStartCutscene(o, actor, opts)
         frames[#frames+1] = {o.ex,o.ey,o.ez,o.elx,o.ely,o.elz,DyomOptions.cameraEndFov(o)}
         cut.frames = frames
     end
+    if o.fade then cut.fadeMs = FADE_IN_MS end
     dyomCutsceneActive = true
     engage()
     if opts.preview and type(o.sound) == "string" and o.sound ~= "" then
@@ -249,15 +250,10 @@ function dyomStartCutscene(o, actor, opts)
                 if isTimer(timer) then killTimer(timer) end
                 c.waitingLoad = false
                 c.t0 = getTickCount()
-                c.fadeMs = 500
                 triggerServerEvent("dyom:cutsceneReady",resourceRoot,o.objective)
             end
         end,100,0)
         c.loadTimer=timer
-    -- "Fade in": only a short fade in when a cutscene sequence begins. There is no fade out and no
-    -- black flash between consecutive cutscenes (that blinking was distracting).
-    elseif o.fade and (opts.preview or getTickCount()-(lastCutsceneEnd or 0) > 400) then
-        cut.fadeMs = 600
     end
     return true
 end
@@ -269,7 +265,6 @@ function dyomStopCutscene()
     if c.loadTimer and isTimer(c.loadTimer) then killTimer(c.loadTimer) end
     DyomAudio.stop(c.audio)
     dyomCutsceneActive = false
-    if not c.preview then lastCutsceneEnd = getTickCount() end
     if not free then
         setCameraTarget(localPlayer)
         disengage()
@@ -582,7 +577,7 @@ addEventHandler("onClientRender", root, function()
         -- Native fadeCamera also fades GTA audio. Keep the overlay local to this shot
         -- so skipping, replacing or cancelling it immediately clears the screen.
         if cut.waitingLoad or cut.fadeMs then
-            local elapsed = (getTickCount() - cut.t0) % 4294967296
+            local elapsed = cut.waitingAudio and 0 or (getTickCount() - cut.t0) % 4294967296
             if cut.waitingLoad or elapsed < cut.fadeMs then
                 local alpha = cut.waitingLoad and 255 or math.floor(255 * (1 - elapsed / cut.fadeMs))
                 dxDrawRectangle(0, 0, sw, sh, tocolor(0, 0, 0, alpha), false)

@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## Unreleased
+
+- Fixed **Fade in at start** for consecutive cutscenes. Each shot now follows its own setting. The 0.6-second fade starts when the map is ready or preview audio finishes loading. With the option off, the picture appears immediately after loading.
+
 ## 0.9.5 - Gamemode Foundation
 
 ### Hosting and accounts
