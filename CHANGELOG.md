@@ -5,11 +5,6 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
-- **Optional: Actors** now includes **Photograph dead actor**. Set the actor ID and camera range. Any team member can take the photo once the actor is dead.
-
-- Pick-ups have a live Scale setting in General (0.1 to 5), available in solo and co-op missions.
-- Show picture supports animated GIFs from mission files and web links, including editor previews.
-
 - Actors and the player can use different DFF/TXD appearances for the same weapon ID. Both editor styles support selection, and co-op clients share fallback decisions.
 - The mission guides in `actors/`, `vehicles/` and `weapons/` now list IDs and names. Saving updates untouched templates and preserves edited guides.
 
@@ -17,6 +12,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Added
 
+- Both editor styles now preview weather and time changes as you edit them. The preview resumes after a mission test. Closing the editor restores the original weather and time.
+- **Pick-ups → General → Scale** lets you preview sizes from 0.1 to 5 in real time. The chosen size applies in solo and co-op missions. Existing pick-ups keep their default scale of 1.
+- **Show picture** plays animated GIFs from the mission’s `images/` folder or a web link. **Preview picture** shows the animation with the selected position, size and fade settings.
+- **Optional: Actors → Photograph dead actor** lets you choose an actor ID and set the camera range from 3 to 100 metres. Any team member with a camera can complete the objective once the actor is dead.
 - **Optional: Player** now includes **Pager**. The pager slides in from the left as it fades in, scrolls the message from right to left, then slides back out and fades away.
   Set the duration and choose **Beeper 220**, **Blue** or **Sumo Wordman** from the **Pager skin** dropdown. Messages support translation keys. Co-op players who rejoin mid-message see it at the current scroll position.
 
