@@ -4296,7 +4296,7 @@ DyomGame.on("dyom:requestList", resourceRoot, function(explicit)
     recent[requestKind] = now
     lastListRequest[client] = recent
     local index,count,skipped,reason = refreshLibrary()
-    sendList(client,index,explicit == "coop" and "dyom:coopList" or nil)
+    sendList(client,index,explicit == "coop" and "dyom:coopList" or explicit == "home" and "dyom:homeList" or nil)
     if explicit == true then
         if reason then return msg(client,reason) end
         msg(client,("Library refreshed. Imported: %d. Skipped: %d."):format(count,skipped))
@@ -4668,7 +4668,7 @@ DyomGame.on("dyom:load", resourceRoot, function(key)
     end
 end)
 
-DyomGame.on("dyom:delete", resourceRoot, function(key)
+DyomGame.on("dyom:delete", resourceRoot, function(key,origin)
     local p = client
     if source ~= resourceRoot or not p or occupied(p) or not validLibraryKey(key) then return end
     local index = loadIndex()
@@ -4694,7 +4694,7 @@ DyomGame.on("dyom:delete", resourceRoot, function(key)
         triggerClientEvent(p,"dyom:missionPackageSaved",resourceRoot,false,false)
     end
     msg(p, "Deleted '" .. tostring(info.name) .. "'.")
-    sendList(p)   -- refresh the list on the client
+    sendList(p,nil,origin=="home" and "dyom:homeList" or nil)
 end)
 
 -- Hooks for the stealth camera module (server_cameras.lua) and the legacy player (server_legacy.lua)

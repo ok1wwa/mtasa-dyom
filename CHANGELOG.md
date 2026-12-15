@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.8 - Gamemode Foundation
+
+- The main menu uses a charcoal panel, cream Bungee lettering and a gold highlight with an arrow. Sign-in, registration, co-op, replays and settings share the same style.
+- Play missions, My missions and DYOM Legacy now open over the panorama. The editor keeps its own Modern and Classic interfaces.
+
 ## 0.9.5.7 - Gamemode Foundation
 
 - The editor previews changes to weather, hour and minute as you edit them. A mission test temporarily takes over the environment. The preview resumes after the test, and closing the editor restores the original weather and clock.

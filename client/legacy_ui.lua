@@ -31,6 +31,7 @@ DyomHome.legacyOpen = function() return isElement(win) end
 DyomHome.closeLegacy = function() if isElement(win) then closeWindow() end end
 
 local function openWindow()
+    if DyomHome.inMenu() then return DyomHome.showLibrary("legacy") end
     if not DyomHome.loggedIn() or DyomReplay.playing or DyomEditorApi.listOpen() or DyomEditorApi.testing() then return end
     if isElement(win) then return closeWindow() end
     local w, h = 560, 420

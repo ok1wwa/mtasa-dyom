@@ -100,12 +100,12 @@ local function drawPicker(ui,x,y)
     local pages=math.max(1,math.ceil(#rows/perPage))
     page=math.min(page,pages)
     local title=picker=="mission" and tr("Choose a mission","Wybierz misję") or tr("Choose a player","Wybierz gracza")
-    label(title,x,y,w,38,ui.white,1.45,"center")
+    ui.title(title,x,y,w)
     if pages>1 then
         button("prev","<",x,y+48,44,32,"row")
         button("next",">",x+w-44,y+48,44,32,"row")
     end
-    label(page.." / "..pages,x+48,y+48,w-96,32,ui.mint,1.08,"center")
+    label(page.." / "..pages,x+48,y+48,w-96,32,ui.gold,1.08,"center")
     if #rows==0 then
         label(picker=="mission" and tr("No saved missions","Brak zapisanych misji") or tr("No other players","Brak innych graczy"),
             x,y+95,w,36,ui.soft,1.15,"center")
@@ -115,12 +115,12 @@ local function drawPicker(ui,x,y)
         if not row then break end
         local top=y+92+(i-1)*49
         -- Bind to the item itself so a join or quit cannot redirect a click.
-        button({item=row},"",x,top,w,43,(row==mission or row==player) and "selected" or "row")
+        local active=button({item=row},"",x,top,w,43,(row==mission or row==player) and "selected" or "row")
         if picker=="mission" then
-            label(row.name,x+10,top,w-20,23,ui.white,1.1)
-            label((row.author or "?").."   ·   "..tr("Objectives","Cele").." "..(row.count or 0),x+10,top+22,w-20,19,ui.soft,0.93)
+            label(row.name,x+10,top,w-20,23,active and ui.ink or ui.white,1.1)
+            label((row.author or "?").."   ·   "..tr("Objectives","Cele").." "..(row.count or 0),x+10,top+22,w-20,19,active and ui.ink or ui.soft,0.93)
         else
-            label(name(row),x+10,top,w-20,43,ui.white,1.12)
+            label(name(row),x+10,top,w-20,43,active and ui.ink or ui.white,1.12)
         end
     end
 end
@@ -133,10 +133,11 @@ function C.draw(ui,x,y)
     local joined=1
     for _,row in ipairs(members) do if row.joined then joined=joined+1 end end
     local hosting=not guest()
-    label(tr("Co-op","Kooperacja"),x,y,w,38,ui.white,1.55,"center")
+    ui.title(tr("Co-op","Kooperacja"),x,y,w)
     local function option(title,id,value,offset,enabled)
         label(title,x,y+offset,150,37,ui.white,1.08)
-        if enabled then button(id,value,x+154,y+offset,w-154,37,"row")
+        local custom=id=="mission" and mission or id=="player" and player
+        if enabled then button(id,value,x+154,y+offset,w-154,37,custom and "value" or "row")
         else label(value,x+154,y+offset,w-154,37,ui.soft,1.07,"center") end
     end
     option(tr("Mission","Misja"),"mission",lobby and lobby.name or mission and mission.name or tr("Select mission","Wybierz misję"),46,not lobby)
@@ -146,14 +147,14 @@ function C.draw(ui,x,y)
         option(tr("Random skins","Losowe skiny"),"skins",randomSkins and tr("On","Wł.") or tr("Off","Wył."),134,true)
     end
     local top=y+(hosting and 183 or 94)
-    label(("Lobby   %d / 4"):format(joined),x,top,w,27,ui.mint,1.12,"center")
+    label(("Lobby   %d / 4"):format(joined),x,top,w,27,ui.gold,1.12,"center")
     local function member(i,n,status,col)
         label(n,x+6,top+29+i*24,w-154,24,ui.white,1)
         label(status,x+w-146,top+29+i*24,140,24,col,1,"right")
     end
-    member(0,name(lobby and lobby.host or localPlayer),tr("Host","Gospodarz"),ui.mint)
+    member(0,name(lobby and lobby.host or localPlayer),tr("Host","Gospodarz"),ui.gold)
     for i,row in ipairs(members) do
-        member(i,name(row.player),row.joined and (tr("Joined","Dołączył").." · "..row.number) or tr("Invited","Zaproszono"),row.joined and ui.mint or ui.soft)
+        member(i,name(row.player),row.joined and (tr("Joined","Dołączył").." · "..row.number) or tr("Invited","Zaproszono"),row.joined and ui.gold or ui.soft)
     end
     local errorText=errors[message]
     local hint=errorText and tr(unpack(errorText)) or guest() and tr("Waiting for the host","Oczekiwanie na gospodarza")
