@@ -226,7 +226,6 @@ function dyomStartCutscene(o, actor, opts)
     if o.loadFirst and not opts.preview then
         local c = cut
         c.waitingLoad = true
-        fadeCamera(false,0)
         local begun = getTickCount()
         local function solid(x,y,z)
             if not x or (math.abs(x)+math.abs(y or 0)) < 1 then return false end
@@ -250,7 +249,7 @@ function dyomStartCutscene(o, actor, opts)
                 if isTimer(timer) then killTimer(timer) end
                 c.waitingLoad = false
                 c.t0 = getTickCount()
-                fadeCamera(true,0.5)
+                c.fadeMs = 500
                 triggerServerEvent("dyom:cutsceneReady",resourceRoot,o.objective)
             end
         end,100,0)
@@ -258,8 +257,7 @@ function dyomStartCutscene(o, actor, opts)
     -- "Fade in": only a short fade in when a cutscene sequence begins. There is no fade out and no
     -- black flash between consecutive cutscenes (that blinking was distracting).
     elseif o.fade and (opts.preview or getTickCount()-(lastCutsceneEnd or 0) > 400) then
-        fadeCamera(false,0)
-        fadeCamera(true,0.6)
+        cut.fadeMs = 600
     end
     return true
 end
@@ -272,7 +270,6 @@ function dyomStopCutscene()
     DyomAudio.stop(c.audio)
     dyomCutsceneActive = false
     if not c.preview then lastCutsceneEnd = getTickCount() end
-    if c.o and (c.o.fade or c.o.loadFirst) then fadeCamera(true,0) end
     if not free then
         setCameraTarget(localPlayer)
         disengage()
@@ -582,6 +579,17 @@ addEventHandler("onClientRender", root, function()
     end
 
     if cut then
+        -- Native fadeCamera also fades GTA audio. Keep the overlay local to this shot
+        -- so skipping, replacing or cancelling it immediately clears the screen.
+        if cut.waitingLoad or cut.fadeMs then
+            local elapsed = (getTickCount() - cut.t0) % 4294967296
+            if cut.waitingLoad or elapsed < cut.fadeMs then
+                local alpha = cut.waitingLoad and 255 or math.floor(255 * (1 - elapsed / cut.fadeMs))
+                dxDrawRectangle(0, 0, sw, sh, tocolor(0, 0, 0, alpha), false)
+            else
+                cut.fadeMs = nil
+            end
+        end
         local text = DyomMissionAssets.translate(cut.o.text,cut.o.translations)
         if text and text ~= "" then
             local bottom = sh - sh * 0.11 * barsAmount - 18

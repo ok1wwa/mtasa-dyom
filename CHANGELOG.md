@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.14 - Gamemode Foundation
+
+- Fly and No clip now follow camera pitch when moving forward or backward. Strafing stays horizontal, including at vertical camera angles.
+- Cutscene loading and fade-ins now use a visual overlay to keep GTA sound levels intact. Skipping or interrupting a shot removes its overlay immediately.
+
 ## 0.9.5.13 - Gamemode Foundation
 
 - F2 opens Developer Tools during editing and solo draft tests. Settings includes a separate key binding. Freecam and Jetpack moved here from the editor.

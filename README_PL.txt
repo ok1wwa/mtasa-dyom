@@ -1,5 +1,12 @@
-DYOM MTA 0.9.5.13 – Gamemode Foundation
+DYOM MTA 0.9.5.14 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.14
+- W trybach Fly i No clip przytrzymaj W i skieruj kamerę w górę lub w dół,
+  żeby zmienić wysokość lotu. S działa w przeciwnym kierunku. A i D
+  przesuwają postać w poziomie. Spacja i lewy Ctrl zmieniają wysokość.
+- Przyciemnienie obrazu podczas ładowania i na początku cutscenki
+  nie zmienia głośności dźwięków GTA.
 
 Zmiany w 0.9.5.13
 - F2 otwiera Narzędzia twórcy w edytorze i podczas testu własnego szkicu.
