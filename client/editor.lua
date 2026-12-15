@@ -627,6 +627,7 @@ function rebuildPreview()
         local e = add(createPed(DyomMissionModels.id("actors",p.model,p.customModel), p.x, p.y, p.z, p.rot),p.interior)
         if e then
             P.lightPed(e)
+            if p.model==0 and not p.customModel then V.style(e,p.clothes) end
             setElementFrozen(e,true)
             setElementCollisionsEnabled(e,false)
             DyomMissionModels.previewWeapon(e,p.customWeapon)
@@ -836,7 +837,10 @@ addEventHandler("onClientRender", root, function()
                     local weapon = playerPlacement and fieldNum(gui.pWeapon,0) or (gui.actorPanel and gui.actorPanel.value("weapon") or 0)
                     local ammo = playerPlacement and fieldNum(gui.pAmmo,100) or (gui.actorPanel and gui.actorPanel.value("ammo") or 500)
                     DyomMissionModels.previewWeapon(placementVehicle,appearance and appearance.customWeapon)
-                    if playerPlacement then previewClothes(placementVehicle) end
+                    if playerPlacement then previewClothes(placementVehicle)
+                    elseif placementModel==0 and appearance and not appearance.customModel then
+                        V.style(placementVehicle,move and (move.draft.clothes or "") or gui.actorPanel.value("clothes"))
+                    end
                     P.lightPed(placementVehicle)
                     if weapon > 0 then givePedWeapon(placementVehicle,weapon,math.max(1,ammo),true) end
                 end
@@ -2131,6 +2135,9 @@ local function buildActorPanel(tActors,scale)
             local ped=previewElements.peds[index]
             if key:match("^arrow") then return editor.previewArrow("peds",ped,draft) end
             if key=="model" and isElement(ped) then setElementModel(ped,DyomMissionModels.id("actors",value,draft.customModel)) end
+            if (key=="model" or key=="clothes") and isElement(ped) and draft.model==0 and not draft.customModel then
+                V.style(ped,draft.clothes)
+            end
             if (key=="model" or key=="weapon" or key=="ammo") and isElement(ped) then
                 DyomMissionModels.previewWeapon(ped,draft.customWeapon)
                 if (draft.weapon or 0)>0 then givePedWeapon(ped,draft.weapon,math.max(1,draft.ammo or 1),true)

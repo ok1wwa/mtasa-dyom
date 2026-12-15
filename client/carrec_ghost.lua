@@ -81,6 +81,7 @@ local function ghostPed(row, points, loop, gait)
     local ped = createPed(DyomMissionModels.id("actors",row.model or 0,row.customModel), points[1][1], points[1][2], points[1][3])
     if not ped then return end
     placeInWorld(ped, row.interior)
+    if row.model==0 and not row.customModel then DyomPlayerPreview.style(ped,row.clothes) end
     setElementFrozen(ped, true)
     setPedAnimation(ped, "ped", info.anim, -1, true, true, false, false)
     local g = {kind = "ped", element = ped, loop = loop, t0 = getTickCount(), speed = info.speed}
@@ -147,7 +148,7 @@ local function currentSignature()
         local steps = {}
         for _, step in ipairs(p.actions or {}) do steps[#steps + 1] = (step.path or "") .. tostring(step.loop) .. (step.speed or "") end
         parts[#parts + 1] = table.concat({DyomMissionModels.id("actors",p.model,p.customModel), p.x, p.y, p.z, p.behaviour or "", p.patrolPath or "", tostring(p.patrolLoop),
-            p.patrolSpeed or "", table.concat(steps, "|")}, ",")
+            p.patrolSpeed or "", p.clothes or "", table.concat(steps, "|")}, ",")
     end
     for _, o in ipairs(M.objectives or {}) do
         if o.type == "vehicleRoute" or o.type == "actorTask" then
