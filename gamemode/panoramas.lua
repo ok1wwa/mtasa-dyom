@@ -68,6 +68,18 @@ end
 
 addEventHandler("onClientPreRender",root,function()
     if not saved then return end
+    -- Playback owns the camera and environment until the viewer returns.
+    if DyomReplay.playing then
+        if not saved.suspended then
+            saved.suspended=getTickCount()
+            if isElement(music) then setSoundPaused(music,true) end
+        end
+        return
+    elseif saved.suspended then
+        started=(started+getTickCount()-saved.suspended)%4294967296
+        saved.suspended=nil
+        if isElement(music) then setSoundPaused(music,false) end
+    end
     local t=(getTickCount()-started)%4294967296
     if t>=length then advance(); t=0 end
     -- MTA's SineCurve returns to the start. A half cosine travels A to B once.

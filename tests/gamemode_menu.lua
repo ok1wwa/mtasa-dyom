@@ -79,7 +79,7 @@ local function exercise(width,height,lang)
     end
     function setSoundVolume(sound,volume) assert(volume>0 and volume<=1) end
     stopSound=noop
-    local logo,shadowTop
+    local logo,shadowTop,panel
     function dxCreateTexture(path)
         assert(path=="client/ui/dyom-logo.png","unexpected menu texture")
         return {path=path}
@@ -97,22 +97,34 @@ local function exercise(width,height,lang)
     end
     function setCameraTarget(target) assert(target==localPlayer); camera=nil end
     function isElement(e) return type(e)=="table" end
-    function tocolor(r,g,b,a) return r end
+    function getElementData(el,key)
+        assert(el==resourceRoot and key=="dyom:version")
+        return "9.8.7.6"
+    end
+    function tocolor(r,g,b,a) return r==0 and 0 or a or 255 end
     function dxDrawText(value,x,y,x2,y2,_,size)
         assert(x>=0 and x2<=width+1 and y>=0 and y2<=height+1,value)
         text[value]={x=(x+x2)/2,y=(y+y2)/2,width=x2-x,size=size}
     end
-    function dxDrawRectangle(x,y,w,h)
+    function dxDrawRectangle(x,y,w,h,color)
         assert(x>=0 and x+w<=width+1 and y>=0 and y+h<=height+1)
         assert(not camera or y<height-54*screenScale-1,"unexpected panorama footer")
-        if camera and w<width-1 then
-            assert(h<=47*menuScale+0.01 and w<=346*menuScale+0.01,"unexpected menu backdrop")
+        if camera and w<width-1 and h>80*menuScale then
+            assert(not panel and color>100 and color<220)
+            assert(math.abs(2*x+w-width)<0.01)
+            panel={top=y,bottom=y+h}
         end
     end
     local function draw()
-        text,logo,shadowTop={},nil,nil
-        emit("onClientPreRender")
+        text,logo,shadowTop,panel={},nil,nil,nil
+        emit("onClientPreRender",16)
         emit("onClientRender")
+        if logo then
+            assert(panel and panel.top>logo.bottom)
+            for value,pos in pairs(text) do
+                assert(pos.y>=panel.top and pos.y<=panel.bottom,value)
+            end
+        end
     end
     local function click(en,pl)
         draw()
@@ -138,6 +150,42 @@ local function exercise(width,height,lang)
     end
     dofile("gamemode/config.lua")
     dofile("client/editor_audio.lua")
+    dofile("client/replay/data.lua")
+    dofile("client/replay/player.lua")
+    dofile("client/replay/gui.lua")
+    local R=DyomReplay
+    local library={}
+    function R.savedClips() return {unpack(library)} end
+    function R.loadClip(slot)
+        if slot==3 then return end
+        local clip=R.newClip()
+        clip.slot,clip.duration=slot,65000
+        return clip
+    end
+    function R.deleteClip(slot)
+        for i,v in ipairs(library) do
+            if v.slot==slot then table.remove(library,i); return true end
+        end
+    end
+    function getRealTime() return {year=126,month=0,monthday=2,hour=15,minute=30} end
+    local alpha=255
+    function getCursorAlpha() return alpha end
+    function setCursorAlpha(v) alpha=v end
+    function getCameraMatrix() return unpack(camera) end
+    function getCameraInterior() return 0 end
+    function getElementAlpha() return 0 end
+    function removeEventHandler(name,el,fn)
+        for i,v in ipairs(events[name]) do
+            if v==fn then table.remove(events[name],i); return end
+        end
+        error(name)
+    end
+    getCameraTarget,dyomCameraBusy,dxCreateShader=no,no,no
+    setCameraInterior,setElementAlpha=noop,noop
+    DyomObjectsEditor={refreshPreviews=noop}
+    R.applySkeleton,R.overlay,R.stopSounds,R.stopMissionAudio,R.clearEffects=noop,noop,noop,noop,noop
+    R.audio,R.camera,R.engineAudio,R.updateMissionAudio,R.effects=noop,noop,noop,noop,noop
+    isChatBoxInputActive=no
     dofile("gamemode/panoramas.lua")
     dofile("client/legacy_ui.lua")
     dofile("gamemode/client.lua")
@@ -179,7 +227,9 @@ local function exercise(width,height,lang)
         assert(logo.bottom<text[first].y and text[last].y<height-54*screenScale)
         assert(math.abs(logo.height-162*menuScale)<0.01)
         assert(math.abs(text[last].width-332*menuScale)<0.01)
-        assert(math.abs(logo.top+text[last].y+34.5*menuScale-height)<0.01)
+        assert(math.abs(logo.top+text[last].y+54.5*menuScale-height)<0.01)
+        local version=text[lang=="pl" and "Wersja 9.8.7.6" or "Version 9.8.7.6"]
+        assert(version.y>text[last].y and math.abs(version.x-width/2)<0.01)
     end
     assert(math.abs(logo.height-150*menuScale)<0.01)
     assert(math.abs(logo.top+logo.bottom+(448+12)*menuScale-height)<0.01)
@@ -225,7 +275,50 @@ local function exercise(width,height,lang)
     click("Settings","Ustawienia")
     home()
     assert(not DyomHome.settingsOpen() and not returns)
-    click("Rejoin · Host · 10:00","Wróć · Host · 10:00")
+    click("Replays","Powtórki")
+    draw()
+    assert(DyomHome.submenuOpen() and R.browser and not sent["dyom:editor"])
+    entry("No replays yet","Brak powtórek")
+    click("On","Wł.")
+    assert(R.missionAudioMuted)
+    click("On","Wł.")
+    assert(not R.enabled)
+    click("Playback controls","Sterowanie")
+    draw()
+    assert(text.Backspace and R.browser.help)
+    click("Back","Wróć")
+    click("Back","Wróć")
+    for i=1,6 do library[i]={slot=i,missionName="Test "..i,duration=65000,stamp=0} end
+    click("Replays","Powtórki")
+    click("Test 3","Test 3")
+    click("Play","Odtwórz")
+    draw()
+    assert(not R.playing and R.browser.message)
+    click(">",">")
+    click("Test 6","Test 6")
+    click("Delete","Usuń")
+    assert(#library==6)
+    click("Test 5","Test 5")
+    assert(not R.browser.confirm)
+    click("Play","Odtwórz")
+    local savedCamera=camera
+    tick(5000)
+    assert(alpha==0 and R.playing and R.clip.slot==5 and not logo and not panel and camera==savedCamera)
+    emit("onClientKey","backspace",true)
+    draw()
+    assert(alpha==255 and not R.playing and R.browser.index==5 and text["Test 5"] and camera and not chat)
+    click("Delete","Usuń")
+    click("Confirm delete","Potwierdź usunięcie")
+    assert(#library==5 and library[5].slot==6)
+    click("Back","Wróć")
+    R.selectedSlot,R.unsavedClip,R.saveError=nil,{missionName="Draft",duration=100},"Save failed"
+    click("Replays","Powtórki")
+    click("Play","Odtwórz")
+    assert(R.playing and R.clip==R.unsavedClip)
+    home()
+    assert(not R.playing and not R.browser and not sent["dyom:editor"])
+    R.unsavedClip,R.saveError=nil,nil
+    click("Rejoin · Host · 09:55","Wróć · Host · 09:55")
     assert(sent["dyom:resume"])
     emit("dyom:started")
     assert(not cursor and chat and not blocked and not camera and weather==3 and hour==14 and minute==25 and duration==1000)
@@ -290,4 +383,4 @@ exercise(1920,1080,"en")
 exercise(2048,864,"en")
 exercise(2560,1080,"en")
 exercise(3840,2160,"pl")
-print("Login, 14 camera paths, settings, logo shadow, click sounds, centered menu, F1 and logout passed.")
+print("Login, 14 camera paths, settings, logo, panels, version, replay browser, playback, F1 and logout passed.")

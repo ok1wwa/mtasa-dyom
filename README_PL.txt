@@ -1,5 +1,13 @@
-DYOM MTA 0.9.5.4 – Gamemode Foundation
+DYOM MTA 0.9.5.5 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.5
+- Powtórki (Replays) otwierają się w menu głównym. Możesz włączyć nagrywanie
+  misji, zmienić dźwięk powtórek i przeglądać nagrania po cztery na stronie.
+  Wybierz nagranie i kliknij Odtwórz. Backspace wraca do listy, F1 do menu
+  głównego. Usuwanie nagrania wymaga drugiego kliknięcia.
+- Pod przyciskami w menu jest półprzezroczyste tło. Pod przyciskiem
+  Wyloguj się znajdziesz numer wersji uruchomionej na serwerze.
 
 Zmiany w 0.9.5.4
 - Ustawienia w menu głównym zapisują preferencje na Twoim komputerze.
@@ -42,7 +50,7 @@ Zmiany w 0.9.5
   ważne po restarcie gamemode’u.
 - Graj w misje otwiera bibliotekę, Moje misje filtruje ją według autora,
   a DYOM Legacy otwiera listę klasycznych misji .dat.
-- Edytor misji, Kooperacja i Powtórki prowadzą do odpowiednich
+- Edytor misji i Kooperacja prowadzą do odpowiednich
   stron istniejącego edytora. Zamknij edytor przez F7 lub /dyom.
 - Edytor ma prywatny wymiar, który pozostaje zarezerwowany podczas testu F5.
   Po misji uruchomionej z edytora wracasz do niego. Po grze z głównego

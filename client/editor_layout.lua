@@ -191,11 +191,10 @@ for _,entry in ipairs({
     {"vehicles","Vehicles",{2,14,2,8,4,3,12,3,14,8,2,8,2,12,14,12,14,8,14,14}},
     {"pickups","Pick-ups",{8,1,15,5,8,9,1,5,8,1,15,5,15,12,8,16,8,9,8,16,1,12,1,5}},
     {"objects","Objects",{1,4,15,4,15,7,1,7,1,4,1,7,2,7,2,14,14,14,14,7,8,7,8,10}},
-    {"replay","Replay",{2,5,2,2,5,2,2,5,4,3,8,2,12,3,14,6,14,10,12,13,8,14,4,13,2,10,2,8,7,5,7,11,11,8,7,5}},
     {"settings","Settings",{1,4,15,4,11,4,11,1,11,7,11,4,15,4,15,12,1,12,5,12,5,9,5,15}},
 }) do L.registerTab(unpack(entry)) end
 
-local primary = {["Browse objects"]=true,["Browse pick-ups"]=true,["Play replay"]=true,["Add actor"]=true,["Browse vehicles"]=true,["Apply changes"]=true,["Play mission (F5)"]=true,["Save mission (Ctrl+S)"]=true,["Starting point"]=true,
+local primary = {["Browse objects"]=true,["Browse pick-ups"]=true,["Add actor"]=true,["Browse vehicles"]=true,["Apply changes"]=true,["Play mission (F5)"]=true,["Save mission (Ctrl+S)"]=true,["Starting point"]=true,
     ["Place actor"]=true,["Place vehicle"]=true,["Place pick-up"]=true,["Add objective..."]=true,["Place object"]=true}
 function L.styleButton(element,parent,label,x,y,w,h)
     if not L.isPanel(parent) then return end
@@ -215,7 +214,7 @@ end
 function L.isPanel(parent)
     return parent==L.window or parent==L.mission or parent==L.actors or parent==L.vehicles
         or parent==L.pickups or parent==L.objectives or parent==L.player or parent==L.settings
-        or parent==L.objects or parent==L.coop or parent==L.replay
+        or parent==L.objects or parent==L.coop
 end
 -- The underlying edit owns keyboard focus, selection and clipboard handling.
 local inputs = {}
@@ -822,7 +821,7 @@ local function drawFrame(title,subtitle)
     card(454,151,392,selected==L.player and not L.dressing and 290 or 468)
     if selected==L.player and not L.dressing then card(454,448,392,171) end
     local entity = rightLists[selected]
-    local prominentTitle = entity or selected==L.mission or selected==L.player or selected==L.coop or selected==L.replay or selected==L.settings
+    local prominentTitle = entity or selected==L.mission or selected==L.player or selected==L.coop or selected==L.settings
     textAt(title,68,152,365,prominentTitle and 36 or 23,white,prominentTitle and 1.4 or 1.06,headingFont,"left")
     if entity then
         local id = entity.primary
@@ -1110,7 +1109,7 @@ addEventHandler("onClientRender",root,function()
     for _,tab in ipairs(tabs) do if tab.page == selected then pageTitle = tab.label end end
     local subtitles = {[L.actors]="Mission actors",[L.vehicles]="Mission vehicles",[L.player]="Player preview",
         [L.pickups]="Mission pick-ups",[L.objects]="Placed objects",[L.objectives]="Objective sequence",
-        [L.settings]="Mission timer & audio",[L.mission]="Mission statistics",[L.coop]="Saved missions",[L.replay]="Playback controls"}
+        [L.settings]="Mission timer & audio",[L.mission]="Mission statistics",[L.coop]="Saved missions"}
     drawFrame(selected==L.settings and "World" or pageTitle,subtitles[selected] or pageTitle)
     stroke(792,121,805,121,colors.ink,1.5)
     stroke(830,115,842,127,colors.ink,1.5)

@@ -3,6 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.5 - Gamemode Foundation
+
+- Moved Replays out of both editors into a standalone main menu page with recording and audio switches, paginated recordings, playback controls and deletion confirmation.
+- Playback takes over from the panorama. Backspace restores the selection in Replays and F1 returns to the main menu.
+- Added a plain translucent background under each menu and the running server version below Log out.
+
 ## 0.9.5.4 - Gamemode Foundation
 
 - Main menu Settings now controls mission text size, editor style and the editor menu key. Preferences are saved locally and can be changed before opening the editor.
