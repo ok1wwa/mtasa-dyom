@@ -33,6 +33,7 @@
  <script src="enex_data.lua" type="server" />
  <script src="server_enex.lua" type="server" />
  <script src="server_garages.lua" type="server" />
+ <script src="client/input_mode.lua" type="client" />
  <script src="client/editor_workflow.lua" type="client" />
  <script src="legacy_data.lua" type="server" />
  <script src="server_pictures.lua" type="server" />
