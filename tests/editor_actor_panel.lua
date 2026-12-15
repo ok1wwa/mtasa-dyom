@@ -49,6 +49,13 @@ local vehicles={{name="Patrol car"},{name="Van"}}
 local panel=DyomActorPanel.create(element("parent"),1,{validSkin=function(id)return id>=0 and id<=312 end,vehicles=function() return vehicles end,objectives=function() return {"Reach point","Enter car"} end,patrol=function() end,glue=function() end})
 local actor={name="Guard",model=26,spawn=1,hide=3,survive=2,group="enemy1",weapon=24,ammo=123,vehicle=2,glue=9,attackRadius=6.5,behaviour="PATROL",block="PED",anim="IDLE",x=123.456}
 panel.load(actor)
+local picker
+DyomAnimationBrowser={open=function(options) picker=options end}
+fire(panel.groups[5].extra,"onClientGUIClick","left","up")
+picker.onPick("DANCING","dance_loop")
+assert(panel.dirty and panel.draft.block=="DANCING" and panel.draft.anim=="dance_loop")
+assert(panel.read().anim=="dance_loop" and actor.block=="PED" and actor.anim=="IDLE")
+panel.load(actor)
 local clothes=panel.fields.clothes
 assert(not clothes.control.enabled and not clothes.item.enabled)
 panel.setSkin(0)

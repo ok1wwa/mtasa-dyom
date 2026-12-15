@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.11 - Gamemode Foundation
+
+- Copy and Duplicate preserve the animation displayed in the actor panel, including pending animation changes. The original actor keeps its draft.
+- Actor previews retain their loop while moving and restore it when the actor streams back in.
+
 ## 0.9.5.10 - Gamemode Foundation
 
 - **Random Online** shows loading activity, download attempts and errors in the Legacy menu. The button ignores repeat clicks while a request is running. Co-op guests also see the host's download status in the lobby.
