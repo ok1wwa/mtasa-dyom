@@ -196,12 +196,12 @@ local function exercise(w,h,pl)
     local trackY=buttons["18 m/s"][2]+27.5*scale
     local start={center,trackY}
     drag(start,w,trackY)
-    assert(T.speed==50 and buttons["50 m/s"])
+    assert(T.speed==100 and buttons["100 m/s"])
     drag(start,0,trackY,true)
-    assert(T.speed==50 and buttons["50 m/s"])
+    assert(T.speed==100 and buttons["100 m/s"])
     drag(start,0,trackY)
     assert(T.speed==1 and buttons["1 m/s"])
-    drag(start,center+(31/49-0.5)*308*scale,trackY)
+    drag(start,center+(31/(T.maxSpeed-1)-0.5)*308*scale,trackY)
     assert(T.speed==32 and buttons["32 m/s"] and not T.positions.speed)
     T.toggleFly()
     assert(T.state.fly=="fly" and not cursor and not T.isOpen())
@@ -264,13 +264,13 @@ local function exercise(w,h,pl)
     lookX,lookY,lookZ=3,0,-4
     keys.w,keys.lshift=true,true
     emit("onClientPreRender",40)
-    assert(math.abs(vx*50-50*0.6)<1e-6 and vz<0 and vz*50>=-2.1)
+    assert(math.abs(vx*50-100*0.6)<1e-6 and vz<0 and vz*50>=-2.1)
     edgeX=x+0.5
     emit("onClientPreRender",40)
     assert(vz*50>=-2.1,"brake before crossing a roof edge")
     edgeX,floorZ=nil,nil
     emit("onClientPreRender",40)
-    assert(math.abs(vz*50+50*0.8)<1e-6,"no braking in open air")
+    assert(math.abs(vz*50+100*0.8)<1e-6,"no braking in open air")
     keys.w,keys.lshift=nil,nil
     T.fly("noclip")
     floorZ=z-1.2

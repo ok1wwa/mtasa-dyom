@@ -48,7 +48,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 - F2 opens the tools while editing or testing a solo draft. Freecam and Jetpack moved here. Teleport by map or coordinates, save eight locations and eight camera frames, and turn a frame into a cutscene.
 - Preview world settings and traffic, try temporary vehicles and inspect IDs, routes, trigger zones and coordinates. Skip or restart objectives during solo draft tests. Drag the tools and Debug HUD independently and save their positions locally.
-- R toggles Fly mode. Fly and No clip follow camera pitch and share a 1–50 m/s slider saved per account and server. Shift respects the speed limit. Flight protection and landing assistance work independently of manual God mode. Active No clip still passes through surfaces.
+- R toggles Fly mode. Fly and No clip follow camera pitch and share a 1–100 m/s slider saved per account and server. Shift respects the speed limit. Flight protection and landing assistance work independently of manual God mode. Active No clip still passes through surfaces.
 
 ## 0.9.4 - Mission Assets
 

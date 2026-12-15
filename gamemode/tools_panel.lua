@@ -386,7 +386,7 @@ local function renderPanel()
     elseif page=="debug" then hint=position()
     elseif page=="places" then hint=tr("Private · Click a name to teleport","Prywatne · Kliknij nazwę, aby się przenieść") end
     if drag and drag.id=="speed" then
-        hint=tr("1–50 m/s   /   Esc to cancel","1–50 m/s   /   Esc anuluje")
+        hint="1–"..T.maxSpeed.." m/s   /   "..tr("Esc to cancel","Esc anuluje")
     elseif drag or ui.over(left,top,width,40) or page=="debug" and T.state.info then
         hint=tr("Drag the title or Debug HUD","Przeciągnij tytuł lub panel HUD")
     end

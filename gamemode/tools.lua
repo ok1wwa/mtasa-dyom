@@ -1,7 +1,7 @@
 -- Session state and world overrides. Only an explicit camera import edits M.
 local A,L=DyomEditorApi,DyomLayout
 local defaultSpeed=18
-local T={state={},speed=defaultSpeed,maxSpeed=50,positions={}}
+local T={state={},speed=defaultSpeed,maxSpeed=100,positions={}}
 DyomTools=T
 local tr=DyomMenuUI.tr
 local editing,test,paused=false,false

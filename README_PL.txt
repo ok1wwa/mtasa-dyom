@@ -140,10 +140,10 @@ Latanie i lądowanie
 - W trybach Fly i No clip przytrzymaj W i skieruj kamerę w górę lub w dół,
   żeby zmienić wysokość lotu. S działa w przeciwnym kierunku. A i D
   przesuwają postać w poziomie. Spacja i lewy Ctrl zmieniają wysokość.
-- F2 → Poruszanie → Prędkość lotu. Ustaw suwakiem od 1 do 50 m/s
+- F2 → Poruszanie → Prędkość lotu. Ustaw suwakiem od 1 do 100 m/s
   (domyślnie 18 m/s). Puść przycisk myszy, żeby zapisać ustawienie
   dla danego konta i serwera. Esc anuluje zmianę. Lewy Shift przyspiesza
-  do maksymalnie 50 m/s, a lewy Alt spowalnia.
+  do maksymalnie 100 m/s, a lewy Alt spowalnia.
 - Fly mode wyhamowuje opadanie nad ziemią i dachami. Po wyłączeniu
   Fly mode lub No clip w powietrzu postać też zwalnia tuż przed lądowaniem.
   Aktywny No clip nadal pozwala przenikać przez podłoże.
