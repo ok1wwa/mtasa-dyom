@@ -585,6 +585,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  local animationMenus,animationLabels,readClothes = {},{},nil
  local modelControl,readTarget
  local dependents,lists = {},{}
+ local customModel,customBase=row.customModel,row.model
  local audioFiles = {}
  local function restorePreview()
   if isElement(frame) then
@@ -849,17 +850,26 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
     if button ~= "left" then return end
     local catalogue = preview.catalogue
     if DyomAssetPreview.browse(catalogue.title,catalogue.kind,catalogue.rows(),tonumber(guiGetText(control)),function(item)
-     if isElement(control) then guiSetText(control,tostring(item.model)) end
-    end,restorePreview) then guiSetVisible(frame,false) end
+     if isElement(control) then
+      guiSetText(control,tostring(item.model))
+      customModel,customBase=item.customModel,item.model
+     end
+    end,restorePreview,{customModel=customModel,selectOnly=true}) then guiSetVisible(frame,false) end
    end,false)
   end
  end
- if field.key == "sound" then
+ if field.key == "sound" or field.key=="image" then
   local width = w-inputX-48
   guiSetSize(control,width-53,25,false)
   local browse = guiCreateButton(inputX+width-49,y,49,25,"Files",false,pane)
   addEventHandler("onClientGUIClick",browse,function(button)
    if button ~= "left" then return end
+   if field.key=="image" then
+    if DyomMissionPackageEditor.images(function(path)
+     if isElement(control) then guiSetText(control,path) end
+    end,restorePreview,guiGetText(control)) then guiSetVisible(frame,false) end
+    return
+   end
    if DyomMissionPackageEditor.open(nil,function(source)
     if isElement(control) then guiSetText(control,source) end
    end,restorePreview) then guiSetVisible(frame,false) end
@@ -982,6 +992,9 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end
  result[field.key] = value
  end
+ end
+ if preview and preview.catalogue then
+  result.customModel=result.model==customBase and customModel or false
  end
  return result
  end

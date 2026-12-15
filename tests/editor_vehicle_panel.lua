@@ -76,6 +76,12 @@ assert(panel.read().name=="Changed" and panel.draft.name=="Changed")
 panel.load(vehicle); assert(not panel.dirty)
 guiComboBoxSetSelected(panel.fields.hide.control,0)
 assert(panel.read().hide==0)
+vehicle.customModel="405_sedan"
+panel.load(vehicle)
+local custom=panel.read()
+assert(custom.customModel=="405_sedan" and custom.rims==0 and #custom.upgrades==0)
+fire(panel.fields.model.button,"onClientGUIClick","left","up")
+assert(not panel.read().customModel and not panel.draft.customModel and vehicle.customModel=="405_sedan")
 print("Vehicle panel drafts, objectives and trunk passed.")
 
 -- The item tabs share the renderer, with separate staged edits and filters.

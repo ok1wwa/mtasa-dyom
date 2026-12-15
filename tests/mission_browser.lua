@@ -1,0 +1,82 @@
+-- Lua 5.1. Drive the real catalogue callbacks with small GUI stubs.
+local function noop() end
+local function control(text) return {text=text,events={},visible=true} end
+root,resourceRoot=control(),control()
+local buttons,grid,base,preview,chosen,delayed={}
+function addEventHandler(event,e,fn) e.events[event]=fn end
+function guiGetScreenSize() return 1280,720 end
+function guiCreateButton(_,_,_,_,label)
+    buttons[label]=control(label)
+    return buttons[label]
+end
+function guiCreateGridList() grid=control(); return grid end
+function guiCreateComboBox() base=control(); return base end
+function guiGridListAddColumn() return 1 end
+function guiGridListClear(e) e.rows={} end
+function guiGridListAddRow(e) table.insert(e.rows,{}); return #e.rows-1 end
+function guiGridListSetItemText(e,r,c,text) e.rows[r+1][c]=text end
+function guiSetText(e,v) e.text=v end
+function guiGetText(e) return e.text end
+function guiSetEnabled(e,v) e.enabled=v end
+function guiSetVisible(e,v) e.visible=v end
+function guiGetVisible(e) return e.visible end
+function guiGridListSetSelectedItem(e,i) e.selected=i end
+function guiGridListGetSelectedItem(e) return e.selected end
+guiComboBoxSetSelected,guiComboBoxGetSelected=guiGridListSetSelectedItem,guiGridListGetSelectedItem
+guiCreateCheckBox,guiCreateLabel,guiCreateEdit=control,control,control
+guiSetFont,guiLabelSetColor,guiSetPosition,guiSetSize,guiGridListSetSortingEnabled=noop,noop,noop,noop,noop
+guiGridListSetColumnTitle,guiComboBoxAddItem,addEvent=noop,noop,noop
+function isElement(e) return type(e)=="table" and not e.deleted end
+function destroyElement(e) e.deleted=true end
+function getVehicleNameFromModel(id) return "Vehicle "..id end
+function getValidPedModels() return {0,7} end
+DyomSkinNames={}
+DyomLayout={window=control(),setVisible=noop}
+local rows={
+    vehicles={{id="411_red",customModel="411_red",model=411,name="Red"},
+              {id="411_blue",customModel="411_blue",model=411,name="Blue"},
+              {id="manual",customModel="manual",name="Manual"}},
+    actors={{id="missing",customModel="missing",model=7,name="Missing",error="Missing TXD file."},
+            {id="pilot",customModel="pilot",model=7,name="Pilot"}}
+}
+DyomMissionModels={scan=noop,rows=function(dir) return rows[dir] end,
+    load=function(_,item,_,fn)
+        if item.id=="411_red" then delayed=fn else fn(20002) end
+    end}
+dofile("client/editor_asset_preview.lua")
+local P=DyomAssetPreview
+P.workshopWindow=function() return control(),390,525,870 end
+P.prepareStage=function(e) e.stage={} end
+P.releaseStage=P.destroy
+P.model=function(e,kind,id) preview=id; e.element=control(); return e.element end
+local function click(name) buttons[name].events.onClientGUIClick("left") end
+local function select(i) grid.selected=i; grid.events.onClientGUIClick("left") end
+local function pick(item) chosen=item end
+P.browseVehicles(411,pick)
+assert(preview==411 and #grid.rows==212)
+click("Mission vehicles")
+assert(#grid.rows==3 and not buttons["Use vehicle"].enabled)
+select(1)
+delayed(20001)
+assert(preview==20002 and buttons["Use vehicle"].enabled)
+click("Use vehicle")
+assert(chosen.model==411 and chosen.customModel=="411_blue")
+P.browseVehicles(411,pick,"411_blue")
+assert(grid.selected==1)
+select(2)
+assert(base.visible and not buttons["Use vehicle"].enabled)
+base.selected=160
+base.events.onClientGUIComboBoxAccepted()
+click("Use vehicle")
+assert(chosen.customModel=="manual" and chosen.model==560)
+P.browseActorSkins(7,pick)
+click("Mission skins")
+assert(not buttons["Use skin"].enabled)
+select(1)
+click("Use skin")
+assert(chosen.model==7 and chosen.customModel=="pilot")
+P.browseActorSkins(7,pick,"pilot")
+click("GTA SA skins")
+click("Use skin")
+assert(not chosen.customModel and chosen.model==7)
+print("GTA and mission catalogues, stale preview, manual base and skin selection passed.")

@@ -243,3 +243,29 @@ assert(s.idx==2 and not single.car and not full[0])
 timers[250]()
 assert(full[0]==npcDriver and routed==full)
 print("Legacy Telecar, nearest-car seating, NPC reservations and route start passed.")
+
+-- Wait for the correct participants in this run, even on stale, duplicate or
+-- out-of-order acknowledgements.
+local leader,guest={name="Leader"},{name="Guest"}
+local sent,models={},{}
+function DyomPackages.sendRunAssets(s,p,wait) assert(wait); sent[p]=s.dim end
+function setElementData(p,key,value) if key=="dyom:missionModel" then models[p]=value end end
+local test=mission()
+test.player.customModel="guard"
+DyomCore.start(leader,test,false,{guest},false,nil,nil,{used={{}}})
+local session=DyomCore.running[leader]
+assert(sent[leader]==session.dim and sent[guest]==session.dim and not leader.dim and not guest.dim)
+local ack=events["dyom:runAssetsReady"]
+source,client=resourceRoot,leader
+ack(session.dim+1)
+assert(session.pendingAssets[leader])
+ack(session.dim)
+ack(session.dim)
+timers[250]()
+assert(not leader.dim and session.pendingAssets[guest])
+client=guest
+ack(session.dim)
+timers[250]()
+assert(leader.dim==session.dim and guest.dim==session.dim and not session.pendingAssets)
+assert(models[leader][2]=="guard" and models[guest][2]=="guard")
+print("Co-op package readiness and shared player model passed.")

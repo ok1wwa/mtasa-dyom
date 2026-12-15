@@ -1,5 +1,5 @@
 <meta>
- <info author="Gondola" name="MTA DYOM Project" version="0.9.3" type="script" description="Build, test and play missions solo or in co-op for up to four players!" />
+ <info author="Gondola" name="MTA DYOM Project" version="0.9.4" type="script" description="Build, test and play missions solo or in co-op for up to four players!" />
  <min_mta_version server="1.6.0-9.22864" client="1.6.0-9.22864" />
  <!-- /dyomrandom downloads missions from the DYOM website. Allow once in the server console:
       aclrequest allow <resource name> function.fetchRemote -->
@@ -109,6 +109,7 @@
  <script src="client/vehicle_colors.lua" type="client" />
  <script src="client/vehicle_workshop.lua" type="client" />
  <script src="client/mission_assets.lua" type="client" />
+ <script src="client/mission_models.lua" type="client" />
  <script src="client/mission_package_editor.lua" type="client" />
  <script src="client/inspector.lua" type="client" />
  <script src="client/classic_menu.lua" type="client" />

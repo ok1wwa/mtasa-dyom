@@ -65,8 +65,10 @@ end
 
 function D.applyVehicleParts(vehicle,row)
     if row.paintjob and row.paintjob >= 0 then setVehiclePaintjob(vehicle,row.paintjob) end
-    if row.rims and row.rims > 0 then addVehicleUpgrade(vehicle,row.rims) end
-    for _,id in ipairs(row.upgrades or {}) do addVehicleUpgrade(vehicle,id) end
+    if not row.customModel then
+        if row.rims and row.rims > 0 then addVehicleUpgrade(vehicle,row.rims) end
+        for _,id in ipairs(row.upgrades or {}) do addVehicleUpgrade(vehicle,id) end
+    end
     if row.plateText and row.plateText ~= "" then setVehiclePlateText(vehicle,row.plateText) end
     if row.openDoors ~= nil then
         local open = D.readOpenVehiclePanels(row.openDoors)

@@ -89,7 +89,7 @@ local function sample(only,t)
         end
         s.live[e] = t
         local rx,ry,rz = getElementRotation(e)
-        local model=kind=="rocket" and 345 or getElementModel(e)
+        local model=kind=="rocket" and 345 or DyomMissionModels and DyomMissionModels.base(e) or getElementModel(e)
         local f = {t=t,x=x,y=y,z=z,rx=rx or 0,ry=ry or 0,rz=rz or 0,model=model,
             interior=kind=="rocket" and s.rockets[e] or getElementInterior(e),
             alpha=kind=="rocket" and 255 or getElementAlpha(e),shot=s.shot or false}

@@ -40,7 +40,7 @@ function dyomOpenVehicleWorkshop(row,basePalette,onApply,onClose,applyLabel)
     if workshop or dyomCameraBusy() or dyomColorPickerOpen() then return false end
     local x,y,z = getElementPosition(localPlayer)
     z = z+85
-    local car = createVehicle(row.model,x,y,z,0,0,35)
+    local car = createVehicle(DyomMissionModels.id("vehicles",row.model,row.customModel),x,y,z,0,0,35)
     if not car then return false end
     setElementDimension(car,getElementDimension(localPlayer))
     setElementInterior(car,0)
@@ -52,7 +52,7 @@ function dyomOpenVehicleWorkshop(row,basePalette,onApply,onClose,applyLabel)
     local baseColors,baseLights = {getVehicleColor(car,true)},{getVehicleHeadLightColor(car)}
     D.applyVehiclePaint(car,draft)
     D.applyVehicleParts(car,draft)
-    local slots = D.vehicleUpgradeCatalog(car)
+    local slots = row.customModel and {} or D.vehicleUpgradeCatalog(car)
     local choices = {
         {name="Body paint",hex="paintPrimaryHex",preset="paintPrimary"},
         {name="Accent paint",hex="paintSecondaryHex",preset="paintSecondary"},
@@ -87,7 +87,7 @@ function dyomOpenVehicleWorkshop(row,basePalette,onApply,onClose,applyLabel)
             if button=="left" and (not state or state=="up") then fn() end
         end,false)
     end
-    local title = guiCreateLabel(14,32,width-28,22,getVehicleNameFromModel(row.model),false,window)
+    local title = guiCreateLabel(14,32,width-28,22,row.customModel or getVehicleNameFromModel(row.model),false,window)
     guiSetFont(title,"default-bold-small")
     guiLabelSetColor(title,143,178,255)
     local category = guiCreateComboBox(14,62,width-28,190,"",false,window)

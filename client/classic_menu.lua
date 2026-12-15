@@ -446,10 +446,14 @@ local function fieldItem(field,draft,setValue,catalogue)
         local rows = catalogue.rows()
         local models,names = {},{}
         for _,row in ipairs(rows) do models[#models+1] = row.model; names[row.model] = row.name end
-        return cycleItem(label,models,get,set,function(value)
+        return cycleItem(label,models,get,function(value) draft.customModel=nil; set(value) end,function(value)
+            if draft.customModel then return draft.customModel end
             return ("%s (%s)"):format(names[value] or "?",tostring(value))
         end,function()
-            P.browse(catalogue.title,catalogue.kind,catalogue.rows(),tonumber(get()),function(item) set(item.model) end)
+            P.browse(catalogue.title,catalogue.kind,catalogue.rows(),tonumber(get()),function(item)
+                draft.customModel=item.customModel
+                set(item.model)
+            end,nil,{customModel=draft.customModel,selectOnly=true})
         end)
     end
     if field.min then
@@ -622,6 +626,7 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
         draft[field.key] = value
     end
     local catalogue = preview and preview.catalogue
+    if catalogue then draft.customModel=row.customModel end
     local entry
     local function setValue(field,value)
         draft[field.key] = value
@@ -633,6 +638,7 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     end
     local function collect(ignorePosition)
         local result = {}
+        if catalogue then result.customModel=draft.customModel or false end
         for index,field in ipairs(shown) do
             local key = field.key
             if not (ignorePosition and (key == "x" or key == "y" or key == "z" or key == "interior")) then
@@ -663,6 +669,11 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     end
     local items,keys = {},{}
     for _,field in ipairs(shown) do
+        if field.key=="image" then
+            items[#items+1]=link("Mission images",function()
+                DyomMissionPackageEditor.images(function(value) setValue(field,value) end,nil,draft.image)
+            end)
+        end
         if field.section then items[#items+1] = separator(field.section) end
         local item
         if field.key == "block" and fieldsByKey.anim then item = animationItem(draft,setValue,fieldsByKey)
@@ -1003,8 +1014,8 @@ function pages.player()
     local items = {
         link("Starting Point",function() a.setTool("start") end),
         cycleItem("Skin",skinIds,function() return player().skin or 0 end,function(value) a.setSkin(value) end,
-            function(value) return ("%s (%d)"):format(skinNames[value] or "?",value) end,function()
-                P.browse("Player skins","ped",P.skins(),player().skin or 0,function(item) a.setSkin(item.model) end,nil,{})
+            function(value) return player().customModel or ("%s (%d)"):format(skinNames[value] or "?",value) end,function()
+                P.browse("Player skins","ped",P.skins(),player().skin or 0,function(item) a.setSkin(item.model,item.customModel) end,nil,{customModel=player().customModel})
             end),
         cycleItem("Weapon",weaponIds(0),function() return player().weapon or 0 end,setPlayer("weapon"),weaponLabel),
         numberItem("Ammo",function() return player().ammo or 100 end,function(value) setPlayer("ammo")(math.floor(value)) end,0,99999,10),
@@ -1137,7 +1148,7 @@ function pages.addCar()
                 P.browseVehicles(carDraft.model,function(item,draft,palette)
                     carDraft.model = item.model
                     pop()
-                    api().placeVehicle(draft or {model=item.model},palette)
+                    api().placeVehicle(draft or {model=item.model,customModel=item.customModel},palette)
                 end)
             end),
         separator(""),

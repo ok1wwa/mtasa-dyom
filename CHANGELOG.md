@@ -3,15 +3,45 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
-## Unreleased
+## 0.9.4 - Mission Assets
 
-### Fixes
+### Mission folders and sharing
+
+- Saving a new or existing mission creates missing English `README.txt` guides at the package root and in `audio/`, `actors/`, `vehicles/`, `images/` and `subtitles/`. Existing guides are preserved. Guides stay out of pickers, asset counts, reference checks and gameplay downloads.
+- **Save copy** and **Export ZIP** include the guides, valid model pairs, local images, translations and generated catalogues alongside the existing mission, audio and optional cover. Incomplete or invalid model pairs and images report the source file on copy or export.
+- **Check mission files** checks custom model and picture references, incomplete pairs, duplicate filenames that differ only by case, unsupported names, file headers and size limits. A refresh by the author or an admin writes `actors.xml` and `vehicles.xml`. Scans use the actual files and require no manual XML edits.
+- Images and models share a separate budget of 128 files and 64 MiB. Each DFF or TXD can be up to 12 MiB and each image up to 4 MiB. Audio keeps its existing limits.
+- Translations in `subtitles/<language>.json` override matching keys in older `text/<language>.json` files. Other legacy keys and the original objective text remain available as fallbacks.
+
+### Editor
+
+- **Mission skins** in Actors and Player lists matching DFF/TXD pairs from `actors/`. The GTA list remains separate. Choose a skin by name, search, preview, rotate and refresh in the existing browser. Missing files disable selection and show a reason. The player uses the standard non-CJ clothing restrictions.
+- **Mission vehicles** supports multiple variants of one base alongside the stock vehicle. For example, `411_Red` and `411_Blue` both use Infernus. The browser tries to recognise GTA model names and offers manual base selection for unrecognised names without a numeric prefix. Each placed vehicle stores its chosen base.
+- Both windowed and classic editors keep model selections through placement and editing. Model names appear in lists and searches. Player portraits, placement, route ghosts, attachment previews and the workshop use the loaded models. Late model downloads cannot take over a newer selection.
+- **Vehicle workshop** excludes upgrade parts and rims for custom models. Server validation also removes these upgrades. Paint, headlights, paintjobs, plates and door controls remain available where supported.
+- **Show picture** accepts local PNG, JPG and JPEG files through **Files**, with refresh and preview. Local images use the existing placement, size, timing, fade and wait controls. Web links continue to work. No new objective type is required.
+
+### Playback and Co-op
+
+- Missions store a stable `customModel` name with the original GTA base. Clients allocate local model IDs, share repeated uses of one model and apply them to tagged elements, including after streaming and rejoining. Stock traffic and unrelated players keep their original models.
+- The player skin follows the existing shared player configuration. Random guest skins still use GTA models. Individual player skin assignments were not added. The existing vehicle seating rules remain in force.
+- The server grants access to referenced assets for each participant. The client downloads audio, pictures and model files in chunks, checks SHA-256, reuses cached files and resets transfer timeouts on progress. Identical file tokens transfer once per run.
+- A loading screen shows per-folder counts, file progress and pending players. Spawn and objectives wait for participants to finish loading or fall back. Acknowledgements from other runs are ignored. Departing players leave the wait list. The session stops after five minutes if loading stalls.
+- Missing or rejected models fall back to their GTA bases with a warning. Failed allocations, editor switches and ended missions release local models. Trunk profiles and replay recording use stable base IDs. Replays show base models.
+
+### Verification and limitations
+
+- Added Lua regressions for package scanning and export, translations, model selection, manual vehicle bases, stale previews, shared model IDs, cleanup, streaming and Co-op readiness.
+- **Needs in-game verification** with real GTA assets on two clients. Check the first download and cache reuse, two variants of one vehicle next to stock traffic, seating and driver changes, special vehicle behaviour, paint and plates, respawns, rejoin and leaving the mission. Header and digest checks cannot establish compatibility or safety of third-party models. Use trusted files.
+- DFF and TXD must be paired. Standalone texture replacements are unsupported. The resource does not install Lua scripts from mission folders.
+
+### Fixes already on main before the Mission Assets branch
 
 - **Legacy DYOM: drivers who "leave the car" drive their route first.** Actors with DYOM's "leave car" action and a driver route sat still on their spawn (the DYOM3 pizza boy who rides off at objective 40 with you in pursuit just stood by the motel). They now drive the route at its DYOM speed and get off where it ends; one with no route gets off right away.
 - **Legacy DYOM routes are no longer cut at 64 points.** Long actor and driver routes (the pizza chase has 95 points, 1.6 km) were cut short and the actor stopped halfway; up to 256 points are kept now.
 - **Player stuck on the spot after cutscenes.** When you were in a car or on a bike and two or more cutscenes in a row were filmed far away (you wait hidden at the camera meanwhile), the second cutscene took that waiting freeze for your normal state, and the end of the cutscenes froze you for good: you could turn and run on the spot but not move. The freeze of the waiting host is now left to the waiting itself, and you move again after the cutscenes.
 
-### Enemy AI (editor and Legacy DYOM)
+### Enemy AI already on main (editor and Legacy DYOM)
 
 - **Headshots kill at once by default,** as in the original DYOM. New editor actors start with Headshot = instant (the list now reads instant / normal / immune); actors in saved missions keep the value they were saved with. Legacy DYOM actors die from a headshot unless the mission sets the actor's headshot bit, which now makes them immune to it.
 - **Weapon pick-ups are taken with TAB.** Walking onto a weapon (mission pick-ups, Collect objectives and weapons dropped by actors) shows "Press TAB to pick up the ..." instead of switching your weapon in the middle of a fight. Health, armour and other pick-ups still work by walking over them.
