@@ -5,7 +5,8 @@ local dialogue
 local personalPickups = {}
 function dyomVisitPersonalPickups(visit)
     for _,pickup in pairs(personalPickups) do
-        if isElement(pickup) then visit(pickup) end
+        -- Scaled models are already recorded as objects, including their scale.
+        if isElement(pickup) and getElementType(pickup)=="pickup" then visit(pickup) end
     end
 end
 
@@ -20,14 +21,24 @@ local function clearPersonalPickups()
 end
 
 addEvent("dyom:personalPickup",true)
-addEventHandler("dyom:personalPickup",resourceRoot,function(shape,visible,kind,amount,rot)
+addEventHandler("dyom:personalPickup",resourceRoot,function(shape,visible,kind,amount,rot,scale)
     if not isElement(shape) then return end
     removePersonalPickup(shape)
     if not visible then return end
     local model = kind == 2 and getOriginalWeaponProperty(amount,"std","model")
         or (kind == 0 and 1240 or kind == 1 and 1242 or kind == 3 and amount)
     local x,y,z = getElementPosition(shape)
-    local pickup = createPickup(x,y,z,3,model or 1274)
+    local pickup
+    if scale and scale ~= 1 then
+        pickup = createObject(model or 1274,x,y,z)
+        if pickup then
+            setElementCollisionsEnabled(pickup,false)
+            setElementFrozen(pickup,true)
+            setObjectScale(pickup,scale)
+        end
+    else
+        pickup = createPickup(x,y,z,3,model or 1274)
+    end
     if not pickup then return end
     setElementDimension(pickup,getElementDimension(shape))
     setElementInterior(pickup,getElementInterior(shape))
@@ -134,6 +145,11 @@ end
 
 addEventHandler("onClientRender",root,function()
     if not active then dialogue = nil; return end
+    for _,pickup in pairs(personalPickups) do
+        if isElement(pickup) and getElementType(pickup)=="object" then
+            setElementRotation(pickup,0,0,(getTickCount()%2048)*360/2048)
+        end
+    end
     local px,py,pz = getElementPosition(localPlayer)
     local interior,dim = getElementInterior(localPlayer),getElementDimension(localPlayer)
     if dialogue and isElement(dialogue.actor) and getTickCount() < dialogue.untilTick

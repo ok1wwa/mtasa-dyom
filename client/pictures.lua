@@ -5,48 +5,91 @@ local sw,sh = guiGetScreenSize()
 local FADE_MS = 400
 local MARGIN = 0.03
 local shown = {}          -- list of {texture, w, h, settings, started, ends}
-local textures = {}       -- [url] = texture (kept while the resource runs, max 12)
+local textures = {}       -- [url] = static texture or encoded GIF, max 12
 local textureOrder = {}
 
+local generation=0
 local currentObjective    -- number of the objective running now (dyom:objective)
 
 local function say(text) outputChatBox("[Picture] "..text,255,170,90) end
 
+local function cached(url)
+    local entry = textures[url]
+    if entry and (entry.gif or isElement(entry.texture)) then return entry end
+end
+
 local function textureFor(url,data)
-    if textures[url] and isElement(textures[url]) then return textures[url] end
-    local texture = dxCreateTexture(data,"argb",false,"clamp")
-    if not texture then return nil end
-    textures[url] = texture
+    local entry = cached(url)
+    if entry or not data then return entry end
+    local w,h = DyomOptions.gifSize(data)
+    if w then
+        entry = {gif=encodeString("base64",data),w=w,h=h}
+        if not entry.gif then return end
+    else
+        if data:sub(1,3)=="GIF" then return end
+        local texture = dxCreateTexture(data,"argb",false,"clamp")
+        if not texture then return end
+        w,h = dxGetMaterialSize(texture)
+        if not w or w<=0 or h<=0 then destroyElement(texture); return end
+        entry = {texture=texture,w=w,h=h}
+    end
+    textures[url] = entry
     textureOrder[#textureOrder+1] = url
     while #textureOrder > 12 do
         local old = table.remove(textureOrder,1)
-        local stillShown = false
-        for _,item in ipairs(shown) do if item.texture == textures[old] then stillShown = true end end
-        if not stillShown and isElement(textures[old]) then destroyElement(textures[old]) end
+        local dropped = textures[old]
         textures[old] = nil
+        if dropped and isElement(dropped.texture) and (dropped.users or 0)==0 then destroyElement(dropped.texture) end
     end
-    return texture
+    return entry
+end
+
+-- CEF handles frame timing, transparency and looping. Only local HTML and
+-- base64 image bytes enter the browser, never a mission-provided URL or script.
+local function animate(entry)
+    local ratio = math.min(1,2048/math.max(entry.w,entry.h))
+    local browser = createBrowser(math.max(1,math.floor(entry.w*ratio)),math.max(1,math.floor(entry.h*ratio)),true,true)
+    if not browser then return end
+    addEventHandler("onClientBrowserCreated",browser,function()
+        loadBrowserURL(browser,"http://mta/local/client/ui/gif.html")
+    end,false)
+    addEventHandler("onClientBrowserDocumentReady",browser,function()
+        executeBrowserJavascript(browser,"document.images[0].src='data:image/gif;base64,"..entry.gif.."'")
+    end,false)
+    return browser
+end
+
+local function removePicture(index)
+    local item = table.remove(shown,index)
+    local entry = item.entry
+    entry.users = entry.users-1
+    if entry.gif or (entry.users==0 and textures[item.url]~=entry) then
+        if isElement(item.texture) then destroyElement(item.texture) end
+    end
 end
 
 local function display(url,data,settings)
-    local texture = textureFor(url,data)
-    if not texture then return say("The picture could not be read (only png and jpg pictures work).") end
-    local tw,th = dxGetMaterialSize(texture)
-    if not tw or tw <= 0 or th <= 0 then return end
+    local entry = textureFor(url,data)
+    if not entry then return say("Could not read the picture. Use PNG, JPG or GIF.") end
+    local texture = entry.texture or animate(entry)
+    if not texture then return say("Could not open the GIF player.") end
+    entry.users = (entry.users or 0)+1
     local now = getTickCount()
     settings = type(settings) == "table" and settings or {}
     local seconds = math.max(1,math.min(120,tonumber(settings.seconds) or 5))
-    shown[#shown+1] = {texture=texture,tw=tw,th=th,settings=settings,started=now,ends=now+seconds*1000}
+    shown[#shown+1] = {url=url,entry=entry,texture=texture,tw=entry.w,th=entry.h,settings=settings,started=now,ends=now+seconds*1000}
 end
 
 -- a picture the server could not download: this game downloads it (MTA asks once to allow the website)
 local function downloadHere(url,settings)
+    local ticket = generation
     local domain = url:match("^https?://([^/:%?]+)")
     if not domain then return end
     local function fetch()
         fetchRemote(url,{queueName="dyomPictures",connectionAttempts=1,connectTimeout=10000},function(data,info)
+            if ticket~=generation or (settings.bound and settings.objective~=currentObjective) then return end
             if type(info) == "table" and info.success and type(data) == "string" and #data <= 2*1024*1024
-                and (data:sub(1,8) == "\137PNG\r\n\26\n" or data:sub(1,3) == "\255\216\255") then
+                and (DyomOptions.gifSize(data) or data:sub(1,8) == "\137PNG\r\n\26\n" or data:sub(1,3) == "\255\216\255") then
                 display(url,data,settings)
             else
                 say("Could not download the picture from "..domain..".")
@@ -61,7 +104,6 @@ local function downloadHere(url,settings)
 end
 
 -- pictures the server sends ahead of time (when the mission starts); a "show" that came first waits here
-local generation=0
 local waiting = {}        -- [url] = list of settings to show once the picture is here
 
 addEvent("dyom:picturePreload",true)
@@ -70,7 +112,7 @@ addEventHandler("dyom:picturePreload",resourceRoot,function(url,encoded)
     local data = decodeString("base64",encoded)
     if not data or not textureFor(url,data) then
         waiting[url] = nil
-        return say("The picture could not be read (only png and jpg pictures work).")
+        return say("Could not read the picture. Use PNG, JPG or GIF.")
     end
     triggerServerEvent("dyom:pictureReady",resourceRoot,url)
     local list = waiting[url]
@@ -87,17 +129,25 @@ end)
 addEvent("dyom:picture",true)
 addEventHandler("dyom:picture",resourceRoot,function(url,state,settings)
     if type(url) ~= "string" then return end
-    if textures[url] and isElement(textures[url]) then return display(url,nil,settings) end
+    settings = type(settings) == "table" and settings or {}
+    if cached(url) then return display(url,nil,settings) end
     if state=="local" then
         local ticket=generation
         return DyomMissionAssets.fetch(url,function(path)
             if generation~=ticket or not path then return end
             if settings.bound and currentObjective and settings.objective~=currentObjective then return end
+            if path:match("%.gif$") then
+                local file = fileOpen(path,true)
+                if not file then return say("Could not open the GIF file.") end
+                local data = fileRead(file,fileGetSize(file))
+                fileClose(file)
+                if not DyomOptions.gifSize(data) then return say("Invalid GIF file.") end
+                return display(url,data,settings)
+            end
             display(url,path,settings)
         end)
     end
     if state == "ready" or state == "sending" then
-        settings = type(settings) == "table" and settings or {}
         waiting[url] = waiting[url] or {}
         table.insert(waiting[url],{settings=settings,objective=settings.objective,at=getTickCount()})
         -- the server thinks this game has it, but it was dropped: ask for it again
@@ -131,7 +181,7 @@ addEventHandler("onClientRender",root,function()
     if #shown == 0 then return end
     local now = getTickCount()
     for i = #shown,1,-1 do
-        if now >= shown[i].ends then table.remove(shown,i) end
+        if now >= shown[i].ends then removePicture(i) end
     end
     for _,item in ipairs(shown) do
         local alpha = 255
@@ -147,9 +197,10 @@ end)
 
 local function clear(keepPreview)
     generation=generation+1
+    waiting={}
     currentObjective=nil
     for i = #shown,1,-1 do
-        if not (keepPreview and shown[i].settings.preview) then table.remove(shown,i) end
+        if not (keepPreview and shown[i].settings.preview) then removePicture(i) end
     end
 end
 
@@ -171,10 +222,11 @@ end
 
 -- /dyompicture <link>: preview a picture for 5 seconds
 addCommandHandler("dyompicture",function(_,link)
-    if not link or link == "" then return say("Usage: /dyompicture <link to a png or jpg picture>") end
+    if not link or link == "" then return say("Usage: /dyompicture <link to a PNG, JPG or GIF picture>") end
     triggerServerEvent("dyom:picturePreview",resourceRoot,link)
 end)
 
 addEventHandler("onClientResourceStop",resourceRoot,function()
-    for _,texture in pairs(textures) do if isElement(texture) then destroyElement(texture) end end
+    clear(false)
+    for _,entry in pairs(textures) do if isElement(entry.texture) then destroyElement(entry.texture) end end
 end)

@@ -4,10 +4,10 @@ local queue,pending,verified = {},{},{}
 local active,timeout
 local chunkSize = DyomOptions.assetChunkBytes
 local audioLimit = DyomOptions.audioLimits.fileBytes
-local formats = {mp3=true,ogg=true,wav=true,jpg=true,png=true,jpeg=true,dff=true,txd=true}
+local formats = {mp3=true,ogg=true,wav=true,jpg=true,gif=true,png=true,jpeg=true,dff=true,txd=true}
 
 local function fileLimit(ext)
-    if ext=="jpg" or ext=="jpeg" or ext=="png" then return DyomOptions.visualLimits.imageBytes end
+    if ext=="gif" or ext=="jpg" or ext=="jpeg" or ext=="png" then return DyomOptions.visualLimits.imageBytes end
     if ext=="dff" or ext=="txd" then return DyomOptions.visualLimits.fileBytes end
     return audioLimit
 end

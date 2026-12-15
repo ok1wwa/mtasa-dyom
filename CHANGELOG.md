@@ -6,6 +6,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 ## 0.9.5.7 - Gamemode Foundation
 
 - The editor previews changes to weather, hour and minute as you edit them. A mission test temporarily takes over the environment. The preview resumes after the test, and closing the editor restores the original weather and clock.
+- Pick-ups have a live Scale setting in General (0.1 to 5), available in solo and co-op missions.
+- Show picture supports animated GIFs from mission files and web links, including editor previews.
 
 ## 0.9.5.6 - Gamemode Foundation
 
