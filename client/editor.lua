@@ -847,7 +847,7 @@ addEventHandler("onClientRender", root, function()
         if isElement(placementVehicle) then
             local x,y,z = crosshairPos()
             local groundMarker = groundPlacement(placementKind)
-            z = z+(groundMarker and 0 or 1)
+            z = z+W.placementOffset(placementVehicle,groundMarker,placementModel)
             setElementPosition(placementVehicle,x,y,z)
             if not groundMarker then
                 local ped = getElementType(placementVehicle) == "ped"
