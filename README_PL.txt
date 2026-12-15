@@ -293,6 +293,9 @@ Instalacja
    przycisk myszy przechodzi do następnego, prawy do poprzedniego.
 
 Skróty edytora
+- F1 wraca do menu głównego z edytora, biblioteki i DYOM Legacy. W trakcie
+  misji lub testu naciśnij F1 ponownie w ciągu 8 sekund. Wyjście hosta
+  kończy sesję dla wszystkich. F6 kończy test i przywraca edytor.
 - F7 domylnie włącza lub wyłącza edytor (tak jak /dyom).
 - U domyślnie pokazuje lub chowa menu podczas edycji. Skrót zmienisz w Settings → Open editor.
 - Move pod Delete w menu prawego przycisku zmienia pozycję wybranego aktora,

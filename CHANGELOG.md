@@ -5,6 +5,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## 0.9.5.2 - Gamemode Foundation
 
+- F1 returns to the main menu. During a mission or test, a second press within eight seconds confirms leaving. The editor keeps its draft safeguards.
 - Both editors now support CJ clothing for actors with skin 0. Outfits carry over to mission playback.
 - Actors and the player can use different DFF/TXD appearances for the same weapon ID. Both editor styles support selection, and co-op clients share fallback decisions.
 - The mission guides in `actors/`, `vehicles/` and `weapons/` now list IDs and names. Saving updates untouched templates and preserves edited guides.
