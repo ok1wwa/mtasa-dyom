@@ -339,7 +339,7 @@ D.types = {
     {"actorTask","Sequence"},{"actorAnimation","Animation"},{"modifyVehicle","Modify vehicle"},{"vehicleRoute","Drive route"},
     {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},
     {"missionItemCollect","Collect mission item"},{"missionItemDeliver","Deliver mission item"},
-    {"glue","Glue player to vehicle"},{"gunner","Mounted gunner"},{"retryPoint","Set respawn"},{"missionTimer","Mission timer"},{"money","Add or remove money"},{"picture","Show picture"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
+    {"glue","Glue player to vehicle"},{"gunner","Mounted gunner"},{"retryPoint","Set respawn"},{"missionTimer","Mission timer"},{"money","Add or remove money"},{"picture","Show picture"},{"phoneCall","Phone call"},{"pager","Pager"},{"playerRoute","Player route"},
 }
 D.names = {collect="Placed pick-up",wait="Timeout"}
 for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
@@ -484,6 +484,7 @@ local extra = {
         b("lockPlayer","Lock player controls while walking",true),n("timeout","Timeout (seconds, 0 = none)",60,0,300),
         b("waitForRoute","Finish the route before a following cutscene",false),
         t("path","Route waypoints","",450)}),
+    pager=fields({c("pagerSkin","Pager skin","Beeper 220",{"Beeper 220","Blue","Sumo Wordman"})},seconds),
     phoneCall=fields({t("caller","Caller name","",30)},seconds,{b("phoneLock","Lock player during call",false)}),
     approach=fields(targetActor,{{key="radius",label="Radius (m)",default=3,min=1,max=20,float=true,slider=true}}),
     actorTask=fields(targetActor,{c("task","Task","move",{"move","patrol","hold","clear","drive follow player","drive attack player"}),
@@ -534,7 +535,7 @@ function D.objective(kind)
     if kind == "cutscene" then return fields(cutsceneSubtitle,audio,cutsceneOptions,cutsceneFrames) end
     if kind == "changeEnvironment" or kind == "missionTimer" or kind == "money" then return fields({base[2]},extra[kind]) end
     if kind == "retryPoint" then return extra[kind] end
-    local translated = kind == "message" or kind == "dialogue" or kind == "playerDialogue" or kind == "phoneCall"
+    local translated = kind == "message" or kind == "dialogue" or kind == "playerDialogue" or kind == "phoneCall" or kind == "pager"
     return fields(base,translated and {subtitleKey} or {},D.positions[kind] and coords or {},extra[kind] or {},
         objectivesWithMarkers[kind] and markerColours or {})
 end

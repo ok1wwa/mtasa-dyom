@@ -2314,7 +2314,7 @@ function beginObjective(s)
     local text = o.text or ""
     local clock = o.timeLimit
     if kind == "countdown" then clock = o.seconds end
-    local shown = (kind == "message" or kind == "wait" or kind == "cutscene" or kind == "dialogue" or kind == "playerDialogue" or kind == "phoneCall") and "" or text
+    local shown = (kind == "message" or kind == "wait" or kind == "cutscene" or kind == "dialogue" or kind == "playerDialogue" or kind == "phoneCall" or kind == "pager") and "" or text
     triggerClientEvent(audience(s),"dyom:objective",resourceRoot,shown,clock,s.idx,#m.objectives)
     s.lastObjective = {text=shown,clock=clock,idx=s.idx,total=#m.objectives,at=getTickCount()}   -- for a rejoining player
     if (m.music or "") ~= "" and (m.musicMuteFrom or 0) > 0 then
@@ -2818,6 +2818,11 @@ function beginObjective(s)
     elseif kind == "stripWeapons" then
         eachParticipant(s,function(player) if isElement(player) then takeAllWeapons(player) end end)
         after(s,150,function() advance(p) end,s.objTimers)
+    elseif kind == "pager" then
+        local pager = {text=text,skin=o.pagerSkin,duration=o.seconds*1000,translations=Packages.subtitle(s.package,o.subtitleKey)}
+        s.lastObjective.pager = pager
+        triggerClientEvent(audience(s),"dyom:pager",resourceRoot,pager,0)
+        after(s,pager.duration,function() advance(p) end,s.objTimers)
     elseif kind == "playerDialogue" then
         triggerClientEvent(audience(s),"dyom:actorDialogue",resourceRoot,p,o.text,o.seconds,Packages.subtitle(s.package,o.subtitleKey))
         after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
@@ -3863,6 +3868,9 @@ function Assets.admit(s,p,entry,serial)
         local clock = last.clock
         if clock and clock > 0 then clock = math.max(1,math.floor(clock-(getTickCount()-last.at)/1000)) end
         triggerClientEvent(p,"dyom:objective",resourceRoot,last.text,clock,last.idx,last.total)
+        if last.pager then
+            triggerClientEvent(p,"dyom:pager",resourceRoot,last.pager,getTickCount()-last.at)
+        end
     end
     sendClock(s)
     local o = s.m.objectives[s.idx]
