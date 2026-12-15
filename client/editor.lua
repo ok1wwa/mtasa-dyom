@@ -2250,7 +2250,7 @@ local function buildActorPanel(tActors,scale)
     gui.showActor(true)
     button(tActors,"Add actor",10,42,130,function()
         if not cleanActorDraft() then return end
-        P.browseActorSkins(actorSkin,function(item)
+        P.browseNewActor(M,actorPanel.actor,function(item)
             layout.selectRows(tActors,{})
             gui.showActor(true)
             actorSkin=item.model
@@ -2482,9 +2482,9 @@ local function buildGui()
         start=function() syncMeta(); setTool("start") end,
         skin=function()
             syncMeta()
-            P.browse("Player skins","ped",P.skins(),M.player.skin or 0,function(item)
+            P.browsePlayerSkins(M.player,function(item)
                 DyomEditorApi.setSkin(item.model,item.customModel)
-            end,nil,{customModel=M.player.customModel})
+            end)
         end,
         equipment=function() DyomEditorApi.equipment() end,
         cycle=function() updatePlayerPortrait(1) end,

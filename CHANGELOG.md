@@ -15,6 +15,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Editor
 
+- **Add actor** remembers the last skin you chose in each mission. If an actor is selected, the catalogue opens on that actor’s exact skin, even when several mission skins share a GTA model ID.
+
 - **Browse vehicles** reopens on the last vehicle you chose in the current mission. Both editor styles remember the catalogue, exact custom variant and manually selected GTA base.
 
 - Placing or moving a road vehicle now uses the preview model's ground clearance instead of adding a fixed metre. Low cars no longer inherit the actor placement height. Move an existing car to update its saved height.

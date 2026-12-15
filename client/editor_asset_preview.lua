@@ -369,12 +369,33 @@ function P.browseActorSkins(initial,onChoose,customModel)
     return P.browse("Actor skins","ped",P.skins(),initial,onChoose,nil,{customModel=customModel})
 end
 
+function P.browsePlayerSkins(player,onChoose)
+    return P.browse("Player skins","ped",P.skins(),player.skin or 0,onChoose,nil,{customModel=player.customModel})
+end
+
 function P.browseVehicles(initial,onChoose,customModel)
     return P.browse("Vehicle catalogue","vehicle",P.vehicles(),initial,onChoose,nil,{customModel=customModel})
 end
 
 -- Keep placement choices outside saved mission data. Editing an existing
--- vehicle still opens its own model, independent of the last placement.
+-- actor or vehicle still opens its own model.
+local actorChoices=setmetatable({},{__mode="k"})
+function P.actorChoice(mission)
+    if not actorChoices[mission] then
+        actorChoices[mission]={model=0,weapon=0,ammo=500,group="neutral",health=100}
+    end
+    return actorChoices[mission]
+end
+
+function P.browseNewActor(mission,selected,onChoose)
+    local choice=P.actorChoice(mission)
+    local initial=selected or choice
+    return P.browseActorSkins(initial.model,function(item)
+        choice.model,choice.customModel=item.model,item.customModel
+        onChoose(item)
+    end,initial.customModel)
+end
+
 local vehicleChoices=setmetatable({},{__mode="k"})
 function P.vehicleChoice(mission)
     if not vehicleChoices[mission] then vehicleChoices[mission]={model=410} end
