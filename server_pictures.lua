@@ -1,6 +1,6 @@
 -------------------------------------------------------------------------------
 -- On-screen pictures (server): the "Show picture" objective and /dyompicture previews.
--- The server downloads each picture once (png / jpg, up to 2 MB), caches it and sends it to every participant in
+-- The server downloads each picture once (PNG / JPG / GIF, up to 2 MB), caches it and sends it to every participant in
 -- the background, so players do not have to allow the website themselves. When the server cannot download it
 -- (no internet, or no ACL right function.fetchRemote), only the link is sent and each player's game downloads it
 -- after MTA's one-time permission prompt (client/pictures.lua).
@@ -15,7 +15,7 @@ local waiting = {}             -- [url] = {callbacks} while a download runs
 local offline                  -- the server could not reach the internet: let the games download
 
 local function isPicture(data)
-    return type(data) == "string" and (data:sub(1,8) == "\137PNG\r\n\26\n" or data:sub(1,3) == "\255\216\255")
+    return type(data) == "string" and (DyomOptions.gifSize(data)~=nil or data:sub(1,8) == "\137PNG\r\n\26\n" or data:sub(1,3) == "\255\216\255")
 end
 P.isPicture = isPicture
 
@@ -44,7 +44,7 @@ local function download(url,callback)
         local status = type(info) == "table" and tonumber(info.statusCode) or 0
         if type(info) == "table" and info.success and type(data) == "string" then
             if #data > MAX_BYTES then return finish(nil,"the picture is larger than 2 MB") end
-            if not isPicture(data) then return finish(nil,"the link does not give a png or jpg picture (is it a direct / shared link?)") end
+            if not isPicture(data) then return finish(nil,"the link does not give a PNG, JPG or GIF picture (is it a direct / shared link?)") end
             return finish(data)
         end
         if status < 100 then

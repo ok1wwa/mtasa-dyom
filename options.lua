@@ -44,9 +44,17 @@ function D.weaponVariant(name)
     if weapon and D.weaponModel(weapon) then return id,weapon end
 end
 
+-- GIF87a and GIF89a store the logical canvas size in little-endian order.
+function D.gifSize(data)
+    if type(data)~="string" or #data<14 or not data:match("^GIF8[79]a") then return end
+    local x,X,y,Y=data:byte(7,10)
+    local w,h=x+256*X,y+256*Y
+    if w>0 and h>0 and w<=8192 and h<=8192 and w*h<=16777216 then return w,h end
+end
+
 function D.imageId(source)
     local id = type(source)=="string" and D.assetName(source:match("^image:(.+)$"))
-    if id and (id:match("%.png$") or id:match("%.jpe?g$")) then return id end
+    if id and (id:match("%.gif$") or id:match("%.png$") or id:match("%.jpe?g$")) then return id end
 end
 
 D.audioLimits = {files=128,fileBytes=12*1024*1024,totalBytes=64*1024*1024}
@@ -314,6 +322,7 @@ end
 
 D.pickups = fields(stage(false),position,{
     t("name","Pick-up name","Pick-up"),
+    f("scale","Scale (0.1 - 5)",1,0.1,5),
     c("kind","Pick-up type","object",{"object","weapon","health","armour","bribe","jetpack"}),
     n("model","Object model ID",1274,321,19999),n("weapon","Weapon ID",28,1,46),
     n("ammo","Ammo",100,1,9999),n("amount","Health / armour amount",50,1,100),
@@ -501,7 +510,7 @@ local extra = {
     missionTimer={c("timerAction","Action","add",{"add","remove","set","stopwatch","off"}),n("timerSeconds","Seconds (add / remove / set)",30,1,3600)},
     -- money is added to / subtracted from the mission payout; real money is only ever paid at the end of a rewarded mission
     money={c("moneyAction","Action","give",{"give","take"}),n("moneyAmount","Amount ($)",500,1,1000000)},
-    picture={t("image","Picture link or mission image (PNG / JPG)","",400),
+    picture={t("image","Picture link or mission image (PNG / JPG / GIF)","",400),
         c("picturePos","Position","center",D.picturePositions),n("pictureSize","Width (% of screen)",40,5,100),
         n("seconds","Seconds on screen",5,1,120),b("pictureWait","Wait until it ends (off: next objective starts at once)",true),
         b("pictureFade","Fade in and out",true)},
@@ -643,7 +652,7 @@ function D.youtubeId(text)
     return id,math.min(start,86400)
 end
 
--- Picture links: direct png / jpg links, Google Drive and Dropbox share links (converted to direct downloads)
+-- Picture links: direct PNG, JPG or GIF links, Google Drive and Dropbox share links (converted to direct downloads)
 function D.pictureUrl(text)
     text = tostring(text or ""):gsub("^%s+",""):gsub("%s+$","")
     local id = D.imageId(text)
