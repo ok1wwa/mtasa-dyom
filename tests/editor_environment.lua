@@ -1,0 +1,68 @@
+-- Run from the repository root with Lua 5.1.
+dofile("options.lua")
+dofile("vehicle_customization.lua")
+dofile("objects.lua")
+dofile("client/editor_workflow.lua")
+dofile("wanted.lua")
+dofile("traffic.lua")
+
+local function noop() end
+DyomLayout = {actors=1,vehicles=2,pickups=3,objects=4,objectives=5,setVisible=noop}
+DyomObjectsEditor = {rows=function() return {} end,commit=noop}
+guiGetInputMode,showCursor = noop,noop
+guiGetScreenSize = function() return 1920,1080 end
+getValidPedModels = function() return {} end
+addEvent,addCommandHandler,bindKey,setTimer,guiSetInputMode=noop,noop,noop,noop,noop
+fileExists,isElement = function() return false end,function() return false end
+local handlers = {}
+function addEventHandler(name,target,fn,_,priority)
+    if target and target.control then target[name]=fn
+    elseif name=="dyom:ended" and priority=="low" then handlers.resume=fn
+    else handlers[name]=fn end
+end
+function guiGetText(control) return control.text end
+function guiComboBoxGetSelected(control) return control.row end
+
+local weather,hour,minute,duration = 4,16,30,1000
+function getTime() return hour,minute end
+function getWeather() return weather end
+function getMinuteDuration() return duration end
+function setTime(h,m) hour,minute=h,m end
+function setWeather(w) weather=w end
+function setMinuteDuration(d) duration=d end
+
+local code=assert(io.open("client/editor.lua")):read("*a")
+local editor,gui=assert(loadstring(code..[[
+gui.weather,gui.hour,gui.minute={control=true,row=0},{control=true,text="12"},{control=true,text="0"}
+combos[gui.weather]={[0]=0,[1]=8}
+editor.loadModels,refresh=function() end,function() end
+editor.bindEnvironmentFields()
+return editor,gui
+]]))()
+dofile("client/hud.lua")
+editor.active=true
+gui.weather.row=1
+gui.weather.onClientGUIComboBoxAccepted()
+assert(weather==8 and hour==12 and minute==0 and duration==1000000)
+gui.hour.text=""
+gui.hour.onClientGUIChanged()
+assert(hour==12)
+gui.hour.text="0"
+gui.hour.onClientGUIChanged()
+assert(hour==0)
+gui.minute.text="75"
+gui.minute.onClientGUIChanged()
+assert(minute==59)
+
+editor.testing=true
+handlers["dyom:env"](2,9,15)
+gui.hour.onClientGUIChanged()
+assert(weather==2 and hour==9 and minute==15)
+handlers["dyom:ended"]()
+handlers.resume()
+assert(weather==8 and hour==0 and minute==59)
+editor.active=false
+DyomEnvironment.restore()
+gui.minute.onClientGUIChanged()
+assert(weather==4 and hour==16 and minute==30 and duration==1000)
+print("Editor environment preview passed.")
