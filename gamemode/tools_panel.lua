@@ -61,10 +61,14 @@ function T.close(restore)
     else showCursor(false) end
     previous=nil
 end
+local function toolsBlocked()
+    return not T.available() or isMTAWindowActive() or isChatBoxInputActive() or guiGetInputEnabled()
+        or (dyomTrunkCapturesInteract and dyomTrunkCapturesInteract()) or A.placing() or L.blocked()
+        or dyomObjectEditorBusy() or dyomCarrecBusy()
+end
 function T.toggle()
     if T.isOpen() then return T.close(true) end
-    if not T.available() or isMTAWindowActive() or isChatBoxInputActive() or guiGetInputEnabled()
-        or (dyomTrunkCapturesInteract and dyomTrunkCapturesInteract()) or A.placing() or L.blocked() or dyomObjectEditorBusy() or dyomCarrecBusy() then return end
+    if toolsBlocked() then return end
     if T.inCamera() then dyomFreeCamFinish(true) end
     if dyomCameraBusy() then return end
     previous=not A.testing() and guiGetVisible(L.window)
@@ -177,12 +181,22 @@ local names={
     debug=tr("Mission debug","Diagnostyka misji"),camera=tr("Camera tools","Kamera")
 }
 local function link(id) row(names[id],function() change(id) end,">") end
+local function toggleFlight(mode)
+    T.fly(T.state.fly~=mode and mode or nil)
+    if T.state.fly then T.close(false) end
+end
+function T.toggleFly()
+    if form or drag or picking or map or landing or toolsBlocked() or dyomCameraBusy() or isPlayerMapVisible()
+        or isPedInVehicle(localPlayer) or isPedWearingJetpack(localPlayer)
+        or (dyomInputUses and dyomInputUses("r")) then return end
+    if page then
+        if page~="main" and page~="movement" then return end
+    elseif isCursorShowing() or guiGetVisible(L.window) then return end
+    toggleFlight("fly")
+end
 local function fly(mode,title)
-    local active=T.state.fly==mode
-    row(title,function()
-        T.fly(not active and mode or nil)
-        if T.state.fly then T.close(false) end
-    end,value(active))
+    if mode=="fly" then title=title.." [R]" end
+    row(title,function() toggleFlight(mode) end,value(T.state.fly==mode))
 end
 local function freecam() if onFoot() then T.freecam() end end
 local function jetpack()

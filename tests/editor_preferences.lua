@@ -45,6 +45,10 @@ assert(api.setStyle("classic"))
 for _,key in ipairs({"f1","f5","f6","f7","f8","mouse1","escape","invalid"}) do
     assert(not api.setMenuKey(key) and binds.u)
 end
+local toggled=false
+DyomTools={toggleFly=function() toggled=true end}
+binds.r()
+assert(toggled and not api.setMenuKey("r") and not api.setToolsKey("r"))
 assert(binds.f2 and not api.setMenuKey("f2"))
 assert(not api.setToolsKey("f5") and not api.setToolsKey("u"))
 assert(api.setToolsKey("f3") and binds.f3 and not binds.f2)

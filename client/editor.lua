@@ -3335,6 +3335,10 @@ local function setToolsKey(key)
     return true
 end
 bindKey(toolsKey,"down",toggleTools)
+bindKey("r","down",function()
+    if editor.testing and exitKey:lower()=="r" then return end
+    if DyomTools then DyomTools.toggleFly() end
+end)
 local savedToolsKey=getPreference("toolsKey")
 if savedToolsKey and savedToolsKey~="u" then setToolsKey(savedToolsKey) end
 
