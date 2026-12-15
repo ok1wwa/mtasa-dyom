@@ -1,0 +1,119 @@
+-- Run from the repository root. Friends and the people the mission needs: tougher must-survive actors, friends
+-- that fight near the player and live longer, weaker drive-bys, and walkers that hop over or go round obstacles.
+resourceRoot,root,localPlayer = {},{},{kind="player",x=0,y=0,z=1}
+local now = 1000
+function getTickCount() return now end
+local handlers = {}
+function addEvent() end
+function addEventHandler(name,_,fn) handlers[name] = handlers[name] or {}; table.insert(handlers[name],fn) end
+local timers = {}
+function setTimer(fn) timers[#timers+1] = fn end
+function isElement(e) return type(e) == "table" end
+function getElementType(e) return e.kind end
+function getElementData(e,k) return e[k] end
+function getElementPosition(e) return e.x,e.y,e.z end
+function getElementHealth(e) return e.hp end
+function setElementHealth(e,v) e.hp = v end
+function isPedDead(e) return (e.hp or 1) <= 0 end
+function isElementSyncer() return true end
+function getVehicleController(v) return v.driver end
+function getElementDimension() return 0 end
+function getElementInterior() return 0 end
+function getDistanceBetweenPoints2D(a,b,c,d) return math.sqrt((a-c)^2+(b-d)^2) end
+function getDistanceBetweenPoints3D(a,b,c,d,e,f) return math.sqrt((a-d)^2+(b-e)^2+(c-f)^2) end
+local cancelled
+function cancelEvent() cancelled = true end
+function wasEventCancelled() return cancelled end
+local function damage(victim,attacker,loss,bodypart)
+    cancelled = false
+    source = victim
+    for _,fn in ipairs(handlers.onClientPedDamage) do fn(attacker,31,bodypart or 3,loss) end
+    return cancelled
+end
+
+-- 1. must-survive actors take a third of what actors deal; players and killing blows are GTA's
+dofile("client/actor_flags.lua")
+local enemy = {kind="ped"}
+local ally = {kind="ped",hp=100,["dyom:guarded"]=true}
+assert(damage(ally,enemy,30) and math.abs(ally.hp-89.5) < 0.01,"an enemy's 30 damage takes 10.5")
+local car = {kind="vehicle",driver=enemy}
+assert(damage(ally,car,20) and math.abs(ally.hp-82.5) < 0.01,"run over by an enemy's car: reduced too")
+assert(not damage(ally,localPlayer,30),"players hurt it fully")
+ally.hp = 5
+assert(not damage(ally,enemy,30),"a killing blow stays GTA's")
+local other = {kind="ped",hp=100}
+assert(not damage(other,enemy,30),"other actors take full damage")
+
+-- 2. walking: hop over a low obstacle, go round a wall or a car
+dofile("client/combat_tactics.lua")
+local C = DyomCombat
+local controls = {}
+function setPedControlState(p,c,v) controls[c] = v end
+local heading
+function setElementRotation(_,_,_,h) heading = h end
+function isPedDucked() return false end
+local world -- function(z offset, end x, end y) -> hit, element
+function processLineOfSight(x,y,z,ex,ey,ez)
+    if not world then return false end
+    local hit,element = world(z,ex,ey)
+    return hit,ex,ey,z,element -- MTA: hit, x, y, z, element
+end
+local walker = {kind="ped",x=0,y=0,z=1}
+local st = {}
+world = function(z,ex,ey) return z < 0.8 and ey > 0.5 and math.abs(ex) < 0.3 end -- a knee-high wall ahead (north)
+C.moveTo(walker,st,0,0,0,20,false,false)
+assert(controls.jump,"hops over a low obstacle")
+controls.jump = false
+local wall = {kind="object"}
+local blocked = function(z,ex,ey) return ey > 0.5 and math.abs(ex) < 1.2, wall end
+world = blocked
+now = now + 2000
+C.moveTo(walker,{},0,0,0,20,false,false)
+assert(heading and math.abs((heading+180)%360-180) >= 30,"turns away from a wall to go round it")
+local parked = {kind="vehicle"}
+world = function(z,ex,ey) return z < 1.6 and ey > 0.5 and math.abs(ex) < 1.2, parked end
+controls.jump = false
+now = now + 2000
+C.moveTo(walker,{},0,0,0,20,false,false)
+assert(not controls.jump and math.abs((heading+180)%360-180) >= 30,"walks round a car instead of climbing it")
+world = nil
+
+-- 3. friends: careful when hurt or needed, regroup with the player, only close in on enemies near the player
+localPlayer.x,localPlayer.y = 0,0
+function getElementsByType() return {} end
+dofile("options.lua")
+dofile("client/actors.lua")
+local friend = {kind="ped",hp=100,x=20,y=0,z=1,["dyom:followPlayer"]=localPlayer}
+local o = {approach=true}
+assert(dyomFriendOptions(friend,20,0,1,40,0,1,o,true) == true,"20 m from the player with the enemy far: regroup")
+assert(o.home and o.home[1] == 0 and o.radius == 9,"cover around the player")
+assert(o.approach == false,"no closing in on an enemy 40 m from the player")
+assert(o.rush and o.rushOpen > 0.03 and o.coverChance >= 0.6,"healthy: more cover, sometimes a charge")
+friend.hp = 40
+o = {approach=true}
+dyomFriendOptions(friend,5,0,1,12,0,1,o,true)
+assert(o.coverChance == 1 and not o.rush and not o.approach,"hurt: cover, no charge")
+friend.hp = 100; friend["dyom:guarded"] = true
+o = {}
+dyomFriendOptions(friend,5,0,1,12,0,1,o,false)
+assert(o.coverChance == 1 and not o.rush and not o.home,"must survive: careful; not a follower: no regrouping")
+
+-- 4. drive-by: a moment before the first shot, bursts with pauses, spread
+local shooter = {kind="ped",["dyom:accuracy"]=50}
+local vehicle = {kind="vehicle"}
+function getElementVelocity() return 0.3,0,0 end -- 15 m/s
+local target = {kind="player"}
+local fired,shots,aims = 0,0,{}
+for i = 1,100 do -- 20 s
+    local aim = dyomDrivebyAim(shooter,vehicle,target,20,0,0,20,0,1)
+    if aim.fire then shots = shots + 1 end
+    if i <= 4 then assert(not aim.fire,"leans out and aims before shooting") end
+    aims[#aims+1] = aim.x
+    now = now + 200
+end
+assert(shots > 10 and shots < 60,("fires in bursts, not all the time (%d of 100 ticks)"):format(shots))
+local lo,hi = math.huge,-math.huge
+for _,x in ipairs(aims) do lo,hi = math.min(lo,x),math.max(hi,x) end
+assert(hi-lo > 1.5,"from a moving car the aim wanders")
+assert(not dyomDrivebyAim(shooter,vehicle,target,50,0,0,50,0,1).fire,"no shooting from beyond 45 m")
+print("Friendly AI: must-survive damage, obstacles, friends near the player and drive-by bursts passed.")

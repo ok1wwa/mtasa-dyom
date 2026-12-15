@@ -1,5 +1,5 @@
 -- Run from the repository root. DYOM3 objective 40: the pizza boy ("leave car" actor) rides his whole route
--- (95 points, ~1.6 km) with the player in pursuit and gets off at its end.
+-- (95 points, ~1.6 km) with the player in pursuit and gets off at its end; the bike is driven like the traffic.
 root,resourceRoot={},{}
 local function noop() end
 setTimer,addEventHandler,addEvent,addCommandHandler,outputServerLog=noop,noop,noop,noop,noop
@@ -18,9 +18,8 @@ for _,line in ipairs(skipped) do assert(not line:find("route cut",1,true),line) 
 local rider = mission.peds[34]
 assert(rider.vehicle == 16 and rider.seat == 0 and info.leave[34] == 16,"the pizza boy starts on his bike and gets off")
 local route = assert(info.routes[16],"the pizza boy's bike has a route")
-assert(route.kmh == 108 and route.rec,"recorded at DYOM's speed")
-local ok,decoded = DyomCarrec.validate(route.rec)
-assert(ok,"valid recording")
-local last = decoded.frames[#decoded.frames]
-assert(math.abs(last[2]-2526.39) < 1 and math.abs(last[3]+1104.75) < 1,"rides to the end of the DYOM route")
+assert(route.kmh == 108 and route.drive and not route.rec,"driven like the traffic at DYOM's speed")
+assert(#route.drive == 95,"every route point is kept")
+local last = route.drive[#route.drive]
+assert(math.abs(last[1]-2526.39) < 1 and math.abs(last[2]+1104.75) < 1,"rides to the end of the DYOM route")
 print("Legacy leave-car driver routes: the DYOM3 pizza boy rides his whole route.")

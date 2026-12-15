@@ -52,7 +52,23 @@ function getPlayerName(p) return p.name end
 function getElementPosition() return 0,0,0 end
 function getScreenFromWorldPosition() return 100,100 end
 function getRealTime() return {year=126,month=11,monthday=13,hour=12,minute=0} end
-utf8 = utf8 or {len=function(s) return #s end,sub=string.sub}
+-- MTA's utf8 library has sub; the built-in utf8 of Lua 5.3 (texlua) does not, so add one that counts characters
+utf8 = utf8 or {len=function(s) return #s end}
+if not utf8.sub then
+    utf8.sub = function(s,i,j)
+        if not utf8.offset then return s:sub(i,j) end
+        local n = utf8.len(s) or #s
+        j = j or n
+        if i < 0 then i = n+i+1 end
+        if j < 0 then j = n+j+1 end
+        if i < 1 then i = 1 end
+        if j > n then j = n end
+        if i > j then return "" end
+        local a = utf8.offset(s,i)
+        local b = utf8.offset(s,j+1)
+        return s:sub(a,(b or #s+1)-1)
+    end
+end
 dyomCameraBusy = function() return false end
 dyomCutsceneActive = false
 dyomVehicleWorkshopOpen = function() return false end
