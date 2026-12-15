@@ -47,8 +47,8 @@ local pickupDraft = {model=1274,weapon=0,ammo=500,spawn=0}
 local M
 local layout = DyomLayout
 local preferencePath = "@dyom-interface.xml"
-local menuKey = "u"
-function dyomEditorMenuKey() return menuKey end
+local keys = {menuKey="u",homeKey="f1",toolsKey="f2",testKey="f5",exitKey="f6"}
+function dyomEditorMenuKey() return keys.menuKey end
 -- read-only access for the route ghost preview (client/carrec_ghost.lua)
 function dyomEditorMission() return M end
 function dyomEditorPreviewing() return editor.active and not editor.testing end
@@ -992,12 +992,12 @@ addEventHandler("onClientRender", root, function()
         dxDrawText("+", sw / 2 - 20, sh / 2 - 20, sw / 2 + 20, sh / 2 + 20, tocolor(255, 255, 255, 255),
             1.6, "default-bold", "center", "center")
         local hint = editor.tool == "patrolWaypoints"
-            and "Waypoints: [LMB] add   [Backspace] remove last   [RMB / " .. menuKey:upper() .. "] finish"
+            and "Waypoints: [LMB] add   [Backspace] remove last   [RMB / " .. keys.menuKey:upper() .. "] finish"
             or editor.tool == "moveEntity" and ("Move: [LMB] confirm%s   [RMB / %s] cancel"):format(
-                groundPlacement(editor.tool) and "" or "   [Wheel] rotate",menuKey:upper())
+                groundPlacement(editor.tool) and "" or "   [Wheel] rotate",keys.menuKey:upper())
             or ("[LMB] place%s   [RMB / %s] cancel"):format(
                 repeatable[editor.tool] and "   [Shift + LMB] place another" or rotatingPlacement[editor.tool] and "   [Wheel] rotate" or "",
-                menuKey:upper())
+                keys.menuKey:upper())
         dxDrawText(hint, 0, sh * 0.55, sw, sh * 0.6,
             tocolor(255, 255, 255, 255), 1.1, "default-bold", "center", "center")
     end
@@ -1106,7 +1106,7 @@ local function beginWaypoints(row,key,subject,onFinish)
     editor.onWaypointsDone = onFinish
     layout.setVisible(false)
     showCursor(false)
-    say("Left click to place waypoints. Backspace removes the last point. Right click or " .. menuKey:upper() .. " finishes.")
+    say("Left click to place waypoints. Backspace removes the last point. Right click or " .. keys.menuKey:upper() .. " finishes.")
 end
 
 openActionQueue = function(index,actor,selection,onBack)
@@ -2622,7 +2622,7 @@ local function buildGui()
         dyomOpenInteriorBrowser(function()
             layout.setVisible(false)
             showCursor(false)
-            say("Teleported. Press "..menuKey:upper().." to reopen the editor.")
+            say("Teleported. Press "..keys.menuKey:upper().." to reopen the editor.")
         end)
     end)
     local function openMissions()
@@ -2878,7 +2878,7 @@ local function buildGui()
     guiGridListSetSortingEnabled(gui.statsPaper,false)
     layout.registerStats(gui.statsPaper)
     layout.onTabSelected(tMission,refreshStats)
-    button(tMission,"Play mission (F5)",10,bottom,181,testMission)
+    button(tMission,"Play mission",10,bottom,181,testMission)
     button(tMission,"Save mission (Ctrl+S)",199,bottom,181,saveMission)
     button(tMission,"Saved missions",10,bottom+34,181,openMissions)
     button(tMission,"Close editor",199,bottom+34,181,function() executeCommandHandler("dyom") end)
@@ -3228,7 +3228,7 @@ function editor.toggle(confirmed)
         rebuildPreview()
         editor.loadModels()
         playSound("client/openeditor.wav")
-        say("Editor ON. " .. menuKey:upper() .. " toggles the menu. " .. DyomEditorApi.toolsKey():upper() .. " opens Developer Tools.")
+        say("Editor ON. " .. keys.menuKey:upper() .. " toggles the menu. " .. DyomEditorApi.toolsKey():upper() .. " opens Developer Tools.")
     else
         dyomCloseInspector()
         editor.tool,editor.placement = nil,nil
@@ -3265,27 +3265,9 @@ addCommandHandler("exitmission", function()
     triggerServerEvent("dyom:stop", resourceRoot)
 end)
 
-bindKey("F5","down",testMission)
 addEventHandler("onClientKey",root,function(key,down)
     if key ~= "s" or not down or isMTAWindowActive() or getKeyState("ralt") then return end
     if (getKeyState("lctrl") or getKeyState("rctrl")) and saveMission() then cancelEvent() end
-end)
-
-local exitKey = "F6"
-local function exitWithKey()
-    if editor.testing then executeCommandHandler("exitmission") end
-end
-bindKey(exitKey,"down",exitWithKey)
-addCommandHandler("dyomexitkey",function(_,key)
-    if not key or key:lower()==DyomEditorApi.toolsKey() or key:lower() == "f1" or key:lower() == "f8" or key:lower() == "f5" or key:lower() == "f7" or key:lower() == menuKey then
-        return say("Usage: /dyomexitkey <key>. F1, F5, F7, F8 and both menu keys are reserved.")
-    end
-    if key:lower() == exitKey:lower() then return end
-    if bindKey(key,"down",exitWithKey) then
-        unbindKey(exitKey,"down",exitWithKey)
-        exitKey = key
-        say("Mission exit key: " .. key)
-    else say("Unknown key.") end
 end)
 
 local function finishPlacement()
@@ -3314,7 +3296,7 @@ local function toggleEditorMenu()
 end
 
 local reservedMenuKeys = {
-    escape=true, f1=true, f4=true, f5=true, f7=true, f8=true, enter=true, num_enter=true,
+    escape=true, f4=true, f7=true, f8=true, f11=true, enter=true, num_enter=true, tab=true,
     backspace=true, space=true, x=true, delete=true,
     b=true, v=true, z=true, y=true, home=true, ["end"]=true, f=true, g=true, r=true, w=true, a=true, s=true, d=true, e=true, q=true, c=true,
     arrow_u=true, arrow_d=true, arrow_l=true, arrow_r=true, pgup=true, pgdn=true,
@@ -3322,40 +3304,70 @@ local reservedMenuKeys = {
     lctrl=true, rctrl=true, lalt=true, ralt=true, lshift=true, rshift=true,
 }
 
-local toolsKey="f2"
-local function toggleTools()
-    if DyomTools and not (dyomInputUses and dyomInputUses(toolsKey)) then DyomTools.toggle() end
+-- All five actions share the same conflict checks and private settings file.
+do
+    local actions={
+        menuKey=toggleEditorMenu,
+        toolsKey=function() if DyomTools then DyomTools.toggle() end end,
+        homeKey=function() if DyomHome then DyomHome.returnToMenu() end end,
+        testKey=function() if editor.active and not editor.testing then testMission() end end,
+        exitKey=function() if editor.testing then executeCommandHandler("exitmission") end end
+    }
+    local function allowed(key)
+        return type(key)=="string" and key~="" and not reservedMenuKeys[key] and not key:match("^mouse")
+    end
+    local function handler(action)
+        return function(key)
+            if isMTAWindowActive() or isChatBoxInputActive() or guiGetInputEnabled()
+                or (dyomInputUses and dyomInputUses(key)) then return end
+            action()
+        end
+    end
+    local callbacks={}
+    for id,action in pairs(actions) do callbacks[id]=handler(action) end
+
+    -- Restore as a set so two bindings can exchange their factory defaults.
+    local function restore()
+        local saved,used={},{}
+        for id,default in pairs(keys) do
+            local key=getPreference(id) or default
+            if not allowed(key) or used[key] then return false end
+            saved[id],used[key]=key,true
+        end
+        local bound={}
+        for id,key in pairs(saved) do
+            if bindKey(key,"down",callbacks[id])==false then
+                for other,old in pairs(bound) do unbindKey(old,"down",callbacks[other]) end
+                return false
+            end
+            bound[id]=key
+        end
+        keys=saved
+        return true
+    end
+    if not restore() then
+        for id,key in pairs(keys) do bindKey(key,"down",callbacks[id]) end
+    end
+
+    function editor.setShortcut(id,key)
+        if not callbacks[id] or not allowed(key) then return false end
+        if key~=keys[id] then
+            for _,used in pairs(keys) do if key==used then return false end end
+            if not bindKey(key,"down",callbacks[id]) then return false end
+            unbindKey(keys[id],"down",callbacks[id])
+            keys[id]=key
+        end
+        return true,savePreference(id,key)
+    end
 end
-local function setToolsKey(key)
-    if reservedMenuKeys[key] or key==menuKey or key==exitKey:lower() or key:match("^mouse") or key=="f11" then return false end
-    if key==toolsKey then return true end
-    if not bindKey(key,"down",toggleTools) then return false end
-    unbindKey(toolsKey,"down",toggleTools)
-    toolsKey=key
-    return true
-end
-bindKey(toolsKey,"down",toggleTools)
+addCommandHandler("dyomexitkey",function(_,key)
+    local ok,saved=editor.setShortcut("exitKey",key and key:lower())
+    if not ok then return say("Usage: /dyomexitkey <key>. Choose an unused key.") end
+    say("Mission exit key: "..keys.exitKey:upper()..(saved and "" or " (not saved)"))
+end)
 bindKey("r","down",function()
-    if editor.testing and exitKey:lower()=="r" then return end
     if DyomTools then DyomTools.toggleFly() end
 end)
-local savedToolsKey=getPreference("toolsKey")
-if savedToolsKey and savedToolsKey~="u" then setToolsKey(savedToolsKey) end
-
-local function setMenuKey(key)
-    if key==toolsKey or key=="f11" then return false end
-    if reservedMenuKeys[key] or key == exitKey:lower() or key:match("^mouse") then return false end
-    if key == menuKey then return true end
-    if not bindKey(key,"down",toggleEditorMenu) then return false end
-    unbindKey(menuKey,"down",toggleEditorMenu)
-    menuKey = key
-    return true
-end
-
-bindKey(menuKey,"down",toggleEditorMenu)
-local savedMenuKey = getPreference("menuKey")
-if savedMenuKey then setMenuKey(savedMenuKey) end
-if savedToolsKey=="u" and menuKey~="u" then setToolsKey("u") end
 
 bindKey("backspace","down",function()
     if not editor.active or editor.testing or dyomCameraBusy() or editor.tool ~= "patrolWaypoints"
@@ -3556,7 +3568,7 @@ DyomEditorApi = {
     describe = describe,
     categories = objectiveCategories,
     weaponName = weaponName,
-    menuKey = function() return menuKey end,
+    menuKey = function() return keys.menuKey end,
     previewElement = function(group,index)
         if group == "objects" then return nil end
         local element = previewElements[group] and previewElements[group][index]
@@ -3767,11 +3779,10 @@ DyomEditorApi = {
     closeEditor = function() executeCommandHandler("dyom") end,
     undo = function() history(true) end,
     redo = function() history(false) end,
-    toolsKey = function() return toolsKey end,
-    setToolsKey = function(key)
-        if not setToolsKey(key) then return false end
-        return true,savePreference("toolsKey",toolsKey)
-    end,
+    shortcut = function(id) return keys[id] end,
+    setShortcut = editor.setShortcut,
+    toolsKey = function() return keys.toolsKey end,
+    setToolsKey = function(key) return editor.setShortcut("toolsKey",key) end,
     addCamera = function(frame)
         if not editor.active or editor.testing or #M.objectives>=100 then return say("Cannot add another objective.") end
         local o={type="cutscene"}
@@ -3794,10 +3805,7 @@ DyomEditorApi = {
         end
         return showWaypointGuides
     end,
-    setMenuKey = function(key)
-        if not setMenuKey(key) then return false end
-        return true,savePreference("menuKey",menuKey)
-    end,
+    setMenuKey = function(key) return editor.setShortcut("menuKey",key) end,
     textScale = function(percent)
         if not percent then return textPercent((DyomTextScale or 1)*100) end
         local value = textPercent(percent)

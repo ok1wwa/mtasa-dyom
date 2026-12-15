@@ -1,7 +1,7 @@
--- Load the real editor twice with MTA's private XML file and keyboard simulated.
+-- Reload the real editor with MTA's private XML file and keyboard simulated.
 local function noop() end
 local function no() return false end
-local file,binds,commands
+local file,binds,commands,editor
 function fileExists(path) return path=="@dyom-interface.xml" and file~=nil end
 function xmlCreateFile(path)
     assert(path=="@dyom-interface.xml")
@@ -34,7 +34,10 @@ local function loadEditor()
     binds,commands={},{}
     DyomLayout={actors={},vehicles={},pickups={},objects={},objectives={},classic=false,setVisible=noop}
     function DyomLayout.setClassic(on) DyomLayout.classic=on end
-    dofile("client/editor.lua")
+    local source=assert(io.open("client/editor.lua"))
+    local code=source:read("*a")
+    source:close()
+    editor=assert(loadstring(code.."\nreturn editor"))()
     return DyomEditorApi
 end
 local api=loadEditor()
@@ -63,4 +66,37 @@ assert(api.setStyle("modern") and api.setMenuKey("u"))
 file.textSize="invalid"
 api=loadEditor()
 assert(api.style()=="modern" and api.textScale()==100 and api.menuKey()=="u")
-print("Local preferences, reserved keys, rebinding and restart passed.")
+assert(api.shortcut("exitKey")=="n" and binds.n and not binds.f6)
+local originalTest,originalExit=binds.f5,binds.n
+assert(api.setShortcut("testKey","f6") and binds.f6==originalTest and not binds.f5)
+assert(api.setShortcut("exitKey","f5") and binds.f5==originalExit and not binds.n)
+assert(not api.setShortcut("homeKey","f6") and not api.setShortcut("testKey","r"))
+assert(not api.setShortcut("homeKey","invalid") and binds.f1)
+assert(api.setShortcut("homeKey","f2") and not binds.f1)
+assert(api.setShortcut("toolsKey","f1") and not binds.f3)
+api=loadEditor()
+assert(api.shortcut("testKey")=="f6" and api.shortcut("exitKey")=="f5")
+assert(api.shortcut("toolsKey")=="f1" and api.shortcut("homeKey")=="f2")
+isMTAWindowActive,isChatBoxInputActive,guiGetInputEnabled=no,no,no
+local action
+DyomHome={returnToMenu=function() action="home" end}
+DyomTools={toggle=function() action="tools" end,beforeTest=function() action="test" end}
+function executeCommandHandler(command) action=command end
+DyomLayout.blocked=function() return true end
+binds.f2("f2"); assert(action=="home")
+binds.f1("f1"); assert(action=="tools")
+editor.active=true
+binds.f5("f5"); assert(action=="tools")
+binds.f6("f6"); assert(action=="test")
+editor.testing=true
+dyomInputUses=function(k) return k=="f5" end
+binds.f5("f5"); assert(action=="test")
+dyomInputUses=no
+binds.f5("f5"); assert(action=="exitmission")
+binds.f6("f6"); assert(action=="exitmission")
+isChatBoxInputActive=function() return true end
+binds.f2("f2"); assert(action=="exitmission")
+file.homeKey="invalid"
+api=loadEditor()
+assert(binds.f1 and binds.f2 and binds.f5 and binds.f6 and binds.u and not binds.f3)
+print("Local preferences, conflicts, mission shortcuts, swapped keys and restart passed.")

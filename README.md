@@ -4,7 +4,7 @@ Build and play your own missions in Multi Theft Auto: San Andreas, on your own o
 
 [Polska instrukcja](README_PL.txt) · [Full changelog](CHANGELOG.md)
 
-## 0.9.5.16 — Gamemode Foundation
+## 0.9.5.17 — Gamemode Foundation
 
 Host DYOM on your own MTA server. Each installation uses its existing MTA accounts, permissions and mission library. You can play with friends without a central service. Copy mission ZIPs between servers to share your work.
 
@@ -30,7 +30,7 @@ When upgrading from 0.9.5, replace `meta.xml` as well as the scripts, then run `
 - Move the pointer over a main menu entry to highlight it in gold. Click to open it. Use **Back** or Esc to go up one level.
 - **Play missions** opens the local library. **My missions** filters by the signed-in author. Search by mission name or author and use the arrows to change pages. Click a row to select it, then choose an action. Deleting a mission requires confirmation.
 - **DYOM Legacy** lists original .dat missions. Select a partner before inviting them. Leave the mission unselected for a random online invitation. Start the session from **Co-op**.
-- **Settings** opens your local preferences over the panorama. Adjust **Text size** from 80% to 140% with a live sample, switch **Menu style** between Modern and Classic, or click **Menu key** and press a key to replace U for showing and hiding the editor menu. Esc cancels key selection. Changes save automatically on your computer.
+- **Settings** opens your local preferences over the panorama. Adjust **Text size** from 80% to 140% with a live sample, switch **Menu style** between Modern and Classic, or rebind **Editor menu** (U), **Return to menu** (F1), **Developer tools** (F2), **Test mission** (F5) and **Exit mission** (F6). Click a key and press an unused replacement. Esc cancels key selection. The shortcut references below use the default keys. Changes save automatically on your computer.
 - **Replays** opens your local recordings without starting the editor. Choose a recording and select **Play**. Backspace takes you back to the list and F1 opens the main menu. **Playback controls** lists the camera and audio shortcuts.
 - **Co-op** opens the lobby. Choose a saved mission and a player, then click **Invite**. You can invite up to three guests. Click **Start co-op** once someone accepts. **Back** keeps the lobby open. Use **Cancel lobby** as host or **Leave lobby** as guest to exit.
 - **Mission editor** opens the editor. F7 or `/dyom` opens or closes the editor. Its private dimension stays reserved during F5 tests. A session started from the editor returns there, a session started from the main menu returns to the menu. Use `/exitmission` to leave a mission.

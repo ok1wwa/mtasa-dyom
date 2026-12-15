@@ -14,9 +14,7 @@ local function exercise(width,height,lang)
     addCommandHandler,cancelEvent=noop,noop
     local function no() return false end
     local home,testing,returns,confirmed
-    function bindKey(key,state,handler)
-        if key=="f1" and state=="down" then home=handler end
-    end
+    bindKey=noop
     guiGetInputEnabled=no
     addEvent,guiEditSetMaxLength,guiFocus,setPlayerHudComponentVisible=noop,noop,noop,noop
     isPlayerHudComponentVisible,isMTAWindowActive,getCursorPosition=no,no,no
@@ -182,17 +180,15 @@ local function exercise(width,height,lang)
         assert(clicks==before+1,"expected one sound for "..en)
     end
     DyomEditorApi={promptOpen=no,listOpen=no,resetAccount=noop}
-    local style,percent,menuKey="modern",100,"u"
+    local style,percent="modern",100
     function DyomEditorApi.style() return style end
     function DyomEditorApi.setStyle(v) style=v; return true,true end
     function DyomEditorApi.textScale(v) percent=v or percent; return percent,true end
-    local toolsKey="f2"
-    function DyomEditorApi.toolsKey() return toolsKey end
-    function DyomEditorApi.setToolsKey(v) toolsKey=v; return true,true end
-    function DyomEditorApi.menuKey() return menuKey end
-    function DyomEditorApi.setMenuKey(v)
-        if v=="f1" then return false end
-        menuKey=v
+    local shortcuts={menuKey="u",homeKey="f1",toolsKey="f2",testKey="f5",exitKey="f6"}
+    function DyomEditorApi.shortcut(id) return shortcuts[id] end
+    function DyomEditorApi.setShortcut(id,v)
+        for other,k in pairs(shortcuts) do if other~=id and k==v then return false end end
+        shortcuts[id]=v
         return true,true
     end
     DyomEditorApi.testing=function() return testing end
@@ -248,6 +244,7 @@ local function exercise(width,height,lang)
     dofile("gamemode/coop.lua")
     dofile("gamemode/library.lua")
     dofile("gamemode/client.lua")
+    home=DyomHome.returnToMenu
     emit("onClientResourceStart")
     assert(sent["dyom:ready"])
     emit("dyom:screen","login",nil,"Local",22003)
@@ -328,7 +325,7 @@ local function exercise(width,height,lang)
     draw()
     assert(DyomHome.inMenu() and DyomHome.settingsOpen() and camera and cursor and not chat)
     local function entry(en,pl) return assert(text[lang=="pl" and pl or en],en) end
-    local size,styleRow,key=entry("Text size","Rozmiar tekstu"),entry("Menu style","Styl menu"),entry("Menu key","Klawisz menu")
+    local size,styleRow,key=entry("Text size","Rozmiar tekstu"),entry("Menu style","Styl menu"),entry("Editor menu","Menu edytora")
     assert(size.x==styleRow.x and key.x==size.x and math.abs(key.y-2*styleRow.y+size.y)<0.01)
     click("+","+")
     draw()
@@ -339,16 +336,26 @@ local function exercise(width,height,lang)
     click("Classic","Klasyczny")
     click("F2","F2")
     emit("onClientKey","f3",true)
-    assert(toolsKey=="f3" and menuKey=="u")
+    assert(shortcuts.toolsKey=="f3" and shortcuts.menuKey=="u")
     click("U","U")
     emit("onClientKey","f1",true)
     home()
-    assert(menuKey=="u" and DyomHome.settingsOpen())
+    assert(shortcuts.menuKey=="u" and DyomHome.settingsOpen())
     emit("onClientKey","k",true)
-    assert(menuKey=="k")
+    assert(shortcuts.menuKey=="k")
+    click("F1","F1")
+    emit("onClientKey","f2",true)
+    home()
+    assert(DyomHome.settingsOpen() and shortcuts.homeKey=="f2")
+    emit("onClientKey","f2",false)
+    click("F5","F5")
+    emit("onClientKey","f1",true)
+    click("F6","F6")
+    emit("onClientKey","f5",true)
+    assert(shortcuts.testKey=="f1" and shortcuts.exitKey=="f5")
     click("K","K")
     emit("onClientKey","escape",true)
-    assert(DyomHome.settingsOpen() and menuKey=="k")
+    assert(DyomHome.settingsOpen() and shortcuts.menuKey=="k")
     click("Back","Wróć")
     assert(not DyomHome.settingsOpen() and not sent["dyom:editor"])
     click("Settings","Ustawienia")
@@ -601,6 +608,7 @@ local function exercise(width,height,lang)
     draw()
     local warning=lang=="pl" and "Zakończyć misję dla wszystkich?" or "End the mission for everyone?"
     assert(text[warning] and not sent["dyom:stop"])
+    assert(text[lang=="pl" and "Naciśnij ponownie F2, aby wrócić do menu" or "Press F2 again to return to the menu"])
     tick(8000)
     assert(not text[warning])
     home()

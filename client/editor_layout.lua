@@ -194,7 +194,7 @@ for _,entry in ipairs({
     {"settings","Settings",{1,4,15,4,11,4,11,1,11,7,11,4,15,4,15,12,1,12,5,12,5,9,5,15}},
 }) do L.registerTab(unpack(entry)) end
 
-local primary = {["Browse objects"]=true,["Browse pick-ups"]=true,["Add actor"]=true,["Browse vehicles"]=true,["Apply changes"]=true,["Play mission (F5)"]=true,["Save mission (Ctrl+S)"]=true,["Starting point"]=true,
+local primary = {["Browse objects"]=true,["Browse pick-ups"]=true,["Add actor"]=true,["Browse vehicles"]=true,["Apply changes"]=true,["Play mission"]=true,["Save mission (Ctrl+S)"]=true,["Starting point"]=true,
     ["Place actor"]=true,["Place vehicle"]=true,["Place pick-up"]=true,["Add objective..."]=true,["Place object"]=true}
 function L.styleButton(element,parent,label,x,y,w,h)
     if not L.isPanel(parent) then return end

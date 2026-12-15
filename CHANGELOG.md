@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.17 - Gamemode Foundation
+
+- Settings now lets players rebind Return to menu, Developer tools, Test mission, Exit mission and Editor menu. Bindings persist locally and reject duplicate keys.
+- The return confirmation shows the current shortcut. The editor button reads Play mission. The /dyomexitkey command uses the same saved preference as Settings.
+
 ## 0.9.5.16 - Gamemode Foundation
 
 - R toggles Fly mode on foot while editing or testing a solo draft. Both Fly mode buttons show the shortcut. Input objectives, editing tools and the mission exit binding keep priority.
