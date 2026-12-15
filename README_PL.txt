@@ -1,5 +1,10 @@
-DYOM MTA 0.9.5.15 – Gamemode Foundation
+DYOM MTA 0.9.5.16 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.16
+- R włącza i wyłącza latanie podczas edycji i testu własnego szkicu na piechotę.
+  Skrót działa po ukryciu okna edytora oraz na obu stronach F2
+  z przyciskiem „Latanie [R]”. Cele wymagające wpisania R mają pierwszeństwo.
 
 Zmiany w 0.9.5.15
 - Otwórz F2 i przeciągnij okno za tytuł lewym przyciskiem myszy. Jeśli masz

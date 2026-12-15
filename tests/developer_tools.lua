@@ -121,6 +121,8 @@ local function exercise(w,h,pl)
         draw()
     end
     draw()
+    local flyLabel=pl and "Latanie [R]" or "Fly mode [R]"
+    assert(buttons[flyLabel])
     local title="DEVELOPER TOOLS"
     local initial=assert(buttons[title])
     local scale=DyomMenuUI.scale
@@ -148,6 +150,8 @@ local function exercise(w,h,pl)
     click("World","Świat")
     click("Weather","Pogoda")
     draw()
+    T.toggleFly()
+    assert(not T.state.fly and T.isOpen())
     local inputX,inputY=edit.x,edit.y
     drag({inputX+15,inputY-38*scale},w/2,h/2)
     assert(math.abs(edit.x-w/2+15)<0.01 and math.abs(edit.y-h/2-38*scale)<0.01)
@@ -169,6 +173,26 @@ local function exercise(w,h,pl)
     emit("onClientClick","left","down",w*0.75,h*0.25)
     now=350; draw()
     assert(sent[1]=="teleport" and sent[2]==1500 and sent[3]==1500 and sent[4]==81.2)
+    T.toggle()
+    click("Movement","Poruszanie")
+    draw()
+    assert(buttons[flyLabel])
+    T.toggleFly()
+    assert(T.state.fly=="fly" and not cursor and not T.isOpen())
+    T.toggleFly()
+    assert(not T.state.fly)
+    isChatBoxInputActive=yes
+    T.toggleFly()
+    isChatBoxInputActive=no
+    assert(not T.state.fly)
+    dyomCarrecBusy=yes
+    T.toggleFly()
+    dyomCarrecBusy=no
+    assert(not T.state.fly)
+    T.toggle()
+    click("Fly mode [R]","Latanie [R]")
+    assert(T.state.fly=="fly" and not cursor)
+    T.toggleFly()
     T.toggle()
     click("Movement","Poruszanie")
     click("No clip")
@@ -202,6 +226,13 @@ local function exercise(w,h,pl)
     assert(collisions and not T.state.god and weather==4 and clouds and not fog)
     emit("dyom:playStarted",localPlayer,{},"Test",true)
     emit("dyom:objective","Check",0,1)
+    dyomInputUses=function(k) return k=="r" end
+    T.toggleFly()
+    assert(not T.state.fly)
+    dyomInputUses=no
+    T.toggleFly()
+    assert(T.state.fly=="fly")
+    T.toggleFly()
     T.toggle()
     click("Mission debug","Diagnostyka misji")
     click("Skip objective","Pomiń cel")
@@ -241,7 +272,8 @@ local function exercise(w,h,pl)
     testing=true
     emit("dyom:playStarted",localPlayer,{},"Saved",false)
     T.toggle()
-    assert(not T.isOpen() and not T.available())
+    T.toggleFly()
+    assert(not T.state.fly and not T.isOpen() and not T.available())
     testing=false
     emit("dyom:ended")
     emit("dyom:screen","menu","Guest","Home",22003)

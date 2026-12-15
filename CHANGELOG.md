@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.16 - Gamemode Foundation
+
+- R toggles Fly mode on foot while editing or testing a solo draft. Both Fly mode buttons show the shortcut. Input objectives, editing tools and the mission exit binding keep priority.
+
 ## 0.9.5.15 - Gamemode Foundation
 
 - Drag the Developer Tools title and the Debug HUD independently while F2 is open. Both default to the left and stay within the screen.
