@@ -2,12 +2,17 @@
 DyomHome = DyomHome or {}
 local H,P,cfg = DyomHome,DyomPanorama,DyomConfig
 local sw,sh = guiGetScreenSize()
-local scale = math.min(sw/800,sh/650,1.35)
+local scale = math.min(sw/800,sh/740,1.9)
 local w,h = sw/scale,sh/scale
-local x,y = (w-386)/2,(h-466)/2
+local logo,background
+local logoGap,loginHeight=12,448
+local function panelTop(height,logoHeight)
+    return (h-height+logoHeight+logoGap)/2
+end
+local x,y = (w-386)/2,panelTop(loginHeight,150)
 local page,server,sessionName,slot
 local fields,buttons,focus = {},{},1
-local registering,remember,reveal,busy,notice,preferences,input,chat
+local registering,remember,reveal,busy,notice,preferences,input
 local lang = cfg.language=="auto" and getLocalization().code:sub(1,2):lower() or cfg.language
 local function tr(en,pl) return lang=="pl" and pl or en end
 local errors = {
@@ -15,7 +20,9 @@ local errors = {
     logoutFailed=tr("Could not log out.","Nie udało się wylogować."),
     limit=tr("Too many attempts. Try later.","Za dużo prób. Spróbuj później."),
     invalid=tr("Check your account name and password.","Sprawdź nazwę konta i hasło."),
-    acl=tr("Ask the server owner to check account ACLs.","Brak uprawnień ACL do obsługi kont."),
+    aclLogin=tr("Resource lacks ACL: function.logIn","Brak ACL zasobu: function.logIn"),
+    aclLogout=tr("Resource lacks ACL: function.logOut","Brak ACL zasobu: function.logOut"),
+    aclRegister=tr("Registration requires ACL: function.addAccount","Rejestracja wymaga ACL: function.addAccount"),
     closed=tr("Registration is disabled.","Rejestracja jest wyłączona."),
     format=tr("Name: 3–32 (A–Z, 0–9, _.-). Password: 8+.",
         "Nazwa 3–32 (A–Z, 0–9, _.-). Hasło min. 8."),
@@ -62,8 +69,7 @@ end
 local function login()
     local name=readName()
     remember,registering,reveal=name~="",false,false
-    input,chat=guiGetInputMode(),isChatVisible()
-    showChat(false,false)
+    input=guiGetInputMode()
     guiSetInputMode("no_binds")
     for i=1,3 do
         local e=guiCreateEdit((x+28)*scale,(y+109+(i-1)*67)*scale,(i==2 and 254 or 330)*scale,
@@ -92,13 +98,15 @@ local function clearFields()
     for _,field in ipairs(fields) do destroyElement(field) end
     fields={}
     guiSetInputMode(input)
-    showChat(chat)
 end
 
 function H.leave()
     if not page then return end
     page,buttons,slot,H.mine=nil,{},nil,nil
     clearFields()
+    if isElement(logo) then destroyElement(logo) end
+    if isElement(background) then destroyElement(background) end
+    logo,background=nil,nil
     P.close()
     showCursor(false)
 end
@@ -119,7 +127,8 @@ addEventHandler("dyom:screen",resourceRoot,function(state,name,host,port,rejoin)
     page,server,sessionName,slot=state,host,name or nil,rejoin
     busy,notice,buttons=false,nil,{}
     P.open()
-    showCursor(true)
+    if not logo then logo=dxCreateTexture("client/ui/dyom-logo.png","argb",true,"clamp") end
+    if not background then background=dxCreateTexture("client/ui/grovestreet.png","argb",true,"clamp") end
     if page=="login" then
         H.mine=nil
         DyomEditorApi.resetAccount()
@@ -130,6 +139,7 @@ addEventHandler("dyom:screen",resourceRoot,function(state,name,host,port,rejoin)
         triggerServerEvent("dyom:clockAsk",resourceRoot)
         triggerServerEvent("dyom:garagesReady",resourceRoot)
     end
+    showCursor(true)
     if slot then slot.at=getTickCount() end
 end)
 
@@ -166,18 +176,37 @@ local function button(id,text,a,b,c,d,style)
     local primary=style=="main"
     if primary then rect(a,b,c,d,over and white or mint)
     elseif style=="row" then
-        rect(a,b,c,d,over and tocolor(27,65,75,246) or tocolor(10,20,34,214))
+        rect(a,b,c,d,over and tocolor(17,65,66,211) or tocolor(5,12,22,114))
         if over then rect(a,b,4,d,mint) end
     elseif over then rect(a,b,c,d,tocolor(98,226,205,32)) end
-    local pad=style=="row" and 18 or 0
-    label(text,a+pad,b,c-pad,d,primary and dark or (over or style=="link") and mint or white,
-        style=="row" and 1.22 or 1.04,pad>0 and "left" or "center")
+    label(text,a,b,c,d,primary and dark or (over or style=="link") and mint or white,
+        style=="row" and 1.22 or 1.04,"center")
     buttons[#buttons+1]={id,a,b,c,d}
 end
 
+-- Keep the logo and panel centered as a single unit. The original Grove Street
+-- picture is wider than the panel, so crop the sides without stretching it.
+local function drawPanel(left,top,width,height,logoHeight,shade)
+    local logoTop=top-logoGap-logoHeight
+    if logo then
+        local iw,ih=dxGetMaterialSize(logo)
+        local lw=logoHeight*iw/ih
+        dxDrawImage((w-lw)*0.5*scale,logoTop*scale,lw*scale,logoHeight*scale,logo)
+    else
+        label("MTA DYOM",left,logoTop,width,logoHeight,white,2,"center")
+    end
+    if background then
+        local iw,ih=dxGetMaterialSize(background)
+        local crop=ih*width/height
+        dxDrawImageSection(left*scale,top*scale,width*scale,height*scale,
+            (iw-crop)/2,0,crop,ih,background,0,0,0,tocolor(255,244,225,164))
+    end
+    rect(left,top,width,height,tocolor(7,15,23,shade))
+    rect(left,top,width,2,mint)
+end
+
 local function drawLogin()
-    rect(x,y,386,466,tocolor(11,21,35,241))
-    rect(x,y,386,3,mint)
+    drawPanel(x,y,386,loginHeight,150,178)
     label(registering and tr("Create account","Utwórz konto") or tr("Sign in","Zaloguj się"),
         x+24,y+17,338,36,white,1.75,"center")
     label(server,x+25,y+53,336,22,soft,1,"center","default")
@@ -216,39 +245,41 @@ end
 
 local function drawMenu()
     if blocked() then return end
-    local top=h/2-196
+    local secs=slot and math.ceil((slot.remaining-(getTickCount()-slot.at)%4294967296)/1000)
+    if secs and secs<=0 then slot=nil end
+    local count=#entries+(slot and 1 or 0)
+    local width,row,gap=332,37,5
+    local height=count*row+(count-1)*gap+60
+    local left=(w-width)/2
+    local top=panelTop(height,162)
+    drawPanel(left-15,top,width+30,height,162,112)
+    label(notice or sessionName.."   /   "..server,left,top+7,width,30,notice and tocolor(255,185,158) or white,1,"center")
+    top=top+44
     if slot then
-        local secs=math.ceil((slot.remaining-(getTickCount()-slot.at)%4294967296)/1000)
-        if secs>0 then
-            button("resume",tr("Rejoin","Wróć").." · "..slot.host.." · "..("%02d:%02d"):format(math.floor(secs/60),secs%60),
-                42,top-49,312,43,"main")
-        else slot=nil end
+        button("resume",tr("Rejoin","Wróć").." · "..slot.host.." · "..("%02d:%02d"):format(math.floor(secs/60),secs%60),
+            left,top,width,row,"main")
+        top=top+row+gap
     end
-    for i,entry in ipairs(entries) do button(entry[1],entry[2],42,top+(i-1)*49,312,44,"row") end
-    label(sessionName, w-360,26,320,28,mint,1.2,"right")
-    label(server,w-450,54,410,20,white,1,"right")
-    if notice then label(notice,42,top+392,420,26,white,1) end
+    for i,entry in ipairs(entries) do
+        button(entry[1],entry[2],left,top+(i-1)*(row+gap),width,row,"row")
+    end
 end
 
 addEventHandler("onClientRender",root,function()
     if not page then return end
     buttons={}
     rect(0,0,w,h,tocolor(5,12,24,75+math.floor(180*(P.opacity or 1))))
-    rect(0,0,w,78,tocolor(5,12,24,85))
-    label("MTA",40,16,65,45,white,1.9,"left","default-bold")
-    label("DYOM",106,16,151,45,mint,1.9)
-    label("GAMEMODE FOUNDATION   /   0.9.5",42,51,320,20,soft,0.9)
     if page=="login" then drawLogin() else drawMenu() end
     local location,region,paused=P.caption()
-    rect(0,h-76,w,76,tocolor(5,12,24,145))
-    label(location,42,h-68,380,35,white,1.5)
-    label(region,42,h-35,380,22,mint,1)
-    button("pause",paused and tr("Resume","Wznów") or tr("Pause","Pauza"),w-145,h-60,110,40,"row")
+    rect(0,h-54,w,54,tocolor(5,12,24,145))
+    label(location.."   /   "..region,w/2-210,h-53,420,52,white,1.12,"center")
+    button("pause",paused and tr("Resume","Wznów") or tr("Pause","Pauza"),w-138,h-46,105,38,"row")
 end)
 
 local function choose(id)
+    if busy and id~="pause" then return end
+    dyomInterfaceClick()
     if id=="pause" then return P.pause() end
-    if busy then return end
     if page=="login" then
         if id=="submit" then submit()
         elseif id=="remember" then remember=not remember

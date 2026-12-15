@@ -1,5 +1,15 @@
-DYOM MTA 0.9.5 – Gamemode Foundation
+DYOM MTA 0.9.5.1 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Poprawki w 0.9.5.1
+- Kamera płynnie zmienia pozycję podczas każdego z dziesięciu ujęć.
+  Logo i półprzezroczysty panel z widokiem Grove Street są wyśrodkowane.
+  Przyciski odtwarzają dźwięk kliknięcia.
+- Czat pozostaje ukryty aż do wejścia do edytora lub misji.
+- Przy aktualizacji z 0.9.5 podmień również meta.xml. Wpisz refresh
+  i restart dyom_mta w konsoli serwera. MTA usunie oczekujące żądania
+  logIn i logOut. Własne ograniczenia ACL serwera nadal obowiązują.
+  Uprawnienie function.addAccount dotyczy tylko zakładania nowych kont.
 
 Zmiany w 0.9.5
 - Każdy serwer korzysta z własnych kont MTA i własnej biblioteki misji.
@@ -246,8 +256,6 @@ Instalacja
    katalogu, jeżeli jest inna.
 
    refresh
-   aclrequest allow dyom_mta function.logIn
-   aclrequest allow dyom_mta function.logOut
    aclrequest allow dyom_mta function.addAccount
    start dyom_mta
 

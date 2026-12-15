@@ -3,6 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.1 - Gamemode Foundation
+
+- Fixed stationary panoramas by calculating camera positions directly. Tests now check movement within all ten shots and continuity after a pause.
+- Centered the DYOM logo above translucent Grove Street panels. The layout scales with screen size and accommodates a rejoin button. Added click sounds and kept chat hidden until leaving the menu.
+- Removed pending ACL requests that could block existing accounts on stock MTA servers. Login, logout and registration errors now identify the specific resource permission.
+
 ## 0.9.5 - Gamemode Foundation
 
 - DYOM now starts as an MTA gamemode. It owns spawn, sign-in, menu, editor dimensions and the return from a run. Disable competing spawn and camera resources when upgrading.
