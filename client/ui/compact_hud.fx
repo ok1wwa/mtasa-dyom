@@ -2,17 +2,28 @@ texture sceneTexture;
 texture hudTexture;
 float4 corner;
 float2 hudScale;
+float4 screenSize; // dimensions in pixels, then reciprocal dimensions
 
 sampler Scene = sampler_state {
     Texture = <sceneTexture>;
-    MinFilter = Linear; MagFilter = Linear;
+    MinFilter = Point; MagFilter = Point;
     AddressU = Clamp; AddressV = Clamp;
 };
 sampler Hud = sampler_state {
     Texture = <hudTexture>;
-    MinFilter = Linear; MagFilter = Linear;
+    MinFilter = Point; MagFilter = Point;
     AddressU = Clamp; AddressV = Clamp;
 };
+
+// Replace unchanged texels with the destination scene BEFORE filtering.
+// Otherwise a single HUD texel drags nearby scenery into the scaled outline.
+float3 hudPixel(float2 uv, float3 background)
+{
+    float3 before = tex2D(Scene, uv).rgb;
+    float3 after = tex2D(Hud, uv).rgb;
+    float3 delta = after - before;
+    return dot(delta, delta) > 0.5 / (255.0 * 255.0) ? after : background;
+}
 
 float4 compact(float2 uv : TEXCOORD0) : COLOR0
 {
@@ -20,12 +31,16 @@ float4 compact(float2 uv : TEXCOORD0) : COLOR0
     float2 offset = (uv - anchor) * corner.zw;
     float3 background = tex2D(Scene, anchor + offset).rgb;
     float2 source = anchor + offset / hudScale;
-    float3 before = tex2D(Scene, source).rgb;
-    float3 after = tex2D(Hud, source).rgb;
-    float3 delta = abs(after - before);
-    float changed = saturate(max(delta.r, max(delta.g, delta.b)) * 255);
+    float2 pixel = source * screenSize.xy - 0.5;
+    float2 weight = frac(pixel);
+    float2 base = (floor(pixel) + 0.5) * screenSize.zw;
+    float3 top = lerp(hudPixel(base, background),
+                      hudPixel(base + float2(screenSize.z, 0), background), weight.x);
+    float3 bottom = lerp(hudPixel(base + float2(0, screenSize.w), background),
+                         hudPixel(base + screenSize.zw, background), weight.x);
     float2 inside = step(abs(offset), corner.zw * hudScale);
-    return float4(lerp(background, after, changed * inside.x * inside.y), 1);
+    float3 filtered = lerp(top, bottom, weight.y);
+    return float4(lerp(background, filtered, inside.x * inside.y), 1);
 }
 
 technique CompactHud

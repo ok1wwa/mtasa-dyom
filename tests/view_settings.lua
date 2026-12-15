@@ -24,6 +24,20 @@ function removeEventHandler(event,_,fn) assert(handlers[event]==fn); handlers[ev
 function isMTAWindowActive() return false end
 function isPlayerMapVisible() return false end
 
+local vehicle,visible,now,labels = nil,true,0,0
+function getPedOccupiedVehicle() return vehicle end
+function getVehicleName() return "Manana" end
+function getTickCount() return now end
+function dxGetTextWidth() return 500 end
+function dxGetFontHeight() return 20 end
+function tocolor(...) return {...} end
+function dxDrawText(text,_,_,x,y,color,scale)
+    assert(text=="MANANA" and x<3440 and y<1440*0.70 and 500*scale<=3440*0.36)
+    if color[4]>0 then labels=labels+1 end
+end
+function isPlayerHudComponentVisible(key) assert(key=="vehicle_name"); return visible end
+function setPlayerHudComponentVisible(key,on) assert(key=="vehicle_name"); visible=on; return true end
+
 local function start()
     dofile("client/view_settings.lua")
     dofile("client/compact_hud.lua")
@@ -47,6 +61,9 @@ assert(v.fov()==120 and camera.vehicle==120 and v.compactHud() and writes==2)
 handlers.onClientHUDRender()
 handlers.onClientRender()
 assert(draws==4 and math.abs(values.hudScale[1]-values.hudScale[2])<1e-6)
+assert(math.abs(values.hudScale[1]*3440/1440*0.75-0.94)<1e-6)
+assert(values.screenSize[1]==3440 and values.screenSize[2]==1440)
+assert(values.screenSize[3]==1/3440 and values.screenSize[4]==1/1440)
 aiming=true
 for _,id in ipairs({34,35,36,43}) do
     weapon=id
@@ -68,7 +85,23 @@ function isPlayerMapVisible() return true end
 handlers.onClientHUDRender()
 handlers.onClientRender()
 assert(captures==6 and draws==12)
+function isPlayerMapVisible() return false end
+vehicle={}
+handlers.onClientHUDRender()
+assert(not visible)
+handlers.onClientRender()
+assert(visible)
+now=400
+handlers.onClientHUDRender()
+handlers.onClientRender()
+assert(labels==2 and visible)
+now=4100
+handlers.onClientHUDRender()
+handlers.onClientRender()
+assert(labels==2 and visible)
+handlers.onClientHUDRender()
 v.compactHud(false)
+assert(visible)
 assert(resources==0 and not next(handlers) and prefs.compactHud=="false")
 function dxCreateShader() return false end
 assert(not v.compactHud(true) and warnings==1 and resources==0 and prefs.compactHud=="false")
