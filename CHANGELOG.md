@@ -3,6 +3,10 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.7 - Gamemode Foundation
+
+- The editor previews changes to weather, hour and minute as you edit them. A mission test temporarily takes over the environment. The preview resumes after the test, and closing the editor restores the original weather and clock.
+
 ## 0.9.5.6 - Gamemode Foundation
 
 - Moved Co-op from both editors to a standalone main menu screen. Hosts and guests can see who joined and leave or cancel the lobby. The menu shows invitations and errors while chat is hidden.

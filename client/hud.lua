@@ -77,7 +77,7 @@ addEventHandler("dyom:subtitle", resourceRoot, function(text, ms, translations, 
     hud.sub = { text = DyomMissionAssets.translate(text,translations,prefix), t0 = getTickCount(), dur = ms or 3000 }
 end)
 
-addEventHandler("dyom:env", resourceRoot, function(weather, hour, minute)
+local function applyEnv(weather, hour, minute)
     if not savedEnv then
         local h, m = getTime()
         savedEnv = { weather = getWeather(), h = h, m = m, md = getMinuteDuration() }
@@ -85,7 +85,8 @@ addEventHandler("dyom:env", resourceRoot, function(weather, hour, minute)
     if weather >= 0 then setWeather(weather) end
     if hour >= 0 then setTime(hour, minute or 0) end
     setMinuteDuration(1000000)   -- effectively freezes the clock
-end)
+end
+addEventHandler("dyom:env", resourceRoot, applyEnv)
 
 local function restoreEnv()
     if not savedEnv then return end
@@ -94,6 +95,9 @@ local function restoreEnv()
     setMinuteDuration(savedEnv.md)
     savedEnv = nil
 end
+
+-- Keep one snapshot of the original world across editor previews and mission tests.
+DyomEnvironment = {apply = applyEnv, restore = restoreEnv}
 
 addEvent("dyom:ended", true)
 addEventHandler("dyom:ended", resourceRoot, function()
