@@ -1,5 +1,5 @@
 -- Classic DYOM menu: the keyboard menu of the original DYOM mod, as an optional editor style
--- (Settings > Menu style). UP / DOWN select, SPACE chooses, LEFT / RIGHT change a value, F goes back
+-- (Main menu > Settings > Menu style). UP / DOWN select, SPACE chooses, LEFT / RIGHT change a value, F goes back
 -- (F on the main menu closes it). F4 switches the mouse on: hover selects, left click chooses,
 -- right click goes back, the wheel scrolls.
 --
@@ -1032,12 +1032,7 @@ function pages.settings()
             function(value) set("reward")(math.floor(value)) end,0,1000000,100,function(value) return "$"..value end),
         link("Mission Audio",function() a.missionAudio() end),
         separator("Editor"),
-        cycleItem("Menu Style",{"classic","modern"},function() return "classic" end,function(value)
-            if value == "modern" then a.setStyle("modern") end
-        end,function(value) return value == "classic" and "Classic DYOM" or "Modern" end),
         toggleItem("Waypoint Guides",function() return a.guides() end,function(value) a.guides(value) end),
-        numberItem("Text Size",function() return a.textScale() end,function(value) a.textScale(value) end,80,140,5,
-            function(value) return value.."%" end),
     }
     return {title="Settings",header="Settings",items=items,
         info={"Minimum / maximum wanted level: use a Set Wanted Level objective."}}

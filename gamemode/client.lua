@@ -13,6 +13,7 @@ local function controlsTop(height,logoHeight)
 end
 local x,y = (menuWidth-386)/2,controlsTop(loginHeight,150)
 local page,server,sessionName,slot
+local choosingKey,settingsMessage
 local fields,buttons,focus = {},{},1
 local registering,remember,reveal,busy,notice,preferences,input
 local lang = cfg.language=="auto" and getLocalization().code:sub(1,2):lower() or cfg.language
@@ -105,6 +106,7 @@ end
 function H.leave()
     if not page then return end
     page,buttons,slot,H.mine=nil,{},nil,nil
+    choosingKey,settingsMessage=false,nil
     clearFields()
     if isElement(logo) then destroyElement(logo) end
     logo=nil
@@ -113,7 +115,13 @@ function H.leave()
 end
 
 function H.loggedIn() return sessionName~=nil end
-function H.inMenu() return page=="menu" end
+function H.inMenu() return page=="menu" or page=="settings" end
+function H.settingsOpen() return page=="settings" end
+
+local function showSettings(open)
+    page=open and "settings" or "menu"
+    buttons,choosingKey,settingsMessage={},false,nil
+end
 
 addEvent("dyom:screen",true)
 addEventHandler("dyom:screen",resourceRoot,function(state,name,host,port,rejoin)
@@ -127,6 +135,7 @@ addEventHandler("dyom:screen",resourceRoot,function(state,name,host,port,rejoin)
     local first=name and not sessionName
     page,server,sessionName,slot=state,host,name or nil,rejoin
     busy,notice,buttons=false,nil,{}
+    choosingKey,settingsMessage=false,nil
     P.open()
     if not logo then logo=dxCreateTexture("client/ui/dyom-logo.png","argb",true,"clamp") end
     if page=="login" then
@@ -174,6 +183,10 @@ bindKey("f1","down",function()
     if not H.loggedIn() or returning or isMTAWindowActive() or guiGetInputEnabled()
         or DyomEditorApi.promptOpen() or getKeyState("lctrl") or getKeyState("rctrl")
         or getKeyState("lalt") or getKeyState("ralt") then return end
+    if H.settingsOpen() then
+        if not choosingKey then showSettings(false) end
+        return
+    end
     if not DyomEditorApi.testing() then return DyomEditorApi.returnHome() end
     if not confirming() then
         confirmAt=getTickCount()
@@ -190,7 +203,7 @@ local function inside(a,b,c,d,mx,my)
     return mx and mx>=a and mx<a+c and my>=b and my<b+d
 end
 
--- Keep the footer and F1 prompt at screen scale. Hit boxes use screen pixels.
+-- Keep the F1 prompt at screen scale. Hit boxes use screen pixels.
 local function drawing(unit,shadow)
     local function rect(a,b,c,d,col)
         dxDrawRectangle(a*unit,b*unit,c*unit,d*unit,col)
@@ -218,7 +231,7 @@ local function drawing(unit,shadow)
     end
     return rect,label,button
 end
-local rect,caption,control=drawing(screenScale)
+local rect,caption=drawing(screenScale)
 local _,label,button=drawing(scale,tocolor(0,0,0,220))
 
 local function drawLogo(top,logoHeight)
@@ -226,7 +239,12 @@ local function drawLogo(top,logoHeight)
     if logo then
         local iw,ih=dxGetMaterialSize(logo)
         local lw=logoHeight*iw/ih
-        dxDrawImage((menuWidth-lw)*0.5*scale,logoTop*scale,lw*scale,logoHeight*scale,logo)
+        local left,top=(menuWidth-lw)*0.5*scale,logoTop*scale
+        -- Tint the transparent silhouette, keeping the shadow close to the artwork.
+        for offset=3,1,-1 do
+            dxDrawImage(left,top+offset*scale,lw*scale,logoHeight*scale,logo,0,0,0,tocolor(0,0,0,100-20*offset))
+        end
+        dxDrawImage(left,top,lw*scale,logoHeight*scale,logo)
     else
         label("MTA DYOM",0,logoTop,menuWidth,logoHeight,white,2,"center")
     end
@@ -270,8 +288,72 @@ local function blocked()
     return DyomEditorApi.listOpen() or DyomEditorApi.promptOpen() or H.legacyOpen()
 end
 
+local function preferenceResult(ok,saved)
+    settingsMessage=nil
+    if not ok then
+        settingsMessage=tr("Choose a different key","Wybierz inny klawisz")
+    elseif not saved then
+        settingsMessage=tr("Could not save this setting","Nie udało się zapisać ustawienia")
+    end
+end
+
+addEventHandler("onClientKey",root,function(key,down)
+    if not down or not H.settingsOpen() or blocked() or isMTAWindowActive() or key:match("^mouse") then return end
+    if key=="escape" then
+        cancelEvent()
+        if choosingKey then choosingKey,settingsMessage=false,nil else showSettings(false) end
+    elseif choosingKey then
+        cancelEvent()
+        local ok,saved=DyomEditorApi.setMenuKey(key:lower())
+        choosingKey=not ok
+        preferenceResult(ok,saved)
+    end
+end,true,"high")
+
+local function drawSettings()
+    local left,top=(menuWidth-332)/2,controlsTop(316,162)
+    drawLogo(top,162)
+    label(tr("Settings","Ustawienia"),left,top,332,38,white,1.55,"center")
+    local size=DyomEditorApi.textScale()
+    local style=DyomEditorApi.style()=="classic" and tr("Classic","Klasyczny") or tr("Modern","Nowoczesny")
+    local key=choosingKey and tr("Press a key","Naciśnij klawisz") or DyomEditorApi.menuKey():upper()
+    local right=left+164
+    for i,title in ipairs({tr("Text size","Rozmiar tekstu"),tr("Menu style","Styl menu"),tr("Menu key","Klawisz menu")}) do
+        local y=top+50+(i-1)*44
+        label(title,left,y,160,37,white,1.14)
+        if i==1 then
+            button("smaller","-",right,y,40,37,"row")
+            label(size.."%",right+40,y,88,37,white,1.14,"center")
+            button("larger","+",right+128,y,40,37,"row")
+        elseif i==2 then
+            button("style",style,right,y,168,37,"row")
+        else
+            button("key",key,right,y,168,37,"row")
+        end
+    end
+    label(settingsMessage or (choosingKey and tr("Esc to cancel","Esc anuluje wybór") or tr("Text preview","Podgląd tekstu")),
+        left,top+186,332,26,settingsMessage and tocolor(255,168,146) or mint,1,"center")
+    label(tr("Reach the checkpoint.","Dotrzyj do punktu."),left,top+212,332,41,white,size/100,"center")
+    button("back",tr("Back","Wróć"),left,top+269,332,47,"main")
+end
+
+local function chooseSetting(id)
+    if id=="back" then return showSettings(false) end
+    settingsMessage=nil
+    if id=="key" then choosingKey=not choosingKey; return end
+    choosingKey=false
+    if id=="style" then
+        local style=DyomEditorApi.style()=="classic" and "modern" or "classic"
+        preferenceResult(DyomEditorApi.setStyle(style))
+    elseif id=="smaller" or id=="larger" then
+        local size=DyomEditorApi.textScale()+(id=="larger" and 5 or -5)
+        preferenceResult(DyomEditorApi.textScale(size))
+    end
+end
+
 local function drawMenu()
     if blocked() then return end
+    if H.settingsOpen() then return drawSettings() end
     local secs=slot and math.ceil((slot.remaining-(getTickCount()-slot.at)%4294967296)/1000)
     if secs and secs<=0 then slot=nil end
     local count=#entries+(slot and 1 or 0)
@@ -305,16 +387,11 @@ addEventHandler("onClientRender",root,function()
     buttons={}
     rect(0,0,w,h,tocolor(5,12,24,75+math.floor(180*(P.opacity or 1))))
     if page=="login" then drawLogin() else drawMenu() end
-    local location,region,paused=P.caption()
-    rect(0,h-54,w,54,tocolor(5,12,24,145))
-    caption(location.."   /   "..region,w/2-210,h-53,420,52,white,1.12,"center")
-    control("pause",paused and tr("Resume","Wznów") or tr("Pause","Pauza"),w-138,h-46,105,38,"row")
 end)
 
 local function choose(id)
-    if busy and id~="pause" then return end
+    if busy then return end
     dyomInterfaceClick()
-    if id=="pause" then return P.pause() end
     if page=="login" then
         if id=="submit" then submit()
         elseif id=="remember" then remember=not remember
@@ -324,6 +401,8 @@ local function choose(id)
             guiSetText(fields[3],"")
             guiSetVisible(fields[3],registering)
         end
+    elseif H.settingsOpen() then chooseSetting(id)
+    elseif id=="settings" then showSettings(true)
     elseif id=="logout" then
         busy=triggerServerEvent("dyom:account",resourceRoot,"logout")
     elseif id=="resume" then triggerServerEvent("dyom:resume",resourceRoot)
