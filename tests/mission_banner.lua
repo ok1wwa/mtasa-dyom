@@ -8,7 +8,11 @@ function addEventHandler(name, _, handler) handlers[name] = handler end
 function getTickCount() return now end
 function tocolor(r, g, b, a) return {r, g, b, a} end
 function playSound(path)
-    assert(path == "client/missionpassed.mp3")
+    return path
+end
+local expected = "client/checkpoint.mp3"
+function setSoundVolume(path, volume)
+    assert(path == expected and volume == 0.5)
     sounds = sounds + 1
 end
 function dxCreateTexture(path)
@@ -28,6 +32,14 @@ local function render(tick)
     handlers.onClientRender()
 end
 
+DyomAudio = {globalMuted = true}
+dofile("client/editor_audio.lua")
+handlers["dyom:respawnSound"]()
+assert(sounds == 0)
+DyomAudio.globalMuted = false
+handlers["dyom:respawnSound"]()
+assert(sounds == 1)
+expected, sounds = "client/missionpassed.mp3", 0
 dofile("client/hud.lua")
 local banner = handlers["dyom:banner"]
 banner("MISSION PASSED!", "Reward: $100", 6000)

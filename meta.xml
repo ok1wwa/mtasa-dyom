@@ -48,6 +48,7 @@
  <file src="legacy/DYOM2.dat" download="false" />
  <file src="legacy/DYOM3.dat" download="false" />
  <file src="legacy/DYOM5.dat" download="false" />
+ <file src="client/checkpoint.mp3" />
  <file src="client/click.mp3" />
  <file src="client/hover.mp3" />
  <file src="client/missionsaved.wav" />

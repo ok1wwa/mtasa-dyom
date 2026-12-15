@@ -217,7 +217,7 @@ function dyomStartCutscene(o, actor, opts)
             resume()
             outputChatBox("[Audio] Cutscene preview: " .. tostring(reason),255,170,90)
         end
-        local handle,reason = DyomAudio.open({url=o.sound,volume=o.soundVolume or 80,
+        local handle,reason = DyomAudio.open({url=o.sound,volume=o.soundVolume or 50,
             loop=o.soundLoop == true,preview=true,onReady=resume,onFail=failed})
         c.audio = handle
         if not handle then failed(reason) end

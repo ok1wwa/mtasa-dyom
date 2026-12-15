@@ -351,7 +351,7 @@ end
 O.SOUND_MODEL = 1318   -- arrow, only a marker for the editor
 O.SOUND_FIELDS = {
     { key = "url",    label = "Sound file", default = "", length = 400, filePicker = true },
-    { key = "volume", label = "Volume (%)", default = 80, min = 0, max = 100 },
+    { key = "volume", label = "Volume (%)", default = 50, min = 0, max = 100 },
     { key = "radius", label = "Radius (m)", default = 40, min = 5, max = 300, float = true },
     { key = "loop",   label = "Loop",       default = true },
 }
@@ -369,7 +369,7 @@ local function normalizeSound(raw)
     if D and D.musicUrl then url = D.musicUrl(url) or "" end
     return {
         url = url,
-        volume = clamp(math.floor(tonumber(raw.volume) or 80), 0, 100),
+        volume = clamp(math.floor(tonumber(raw.volume) or 50), 0, 100),
         radius = clamp(tonumber(raw.radius) or 40, 5, 300),
         loop = raw.loop ~= false and raw.loop ~= 0,
     }

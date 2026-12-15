@@ -1,6 +1,7 @@
 -- Lua 5.1, from the repository root.
 resourceRoot,root = {},{}
 local hovers=0
+function addEvent() end
 local handlers, active, plays, stops = {}, false, 0, 0
 function addEventHandler(name, target, fn)
     assert(target == resourceRoot or target==root)
@@ -22,7 +23,7 @@ function playSound(path, loop)
 end
 local volumes = 0
 function setSoundVolume(sound, volume)
-    if sound.hover then assert(volume==0.35); return end
+    if sound.hover then assert(volume==0.5); return end
     assert(sound.playing and volume == 0.5)
     volumes = volumes + 1
 end

@@ -1,9 +1,20 @@
+function dyomPlayEffect(path)
+    local sound = playSound(path)
+    if sound then setSoundVolume(sound, 0.5) end
+    return sound
+end
+
+-- Respawn advances after 100 ms. Let its cue finish across objective changes.
+addEvent("dyom:respawnSound", true)
+addEventHandler("dyom:respawnSound", resourceRoot, function()
+    if not DyomAudio.globalMuted then dyomPlayEffect("client/checkpoint.mp3") end
+end)
+
 -- Keep rapid selections from stacking multiple copies of the sound.
 local clickSound
 function dyomInterfaceClick()
     if isElement(clickSound) then stopSound(clickSound) end
-    clickSound = playSound("client/click.mp3")
-    if clickSound then setSoundVolume(clickSound, 0.5) end
+    clickSound = dyomPlayEffect("client/click.mp3")
 end
 
 function dyomEditorClick()
@@ -47,6 +58,5 @@ addEventHandler("onClientRender",root,function()
     previous=target
     if not target then return end
     if isElement(hoverSound) then stopSound(hoverSound) end
-    hoverSound=playSound("client/hover.mp3")
-    if hoverSound then setSoundVolume(hoverSound,0.35) end
+    hoverSound=dyomPlayEffect("client/hover.mp3")
 end,true,"low-1000")

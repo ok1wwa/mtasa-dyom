@@ -378,7 +378,7 @@ local interior = {n("interior","Interior ID",-1,-1,255)}
 local tail = {n("minimum","Minimum distance (m)",7,1,100),n("maximum","Maximum distance (m)",35,2,150),
     n("route","Move forward (m, 0 = stationary)",0,0,350)}
 -- Sound that starts with an objective and stops when the objective ends (mp3 / ogg link, Drive / Dropbox or YouTube).
-local audio = {t("sound","Sound link or mission file","",400),n("soundVolume","Sound volume %",80,0,100),
+local audio = {t("sound","Sound link or mission file","",400),n("soundVolume","Sound volume %",50,0,100),
     b("soundLoop","Loop sound",false)}
 local base = {t("text","Objective text","",100),n("timeLimit","Time limit (seconds, 0 = off)",0,0,3600),
     audio[1],audio[2],audio[3]}

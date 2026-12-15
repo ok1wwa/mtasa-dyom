@@ -24,6 +24,9 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Mission creation
 
+- **Set respawn** plays a fixed checkpoint sound at 50% volume for everyone in the mission. The sound finishes even when the next objective starts immediately.
+- Editor, mission completion and replay effects now play at 50% volume. Objective sounds, cutscenes and 3D sound objects default to 50% and keep saved volume settings.
+
 - Mission objectives now wrap inside a translucent panel in the upper left. Solo play temporarily hides chat while the panel is visible. In co-op, the panel sits below chat. Timers and counters sit beneath the GTA status display.
 - Area names fade in at the lower right when you enter a district, unless GTA already displays them. The mission title and subtitles take priority.
 - In solo and co-op, the mission name appears in the lower-right corner for six seconds at the start of play. The gold Pricedown title scales to fit long names and sits above cutscene dialogue and black bars.

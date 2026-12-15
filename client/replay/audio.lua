@@ -1,5 +1,5 @@
 local R = DyomReplay
-local volume = {step=0.24,impact=0.45,shot=0.8,wreck=1,engine_start=0.55,reload=0.52}
+local effectVolume = 0.5
 
 -- MTA indexes banks within each SFX archive. Let clients use their installed
 -- San Andreas samples, with the bundled cues for missing/disabled archives.
@@ -50,7 +50,7 @@ function R.audio(p,previous)
         if sound then
             setElementDimension(sound,getElementDimension(localPlayer))
             setElementInterior(sound,cue.interior)
-            setSoundVolume(sound,volume[cue.name])
+            setSoundVolume(sound,effectVolume)
             setSoundSpeed(sound,p.rate)
             setSoundMaxDistance(sound,(cue.name=="step" or cue.name=="reload") and 18 or 100)
             p.sounds[sound]=true
@@ -85,7 +85,7 @@ function R.engineAudio(p)
                     setElementPosition(sound,x,y,z)
                     setSoundPaused(sound,p.paused)
                     setSoundSpeed(sound,math.max(0.1,(0.75+0.7*speed)*p.rate))
-                    setSoundVolume(sound,0.12+0.22*speed)
+                    setSoundVolume(sound,effectVolume)
                     audible[id]=true
                     count=count+1
                 end

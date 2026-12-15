@@ -90,7 +90,7 @@ addEventHandler("dyom:objectiveSound",resourceRoot,function(url,volume,loop)
     A.stop(objectiveSound)
     objectiveSound = nil
     if type(url) == "string" and url ~= "" then
-        objectiveSound = A.open({url = url,volume = tonumber(volume) or 80,loop = loop == true,onFail = report("The objective sound")})
+        objectiveSound = A.open({url = url,volume = tonumber(volume) or 50,loop = loop == true,onFail = report("The objective sound")})
     end
 end)
 

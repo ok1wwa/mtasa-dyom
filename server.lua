@@ -2330,8 +2330,10 @@ function beginObjective(s)
         local from,to = m.musicMuteFrom,m.musicMuteTo or 0
         triggerClientEvent(audience(s),"dyom:musicGate",resourceRoot,s.idx >= from and (to == 0 or s.idx < to))
     end
-    if (o.sound or "") ~= "" then
-        triggerClientEvent(audience(s),"dyom:objectiveSound",resourceRoot,Packages.source(s.package,o.sound),o.soundVolume or 80,o.soundLoop == true)
+    if kind == "retryPoint" then
+        triggerClientEvent(audience(s),"dyom:respawnSound",resourceRoot)
+    elseif (o.sound or "") ~= "" then
+        triggerClientEvent(audience(s),"dyom:objectiveSound",resourceRoot,Packages.source(s.package,o.sound),o.soundVolume or 50,o.soundLoop == true)
     end
     local function markPickups(ids)
         for _,id in ipairs(ids) do

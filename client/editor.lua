@@ -3117,7 +3117,7 @@ addEvent("dyom:missionPackageSaved",true)
 addEventHandler("dyom:missionPackageSaved",resourceRoot,function(key,folder,request)
     DyomDrafts.acknowledge(request)
     -- Deleting the current mission also sends this event with a false key.
-    if key then playSound("client/missionsaved.wav") end
+    if key then dyomPlayEffect("client/missionsaved.wav") end
     PackageEditor.setMission(key,folder)
 end)
 
@@ -3227,7 +3227,7 @@ function editor.toggle(confirmed)
         showCursor(true)
         rebuildPreview()
         editor.loadModels()
-        playSound("client/openeditor.wav")
+        dyomPlayEffect("client/openeditor.wav")
         say("Editor ON. " .. keys.menuKey:upper() .. " toggles the menu. " .. DyomEditorApi.toolsKey():upper() .. " opens Developer Tools.")
     else
         dyomCloseInspector()

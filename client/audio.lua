@@ -176,7 +176,7 @@ end
 -- spec: url, volume (0-100), loop, x/y/z/radius (3D position, optional), preview (ignores /dyommusic), muted, onFail(reason)
 -- Returns a handle (pass it to the A.* functions) or nil, reason.
 function A.open(spec)
-    local h = {url = spec.url,volume = clamp01((tonumber(spec.volume) or 80)/100),loop = spec.loop and true or false,
+    local h = {url = spec.url,volume = clamp01((tonumber(spec.volume) or 50)/100),loop = spec.loop and true or false,
         muted = spec.muted and true or false,silenced = spec.silenced and true or false,preview = spec.preview and true or false,onFail = spec.onFail,onReady = spec.onReady}
     if spec.x and spec.y and spec.z then
         h.pos = {spec.x,spec.y,spec.z}
