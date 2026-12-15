@@ -3,6 +3,11 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.19 - Gamemode Foundation
+
+- Replaced flight speed presets with a 1–50 m/s slider saved locally per account and server. Shift respects the 50 m/s cap.
+- Fly mode slows vertical descent near surfaces, including roof edges. The same braking applies after turning off Fly or No clip in midair. Active No clip can still pass through floors.
+
 ## 0.9.5.18 - Gamemode Foundation
 
 - Fly mode and No clip prevent damage while active. Turning flight off midair keeps fall protection through landing without changing manual God mode.

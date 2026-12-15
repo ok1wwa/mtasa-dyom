@@ -27,7 +27,13 @@ end
 local function beginDrag(rect,x,y)
     drag={origin=rect,id=rect.id,x=rect.x,y=rect.y,w=rect.w,h=rect.h,dx=x-rect.x,dy=y-rect.y}
 end
+local trackInset=14
 local function moveDrag(x,y)
+    if drag.id=="speed" then
+        local ratio=math.max(0,math.min(1,(x-drag.x)/drag.w))
+        drag.value=1+math.floor(ratio*(T.maxSpeed-1)+0.5)
+        return
+    end
     drag.x=math.max(0,math.min(sw-drag.w,x-drag.dx))
     drag.y=math.max(0,math.min(sh-drag.h,y-drag.dy))
 end
@@ -215,9 +221,7 @@ end
 function pages.movement()
     fly("fly",tr("Fly mode","Latanie"))
     fly("noclip","No clip")
-    row(tr("Flight speed","Prędkość lotu"),function()
-        T.speed=({[6]=18,[18]=36,[36]=6})[T.speed]
-    end,T.speed.." m/s")
+    row(tr("Flight speed","Prędkość lotu"),"speed")
     row("Freecam",freecam)
     row("Jetpack",jetpack,value(isPedWearingJetpack(localPlayer)))
     row(tr("Map teleport","Teleport z mapy"),openMap,"F11")
@@ -317,7 +321,7 @@ function pages.debug()
     row(tr("Copy XYZ","Kopiuj XYZ"),function() setClipboard(position()) end)
     row(tr("Reset panel positions","Resetuj położenie paneli"),function()
         T.positions={}
-        T.savePositions()
+        T.savePreferences()
     end)
     local index=T.objective
     if T.testing() and index then
@@ -338,6 +342,21 @@ function pages.camera()
     end
     slots("cameras")
 end
+local sliderExtra=24
+local function drawSpeed(label,left,y)
+    local sliding=drag and drag.id=="speed"
+    local speed=sliding and drag.value or T.speed
+    local active=ui.button("speed","",left,y,width,37+sliderExtra,"row")
+    local ink=active and ui.ink or ui.gold
+    ui.label(label,left+11,y,width-110,33,active and ui.ink or ui.white,1.25)
+    ui.label(speed.." m/s",left+width-94,y,82,33,ink,1.15,"right")
+    local x,t=(left+trackInset)*scale,(y+44)*scale
+    local length=(width-2*trackInset)*scale
+    local fill=length*(speed-1)/(T.maxSpeed-1)
+    dxDrawRectangle(x,t-2*scale,length,4*scale,active and tocolor(0,0,0,75) or tocolor(255,255,255,70))
+    if fill>0 then dxDrawRectangle(x,t-2*scale,fill,4*scale,ink) end
+    dxDrawRectangle(x+fill-5*scale,t-8*scale,10*scale,16*scale,ink)
+end
 local function renderPanel()
     buttons={}
     ui.begin(buttons)
@@ -356,7 +375,7 @@ local function renderPanel()
     end
     rows={}
     pages[page]()
-    local height=150+#rows*41
+    local height=150+#rows*41+(page=="movement" and sliderExtra or 0)
     local left,top=panelOrigin(height)
     ui.background(left,top,width,height)
     ui.title(names[page],left,top,width)
@@ -366,18 +385,26 @@ local function renderPanel()
     elseif page=="camera" then hint=tr("Freecam · Enter saves a frame","Freecam · Enter zapisuje kadr")
     elseif page=="debug" then hint=position()
     elseif page=="places" then hint=tr("Private · Click a name to teleport","Prywatne · Kliknij nazwę, aby się przenieść") end
-    if drag or ui.over(left,top,width,40) or page=="debug" and T.state.info then
+    if drag and drag.id=="speed" then
+        hint=tr("1–50 m/s   /   Esc to cancel","1–50 m/s   /   Esc anuluje")
+    elseif drag or ui.over(left,top,width,40) or page=="debug" and T.state.info then
         hint=tr("Drag the title or Debug HUD","Przeciągnij tytuł lub panel HUD")
     end
     ui.label(hint,left,top+44,width,30,ui.gold,1.07,"center")
-    for i,item in ipairs(rows) do
-        local y=top+77+(i-1)*41
-        local w=item.remove and width-45 or width
-        local active=ui.button(item[2],"",left,y,w,37,"row")
-        local right=item[3] and not item.remove
-        ui.label(item[1],left+11,y,w-(right and 103 or 22),37,active and ui.ink or ui.white,1.25)
-        if right then ui.label(tostring(item[3]),left+w-94,y,82,37,active and ui.ink or ui.gold,1.15,"right") end
-        if item.remove then ui.button(item.remove,"×",left+width-39,y,39,37,"value") end
+    local y=top+77
+    for _,item in ipairs(rows) do
+        if item[2]=="speed" then
+            drawSpeed(item[1],left,y)
+            y=y+sliderExtra
+        else
+            local w=item.remove and width-45 or width
+            local active=ui.button(item[2],"",left,y,w,37,"row")
+            local right=item[3] and not item.remove
+            ui.label(item[1],left+11,y,w-(right and 103 or 22),37,active and ui.ink or ui.white,1.25)
+            if right then ui.label(tostring(item[3]),left+w-94,y,82,37,active and ui.ink or ui.gold,1.15,"right") end
+            if item.remove then ui.button(item.remove,"×",left+width-39,y,39,37,"value") end
+        end
+        y=y+41
     end
     ui.rule(left+8,top+height-60,width-16)
     ui.button(back,page=="main" and tr("Close","Zamknij") or tr("Back","Wróć"),left+100,top+height-51,136,36,"main")
@@ -398,9 +425,14 @@ addEventHandler("onClientClick",root,function(button,state,x,y)
     if drag and button=="left" and state=="up" then
         if not isMTAWindowActive() and isCursorShowing() then
             moveDrag(x,y)
-            if drag.x~=drag.origin.x or drag.y~=drag.origin.y then
+            if drag.id=="speed" then
+                if drag.value~=T.speed then
+                    T.speed=drag.value
+                    T.savePreferences()
+                end
+            elseif drag.x~=drag.origin.x or drag.y~=drag.origin.y then
                 T.positions[drag.id]={x=drag.x/sw,y=drag.y/sh}
-                T.savePositions()
+                T.savePreferences()
             end
         end
         drag=nil
@@ -421,6 +453,10 @@ addEventHandler("onClientClick",root,function(button,state,x,y)
         if x>=hit[2] and x<hit[2]+hit[4] and y>=hit[3] and y<hit[3]+hit[5] then
             dyomInterfaceClick()
             buttons={}
+            if hit[1]=="speed" then
+                drag={id="speed",x=hit[2]+trackInset*scale,w=hit[4]-2*trackInset*scale}
+                return moveDrag(x,y)
+            end
             return hit[1]()
         end
     end
