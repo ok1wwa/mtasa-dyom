@@ -25,19 +25,19 @@ function getLatentEventHandles() return {} end
 function hash(_,bytes) return ("%064x"):format(bytes:byte(-1)) end
 function getVehicleNameFromModel(id) if id==411 then return "Infernus" end end
 local files={}
-for i,name in ipairs({"411_red","411_blue"}) do
+for i,name in ipairs({"411_red","411_blue","24_custom"}) do
     for ext,kind in pairs({dff=16,txd=22}) do
-        local path="missions/demo/vehicles/"..name.."."..ext
-        files[path]=string.char(kind).."\0\0\0\1\0\0\0\0\0\0\0"..string.char(64+i)
+        local path="missions/demo/"..(i==3 and "weapons/" or "vehicles/")..name.."."..ext
+        files[path]=string.char(kind).."\0\0\0\1\0\0\0\0\0\0\0"..string.char(i==3 and 87 or 64+i)
     end
 end
 -- A binary DFF that crosses a 1 MiB boundary, including embedded zeroes.
 local large="missions/demo/vehicles/411_red.dff"
 files[large]="\16\0\0\0\1\0\16\0\0\0\0\0"..string.rep("\0\255",524288).."A"
-function pathIsDirectory(path) return path=="missions/demo/vehicles" end
+function pathIsDirectory(path) return path=="missions/demo/vehicles" or path=="missions/demo/weapons" end
 function pathListDir(path)
     local names={}
-    for file in pairs(files) do names[#names+1]=file:sub(#path+2) end
+    for file in pairs(files) do if file:sub(1,#path)==path then names[#names+1]=file:sub(#path+2) end end
     return names
 end
 function fileExists(path) return files[path]~=nil end
@@ -78,14 +78,17 @@ local function attach(player,first,reject,cache)
     function c.engineRequestModel() first=first+1; return first end
     function c.engineLoadTXD(path) assert(localFiles[path]); return {} end
     function c.engineLoadDFF(path)
-        if assert(localFiles[path]):sub(-1)~=reject then return {} end
+        local tail=assert(localFiles[path]):sub(-1)
+        if tail~=reject and not (reject=="A" and tail=="W") then return {} end
     end
+    function c.dxCreateShader() return {} end
+    function c.engineGetModelTextureNames(id) assert(id==348); return {"base"} end
     function c.engineImportTXD() return true end
     function c.engineReplaceModel() return true end
     function c.engineRestoreModel() end
     function c.engineFreeModel() end
     function c.destroyElement() end
-    for _,path in ipairs({"client/mission_assets.lua","client/mission_models.lua"}) do
+    for _,path in ipairs({"client/mission_assets.lua","client/mission_weapons.lua","client/mission_models.lua"}) do
         if setfenv then setfenv(assert(loadfile(path)),c)()
         else assert(loadfile(path,"t",c))() end
     end
@@ -98,9 +101,9 @@ local mission={start={x=0,y=0,z=0,rot=0,int=0},player={skin=7,health=100,weapon=
     vehicles={},peds={},pickups={},objectives={{type="countdown",timeLimit=0,seconds=10}}}
 local function scan()
     local package={used={}}
-    DyomPackages.prepareVisuals("demo",{player={},objectives={},vehicles={
+    DyomPackages.prepareVisuals("demo",{player={weapon=24,customWeapon="24_custom"},objectives={},vehicles={
         {model=411,customModel="411_red"},{model=411,customModel="411_blue"}}},package)
-    assert(#package.used==4)
+    assert(#package.used==6)
     return package
 end
 local package=scan()
@@ -111,10 +114,11 @@ flush()
 assert(not next(session.pendingAssets) and not host.dim)
 timers[250]()
 flush()
-assert(a.downloads==5 and b.downloads==5)
+assert(a.downloads==7 and b.downloads==7)
 local largePath="mission_asset_cache/"..hash("sha256",files[large])..".dff"
 assert(a.cache[largePath]==files[large] and b.cache[largePath]==files[large])
 assert(a.red.model==411 and b.red.model==411)
+assert(session.fallbacks["weapons:348:24_custom"])
 assert(a.blue.model>20000 and b.blue.model>22000 and a.blue.model~=b.blue.model)
 assert(host.dim==100 and guest.dim==100)
 source=guest
@@ -139,14 +143,14 @@ local function restart()
 end
 c=attach(back,26000,nil,c.cache)
 restart()
-assert(a.downloads==5 and c.downloads==0)
+assert(a.downloads==7 and c.downloads==0)
 -- Corrupt just one file between client sessions. Re-fetch only that file.
 c.cache["mission_asset_cache/"..hash("sha256","A")..".txd"]="broken"
 c=attach(back,28000,nil,c.cache)
 restart()
-assert(a.downloads==5 and c.downloads==1)
+assert(a.downloads==7 and c.downloads==1)
 print("Restart used memory and disk caches without downloads. One damaged file triggered one request.")
 files["missions/demo/vehicles/411_blue.txd"]=files["missions/demo/vehicles/411_blue.txd"]:sub(1,-2).."C"
 restart()
-assert(a.downloads==6 and c.downloads==2)
+assert(a.downloads==8 and c.downloads==2)
 print("One modified asset caused just one new request per client.")

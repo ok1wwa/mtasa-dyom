@@ -1,6 +1,7 @@
 -- Run from the repository root (Lua 5.1 or later). Drives the classic DYOM menu without MTA.
 dofile("options.lua")
 local D = DyomOptions
+DyomMissionModels={rows=function() return {} end}
 root,resourceRoot,localPlayer = {},{},{name="Host"}
 local handlers = {}
 local sw,sh = 1920,1080

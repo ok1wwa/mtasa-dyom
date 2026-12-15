@@ -377,6 +377,7 @@ See the README.txt in each folder for examples.
 audio/       Music, dialogue and sound effects
 actors/      Actor and player skins
 vehicles/    Vehicle models
+weapons/     Weapon variants for actors and players
 images/      Pictures for Show picture
 subtitles/   Translations
 
@@ -401,6 +402,15 @@ The editor generates audio.xml. Do not edit it manually.
 Example: detective.dff and detective.txd
 No skin ID is needed. Use models made for GTA San Andreas.
 Random guest skins still come from GTA. The editor generates actors.xml.
+]],
+    ["weapons/README.txt"] = [[MTA:SA DYOM - Weapon appearances
+
+Place matching pairs in this folder, e.g. 24_Red.dff and 24_Red.txd,
+24_Blue.dff and 24_Blue.txd. Start each name with the weapon ID.
+Click Mission files > Check mission files. In Actors > Combat settings
+or Player > Primary weapon, choose a variant for each character.
+The standard entry keeps the original appearance. All co-op players
+share the Player selection. Only the held model changes.
 ]],
     ["vehicles/README.txt"] = [[MTA:SA DYOM - Custom vehicles
 
@@ -435,10 +445,41 @@ Missing keys use the original text. Keys here override matching keys in text/.
 ]],
 }
 
+-- Only upgrade untouched templates. A mission author may keep notes here.
+local previous={["README.txt"]=guides["README.txt"]:gsub("weapons/ +Weapon variants for actors and players\n","")}
+local function appendIDs(dir,header,rows)
+    local path=dir.."/README.txt"
+    previous[path]=guides[path]
+    guides[path]=guides[path].."\n"..header.."\n"..table.concat(rows,"\n").."\n"
+end
+
+do
+    local actors,vehicles,weapons={},{},{"0    -    Unarmed"}
+    local skins=getValidPedModels(false)
+    table.sort(skins)
+    for _,id in ipairs(skins) do
+        actors[#actors+1]=("%3d  %s"):format(id,DyomSkinNames[id] or "Skin "..id)
+    end
+    for id=400,611 do
+        local name=getVehicleNameFromModel(id)
+        if name then vehicles[#vehicles+1]=("%3d  %s"):format(id,name) end
+    end
+    for id=1,46 do
+        local model=DyomOptions.weaponModel(id)
+        if model then weapons[#weapons+1]=("%2d  %3d  %s"):format(id,model,getWeaponNameFromID(id) or "-") end
+    end
+    appendIDs("actors","Skin ID and model name (reference only) - https://wiki.multitheftauto.com/wiki/All_Skins_Page",actors)
+    appendIDs("vehicles","Base ID and vehicle name - https://wiki.multitheftauto.com/wiki/Vehicle_IDs",vehicles)
+    appendIDs("weapons","ID  Model  Name - https://wiki.multitheftauto.com/wiki/Weapons",weapons)
+end
+
 function P.ensureGuides(folder)
     for name,data in pairs(guides) do
         local path = P.root(folder)..name
-        if not fileExists(path) and not P.write(path,data) then return false,name end
+        local old=previous[name]
+        if not fileExists(path) or old and read(path,#old)==old then
+            if not P.write(path,data) then return false,name end
+        end
     end
     return true
 end
@@ -477,7 +518,7 @@ end
 -- Catalog rows go to the editor. Paths and file data stay on the server.
 function P.visuals(folder,update,refs,retain)
     local catalog,entries,issues,total,count={},{},{},0,0
-    for _,dir in ipairs({"actors","vehicles","images"}) do
+    for _,dir in ipairs({"actors","vehicles","weapons","images"}) do
         local path=P.root(folder)..dir
         local names,reason=list(path)
         if not names then return nil,reason end
@@ -500,7 +541,12 @@ function P.visuals(folder,update,refs,retain)
                     if not row then
                         row={name=image and name or stem:gsub("_"," "),id=id,size=0}
                         if not image then row.customModel=id; row.model=7 end
-                        if dir=="vehicles" then
+                        if dir=="weapons" then
+                            local _,weapon=DyomOptions.weaponVariant(id)
+                            row.weapon=weapon
+                            row.model=weapon and DyomOptions.weaponModel(weapon)
+                            if not row.model then row.error="Use a GTA weapon ID, e.g. 24_Red.dff and 24_Red.txd." end
+                        elseif dir=="vehicles" then
                             local prefix,label=stem:match("^(%d%d%d)_(.+)$")
                             row.model=tonumber(prefix)
                             if prefix then
@@ -556,25 +602,30 @@ function P.exportVisuals(folder,files,mission)
         if not pin(entry) then return nil,"Could not include "..entry.name end
         files[#files+1]={name=entry.dir.."/"..entry.name,data=entry.blob.data}
     end
-    for _,dir in ipairs({"actors","vehicles"}) do
+    for _,dir in ipairs({"actors","vehicles","weapons"}) do
         if #catalog[dir]>0 then files[#files+1]={name=dir.."/"..dir..".xml",data=modelXML(dir,catalog[dir])} end
     end
     for name,default in pairs(guides) do
         local path=P.root(folder)..name
         local data=read(path,textLimit) or default
+        if data==previous[name] then data=default end
         files[#files+1]={name=name,data=data}
     end
     return files
 end
 
 function P.prepareVisuals(folder,m,result,issues,catalog)
-    local refs={actors={},vehicles={},images={}}
+    local refs={actors={},vehicles={},weapons={},images={}}
     local bases={}
     local function use(dir,id,model)
         if id then refs[dir][id]=model or true end
     end
     use("actors",m.player.customModel)
-    for _,p in ipairs(m.peds or {}) do if not p.randomSkin then use("actors",p.customModel) end end
+    use("weapons",m.player.customWeapon)
+    for _,p in ipairs(m.peds or {}) do
+        if not p.randomSkin then use("actors",p.customModel) end
+        if not p.randomWeapon then use("weapons",p.customWeapon) end
+    end
     for _,v in ipairs(m.vehicles or {}) do
         if v.customModel then
             use("vehicles",v.customModel,v.model)
@@ -584,14 +635,14 @@ function P.prepareVisuals(folder,m,result,issues,catalog)
         end
     end
     for _,o in ipairs(m.objectives) do if o.type=="picture" then use("images",DyomOptions.imageId(o.image)) end end
-    if result and not (next(refs.actors) or next(refs.vehicles) or next(refs.images)) then return end
+    if result and not (next(refs.actors) or next(refs.vehicles) or next(refs.images) or next(refs.weapons)) then return end
     local entries,errors={},{}
     if not catalog then catalog,entries,errors=P.visuals(folder,false,result and refs,result~=nil) end
     issues=issues or {}
     if result then result.issues=issues end
     if not catalog then issues[#issues+1]=entries; return end
     if not result then for _,err in ipairs(errors) do issues[#issues+1]=err end end
-    local tokens,selected={}, {actors={},vehicles={},images={}}
+    local tokens,selected={}, {actors={},vehicles={},weapons={},images={}}
     for dir,ids in pairs(refs) do
         for _,row in ipairs(catalog[dir]) do
             if ids[row.id] and not row.error and (dir~="vehicles" or not row.model or row.model==ids[row.id]) then

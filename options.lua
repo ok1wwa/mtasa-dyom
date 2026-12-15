@@ -15,6 +15,17 @@ D.maxPath = 1800 -- characters per route ("x,y,z;x,y,z"), room for DYOM's 64-poi
 D.assetChunkBytes = 1024 * 1024
 D.visualLimits = {files=128,fileBytes=12*1024*1024,imageBytes=4*1024*1024,totalBytes=64*1024*1024}
 
+-- Native GTA pickup models corresponding to the weapon IDs.
+local weaponModels = {
+    331,333,334,335,336,337,338,339,341,321,322,323,324,325,326,342,343,344,
+    false,false,false,346,347,348,349,350,351,352,353,355,356,372,357,358,
+    359,360,361,362,363,364,365,366,367,368,369,371,
+}
+
+function D.weaponModel(id)
+    return weaponModels[id]
+end
+
 -- Dynamic IDs are local to a client. The base distinguishes manual variants.
 function D.modelKey(dir,id,base)
     return dir..":"..tostring(base)..":"..id
@@ -24,6 +35,13 @@ function D.assetName(name)
     if type(name) ~= "string" or #name > 120 or name:find('[%c/\\:<>|?*"]')
         or not name:match("^[^%.%s]") or name:find("[%.%s]$") then return nil end
     return name:lower()
+end
+
+function D.weaponVariant(name)
+    local id=D.assetName(name)
+    if not id then return end
+    local weapon=tonumber(id:match("^([1-9]%d?)_.+$") or id:match("^[1-9]%d?$"))
+    if weapon and D.weaponModel(weapon) then return id,weapon end
 end
 
 function D.imageId(source)
@@ -212,7 +230,8 @@ D.peds = fields(stage(true),position,{
     b("mustSurvive","Must survive",false),
     t("name","Actor name","Actor"), b("bar","Show actor's name and health"),
     c("special","Special character (sets skin, name, caption)","None",D.specialNames),
-    n("model","Skin ID",0,0,312),n("health","Health",100,1,200),
+    n("model","Skin ID",0,0,312),t("clothes","CJ clothing category","",1000),
+    n("health","Health",100,1,200),
     n("weapon","Weapon",0,0,46),n("ammo","Ammo",500,0,9999),
     b("dropWeapon","Drop weapon on death",false),
     b("randomSkin","Random skin each run",false),

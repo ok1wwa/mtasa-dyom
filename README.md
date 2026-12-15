@@ -4,7 +4,7 @@ Build and play your own missions in Multi Theft Auto: San Andreas, on your own o
 
 [Polska instrukcja](README_PL.txt) · [Full changelog](CHANGELOG.md)
 
-## 0.9.5.1 — Gamemode Foundation
+## 0.9.5.2 — Gamemode Foundation
 
 Host DYOM on your own MTA server. Each installation uses its existing MTA accounts, permissions and mission library. You can play with friends without a central service. Copy mission ZIPs between servers to share your work.
 
@@ -68,6 +68,14 @@ Suppose you want two different cars that both drive like an Infernus. Place thes
 Open **Select vehicles**, choose **Mission vehicles** and click **Refresh**. The prefix `411` tells the editor to use the Infernus as the base for both cars. You can park them side by side with a standard Infernus and all three will keep their own appearance.
 
 If you leave out the number, the editor tries to recognise the GTA model name. If it can't find a match, choose the base yourself. Pick a vehicle with the right body type and seating layout. The workshop disables upgrade parts and rims for custom vehicles. You can still adjust colours, paintjobs, plates, headlights and doors where the model supports them.
+
+### Choosing weapon appearances per character
+
+Save your mission to generate the ID lists in `actors/README.txt`, `vehicles/README.txt` and `weapons/README.txt`. Saving updates unchanged templates and preserves your own notes.
+
+Place `24_Red.dff`, `24_Red.txd`, `24_Blue.dff` and `24_Blue.txd` in `weapons/`. Use the weapon ID (`24`) as the prefix. The model ID (`348`) is listed for reference. Click **Mission files → Check mission files**. In **Actors → Combat settings → Weapon**, choose Red for one actor and Blue for another, then apply each change. In the classic menu press Space on **Weapon**. Select the ordinary entry to restore the GTA appearance.
+
+**Player → Primary weapon** sets the shared appearance for co-op players. Only the held model changes. Ground pickups and actors with random weapons use the original models. The ZIP includes all pairs, while gameplay downloads only selected variants.
 
 ### Adding sound, pictures and translations
 

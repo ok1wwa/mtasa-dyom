@@ -38,10 +38,29 @@ function guiComboBoxSetSelected(e,index) e.selected=index end
 function guiComboBoxGetSelected(e) return e.selected end
 function getWeaponNameFromID(id) return "Weapon "..id end
 
+root=element("root")
+DyomMissionModels={rows=function() return {{id="24_red",weapon=24,name="Red"},{id="24_blue",weapon=24,name="Blue"}} end}
+dofile("client/mission_weapons.lua")
+function getClothesTypeName(slot) return "Slot "..slot end
+function getClothesByTypeIndex(slot,index) if index==0 then return "tex"..slot,"model" end end
+dofile("client/inspector.lua")
 dofile("client/editor_actor_panel.lua")
 local vehicles={{name="Patrol car"},{name="Van"}}
 local panel=DyomActorPanel.create(element("parent"),1,{validSkin=function(id)return id>=0 and id<=312 end,vehicles=function() return vehicles end,objectives=function() return {"Reach point","Enter car"} end,patrol=function() end,glue=function() end})
 local actor={name="Guard",model=26,spawn=1,hide=3,survive=2,group="enemy1",weapon=24,ammo=123,vehicle=2,glue=9,attackRadius=6.5,behaviour="PATROL",block="PED",anim="IDLE",x=123.456}
+panel.load(actor)
+local clothes=panel.fields.clothes
+assert(not clothes.control.enabled and not clothes.item.enabled)
+panel.setSkin(0)
+assert(clothes.control.enabled and clothes.item.enabled)
+guiComboBoxSetSelected(clothes.item,1)
+fire(clothes.item,"onClientGUIComboBoxAccepted")
+assert(panel.draft.clothes=="0,tex0,model" and panel.read().clothes==panel.draft.clothes and not actor.clothes)
+panel.load(panel.read())
+assert(guiComboBoxGetSelected(clothes.item)==1)
+guiComboBoxSetSelected(clothes.item,0)
+fire(clothes.item,"onClientGUIComboBoxAccepted")
+assert(panel.read().clothes=="")
 panel.load(actor)
 assert(not panel.dirty)
 local values,reason=panel.read()
@@ -112,3 +131,15 @@ assert(panel.read().customModel=="guard" and panel.draft.customModel=="guard")
 panel.setSkin(7)
 assert(not panel.read().customModel and not panel.draft.customModel)
 assert(actor.customModel=="detective")
+
+actor.customWeapon="24_red"
+panel.load(actor)
+local menu=panel.fields.weapon.control
+assert(panel.read().customWeapon=="24_red")
+guiComboBoxSetSelected(menu,menu.selected+1)
+fire(menu,"onClientGUIComboBoxAccepted")
+assert(panel.read().customWeapon=="24_blue" and panel.read().weapon==24)
+guiComboBoxSetSelected(menu,menu.selected-2)
+fire(menu,"onClientGUIComboBoxAccepted")
+assert(not panel.read().customWeapon and panel.read().weapon==24)
+assert(actor.customWeapon=="24_red")
