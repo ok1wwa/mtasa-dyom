@@ -38,6 +38,9 @@ function guiComboBoxSetSelected(e,index) e.selected=index end
 function guiComboBoxGetSelected(e) return e.selected end
 function getWeaponNameFromID(id) return "Weapon "..id end
 
+root=element("root")
+DyomMissionModels={rows=function() return {{id="24_red",weapon=24,name="Red"},{id="24_blue",weapon=24,name="Blue"}} end}
+dofile("client/mission_weapons.lua")
 dofile("client/editor_actor_panel.lua")
 local vehicles={{name="Patrol car"},{name="Van"}}
 local panel=DyomActorPanel.create(element("parent"),1,{validSkin=function(id)return id>=0 and id<=312 end,vehicles=function() return vehicles end,objectives=function() return {"Reach point","Enter car"} end,patrol=function() end,glue=function() end})
@@ -112,3 +115,15 @@ assert(panel.read().customModel=="guard" and panel.draft.customModel=="guard")
 panel.setSkin(7)
 assert(not panel.read().customModel and not panel.draft.customModel)
 assert(actor.customModel=="detective")
+
+actor.customWeapon="24_red"
+panel.load(actor)
+local menu=panel.fields.weapon.control
+assert(panel.read().customWeapon=="24_red")
+guiComboBoxSetSelected(menu,menu.selected+1)
+fire(menu,"onClientGUIComboBoxAccepted")
+assert(panel.read().customWeapon=="24_blue" and panel.read().weapon==24)
+guiComboBoxSetSelected(menu,menu.selected-2)
+fire(menu,"onClientGUIComboBoxAccepted")
+assert(not panel.read().customWeapon and panel.read().weapon==24)
+assert(actor.customWeapon=="24_red")

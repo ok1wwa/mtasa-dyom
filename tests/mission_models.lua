@@ -36,7 +36,7 @@ end
 function isElement(e) return type(e)=="table" and not e.deleted end
 function destroyElement(e) e.deleted=true end
 function engineRequestModel(kind,base)
-    assert(kind=="ped" and base==7 or kind=="vehicle" and base>=400 and base<=611)
+    assert(kind=="ped" and base==7 or kind=="object" and base==1337 or kind=="vehicle" and base>=400 and base<=611)
     seq=seq+1
     allocated[seq]=base
     return seq
@@ -51,6 +51,7 @@ DyomMissionAssets={fetch=function(token,cb)
     if token=="delayed" then delayed=cb else cb(token) end
 end}
 dofile("options.lua")
+dofile("client/mission_weapons.lua")
 dofile("client/mission_models.lua")
 local function drain() while timers[1] do table.remove(timers,1)() end end
 local function frames(n) for _=1,n do events.onClientPreRender() end end
@@ -155,3 +156,50 @@ events["dyom:runAssets"](10,{file},{vehicles={["411_red"]=manifest.vehicles["411
 drain()
 assert(ready==40 and failures[red] and fetches==1,"failed transfer was requested twice")
 events["dyom:ended"]()
+
+-- Two simultaneous variants of one base, plus a stock bystander.
+local hidden,held={},{}
+function getElementData(e,key)
+    if key=="dyom:weaponVariant" then return e.variant end
+    return e.tag
+end
+function dxCreateShader(_,_,_,_,kind) assert(kind=="ped"); return {} end
+function engineGetModelTextureNames(id) assert(id==348); return {"original"} end
+function engineApplyShaderToWorldTexture(_,name,e) assert(name=="original"); hidden[e]=true; return true end
+function engineRemoveShaderFromWorldTexture(_,_,e) hidden[e]=nil end
+function isElementStreamedIn(e) return not e.out end
+function isPedDead() return false end
+function getPedWeapon(e) return e.weapon end
+function getElementBoneMatrix(e,bone) assert(bone==24); return {ped=e} end
+function getElementPosition() return 0,0,0 end
+function createObject(id) assert(allocated[id]==1337); return {model=id} end
+function setElementMatrix(obj,matrix) held[matrix.ped]=obj; return true end
+function setElementCollisionsEnabled() end
+function setElementDoubleSided() end
+function setElementAlpha(e,a) e.alpha=a end
+function getElementAlpha(e) return e.alpha or 255 end
+function getElementDimension() return 10 end
+function getElementInterior() return 0 end
+DyomMissionAssets.fetch=function(token,cb) cb(token) end
+local one,two=model("24_red"),model("24_blue")
+one.model,two.model=348,348
+actor.variant,guest.variant,outsider.variant={10,one.id},{10,two.id},{11,one.id}
+actor.weapon,guest.weapon,outsider.weapon=24,24,24
+events["dyom:runAssets"](10,{},{weapons={[one.id]=one,[two.id]=two}},41,52)
+drain()
+assert(ready==41 and not next(failures))
+events["dyom:assetsReady"](41,{})
+events.onClientPedsProcessed()
+assert(held[actor].model~=held[guest].model and not held[outsider])
+assert(hidden[actor] and hidden[guest] and not hidden[outsider])
+actor.weapon=0
+events.onClientPedsProcessed()
+assert(not hidden[actor] and held[actor].deleted and hidden[guest])
+actor.weapon=24
+events.onClientPedsProcessed()
+events["dyom:modelFallbacks"](41,{["weapons:348:24_red"]=true})
+assert(not hidden[actor] and hidden[guest] and held[actor].deleted)
+events["dyom:ended"]()
+frames(2)
+assert(not next(hidden) and not next(allocated) and held[guest].deleted)
+print("Concurrent held variants, switching, isolated fallback and cleanup passed.")

@@ -18,6 +18,7 @@ end
 -- A new load always gets a different ID while the previous one is retiring.
 local retiring={}
 local function retire(slot)
+    if slot.weapon then DyomWeaponVariants.clear(slot) end
     retiring[slot.id]=slot
     slot.frames=2
 end
@@ -55,14 +56,20 @@ end
 
 function M.release()
     requests={}
+    DyomWeaponVariants.clear()
     for e in pairs(assigned) do restore(e) end
     for _,slot in pairs(slots) do retire(slot) end
     slots={}
 end
 
 local function install(dir,base,txd,dff)
-    local slot={base=base}
-    slot.id=engineRequestModel(dir=="actors" and "ped" or "vehicle",base)
+    local slot={base=base,weapon=dir=="weapons"}
+    if slot.weapon then
+        if not DyomWeaponVariants.prepare(slot) then return end
+        slot.id=engineRequestModel("object",1337)
+    else
+        slot.id=engineRequestModel(dir=="actors" and "ped" or "vehicle",base)
+    end
     if not slot.id then return end
     slot.txd=engineLoadTXD(txd)
     if slot.txd and engineImportTXD(slot.txd,slot.id) then
@@ -121,6 +128,40 @@ function M.id(dir,base,name)
     return slot and slot.id or base
 end
 
+local previews=setmetatable({},{__mode="k"})
+function M.previewWeapon(ped,id)
+    if run or not isElement(ped) then return end
+    previews[ped]=id
+    local _,weapon=DyomOptions.weaponVariant(id)
+    local k=weapon and slotKey("weapons",id,DyomOptions.weaponModel(weapon))
+    DyomWeaponVariants.bind(ped,k and slots[k])
+    if not k or slots[k] or not catalog then return end
+    for _,row in ipairs(catalog.weapons) do
+        if row.id==id and not row.error then
+            M.load("weapons",row,row.model,function(model)
+                if run or previews[ped]~=id or not isElement(ped) then return end
+                if model then DyomWeaponVariants.bind(ped,slots[k])
+                else outputChatBox("[DYOM] Could not preview "..id..".",255,190,110) end
+            end)
+            return
+        end
+    end
+end
+
+local function applyWeapon(ped)
+    local tag=getElementData(ped,"dyom:weaponVariant",false)
+    local id=type(tag)=="table" and tag[1]==run.dim and tag[2]
+    local _,weapon=DyomOptions.weaponVariant(id)
+    local k=weapon and slotKey("weapons",id,DyomOptions.weaponModel(weapon))
+    local state=run
+    DyomWeaponVariants.bind(ped,k and not state.failed[k] and slots[k] or nil,function()
+        if state==run and not state.failed[k] then
+            state.failed[k]=true
+            triggerServerEvent("dyom:modelFailed",resourceRoot,state.id,k)
+        end
+    end)
+end
+
 function M.base(e)
     return assigned[e] and assigned[e].base or getElementModel(e)
 end
@@ -177,7 +218,8 @@ addEventHandler("dyom:visualCatalog",resourceRoot,function(id,rows,reason)
         -- Keep live previews intact on a no-op refresh. Changed files have
         -- new tokens even when their names stayed the same.
         local changed=not catalog
-        for _,dir in ipairs({"actors","vehicles"}) do
+        rows.weapons=rows.weapons or {}
+        for _,dir in ipairs({"actors","vehicles","weapons"}) do
             local old=catalog and catalog[dir] or {}
             if #old~=#rows[dir] then changed=true end
             for i,row in ipairs(rows[dir]) do
@@ -214,6 +256,14 @@ function M.prepareEditor(m,changed)
     add("actors",m.player)
     for _,row in ipairs(m.peds or {}) do add("actors",row) end
     for _,row in ipairs(m.vehicles or {}) do add("vehicles",row) end
+    local weapons={}
+    if m.player.customWeapon then weapons[m.player.customWeapon]=true end
+    for _,ped in ipairs(m.peds or {}) do
+        if ped.customWeapon then weapons[ped.customWeapon]=true end
+    end
+    for _,row in ipairs(catalog.weapons) do
+        if weapons[row.id] and not row.error then add("weapons",row) end
+    end
     local count=0
     for _ in pairs(wanted) do count=count+1 end
     if count==0 then return changed() end
@@ -229,6 +279,7 @@ local function apply(e)
     if not run or not run.ready or not isElement(e) then return end
     local kind=getElementType(e)
     if kind~="player" and kind~="ped" and kind~="vehicle" then return end
+    if kind~="vehicle" then applyWeapon(e) end
     local tag=getElementData(e,"dyom:missionModel",false)
     if type(tag)~="table" or tag[1]~=run.dim or type(tag[2])~="string" then return restore(e) end
     local dir=kind=="vehicle" and "vehicles" or "actors"
@@ -247,7 +298,7 @@ end
 
 addEventHandler("onClientElementStreamIn",root,function() if run then apply(source) end end)
 addEventHandler("onClientElementDataChange",root,function(field)
-    if field=="dyom:missionModel" then apply(source) end
+    if field=="dyom:missionModel" or field=="dyom:weaponVariant" then apply(source) end
 end)
 addEventHandler("onClientPlayerSpawn",root,function() apply(source) end)
 
@@ -264,6 +315,7 @@ addEventHandler("onClientResourceStop",resourceRoot,finishRun)
 local function loadModels(state,visuals)
     local jobs={}
     for id,row in pairs(visuals.actors or {}) do jobs[#jobs+1]={"actors",row,7} end
+    for _,row in pairs(visuals.weapons or {}) do jobs[#jobs+1]={"weapons",row,row.model} end
     for id,row in pairs(visuals.vehicles or {}) do
         for base in pairs(row.bases) do jobs[#jobs+1]={"vehicles",row,tonumber(base)} end
     end
@@ -353,19 +405,19 @@ addEventHandler("onClientRender",root,function()
     local state=loading
     if not state then return end
     local w,h=guiGetScreenSize()
-    local x,y=(w-420)/2,(h-242)/2
+    local x,y=(w-420)/2,(h-263)/2
     local bytes=state.bytes+state.progress
-    dxDrawRectangle(x,y,420,242,tocolor(17,24,39,245),true)
+    dxDrawRectangle(x,y,420,263,tocolor(17,24,39,245),true)
     local function line(t,text,scale)
         dxDrawText(text,x+20,y+t,x+400,y+t+24,tocolor(232,239,255),scale or 1,"default-bold","left","center",true,false,true)
     end
     line(12,"Loading mission assets",1.3)
-    for i,dir in ipairs({"audio","images","actors","vehicles"}) do
-        local label=({"Audio","Images","Actor files","Vehicle files"})[i]
+    for i,dir in ipairs({"audio","images","actors","vehicles","weapons"}) do
+        local label=({"Audio","Images","Actor files","Vehicle files","Weapon files"})[i]
         line(32+21*i,label.."    "..(state.done[dir] or 0).." / "..(state.counts[dir] or 0))
     end
-    dxDrawRectangle(x+20,y+151,380,6,tocolor(65,78,101),true)
-    dxDrawRectangle(x+20,y+151,380*bytes/math.max(1,state.total),6,tocolor(118,184,255),true)
-    line(165,("%.1f / %.1f MiB    %s"):format(bytes/1048576,state.total/1048576,state.label or ""))
-    line(196,state.waiting and "Waiting for: "..state.waiting or " ")
+    dxDrawRectangle(x+20,y+172,380,6,tocolor(65,78,101),true)
+    dxDrawRectangle(x+20,y+172,380*bytes/math.max(1,state.total),6,tocolor(118,184,255),true)
+    line(186,("%.1f / %.1f MiB    %s"):format(bytes/1048576,state.total/1048576,state.label or ""))
+    line(217,state.waiting and "Waiting for: "..state.waiting or " ")
 end)
