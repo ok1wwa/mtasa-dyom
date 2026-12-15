@@ -1,6 +1,6 @@
 -- DX menu and native edit boxes (masked input, keyboard navigation, clipboard).
 DyomHome = DyomHome or {}
-local H,P,cfg = DyomHome,DyomPanorama,DyomConfig
+local H,P,R,cfg = DyomHome,DyomPanorama,DyomReplay,DyomConfig
 local sw,sh = guiGetScreenSize()
 local screenScale = math.min(sw/800,sh/740,1.9)
 local scale = screenScale*0.70
@@ -103,8 +103,14 @@ local function clearFields()
     guiSetInputMode(input)
 end
 
+local function closeBrowser()
+    if R.playing then R.stop(true) end
+    R.browser=nil
+end
+
 function H.leave()
     if not page then return end
+    closeBrowser()
     page,buttons,slot,H.mine=nil,{},nil,nil
     choosingKey,settingsMessage=false,nil
     clearFields()
@@ -115,12 +121,24 @@ function H.leave()
 end
 
 function H.loggedIn() return sessionName~=nil end
-function H.inMenu() return page=="menu" or page=="settings" end
+function H.submenuOpen() return page=="settings" or page=="replay" end
+function H.inMenu() return page=="menu" or H.submenuOpen() end
 function H.settingsOpen() return page=="settings" end
 
-local function showSettings(open)
-    page=open and "settings" or "menu"
+local function showPage(id)
+    if page=="replay" then closeBrowser() end
+    page=id
     buttons,choosingKey,settingsMessage={},false,nil
+    if id=="replay" then R.openBrowser() end
+end
+
+local function back()
+    if page=="replay" and R.browser.help then
+        R.choose("back",tr)
+        buttons={}
+    else
+        showPage("menu")
+    end
 end
 
 addEvent("dyom:screen",true)
@@ -130,6 +148,7 @@ addEventHandler("dyom:screen",resourceRoot,function(state,name,host,port,rejoin)
         DyomEditorApi.refreshDimension()
         return
     end
+    closeBrowser()
     if fields[1] and name then saveName(name) end
     clearFields()
     local first=name and not sessionName
@@ -183,8 +202,9 @@ bindKey("f1","down",function()
     if not H.loggedIn() or returning or isMTAWindowActive() or guiGetInputEnabled()
         or DyomEditorApi.promptOpen() or getKeyState("lctrl") or getKeyState("rctrl")
         or getKeyState("lalt") or getKeyState("ralt") then return end
-    if H.settingsOpen() then
-        if not choosingKey then showSettings(false) end
+    if R.playing then R.stop(); showPage("menu"); return end
+    if H.submenuOpen() then
+        if not choosingKey then showPage("menu") end
         return
     end
     if not DyomEditorApi.testing() then return DyomEditorApi.returnHome() end
@@ -221,6 +241,7 @@ local function drawing(unit,shadow)
         local over=mx and inside(a,b,c,d,mx*sw/unit,my*sh/unit)
         local primary=style=="main"
         if primary then rect(a,b,c,d,over and white or mint)
+        elseif style=="selected" then rect(a,b,c,d,tocolor(22,99,94,224)); rect(a,b,4,d,mint)
         elseif style=="row" then
             rect(a,b,c,d,over and tocolor(17,65,66,211) or tocolor(5,12,22,114))
             if over then rect(a,b,4,d,mint) end
@@ -232,7 +253,8 @@ local function drawing(unit,shadow)
     return rect,label,button
 end
 local rect,caption=drawing(screenScale)
-local _,label,button=drawing(scale,tocolor(0,0,0,220))
+local menuRect,label,button=drawing(scale,tocolor(0,0,0,220))
+local replayUI={tr=tr,label=label,button=button,white=white,mint=mint,soft=soft,width=410}
 
 local function drawLogo(top,logoHeight)
     local logoTop=top-logoGap-logoHeight
@@ -250,8 +272,15 @@ local function drawLogo(top,logoHeight)
     end
 end
 
+local function drawPanel(width,height,logoHeight)
+    local left,top=(menuWidth-width)/2,controlsTop(height,logoHeight)
+    menuRect(left-16,top-6,width+32,height+12,tocolor(5,12,22,166))
+    drawLogo(top,logoHeight)
+    return left,top
+end
+
 local function drawLogin()
-    drawLogo(y,150)
+    drawPanel(354,loginHeight,150)
     label(registering and tr("Create account","Utwórz konto") or tr("Sign in","Zaloguj się"),
         x+24,y+17,338,36,white,1.75,"center")
     label(server,x+25,y+53,336,22,soft,1,"center","default")
@@ -298,10 +327,10 @@ local function preferenceResult(ok,saved)
 end
 
 addEventHandler("onClientKey",root,function(key,down)
-    if not down or not H.settingsOpen() or blocked() or isMTAWindowActive() or key:match("^mouse") then return end
+    if not down or not H.submenuOpen() or R.playing or blocked() or isMTAWindowActive() or key:match("^mouse") then return end
     if key=="escape" then
         cancelEvent()
-        if choosingKey then choosingKey,settingsMessage=false,nil else showSettings(false) end
+        if choosingKey then choosingKey,settingsMessage=false,nil else back() end
     elseif choosingKey then
         cancelEvent()
         local ok,saved=DyomEditorApi.setMenuKey(key:lower())
@@ -311,8 +340,7 @@ addEventHandler("onClientKey",root,function(key,down)
 end,true,"high")
 
 local function drawSettings()
-    local left,top=(menuWidth-332)/2,controlsTop(316,162)
-    drawLogo(top,162)
+    local left,top=drawPanel(332,316,162)
     label(tr("Settings","Ustawienia"),left,top,332,38,white,1.55,"center")
     local size=DyomEditorApi.textScale()
     local style=DyomEditorApi.style()=="classic" and tr("Classic","Klasyczny") or tr("Modern","Nowoczesny")
@@ -338,7 +366,7 @@ local function drawSettings()
 end
 
 local function chooseSetting(id)
-    if id=="back" then return showSettings(false) end
+    if id=="back" then return back() end
     settingsMessage=nil
     if id=="key" then choosingKey=not choosingKey; return end
     choosingKey=false
@@ -354,14 +382,20 @@ end
 local function drawMenu()
     if blocked() then return end
     if H.settingsOpen() then return drawSettings() end
+    if page=="replay" then
+        local left,top=drawPanel(replayUI.width,R.browserHeight(),162)
+        label(R.browser.help and tr("Playback controls","Sterowanie") or tr("Replays","Powtórki"),
+            left,top,replayUI.width,38,white,1.55,"center")
+        return R.drawBrowser(replayUI,left,top)
+    end
     local secs=slot and math.ceil((slot.remaining-(getTickCount()-slot.at)%4294967296)/1000)
     if secs and secs<=0 then slot=nil end
     local count=#entries+(slot and 1 or 0)
     local width,row,gap=332,37,5
-    local height=count*row+(count-1)*gap+60
-    local left=(menuWidth-width)/2
-    local top=controlsTop(height,162)
-    drawLogo(top,162)
+    local height=count*row+(count-1)*gap+80
+    local left,top=drawPanel(width,height,162)
+    local version=getElementData(resourceRoot,"dyom:version")
+    if version then label(tr("Version ","Wersja ")..version,left,top+height-32,width,28,soft,1,"center") end
     label(notice or sessionName.."   /   "..server,left,top+7,width,30,notice and tocolor(255,185,158) or white,1,"center")
     top=top+44
     if slot then
@@ -383,7 +417,7 @@ addEventHandler("onClientRender",root,function()
         caption(tr("Press F1 again to return to the menu","Naciśnij ponownie F1, aby wrócić do menu"),
             w/2-190,h-68,380,26,mint,1,"center")
     end
-    if not page then return end
+    if not page or R.playing then return end
     buttons={}
     rect(0,0,w,h,tocolor(5,12,24,75+math.floor(180*(P.opacity or 1))))
     if page=="login" then drawLogin() else drawMenu() end
@@ -402,7 +436,11 @@ local function choose(id)
             guiSetVisible(fields[3],registering)
         end
     elseif H.settingsOpen() then chooseSetting(id)
-    elseif id=="settings" then showSettings(true)
+    elseif page=="replay" then
+        if id=="back" then return back() end
+        R.choose(id,tr)
+        buttons={}
+    elseif id=="settings" or id=="replay" then showPage(id)
     elseif id=="logout" then
         busy=triggerServerEvent("dyom:account",resourceRoot,"logout")
     elseif id=="resume" then triggerServerEvent("dyom:resume",resourceRoot)
@@ -414,7 +452,7 @@ local function choose(id)
 end
 
 addEventHandler("onClientClick",root,function(buttonName,state,cx,cy)
-    if buttonName~="left" or state~="down" or not page or blocked() or isMTAWindowActive() then return end
+    if buttonName~="left" or state~="down" or not page or R.playing or blocked() or isMTAWindowActive() then return end
     for _,b in ipairs(buttons) do
         if inside(b[2],b[3],b[4],b[5],cx,cy) then return choose(b[1]) end
     end

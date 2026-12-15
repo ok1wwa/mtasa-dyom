@@ -2958,7 +2958,7 @@ local function startNewMission(recovered)
 end
 
 addCommandHandler("dyomdraft",function(_,arg)
-    if not DyomHome.loggedIn() or DyomHome.legacyOpen() then return end
+    if not DyomHome.loggedIn() or DyomHome.legacyOpen() or DyomReplay.playing then return end
     if editor.testing or layout.blocked() or dyomCameraBusy() or editor.tool then return say("Finish the current tool or mission first.") end
     if (gui.actorPanel and gui.actorPanel.dirty) or (gui.vehiclePanel and gui.vehiclePanel.dirty) then
         return say("Apply or cancel panel changes first.")
@@ -3112,6 +3112,7 @@ end)
 
 addEvent("dyom:invitePrompt",true)
 addEventHandler("dyom:invitePrompt",resourceRoot,function(id,hostName,missionName,timeoutMs)
+    if DyomReplay.playing then DyomReplay.stop() end
     local receivedAt = getTickCount()
     closeInvitePrompt()
     local width,height = 400,158
@@ -3241,7 +3242,7 @@ addCommandHandler("dyompreviews", function()
 end)
 
 function editor.toggle(confirmed)
-    if not DyomHome.loggedIn() or DyomHome.legacyOpen() then return end
+    if not DyomHome.loggedIn() or DyomHome.legacyOpen() or DyomReplay.playing then return end
     if PackageEditor.isOpen() then return PackageEditor.close() end
     if P.isOpen() then return P.close() end
     if dyomVehicleWorkshopOpen() then return end
@@ -3280,7 +3281,7 @@ end
 addCommandHandler("dyom", function() editor.toggle() end)
 
 local function toggleEditorWithKey()
-    if editor.testing or DyomHome.settingsOpen() or isMTAWindowActive() or guiGetInputEnabled()
+    if editor.testing or DyomHome.submenuOpen() or isMTAWindowActive() or guiGetInputEnabled()
         or layout.blocked() or dyomCutsceneActive or dyomCameraBusy()
         or dyomObjectEditorBusy() or dyomCarrecBusy()
         or getKeyState("lctrl") or getKeyState("rctrl") or getKeyState("lalt") or getKeyState("ralt") then return end
@@ -3290,7 +3291,7 @@ end
 bindKey("f7","down",toggleEditorWithKey)
 
 addCommandHandler("missions", function()
-    if not DyomHome.loggedIn() or DyomHome.legacyOpen() then return end
+    if not DyomHome.loggedIn() or DyomHome.legacyOpen() or DyomReplay.playing then return end
     if P.isOpen() or dyomVehicleWorkshopOpen() or editor.entityMove then return end
     if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
     if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
@@ -3499,10 +3500,6 @@ addEventHandler("onClientResourceStop", resourceRoot, function()
     clearPlacementPreview()
     guiSetInputMode(previousInput)
     if editor.active or (isElement(listGui.window) and guiGetVisible(listGui.window)) then showCursor(false) end
-end)
-
-addEventHandler("onClientResourceStart",resourceRoot,function()
-    DyomReplay.build(layout.replay,label,button,clearPreview,rebuildPreview,guiCreateGridList)
 end)
 
 -- "modern" (the editor window, default) or "classic" (the keyboard menu of the original DYOM, client/classic_menu.lua)

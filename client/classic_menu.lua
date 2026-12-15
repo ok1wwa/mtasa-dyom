@@ -938,7 +938,6 @@ function pages.main()
         link("Tools",function() push(pages.tools) end),
         separator("MTA"),
         link("Co-op",function() api().coopRequest(); push(pages.coop) end),
-        link("Replays",function() push(pages.replays) end),
     }
     return {title="Dyom",header="Main Menu",items=items,info={("Mission: %s"):format(short(mission().name,30))}}
 end
@@ -1412,68 +1411,11 @@ function pages.coop()
     return {title="Co-op",header="Co-op",items=items}
 end
 
--- Replays (MTA)
-local function clock(ms)
-    return ("%02d:%02d"):format(math.floor(ms/60000),math.floor(ms/1000)%60)
-end
-
-local function replayPage(slot,name)
-    return function()
-        local R = DyomReplay
-        return {title="Replays",header=name,items={
-            link("Play Replay",function()
-                if slot ~= 0 then
-                    local clip = R.loadClip(slot)
-                    if not clip then return toast("Could not read the selected replay.") end
-                    R.clip = clip
-                elseif R.unsavedClip then R.clip = R.unsavedClip end
-                R.selectedSlot = slot
-                R.play()
-            end),
-            link("Delete Replay",function()
-                if not confirmed("replay"..slot,"Press SPACE again to delete this replay.") then return end
-                if slot == 0 then R.saveError,R.unsavedClip = nil,nil
-                elseif not R.deleteClip(slot) then return toast("Could not delete the selected replay.") end
-                R.selectedSlot = nil
-                R.refresh()
-                pop()
-            end),
-        },info={"In playback: SPACE pause, PgUp / PgDn seek, BACKSPACE returns."}}
-    end
-end
-
-function pages.replays()
-    local R = DyomReplay
-    local items = {
-        toggleItem("Recording",function() return R.enabled end,function(value) R.enabled = value; R.refresh() end),
-        toggleItem("Mission Audio",function() return not R.missionAudioMuted end,function(value)
-            R.missionAudioMuted = not value; R.refresh()
-        end),
-        separator("Saved replays"),
-    }
-    if R.saveError and R.clip then
-        items[#items+1] = link("Unsaved replay "..clock(R.clip.duration),function() push(replayPage(0,"Unsaved replay")) end)
-    end
-    for _,entry in ipairs(R.savedClips()) do
-        local name = ("Unreadable replay #%02d"):format(entry.slot)
-        if not entry.damaged and entry.duration then
-            local date = getRealTime(entry.stamp)
-            name = ("%04d-%02d-%02d %02d:%02d  %s"):format(date.year+1900,date.month+1,date.monthday,
-                date.hour,date.minute,clock(entry.duration))
-        end
-        if entry.missionName then name=short(entry.missionName,18).."  "..name end
-        items[#items+1] = link(name,function() push(replayPage(entry.slot,name)) end)
-    end
-    if #items == 3 then items[#items+1] = link("No replays yet",nil,true) end
-    return {title="Replays",header="Replays",items=items,info={R.saveError and short(R.saveError,46) or nil}}
-end
-
 stack[1] = {build=pages.main,index=1,offset=0}
 
 function Menu.openPage(id)
     Menu.reset()
     if id=="coop" then api().coopRequest() end
-    if id=="replay" then id="replays" end
     if pages[id] then push(pages[id]) end
 end
 

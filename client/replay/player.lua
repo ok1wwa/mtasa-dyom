@@ -277,11 +277,7 @@ function R.stop(interrupted)
         local w,h = guiGetScreenSize()
         setCursorPosition(math.floor(p.mx*w),math.floor(p.my*h))
     end
-    if not interrupted then
-        DyomLayout.setVisible(true)
-        R.restorePreview()
-        DyomObjectsEditor.refreshPreviews()
-    end
+    if not interrupted then DyomObjectsEditor.refreshPreviews() end
 end
 
 function R.play()
@@ -295,15 +291,14 @@ function R.play()
     p.mx,p.my = getCursorPosition()
     p.light = dxCreateShader("client/ui/preview_skin.fx",0,0,false,"ped")
     applyEnvironment(p)
-    R.clearPreview()
     DyomObjectsEditor.refreshPreviews()
-    DyomLayout.setVisible(false)
     setElementAlpha(localPlayer,0)
-    -- Keep the editor cursor's control lock while hiding the pointer.
+    -- Keep the menu cursor's control lock while hiding the pointer.
     setCursorAlpha(0)
     addEventHandler("onClientPedsProcessed",root,R.applySkeleton)
     addEventHandler("onClientRender",root,R.overlay)
     addEventHandler("onClientPreRender",root,render)
     addEventHandler("onClientKey",root,R.key,true,"high+10")
+    return true
 end
 addEventHandler("onClientResourceStop",resourceRoot,function() R.stop(true) end)

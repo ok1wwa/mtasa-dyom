@@ -95,8 +95,6 @@ DyomAssetPreview = {
     browseVehicles=function(initial,choose) browsing = {choose=choose} end,
 }
 DyomMissionPackageEditor = {isOpen=function() return false end,open=function() return true end}
-DyomReplay = {enabled=true,missionAudioMuted=false,savedClips=function() return {{slot=1,stamp=0,duration=65000}} end,
-    refresh=noop,loadClip=function() return {duration=1} end,play=function() drawn.replay = true end,deleteClip=function() return true end}
 DyomObjects = {CATEGORIES={"Original DYOM","All other objects"},CATEGORY_ORIGINAL="Original DYOM"}
 local placedObject
 DyomObjectsEditor = {catalogue=function() return {{model=1225,name="1. barrel",cat="Original DYOM",breakable=true}} end,
@@ -354,7 +352,7 @@ key("space"); key("space"); assert(lastCall() == "load")
 Menu.showFiles({{key="k1",name="Big Smoke",author="me",count=3}})
 key("space"); key("arrow_d"); key("arrow_d"); key("space"); key("space"); assert(lastCall() == "delete")
 
--- tools, co-op and replays
+-- tools and co-op
 Menu.reset()
 for _ = 1,8 do key("arrow_d") end; key("space")
 assert(has("Teleport to Objective") and has("JetPack") and has("Browse Interiors") and has("Play From Selected"))
@@ -363,10 +361,8 @@ key("f"); key("arrow_d"); key("space")
 assert(has("Co-op") and has("Host - 1 (host)") and has("Guest - Joined (2)"))
 key("arrow_r"); key("arrow_d"); key("arrow_r"); key("arrow_d"); key("arrow_d"); key("space")
 assert(lastCall() == "invite" and calls[#calls][2] == "a")
-key("f"); key("arrow_d"); key("space")
-assert(has("Recording: On"))
-key("space"); assert(not DyomReplay.enabled)
-key("arrow_d"); key("arrow_d"); key("space"); key("space"); assert(drawn.replay or DyomReplay.play)
+key("f")
+assert(not has("Replays"))
 
 -- mouse: hover selects, click chooses, right click goes back
 Menu.reset()
@@ -394,4 +390,4 @@ for _,size in ipairs({{800,600},{1280,720},{2560,1440}}) do
         render()
     end
 end
-print("Classic menu pages, keys, forms, equipment, action queue, files, co-op, replays and mouse passed.")
+print("Classic menu pages, keys, forms, equipment, action queue, files, co-op and mouse passed.")
