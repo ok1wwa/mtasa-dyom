@@ -63,6 +63,11 @@ Menu główne, kooperacja i powtórki
 Ustawienia i skróty
 - Ustawienia w menu głównym zapisują preferencje na Twoim komputerze.
   Rozmiar tekstu (Text size) zmienisz od 80% do 140% z podglądem na żywo.
+  Pole widzenia (FOV) zmienia kąt widzenia pieszo i w pojazdach (70–120°).
+  Przesuń suwak w prawo, żeby zobaczyć więcej otoczenia. Przerywniki zachowują własne kadry.
+  Kompaktowy HUD (Compact HUD) zmniejsza interfejs GTA i koryguje proporcje radaru.
+  Domyślnie jest wyłączony i może obniżyć liczbę klatek na sekundę.
+  Obie opcje zapisują się lokalnie i są też dostępne w Settings obu wersji edytora.
   Styl menu (Menu style) przełącza edytor między Modern i Classic.
 - W Ustawieniach menu głównego zmienisz skróty powrotu do menu (F1),
   narzędzi twórcy (F2), testowania misji (F5), wyjścia z misji (F6)

@@ -3493,11 +3493,16 @@ local previousInput = guiGetInputMode()
 guiSetInputMode("no_binds_when_editing")
 
 addEventHandler("onClientResourceStop", resourceRoot, function()
+    DyomView.stop()
     editor.autosave()
     closeInvitePrompt()
     clearPlacementPreview()
     guiSetInputMode(previousInput)
     if editor.active or (isElement(listGui.window) and guiGetVisible(listGui.window)) then showCursor(false) end
+end)
+
+addEventHandler("onClientResourceStart",resourceRoot,function()
+    DyomView.start(getPreference,savePreference,say)
 end)
 
 -- "modern" (the editor window, default) or "classic" (the keyboard menu of the original DYOM, client/classic_menu.lua)
@@ -3795,6 +3800,7 @@ DyomEditorApi = {
         insertObjective(o,M.objectives[selectedIndex(gui.objectives)])
     end,
     -- editor preferences
+    view = DyomView,
     guides = function(value)
         if value ~= nil then
             showWaypointGuides = value and true or false

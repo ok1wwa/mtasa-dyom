@@ -56,6 +56,13 @@ DyomText={colour=noop}
 for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) do
     sw,sh=size[1],size[2]
     handlers,tabs,labels,mx,my={},{},{}
+    local prefs = {}
+    local camera = {player=75,vehicle=75,vehicle_max=100}
+    function getCameraFieldOfView(mode) return assert(camera[mode]) end
+    function setCameraFieldOfView(mode,value) assert(camera[mode]); camera[mode]=value end
+    dofile("client/view_settings.lua")
+    DyomView.enableHud=function(enabled) return enabled end
+    DyomView.start(function(k) return prefs[k] end,function(k,v) prefs[k]=v; return true end,error)
     dofile("client/editor_layout.lua")
     local L=DyomLayout
     assert(L.scrollStep(0,0,0,false)==0)
@@ -91,6 +98,18 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     local g=L.settingsGeometry
     assert(g.second-g.first==g.third-g.second and g.right+g.menuWidth<=785)
     assert(not labels["Text size"] and labels["Waypoint guides: On"])
+    assert(labels["Field of view (FOV)"] and labels["75°"] and labels["Compact HUD"])
+    point(g.x+g.sliderWidth/2,g.fovY+10)
+    emit("onClientClick","left","down")
+    assert(camera.player==95 and camera.vehicle==95 and camera.vehicle_max==120 and not prefs.fov)
+    emit("onClientClick","left","up")
+    assert(prefs.fov=="95")
+    point(g.right+330,g.hudY+13)
+    emit("onClientClick","left","down")
+    emit("onClientClick","left","up")
+    assert(prefs.compactHud=="true")
+    DyomView.stop()
+    assert(camera.player==75 and camera.vehicle==75 and camera.vehicle_max==100)
     clicks = 0
     L.selectPage(L.player)
     L.dressing=true

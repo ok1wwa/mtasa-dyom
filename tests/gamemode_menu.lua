@@ -180,6 +180,13 @@ local function exercise(width,height,lang)
         assert(clicks==before+1,"expected one sound for "..en)
     end
     DyomEditorApi={promptOpen=no,listOpen=no,resetAccount=noop}
+    dofile("client/view_settings.lua")
+    local prefs={}
+    function getCameraFieldOfView() return 70 end
+    function setCameraFieldOfView() end
+    DyomView.enableHud=function(v) return v end
+    DyomView.start(function() end,function(k,v) prefs[k]=v; return true end,error)
+    DyomEditorApi.view=DyomView
     local style,percent="modern",100
     function DyomEditorApi.style() return style end
     function DyomEditorApi.setStyle(v) style=v; return true,true end
@@ -326,6 +333,12 @@ local function exercise(width,height,lang)
     assert(DyomHome.inMenu() and DyomHome.settingsOpen() and camera and cursor and not chat)
     local function entry(en,pl) return assert(text[lang=="pl" and pl or en],en) end
     local size,styleRow,key=entry("Text size","Rozmiar tekstu"),entry("Menu style","Styl menu"),entry("Editor menu","Menu edytora")
+    local lens=entry("Field of view (FOV)","Pole widzenia (FOV)")
+    emit("onClientClick","left","down",width/2+68*menuScale,lens.y)
+    draw()
+    assert(text["95°"] and prefs.fov=="95")
+    click("Off","Wył.")
+    assert(prefs.compactHud=="true")
     assert(size.x==styleRow.x and key.x==size.x and math.abs(key.y-2*styleRow.y+size.y)<0.01)
     click("+","+")
     draw()

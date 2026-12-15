@@ -332,8 +332,9 @@ local shortcutRows={
     {"testKey",tr("Test mission","Testuj misję")},
     {"exitKey",tr("Exit mission","Opuść misję")}
 }
+local fovDrag
 local function drawSettings()
-    local width,height=360,272+#shortcutRows*44
+    local width,height=360,360+#shortcutRows*44
     local left,top=drawPanel(width,height,162)
     ui.title(tr("Settings","Ustawienia"),left,top,width)
     local size=DyomEditorApi.textScale()
@@ -355,6 +356,16 @@ local function drawSettings()
         local key=DyomEditorApi.shortcut(id)
         button(id,choosingKey==id and prompt or key:upper(),right,row(entry[2],i+2),168,37,"row")
     end
+    local view=DyomEditorApi.view
+    y=row(tr("Field of view","Pole widzenia").." (FOV)",#shortcutRows+3)
+    local x,w=right*scale,112*scale
+    buttons[#buttons+1]={"fov",x-5*scale,y*scale,w+10*scale,37*scale}
+    dxDrawRectangle(x,(y+17)*scale,w,3*scale,soft)
+    dxDrawRectangle(x,(y+17)*scale,w*view.fraction(),3*scale,gold)
+    dxDrawRectangle(x+w*view.fraction()-4*scale,(y+10)*scale,8*scale,17*scale,gold)
+    label(view.fov().."°",right+116,y,52,37,white,1.14,"center")
+    button("compact",view.compactHud() and tr("On","Wł.") or tr("Off","Wył."),right,
+        row(tr("Compact HUD","Kompaktowy HUD"),#shortcutRows+4),168,37,"row")
     label(settingsMessage or (choosingKey and tr("Esc to cancel","Esc anuluje wybór") or tr("Text preview","Podgląd tekstu")),
         left,top+height-130,width,26,settingsMessage and tocolor(255,168,146) or gold,1,"center")
     label(tr("Reach the checkpoint.","Dotrzyj do punktu."),left,top+height-104,width,41,white,size/100,"center")
@@ -368,6 +379,9 @@ local function chooseSetting(id)
     if id=="style" then
         local style=DyomEditorApi.style()=="classic" and "modern" or "classic"
         preferenceResult(DyomEditorApi.setStyle(style))
+    elseif id=="compact" then
+        local view=DyomEditorApi.view
+        view.compactHud(not view.compactHud())
     elseif id=="smaller" or id=="larger" then
         local size=DyomEditorApi.textScale()+(id=="larger" and 5 or -5)
         preferenceResult(DyomEditorApi.textScale(size))
@@ -429,6 +443,15 @@ addEventHandler("onClientRender",root,function()
         local key=DyomEditorApi.shortcut("homeKey"):upper()
         caption(tr("Press %s again to return to the menu","Naciśnij ponownie %s, aby wrócić do menu"):format(key),h-68,gold,1)
     end
+    if fovDrag then
+        local mx=getCursorPosition()
+        if mx and H.settingsOpen() and not invitation and getKeyState("mouse1") then
+            DyomEditorApi.view.slide((mx*sw-fovDrag.x)/fovDrag.w)
+        else
+            DyomEditorApi.view.commit()
+            fovDrag=nil
+        end
+    end
     if not page or R.playing then return end
     buttons={}
     ui.begin(buttons)
@@ -472,6 +495,12 @@ end
 addEventHandler("onClientClick",root,function(buttonName,state,cx,cy)
     if buttonName~="left" or state~="down" or not page or R.playing or blocked() or isMTAWindowActive() then return end
     for _,b in ipairs(buttons) do
-        if cx>=b[2] and cx<b[2]+b[4] and cy>=b[3] and cy<b[3]+b[5] then return choose(b[1]) end
+        if cx>=b[2] and cx<b[2]+b[4] and cy>=b[3] and cy<b[3]+b[5] then
+            if b[1]=="fov" then
+                fovDrag={x=b[2]+5*scale,w=b[4]-10*scale}
+                DyomEditorApi.view.slide((cx-fovDrag.x)/fovDrag.w)
+            end
+            return choose(b[1])
+        end
     end
 end)

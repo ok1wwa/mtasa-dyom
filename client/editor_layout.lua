@@ -44,7 +44,7 @@ L.formTop = formTop
 function L.registerFormScrollPane(page,pane)
     formScrollPanes[page]=pane
 end
-local settingsGeometry = {x=20,right=417,menuWidth=350,first=56,second=100,third=144,waypointsY=204,versionY=432}
+local settingsGeometry = {x=20,right=417,menuWidth=350,first=56,second=100,third=144,waypointsY=204,fovY=280,sliderWidth=279,hudY=204,versionY=432}
 L.settingsGeometry = settingsGeometry
 L.window = guiCreateStaticImage(left+frame.x*scale,top+frame.y*scale,frame.w*scale,frame.h*scale,clearImage,false)
 guiSetVisible(L.window,false)
@@ -848,16 +848,32 @@ local function paintTab(tab,mx,my)
 end
 
 local dragging, windowDrag
+local function setSliderFromCursor(mx)
+    local g=settingsGeometry
+    DyomView.slide((mx-pageX-g.x)/g.sliderWidth)
+end
+
+local function drawToggle(x,y,title,enabled)
+    textAt(title,x,y,290,26,colors.ink,1,headingFont,"left")
+    rounded(x+314,y+4,36,18,8,enabled and colors.blue or colors.line)
+    local knob = left+(x+(enabled and 341 or 323))*scale
+    dxDrawCircle(knob,top+(y+13)*scale,6*scale,0,360,white,white,20)
+end
+
 local function drawSettings()
     if not settings then return end
-    local x=pageX+settingsGeometry.x
-    local wy = pageY+settingsGeometry.waypointsY
-    local enabled = guiCheckBoxGetSelected(settings.waypoints)
-    textAt(guiGetText(settings.waypoints),x,wy,290,26,colors.ink,1,headingFont,"left")
-    rounded(x+314,wy+4,36,18,8,enabled and colors.blue or colors.line)
-    local knob = left+(x+(enabled and 341 or 323))*scale
-    dxDrawCircle(knob,top+(wy+13)*scale,6*scale,0,360,white,white,20)
-    rect(x,wy-17,settingsGeometry.menuWidth,1,colors.line)
+    local g=settingsGeometry
+    local x,y,w=pageX+g.x,pageY+g.fovY,g.sliderWidth
+    local thumb=x+w*DyomView.fraction()
+    textAt("Field of view (FOV)",x,y-31,220,25,colors.ink,1.05,headingFont,"left")
+    rect(x,y+8,w,4,colors.line)
+    rect(x,y+8,thumb-x,4,colors.blue)
+    dxDrawCircle(left+thumb*scale,top+(y+10)*scale,7*scale,0,360,colors.accent,colors.accent,24)
+    textAt(DyomView.fov().."°",x+w+12,y,59,20,white,1,headingFont,"right")
+    local wy=pageY+g.waypointsY
+    drawToggle(x,wy,guiGetText(settings.waypoints),guiCheckBoxGetSelected(settings.waypoints))
+    drawToggle(pageX+g.right,pageY+g.hudY,"Compact HUD",DyomView.compactHud())
+    rect(x,wy-17,g.menuWidth,1,colors.line)
     textAt(guiGetText(settings.versionLabel),475,pageY+settingsGeometry.versionY,356,24,colors.muted,0.95,"default","right")
 end
 
@@ -868,6 +884,7 @@ end
 addEventHandler("onClientClick",root,function(button,state)
     if button~="left" and button~="right" then return end
     if state=="up" then
+        if dragging=="fov" then DyomView.commit() end
         if type(dragging)=="table" and dragging.input then dragging.commit() end
         dragging,windowDrag = nil,nil
         return
@@ -908,6 +925,19 @@ addEventHandler("onClientClick",root,function(button,state)
                 movePlayerSlider(slider,mx)
                 return
             end
+        end
+    end
+    if selected==L.settings then
+        local g=settingsGeometry
+        if contains(pageX+g.right,pageY+g.hudY,g.menuWidth,26,mx,my) then
+            dyomEditorClick()
+            DyomView.compactHud(not DyomView.compactHud())
+            return
+        elseif contains(pageX+g.x-7,pageY+g.fovY,g.sliderWidth+14,20,mx,my) then
+            dyomEditorClick()
+            dragging="fov"
+            setSliderFromCursor(mx)
+            return
         end
     end
     if contains(817,101,39,40,mx,my) then dyomEditorClick(); executeCommandHandler("dyom"); return end
@@ -1078,6 +1108,7 @@ end)
 
 addEventHandler("onClientRender",root,function()
     if L.classic or not guiGetVisible(L.window) then
+        if dragging=="fov" then DyomView.commit() end
         dragging,windowDrag = nil,nil
         L.closeRowMenu()
         return
@@ -1090,7 +1121,13 @@ addEventHandler("onClientRender",root,function()
         guiSetPosition(L.window,left+frame.x*scale,top+frame.y*scale,false)
         mx,my = cursor()
     else windowDrag = nil end
-    if type(dragging)=="table" and dragging.input then
+    if dragging=="fov" then
+        if selected==L.settings and mx and getKeyState("mouse1") then setSliderFromCursor(mx)
+        else
+            DyomView.commit()
+            dragging=nil
+        end
+    elseif type(dragging)=="table" and dragging.input then
         if mx and selected==L.player and getKeyState("mouse1") then movePlayerSlider(dragging,mx)
         else dragging.commit(); dragging=nil end
     elseif type(dragging)=="table" and my and selected==dragging.page and getKeyState("mouse1") then

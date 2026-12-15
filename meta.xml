@@ -53,6 +53,9 @@
  <file src="client/missionsaved.wav" />
  <file src="client/openeditor.wav" />
  <script src="client/editor_audio.lua" type="client" />
+ <script src="client/view_settings.lua" type="client" />
+ <script src="client/compact_hud.lua" type="client" />
+ <file src="client/ui/compact_hud.fx" />
  <script src="client/editor_layout.lua" type="client" />
  <script src="client/editor_asset_preview.lua" type="client" />
  <script src="client/editor_player_preview.lua" type="client" />

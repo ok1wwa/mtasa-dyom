@@ -1,0 +1,68 @@
+-- Local gameplay camera. Scripted camera matrices keep their own lens.
+DyomView = {min=70,max=120}
+local V = DyomView
+local original, current, saved, save, warn
+
+local function apply(value)
+    setCameraFieldOfView("player",value)
+    setCameraFieldOfView("vehicle",value)
+    -- Preserve the extra field of view at speed even above GTA's usual cap.
+    local extra = math.max(0,original.vehicle_max-original.vehicle)
+    setCameraFieldOfView("vehicle_max",math.min(179,value+extra))
+    current = value
+end
+
+function V.start(read,write,message)
+    save,warn = write,message
+    original = {}
+    for _,mode in ipairs({"player","vehicle","vehicle_max"}) do
+        original[mode] = getCameraFieldOfView(mode)
+    end
+    saved = tonumber(read("fov") or "")
+    if saved and saved>=V.min and saved<=V.max then
+        apply(math.floor(saved+0.5))
+    end
+    V.compact = read("compactHud")=="true"
+    if V.compact then V.compact = V.enableHud(true) end
+end
+
+function V.fov(value,preview)
+    if value then
+        value = math.max(V.min,math.min(V.max,math.floor(value+0.5)))
+        if current~=value then apply(value) end
+        if not preview then V.commit() end
+    end
+    return current or math.floor(original.player+0.5)
+end
+
+function V.commit()
+    if not current or current==saved then return end
+    if save("fov",tostring(current)) then saved=current
+    else warn("Could not save field of view.") end
+end
+
+function V.compactHud(enabled)
+    if enabled~=nil and enabled~=V.compact then
+        V.compact = V.enableHud(enabled)
+        if V.compact==enabled and not save("compactHud",tostring(enabled)) then
+            warn("Could not save HUD size.")
+        end
+    end
+    return V.compact
+end
+
+function V.stop()
+    V.commit()
+    if current then
+        for mode,value in pairs(original) do setCameraFieldOfView(mode,value) end
+    end
+    if V.compact then V.enableHud(false) end
+end
+
+function V.fraction()
+    return math.max(0,math.min(1,(V.fov()-V.min)/(V.max-V.min)))
+end
+
+function V.slide(fraction)
+    V.fov(V.min+fraction*(V.max-V.min),true)
+end
