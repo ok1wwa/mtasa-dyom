@@ -1,5 +1,10 @@
-DYOM MTA 0.9.5.6 – Gamemode Foundation
+DYOM MTA 0.9.5.7 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.7
+- Zmiany pogody, godziny i minut od razu widać w edytorze.
+  Po teście misji wraca podgląd, a po zamknięciu edytora gra przywraca
+  wcześniejszą pogodę, czas i tempo zegara.
 
 Zmiany w 0.9.5.6
 - Kooperacja (Co-op) otwiera osobne lobby z menu głównego. Gospodarz
