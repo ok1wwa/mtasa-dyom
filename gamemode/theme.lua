@@ -116,6 +116,15 @@ function ui.button(id,text,x,y,w,h,style)
     return active
 end
 
+-- Animated activity indicator, deliberately without a click target or fake percentage.
+function ui.loading(x,y,w,h)
+    surface(materials.bar,x,y,w,h,materials.bar and tocolor(255,255,255) or ui.gold)
+    headline(ui.tr("Loading...","Ładowanie..."),x,y,w,h,ui.ink,0.84)
+    local phase=(getTickCount()%1600)/1600
+    local offset=(w-42)*(1-math.cos(phase*math.pi*2))/2
+    surface(nil,x+offset,y+h-3,42,3,ui.ink)
+end
+
 function ui.back(bottom,id)
     local center=ui.screenWidth/2
     ui.rule(center-144,bottom-51,288)

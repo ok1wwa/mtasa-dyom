@@ -4,7 +4,7 @@ Build and play your own missions in Multi Theft Auto: San Andreas, on your own o
 
 [Polska instrukcja](README_PL.txt) · [Full changelog](CHANGELOG.md)
 
-## 0.9.5.9 — Gamemode Foundation
+## 0.9.5.10 — Gamemode Foundation
 
 Host DYOM on your own MTA server. Each installation uses its existing MTA accounts, permissions and mission library. You can play with friends without a central service. Copy mission ZIPs between servers to share your work.
 

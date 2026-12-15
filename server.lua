@@ -4632,6 +4632,19 @@ function DyomCore.lobbyPending(host)
     return #waiting > 0 and table.concat(waiting,", ") or nil,lobby ~= nil
 end
 
+-- Menu chat is hidden. Only the host and guests who joined see download progress.
+function DyomCore.randomStatus(host,code,attempt,total)
+    if not isElement(host) then return end
+    local recipients={host}
+    local lobby=lobbies[host]
+    if lobby then
+        for member,invite in pairs(lobby.members) do
+            if invite.accepted and isElement(member) then recipients[#recipients+1]=member end
+        end
+    end
+    triggerClientEvent(recipients,"dyom:legacyRandomStatus",resourceRoot,host,code,attempt,total)
+end
+
 function DyomCore.startForLobby(host, m, pays)
     if not available(host) then return end
     local lobby = lobbies[host]

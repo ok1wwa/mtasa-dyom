@@ -25,6 +25,7 @@ function L.open(id,account)
     local legacy=id=="legacy"
     local b={legacy=legacy,owner=id=="mine" and account or nil,page=1,rows={}}
     state=b
+    if legacy then DyomRandom.dismissError() end
     if not legacy then
         local unit=ui.scale
         local x,y=(ui.screenWidth-ui.width)/2,ui.top(height,162)
@@ -134,11 +135,16 @@ function L.draw()
         local hint=row and (row.error or (tr("Objectives","Cele").."  "..(row.count or 0)))
             or b.legacy and tr("No selection invites to a random mission","Bez wyboru zapraszasz do losowej misji")
             or tr("Select a mission","Wybierz misję")
-        ui.label(b.message or hint,x,y+331,w,26,ui.soft,1,"center")
+        local status=b.legacy and DyomRandom.message
+        local loading=b.legacy and DyomRandom.loading
+        local color=loading and ui.gold or status and tocolor(255,169,137) or ui.soft
+        ui.label(status or b.message or hint,x,y+331,w,26,color,1,"center")
         local function action(id,text,col,line)
             local columns=not b.legacy and line==0 and 3 or 2
             local step=(w+10)/columns
-            ui.button(id,text,x+col*step,y+361+line*37,step-10,32,id=="play" and "main" or "row")
+            local left,top=x+col*step,y+361+line*37
+            if loading and id=="random" then return ui.loading(left,top,step-10,32) end
+            ui.button(id,text,left,top,step-10,32,id=="play" and "main" or "row")
         end
         action("play",tr("Play","Graj"),0,0)
         if b.legacy then
@@ -156,6 +162,7 @@ end
 
 function L.choose(id)
     local b,tr=state,ui.tr
+    if b.legacy then DyomRandom.dismissError() end
     local confirm,row=b.confirm,b.selected
     b.confirm,b.message=nil,nil
     if type(id)=="table" then
@@ -182,7 +189,7 @@ function L.choose(id)
     elseif id=="refresh" then refresh()
     elseif id=="new" then
         if not DyomEditorApi.newFromLibrary() then b.message=tr("Check unsaved changes","Sprawdź niezapisane zmiany") end
-    elseif id=="random" then triggerServerEvent("dyom:legacyRandom",resourceRoot)
+    elseif id=="random" then DyomRandom.request()
     elseif id=="invite" and not isElement(b.player) then b.message=tr("Select a player","Wybierz gracza")
     elseif row and row.error then b.message=row.error
     elseif id=="invite" then
