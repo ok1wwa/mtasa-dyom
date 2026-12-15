@@ -31,7 +31,7 @@ setTimer(function()
 end,200,0)
 
 local function usable()
-    return current and inside(current) and not isPedInVehicle(localPlayer) and not isPedDead(localPlayer)
+    return current and not (dyomInputUses and dyomInputUses("e")) and inside(current) and not isPedInVehicle(localPlayer) and not isPedDead(localPlayer)
         and not dyomCutsceneActive and not isCursorShowing() and not isMTAWindowActive() and not guiGetInputEnabled()
         and getTickCount()>=retryAt
 end

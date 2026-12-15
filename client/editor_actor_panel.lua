@@ -94,9 +94,17 @@ function DyomActorPanel.create(parent,scale,options)
                         if entry[3]==clip then block=entry[2]; break end
                     end
                 end
+                -- Update the pair together, including when programmatic text
+                -- changes do not fire onClientGUIChanged.
+                panel.loading=true
                 guiSetText(panel.fields.block.control,block)
                 guiSetText(panel.fields.anim.control,clip)
+                panel.loading=false
                 onChange()
+                if panel.draft then
+                    panel.draft.block,panel.draft.anim=block,clip
+                    if options.preview then options.preview("anim",clip,panel.draft) end
+                end
             end,
             onClose=function() DyomPlayerPreview.stopAnimation() end}
     end

@@ -36,7 +36,7 @@ end
 
 -- Authoritative damage relay for co-op players shooting peds synced by a teammate
 addEvent("dyom:coopPedHit", true)
-addEventHandler("dyom:coopPedHit", resourceRoot, function(ped, weapon, bodypart, loss)
+DyomGame.on("dyom:coopPedHit", resourceRoot, function(ped, weapon, bodypart, loss)
     if source ~= resourceRoot or not client then return end
     if not isLivingPlayer(client) or not isMissionPed(ped) or isPedDead(ped) then return end
 
@@ -90,7 +90,7 @@ end)
 
 -- Actor "instant kill" headshot property: the shooter's client reports a head hit by a firearm
 addEvent("dyom:headshotKill", true)
-addEventHandler("dyom:headshotKill", resourceRoot, function(ped, weapon)
+DyomGame.on("dyom:headshotKill", resourceRoot, function(ped, weapon)
     if source ~= resourceRoot or not client then return end
     if not isLivingPlayer(client) or not isMissionPed(ped) or isPedDead(ped) then return end
     if getElementData(ped, "dyom:headshot") ~= "instant" then return end

@@ -46,6 +46,7 @@ function getElementPosition() return 0,0,0 end
 function getDistanceBetweenPoints3D() return range end
 function processLineOfSight() return hit~=nil,0,0,0,hit end
 function triggerServerEvent(name,root,...) events[name](...) end
+dofile("tests/support/session.lua")
 local src=assert(io.open("server.lua")):read("*a")
 assert(loadstring(assert(src:match('(addEvent%("dyom:photographed".-)addEvent%("dyom:pedMovement"'))))()
 dofile("client/mission_effects.lua")

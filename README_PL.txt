@@ -1,5 +1,154 @@
-DYOM MTA 0.9.4
-Rozbudowa dołączonego resource’u dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+DYOM MTA 0.9.5 – Gamemode Foundation
+Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5 – Gamemode Foundation
+
+Aktualizacja serwera
+- Pobierz pełną paczkę dyom_mta.zip z wydania v0.9.5 na GitHubie.
+  Zrób kopię missions/, legacy/, index.json i plików mission_library_v2.json*.
+  Zachowaj też własne ustawienia gamemode/config.lua, jeśli masz taki plik.
+- Wyłącz konkurujące tryby gry oraz skrypty logowania, spawnu i kamery,
+  w tym domyślny zasób play. Rozpakuj paczkę do katalogu dyom_mta z nowym
+  meta.xml w jego głównym folderze. Przywróć własne ustawienia serwera.
+- W konsoli serwera wpisz refresh, a następnie restart dyom_mta.
+  Uprawnienie function.addAccount jest potrzebne do rejestracji kont.
+  Szczegółową instrukcję instalacji znajdziesz w README.md.
+
+Logowanie i rozgrywka
+- Każdy serwer korzysta z własnych kont MTA i własnej biblioteki misji.
+  Znajomym na innych serwerach możesz przekazać misję w paczce ZIP.
+- Po pobraniu plików zobaczysz formularz logowania na tle 14 panoram
+  San Andreas. Kamera automatycznie zmienia ujęcia.
+  Tab przełącza pola, Enter zatwierdza formularz. Panel może zapamiętać
+  nazwę konta. Hasła nie zapisuje na dysku. Aktywne logowanie MTA pozostaje
+  ważne po restarcie gamemode’u.
+- Graj w misje otwiera bibliotekę, Moje misje filtruje ją według autora,
+  a DYOM Legacy otwiera listę klasycznych misji .dat.
+- Edytor misji możesz też otworzyć i zamknąć przez F7 lub /dyom.
+- Edytor ma prywatny wymiar, który pozostaje zarezerwowany podczas testu F5.
+  Po misji uruchomionej z edytora wracasz do niego. Po grze z głównego
+  menu wracasz do menu. Ponowienie misji pozostawia graczy w rozgrywce.
+- Po rozłączeniu gość ma 10 minut na powrót z tego samego urządzenia
+  i konta. Użyj przycisku Wróć w menu albo /dyomrejoin.
+- Wylogowanie jest dostępne w menu głównym. Żeby przełączyć konto,
+  najpierw zakończ grę i zamknij edytor.
+- Czat pozostaje ukryty aż do wejścia do edytora lub misji. Menu i edytor
+  odtwarzają dźwięki kliknięcia i najechania kursorem na przyciski.
+- W trzech panoramach nad dachami San Fierro i Los Santos kamera
+  pokazuje miasto bez chmur, a mgła zaczyna się dalej za budynkami.
+
+Menu główne, kooperacja i powtórki
+- Menu ma ciemne tło i kremowe napisy. Złoty pasek ze strzałką
+  wskazuje opcję pod kursorem. Kliknij, aby ją otworzyć.
+- Listy misji, kooperacja, powtórki, ustawienia oraz ekrany logowania
+  i rejestracji korzystają z tego samego stylu.
+- W zakładkach Graj w misje i Moje misje wyszukasz misje po nazwie
+  lub autorze. Strony zmienisz strzałkami. Wybierz wiersz i kliknij
+  akcję. Usunięcie misji wymaga potwierdzenia.
+- W DYOM Legacy wybierz partnera. Jeśli nie zaznaczysz misji, zaprosisz
+  go do losowej misji online. Grę rozpoczniesz w zakładce Kooperacja.
+- Po kliknięciu Losuj online w DYOM Legacy zobaczysz status pobierania
+  i numer próby. Przycisk pozostaje nieaktywny do końca ładowania.
+  W razie błędu komunikat pojawi się nad przyciskami. Gracze w lobby
+  kooperacji także widzą, że trwa ładowanie losowej misji.
+- Kooperacja (Co-op) otwiera osobne lobby z menu głównego. Gospodarz
+  i goście widzą listę graczy oraz statusy zaproszeń.
+- Powtórki (Replays) otwierają się w menu głównym. Możesz włączyć nagrywanie
+  misji, zmienić dźwięk powtórek i przeglądać nagrania po cztery na stronie.
+  Wybierz nagranie i kliknij Odtwórz. Backspace wraca do listy, F1 do menu
+  głównego. Usuwanie nagrania wymaga drugiego kliknięcia.
+- Pod przyciskami w menu jest półprzezroczyste tło. Pod przyciskiem
+  Wyloguj się znajdziesz numer wersji uruchomionej na serwerze.
+
+Ustawienia i skróty
+- Ustawienia w menu głównym zapisują preferencje na Twoim komputerze.
+  Rozmiar tekstu (Text size) zmienisz od 80% do 140% z podglądem na żywo.
+  Styl menu (Menu style) przełącza edytor między Modern i Classic.
+- W Ustawieniach menu głównego zmienisz skróty powrotu do menu (F1),
+  narzędzi twórcy (F2), testowania misji (F5), wyjścia z misji (F6)
+  i menu edytora (U). Kliknij skrót i naciśnij wolny klawisz. Esc anuluje
+  wybór. Gra zapisuje zmiany lokalnie.
+- Przycisk Play mission zachowuje tę samą nazwę po zmianie skrótu.
+
+Tworzenie misji
+- Add objective ma oddzielne sekcje Original i Optional. W Optional → Events
+  znajdziesz Key input. Press key wymaga naciśnięcia wybranego klawisza.
+  Type letters wymaga wpisania w grze 1–16 liter A–Z bez otwierania czatu.
+  Wielkość liter nie ma znaczenia. Pomyłka zeruje postęp. Wyłącz Show letters
+  on HUD, jeśli wskazówkę chcesz umieścić w treści celu. Możesz ustawić
+  limit czasu. W Co-op wystarczy poprawna odpowiedź jednego gracza.
+- W Optional: Player znajdziesz cel Pager. Z rozwijanej listy wybierz
+  jeden z trzech wyglądów urządzenia. Wpisz wiadomość i ustaw czas pokazu.
+- W Optional: Actors znajdziesz cel Photograph dead actor. W kooperacji
+  zdjęcie może zrobić dowolny członek drużyny.
+- Zmiany pogody, godziny i minut od razu widać w edytorze.
+  Po teście misji wraca podgląd, a po zamknięciu edytora gra przywraca
+  wcześniejszą pogodę, czas i tempo zegara.
+- W Pick-ups → General zmienisz skalę przedmiotu od 0,1 do 5 z podglądem
+  na żywo. Ustawienie działa w misjach solo i w kooperacji.
+- Show picture i podgląd w edytorze odtwarzają animowane GIF-y z plików
+  misji oraz linków internetowych.
+- W obu edytorach możesz dobrać ubrania CJ-a dla aktorów ze skórką 0.
+  Wybrany strój widać także podczas rozgrywki.
+- Gracz i aktorzy mogą używać różnych modeli broni o tym samym ID.
+- Poradniki w katalogach actors, vehicles i weapons zawierają listy ID i nazw.
+  Zapis misji zachowuje własne zmiany w poradnikach.
+- Copy i Duplicate zachowują animację widoczną w panelu aktora nawet
+  przed kliknięciem Apply changes. Oryginał nadal możesz edytować.
+  Animację widać też podczas przenoszenia kopii i po powrocie w jej zasięg.
+- Przyciemnienie obrazu podczas ładowania i na początku cutscenki
+  nie zmienia głośności dźwięków GTA.
+
+Narzędzia twórcy
+- F2 otwiera Narzędzia twórcy w edytorze i podczas testu własnego szkicu.
+  Klawisz zmienisz w Settings. U nadal otwiera menu edytora. F5 zawiesza
+  podgląd na czas testu. Po F6 wracają ustawienia edycji. Zwykła rozgrywka,
+  Co-op i powtórki nie udostępniają narzędzi twórcy.
+- Latanie i No clip korzystają z WASD, Space i lewego Ctrl. Lewy Shift
+  przyspiesza, lewy Alt spowalnia. W panelu naciśnij F11 i kliknij punkt
+  na mapie. Esc anuluje wybór. Masz też teleport XYZ i powrót.
+- Freecam i Jetpack są w F2. W Freecam użyj kółka do zmiany pola widzenia,
+  LPM do teleportu, Enter do przechwycenia kadru, Backspace do anulowania.
+  F2 → Kamera pozwala zapisać kadr lub dodać go do misji jako cutscenkę.
+  Osiem miejsc i osiem kadrów zapisuje się lokalnie dla danego konta i serwera.
+- Podgląd świata obejmuje pogodę, czas, chmury, mgłę i ruch uliczny.
+  Narzędzia gracza pozwalają m.in. zmienić skin, włączyć nieśmiertelność
+  i przywołać jeden pojazd tymczasowy. Znika on przed testem i po wyjściu.
+- Diagnostyka pokazuje identyfikatory, trasy, strefy i współrzędne.
+  W teście możesz pominąć cel lub uruchomić test od bieżącego celu.
+  Restart korzysta z mechanizmu Play from selected i nie odtwarza całej
+  historii misji ani przedmiotów zdobytych we wcześniejszych etapach.
+- Otwórz F2 i przeciągnij okno za tytuł lewym przyciskiem myszy. Jeśli masz
+  włączony panel diagnostyczny, możesz osobno przeciągnąć pasek z XYZ.
+  Esc anuluje przesuwanie. Położenie zapisuje się lokalnie dla danego
+  konta i serwera. Opcja F2 → Diagnostyka misji → Resetuj położenie paneli
+  przywraca oba panele po lewej stronie.
+
+Latanie i lądowanie
+- Kiedy jesteś pieszo, R przełącza lot w edytorze i podczas testu szkicu.
+  Skrót działa po ukryciu okna edytora oraz na obu stronach F2
+  z przyciskiem „Latanie [R]”. Cele wymagające wpisania R mają pierwszeństwo.
+- W trybach Fly i No clip przytrzymaj W i skieruj kamerę w górę lub w dół,
+  żeby zmienić wysokość lotu. S działa w przeciwnym kierunku. A i D
+  przesuwają postać w poziomie. Spacja i lewy Ctrl zmieniają wysokość.
+- F2 → Poruszanie → Prędkość lotu. Ustaw suwakiem od 1 do 50 m/s
+  (domyślnie 18 m/s). Puść przycisk myszy, żeby zapisać ustawienie
+  dla danego konta i serwera. Esc anuluje zmianę. Lewy Shift przyspiesza
+  do maksymalnie 50 m/s, a lewy Alt spowalnia.
+- Fly mode wyhamowuje opadanie nad ziemią i dachami. Po wyłączeniu
+  Fly mode lub No clip w powietrzu postać też zwalnia tuż przed lądowaniem.
+  Aktywny No clip nadal pozwala przenikać przez podłoże.
+- Fly mode i No clip automatycznie chronią przed obrażeniami podczas lotu.
+  Po wyłączeniu lotu w powietrzu ochrona przed upadkiem trwa do lądowania.
+  Ręczne ustawienie God mode pozostaje bez zmian.
+
+Konfiguracja
+W gamemode/config.lua ustawisz język menu (auto, pl, en), pozycję startową
+edytora, pierwszy wymiar, czas panoram oraz przenikania. Domyślnie panel
+dopuszcza pięć prób w ciągu 30 sekund. Dla zamkniętej grupy ustaw
+registration = false i utwórz konta w konsoli serwera. Opcjonalna muzyka
+wymaga własnego pliku audio, wpisu <file> w meta.xml i ścieżki w polu music.
+Po zmianach uruchom gamemode ponownie.
 
 Własne modele broni i listy ID
 - Zapisz misję. W actors/README.txt, vehicles/README.txt i weapons/README.txt
@@ -60,9 +209,8 @@ Zakładki wybierasz z paska po lewej. Przycisk minus ukrywa okno,
 a krzyżyk zamyka edytor. Statystyki znajdziesz w Mission.
 W Mission wpiszesz nazwę, nagrodę i opis. Po prawej znajdziesz
 przewijane statystyki misji. Saved missions otwiera bibliotekę z wyszukiwaniem
-po nazwie misji lub autorze. Zakładka Co-op zawiera zaproszenia i lobby.
-W Settings ustawisz pogodę, godzinę, zegar misji, dźwięk i skrót menu.
-Suwak Text size od razu aktualizuje podgląd tekstu po prawej.
+po nazwie misji lub autorze. Lobby znajdziesz w menu głównym pod Co-op.
+W zakładce Settings w edytorze ustawisz pogodę, godzinę, zegar misji i dźwięk.
 
 W zakładce Pick-ups pole Spawn ID znajduje się pod Ammo, nad listą typów.
 Przyciski Place pick-up, Edit selected i Delete są w jednym rzędzie.
@@ -218,14 +366,28 @@ Foldery misji i import
   uprawnień serwera.
 
 Instalacja
-1. Wgraj dyom_mta.zip do mods/deathmatch/resources. Możesz też rozpakować go do
-   folderu resources/dyom_mta, tak żeby meta.xml znajdował się bezpośrednio w nim.
-   Wybierz jeden z tych wariantów. Przy aktualizacji istniejącego resource’u
-   zrób kopię mission_library_v2.json, index.json i katalogu missions,
-   a potem podmień skrypty oraz meta.xml.
-2. W konsoli serwera wykonaj refresh, a następnie start dyom_mta.
-   Przy podmianie działającego resource’u użyj restart dyom_mta.
-3. W grze wpisz /dyom. Zapis misji wymaga zalogowania na konto MTA.
+1. Przed aktualizacją zrób kopię katalogów missions i legacy, index.json,
+   wszystkich plików mission_library_v2.json* oraz konfiguracji MTA.
+   Rozpakuj dyom_mta.zip do mods/deathmatch/resources/dyom_mta.
+   Bezpośrednio w tym katalogu powinien znajdować się meta.xml.
+   Zachowaj swoje misje. Serwer potrzebuje prawa zapisu w katalogu.
+2. Wyłącz inne tryby gry i skrypty przejmujące logowanie, spawn lub kamerę.
+   W mtaserver.conf ustaw startup="0" dla play i innych kolidujących
+   zasobów. Do automatycznego startu dopisz w konfiguracji serwera
+   <resource src="dyom_mta" startup="1" protected="0" />
+3. W konsoli serwera wykonaj poniższe polecenia. Jeśli wyłączasz rejestrację,
+   pomiń przyznawanie function.addAccount. Zmień dyom_mta na nazwę swojego
+   katalogu, jeżeli jest inna.
+
+   refresh
+   aclrequest allow dyom_mta function.addAccount
+   start dyom_mta
+
+   Przy aktualizacji działającego trybu użyj restart dyom_mta.
+   Nie trzeba dodawać zasobu do grupy Admin. Osobne uprawnienie
+   function.fetchRemote służy do pobierania losowych misji Legacy.
+4. Połącz się i zaloguj na lokalne konto MTA lub utwórz nowe.
+   Wybierz Edytor misji albo użyj /dyom.
    /missions otwiera bibliotekę, a /exitmission przerywa bieżącą misję.
    F4 przełącza sterowanie postacią i kursor przy otwartym edytorze.
    Przeciągnij tytuł Mission Editor, aby przesunąć okno.
@@ -233,9 +395,13 @@ Instalacja
    Przycisk Equipped wybiera przedmiot trzymany na początku misji: lewy
    przycisk myszy przechodzi do następnego, prawy do poprzedniego.
 
-Skróty edytora
+Skróty edytora (domyślne)
+- F1 wraca do menu głównego z edytora, biblioteki i DYOM Legacy. W trakcie
+  misji lub testu naciśnij F1 ponownie w ciągu 8 sekund. Wyjście hosta
+  kończy sesję dla wszystkich. F6 kończy test i przywraca edytor.
 - F7 domylnie włącza lub wyłącza edytor (tak jak /dyom).
-- U domyślnie pokazuje lub chowa menu podczas edycji. Skrót zmienisz w Settings → Open editor.
+- U domyślnie pokazuje lub chowa menu podczas edycji. Skrót zmienisz
+  w menu głównym w Settings → Editor menu.
 - Move pod Delete w menu prawego przycisku zmienia pozycję wybranego aktora,
   pojazdu, obiektu lub celu z własną pozycją. Dla cutscenki otwiera ustawianie
   kadru, a dla pozostałych celów pozwala zmienić numer na liście.
@@ -396,24 +562,25 @@ wskaż okno Mission Editor. GUI Editor służy do projektowania panelu.
 Do uruchomienia misji wystarczy dyom_mta.
 
 Uprawnienia serwera
-- Prawo ACL resource.dyom_mta.editorJetpack pozwala korzystać z jetpacka
-  w edytorze. Rozstawianie przez celownik działa także bez tego prawa.
+- Jetpack włączasz ręcznie w F2. Narzędzia w prywatnej sesji edytora
+  i teście szkicu są dostępne bez uprawnień Admin i bez ACL editorJetpack.
 - Prawo ACL resource.dyom_mta.reward zatwierdza wypłaty w trakcie zapisu
   misji przez jej autora. Uruchomienie szkicu przez Test nie wypłaca nagrody.
 - Każda sesja ma własny wymiar i jeden wspólny zestaw aktorów, pojazdów i celów.
 
 Kooperacja dla 2–4 graczy
 1. Gracze muszą być na tym samym serwerze i poza pojazdem. Host otwiera
-   zakładkę Co-op, wybiera zapisaną misję po prawej i gracza po lewej,
-   a następnie używa Invite to co-op osobno dla każdego z maksymalnie
-   trzech gości.
+   Kooperację (Co-op) w menu głównym, wybiera zapisaną misję i gracza,
+   a następnie klika Zaproś (Invite). Może zaprosić do trzech gości.
+   Wróć zachowuje lobby. Gospodarz może je zamknąć przyciskiem Anuluj lobby,
+   a gość może wyjść przez Opuść lobby. Obie czynności wymagają potwierdzenia.
 2. Goście widzą okno z nickiem hosta i nazwą misji. Mają 60 sekund na
-   kliknięcie „Zaakceptuj” lub „Odrzuć”. Nadal działają polecenia /dyomjoin
+   przyjęcie lub odrzucenie zaproszenia. Nadal działają polecenia /dyomjoin
    i /dyomdecline. Polecenie /dyomdecline pozwala też opuścić lobby,
    a u hosta zamyka je dla wszystkich.
    Lista Co-op lobby pokazuje, kto otrzymał zaproszenie i kto dołączył.
 3. Host klika Start co-op lub wpisuje /dyomstart. Misję zaczynają host
-   i goście, którzy zaakceptowali zaproszenia. Random guest skins w lobby
+   i goście, którzy zaakceptowali zaproszenia. Opcja Random skins w lobby
    losuje różne skiny dla gości. Host zachowuje skin ustawiony w misji.
 4. Każdy ma własne pick-upy. Jeśli cel wymaga zebrania pick-upów, każdy
    uczestnik musi zebrać własną kopię. Każdy musi odwiedzić checkpoint

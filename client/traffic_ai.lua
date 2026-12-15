@@ -45,13 +45,14 @@ local function resetTrafficClient()
     pedState = setmetatable({}, { __mode = "k" })
 end
 
-addEventHandler("dyom:started", resourceRoot, function()
-    missionActive = true
-    trafficCache = nil
-    carState = setmetatable({}, { __mode = "k" })
-    pedState = setmetatable({}, { __mode = "k" })
-    P.load()                     -- path map is only parsed when a mission starts
-end)
+function dyomTrafficPreview(enabled)
+    resetTrafficClient()
+    if enabled then
+        missionActive=true
+        P.load()
+    end
+end
+addEventHandler("dyom:started", resourceRoot, function() dyomTrafficPreview(true) end)
 addEventHandler("dyom:ended", resourceRoot, resetTrafficClient)
 addEventHandler("dyom:banner", resourceRoot, resetTrafficClient)
 

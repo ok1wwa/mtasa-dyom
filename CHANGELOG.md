@@ -3,15 +3,35 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
-## Unreleased
+## 0.9.5 - Gamemode Foundation
 
-- **Optional: Actors** now includes **Photograph dead actor**. Set the actor ID and camera range. Any team member can take the photo once the actor is dead.
+### Hosting and accounts
 
-- Pick-ups have a live Scale setting in General (0.1 to 5), available in solo and co-op missions.
-- Show picture supports animated GIFs from mission files and web links, including editor previews.
+- DYOM now runs as a standalone MTA gamemode. Each server manages its own MTA accounts, permissions and mission library. Share missions between servers as ZIP files.
+- DYOM manages spawning, the camera, private editor dimensions and the return from a mission. A creator's dimension stays reserved during tests and retries. Reconnecting guests have ten minutes to rejoin from the same account and device.
+- Gameplay commands and events require a signed-in account. Server owners can disable registration and configure the language, editor spawn point, dimensions and panoramas in `gamemode/config.lua`. Login errors identify missing resource permissions.
+- **Upgrading from 0.9.4** requires the full package, including `meta.xml`. Back up your mission data and disable competing gamemodes, login, spawn and camera controllers, including `play`. See the [installation guide](README.md#install-or-update).
 
-- Actors and the player can use different DFF/TXD appearances for the same weapon ID. Both editor styles support selection, and co-op clients share fallback decisions.
-- The mission guides in `actors/`, `vehicles/` and `weapons/` now list IDs and names. Saving updates untouched templates and preserves edited guides.
+### Menus and controls
+
+- Sign in or register over 14 moving panoramas. The centered Polish and English menus hide chat, show the running version below Log out and can remember the username. High city shots keep clouds and fog clear of the skyline.
+- Browse Play missions, My missions and DYOM Legacy from the main menu. Co-op and Replays have dedicated pages. Replay playback takes over the panorama camera and restores it on exit.
+- Random Online shows download progress, attempts and errors in Legacy and the co-op lobby. Duplicate requests are blocked during loading and a timeout allows a retry.
+- Settings saves mission text size, Modern or Classic editor style and five shortcuts locally. Defaults are F1 for the main menu, F2 for Developer Tools, U for the editor menu, F5 to test and F6 to exit. Returning to the menu during play requires a second press within eight seconds.
+- Added click and hover sounds. Cutscene transitions fade the picture without changing GTA sound levels.
+
+### Mission creation
+
+- The objective picker separates Original and Optional categories. **Key input** accepts a key or a case-insensitive sequence of 1–16 letters with optional hints and a time limit. One co-op player can complete it for the team.
+- **Pager** supports scrolling, translated messages and three skins selected from a native dropdown. **Photograph dead actor** lets any team member photograph the specified actor within the configured range.
+- Both editors support CJ outfits for actors, custom appearance variants and updated mission folder guides. Copying, duplicating, moving and streaming actors back in preserve their preview animations.
+- Weather and time update live in the editor. Pick-ups support scales from 0.1 to 5. Show picture plays animated GIFs from files and links.
+
+### Developer Tools
+
+- F2 opens the tools while editing or testing a solo draft. Freecam and Jetpack moved here. Teleport by map or coordinates, save eight locations and eight camera frames, and turn a frame into a cutscene.
+- Preview world settings and traffic, try temporary vehicles and inspect IDs, routes, trigger zones and coordinates. Skip or restart objectives during solo draft tests. Drag the tools and Debug HUD independently and save their positions locally.
+- R toggles Fly mode. Fly and No clip follow camera pitch and share a 1–50 m/s slider saved per account and server. Shift respects the speed limit. Flight protection and landing assistance work independently of manual God mode. Active No clip still passes through surfaces.
 
 ## 0.9.4 - Mission Assets
 

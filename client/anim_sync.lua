@@ -9,9 +9,6 @@ addEvent("dyom:clock", true)
 addEventHandler("dyom:clock", resourceRoot, function(serverTick)
     if type(serverTick) == "number" then offset = serverTick - getTickCount() end
 end)
-addEventHandler("onClientResourceStart", resourceRoot, function()
-    triggerServerEvent("dyom:clockAsk", resourceRoot)
-end)
 
 local function replay(ped)
     local a = getElementData(ped, "dyom:anim")
@@ -29,6 +26,23 @@ local function replay(ped)
         time = time - elapsed
     end
     setPedAnimation(ped, a.b, a.a, time, a.l, a.u, a.i, a.f)
+end
+
+-- Editor peds are client-side only. Remember their loop for stream-in and
+-- reuse the same missing-clip repair as mission actors without syncing data.
+function dyomPreviewActorAnimation(ped,actor)
+    if not isElement(ped) then return end
+    if not actor.block or actor.block=="" or not actor.anim or actor.anim==""
+        or (actor.actions and #actor.actions>0) or (actor.vehicle or 0)>0 then
+        if getElementData(ped,"dyom:anim") then
+            setElementData(ped,"dyom:anim",false,false)
+            setPedAnimation(ped)
+        end
+        return
+    end
+    local clip={b=actor.block,a=actor.anim,t=-1,l=true,u=false,i=false,f=true,preview=true}
+    setElementData(ped,"dyom:anim",clip,false)
+    if isElementStreamedIn(ped) then replay(ped) end
 end
 
 addEventHandler("onClientElementStreamIn", root, function()
@@ -82,7 +96,7 @@ setTimer(function()
     for _, ped in ipairs(getElementsByType("ped", resourceRoot, true)) do
         local a = getElementData(ped, "dyom:anim")
         if type(a)=="table" and a.l and a.b and a.a and not isPedDead(ped) and not isPedInVehicle(ped)
-            and (not isElementSyncer(ped) or getElementData(ped,"dyom:missionModel")) then
+            and (a.preview or not isElementSyncer(ped) or getElementData(ped,"dyom:missionModel")) then
             repair(ped,a)
         end
     end

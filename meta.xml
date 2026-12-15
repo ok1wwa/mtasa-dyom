@@ -1,12 +1,15 @@
 <meta>
- <info author="Gondola" name="MTA DYOM Project" version="0.9.4" type="script" description="Build, test and play missions solo or in co-op for up to four players!" />
+ <info author="Gondola" name="MTA DYOM Project" version="0.9.5" type="gamemode" description="Build, test and play missions solo or in co-op for up to four players!" />
  <min_mta_version server="1.6.0-9.22864" client="1.6.0-9.22864" />
  <!-- /dyomrandom downloads missions from the DYOM website. Allow once in the server console:
       aclrequest allow <resource name> function.fetchRemote -->
  <aclrequest>
+  <right name="function.addAccount" access="true" />
   <right name="function.fetchRemote" access="true" />
  </aclrequest>
 
+ <script src="gamemode/config.lua" type="shared" />
+ <script src="gamemode/server.lua" type="server" />
  <script src="options.lua" type="shared" />
  <script src="vehicle_trunk.lua" type="shared" />
  <script src="vehicle_colors.lua" type="shared" />
@@ -30,6 +33,7 @@
  <script src="server_objects.lua" type="server" />
  <script src="server_wanted.lua" type="server" />
  <script src="server_traffic.lua" type="server" />
+ <script src="gamemode/tools_server.lua" type="server" />
  <script src="server_cameras.lua" type="server" />
  <script src="enex_data.lua" type="server" />
  <script src="server_enex.lua" type="server" />
@@ -45,6 +49,7 @@
  <file src="legacy/DYOM3.dat" download="false" />
  <file src="legacy/DYOM5.dat" download="false" />
  <file src="client/click.mp3" />
+ <file src="client/hover.mp3" />
  <file src="client/missionsaved.wav" />
  <file src="client/openeditor.wav" />
  <script src="client/editor_audio.lua" type="client" />
@@ -53,6 +58,10 @@
  <script src="client/editor_player_preview.lua" type="client" />
  <file src="client/invisible.dff" />
  <file src="client/ui/panel.png" />
+ <file src="client/ui/dyom-logo.png" />
+ <file src="client/ui/menu-charcoal.png" />
+ <file src="client/ui/menu-gold.png" />
+ <file src="client/ui/Bungee-Regular.ttf" />
  <file src="client/ui/clear.png" />
  <file src="client/ui/preview_skin.fx" />
  <file src="client/ui/trunk-light.png" />
@@ -127,6 +136,7 @@
  <file src="client/missionpassed.mp3" />
  <file src="client/ui/mission-passed.png" />
  <script src="client/hud.lua" type="client" />
+ <script src="client/key_input.lua" type="client" />
  <script src="client/pager.lua" type="client" />
  <file src="client/ui/pager/classic.png" />
  <file src="client/ui/pager/blue.png" />
@@ -185,4 +195,11 @@
  <script src="client/replay/player.lua" type="client" />
  <script src="client/replay/gui.lua" type="client" />
  <script src="client/replay/recorder.lua" type="client" />
+ <script src="gamemode/panoramas.lua" type="client" />
+ <script src="gamemode/theme.lua" type="client" />
+ <script src="gamemode/coop.lua" type="client" />
+ <script src="gamemode/library.lua" type="client" />
+ <script src="gamemode/client.lua" type="client" />
+ <script src="gamemode/tools.lua" type="client" />
+ <script src="gamemode/tools_panel.lua" type="client" />
 </meta>

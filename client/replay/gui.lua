@@ -1,109 +1,152 @@
 local R = DyomReplay
-local status,summary,play,clear,missionAudio
 local function clock(ms)
     return ("%02d:%02d.%d"):format(math.floor(ms/60000),math.floor(ms/1000)%60,math.floor(ms/100)%10)
 end
 
-local list
-local function refreshButtons()
-    local row=guiGridListGetSelectedItem(list)
-    guiSetEnabled(play,row>=0)
-    guiSetEnabled(clear,row>=0)
-    if isElement(summary) then
-        local title=row>=0 and guiGridListGetItemText(list,row,2)
-        guiSetText(summary,R.saveError or (title and "Mission: "..title or ""))
-    end
-end
-
+-- Only read file headers when opening or refreshing the library.
+local perPage=4
 function R.refresh()
-    if not isElement(status) then return end
-    guiSetText(status,R.enabled and "Mission recording: Enabled" or "Mission recording: Disabled")
-    guiSetText(summary,R.saveError or "")
-    guiSetText(missionAudio,R.missionAudioMuted and "Mission audio: Off" or "Mission audio: On")
-    guiGridListClear(list)
-    local selected
-    if R.saveError and R.unsavedClip then
-        local row=guiGridListAddRow(list)
-        guiGridListSetItemText(list,row,1,"Unsaved replay",false,false)
-        guiGridListSetItemText(list,row,2,R.unsavedClip.missionName or "Unknown",false,false)
-        guiGridListSetItemText(list,row,3,clock(R.unsavedClip.duration),false,false)
-        guiGridListSetItemData(list,row,1,0)
-        selected=row
+    local b=R.browser
+    if not b then return end
+    b.rows=R.savedClips()
+    if R.unsavedClip then
+        table.insert(b.rows,1,{slot=0,missionName=R.unsavedClip.missionName,duration=R.unsavedClip.duration})
     end
-    for _,entry in ipairs(R.savedClips()) do
-        local row=guiGridListAddRow(list)
-        local name=("Unreadable replay #%02d"):format(entry.slot)
-        if not entry.damaged and entry.duration then
+    b.confirm,b.message=nil,nil
+    b.index=math.min(b.index or 1,#b.rows)
+    if b.index==0 then b.index=1 end
+    for i,entry in ipairs(b.rows) do
+        if entry.slot==R.selectedSlot then b.index=i end
+        if entry.stamp and not entry.damaged then
             local date=getRealTime(entry.stamp)
-            name=("%02d-%02d-%02d %02d:%02d  #%02d"):format(
-                (date.year+1900)%100,date.month+1,date.monthday,date.hour,date.minute,entry.slot)
+            entry.date=("%02d.%02d.%04d   %02d:%02d"):format(date.monthday,date.month+1,date.year+1900,date.hour,date.minute)
         end
-        guiGridListSetItemText(list,row,1,name,false,false)
-        guiGridListSetItemText(list,row,2,entry.missionName or "Unknown",false,false)
-        guiGridListSetItemText(list,row,3,entry.duration and clock(entry.duration) or "-",false,false)
-        guiGridListSetItemData(list,row,1,entry.slot)
-        if entry.slot==R.selectedSlot then selected=row end
     end
-    if selected or guiGridListGetRowCount(list)>0 then guiGridListSetSelectedItem(list,selected or 0,1) end
-    refreshButtons()
 end
 
-function R.build(page,label,button,hide,restore,grid)
-    R.clearPreview,R.restorePreview = hide,restore
-    status = label(page,"",12,48,360)
-    guiSetFont(status,"default-normal")
-    button(page,"Toggle recording",12,76,176,function()
-        R.enabled = not R.enabled
-        R.refresh()
-    end)
-    missionAudio=button(page,"Mission audio: On",198,76,176,function()
-        R.missionAudioMuted=not R.missionAudioMuted
-        R.refresh()
-    end)
-    local note=label(page,"Missions are recorded automatically when enabled.",12,116,365)
-    guiSetFont(note,"default-normal")
-    list=grid(12,145,362,202,false,page)
-    guiGridListAddColumn(list,"Saved replay",0.42)
-    guiGridListAddColumn(list,"Mission",0.33)
-    guiGridListAddColumn(list,"Length",0.18)
-    guiGridListSetSortingEnabled(list,false)
-    addEventHandler("onClientGUIClick",list,refreshButtons,false)
-    summary=label(page,"",12,354,365)
-    guiSetFont(summary,"default-normal")
-    local function selectedSlot()
-        local row=guiGridListGetSelectedItem(list)
-        if row>=0 then return guiGridListGetItemData(list,row,1) end
-    end
-    play=button(page,"Play replay",12,383,176,function()
-        local slot=selectedSlot()
-        if not slot then return end
-        if slot~=0 then
-            local clip=R.loadClip(slot)
-            if not clip then guiSetText(summary,"Could not read the selected replay."); return end
-            R.clip=clip
-        elseif R.unsavedClip then R.clip=R.unsavedClip end
-        R.selectedSlot=slot
-        R.play()
-    end)
-    clear=button(page,"Delete replay",198,383,176,function()
-        local slot=selectedSlot()
-        if not slot then return end
-        if slot==0 then R.saveError,R.unsavedClip=nil,nil
-        elseif not R.deleteClip(slot) then guiSetText(summary,"Could not delete the selected replay."); return end
-        R.selectedSlot=nil
-        R.refresh()
-    end)
-    for i,row in ipairs({
-        {"Space","Play / pause"},{"PgDn / PgUp","Back 5 s / Forward 5 s"},{"Home","Restart"},
-        {"- / =","Speed  0.25x to 4x"},{"Tab","Follow next element"},{"C","Free camera / follow"},
-        {"W A S D","Move camera"},{"Q / E","Lower / raise camera"},{"Mouse / Arrows","Look around in free camera"},
-        {"B / M","Slow camera / Smooth camera"},{"Wheel","Adjust field of view"},
-        {"Shift / Alt","Faster / slower"},{"H","Hide / show HUD and chat"},{"Backspace","Return to editor"},{"N","Toggle mission audio"}
-    }) do
-        label(page,row[1],410,12+i*28,114)
-        label(page,row[2],530,12+i*28,248)
-    end
+function R.openBrowser()
+    R.browser={}
     R.refresh()
+end
+
+local shortcuts={
+    {"Space","Play / pause","Odtwórz / pauza"},
+    {"PgDn / PgUp","Back / forward 5 s","Wstecz / dalej o 5 s"},
+    {"Home","Restart","Od początku"},
+    {"- / =","Speed 0.25x to 4x","Tempo od 0,25x do 4x"},
+    {"Tab","Next target","Następny cel"},
+    {"C","Free camera / follow","Kamera swobodna / śledzenie"},
+    {"W A S D","Move camera","Ruch kamery"},
+    {"Q / E","Lower / raise camera","Kamera w dół / w górę"},
+    {"Mouse / Arrows","Look around","Rozglądanie"},
+    {"B / M","Slow / smooth camera","Wolna / płynna kamera"},
+    {"Wheel","Field of view","Pole widzenia"},
+    {"Shift / Alt","Faster / slower","Szybciej / wolniej"},
+    {"H","Show / hide HUD","Pokaż / ukryj HUD"},
+    {"N","Mission audio","Dźwięk misji"},
+    {"Backspace","Back to replays","Wróć do powtórek"}
+}
+
+function R.browserHeight()
+    if R.browser.help then return 481 end
+    local count=math.min(perPage,#R.browser.rows)
+    return count==0 and 328 or 333+37*count
+end
+
+function R.drawBrowser(ui,left,top)
+    local tr,label,button=ui.tr,ui.label,ui.button
+    local b=R.browser
+    local width,bottom=ui.width,top+R.browserHeight()
+    if b.help then
+        for i,row in ipairs(shortcuts) do
+            local y=top+44+(i-1)*25
+            label(row[1],left,y,132,25,ui.gold,1)
+            label(tr(row[2],row[3]),left+134,y,width-134,25,ui.white,1)
+        end
+    else
+        local function toggle(id,name,on,y)
+            label(name,left,y,width-160,37,ui.white,1.14)
+            button(id,on and tr("On","Wł.") or tr("Off","Wył."),left+width-148,y,148,37,"row")
+        end
+        toggle("record",tr("Auto-record","Nagrywaj misje"),R.enabled,top+44)
+        toggle("audio",tr("Mission audio","Dźwięk misji"),not R.missionAudioMuted,top+86)
+        local page=math.ceil(b.index/perPage)
+        local pages=math.max(1,math.ceil(#b.rows/perPage))
+        if pages>1 then
+            button("prev","<",left,top+134,40,30,"row")
+            button("next",">",left+width-40,top+134,40,30,"row")
+        end
+        local heading=tr("Saved replays","Zapisane nagrania")
+        if pages>1 then heading=heading.."   "..page.." / "..pages end
+        label(heading,left+42,top+134,width-84,30,ui.gold,1.06,"center")
+        local entry=b.rows[b.index]
+        if entry then
+            for i=1,perPage do
+                local index=(page-1)*perPage+i
+                local row=b.rows[index]
+                if not row then break end
+                local name=row.missionName or tr("Unknown mission","Nieznana misja")
+                if row.damaged then name=tr("Unreadable","Uszkodzona").." #"..row.slot
+                elseif row.slot==0 then name=tr("Unsaved","Niezapisana").." · "..name end
+                local y=top+170+(i-1)*37
+                local selected=index==b.index
+                local active=button(index,"",left,y,width,33,selected and "selected" or "row")
+                label(name,left+10,y,width-104,33,active and ui.ink or ui.white,1.04)
+                label(row.duration and clock(row.duration) or "-",left+width-90,y,80,33,active and ui.ink or ui.soft,1,"right")
+            end
+            local info=b.message or (entry.slot==0 and R.saveError) or entry.date or ""
+            label(info,left,bottom-163,width,28,ui.soft,1,"center")
+            local half=(width-8)/2
+            button("play",tr("Play","Odtwórz"),left,bottom-131,half,37,"main")
+            button("delete",b.confirm and tr("Confirm delete","Potwierdź usunięcie") or tr("Delete","Usuń"),
+                left+half+8,bottom-131,half,37,"row")
+        else
+            label(tr("No replays yet","Brak powtórek"),left,top+168,width,34,ui.white,1.2,"center")
+            local hint=R.enabled and tr("Play a mission to record it.","Zagraj w misję, aby ją nagrać.")
+                or tr("Enable recording before starting a mission.","Włącz nagrywanie przed rozpoczęciem misji.")
+            label(hint,left,top+199,width,34,ui.soft,1,"center")
+        end
+        button("help",tr("Playback controls","Sterowanie"),left,bottom-89,width,30,"link")
+    end
+    ui.back(bottom)
+end
+
+function R.choose(id,tr)
+    local b=R.browser
+    local entry=b.rows[b.index]
+    local confirm=b.confirm
+    b.confirm,b.message=nil,nil
+    if id=="help" then b.help=true
+    elseif id=="back" then b.help=false
+    elseif id=="record" then R.enabled=not R.enabled
+    elseif id=="audio" then R.missionAudioMuted=not R.missionAudioMuted
+    elseif type(id)=="number" and b.rows[id] then b.index=id
+    elseif id=="prev" or id=="next" then
+        local pages=math.max(1,math.ceil(#b.rows/perPage))
+        local page=(math.floor((b.index-1)/perPage)+(id=="next" and 1 or -1))%pages
+        b.index=page*perPage+1
+    elseif id=="play" and entry then
+        local clip
+        if entry.slot==0 then clip=R.unsavedClip else clip=R.loadClip(entry.slot) end
+        if not clip then
+            entry.damaged=true
+            b.message=tr("Could not read this replay.","Nie można odczytać powtórki.")
+            return
+        end
+        R.clip=clip
+        if not R.play() then b.message=tr("Camera is busy.","Kamera jest zajęta.") end
+    elseif id=="delete" and entry then
+        if confirm~=entry.slot then b.confirm=entry.slot; return end
+        if entry.slot==0 then R.saveError,R.unsavedClip=nil,nil
+        elseif not R.deleteClip(entry.slot) then
+            b.message=tr("Could not delete this replay.","Nie można usunąć powtórki.")
+            return
+        end
+        R.selectedSlot,R.clip=nil,nil
+        R.refresh()
+    end
+    local selected=b.rows[b.index]
+    R.selectedSlot=selected and selected.slot
 end
 
 local checkedAt
@@ -166,7 +209,6 @@ function R.key(key,down)
     elseif key=="n" then
         R.missionAudioMuted=not R.missionAudioMuted
         R.stopMissionAudio(p)
-        R.refresh()
     elseif key=="mouse_wheel_up" then p.fov=math.max(15,p.fov-3)
     elseif key=="mouse_wheel_down" then p.fov=math.min(100,p.fov+3)
     elseif key=="-" then p.rate=math.max(0.25,p.rate/2)

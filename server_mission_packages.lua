@@ -328,7 +328,7 @@ function P.files(folder,manifest,mission)
 end
 
 addEvent("dyom:requestMissionAsset",true)
-addEventHandler("dyom:requestMissionAsset",resourceRoot,function(token,offset)
+DyomGame.on("dyom:requestMissionAsset",resourceRoot,function(token,offset)
     local p = client
     if source ~= resourceRoot or not p or type(token) ~= "string" or #token > 80
         or type(offset) ~= "number" or offset < 0 or offset % chunkSize ~= 0 then return end
