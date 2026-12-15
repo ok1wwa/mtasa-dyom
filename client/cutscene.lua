@@ -509,6 +509,7 @@ bindKey("mouse1","down",function()
         if free.session.onClick then free.session.onClick(free) end
         return
     end
+    if DyomTools and DyomTools.cameraTeleport(free) then return end
     triggerServerEvent("dyom:freecamTeleport",resourceRoot,free.x,free.y,free.z,getElementInterior(localPlayer))
 end)
 
@@ -605,6 +606,7 @@ addEventHandler("onClientRender", root, function()
         if session.onRender then session.onRender(free) end
         if session.hint then outlined(session.hint, 0, sh - 100, sw, sh - 24, white, 1.05, "default-bold", "center", "bottom") end
     elseif free then
+        if DyomTools and DyomTools.cleanView() then return end
         outlined("FREE CAMERA  -  " .. tostring(free.title), 0, 24, sw, 60, tocolor(255, 215, 80, 255),
             1.4, "default-bold", "center", "top")
         dxDrawText("+", sw / 2 - 20, sh / 2 - 20, sw / 2 + 20, sh / 2 + 20, white, 1.4, "default-bold",

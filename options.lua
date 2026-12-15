@@ -337,7 +337,7 @@ D.types = {
     {"countdown","Countdown"},{"teleport","Teleport player"},{"animation","Player animation"},
     {"stripWeapons","Remove weapons"},{"dialogue","Dialogue"},{"playerDialogue","Dialogue"},
     {"actorTask","Sequence"},{"actorAnimation","Animation"},{"modifyVehicle","Modify vehicle"},{"vehicleRoute","Drive route"},
-    {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},
+    {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},{"keyInput","Key input"},
     {"missionItemCollect","Collect mission item"},{"missionItemDeliver","Deliver mission item"},
     {"glue","Glue player to vehicle"},{"gunner","Mounted gunner"},{"retryPoint","Set respawn"},{"missionTimer","Mission timer"},{"money","Add or remove money"},{"picture","Show picture"},{"phoneCall","Phone call"},{"pager","Pager"},{"playerRoute","Player route"},
 }
@@ -462,7 +462,17 @@ function D.cameraEndFov(o)
 end
 
 local coords = {n("x","Position X",0,-8000,8000),n("y","Position Y",0,-8000,8000),n("z","Position Z",0,-8000,8000)}
+-- Use MTA key names for single presses, and plain A-Z for letter sequences.
+local keys={"space","enter","arrow_u","arrow_d","arrow_l","arrow_r","lshift","lctrl","lalt","mouse1","mouse2","mouse3"}
+for key in ("abcdefghijklmnopqrstuvwxyz0123456789"):gmatch(".") do keys[#keys+1]=key end
+local inputKey=c("inputKey","Key","e",keys)
+local keyNames={arrow_u="Up",arrow_d="Down",arrow_l="Left",arrow_r="Right",lshift="Left Shift",
+    lalt="Left Alt",lctrl="Left Ctrl",mouse1="LMB",mouse2="RMB",mouse3="MMB"}
+function D.keyLabel(key) return keyNames[key] or key:upper() end
+inputKey.optionLabel=D.keyLabel
 local extra = {
+    keyInput={c("inputMode","Input mode","Press key",{"Press key","Type letters"}),inputKey,
+        t("inputLetters","Letters (A-Z, 1-16)","DYOM",16),b("showLetters","Show letters on HUD",true)},
     checkpoint=fields(size,interior,{c("marker","Marker","cylinder",{"cylinder","corona","checkpoint","invisible"}),
         b("inVehicle","Require driver in a vehicle"), b("saveRetryPoint","Set respawn on completion"),retryName},pickupIds),
     collect=fields({n("model","Object model ID",1274,300,19999),n("weapon","Weapon (0 = object)",0,0,46),
@@ -555,6 +565,10 @@ end
 function D.read(field, value)
     if value == nil then return field.default end
     if field.allowZero and tonumber(value)==0 then return 0 end
+    if field.key=="inputLetters" then
+        if type(value)=="string" and #value<=16 and value:match("^[a-zA-Z]+$") then return value:upper() end
+        return nil
+    end
     if field.key=="cameraPath" and not D.cameraPoints(value) then return nil end
     if field.values then
         for _, option in ipairs(field.values) do if value == option then return value end end

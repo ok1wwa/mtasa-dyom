@@ -1,5 +1,32 @@
-DYOM MTA 0.9.5.12 – Gamemode Foundation
+DYOM MTA 0.9.5.13 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.13
+- F2 otwiera Narzędzia twórcy w edytorze i podczas testu własnego szkicu.
+  Klawisz zmienisz w Settings. U nadal otwiera menu edytora. F5 zawiesza
+  podgląd na czas testu. Po F6 wracają ustawienia edycji. Zwykła rozgrywka,
+  Co-op i powtórki nie udostępniają narzędzi twórcy.
+- Latanie i No clip korzystają z WASD, Space i lewego Ctrl. Lewy Shift
+  przyspiesza, lewy Alt spowalnia. W panelu naciśnij F11 i kliknij punkt
+  na mapie. Esc anuluje wybór. Masz też teleport XYZ i powrót.
+- Freecam i Jetpack są w F2. W Freecam użyj kółka do zmiany pola widzenia,
+  LPM do teleportu, Enter do przechwycenia kadru, Backspace do anulowania.
+  F2 → Kamera pozwala zapisać kadr lub dodać go do misji jako cutscenkę.
+  Osiem miejsc i osiem kadrów zapisuje się lokalnie dla danego konta i serwera.
+- Podgląd świata obejmuje pogodę, czas, chmury, mgłę i ruch uliczny.
+  Narzędzia gracza pozwalają m.in. zmienić skin, włączyć nieśmiertelność
+  i przywołać jeden pojazd tymczasowy. Znika on przed testem i po wyjściu.
+- Diagnostyka pokazuje identyfikatory, trasy, strefy i współrzędne.
+  W teście możesz pominąć cel lub uruchomić test od bieżącego celu.
+  Restart korzysta z mechanizmu Play from selected i nie odtwarza całej
+  historii misji ani przedmiotów zdobytych we wcześniejszych etapach.
+- Add objective ma oddzielne sekcje Original i Optional. W Optional → Events
+  znajdziesz Key input. Press key wymaga naciśnięcia wybranego klawisza.
+  Type letters wymaga wpisania w grze 1–16 liter A–Z bez otwierania czatu.
+  Wielkość liter nie ma znaczenia. Pomyłka zeruje postęp. Wyłącz Show letters
+  on HUD, jeśli wskazówkę chcesz umieścić w treści celu. Możesz ustawić
+  limit czasu. W Co-op wystarczy poprawna odpowiedź jednego gracza.
+- Menu i edytor odtwarzają hover.mp3 po najechaniu na przycisk.
 
 Zmiany w 0.9.5.12
 - W trzech panoramach nad dachami San Fierro i Los Santos kamera
@@ -526,8 +553,8 @@ wskaż okno Mission Editor. GUI Editor służy do projektowania panelu.
 Do uruchomienia misji wystarczy dyom_mta.
 
 Uprawnienia serwera
-- Prawo ACL resource.dyom_mta.editorJetpack pozwala korzystać z jetpacka
-  w edytorze. Rozstawianie przez celownik działa także bez tego prawa.
+- Jetpack włączasz ręcznie w F2. Narzędzia w prywatnej sesji edytora
+  i teście szkicu są dostępne bez uprawnień Admin i bez ACL editorJetpack.
 - Prawo ACL resource.dyom_mta.reward zatwierdza wypłaty w trakcie zapisu
   misji przez jej autora. Uruchomienie szkicu przez Test nie wypłaca nagrody.
 - Każda sesja ma własny wymiar i jeden wspólny zestaw aktorów, pojazdów i celów.

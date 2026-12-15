@@ -64,10 +64,11 @@ local function syncExternalTrafficResource()
     local res = getTrafficResource()
     if not res then return end
 
-    local anyEnabled = false
+    local anyEnabled,anyMission = false,false
     local maxCar, maxPed = 0, 0
     for _, s in pairs(sessions) do
-        if s.enabled then
+        if not s.preview then anyMission=true end
+        if s.enabled and not s.preview then
             anyEnabled = true
             if s.carDensity > maxCar then maxCar = s.carDensity end
             if s.pedDensity > maxPed then maxPed = s.pedDensity end
@@ -85,7 +86,7 @@ local function syncExternalTrafficResource()
         end
         pcall(call, res, "setTrafficDensity", "cars", maxCar)
         pcall(call, res, "setTrafficDensity", "peds", maxPed)
-    elseif next(sessions) ~= nil then
+    elseif anyMission then
         if not savedGlobalDensity then
             local okC, curC = pcall(call, res, "getTrafficDensity", "cars")
             local okP, curP = pcall(call, res, "getTrafficDensity", "peds")
@@ -189,7 +190,7 @@ DyomGame.on("dyom:trafficSpawnPoint", resourceRoot, function(reqId, sx, sy, sz, 
     pendingSpawns[reqId] = nil
 
     local s = sessions[req.host]
-    if not s or req.session ~= s or not s.enabled or not s.dim or getTickCount() > req.expires then return end
+    if not s or req.session ~= s or s.testDisabled or not s.enabled or not s.dim or getTickCount() > req.expires then return end
     if client ~= s.host or #trafficPlayers(s)==0 then return end
     sx, sy, sz, rot = tonumber(sx), tonumber(sy), tonumber(sz), tonumber(rot) or 0
     if not (sx and sy and sz) then return end
@@ -242,7 +243,7 @@ setTimer(function()
             clearSessionTraffic(s)
             sessions[host] = nil
             syncExternalTrafficResource()
-        elseif s.enabled and s.dim then
+        elseif s.enabled and not s.testDisabled and s.dim then
             local players = trafficPlayers(s)
             if #players > 0 then
                 -- Prune traffic that is far from every player, or destroyed
@@ -355,7 +356,24 @@ local function cleanupSession(host)
     sessions[host] = nil
     if isElement(host) then removeElementData(host,"dyom:trafficHost") end
     clearSessionTraffic(s)
-    syncExternalTrafficResource()
+    if not s.preview then syncExternalTrafficResource() end
+end
+
+-- Keep the optional editor preview local to its dimension. Never adjust the
+-- external traffic resource's server-wide density from a developer control.
+function T.editorPreview(host,enabled)
+    if sessions[host] and sessions[host].preview then cleanupSession(host) end
+    if not enabled or sessions[host] then return end
+    sessions[host]={host=host,members={},dim=getElementDimension(host),preview=true,
+        enabled=true,carDensity=1,pedDensity=0.5,vehicles={},peds={}}
+    setElementData(host,"dyom:trafficHost",true,false,"deny")
+end
+
+function T.testEnabled(host,enabled)
+    local s=sessions[host]
+    if not s then return end
+    s.testDisabled=not enabled
+    if not enabled then clearSessionTraffic(s) end
 end
 
 T._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)

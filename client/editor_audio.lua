@@ -20,3 +20,33 @@ addEventHandler("onClientGUIClick", resourceRoot, function(button, state)
     end
 end, true, "high")
 addEventHandler("onClientGUIComboBoxAccepted", resourceRoot, dyomEditorClick)
+
+-- Native controls and DX can overlap (notably context menus). Resolve a single
+-- target after drawing, using stable identities even when a row is rebuilt.
+local native,dx,previous,hoverSound
+function dyomHover(id) dx=id end
+addEventHandler("onClientMouseEnter",resourceRoot,function()
+    local kind=getElementType(source)
+    if kind=="gui-button" or kind=="gui-checkbox" or kind=="gui-tab" or kind=="gui-radiobutton" or kind=="gui-combobox" then
+        native=source
+    end
+end)
+addEventHandler("onClientMouseLeave",resourceRoot,function()
+    if native==source then native=nil end
+end)
+addEventHandler("onClientRender",root,function()
+    local target=dx
+    dx=nil
+    if not isCursorShowing() or isMTAWindowActive() then
+        previous,native=nil,nil
+        return
+    end
+    if not target and isElement(native) and guiGetVisible(native) and guiGetEnabled(native)
+        and dyomEditorPreviewing() then target=native end
+    if previous==target then return end
+    previous=target
+    if not target then return end
+    if isElement(hoverSound) then stopSound(hoverSound) end
+    hoverSound=playSound("client/hover.mp3")
+    if hoverSound then setSoundVolume(hoverSound,0.35) end
+end,true,"low-1000")

@@ -314,20 +314,21 @@ addEventHandler("onClientKey",root,function(key,down)
         if choosingKey then choosingKey,settingsMessage=false,nil else back() end
     elseif choosingKey then
         cancelEvent()
-        local ok,saved=DyomEditorApi.setMenuKey(key:lower())
-        choosingKey=not ok
+        local setter=choosingKey=="toolsKey" and DyomEditorApi.setToolsKey or DyomEditorApi.setMenuKey
+        local ok,saved=setter(key:lower())
+        if ok then choosingKey=false end
         preferenceResult(ok,saved)
     end
 end,true,"high")
 
 local function drawSettings()
-    local left,top=drawPanel(332,316,162)
+    local left,top=drawPanel(332,360,162)
     ui.title(tr("Settings","Ustawienia"),left,top,332)
     local size=DyomEditorApi.textScale()
     local style=DyomEditorApi.style()=="classic" and tr("Classic","Klasyczny") or tr("Modern","Nowoczesny")
-    local key=choosingKey and tr("Press a key","Naciśnij klawisz") or DyomEditorApi.menuKey():upper()
+    local prompt=tr("Press a key","Naciśnij klawisz")
     local right=left+164
-    for i,title in ipairs({tr("Text size","Rozmiar tekstu"),tr("Menu style","Styl menu"),tr("Menu key","Klawisz menu")}) do
+    for i,title in ipairs({tr("Text size","Rozmiar tekstu"),tr("Menu style","Styl menu"),tr("Menu key","Klawisz menu"),tr("Developer tools","Narzędzia twórcy")}) do
         local y=top+50+(i-1)*44
         label(title,left,y,160,37,white,1.14)
         if i==1 then
@@ -337,18 +338,20 @@ local function drawSettings()
         elseif i==2 then
             button("style",style,right,y,168,37,"row")
         else
-            button("key",key,right,y,168,37,"row")
+            local id=i==3 and "key" or "toolsKey"
+            local key=i==3 and DyomEditorApi.menuKey() or DyomEditorApi.toolsKey()
+            button(id,choosingKey==id and prompt or key:upper(),right,y,168,37,"row")
         end
     end
     label(settingsMessage or (choosingKey and tr("Esc to cancel","Esc anuluje wybór") or tr("Text preview","Podgląd tekstu")),
-        left,top+186,332,26,settingsMessage and tocolor(255,168,146) or gold,1,"center")
-    label(tr("Reach the checkpoint.","Dotrzyj do punktu."),left,top+212,332,41,white,size/100,"center")
-    backButton(top+316)
+        left,top+230,332,26,settingsMessage and tocolor(255,168,146) or gold,1,"center")
+    label(tr("Reach the checkpoint.","Dotrzyj do punktu."),left,top+256,332,41,white,size/100,"center")
+    backButton(top+360)
 end
 
 local function chooseSetting(id)
     settingsMessage=nil
-    if id=="key" then choosingKey=not choosingKey; return end
+    if id=="key" or id=="toolsKey" then choosingKey=choosingKey~=id and id; return end
     choosingKey=false
     if id=="style" then
         local style=DyomEditorApi.style()=="classic" and "modern" or "classic"

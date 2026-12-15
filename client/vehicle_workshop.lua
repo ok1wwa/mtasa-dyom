@@ -274,7 +274,11 @@ addEventHandler("onClientRender",root,function()
         end
     end
     table.sort(w.hotspots,function(a,b) return a.depth > b.depth end)
+    local mx,my=getCursorPosition()
     for _,spot in ipairs(w.hotspots) do
+        if mx and mx*w.sw>=spot.x-4 and mx*w.sw<=spot.x+86 and math.abs(my*w.sh-spot.y)<=10 then
+            dyomHover(spot.part)
+        end
         dxDrawRectangle(spot.x-4,spot.y-9,90,19,tocolor(25,30,44,246))
         dxDrawRectangle(spot.x-4,spot.y-9,3,19,tocolor(81,118,255))
         dxDrawText(spot.part[2],spot.x+6,spot.y-9,spot.x+82,spot.y+10,

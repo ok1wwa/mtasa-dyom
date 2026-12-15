@@ -51,6 +51,7 @@ addEventHandler("dyom:banner", resourceRoot, function(title, subtitle, duration,
 end)
 
 addEventHandler("onClientKey",root,function(key,down)
+    if down and dyomInputUses and dyomInputUses(key) then return end
     local banner = hud.banner
     if not down or isMTAWindowActive() or guiGetInputEnabled() then return end
     if key == "e" and hud.total > 0 and not dyomCutsceneActive and not isPedDead(localPlayer)
@@ -112,6 +113,7 @@ local function outlined(text, x1, y1, x2, y2, color, scale, font, ax, ay)
 end
 
 addEventHandler("onClientRender", root, function()
+    if DyomTools and DyomTools.cleanView() then return end
     local now = getTickCount()
     local white = tocolor(255, 255, 255, 255)
 

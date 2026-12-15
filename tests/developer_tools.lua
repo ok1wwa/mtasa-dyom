@@ -1,0 +1,189 @@
+-- Real panel, camera hand-off and mode transitions with simulated MTA controls.
+local function exercise(w,h,pl)
+    root,resourceRoot,localPlayer={},{},{}
+    local function noop() end
+    local function no() return false end
+    local function yes() return true end
+    local events,buttons,files,keys={},{},{},{}
+    local sent,edit,testing,visible,cursor,now=nil,nil,false,true,true,0
+    local x,y,z,collisions=20,30,40,true
+    local weather,clouds,clip,fog=4,true,nil,nil
+    local function emit(name,...)
+        for _,fn in ipairs(events[name] or {}) do fn(...) end
+    end
+    function addEventHandler(name,target,fn)
+        if target~=root and target~=resourceRoot and target~=localPlayer then target[name]=fn; return end
+        events[name]=events[name] or {}
+        table.insert(events[name],fn)
+    end
+    function triggerServerEvent(event,_,dim,...)
+        assert(event=="dyom:tool" and dim==101)
+        sent={...}
+    end
+    function guiGetScreenSize() return w,h end
+    function getElementDimension() return 101 end
+    function getElementPosition() return x,y,z end
+    function setElementPosition(_,a,b,c) x,y,z=a,b,c end
+    function getElementRotation() return 0,0,45 end
+    function getElementHealth() return 100 end
+    function getElementModel() return 7 end
+    function getElementInterior() return 0 end
+    getCameraInterior=getElementInterior
+    function getElementCollisionsEnabled() return collisions end
+    function setElementCollisionsEnabled(_,b) collisions=b end
+    function getWeather() return weather end
+    function setWeather(v) weather=v end
+    function getTime() return 10,20 end
+    function getMinuteDuration() return 1000 end
+    function getCloudsEnabled() return clouds end
+    function setCloudsEnabled(b) clouds=b end
+    function setFarClipDistance(v) clip=v end
+    function getFarClipDistance() return clip or 700 end
+    function setFogDistance(v) fog=v end
+    function resetFogDistance() fog=nil end
+    function resetFarClipDistance() clip=nil end
+    function guiCreateEdit(_,_,_,_,text) edit={text=text}; return edit end
+    function guiGetText(box) return box.text end
+    function guiGetVisible() return visible end
+    function isCursorShowing() return cursor end
+    function showCursor(v) cursor=v end
+    function getTickCount() return now end
+    function getKeyState(k) return keys[k] end
+    function getCameraMatrix() return 0,0,0,0,1,0 end
+    function getPlayerMapBoundingBox() return 0,0,w,h end
+    function processLineOfSight() return true,0,0,80 end
+    function hash(_,key) return key end
+    function fileExists(file) return files[file]~=nil end
+    function xmlLoadFile(file) return files[file] end
+    function xmlCreateFile(file) files[file]={}; return files[file] end
+    function xmlNodeSetAttribute(f,k,v) f[k]=v; return true end
+    function xmlNodeGetAttribute(f,k) return f[k] end
+    function toJSON(v) return v end
+    fromJSON=toJSON
+    xmlSaveFile,xmlUnloadFile=yes,noop
+    addEvent,guiFocus,guiEditSetMaxLength,destroyElement,toggleControl,dyomInterfaceClick=noop,noop,noop,noop,noop,noop
+    isControlEnabled,isChatVisible,isPlayerHudComponentVisible=yes,yes,yes
+    showChat,setPlayerHudComponentVisible,setTime,setMinuteDuration,setElementVelocity=noop,noop,noop,noop,noop
+    isPedDead,isPedInVehicle,isPedWearingJetpack,isMTAWindowActive,isChatBoxInputActive=no,no,no,no,no
+    guiGetInputEnabled,dyomObjectEditorBusy,dyomCarrecBusy,isPlayerMapVisible,isElementFrozen=no,no,no,no,no
+    dxDrawRectangle,dyomHover,forcePlayerMap,setCameraTarget,setCameraMatrix,setCameraInterior=noop,noop,noop,noop,noop,noop
+    dxCreateFont,dxCreateTexture,isElement,getCursorPosition=no,no,no,no
+    function tocolor(r) return r end
+    function dxGetTextWidth(text,scale) return #text*7*scale end
+    function dxDrawText(label,l,t,r,b)
+        assert(l>=0 and t>=0 and r<=w+1 and b<=h+1,label)
+        buttons[label]={(l+r)/2,(t+b)/2}
+    end
+    utf8={upper=string.upper,len=string.len,sub=string.sub}
+    DyomHome={loggedIn=yes,inMenu=no}
+    DyomReplay={}
+    DyomLayout={blocked=no,setVisible=function(v) visible=v end}
+    local m={peds={},objectives={{type="checkpoint",x=5,y=6,z=7,size=3}}}
+    local imported,done
+    function dyomStartFreeCam(_,_,cb) done=cb; return true end
+    function dyomFreeCamFinish(ok) local cb=done; done=nil; cb(ok and {1,2,3,4,5,6,fov=75}) end
+    function dyomCameraBusy() return done~=nil end
+    DyomEditorApi={active=yes,testing=function() return testing end,placing=no,guides=yes,say=noop,
+        mission=function() return m end,addCamera=function(frame) imported=frame end}
+    dofile("gamemode/theme.lua")
+    DyomMenuUI.tr=function(en,polish) return pl and polish or en end
+    dofile("gamemode/tools.lua")
+    dofile("gamemode/tools_panel.lua")
+    local T=DyomTools
+    local function draw() buttons={}; emit("onClientRender") end
+    local function click(en,polish)
+        draw()
+        local key=pl and polish or en
+        local pos=assert(buttons[key] or buttons[key:upper()],key)
+        emit("onClientClick","left","down",unpack(pos))
+    end
+    local function submit(s) edit.text=s; edit.onClientGUIAccepted() end
+    T.toggle()
+    assert(not T.isOpen())
+    emit("dyom:screen","menu","Test","Home",22003)
+    emit("dyom:screen","editor")
+    T.toggle()
+    assert(not visible and cursor)
+    click("World","Świat")
+    click("Weather","Pogoda")
+    submit("20"); assert(weather==4)
+    submit("1"); assert(weather==1)
+    click("Clouds","Chmury")
+    click("Clear fog","Bez mgły")
+    click("Back","Wróć")
+    click("God mode","Nieśmiertelność")
+    click("Movement","Poruszanie")
+    click("Saved locations","Zapisane miejsca")
+    click("Save location","Zapisz miejsce")
+    submit("Roof")
+    click("Roof")
+    assert(sent[1]=="teleport" and sent[2]==20 and sent[5]==0)
+    T.toggle()
+    click("Movement","Poruszanie")
+    click("Map teleport","Teleport z mapy")
+    emit("onClientClick","left","down",w*0.75,h*0.25)
+    now=350; draw()
+    assert(sent[1]=="teleport" and sent[2]==1500 and sent[3]==1500 and sent[4]==81.2)
+    T.toggle()
+    click("Movement","Poruszanie")
+    click("No clip")
+    assert(not cursor and not collisions and T.state.god and not clouds and fog)
+    keys.w=true
+    emit("onClientPreRender",50)
+    assert(y>30)
+    emit("dyom:started")
+    testing=true
+    assert(collisions and not T.state.god and weather==4 and clouds and not fog)
+    emit("dyom:playStarted",localPlayer,{},"Test",true)
+    emit("dyom:objective","Check",0,1)
+    T.toggle()
+    click("Mission debug","Diagnostyka misji")
+    click("Skip objective","Pomiń cel")
+    assert(sent[1]=="skip" and sent[2]==1)
+    T.toggle()
+    click("God mode","Nieśmiertelność")
+    testing=false
+    emit("dyom:ended")
+    assert(not T.isOpen() and not collisions and T.state.god and weather==1 and not clouds and fog)
+    T.toggle()
+    click("Freecam")
+    assert(done and not cursor)
+    now=900
+    assert(T.cameraTeleport({x=11,y=12,z=13}) and sent[2]==11)
+    T.toggle()
+    click("Camera tools","Kamera")
+    click("Save frame","Zapisz kadr")
+    submit("View")
+    click("Add cutscene","Dodaj przerywnik")
+    assert(imported.fov==75 and imported[6]==6 and #m.objectives==1)
+    T.toggle()
+    click("Player & vehicles","Gracz i pojazdy")
+    click("Jetpack")
+    assert(sent[1]=="jetpack")
+    T.toggle()
+    click("Freecam")
+    T.beforeTest()
+    assert(not done)
+    emit("dyom:started")
+    testing=true
+    emit("dyom:playStarted",localPlayer,{},"Test",true)
+    testing=false
+    emit("dyom:ended")
+    assert(done and not cursor)
+    dyomFreeCamFinish(false)
+    emit("dyom:started")
+    testing=true
+    emit("dyom:playStarted",localPlayer,{},"Saved",false)
+    T.toggle()
+    assert(not T.isOpen() and not T.available())
+    testing=false
+    emit("dyom:ended")
+    emit("dyom:screen","menu","Guest","Home",22003)
+    assert(#T.places==0 and #T.cameras==0)
+    emit("dyom:screen","menu","Test","Home",22003)
+    assert(T.places[1].name=="Roof" and T.cameras[1].fov==75)
+end
+exercise(800,600,true)
+exercise(2048,864,false)
+exercise(3840,2160,true)
+print("Developer Tools layout, movement, camera, account isolation and editor/test handoff passed.")

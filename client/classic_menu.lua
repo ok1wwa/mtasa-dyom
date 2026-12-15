@@ -1085,8 +1085,13 @@ end
 
 function pages.addObjective()
     local items = {}
+    local section
     for _,category in ipairs(api().categories) do
-        items[#items+1] = link(category.name,function() push(typePage(category)) end)
+        if category.section~=section then
+            section=category.section
+            items[#items+1]=separator(section)
+        end
+        items[#items+1] = link(category.shortName or category.name,function() push(typePage(category)) end)
     end
     return {title="Objectives",header="Add Objective",items=items}
 end
@@ -1354,13 +1359,10 @@ function pages.tools()
     local items = {
         link("Teleport to Objective",function() a.goTo("objectives",selected) end,not selected),
     }
-    if getElementData(localPlayer,"dyom:editorJetpack") then
-        items[#items+1] = link("JetPack",function() triggerServerEvent("dyom:editorJetpack",resourceRoot) end)
-    end
+    items[#items+1] = link("Developer Tools",function() DyomTools.toggle() end)
     items[#items+1] = link("Browse Interiors",function() push(pages.interiors) end)
     items[#items+1] = link("Play From Selected",function() a.test(selected) end,not selected)
     items[#items+1] = separator("More")
-    items[#items+1] = link("Freecam",function() a.freecam() end)
     items[#items+1] = link("Undo",function() a.undo() end)
     items[#items+1] = link("Redo",function() a.redo() end)
     return {title="Tools",header="Tools",items=items,
@@ -1654,6 +1656,7 @@ addEventHandler("onClientRender",root,function()
         local adjustable = (item.left or item.right) and not item.disabled
         if mx and selectable(item) and my >= rowY and my < rowY+rowHeight and mx >= x and mx < x+panelWidth then
             hovered = {index=itemIndex}
+            if dyomHover then dyomHover("classic:"..tostring(page.title)..":"..itemIndex) end
             if adjustable and itemIndex == index then
                 if mx < x+pad+math.floor(26*u) then hovered.arrow = -1
                 elseif mx > x+panelWidth-pad-math.floor(26*u) then hovered.arrow = 1 end

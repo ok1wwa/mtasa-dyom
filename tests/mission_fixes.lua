@@ -36,6 +36,11 @@ local function traffic(i,expected)
     assert(table.concat(requests,",")==expected)
 end
 traffic(1,"vehicle,ped")
+DyomTraffic.testEnabled(host,false)
+function getTickCount() return 6000 end
+traffic(1,"")
+DyomTraffic.testEnabled(host,true)
+traffic(1,"vehicle,ped")
 traffic(2,"")
 function getTickCount() return 7000 end
 traffic(3,"vehicle")
@@ -66,6 +71,12 @@ source,client=nil,nil
 triggerClientEvent(host,"dyom:ended",resourceRoot)
 assert(not host["dyom:trafficHost"])
 
+DyomTraffic.editorPreview(host,true)
+requests={}
+timers[900]()
+assert(table.concat(requests,",")=="vehicle,ped" and host["dyom:trafficHost"])
+DyomTraffic.editorPreview(host,false)
+assert(not host["dyom:trafficHost"])
 localPlayer=host
 function guiGetScreenSize() return 1920,1080 end
 function dxCreateTexture() return {} end

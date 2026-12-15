@@ -141,6 +141,7 @@ local function paintButton(item,mx,my,style)
     local enabled = guiGetEnabled(item.element)
     local palette = colors.buttons[enabled and style or "disabled"]
     local hover = enabled and contains(x,y,w,h,mx,my)
+    if hover and dyomHover then dyomHover(item.element) end
     paintControl(x,y,w,h,palette,hover)
     local label = guiGetText(item.element)
     local size = math.min(1.02,(w-8)/math.max(1,dxGetTextWidth(label,1,headingFont)))
@@ -521,6 +522,7 @@ local function drawRowMenu()
         local iy = y+4+(i-1)*popup.rowHeight
         local hover = contains(x+3,iy,w-6,popup.rowHeight,mx,my)
         if hover and item.run then
+            if dyomHover then dyomHover(item) end
             fill(x+3,iy,w-6,popup.rowHeight,colors.hover)
         end
         local color = item.run and ink or colors.muted
@@ -834,6 +836,7 @@ end
 
 local function paintTab(tab,mx,my)
     local hover = contains(tab.x,tab.y,tab.w,tab.h,mx,my)
+    if hover and dyomHover then dyomHover(tab.element) end
     local active = tab.page == selected
     if active or hover then rounded(tab.x,tab.y,tab.w,tab.h,5,active and colors.selection or colors.hover) end
     if active then rect(tab.x,tab.y+5,3,tab.h-10,colors.blue) end
@@ -1104,6 +1107,10 @@ addEventHandler("onClientRender",root,function()
         [L.pickups]="Mission pick-ups",[L.objects]="Placed objects",[L.objectives]="Objective sequence",
         [L.settings]="Mission timer & audio",[L.mission]="Mission statistics"}
     drawFrame(selected==L.settings and "World" or pageTitle,subtitles[selected] or pageTitle)
+    if dyomHover then
+        if contains(817,101,39,40,mx,my) then dyomHover("editor:close")
+        elseif contains(779,101,38,40,mx,my) then dyomHover("editor:hide") end
+    end
     stroke(792,121,805,121,colors.ink,1.5)
     stroke(830,115,842,127,colors.ink,1.5)
     stroke(830,127,842,115,colors.ink,1.5)

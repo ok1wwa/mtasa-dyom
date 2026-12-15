@@ -4,7 +4,7 @@ local Packages = DyomPackages
 -- dimension per session, so many people can play/test at the same time.
 
 local MAX_PEDS, MAX_VEHS, MAX_OBJS = 100, 50, 100
-local retryTicket = 0
+local retryTicket,inputTicket = 0,0
 local running = {}   -- [player] = mission state
 local guests = {} -- host sessions alone own the objective timers
 local MAX_GUESTS = 3
@@ -88,7 +88,6 @@ local function shareMarker(s,el,visible)
     for _,guest in ipairs(s.members or {}) do setElementVisibleTo(el,guest,visible) end
 end
 
-local editors = {}   -- [player] = original jetpack state, for approved editors
 local editorSessions = {}
 local D = DyomOptions
 
@@ -2369,7 +2368,14 @@ function beginObjective(s)
         lastWaiting = text
         return false
     end
-    if kind == "retryPoint" then
+    if kind=="keyInput" then
+        inputTicket=inputTicket+1
+        local letters=o.inputMode=="Type letters"
+        local input={ticket=inputTicket,letters=letters,value=letters and o.inputLetters or o.inputKey,
+            reveal=not letters or o.showLetters}
+        s.lastObjective.input=input
+        triggerClientEvent(audience(s),"dyom:keyInput",resourceRoot,input)
+    elseif kind == "retryPoint" then
         captureRetryPoint(s,o)
         after(s,100,function() advance(p) end,s.objTimers)
     elseif kind == "parallel" then
@@ -3403,6 +3409,7 @@ end
 function stopMission(p, restore, silent)
     local s = running[p]
     if not s then return end
+    if DyomGame.clearTools then DyomGame.clearTools(p) end
     running[p] = nil
     Assets.cancelReturns(s)
     if s.m.player.customModel and isElement(p) then removeElementData(p,"dyom:missionModel") end
@@ -3531,7 +3538,8 @@ function Assets.waiting(s)
     triggerClientEvent(audience(s),"dyom:assetsWaiting",resourceRoot,s.assetRun,names)
 end
 
-function startMission(p,m,pays,members,randomSkins,point,startAt,package)
+function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTest)
+    if DyomGame.clearTools then DyomGame.clearTools(p) end
     local participants = {}
     for _,member in ipairs(members or {}) do
         if isElement(member) then participants[#participants+1] = member end
@@ -3568,6 +3576,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
         moneyNet=point and point.moneyNet or 0,items={},rescues={},env=point and copyFields(point.env) or {weather=m.weather,hour=m.hour,minute=m.player.minute},
         all={},cur={},timers={},objTimers={},peds={},vehs={},pickups={},collected={},routeDrivers={},vehicleRoutes={},actorActions={},alerted={},
         marks={peds={},vehicles={},pickups={}},dropped=dropped}   -- a retry keeps the rejoin slots
+    s.draftTest=draftTest==true and not pays and #participants==0
     s.teleportSkin=point and point.teleportSkin
     running[p] = s
     local skinPool = {}
@@ -3607,7 +3616,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
             ok,reason = spawnParticipant(s,guest,offset)
         end
         if not ok then return failMission(s,reason) end
-        triggerClientEvent(audience(s),"dyom:playStarted",resourceRoot,p,s.members,m.name)
+        triggerClientEvent(audience(s),"dyom:playStarted",resourceRoot,p,s.members,m.name,s.draftTest)
         if (m.music or "") ~= "" then
             triggerClientEvent(audience(s),"dyom:music",resourceRoot,Packages.source(s.package,m.music),m.musicVolume or 60)
         end
@@ -3904,6 +3913,7 @@ function Assets.admit(s,p,entry,serial)
         if isElement(last.photoTarget) then
             triggerClientEvent(p,"dyom:photoTarget",resourceRoot,last.photoTarget,last.idx,last.maximum)
         end
+        if last.input then triggerClientEvent(p,"dyom:keyInput",resourceRoot,last.input) end
         if last.pager then
             triggerClientEvent(p,"dyom:pager",resourceRoot,last.pager,getTickCount()-last.at)
         end
@@ -4050,15 +4060,11 @@ addEventHandler("onPlayerQuit", root, function(quitType)
             or "Your partner disconnected. You can continue the mission.")
     end
     stopMission(source, false, true)
-    editors[source] = nil
     editorSessions[source] = nil
 end)
 
 addEventHandler("onResourceStop", resourceRoot, function()
     for p in pairs(running) do stopMission(p, true) end
-    for p,state in pairs(editors) do
-        if isElement(p) then setPedWearingJetpack(p,state) end
-    end
 end)
 
 -------------------------------------------------------------------------------
@@ -4085,6 +4091,19 @@ local function useMissionTarget(s, player)
     return s.objectiveInteract and s.objectiveInteract(player)
 end
 
+-- Only a completed challenge is sent. A delayed result must not finish the
+-- next objective, even after retrying the same objective in a new run.
+addEvent("dyom:keyInputDone",true)
+DyomGame.on("dyom:keyInputDone",resourceRoot,function(ticket,answer)
+    local s=busy(client)
+    if not s or s.done or s.failed or not activeMember(s,client) then return end
+    local last=s.lastObjective
+    local input=last and last.idx==s.idx and last.input
+    if not input or input.ticket~=ticket or input.value~=answer then return end
+    last.input=nil
+    advance(s.player)
+end)
+
 DyomGame.on("dyom:interactMission",resourceRoot,function(trunk, obstructed)
     if source ~= resourceRoot or not client then return end
     local s = busy(client)
@@ -4102,7 +4121,7 @@ DyomGame.on("dyom:retryDecision",resourceRoot,function(ticket,retry,restart)
     local s = running[client]
     if not s or not s.failed or not s.retryTicket or ticket ~= s.retryTicket then return end
     s.retryTicket = nil
-    if retry then startMission(client,s.m,s.pays,s.members,false,not restart and s.retryPoint or nil,nil,s.package)
+    if retry then startMission(client,s.m,s.pays,s.members,false,not restart and s.retryPoint or nil,nil,s.package,s.draftTest)
     else stopMission(client,true) end
 end)
 
@@ -4156,27 +4175,7 @@ DyomGame.on("dyom:editor", resourceRoot, function(state)
     if source ~= resourceRoot or not client or type(state) ~= "boolean" or occupied(client) then return end
     if not state and not editorSessions[client] then return end
     DyomGame.editor(client,state)
-    editorSessions[client] = state or nil
-    if state then
-        if editors[client] == nil and hasObjectPermissionTo(client,"resource.dyom_mta.editorJetpack",false) then
-            editors[client] = isPedWearingJetpack(client) == true
-            setPedWearingJetpack(client,true)
-        end
-    elseif editors[client] ~= nil then
-        setPedWearingJetpack(client,editors[client])
-        editors[client] = nil
-    end
-    -- the classic menu shows "JetPack" in Tools only to editors with the jetpack right
-    if editors[client] ~= nil then setElementData(client,"dyom:editorJetpack",true,true,"deny")
-    else removeElementData(client,"dyom:editorJetpack") end
-end)
-
--- Tools > JetPack in the classic editor menu: put the jetpack on or take it off while editing.
-addEvent("dyom:editorJetpack",true)
-DyomGame.on("dyom:editorJetpack",resourceRoot,function()
-    if source ~= resourceRoot or not client or not editorSessions[client] or editors[client] == nil or occupied(client) then return end
-    if isPedInVehicle(client) then return end
-    setPedWearingJetpack(client,not isPedWearingJetpack(client))
+    editorSessions[client] = DyomGame.editing(client) or nil
 end)
 
 local packageEditorKeys = setmetatable({},{__mode="k"})
@@ -4219,14 +4218,15 @@ end)
 
 DyomGame.on("dyom:test", resourceRoot, function(m,startAt)
     if source ~= resourceRoot or not client or not editorSessions[client] or occupied(client) then return end
-    if isPedInVehicle(client) then return msg(client,"Exit your vehicle before starting a mission.") end
+    if not DyomGame.ownsEditor(client,getElementDimension(client)) then return end
+    if isPedInVehicle(client) and not DyomGame.toolVehicle(client) then return msg(client,"Exit your vehicle before starting a mission.") end
     local c, err = cleanMission(m)
     if not c then return msg(client, err or "Invalid mission.") end
     startAt = math.floor(tonumber(startAt) or 0)
     if startAt < 1 or startAt > #c.objectives then startAt = nil end
     local info = loadIndex()[packageEditorKeys[client] or ""]
     if type(info) == "table" and not info.missing and validLibraryKey(info.folder) then c.packageFolder = info.folder end
-    startMission(client,c,false,nil,nil,nil,startAt)
+    startMission(client,c,false,nil,nil,nil,startAt,nil,true)
 end)
 
 DyomGame.on("dyom:stop", resourceRoot, function()

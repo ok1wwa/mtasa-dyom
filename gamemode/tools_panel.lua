@@ -1,0 +1,364 @@
+-- Same textures, type and hit boxes as the main menu, anchored on the left.
+local T,A,L,ui=DyomTools,DyomEditorApi,DyomLayout,DyomMenuUI
+local tr,request=ui.tr,T.request
+local page,buttons,previous,form,map,landing,picking
+local sw,sh=guiGetScreenSize()
+local left,width=44,336
+local function value(on) return on and tr("On","Wł.") or tr("Off","Wył.") end
+local function change(id) page,buttons=id,{} end
+local function cancelForm()
+    if not form then return end
+    destroyElement(form.edit)
+    form=nil
+end
+function T.isOpen() return page~=nil or map or landing~=nil end
+function T.close(restore)
+    if not T.isOpen() then return end
+    if picking then DyomPicker.close(); picking=nil end
+    if map then forcePlayerMap(false); map=nil end
+    if landing then
+        setCameraTarget(localPlayer)
+        setCameraInterior(getElementInterior(localPlayer))
+        landing=nil
+    end
+    cancelForm()
+    change(nil)
+    ui.close()
+    if restore and previous and not A.testing() and A.active() then
+        L.setVisible(true)
+        showCursor(not L.classic or DyomClassicMenu.wantsCursor())
+    else showCursor(false) end
+    previous=nil
+end
+function T.toggle()
+    if T.isOpen() then return T.close(true) end
+    if not T.available() or isMTAWindowActive() or isChatBoxInputActive() or guiGetInputEnabled()
+        or (dyomTrunkCapturesInteract and dyomTrunkCapturesInteract()) or A.placing() or L.blocked() or dyomObjectEditorBusy() or dyomCarrecBusy() then return end
+    if T.inCamera() then dyomFreeCamFinish(true) end
+    if dyomCameraBusy() then return end
+    previous=not A.testing() and guiGetVisible(L.window)
+    if previous then L.setVisible(false) end
+    ui.open()
+    change("main")
+    showCursor(true)
+end
+local function back()
+    if form then cancelForm()
+    elseif page=="places" then change("movement")
+    elseif not page or page=="main" then T.close(true)
+    else change("main") end
+end
+
+local function ask(title,default,accept)
+    local y=(ui.screenHeight-180)/2
+    local edit=guiCreateEdit(left*ui.scale,(y+57)*ui.scale,width*ui.scale,38*ui.scale,default,false)
+    guiEditSetMaxLength(edit,64)
+    form={edit=edit,title=title}
+    function form.submit()
+        local text=guiGetText(edit):match("^%s*(.-)%s*$")
+        if text=="" or not accept(text) then
+            form.error=tr("Check the value and try again","Sprawdź wartość i spróbuj ponownie")
+            return
+        end
+        cancelForm()
+        buttons={}
+    end
+    addEventHandler("onClientGUIAccepted",edit,form.submit,false)
+    guiFocus(edit)
+end
+local function number(title,default,min,max,apply)
+    ask(title,tostring(default),function(text)
+        local n=tonumber(text)
+        if not n or n%1~=0 or n<min or n>max then return false end
+        return apply(n)~=false
+    end)
+end
+local function onFoot()
+    if not isPedInVehicle(localPlayer) then return true end
+    A.say(tr("Exit the vehicle first.","Najpierw wysiądź z pojazdu."))
+end
+local function teleport(x,y,z,int)
+    if not onFoot() then return T.close(true) end
+    T.close(false)
+    request("teleport",x,y,z,int)
+end
+local function position()
+    local x,y,z=getElementPosition(localPlayer)
+    return ("%.3f, %.3f, %.3f"):format(x,y,z)
+end
+
+-- Load the target sector before checking ground. Never drop the player over an
+-- unstreamed location. Esc, a mission event or closing the panel cancels this.
+local function selectMap(x,y)
+    local l,t,r,b=getPlayerMapBoundingBox()
+    if not l or x<l or x>r or y<t or y>b or r<=l or b<=t then return end
+    local wx,wy=(x-l)*6000/(r-l)-3000,3000-(y-t)*6000/(b-t)
+    forcePlayerMap(false)
+    map=nil
+    landing={x=wx,y=wy,start=getTickCount()}
+    setCameraInterior(0)
+    setCameraMatrix(wx,wy-5,650,wx,wy,0)
+end
+local function checkGround()
+    local x,y=landing.x,landing.y
+    local elapsed=(getTickCount()-landing.start)%4294967296
+    if elapsed<250 then return end
+    local hit,_,_,z=processLineOfSight(x,y,900,x,y,-100,true,false,false,true,true)
+    if hit then teleport(x,y,z+1.2,0)
+    elseif elapsed>4500 then
+        T.close(true)
+        A.say(tr("No ground found. Position unchanged.","Nie znaleziono podłoża. Pozycja bez zmian."))
+    end
+end
+local function openMap()
+    if not onFoot() then return end
+    change(nil)
+    map=true
+    forcePlayerMap(true)
+end
+local function coordinates()
+    ask("X, Y, Z",position(),function(text)
+        local x,y,z=text:match("^([%d%.%-]+)[,%s]+([%d%.%-]+)[,%s]+([%d%.%-]+)$")
+        x,y,z=tonumber(x),tonumber(y),tonumber(z)
+        if not x or not y or not z or math.abs(x)>8000 or math.abs(y)>8000 or z< -1000 or z>8000 then return false end
+        teleport(x,y,z,getElementInterior(localPlayer))
+        return true
+    end)
+end
+
+local pages={}
+local rows
+local function row(label,fn,detail)
+    rows[#rows+1]={label,fn,detail}
+end
+local function switch(label,key,default,apply)
+    local s=T.state
+    local current=s[key]
+    if current==nil then current=default end
+    row(label,function()
+        s[key]=not current
+        if apply then apply(s[key]) end
+    end,value(current))
+end
+local names={
+    main="Developer Tools",movement=tr("Movement","Poruszanie"),places=tr("Saved locations","Zapisane miejsca"),
+    world=tr("World","Świat"),player=tr("Player & vehicles","Gracz i pojazdy"),
+    debug=tr("Mission debug","Diagnostyka misji"),camera=tr("Camera tools","Kamera")
+}
+local function link(id) row(names[id],function() change(id) end,">") end
+local function fly(mode,title)
+    local active=T.state.fly==mode
+    row(title,function()
+        T.fly(not active and mode or nil)
+        if T.state.fly then T.close(false) end
+    end,value(active))
+end
+local function freecam() if onFoot() then T.freecam() end end
+local function jetpack()
+    if not onFoot() then return end
+    T.fly(nil)
+    request("jetpack")
+    T.close(false)
+end
+function pages.main()
+    link("movement"); link("world"); link("player"); link("debug"); link("camera")
+    fly("fly",tr("Fly mode","Latanie"))
+    row("Freecam",freecam)
+    row("Jetpack",jetpack,value(isPedWearingJetpack(localPlayer)))
+    switch(tr("God mode","Nieśmiertelność"),"god")
+end
+function pages.movement()
+    fly("fly",tr("Fly mode","Latanie"))
+    fly("noclip","No clip")
+    row(tr("Flight speed","Prędkość lotu"),function()
+        T.speed=({[6]=18,[18]=36,[36]=6})[T.speed]
+    end,T.speed.." m/s")
+    row("Freecam",freecam)
+    row("Jetpack",jetpack,value(isPedWearingJetpack(localPlayer)))
+    row(tr("Map teleport","Teleport z mapy"),openMap,"F11")
+    row("Teleport XYZ",coordinates)
+    row(tr("Go back","Poprzednia pozycja"),function()
+        if onFoot() then request("back"); T.close(false) end
+    end)
+    link("places")
+end
+local function saveSlot(kind)
+    if #T[kind]>=8 then return end
+    row(kind=="places" and tr("Save location","Zapisz miejsce") or tr("Save frame","Zapisz kadr"),function()
+        ask(tr("Name","Nazwa"),"",function(name) return T.save(kind,#T[kind]+1,name) end)
+    end,#T[kind].."/8")
+end
+local function slots(kind)
+    for i,entry in ipairs(T[kind]) do
+        row(entry.name,function()
+            local v=entry.values
+            if kind=="places" then return teleport(v[1],v[2],v[3],entry.interior) end
+            if entry.interior~=getElementInterior(localPlayer) then
+                return A.say(tr("Switch interior first. Required ID ","Zmień najpierw interior na ID ")..entry.interior)
+            end
+            local frame={unpack(v)}
+            frame.fov=entry.fov
+            T.freecam(frame)
+        end,"×")
+        rows[#rows].remove=function()
+            if not T.save(kind,i) then A.say(tr("Could not save.","Nie udało się zapisać.")) end
+        end
+    end
+end
+function pages.places() saveSlot("places"); slots("places") end
+function pages.world()
+    local s=T.state
+    local h,m=getTime()
+    row(tr("Time","Godzina"),function()
+        ask("HH MM",("%02d %02d"):format(h,m),function(text)
+            local a,b=text:match("^(%d%d?)[: ](%d%d?)$")
+            if not a or tonumber(a)>23 or tonumber(b)>59 then return false end
+            s.hour,s.minute=tonumber(a),tonumber(b)
+            T.applyWorld()
+            return true
+        end)
+    end,("%02d:%02d"):format(h,m))
+    row(tr("Weather","Pogoda"),function()
+        number(tr("Weather 0–19","Pogoda 0–19"),getWeather(),0,19,function(id) s.weather=id; T.applyWorld() end)
+    end,getWeather())
+    switch(tr("Freeze time","Zatrzymaj czas"),"freeze",getMinuteDuration()>=1000000,T.applyWorld)
+    switch(tr("Clouds","Chmury"),"clouds",getCloudsEnabled(),T.applyWorld)
+    switch(tr("Clear fog","Bez mgły"),"noFog",false,T.applyWorld)
+    row(tr("Draw distance","Zasięg widzenia"),function()
+        number(tr("Distance 300–2000","Zasięg 300–2000"),math.floor(getFarClipDistance()),300,2000,
+            function(id) s.clip=id; T.applyWorld() end)
+    end,math.floor(getFarClipDistance()))
+    row("Interior",function()
+        if not onFoot() then return end
+        picking=true
+        DyomPicker.open{title=tr("Interior","Wnętrze"),groups=dyomInteriorGroups(),onPick=function(id)
+            picking=nil
+            if id==0 then
+                local pos=DyomConfig.editorSpawn
+                teleport(pos[1],pos[2],pos[3],0)
+            else teleport(dyomInteriorPosition(id)) end
+        end}
+    end,getElementInterior(localPlayer))
+    switch(tr("Traffic","Ruch uliczny"),"traffic",false,T.traffic)
+    row(tr("Reset preview","Resetuj podgląd"),T.resetWorld)
+end
+function pages.player()
+    switch(tr("God mode","Nieśmiertelność"),"god")
+    row(tr("Restore health","Uzupełnij zdrowie"),function() request("heal") end,math.floor(getElementHealth(localPlayer)))
+    row(tr("Change skin","Zmień skin"),function()
+        number("Skin ID",getElementModel(localPlayer),0,311,function(id)
+            for _,valid in ipairs(getValidPedModels()) do if valid==id then request("skin",id); return true end end
+            return false
+        end)
+    end,getElementModel(localPlayer))
+    row("Jetpack",jetpack,value(isPedWearingJetpack(localPlayer)))
+    row(tr("Spawn test vehicle","Stwórz pojazd testowy"),function()
+        if onFoot() then number(tr("Vehicle ID 400–611","ID pojazdu 400–611"),411,400,611,function(id)
+            if not getVehicleNameFromModel(id) then return false end
+            request("vehicle",id)
+        end) end
+    end)
+    row(tr("Repair vehicle","Napraw pojazd"),function() request("repair") end)
+    row(tr("Flip vehicle","Postaw na kołach"),function() request("flip") end)
+    row(tr("Remove test vehicle","Usuń pojazd testowy"),function() request("remove") end)
+end
+local function inspect(on) if T.testing() and on then request("elements") end end
+function pages.debug()
+    switch(tr("Entity IDs","Identyfikatory"),"labels",not T.testing(),inspect)
+    if T.testing() then switch(tr("NPC routes","Trasy NPC"),"routes")
+    else row(tr("Waypoint guides","Trasy NPC"),function() A.guides(not A.guides()) end,value(A.guides())) end
+    switch(tr("Trigger zones","Strefy celów"),"zones",false,inspect)
+    switch(tr("Debug HUD","Panel diagnostyczny"),"info",false,inspect)
+    row(tr("Copy XYZ","Kopiuj XYZ"),function() setClipboard(position()) end)
+    local index=T.objective
+    if T.testing() and index then
+        row(tr("Restart objective","Powtórz cel"),function() request("restart",index); T.close(false) end,"#"..index)
+        row(tr("Skip objective","Pomiń cel"),function() request("skip",index); T.close(false) end,"#"..index)
+    end
+end
+function pages.camera()
+    row("Freecam",freecam)
+    row(tr("Cinematic camera","Kamera filmowa"),function() T.freecam(nil,true) end)
+    switch(tr("Hide HUD","Ukryj HUD"),"hidden",false,T.hideHUD)
+    if T.frame then
+        saveSlot("cameras")
+        if not T.testing() then row(tr("Add cutscene","Dodaj przerywnik"),function()
+            T.close(false)
+            A.addCamera(T.frame)
+        end) end
+    end
+    slots("cameras")
+end
+local function renderPanel()
+    buttons={}
+    ui.begin(buttons)
+    if form then
+        local y=(ui.screenHeight-180)/2
+        ui.background(left,y,width,180)
+        ui.title(form.title,left,y,width)
+        if form.error then ui.label(form.error,left,y+96,width,32,ui.gold,1.1,"center") end
+        ui.button(form.submit,tr("Apply","Zastosuj"),left,y+133,162,36,"main")
+        ui.button(back,tr("Cancel","Anuluj"),left+174,y+133,162,36)
+        return
+    end
+    rows={}
+    pages[page]()
+    local height=150+#rows*41
+    local top=(ui.screenHeight-height)/2
+    ui.background(left,top,width,height)
+    ui.title(names[page],left,top,width)
+    local hint=tr("Editor preview","Podgląd edytora")
+    if T.testing() then hint=tr("Draft test","Test misji") end
+    if page=="movement" then hint="WASD  /  Space + Ctrl  /  Shift + Alt"
+    elseif page=="camera" then hint=tr("Freecam · Enter saves a frame","Freecam · Enter zapisuje kadr")
+    elseif page=="debug" then hint=position()
+    elseif page=="places" then hint=tr("Private · Click a name to teleport","Prywatne · Kliknij nazwę, aby się przenieść") end
+    ui.label(hint,left,top+44,width,30,ui.gold,1.07,"center")
+    for i,item in ipairs(rows) do
+        local y=top+77+(i-1)*41
+        local w=item.remove and width-45 or width
+        local active=ui.button(item[2],"",left,y,w,37,"row")
+        local right=item[3] and not item.remove
+        ui.label(item[1],left+11,y,w-(right and 103 or 22),37,active and ui.ink or ui.white,1.25)
+        if right then ui.label(tostring(item[3]),left+w-94,y,82,37,active and ui.ink or ui.gold,1.15,"right") end
+        if item.remove then ui.button(item.remove,"×",left+width-39,y,39,37,"value") end
+    end
+    ui.rule(left+8,top+height-60,width-16)
+    ui.button(back,page=="main" and tr("Close","Zamknij") or tr("Back","Wróć"),left+100,top+height-51,136,36,"main")
+end
+
+addEventHandler("onClientRender",root,function()
+    if not T.isOpen() then return end
+    if not T.available() then return T.close(false) end
+    if picking then
+        if DyomPicker.isOpen() then return end
+        picking=nil
+    end
+    if landing then checkGround()
+    elseif page then renderPanel() end
+end)
+addEventHandler("onClientClick",root,function(button,state,x,y)
+    if state~="down" or not T.isOpen() or picking or (not map and isMTAWindowActive()) then return end
+    if button=="right" then return back() end
+    if button~="left" then return end
+    if map then return selectMap(x,y) end
+    for _,hit in ipairs(buttons) do
+        if x>=hit[2] and x<hit[2]+hit[4] and y>=hit[3] and y<hit[3]+hit[5] then
+            dyomInterfaceClick()
+            buttons={}
+            return hit[1]()
+        end
+    end
+end)
+addEventHandler("onClientKey",root,function(key,down)
+    if not down or not T.isOpen() or (not map and isMTAWindowActive()) then return end
+    if picking then
+        if key=="escape" then cancelEvent(); DyomPicker.close(); picking=nil end
+        return
+    end
+    if key=="f11" and not form and page then cancelEvent(); return openMap() end
+    if key=="escape" or (not form and key=="backspace") or (map and key=="f11") then
+        cancelEvent()
+        back()
+    end
+end,true,"high")

@@ -620,6 +620,7 @@ addEventHandler("onClientRender", root, function()
     end
 
     -- 3D labels for placed objects while in normal editor mode
+    if DyomTools and (DyomTools.cleanView() or not DyomTools.labels()) then return end
     if editorOpen and not missionTesting and not (dyomCameraBusy and dyomCameraBusy()) and not (dyomCarrecBusy and dyomCarrecBusy()) then
         local px, py, pz = getElementPosition(localPlayer)
         local interior = getElementInterior(localPlayer)
