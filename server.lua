@@ -3776,7 +3776,7 @@ end)
 
 -- a player's game found a legacy actor / pick-up / checkpoint under the ground or floating (client/ground_fix.lua)
 addEvent("dyom:snapGround",true)
-addEventHandler("dyom:snapGround",resourceRoot,function(el,newZ)
+addEventHandler("dyom:snapGround",resourceRoot,function(el,newZ,newX,newY)
     local s = client and (running[client] or guests[client])
     if not s or not isElement(el) or type(newZ) ~= "number" or not getElementData(el,"dyom:snap") then return end
     if getElementDimension(el) ~= s.dim or isElementAttached(el) then return end
@@ -3789,6 +3789,9 @@ addEventHandler("dyom:snapGround",resourceRoot,function(el,newZ)
     if not mine then return end
     local x,y,z = getElementPosition(el)
     if math.abs(newZ-z) > 85 then return end
+    -- a pick-up pushed out of a wall moves a little sideways too
+    if getElementType(el) == "pickup" and type(newX) == "number" and type(newY) == "number"
+        and math.abs(newX-x) <= 1 and math.abs(newY-y) <= 1 then x,y = newX,newY end
     setElementPosition(el,x,y,newZ)
     removeElementData(el,"dyom:snap")
     local snap = s.snapObjective and s.snapObjective[el]
