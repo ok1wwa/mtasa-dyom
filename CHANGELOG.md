@@ -3,10 +3,6 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
-## Unreleased
-
-- Fixed **Fade in at start** for consecutive cutscenes. Each shot now follows its own setting. The 0.6-second fade starts when the map is ready or preview audio finishes loading. With the option off, the picture appears immediately after loading.
-
 ## 0.9.5 - Gamemode Foundation
 
 ### Hosting and accounts
@@ -26,6 +22,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Mission creation
 
+- Fixed **Fade in at start** for consecutive cutscenes. Each shot now follows its own setting. The 0.6-second fade starts when the map is ready or preview audio finishes loading. With the option off, the picture appears immediately after loading.
 - The objective picker separates Original and Optional categories. **Key input** accepts a key or a case-insensitive sequence of 1–16 letters with optional hints and a time limit. One co-op player can complete it for the team.
 - Both editor styles let you dress actors who use CJ’s skin (ID 0). You can preview each actor’s outfit in the editor. The mission saves the outfit and applies it whenever the actor spawns.
 - Both editor styles now preview weather and time changes as you edit them. The preview resumes after a mission test. Closing the editor restores the original weather and time.
