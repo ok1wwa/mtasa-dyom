@@ -19,6 +19,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - **Mission vehicles** supports multiple variants of one base alongside the stock vehicle. For example, `411_Red` and `411_Blue` both use Infernus. The browser tries to recognise GTA model names and offers manual base selection for unrecognised names without a numeric prefix. Each placed vehicle stores its chosen base.
 - Both windowed and classic editors keep model selections through placement and editing. Model names appear in lists and searches. Player portraits, placement, route ghosts, attachment previews and the workshop use the loaded models. Late model downloads cannot take over a newer selection.
 - **Vehicle workshop** excludes upgrade parts and rims for custom models. Server validation also removes these upgrades. Paint, headlights, paintjobs, plates and door controls remain available where supported.
+- **Show picture** capitalises the first letter of each position in the picker, including `Top left` and `Bottom right`. Saved mission values are unchanged.
 - **Show picture** accepts local PNG, JPG and JPEG files through **Files**, with refresh and preview. Local images use the existing placement, size, timing, fade and wait controls. Web links continue to work. No new objective type is required.
 
 ### Playback and Co-op
