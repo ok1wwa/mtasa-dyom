@@ -37,7 +37,8 @@ local rows={
               {id="411_blue",customModel="411_blue",model=411,name="Blue"},
               {id="manual",customModel="manual",name="Manual"}},
     actors={{id="missing",customModel="missing",model=7,name="Missing",error="Missing TXD file."},
-            {id="pilot",customModel="pilot",model=7,name="Pilot"}}
+            {id="pilot",customModel="pilot",model=7,name="Pilot"},
+            {id="guard",customModel="guard",model=7,name="Guard"}}
 }
 DyomMissionModels={scan=noop,rows=function(dir) return rows[dir] end,
     load=function(_,item,_,fn)
@@ -79,16 +80,44 @@ P.browseNewVehicle(mission,pick)
 assert(#grid.rows==212 and grid.selected==11 and preview==411)
 P.close()
 assert(not next(mission) and P.vehicleChoice({}).model==410)
-P.browseActorSkins(7,pick)
+P.browseNewActor(mission,nil,pick)
 click("Mission skins")
 assert(not buttons["Use skin"].enabled)
 select(1)
 click("Use skin")
 assert(chosen.model==7 and chosen.customModel=="pilot")
-P.browseActorSkins(7,pick,"pilot")
+P.browseNewActor(mission,nil,pick)
+assert(grid.selected==1 and #grid.rows==3 and buttons["Use skin"].enabled)
+P.close()
+local actor={model=7,customModel="guard"}
+P.browseNewActor(mission,actor,pick)
+assert(grid.selected==2)
+P.close()
+P.browseActorSkins(actor.model,pick,actor.customModel)
+assert(grid.selected==2)
+P.close()
+P.browseNewActor(mission,nil,pick)
+assert(grid.selected==1)
 click("GTA SA skins")
 click("Use skin")
 assert(not chosen.customModel and chosen.model==7)
+P.browseNewActor(mission,nil,pick)
+assert(#grid.rows==2 and preview==7)
+P.close()
+assert(not next(mission) and P.actorChoice({}).model==0)
+local player={skin=7,customModel="guard"}
+local function setSkin(item) player.skin,player.customModel=item.model,item.customModel end
+P.browsePlayerSkins(player,setSkin)
+assert(grid.selected==2)
+select(1)
+click("Use skin")
+P.browsePlayerSkins(player,setSkin)
+assert(grid.selected==1 and #grid.rows==3)
+click("GTA SA skins")
+click("Use skin")
+P.browsePlayerSkins(player,setSkin)
+assert(#grid.rows==2 and preview==7 and not player.customModel)
+P.close()
 print("GTA and mission catalogues, stale preview, manual base and skin selection passed.")
 
 local shaders,targets=0,{}

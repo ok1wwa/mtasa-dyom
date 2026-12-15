@@ -1015,7 +1015,7 @@ function pages.player()
         link("Starting Point",function() a.setTool("start") end),
         cycleItem("Skin",skinIds,function() return player().skin or 0 end,function(value) a.setSkin(value) end,
             function(value) return player().customModel or ("%s (%d)"):format(skinNames[value] or "?",value) end,function()
-                P.browse("Player skins","ped",P.skins(),player().skin or 0,function(item) a.setSkin(item.model,item.customModel) end,nil,{customModel=player().customModel})
+                P.browsePlayerSkins(player(),function(item) a.setSkin(item.model,item.customModel) end)
             end),
         cycleItem("Weapon",weaponIds(0),function() return player().weapon or 0 end,setPlayer("weapon"),weaponLabel),
         numberItem("Ammo",function() return player().ammo or 100 end,function(value) setPlayer("ammo")(math.floor(value)) end,0,99999,10),
@@ -1096,8 +1096,8 @@ local function entityInfo(group,singular)
             (row.hide or 0) == 0 and "never" or ("after objective "..row.hide))}
 end
 
-local actorDraft = {model=0,weapon=0,ammo=500,group="neutral",health=100}
 function pages.addActor()
+    local actorDraft = P.actorChoice(mission())
     local fields = {}
     for _,field in ipairs(D.peds) do fields[field.key] = field end
     local function setValue(field,value) actorDraft[field.key] = value end

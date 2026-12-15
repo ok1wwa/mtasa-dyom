@@ -67,7 +67,10 @@ DyomLayout = {classic=true,window=window}
 function guiGetVisible(e) return e.visible end
 function DyomLayout.setVisible(v) window.visible = v end
 local browsing
+local actorChoice={model=0,weapon=0,ammo=500,group="neutral",health=100}
 DyomAssetPreview = {
+    actorChoice=function() return actorChoice end,
+    browsePlayerSkins=function(player,choose) browsing={title="Player skins",choose=choose} end,
     isOpen=function() return browsing ~= nil end,
     skins=function() return {{model=0,name="CJ"},{model=7,name="Male"},{model=9,name="Female"}} end,
     vehicles=function() return {{model=410,name="Manana"},{model=411,name="Infernus"}} end,
