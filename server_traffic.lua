@@ -182,7 +182,7 @@ local function requestClientSpawn(s, kind, player)
 end
 
 addEvent("dyom:trafficSpawnPoint", true)
-addEventHandler("dyom:trafficSpawnPoint", resourceRoot, function(reqId, sx, sy, sz, rot, curNode, nextNode, lane)
+DyomGame.on("dyom:trafficSpawnPoint", resourceRoot, function(reqId, sx, sy, sz, rot, curNode, nextNode, lane)
     if source ~= resourceRoot or not client then return end
     local req = pendingSpawns[reqId]
     if not req or (req.player or req.host) ~= client then return end
@@ -211,7 +211,7 @@ end)
 
 -- the syncing client gives up on a wedged / flipped / lost traffic car
 addEvent("dyom:trafficGone", true)
-addEventHandler("dyom:trafficGone", resourceRoot, function(ped, veh)
+DyomGame.on("dyom:trafficGone", resourceRoot, function(ped, veh)
     if source ~= resourceRoot or not client then return end
     local s = sessions[client]
     if not s then return end
@@ -318,7 +318,7 @@ local function advanceTrafficObjective(s, stageIdx)
 end
 
 addEvent("dyom:skipCutscene", true)
-addEventHandler("dyom:skipCutscene", resourceRoot, function(index)
+DyomGame.on("dyom:skipCutscene", resourceRoot, function(index)
     if source ~= resourceRoot or not client then return end
     local p = pendingAdvance[client]
     if p and p.idx == index and p.obj then
@@ -326,7 +326,7 @@ addEventHandler("dyom:skipCutscene", resourceRoot, function(index)
     end
 end, false, "high")
 
-addEventHandler("dyom:skipCutscene", resourceRoot, function()
+DyomGame.on("dyom:skipCutscene", resourceRoot, function()
     if source ~= resourceRoot or not client then return end
     restorePendingAdvance(client)
 end, false, "low")

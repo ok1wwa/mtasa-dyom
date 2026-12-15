@@ -51,6 +51,13 @@ DyomPictures={prefetch=noop}
 DyomTrunk={closeMission=noop}
 DyomLegacy={playRandom=noop}
 DyomCameras={stop=noop}
+getPlayerAccount=no
+if ... == "gamemode" then
+    dofile("gamemode/config.lua")
+    dofile("gamemode/server.lua")
+else
+    dofile("tests/support/session.lua")
+end
 dofile("options.lua")
 dofile("server_mission_packages.lua")
 dofile("server_library.lua")

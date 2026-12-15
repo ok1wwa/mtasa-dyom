@@ -138,7 +138,7 @@ end
 
 local function remote(name, handler)
     addEvent("dyom:"..name,true)
-    addEventHandler("dyom:"..name,resourceRoot,function(...)
+    DyomGame.on("dyom:"..name,resourceRoot,function(...)
         if client then handler(client,...) end
     end,false)
 end

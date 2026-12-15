@@ -48,7 +48,7 @@ addEventHandler("onPedWasted", root, clearAnim)
 
 -- the games learn the server's clock once, to know how far into an animation they come in
 addEvent("dyom:clockAsk", true)
-addEventHandler("dyom:clockAsk", resourceRoot, function()
+DyomGame.on("dyom:clockAsk", resourceRoot, function()
     if client then triggerClientEvent(client, "dyom:clock", resourceRoot, getTickCount()) end
 end)
 
@@ -108,7 +108,7 @@ S.addThreat = addThreat
 
 -- the owner's game reports which players its actors can see: {ped, player, ped, player, ...}
 addEvent("dyom:pedSaw", true)
-addEventHandler("dyom:pedSaw", resourceRoot, function(list)
+DyomGame.on("dyom:pedSaw", resourceRoot, function(list)
     if source ~= resourceRoot or not client or type(list) ~= "table" or #list > 120 then return end
     for i = 1, #list - 1, 2 do
         local ped, player = list[i], list[i + 1]
@@ -224,7 +224,7 @@ end
 
 -- old clients still ask to hand an actor to the player it fights: only a hint now
 addEvent("dyom:pedHandover", true)
-addEventHandler("dyom:pedHandover", resourceRoot, function(ped, target)
+DyomGame.on("dyom:pedHandover", resourceRoot, function(ped, target)
     if source ~= resourceRoot or not client then return end
     if isMissionPed(ped) and getElementSyncer(ped) == client and isLivingPlayer(target) then addThreat(ped, target, 10) end
 end)
@@ -300,7 +300,7 @@ end)
 -------------------------------------------------------------------------------
 local actsAt = setmetatable({}, {__mode = "k"})
 addEvent("dyom:pedActs", true)
-addEventHandler("dyom:pedActs", resourceRoot, function(tick, list)
+DyomGame.on("dyom:pedActs", resourceRoot, function(tick, list)
     local p = client
     if source ~= resourceRoot or not p or type(tick) ~= "number" or type(list) ~= "table" or #list > 96 then return end
     local now = getTickCount()

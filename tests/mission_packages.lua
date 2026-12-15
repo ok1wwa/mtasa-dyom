@@ -73,6 +73,7 @@ function getLatentEventHandles() return {1} end
 function getLatentEventStatus() return false end
 
 dofile("options.lua")
+dofile("tests/support/session.lua")
 dofile("server_mission_packages.lua")
 DyomObjects = {decode=function() return {{sound={url="audio:generator.wav"}}} end}
 local P = DyomPackages

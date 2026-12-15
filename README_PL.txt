@@ -1,5 +1,33 @@
-DYOM MTA 0.9.4
-Rozbudowa dołączonego resource’u dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+DYOM MTA 0.9.5 – Gamemode Foundation
+Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5
+- Każdy serwer korzysta z własnych kont MTA i własnej biblioteki misji.
+  Znajomym na innych serwerach możesz przekazać misję w paczce ZIP.
+- Po pobraniu plików zobaczysz centralny panel logowania na tle dziesięciu
+  panoram San Andreas. Przycisk Pauza zatrzymuje ruch i zmianę widoku.
+  Tab przełącza pola, Enter zatwierdza formularz. Panel może zapamiętać
+  nazwę konta. Hasła nie zapisuje na dysku. Aktywne logowanie MTA pozostaje
+  ważne po restarcie gamemode’u.
+- Graj w misje otwiera bibliotekę, Moje misje filtruje ją według autora,
+  a DYOM Legacy otwiera listę klasycznych misji .dat.
+- Edytor misji, Kooperacja, Powtórki i Ustawienia prowadzą do odpowiednich
+  stron istniejącego edytora. Zamknij edytor przez F7 lub /dyom.
+- Edytor ma prywatny wymiar, który pozostaje zarezerwowany podczas testu F5.
+  Po misji uruchomionej z edytora wracasz do niego. Po grze z głównego
+  menu wracasz do menu. Ponowienie misji pozostawia graczy w rozgrywce.
+- Po rozłączeniu gość ma 10 minut na powrót z tego samego urządzenia
+  i konta. Użyj przycisku Wróć w menu albo /dyomrejoin.
+- Wylogowanie jest dostępne w menu głównym. Żeby przełączyć konto,
+  najpierw zakończ grę i zamknij edytor.
+
+Konfiguracja
+W gamemode/config.lua ustawisz język menu (auto, pl, en), pozycję startową
+edytora, pierwszy wymiar, czas panoram oraz przenikania. Domyślnie panel
+dopuszcza pięć prób w ciągu 30 sekund. Dla zamkniętej grupy ustaw
+registration = false i utwórz konta w konsoli serwera. Opcjonalna muzyka
+wymaga własnego pliku audio, wpisu <file> w meta.xml i ścieżki w polu music.
+Po zmianach uruchom gamemode ponownie.
 
 Zmiany w 0.9.4 – Mission Assets
 - Po zapisie zajrzyj do katalogu misji na serwerze. W każdym podfolderze
@@ -204,14 +232,30 @@ Foldery misji i import
   uprawnień serwera.
 
 Instalacja
-1. Wgraj dyom_mta.zip do mods/deathmatch/resources. Możesz też rozpakować go do
-   folderu resources/dyom_mta, tak żeby meta.xml znajdował się bezpośrednio w nim.
-   Wybierz jeden z tych wariantów. Przy aktualizacji istniejącego resource’u
-   zrób kopię mission_library_v2.json, index.json i katalogu missions,
-   a potem podmień skrypty oraz meta.xml.
-2. W konsoli serwera wykonaj refresh, a następnie start dyom_mta.
-   Przy podmianie działającego resource’u użyj restart dyom_mta.
-3. W grze wpisz /dyom. Zapis misji wymaga zalogowania na konto MTA.
+1. Przed aktualizacją zrób kopię katalogów missions i legacy, index.json,
+   wszystkich plików mission_library_v2.json* oraz konfiguracji MTA.
+   Rozpakuj dyom_mta.zip do mods/deathmatch/resources/dyom_mta.
+   Bezpośrednio w tym katalogu powinien znajdować się meta.xml.
+   Zachowaj swoje misje. Serwer potrzebuje prawa zapisu w katalogu.
+2. Wyłącz inne tryby gry i skrypty przejmujące logowanie, spawn lub kamerę.
+   W mtaserver.conf ustaw startup="0" dla play i innych kolidujących
+   zasobów. Do automatycznego startu dopisz w konfiguracji serwera
+   <resource src="dyom_mta" startup="1" protected="0" />
+3. W konsoli serwera wykonaj poniższe polecenia. Jeśli wyłączasz rejestrację,
+   pomiń przyznawanie function.addAccount. Zmień dyom_mta na nazwę swojego
+   katalogu, jeżeli jest inna.
+
+   refresh
+   aclrequest allow dyom_mta function.logIn
+   aclrequest allow dyom_mta function.logOut
+   aclrequest allow dyom_mta function.addAccount
+   start dyom_mta
+
+   Przy aktualizacji działającego trybu użyj restart dyom_mta.
+   Nie trzeba dodawać zasobu do grupy Admin. Osobne uprawnienie
+   function.fetchRemote służy do pobierania losowych misji Legacy.
+4. Połącz się i zaloguj na lokalne konto MTA lub utwórz nowe.
+   Wybierz Edytor misji albo użyj /dyom.
    /missions otwiera bibliotekę, a /exitmission przerywa bieżącą misję.
    F4 przełącza sterowanie postacią i kursor przy otwartym edytorze.
    Przeciągnij tytuł Mission Editor, aby przesunąć okno.

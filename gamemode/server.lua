@@ -1,0 +1,226 @@
+-- This resource owns the player outside a mission. The existing runtime owns the
+-- spawn, retry and restore snapshots inside a mission, including co-op guests.
+DyomGame = {}
+local G, cfg = DyomGame, DyomConfig
+local sessions, attempts = {}, {}
+
+local function account(p)
+    local a = getPlayerAccount(p)
+    return a and not isGuestAccount(a) and a or nil
+end
+
+function G.authorized(p)
+    local s = sessions[p]
+    return s and s.account and s.account == account(p)
+end
+
+-- Register every gameplay RPC here. Only the ready and account endpoints are public.
+function G.on(name, element, handler, ...)
+    return addEventHandler(name,element,function(...)
+        if client and source == resourceRoot and G.authorized(client) then
+            return handler(...)
+        end
+    end,...)
+end
+
+function G.command(name, handler)
+    return addCommandHandler(name,function(p,...)
+        if G.authorized(p) or getElementType(p) == "console" then return handler(p,...) end
+    end)
+end
+
+function G.editing(p)
+    return sessions[p] and sessions[p].state=="editor"
+end
+
+function G.reserve(used)
+    -- An editor is temporarily empty while its owner is testing or playing.
+    for _,s in pairs(sessions) do
+        if s.editor then used[s.editor] = true end
+    end
+    return cfg.firstDimension
+end
+
+local function message(p,key)
+    triggerClientEvent(p,"dyom:accountResult",resourceRoot,key)
+end
+
+local function visible(p,show)
+    setElementAlpha(p,show and 255 or 0)
+    setElementCollisionsEnabled(p,show)
+    setElementFrozen(p,not show)
+end
+
+local function spawn(p,dim)
+    local pos = cfg.editorSpawn
+    if isPedInVehicle(p) then removePedFromVehicle(p) end
+    if not spawnPlayer(p,pos[1],pos[2],pos[3],pos[4],0,0,dim) then
+        outputServerLog("[DYOM] Could not spawn "..getPlayerName(p))
+        return false
+    end
+    setCameraTarget(p,p)
+    fadeCamera(p,true)
+    return true
+end
+
+local function menu(p)
+    local s = sessions[p]
+    s.editor = nil
+    s.account = account(p)
+    s.state = s.account and "menu" or "login"
+    if isPedInVehicle(p) then removePedFromVehicle(p) end
+    setPedWearingJetpack(p,false)
+    setElementDimension(p,0)
+    setElementInterior(p,0)
+    local pos = cfg.editorSpawn
+    setElementPosition(p,pos[1],pos[2],pos[3])
+    visible(p,false)
+    local rejoin = s.account and DyomCore.rejoinInfo(p)
+    triggerClientEvent(p,"dyom:screen",resourceRoot,s.state,s.account and getAccountName(s.account),
+        getServerName(),getServerPort(),rejoin)
+end
+
+function G.editor(p,open)
+    local s = sessions[p]
+    if open and s.state == "menu" then
+        s.editor = DyomCore.nextDim()
+        s.state = "editor"
+        setElementDimension(p,s.editor)
+        visible(p,true)
+        setCameraTarget(p,p)
+        triggerClientEvent(p,"dyom:screen",resourceRoot,"editor")
+    elseif not open and s.state == "editor" then
+        menu(p)
+    end
+end
+
+function G.loading(p)
+    sessions[p].state = "loading"
+end
+
+function G.playing(p)
+    local s = sessions[p]
+    s.state = s.editor and "testing" or "playing"
+    visible(p,true)
+end
+
+function G.finished(p)
+    local s = sessions[p]
+    if not s then return end
+    if s.editor and G.authorized(p) then
+        s.state = "editor"
+        setElementDimension(p,s.editor)
+    else
+        menu(p)
+    end
+end
+
+addEvent("dyom:ready",true)
+addEventHandler("dyom:ready",resourceRoot,function()
+    local p = client
+    if not p or source ~= resourceRoot or sessions[p] then return end
+    if not spawn(p,0) then return message(p,"spawn") end
+    sessions[p] = {}
+    menu(p)
+end)
+
+local function syncAccount(p)
+    local s = sessions[p]
+    if s and s.account ~= account(p) then
+        DyomCore.accountChanged(p)
+        menu(p)
+    end
+end
+
+-- Native /login and /logout also work. Check the committed result after
+-- cancellable account events. Never switch accounts in the middle of a run.
+addEventHandler("onPlayerLogin",root,function()
+    setTimer(syncAccount,50,1,source)
+end)
+addEventHandler("onPlayerLogout",root,function()
+    local s = sessions[source]
+    if s and s.state ~= "menu" and s.state ~= "login" then
+        outputChatBox("[DYOM] Return to the main menu before logging out.",source)
+        return cancelEvent()
+    end
+    setTimer(syncAccount,50,1,source)
+end)
+
+local function limited(p)
+    local key, now = getPlayerSerial(p),getTickCount()
+    local entry = attempts[key]
+    if not entry or (now-entry.start)%4294967296 >= cfg.cooldownSeconds*1000 then
+        entry = {start=now,count=0}
+        attempts[key] = entry
+        setTimer(function()
+            if attempts[key] == entry then attempts[key] = nil end
+        end,cfg.cooldownSeconds*1000,1)
+    end
+    entry.count = entry.count+1
+    return entry.count > cfg.attempts
+end
+
+addEvent("dyom:account",true)
+addEventHandler("dyom:account",resourceRoot,function(action,name,password)
+    local p = client
+    local s = sessions[p]
+    if source ~= resourceRoot or not s then return end
+    local function allowed(fn)
+        return hasObjectPermissionTo(getThisResource(),"function."..fn,true)
+    end
+    if action == "logout" then
+        if s.state ~= "menu" or not G.authorized(p) then return end
+        if not allowed("logOut") then return message(p,"acl") end
+        if not logOut(p) then return message(p,"logoutFailed") end
+        return syncAccount(p)
+    end
+    if s.state ~= "login" or account(p) then return end
+    if action ~= "login" and action ~= "register" then return end
+    if limited(p) then return message(p,"limit") end
+    if type(name) ~= "string" or #name < 1 or #name > 64 or name:find("%c")
+        or type(password) ~= "string" or #password < 1 or #password > 128 or password:find("%z") then
+        return message(p,"invalid")
+    end
+    if not allowed("logIn") then return message(p,"acl") end
+    local a
+    if action == "register" then
+        if not cfg.registration then return message(p,"closed") end
+        if not name:match("^[%w_.%-]+$") or #name < 3 or #name > 32 or #password < 8 then
+            return message(p,"format")
+        end
+        if not allowed("addAccount") then return message(p,"acl") end
+        a = addAccount(name,password)
+        if not a then return message(p,"createFailed") end
+    else
+        a = getAccount(name)
+    end
+    if not a or not logIn(p,a,password) then
+        return message(p,action == "register" and "created" or "invalid")
+    end
+    attempts[getPlayerSerial(p)] = nil
+    syncAccount(p)
+end)
+
+addEventHandler("onPlayerWasted",root,function()
+    local p = source
+    local s = sessions[p]
+    if not s or (s.state ~= "login" and s.state ~= "menu" and s.state ~= "editor") then return end
+    setTimer(function()
+        if sessions[p] ~= s or not isPedDead(p) or DyomCore.occupied(p) then return end
+        if spawn(p,s.editor or 0) then visible(p,s.editor ~= nil) end
+    end,1000,1)
+end)
+
+addEventHandler("onPlayerQuit",root,function() sessions[source] = nil end)
+addEventHandler("onResourceStart",resourceRoot,function()
+    setGameType("DYOM "..getResourceInfo(getThisResource(),"version"))
+end)
+addEventHandler("onResourceStop",resourceRoot,function()
+    for p in pairs(sessions) do
+        if isElement(p) then
+            visible(p,true)
+            setElementDimension(p,0)
+            setCameraTarget(p,p)
+        end
+    end
+end,true,"low-100")

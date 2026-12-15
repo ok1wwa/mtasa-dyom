@@ -23,6 +23,7 @@ function triggerClientEvent(_,event,_,id,kind)
     if event=="dyom:trafficFindSpawn" then requests[#requests+1]=kind end
 end
 dofile("traffic.lua")
+dofile("tests/support/session.lua")
 dofile("server_traffic.lua")
 local host,guest={x=200},{x=2}
 DyomTraffic._onMissionValidated({objectives={{type="wait"},{type="setTraffic",trafficEnabled=false},

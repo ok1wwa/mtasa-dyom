@@ -106,7 +106,7 @@ end
 
 -- The player stands in an arrow and presses E (client/enex.lua): go through it.
 addEvent("dyom:enexUse", true)
-addEventHandler("dyom:enexUse", resourceRoot, function(marker)
+DyomGame.on("dyom:enexUse", resourceRoot, function(marker)
     local player = client
     if source ~= resourceRoot or not player or not isElement(marker) then return end
     if isPedInVehicle(player) or isPedDead(player) then return end
@@ -135,6 +135,6 @@ end)
 
 addEventHandler("onPlayerQuit", root, function() cooldown[source] = nil end)
 
-addCommandHandler("dyomenex", function(player)
+DyomGame.command("dyomenex", function(player)
     outputChatBox(("[DYOM] %d entrances are built in; every mission gets them."):format(#loadPairs()), player, 255, 220, 40)
 end)
