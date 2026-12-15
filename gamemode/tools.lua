@@ -135,6 +135,22 @@ function T.hideHUD(enabled)
     end
 end
 
+-- GTA can report ground contact before it delivers the fall damage event.
+local landing
+local function updateLanding()
+    if not T.available() or isPedInVehicle(localPlayer) or isPedWearingJetpack(localPlayer)
+        or isElementInWater(localPlayer) then
+        landing=nil
+    elseif isPedOnGround(localPlayer) then
+        local now=getTickCount()
+        landing.groundedAt=landing.groundedAt or now
+        if (now-landing.groundedAt)%4294967296>=300 then landing=nil end
+    else
+        landing.groundedAt=nil
+    end
+end
+addEventHandler("onClientPlayerSpawn",localPlayer,function() landing=nil end)
+
 local function stopFlight()
     if not flight then return end
     setElementCollisionsEnabled(localPlayer,flight.collisions)
@@ -143,6 +159,8 @@ local function stopFlight()
     flight=nil
 end
 function T.fly(mode)
+    if mode then landing=nil
+    elseif flight then landing={} end
     stopFlight()
     T.state.fly=mode
     if not mode then return end
@@ -159,6 +177,7 @@ function T.fly(mode)
 end
 local function axis(pos,neg) return (getKeyState(pos) and 1 or 0)-(getKeyState(neg) and 1 or 0) end
 addEventHandler("onClientPreRender",root,function(ms)
+    if landing then updateLanding() end
     if not flight then return end
     if not T.available() or isPedInVehicle(localPlayer) or isPedWearingJetpack(localPlayer) then return T.fly(nil) end
     if isElementFrozen(localPlayer) then return end
@@ -188,8 +207,12 @@ addEventHandler("onClientPreRender",root,function(ms)
         setElementVelocity(localPlayer,dx/50,dy/50,dz/50)
     end
 end)
-addEventHandler("onClientPlayerDamage",localPlayer,function()
-    if T.state.god and T.available() then cancelEvent() end
+function T.invulnerable()
+    return (flight~=nil or T.state.god==true) and T.available()
+end
+addEventHandler("onClientPlayerDamage",localPlayer,function(_,cause)
+    -- Once flight is off, only the landing itself (GTA damage ID 54) is safe.
+    if T.invulnerable() or (landing and cause==54 and T.available()) then cancelEvent() end
 end)
 
 function T.cameraTeleport(f)
@@ -237,6 +260,7 @@ local function release()
     stopCamera()
     T.hideHUD(false)
     stopFlight()
+    landing=nil
     releaseWorld()
     if not test and T.state.traffic then dyomTrafficPreview(false) end
     T.state,T.refs,T.objective={},nil,nil
