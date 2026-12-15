@@ -152,10 +152,36 @@ end)
 addEventHandler("onClientResourceStart",resourceRoot,function()
     triggerServerEvent("dyom:ready",resourceRoot)
 end)
-addEventHandler("dyom:started",resourceRoot,function()
+local confirmAt,returning,hosting
+addEventHandler("dyom:started",resourceRoot,function(host,guests)
+    confirmAt,returning=nil,false
+    hosting=host==localPlayer and guests and #guests>0
     H.closeLegacy()
     H.leave()
 end,true,"high+20")
+addEventHandler("dyom:ended",resourceRoot,function()
+    -- Let the editor and mission scripts finish cleanup before closing a test.
+    local requested=returning
+    confirmAt,returning=nil,false
+    if requested then DyomEditorApi.returnHome(true) end
+end,true,"low-100")
+
+local function confirming()
+    return confirmAt and (getTickCount()-confirmAt)%4294967296<8000
+end
+
+bindKey("f1","down",function()
+    if not H.loggedIn() or returning or isMTAWindowActive() or guiGetInputEnabled()
+        or DyomEditorApi.promptOpen() or getKeyState("lctrl") or getKeyState("rctrl")
+        or getKeyState("lalt") or getKeyState("ralt") then return end
+    if not DyomEditorApi.testing() then return DyomEditorApi.returnHome() end
+    if not confirming() then
+        confirmAt=getTickCount()
+        return
+    end
+    confirmAt=nil
+    returning=triggerServerEvent("dyom:stop",resourceRoot)
+end)
 addEventHandler("onClientResourceStop",resourceRoot,H.leave,true,"high+20")
 addEventHandler("onClientPlayerDamage",localPlayer,function() if page then cancelEvent() end end)
 
@@ -266,6 +292,14 @@ local function drawMenu()
 end
 
 addEventHandler("onClientRender",root,function()
+    if confirming() then
+        local title=hosting and tr("End the mission for everyone?", "Zakończyć misję dla wszystkich?")
+            or tr("Leave the mission?", "Opuścić misję?")
+        rect(w/2-195,h-104,390,72,dark)
+        label(title,w/2-190,h-98,380,28,white,1.15,"center")
+        label(tr("Press F1 again to return to the menu","Naciśnij ponownie F1, aby wrócić do menu"),
+            w/2-190,h-68,380,26,mint,1,"center")
+    end
     if not page then return end
     buttons={}
     rect(0,0,w,h,tocolor(5,12,24,75+math.floor(180*(P.opacity or 1))))

@@ -26,6 +26,7 @@ When upgrading from 0.9.5, replace `meta.xml` as well as the scripts, then run `
 
 - Sign in with an account on **this server** or create one. Use Tab to move between fields and Enter to submit. Only the username can be remembered. An existing MTA login survives a resource restart.
 - Chat stays hidden in the login and main menus. Entering the editor or a mission restores your prior chat visibility.
+- **F1** returns to the main menu from the editor, mission list or Legacy browser. During a mission or test, press F1 again within eight seconds to confirm. If the host leaves, the session ends for everyone. F6 ends a test and returns to the editor.
 - **Play missions** opens the local library. **My missions** filters by the signed-in author. **DYOM Legacy** opens the original .dat browser.
 - **Mission editor**, **Co-op**, **Replays** and **Settings** open the corresponding editor pages. F7 or `/dyom` opens or closes the editor. Its private dimension stays reserved during F5 tests. A session started from the editor returns there, a session started from the main menu returns to the menu. Use `/exitmission` to leave a mission.
 - A disconnected guest can sign back into the same account on the same device within 10 minutes and select **Rejoin**, or use `/dyomrejoin`. Log out from the main menu.

@@ -8,6 +8,11 @@ local function exercise(width,height,lang)
     local function noop() end
     addCommandHandler,cancelEvent=noop,noop
     local function no() return false end
+    local home,testing,returns,confirmed
+    function bindKey(key,state,handler)
+        if key=="f1" and state=="down" then home=handler end
+    end
+    guiGetInputEnabled=no
     addEvent,guiEditSetMaxLength,guiFocus,setPlayerHudComponentVisible=noop,noop,noop,noop
     isPlayerHudComponentVisible,isMTAWindowActive,getCursorPosition=no,no,no
     getKeyState=no
@@ -113,6 +118,10 @@ local function exercise(width,height,lang)
         assert(clicks==before+1,"expected one sound for "..en)
     end
     DyomEditorApi={promptOpen=no,listOpen=no,resetAccount=noop}
+    DyomEditorApi.testing=function() return testing end
+    DyomEditorApi.returnHome=function(ok)
+        returns,confirmed=(returns or 0)+1,ok
+    end
     dofile("gamemode/config.lua")
     dofile("client/editor_audio.lua")
     dofile("gamemode/panoramas.lua")
@@ -121,6 +130,8 @@ local function exercise(width,height,lang)
     emit("onClientResourceStart")
     assert(sent["dyom:ready"])
     emit("dyom:screen","login",nil,"Local",22003)
+    home()
+    assert(not returns and not sent["dyom:stop"])
     assert(cursor and not chat and mode=="no_binds" and edits[2].masked and not edits[3].visible)
     emit("onClientKey","tab",true)
     assert(focused==edits[2])
@@ -196,9 +207,44 @@ local function exercise(width,height,lang)
     assert(not chat and blocked)
     emit("dyom:screen","editor")
     assert(not chat and not blocked)
+    guiGetInputEnabled=function() return true end
+    home()
+    assert(not returns)
+    guiGetInputEnabled=no
+    home()
+    assert(returns==1 and not confirmed)
+
+    testing=true
+    emit("dyom:started",localPlayer,{{}})
+    home()
+    draw()
+    local warning=lang=="pl" and "Zakończyć misję dla wszystkich?" or "End the mission for everyone?"
+    assert(text[warning] and not sent["dyom:stop"])
+    tick(8000)
+    assert(not text[warning])
+    home()
+    assert(not sent["dyom:stop"])
+    home()
+    assert(sent["dyom:stop"] and returns==1)
+    sent["dyom:stop"]=nil
+    home()
+    home()
+    assert(not sent["dyom:stop"])
+    testing=false
+    emit("dyom:ended")
+    assert(returns==2 and confirmed)
+
+    testing=true
+    emit("dyom:started",{}, {})
+    home()
+    draw()
+    assert(text[lang=="pl" and "Opuścić misję?" or "Leave the mission?"])
+    testing=false
+    emit("dyom:ended")
+    assert(returns==2 and not sent["dyom:stop"])
 end
 exercise(800,600,"pl")
 exercise(1920,1080,"en")
 exercise(2560,1080,"en")
 exercise(3840,2160,"pl")
-print("Login, 10 camera paths, pause, click sounds, centered menu and logout passed.")
+print("Login, 10 camera paths, pause, click sounds, centered menu, F1 and logout passed.")

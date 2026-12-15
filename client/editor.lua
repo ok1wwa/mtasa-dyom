@@ -3032,6 +3032,7 @@ local function buildList()
         DyomHome.mine=nil
         restoreEditorCursor()
     end
+    listGui.close = closeList
 
     button(w, "Play", 10, 242, 63, function()
         local m = current(); if not m then return end
@@ -3272,7 +3273,7 @@ addCommandHandler("dyompreviews", function()
     if editor.active and not editor.testing then rebuildPreview(); outputChatBox("[DYOM] previews rebuilt.",120,220,255) end
 end)
 
-addCommandHandler("dyom", function()
+function editor.toggle(confirmed)
     if not DyomHome.loggedIn() or DyomHome.legacyOpen() then return end
     if PackageEditor.isOpen() then return PackageEditor.close() end
     if P.isOpen() then return P.close() end
@@ -3287,7 +3288,7 @@ addCommandHandler("dyom", function()
         editor.resetHistory()
         if #DyomDrafts.list()>0 then say("Local drafts available. Type /dyomdraft to list them.") end
     end
-    if editor.active and not editor.guard("close") then return end
+    if editor.active and not editor.guard("close",confirmed) then return end
     if not editor.active then DyomHome.leave() end
     editor.active = not editor.active
     triggerServerEvent("dyom:editor", resourceRoot, editor.active)
@@ -3308,17 +3309,18 @@ addCommandHandler("dyom", function()
         DyomMissionModels.release()
         say("Editor OFF.")
     end
-end)
+end
+addCommandHandler("dyom", function() editor.toggle() end)
 
-local function openEditorWithKey()
-    if editor.testing or isMTAWindowActive() or guiGetInputEnabled()
+local function toggleEditorWithKey()
+    if editor.testing or choosingMenuKey or isMTAWindowActive() or guiGetInputEnabled()
         or layout.blocked() or dyomCutsceneActive or dyomCameraBusy()
         or dyomObjectEditorBusy() or dyomCarrecBusy()
         or getKeyState("lctrl") or getKeyState("rctrl") or getKeyState("lalt") or getKeyState("ralt") then return end
-    executeCommandHandler("dyom")
+    editor.toggle()
 end
 
-bindKey("f7","down",openEditorWithKey)
+bindKey("f7","down",toggleEditorWithKey)
 
 addCommandHandler("missions", function()
     if not DyomHome.loggedIn() or DyomHome.legacyOpen() then return end
@@ -3344,8 +3346,8 @@ local function exitWithKey()
 end
 bindKey(exitKey,"down",exitWithKey)
 addCommandHandler("dyomexitkey",function(_,key)
-    if not key or key:lower() == "f8" or key:lower() == "f5" or key:lower() == "f7" or key:lower() == menuKey then
-        return say("Usage: /dyomexitkey <key>. F5, F7, F8 and the editor menu key are reserved.")
+    if not key or key:lower() == "f1" or key:lower() == "f8" or key:lower() == "f5" or key:lower() == "f7" or key:lower() == menuKey then
+        return say("Usage: /dyomexitkey <key>. F1, F5, F7, F8 and the editor menu key are reserved.")
     end
     if key:lower() == exitKey:lower() then return end
     if bindKey(key,"down",exitWithKey) then
@@ -3380,7 +3382,7 @@ local function toggleEditorMenu()
 end
 
 local reservedMenuKeys = {
-    escape=true, f4=true, f5=true, f7=true, f8=true, enter=true, num_enter=true,
+    escape=true, f1=true, f4=true, f5=true, f7=true, f8=true, enter=true, num_enter=true,
     backspace=true, space=true, x=true, delete=true,
     b=true, v=true, z=true, y=true, home=true, ["end"]=true, f=true, g=true, r=true, w=true, a=true, s=true, d=true, e=true, q=true, c=true,
     arrow_u=true, arrow_d=true, arrow_l=true, arrow_r=true, pgup=true, pgdn=true,
@@ -3596,6 +3598,12 @@ local function selectedRow(group)
 end
 
 DyomEditorApi = {
+    returnHome = function(confirmed)
+        if DyomHome.legacyOpen() then DyomHome.closeLegacy() end
+        if DyomEditorApi.listOpen() then listGui.close() end
+        if not editor.active then return end
+        if confirmed then editor.toggle(true) else toggleEditorWithKey() end
+    end,
     resetAccount = function()
         if isElement(listGui.window) then guiSetVisible(listGui.window,false) end
         if gui.window then
