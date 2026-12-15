@@ -14,7 +14,10 @@ function dxCreateScreenSource() resources=resources+1; return {} end
 dxCreateShader=dxCreateScreenSource
 function destroyElement() resources=resources-1 end
 function dxSetShaderValue(_,key,...) values[key]={...}; return true end
-function dxUpdateScreenSource() return true end
+local captures,aiming,weapon = 0,false,34
+function getPedControlState(_,control) return control=="aim_weapon" and aiming end
+function getPedWeapon() return weapon end
+function dxUpdateScreenSource() captures=captures+1; return true end
 function dxDrawImage() draws=draws+1 end
 function addEventHandler(event,_,fn) handlers[event]=fn end
 function removeEventHandler(event,_,fn) assert(handlers[event]==fn); handlers[event]=nil end
@@ -44,10 +47,27 @@ assert(v.fov()==120 and camera.vehicle==120 and v.compactHud() and writes==2)
 handlers.onClientHUDRender()
 handlers.onClientRender()
 assert(draws==4 and math.abs(values.hudScale[1]-values.hudScale[2])<1e-6)
+aiming=true
+for _,id in ipairs({34,35,36,43}) do
+    weapon=id
+    handlers.onClientHUDRender()
+    handlers.onClientRender()
+    assert(captures==2 and draws==4 and v.compactHud() and writes==2)
+end
+weapon=34
+aiming=false
+handlers.onClientHUDRender()
+handlers.onClientRender()
+assert(captures==4 and draws==8)
+weapon=24
+aiming=true
+handlers.onClientHUDRender()
+handlers.onClientRender()
+assert(captures==6 and draws==12)
 function isPlayerMapVisible() return true end
 handlers.onClientHUDRender()
 handlers.onClientRender()
-assert(draws==4)
+assert(captures==6 and draws==12)
 v.compactHud(false)
 assert(resources==0 and not next(handlers) and prefs.compactHud=="false")
 function dxCreateShader() return false end

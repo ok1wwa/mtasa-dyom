@@ -9,8 +9,14 @@ local corners = {
     {1,1,0.43,0.24}, -- area and vehicle
 }
 
+-- GTA draws full-screen masks in the same pass as the HUD. Scaling just
+-- their corners breaks the continuous image around the centre of the screen.
+local fullScreenViews = {[34]=true,[35]=true,[36]=true,[43]=true}
 local function captureScene()
-    ready = not isPlayerMapVisible() and not isMTAWindowActive() and dxUpdateScreenSource(scene,true)
+    ready = false
+    if isPlayerMapVisible() or isMTAWindowActive() then return end
+    if getPedControlState(localPlayer,"aim_weapon") and fullScreenViews[getPedWeapon(localPlayer)] then return end
+    ready = dxUpdateScreenSource(scene,true)
 end
 
 local function drawHud()
