@@ -1,5 +1,11 @@
-DYOM MTA 0.9.5.9 – Gamemode Foundation
+DYOM MTA 0.9.5.10 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.10
+- Po kliknięciu Losuj online w DYOM Legacy zobaczysz status pobierania
+  i numer próby. Przycisk pozostaje nieaktywny do końca ładowania.
+  W razie błędu komunikat pojawi się nad przyciskami. Gracze w lobby
+  kooperacji także widzą, że trwa ładowanie losowej misji.
 
 Zmiany w 0.9.5.9
 - W Optional: Player znajdziesz cel Pager. Wybierz jeden z trzech

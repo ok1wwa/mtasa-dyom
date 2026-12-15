@@ -25,6 +25,7 @@ local RANDOM = {
 }
 
 local busy = {}
+local notify = DyomCore.randomStatus
 
 local function say(p,text,r,g,b)
     if isElement(p) then outputChatBox("[Legacy] " .. text,p,r or 255,g or 220,b or 120) end
@@ -90,21 +91,31 @@ local function remember(key)
 end
 setTimer(sweep,60000,0)
 
+local function launch(p,mission)
+    (DyomCore.startForLobby or DyomCore.start)(p,mission,false)
+    if not DyomCore.running[p] then notify(p,"unavailable") end
+end
+
 local function playLocal(p,reason)
+    notify(p,"fallback")
     local files = {}
     for _,name in ipairs(pathListDir("legacy") or {}) do
         local stem = name:match("^(.+)%.[dD][aA][tT]$")
         if stem and stem:match("^[%w_%-]+$") then files[#files+1] = stem end
     end
-    if #files == 0 then return say(p,reason .. " No local .dat missions to play instead.") end
+    if #files == 0 then
+        notify(p,"failed")
+        return say(p,reason .. " No local .dat missions to play instead.")
+    end
     for _ = 1,#files do
         local key = table.remove(files,math.random(#files))
         local mission = DyomLegacy.load(key)
         if mission then
             say(p,reason .. " Playing a random local mission instead: " .. mission.name)
-            return (DyomCore.startForLobby or DyomCore.start)(p,mission,false)
+            return launch(p,mission)
         end
     end
+    notify(p,"failed")
     say(p,reason .. " No local .dat mission could be loaded.")
 end
 
@@ -117,7 +128,7 @@ end
 -- The list page (Rainbomizer's first step) is only read to learn the newest mission ID.
 local newestId
 local serverOffline     -- the server itself cannot reach the website: let the player's game download
-local clientJobs = {}   -- [player] = true while their game is downloading a mission for them
+local clientJobs = {}   -- each client download owns its timeout
 
 -- checks, saves and plays a downloaded .dat; returns false when it is not a playable mission (try another one)
 local function useMission(p,id,data)
@@ -130,32 +141,41 @@ local function useMission(p,id,data)
     end
     if not DyomPackages.write("legacy/"..key..".dat",data) then
         finish(p)
+        notify(p,"save")
         say(p,"Could not save the downloaded mission (legacy folder not writable).")
         return nil
     end
     DyomLegacy.remember(key,entry)
     remember(key)
     finish(p)
-    if DyomCore.running[p] then say(p,"Finish your current mission first."); return true end
+    if DyomCore.running[p] then
+        notify(p,"unavailable")
+        say(p,"Finish your current mission first.")
+        return true
+    end
     say(p,("Random DYOM mission #%s: %s by %s"):format(id,mission.name,tostring(entry.author or "?")),120,255,120)
     if #entry.skipped > 0 then
         say(p,("%d feature(s) of this mission are not supported yet (/dyomlegacycheck lists them)."):format(#entry.skipped))
     end
     -- a co-op lobby plays the random mission together
-    ;(DyomCore.startForLobby or DyomCore.start)(p,mission,false)
+    launch(p,mission)
     return true
 end
 
 -- hand the download to the player's game (MTA asks the player once to allow the website)
 local function askClient(p)
-    clientJobs[p] = true
+    local token = {}
+    clientJobs[p] = token
     busy[p] = true
+    notify(p,"loading")
     triggerClientEvent(p,"dyom:legacyRandomClient",resourceRoot,newestId or RANDOM.NEWEST_ID)
     -- the game may never answer (closed, prompt ignored): free the player after two minutes
     setTimer(function()
-        if clientJobs[p] then
+        if clientJobs[p] == token then
             clientJobs[p] = nil
             finish(p)
+            triggerClientEvent(p,"dyom:legacyRandomDone",resourceRoot)
+            notify(p,"timeout")
             say(p,"The random mission download timed out.")
         end
     end,120000,1)
@@ -167,6 +187,7 @@ local function tryMission(p,tries)
         finish(p)
         return playLocal(p,"Could not get a playable mission from the DYOM website.")
     end
+    notify(p,"download",tries,RANDOM.ATTEMPTS)
     local id = tostring(math.random(1,newestId or RANDOM.NEWEST_ID))
     fetch("download/" .. id .. "?slot=1",function(data,status)
         if not isElement(p) then return finish(p) end
@@ -199,10 +220,17 @@ end
 
 function DyomLegacy.playRandom(p)
     if not isElement(p) or busy[p] then return end
-    if DyomCore.running[p] then return say(p,"Finish your current mission first.") end
-    if isPedInVehicle(p) then return say(p,"Exit your vehicle before starting a mission.") end
+    if DyomCore.running[p] then
+        notify(p,"unavailable")
+        return say(p,"Finish your current mission first.")
+    end
+    if isPedInVehicle(p) then
+        notify(p,"vehicle")
+        return say(p,"Exit your vehicle before starting a mission.")
+    end
     local waiting,hasLobby = DyomCore.lobbyPending(p)
     if waiting then
+        notify(p,"waiting")
         return say(p,"Waiting for " .. waiting .. " to accept the invitation (/dyomjoin) - or cancel with /dyomdecline.")
     end
     if not hasLobby and #getElementsByType("player") > 1 then

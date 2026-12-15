@@ -3,7 +3,7 @@ DyomCoop={}
 local C=DyomCoop
 local missions,players,members={},{},{}
 local lobby,mission,player,randomSkins
-local picker,page,message,confirm
+local picker,page,message,confirm,guestStatus
 local perPage=6
 
 local function name(p)
@@ -33,7 +33,7 @@ end
 
 function C.reset()
     missions,players,members={},{},{}
-    lobby,mission,player,randomSkins=nil,nil,nil,false
+    lobby,mission,player,randomSkins,guestStatus=nil,nil,nil,false,nil
     picker,message,confirm=nil,nil,nil
 end
 
@@ -56,12 +56,19 @@ end)
 addEvent("dyom:lobby",true)
 addEventHandler("dyom:lobby",resourceRoot,function(rows,info)
     local wasGuest=guest()
+    if not info or not lobby or lobby.host~=info.host then guestStatus=nil end
     members,lobby=rows or {},info
     if lobby then randomSkins=lobby.randomSkins end
     message,confirm=nil,nil
     if guest() or (picker=="mission" and lobby) then picker=nil end
     if DyomHome.coopOpen() then updatePlayers() end
     if guest() and not wasGuest then DyomHome.joinedCoop() end
+end)
+
+addEventHandler("dyom:legacyRandomStatus",resourceRoot,function(host,code,attempt,total)
+    if guest() and lobby.host==host then
+        guestStatus=DyomRandom.translate(code,attempt,total)
+    end
 end)
 
 addEvent("dyom:coopError",true)
@@ -160,11 +167,13 @@ function C.draw(ui,x,y)
     local hint=errorText and tr(unpack(errorText)) or guest() and tr("Waiting for the host","Oczekiwanie na gospodarza")
         or joined==1 and #members>0 and tr(unpack(errors.wait)) or ""
     local actions=bottom-(lobby and 129 or 98)
-    label(hint,x,hosting and actions-32 or bottom-116,w,26,ui.soft,1,"center")
+    local status=guestStatus or hosting and (DyomRandom.loading or message=="starting") and DyomRandom.message
+    label(status or hint,x,hosting and actions-32 or bottom-116,w,26,status and ui.gold or ui.soft,1,"center")
     if hosting then
         local half=(w-8)/2
         button("invite",tr("Invite","Zaproś"),x,actions,half,37,"row")
-        button("start",tr("Start co-op","Rozpocznij"),x+half+8,actions,half,37,joined>1 and "main" or "row")
+        if DyomRandom.loading then ui.loading(x+half+8,actions,half,37)
+        else button("start",tr("Start co-op","Rozpocznij"),x+half+8,actions,half,37,joined>1 and "main" or "row") end
     end
     if lobby then
         local leave=hosting and tr("Cancel lobby","Anuluj lobby") or tr("Leave lobby","Opuść lobby")
@@ -210,6 +219,7 @@ function C.choose(id)
     elseif id=="start" then
         for _,row in ipairs(members) do
             if row.joined then
+                DyomRandom.dismissError()
                 message="starting"
                 triggerServerEvent("dyom:startCoop",resourceRoot)
                 return
