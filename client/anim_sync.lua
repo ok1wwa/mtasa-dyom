@@ -9,9 +9,6 @@ addEvent("dyom:clock", true)
 addEventHandler("dyom:clock", resourceRoot, function(serverTick)
     if type(serverTick) == "number" then offset = serverTick - getTickCount() end
 end)
-addEventHandler("onClientResourceStart", resourceRoot, function()
-    triggerServerEvent("dyom:clockAsk", resourceRoot)
-end)
 
 local function replay(ped)
     local a = getElementData(ped, "dyom:anim")

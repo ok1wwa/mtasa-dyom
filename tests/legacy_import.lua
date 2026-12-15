@@ -5,6 +5,7 @@ function getTickCount() return 100 end
 function hash(_,s) return s end
 DyomCore={running={},clean=function(m) return m end}
 dofile("options.lua")
+dofile("tests/support/session.lua")
 dofile("server_legacy.lua")
 local L=DyomLegacy
 local bytes

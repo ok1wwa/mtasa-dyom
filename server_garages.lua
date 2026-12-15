@@ -24,7 +24,7 @@ local function validGarage(id)
 end
 
 addEvent("dyom:garagesNear", true)
-addEventHandler("dyom:garagesNear", resourceRoot, function(list)
+DyomGame.on("dyom:garagesNear", resourceRoot, function(list)
     if source ~= resourceRoot or not client or type(list) ~= "table" or #list > 8 then return end
     local now = getTickCount()
     for _, id in ipairs(list) do
@@ -58,7 +58,7 @@ end, 1000, 0)
 
 -- a player who joins later learns which doors are removed
 addEvent("dyom:garagesReady", true)
-addEventHandler("dyom:garagesReady", resourceRoot, function()
+DyomGame.on("dyom:garagesReady", resourceRoot, function()
     if source ~= resourceRoot or not client then return end
     for id in pairs(stuck) do triggerClientEvent(client, "dyom:garageStuck", resourceRoot, id) end
 end)
@@ -70,7 +70,7 @@ end
 
 -- the driver's game reports the car standing inside a Pay 'n' Spray
 addEvent("dyom:payNSpray", true)
-addEventHandler("dyom:payNSpray", resourceRoot, function(id)
+DyomGame.on("dyom:payNSpray", resourceRoot, function(id)
     if source ~= resourceRoot or not client or not validGarage(id) or not SPRAY[id] or spraying[id] then return end
     local player = client
     local vehicle = getPedOccupiedVehicle(player)

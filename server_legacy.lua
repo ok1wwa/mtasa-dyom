@@ -1381,7 +1381,7 @@ local function sendLegacyList(p)
 end
 
 -- /dyomlegacycheck: loads every .dat in the legacy folder and prints the full result (errors and unsupported features)
-addCommandHandler("dyomlegacycheck",function(p)
+DyomGame.command("dyomlegacycheck",function(p)
     local function say(text,r,g,b) outputChatBox(text,p,r or 255,g or 220,b or 120) end
     local files = datFiles()
     if #files == 0 then return say("[Legacy] No .dat files found in the legacy folder (or not listed in meta.xml).") end
@@ -1400,13 +1400,13 @@ addCommandHandler("dyomlegacycheck",function(p)
 end)
 
 addEvent("dyom:legacyRequest",true)
-addEventHandler("dyom:legacyRequest",resourceRoot,function()
+DyomGame.on("dyom:legacyRequest",resourceRoot,function()
     if source ~= resourceRoot or not client then return end
     sendLegacyList(client)
 end)
 
 addEvent("dyom:legacyPlay",true)
-addEventHandler("dyom:legacyPlay",resourceRoot,function(key)
+DyomGame.on("dyom:legacyPlay",resourceRoot,function(key)
     if source ~= resourceRoot or not client or type(key) ~= "string" then return end
     if isPedInVehicle(client) then return outputChatBox("[Legacy] Exit your vehicle before starting a mission.",client,255,220,120) end
     local name = key:match("^legacy:([%w_%-]+)$")
@@ -1595,7 +1595,7 @@ DyomLegacy.objective.legacySeat = function(s,o,p)
 end
 
 addEvent("dyom:legacyWalkDone",true)
-addEventHandler("dyom:legacyWalkDone",resourceRoot,function(id)
+DyomGame.on("dyom:legacyWalkDone",resourceRoot,function(id)
     if source ~= resourceRoot or not client then return end
     local s = DyomCore.running[client]
     if not s or not s.legacy or s.legacyWalkId ~= id then return end

@@ -1,0 +1,111 @@
+-- Real 0.9.5 account gate, runtime and dimension allocation; only MTA is simulated.
+local events,commands,timers=assert(loadfile("tests/support/coop_server.lua"))("gamemode")
+local accounts,players={},{}
+local noop=function() end
+local function no() return false end
+getElementsByType=function() return players end
+function getServerName() return "Local" end
+function getServerPort() return 22003 end
+function getPlayerAccount(p) return p.account end
+function getAccountName(a) return a.name end
+function getAccount(name) return accounts[name] end
+function addAccount(name,pass)
+    if accounts[name] then return false end
+    accounts[name]={name=name,pass=pass}
+    return accounts[name]
+end
+function logIn(p,a,pass)
+    if pass~=a.pass then return false end
+    p.account=a
+    return true
+end
+function logOut(p) p.account=nil; return true end
+function setElementFrozen(p,b) p.frozen=b end
+function setElementCollisionsEnabled(p,b) p.collisions=b end
+function setElementAlpha(p,n) p.alpha=n end
+function setElementDimension(p,n) p.dim=n end
+function triggerClientEvent(p,ev,_,value)
+    if ev=="dyom:screen" then p.screen=value; p.shown=(p.shown or 0)+1 end
+    if ev=="dyom:accountResult" then p.error=value end
+    if ev=="dyom:invitePrompt" then p.invited=true end
+    return true
+end
+function isPedDead(p) return p.dead end
+function spawnPlayer(p,x,y,z,rot,skin,int,dim)
+    p.dim,p.dead=dim,false
+    return true
+end
+local deny
+isGuestAccount,isElementAttached=no,no
+function hasObjectPermissionTo(_,right,default) return right~=deny and default end
+setPedAnimation,setElementModel,setElementVelocity=noop,noop,noop
+local function emit(p,event,...)
+    source,client=resourceRoot,p
+    events["dyom:"..event](...)
+end
+local function join(n)
+    local p={name=n}
+    players[#players+1]=p
+    emit(p,"ready")
+    assert(p.screen=="login" and p.frozen and p.alpha==0 and not p.collisions)
+    return p
+end
+local host,guest=join("Host"),join("Guest")
+emit(host,"editor",true)
+assert(host.dim==0 and not DyomGame.authorized(host))
+emit(host,"invite",DyomCore.RANDOM_KEY,guest)
+assert(not guest.invited)
+commands.dyomrejoin(host)
+deny="function.addAccount"
+emit(host,"account","register","Chris","test-pass")
+assert(host.error=="acl" and not accounts.Chris)
+deny=nil
+DyomConfig.registration=false
+emit(host,"account","register","Chris","test-pass")
+assert(host.error=="closed" and not accounts.Chris)
+DyomConfig.registration=true
+emit(host,"account","register","Chris","short")
+assert(host.error=="format")
+emit(host,"account","register","Chris","test-pass")
+assert(host.screen=="menu" and DyomGame.authorized(host))
+emit(host,"invite",DyomCore.RANDOM_KEY,guest)
+assert(not guest.invited,"a guest with no account was invited")
+emit(host,"account","logout")
+assert(host.screen=="login" and not DyomGame.authorized(host))
+for i=1,DyomConfig.attempts do emit(host,"account","login","Chris","wrong") end
+assert(host.error=="invalid")
+emit(host,"account","login","Chris","test-pass")
+assert(host.error=="limit" and not host.account)
+timers[30000]()
+emit(host,"account","login","Chris","test-pass")
+emit(guest,"account","register","Eddie","test-pass")
+emit(host,"editor",true)
+assert(host.dim==100 and not host.frozen and host.collisions and host.alpha==255)
+emit(host,"account","logout")
+assert(host.account,"logout must not abandon an editor")
+local m={start={x=0,y=0,z=0,rot=0,int=0},player={skin=7,health=100,weapon=0,weapons=""},
+    vehicles={},peds={},pickups={},objectives={{type="countdown",timeLimit=0,seconds=10}}}
+local shown=host.shown
+DyomCore.start(host,m,false)
+assert(host.dim==101)
+emit(guest,"editor",true)
+assert(guest.dim==102,"editor dimension was reused during a test")
+emit(host,"ready")
+assert(host.dim==101,"repeated ready must not interrupt a session")
+DyomCore.start(host,m,false)
+assert(host.shown==shown,"retry showed menu")
+emit(host,"stop")
+assert(host.dim==100 and not host.frozen and host.shown==shown)
+emit(host,"editor",false)
+assert(host.screen=="menu" and host.dim==0 and host.frozen)
+emit(guest,"editor",false)
+emit(host,"invite",DyomCore.RANDOM_KEY,guest)
+assert(guest.invited)
+commands.dyomjoin(guest)
+DyomCore.startForLobby(host,m,false)
+assert(host.dim==100 and host.dim==guest.dim and guest.alpha==255)
+emit(guest,"stop")
+assert(guest.dim==0 and guest.frozen and host.dim==100)
+emit(host,"stop")
+assert(host.dim==0 and host.frozen and host.alpha==0)
+print("Local accounts, throttling, editor isolation, retry, co-op and return paths passed.")

@@ -182,7 +182,7 @@ end
 
 -- High-priority handler runs right BEFORE server.lua's dyom:skipCutscene handler
 addEvent("dyom:skipCutscene", true)
-addEventHandler("dyom:skipCutscene", resourceRoot, function(index)
+DyomGame.on("dyom:skipCutscene", resourceRoot, function(index)
     if source ~= resourceRoot or not client then return end
     local p = pendingAdvance[client]
     if p and p.idx == index and p.obj then
@@ -191,7 +191,7 @@ addEventHandler("dyom:skipCutscene", resourceRoot, function(index)
 end, false, "high")
 
 -- Low-priority handler restores original type in the exact same tick right AFTER server.lua
-addEventHandler("dyom:skipCutscene", resourceRoot, function()
+DyomGame.on("dyom:skipCutscene", resourceRoot, function()
     if source ~= resourceRoot or not client then return end
     restorePendingAdvance(client)
 end, false, "low")
@@ -588,7 +588,7 @@ end
 -- Client -> Server interaction events (damage, photo, shoot, touch)
 -------------------------------------------------------------------------------
 addEvent("dyom:objHit", true)
-addEventHandler("dyom:objHit", resourceRoot, function(el, damage, weapon)
+DyomGame.on("dyom:objHit", resourceRoot, function(el, damage, weapon)
     if source ~= resourceRoot or not client or not isElement(el) then return end
     local s = playerSession(client)
     if not s or not isLivingPlayer(client) or getElementDimension(client) ~= s.dim then return end
@@ -630,7 +630,7 @@ addEventHandler("dyom:objHit", resourceRoot, function(el, damage, weapon)
 end)
 
 addEvent("dyom:objPhotoTaken", true)
-addEventHandler("dyom:objPhotoTaken", resourceRoot, function(el, stageIdx)
+DyomGame.on("dyom:objPhotoTaken", resourceRoot, function(el, stageIdx)
     if source ~= resourceRoot or not client or not isElement(el) then return end
     local s = playerSession(client)
     if not s or not isLivingPlayer(client) or s.curAdvancing or s.curIdx ~= stageIdx then return end
@@ -650,7 +650,7 @@ addEventHandler("dyom:objPhotoTaken", resourceRoot, function(el, stageIdx)
 end)
 
 addEvent("dyom:objTouched", true)
-addEventHandler("dyom:objTouched", resourceRoot, function(el, stageIdx)
+DyomGame.on("dyom:objTouched", resourceRoot, function(el, stageIdx)
     if source ~= resourceRoot or not client or not isElement(el) then return end
     local s = playerSession(client)
     if not s or not isLivingPlayer(client) or s.curAdvancing or s.curIdx ~= stageIdx then return end

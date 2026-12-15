@@ -23,10 +23,15 @@ end
 local function closeWindow()
     if isElement(win) then destroyElement(win) end
     win = nil
-    showCursor(false)
+    showCursor(DyomHome.inMenu())
 end
 
+DyomHome = DyomHome or {}
+DyomHome.legacyOpen = function() return isElement(win) end
+DyomHome.closeLegacy = function() if isElement(win) then closeWindow() end end
+
 local function openWindow()
+    if not DyomHome.loggedIn() or DyomEditorApi.listOpen() or DyomEditorApi.testing() then return end
     if isElement(win) then return closeWindow() end
     local w, h = 560, 420
     win = guiCreateWindow((sw - w) / 2, (sh - h) / 2, w, h, "DYOM Legacy (experimental) - original .dat missions", false)

@@ -3,6 +3,14 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5 - Gamemode Foundation
+
+- DYOM now starts as an MTA gamemode. It owns spawn, sign-in, menu, editor dimensions and the return from a run. Disable competing spawn and camera resources when upgrading.
+- Added a central login and registration panel, Polish and English menu labels, ten moving panoramas with pause, and shortcuts to the local catalogue, author filter, Legacy, editor, co-op, replays and settings.
+- The server checks the local MTA account before processing gameplay commands and remote events. Registration can be disabled. The menu can remember the username.
+- Editor dimensions stay reserved across tests and retries. Reconnecting guests can resume from the menu on the same account and device. Closing an invitation now releases the dialog, timer and cursor.
+- Added server and client Lua regression tests for authentication, isolation, transitions, menu interaction and camera cleanup.
+
 ## 0.9.4 - Mission Assets
 
 ### Added

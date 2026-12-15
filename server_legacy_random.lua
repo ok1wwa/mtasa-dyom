@@ -218,15 +218,15 @@ function DyomLegacy.playRandom(p)
 end
 
 addEvent("dyom:legacyRandom",true)
-addEventHandler("dyom:legacyRandom",resourceRoot,function()
+DyomGame.on("dyom:legacyRandom",resourceRoot,function()
     if source ~= resourceRoot or not client then return end
     DyomLegacy.playRandom(client)
 end)
 
-addCommandHandler("dyomrandom",function(p) DyomLegacy.playRandom(p) end)
+DyomGame.command("dyomrandom",function(p) DyomLegacy.playRandom(p) end)
 
 -- /dyomnettest: can this server reach the internet, and the DYOM website? Prints the status of each request.
-addCommandHandler("dyomnettest",function(p)
+DyomGame.command("dyomnettest",function(p)
     local tests = {
         {"Internet (example.com)","https://example.com/"},
         {"DYOM website, HTTPS","https://dyom.gtagames.nl/download/89378?slot=1"},
@@ -250,7 +250,7 @@ end)
 
 -- a mission downloaded by the player's game
 addEvent("dyom:legacyRandomData",true)
-addEventHandler("dyom:legacyRandomData",resourceRoot,function(id,encoded)
+DyomGame.on("dyom:legacyRandomData",resourceRoot,function(id,encoded)
     if source ~= resourceRoot or not client or not clientJobs[client] then return end
     id = tonumber(id)
     if not id or id < 1 or id % 1 ~= 0 or type(encoded) ~= "string" or #encoded > RANDOM.MAX_BYTES*4/3+8 then return end
@@ -264,7 +264,7 @@ addEventHandler("dyom:legacyRandomData",resourceRoot,function(id,encoded)
 end)
 
 addEvent("dyom:legacyRandomFailed",true)
-addEventHandler("dyom:legacyRandomFailed",resourceRoot,function(reason)
+DyomGame.on("dyom:legacyRandomFailed",resourceRoot,function(reason)
     if source ~= resourceRoot or not client or not clientJobs[client] then return end
     local p = client
     clientJobs[p] = nil

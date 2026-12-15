@@ -130,33 +130,33 @@ for _, ev in ipairs({ "dyom:editor", "dyom:test", "dyom:playSaved", "dyom:stop" 
     addEvent(ev, true)
 end
 
-addEventHandler("dyom:editor", resourceRoot, function(active)
+DyomGame.on("dyom:editor", resourceRoot, function(active)
     if source ~= resourceRoot or not client then return end
     if active == false then
         endRecordingSession(client, false)
     end
 end)
 
-addEventHandler("dyom:test", resourceRoot, function()
+DyomGame.on("dyom:test", resourceRoot, function()
     if source ~= resourceRoot or not client then return end
     inMission[client] = true
     endRecordingSession(client, false)
 end)
 
-addEventHandler("dyom:playSaved", resourceRoot, function()
+DyomGame.on("dyom:playSaved", resourceRoot, function()
     if source ~= resourceRoot or not client then return end
     inMission[client] = true
     endRecordingSession(client, false)
 end)
 
-addEventHandler("dyom:stop", resourceRoot, function()
+DyomGame.on("dyom:stop", resourceRoot, function()
     if source ~= resourceRoot or not client then return end
     inMission[client] = nil
 end)
 
 addEvent("dyom:recStart", true)
-addEventHandler("dyom:recStart", resourceRoot, function(spec)
-    if source ~= resourceRoot or not client then return end
+DyomGame.on("dyom:recStart", resourceRoot, function(spec)
+    if source ~= resourceRoot or not client or not DyomGame.editing(client) then return end
     if isPedDead(client) then
         triggerClientEvent(client, "dyom:recAborted", resourceRoot, "Cannot record while dead.")
         return
@@ -234,7 +234,7 @@ addEventHandler("dyom:recStart", resourceRoot, function(spec)
 end)
 
 addEvent("dyom:recReset", true)
-addEventHandler("dyom:recReset", resourceRoot, function()
+DyomGame.on("dyom:recReset", resourceRoot, function()
     if source ~= resourceRoot or not client then return end
     local rec = activeSessions[client]
     if not rec or not isElement(rec.vehicle) then return end
@@ -248,7 +248,7 @@ addEventHandler("dyom:recReset", resourceRoot, function()
 end)
 
 addEvent("dyom:recEnd", true)
-addEventHandler("dyom:recEnd", resourceRoot, function()
+DyomGame.on("dyom:recEnd", resourceRoot, function()
     if source ~= resourceRoot or not client then return end
     endRecordingSession(client, false)
 end)
@@ -384,7 +384,7 @@ end)
 
 -- Client notifies server when the driver died, was jacked, or vehicle finished/wrecked
 addEvent("dyom:carrecClientStop", true)
-addEventHandler("dyom:carrecClientStop", resourceRoot, function(vehicle, brake)
+DyomGame.on("dyom:carrecClientStop", resourceRoot, function(vehicle, brake)
     if source ~= resourceRoot or not client or not isElement(vehicle) then return end
     if not activePlaybacks[vehicle] then return end
     if getElementSyncer(vehicle) ~= client or getElementDimension(client) ~= getElementDimension(vehicle) then return end

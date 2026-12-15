@@ -101,7 +101,3 @@ end
 addEventHandler("dyom:garageStuck", resourceRoot, function(id)
     if type(id) == "number" then removeDoor(id) end
 end)
-
-addEventHandler("onClientResourceStart", resourceRoot, function()
-    triggerServerEvent("dyom:garagesReady", resourceRoot)
-end)

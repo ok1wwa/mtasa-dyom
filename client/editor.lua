@@ -18,12 +18,20 @@ local invitePrompt
 local setCursor = showCursor
 local function showCursor(visible)
     -- the classic DYOM menu is keyboard driven: it shows the cursor itself when it is needed
-    if visible and DyomLayout.classic and DyomClassicMenu and not DyomClassicMenu.wantsCursor() then visible = false end
+    if visible and editor.active and DyomLayout.classic and DyomClassicMenu and not DyomClassicMenu.wantsCursor() then visible = false end
     if invitePrompt then
         invitePrompt.restoreCursor = visible
     else
         setCursor(visible)
     end
+end
+local function closeInvitePrompt()
+    if not invitePrompt then return end
+    local prompt=invitePrompt
+    invitePrompt=nil
+    if isTimer(prompt.countdownTimer) then killTimer(prompt.countdownTimer) end
+    if isElement(prompt.window) then destroyElement(prompt.window) end
+    setCursor(prompt.restoreCursor)
 end
 local preview = {}
 local waypointRoutes = {}
@@ -226,7 +234,7 @@ end
 local PackageEditor = DyomMissionPackageEditor
 
 local function restoreEditorCursor()
-    showCursor(editor.active and isElement(gui.window) and guiGetVisible(gui.window))
+    showCursor(DyomHome.inMenu() or editor.active and isElement(gui.window) and guiGetVisible(gui.window))
 end
 
 -------------------------------------------------------------------------------
@@ -2969,6 +2977,7 @@ local function startNewMission(recovered)
 end
 
 addCommandHandler("dyomdraft",function(_,arg)
+    if not DyomHome.loggedIn() or DyomHome.legacyOpen() then return end
     if editor.testing or layout.blocked() or dyomCameraBusy() or editor.tool then return say("Finish the current tool or mission first.") end
     if (gui.actorPanel and gui.actorPanel.dirty) or (gui.vehiclePanel and gui.vehiclePanel.dirty) then
         return say("Apply or cancel panel changes first.")
@@ -3006,6 +3015,7 @@ local function buildList()
     end
     local function closeList()
         guiSetVisible(listGui.window, false)
+        DyomHome.mine=nil
         restoreEditorCursor()
     end
 
@@ -3046,7 +3056,7 @@ local function buildList()
         local selected
         for _,m in ipairs(listGui.all or {}) do
             local text = (m.name or "").." "..(m.author or "")
-            if text:lower():find(query,1,true) then
+            if (not DyomHome.mine or m.author==DyomHome.mine) and text:lower():find(query,1,true) then
                 table.insert(missionRows,m)
                 addRow(listGui.grid,m.name,m.author,m.count)
                 if previous and previous.key == m.key then selected = #missionRows end
@@ -3089,6 +3099,7 @@ addEventHandler("dyom:list", resourceRoot, function(list)
     end
     if not listGui.window then buildList() end
     local oldMission = missionRows[selectedIndex(listGui.grid) or 0]
+    guiSetText(listGui.window,DyomHome.mine and "My missions" or "Saved missions")
     listGui.all = list
     listGui.filter(oldMission)
     guiSetVisible(listGui.window, true)
@@ -3182,6 +3193,7 @@ addEventHandler("dyom:missionData", resourceRoot, function(m,key)
     if not gui.window then buildGui() end
     applyMissionToGui()
     editor.resetHistory()
+    if not editor.active then executeCommandHandler("dyom") end
     say("Loaded '" .. tostring(m.name) .. "'.")
 end)
 
@@ -3238,6 +3250,7 @@ addCommandHandler("dyompreviews", function()
 end)
 
 addCommandHandler("dyom", function()
+    if not DyomHome.loggedIn() or DyomHome.legacyOpen() then return end
     if PackageEditor.isOpen() then return PackageEditor.close() end
     if P.isOpen() then return P.close() end
     if dyomVehicleWorkshopOpen() then return end
@@ -3252,6 +3265,7 @@ addCommandHandler("dyom", function()
         if #DyomDrafts.list()>0 then say("Local drafts available. Type /dyomdraft to list them.") end
     end
     if editor.active and not editor.guard("close") then return end
+    if not editor.active then DyomHome.leave() end
     editor.active = not editor.active
     triggerServerEvent("dyom:editor", resourceRoot, editor.active)
     if editor.active then
@@ -3284,6 +3298,7 @@ end
 bindKey("f7","down",openEditorWithKey)
 
 addCommandHandler("missions", function()
+    if not DyomHome.loggedIn() or DyomHome.legacyOpen() then return end
     if P.isOpen() or dyomVehicleWorkshopOpen() or editor.entityMove then return end
     if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
     if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
@@ -3558,6 +3573,28 @@ local function selectedRow(group)
 end
 
 DyomEditorApi = {
+    resetAccount = function()
+        if isElement(listGui.window) then guiSetVisible(listGui.window,false) end
+        if gui.window then
+            PackageEditor.setMission()
+            M,clipboard=newMission(),nil
+            layout.resetRightLists()
+            applyMissionToGui()
+            editor.resetHistory()
+        end
+    end,
+    refreshDimension = function()
+        if editor.active and not editor.testing then
+            rebuildPreview()
+            DyomObjectsEditor.refreshPreviews()
+        end
+    end,
+    openPage = function(id)
+        if not editor.active then executeCommandHandler("dyom") end
+        if not editor.active then return end
+        if layout.classic then DyomClassicMenu.openPage(id)
+        elseif layout[id] then layout.selectPage(layout[id]) end
+    end,
     mission = function() return M end,
     rows = function(group) return missionRowsByGroup()[group] or {} end,
     active = function() return editor.active end,

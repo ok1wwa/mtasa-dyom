@@ -1433,6 +1433,13 @@ end
 
 stack[1] = {build=pages.main,index=1,offset=0}
 
+function Menu.openPage(id)
+    Menu.reset()
+    if id=="coop" then api().coopRequest() end
+    if id=="replay" then id="replays" end
+    if pages[id] then push(pages[id]) end
+end
+
 -------------------------------------------------------------------------------
 -- Page building and input
 -------------------------------------------------------------------------------
