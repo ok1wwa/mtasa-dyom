@@ -159,3 +159,19 @@ assert(tonumber(edits.seconds)==8)
 actions.Preview.onClientGUIClick("left","up")
 assert(preview.seconds==8 and preview.cameraPoint==2 and row.seconds==nil)
 print("Point selector, footer click filtering and draft preview passed.")
+
+local skin,saved
+guiCreateScrollPane,guiCreateCheckBox=element,element
+function guiCreateEdit(x,y,w,h,value) return {value=value} end
+function guiCreateComboBox()
+    skin={kind="gui-combobox",items={}}
+    return skin
+end
+dyomOpenInspector("Pager",DyomOptions.objective("pager"),{type="pager",pagerSkin="Blue",seconds=5},
+    function(values) saved=values end)
+assert(skin and not choices["Pager skin"],"Pager skin should use the native dropdown")
+assert(skin.items[skin.index+1]=="Blue")
+guiComboBoxSetSelected(skin,2)
+actions["Apply changes"].onClientGUIClick("left","up")
+assert(saved and saved.pagerSkin=="Sumo Wordman")
+print("Pager skin dropdown selection passed.")

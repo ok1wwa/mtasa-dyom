@@ -815,7 +815,9 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   addEventHandler("onClientGUIComboBoxAccepted",control,selectionChanged,false)
  end
  local sync
- visibleControl,sync = DyomPicker.dropdown(control,selectionChanged,field.label)
+ if field.key ~= "pagerSkin" then
+  visibleControl,sync = DyomPicker.dropdown(control,selectionChanged,field.label)
+ end
  if field.dependsOn then
   dependents[field.dependsOn]=function(task)
    local id=field.values[guiComboBoxGetSelected(control)+1] or field.default
