@@ -3,7 +3,7 @@ DyomActorPanel = {}
 local D = DyomOptions
 
 local groups = {
-    {name="General", keys={"name","group","health","mustSurvive","survive","spawn","hide","arrow","arrowSize","arrowColor","bar","model"}},
+    {name="General", keys={"name","group","health","mustSurvive","survive","spawn","hide","arrow","arrowSize","arrowColor","bar","model","clothes"}},
     {name="Combat settings", keys={"weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
     {name="Behaviour", keys={"behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","routeSight","follow"}},
     {name="Vehicle settings", keys={"driveMode","followVehicle","vehicleFire","vehicle","seat","glue","glueX","glueY","glueZ","glueRx","glueRy","glueRz"}},
@@ -18,14 +18,26 @@ function DyomActorPanel.create(parent,scale,options)
     local function onChange()
         if not panel.loading then panel.dirty=true end
     end
+    local function enableClothes(model)
+        local enabled=model==0 and not panel.customModel
+        local row=panel.fields.clothes
+        guiSetEnabled(row.control,enabled)
+        guiSetEnabled(row.item,enabled)
+    end
     local function fieldChanged(key,row)
         onChange()
         if panel.loading or not panel.actor then return end
         local raw
-        if row.values then raw=row.values[guiComboBoxGetSelected(row.control)+1]
+        if row.read then raw=row.read()
+        elseif row.values then raw=row.values[guiComboBoxGetSelected(row.control)+1]
         elseif type(row.field.default)=="boolean" then raw=guiCheckBoxGetSelected(row.control)
         else raw=guiGetText(row.control) end
         local value=D.read(row.field,raw)
+        if key=="weapon" then
+            panel.customWeapon=row.variants[guiComboBoxGetSelected(row.control)]
+            panel.draft.customWeapon=panel.customWeapon or false
+            panel.draft.weapon=nil
+        end
         if value==nil or rawget(panel.draft,key)==value or (key=="model" and not options.validSkin(value)) then return end
         panel.draft[key]=value
         if options.preview then options.preview(key,value,panel.draft) end
@@ -131,15 +143,18 @@ function DyomActorPanel.create(parent,scale,options)
             row.label=guiCreateLabel(4*scale,0,165*scale,(row.height-3)*scale,label,false,pane)
             guiLabelSetVerticalAlign(row.label,"center")
             guiLabelSetHorizontalAlign(row.label,"left",true)
-            if field.values or key=="seat" or key=="weapon" or key=="vehicle" or key=="glue" or key=="spawn" or key=="hide" or key=="survive" then
+            if key=="clothes" then
+                row.height=60
+                row.control=guiCreateComboBox(172*scale,0,175*scale,150*scale,"",false,pane)
+                row.item=guiCreateComboBox(172*scale,0,175*scale,150*scale,"",false,pane)
+                row.read,row.load=dyomBindClothingMenus(row.control,row.item,"",function() fieldChanged(key,row) end)
+            elseif field.values or key=="seat" or key=="weapon" or key=="vehicle" or key=="glue" or key=="spawn" or key=="hide" or key=="survive" then
                 row.values=field.values or {}
                 if key=="seat" then for i=0,8 do row.values[#row.values+1]=i end end
-                if key=="weapon" then for i=0,46 do if i<19 or i>21 then if i==0 or getWeaponNameFromID(i) then row.values[#row.values+1]=i end end end end
                 row.control=guiCreateComboBox(172*scale,0,175*scale,(key=="shootPreset" and 85 or 150)*scale,"",false,pane)
                 for _,value in ipairs(row.values) do
                     local text = field.optionLabel and field.optionLabel(value) or tostring(value)
-                    if key=="weapon" then text=value==0 and "Unarmed" or getWeaponNameFromID(value)
-                    elseif key=="seat" then text=value==0 and "Driver" or ("Passenger "..value)
+                    if key=="seat" then text=value==0 and "Driver" or ("Passenger "..value)
                     elseif key=="group" then text=D.groupLabels[value] or text
                     elseif key=="arrowColor" or key=="sightMode" or key=="patrolSpeed" or key=="driveMode" or key=="shootPreset" or key=="headshot" then text=text:gsub("^%l",string.upper)
                     elseif key=="behaviour" then text=D.behaviourLabels[value] or text end
@@ -184,6 +199,10 @@ function DyomActorPanel.create(parent,scale,options)
             for _,row in ipairs(section.rows) do
                 guiSetVisible(row.label,section.open)
                 guiSetVisible(row.control,section.open and row.field.key~="model")
+                if row.item then
+                    guiSetVisible(row.item,section.open)
+                    guiSetPosition(row.item,172*scale,section.open and (y+32)*scale or 0,false)
+                end
                 if row.extra then guiSetVisible(row.extra,section.open) end
                 if row.extraStyle then
                     for _,element in pairs(row.extraStyle) do guiSetVisible(element,section.open) end
@@ -194,7 +213,7 @@ function DyomActorPanel.create(parent,scale,options)
                 end
                 if section.open then
                     guiSetPosition(row.label,4*scale,y*scale,false)
-                    local controlY = y+(row.height-25)/2
+                    local controlY = y+(row.item and 2 or (row.height-25)/2)
                     guiSetPosition(row.control,172*scale,controlY*scale,false)
                     if row.extra then guiSetPosition(row.extra,172*scale,controlY*scale,false) end
                     y=y+row.height
@@ -260,6 +279,11 @@ function DyomActorPanel.create(parent,scale,options)
             guiComboBoxSetSelected(row.control,found)
         end
     end
+    function panel.refreshWeapons(base,variant)
+        local row=panel.fields.weapon
+        panel.customWeapon=variant
+        row.values,row.variants=DyomWeaponVariants.menu(row.control,base or 0,variant,1)
+    end
     function panel.load(actor)
         panel.customModel=actor and actor.customModel
         panel.actor=actor
@@ -270,7 +294,9 @@ function DyomActorPanel.create(parent,scale,options)
         for key,row in pairs(panel.fields) do
             local value=actor and actor[key]
             if value==nil then value=row.field.default end
-            if row.values then
+            if row.load then row.load(value)
+            elseif key=="weapon" then panel.refreshWeapons(value,actor and actor.customWeapon)
+            elseif row.values then
                 local found=0
                 for i,item in ipairs(row.values) do if item==value then found=i-1; break end end
                 guiComboBoxSetSelected(row.control,found)
@@ -278,6 +304,7 @@ function DyomActorPanel.create(parent,scale,options)
             else guiSetText(row.control,tostring(value)) end
         end
         guiSetText(panel.fields.model.label,panel.customModel or "Skin")
+        enableClothes(panel.value("model"))
         panel.loading=false
         panel.dirty=false
     end
@@ -292,7 +319,8 @@ function DyomActorPanel.create(parent,scale,options)
         local changes={}
         for key,row in pairs(panel.fields) do
             local raw
-            if row.values then raw=row.values[guiComboBoxGetSelected(row.control)+1]
+            if row.read then raw=row.read()
+            elseif row.values then raw=row.values[guiComboBoxGetSelected(row.control)+1]
             elseif type(row.field.default)=="boolean" then raw=guiCheckBoxGetSelected(row.control)
             else raw=guiGetText(row.control) end
             local value=D.read(row.field,raw)
@@ -302,6 +330,7 @@ function DyomActorPanel.create(parent,scale,options)
         if not options.validSkin(changes.model) then return nil,"Choose a valid skin ID." end
         -- Keep old special characters intact until their skin is changed explicitly.
         changes.customModel=panel.customModel
+        changes.customWeapon=panel.customWeapon
         if panel.actor and (changes.model~=panel.actor.model or panel.customModel~=panel.actor.customModel) then changes.special="None" end
         if changes.hide>0 and changes.hide<math.max(changes.spawn,changes.survive)
             or changes.survive>0 and changes.survive<changes.spawn then return nil,"Check spawn, hide and protection IDs." end
@@ -309,11 +338,13 @@ function DyomActorPanel.create(parent,scale,options)
     end
     function panel.value(key)
         local row=panel.fields[key]
+        if row.read then return row.read() end
         if row.values then return row.values[guiComboBoxGetSelected(row.control)+1] end
         return tonumber(guiGetText(row.control))
     end
     function panel.setSkin(model,customModel)
         panel.customModel=customModel
+        enableClothes(model)
         if panel.draft then
             panel.draft.customModel=customModel or false
             panel.draft.model=nil

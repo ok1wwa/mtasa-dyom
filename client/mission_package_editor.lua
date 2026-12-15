@@ -74,7 +74,10 @@ function E.open(draft,choose,onClose,soundSource)
     end
     local function request(action)
         local data = draft and action == "check" and draft()
-        if action == "check" and not data then return end
+        if action == "check" then
+            if not data then return end
+            DyomMissionModels.scan(true)
+        end
         triggerServerEvent("dyom:missionPackageFiles",resourceRoot,missionKey,action,data or nil)
     end
     local col = (w-30)/3

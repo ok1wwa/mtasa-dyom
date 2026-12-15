@@ -74,6 +74,10 @@ function getLatentEventStatus() return false end
 
 dofile("options.lua")
 dofile("tests/support/session.lua")
+dofile("client/editor_skin_names.lua")
+function getValidPedModels() return {312,0,1} end
+function getVehicleNameFromModel(id) return id==411 and "Infernus" or nil end
+function getWeaponNameFromID(id) return "Item "..id end
 dofile("server_mission_packages.lua")
 DyomObjects = {decode=function() return {{sound={url="audio:generator.wav"}}} end}
 local P = DyomPackages
@@ -146,7 +150,7 @@ files[dir .. "audio/broken.wav"] = nil
 files[dir .. "audio/empty.mp3"] = nil
 files[dir .. "audio/oversize.mp3"] = nil
 local package = assert(P.files(folder,'{"name":"Nocna zmiana"}'))
-assert(#package == 13 and package[1].name == "mission.json") -- includes six portable guides
+assert(#package == 14 and package[1].name == "mission.json") -- includes seven portable guides
 assert(P.cover(folder).ext == "jpg")
 print("Mission catalog, references, translations, export inputs and transfer permissions passed.")
 
@@ -287,7 +291,6 @@ dyomStopCutscene()
 local visual="Visuals"
 local base=P.root(visual)
 local function put(path,data) files[base..path]=data end
-function getVehicleNameFromModel(id) return id==411 and "Infernus" or nil end
 function fromJSON(raw)
     if raw=="old" then return {a="old",b="legacy"} end
     if raw=="new" then return {a="new"} end
@@ -296,9 +299,12 @@ put("text/pl.json","old")
 put("subtitles/pl.json","new")
 assert(P.texts(visual).pl.a=="new" and P.texts(visual).pl.b=="legacy")
 assert(P.ensureGuides(visual))
-for _,folder in ipairs({"actors","vehicles","audio","images","subtitles"}) do
+for _,folder in ipairs({"actors","vehicles","weapons","audio","images","subtitles"}) do
     assert(files[base..folder.."/README.txt"]:find("in this folder",1,true))
 end
+assert(files[base.."actors/README.txt"]:find("312  psycho",1,true))
+local oldGuide=files[base.."vehicles/README.txt"]:match("^(.-)\nBase ID")
+put("vehicles/README.txt",assert(oldGuide))
 put("actors/README.txt","Keep me")
 assert(P.ensureGuides(visual) and files[base.."actors/README.txt"]=="Keep me")
 assert(#P.refresh(visual)==0)
@@ -387,3 +393,26 @@ event(package.used[2].token,0)
 assert(wait.last==200)
 P.clear(player,"run")
 print("UV dictionaries, guide fallback, missing pairs, selective reads and real download progress passed.")
+
+-- A package with no actor, vehicle or image references can still override weapons.
+assert(files[base.."actors/README.txt"]=="Keep me")
+assert(files[base.."vehicles/README.txt"]:find("411  Infernus"))
+assert(files[base.."weapons/README.txt"]:find("24  348  Item 24"))
+local weaponsOnly={packageFolder=visual,player={weapon=24,customWeapon="24"},objectives={},
+    peds={{weapon=24,customWeapon="24_red"}}}
+pair("weapons/24_Red","r")
+pair("weapons/24_Unused","u")
+pair("weapons/24","w")
+local weaponRun=P.prepare(weaponsOnly)
+assert(#weaponRun.used==4 and weaponRun.visuals.weapons["24"].model==348)
+assert(weaponRun.visuals.weapons["24_red"] and not weaponRun.visuals.weapons["24_unused"])
+local contents={}
+for _,file in ipairs(assert(P.files(visual,"{}"))) do contents[file.name]=file.data end
+assert(contents["weapons/24.DFF"] and contents["weapons/24.txd"] and contents["weapons/weapons.xml"])
+pair("weapons/024","x")
+pair("weapons/19","y")
+put("weapons/25.txd",contents["weapons/24.txd"])
+local invalid=P.prepare(weaponsOnly)
+assert(#select(3,P.visuals(visual,false))==3 and #invalid.used==4)
+assert(not P.files(visual,"{}"))
+print("Weapon-only packages, invalid IDs, incomplete pairs and export passed.")

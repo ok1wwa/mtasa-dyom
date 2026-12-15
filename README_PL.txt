@@ -1,5 +1,12 @@
-DYOM MTA 0.9.5.1 – Gamemode Foundation
+DYOM MTA 0.9.5.2 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.2
+- W obu edytorach możesz dobrać ubrania CJ-a dla aktorów ze skórką 0.
+  Wybrany strój widać także podczas rozgrywki.
+- Gracz i aktorzy mogą używać różnych modeli broni o tym samym ID.
+- Poradniki w katalogach actors, vehicles i weapons zawierają listy ID i nazw.
+  Zapis misji zachowuje własne zmiany w poradnikach.
 
 Poprawki w 0.9.5.1
 - Kamera płynnie zmienia pozycję podczas każdego z dziesięciu ujęć.
@@ -38,6 +45,20 @@ dopuszcza pięć prób w ciągu 30 sekund. Dla zamkniętej grupy ustaw
 registration = false i utwórz konta w konsoli serwera. Opcjonalna muzyka
 wymaga własnego pliku audio, wpisu <file> w meta.xml i ścieżki w polu music.
 Po zmianach uruchom gamemode ponownie.
+
+Własne modele broni i listy ID
+- Zapisz misję. W actors/README.txt, vehicles/README.txt i weapons/README.txt
+  znajdziesz odpowiednie ID i nazwy z MTA. Edytor uzupełni starsze,
+  niezmienione instrukcje. Pliki z własnymi notatkami zostaną zachowane.
+- Do weapons/ dodaj np. 24_Red.dff i 24_Red.txd oraz 24_Blue.dff i 24_Blue.txd.
+  Pierwsza liczba to ID broni (24), a nie ID modelu GTA (348).
+- Wybierz Mission files > Check mission files. W Actors > Combat settings
+  wybierz wariant w polu Weapon i kliknij Apply changes. Drugiemu aktorowi
+  możesz przypisać inny wariant tego samego ID. Zwykła pozycja przywraca
+  wygląd GTA. W menu klasycznym otwórz listę Weapon spacją.
+- W Player > Primary weapon ustawisz wspólny wariant dla graczy w co-opie.
+  Zmiana dotyczy wyglądu w dłoni. Przedmioty na ziemi i aktorzy z losową
+  bronią zachowują standardowe modele. Eksport ZIP obejmuje wszystkie pary.
 
 Zmiany w 0.9.4 – Mission Assets
 - Po zapisie zajrzyj do katalogu misji na serwerze. W każdym podfolderze

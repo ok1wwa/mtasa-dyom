@@ -613,6 +613,7 @@ function rebuildPreview()
     local function addPlayerPed(position,interior)
         local ped = add(createPed(DyomMissionModels.id("actors",M.player.skin,M.player.customModel),position.x,position.y,position.z,position.rot),interior)
         if ped then
+            DyomMissionModels.previewWeapon(ped,M.player.customWeapon)
             previewClothes(ped)
             P.lightPed(ped)
             setElementFrozen(ped,true)
@@ -634,8 +635,10 @@ function rebuildPreview()
         local e = add(createPed(DyomMissionModels.id("actors",p.model,p.customModel), p.x, p.y, p.z, p.rot),p.interior)
         if e then
             P.lightPed(e)
+            if p.model==0 and not p.customModel then V.style(e,p.clothes) end
             setElementFrozen(e,true)
             setElementCollisionsEnabled(e,false)
+            DyomMissionModels.previewWeapon(e,p.customWeapon)
             if p.weapon > 0 then givePedWeapon(e,p.weapon,math.max(1,p.ammo or 1),true) end
             if (not p.actions or #p.actions==0) and p.block and p.block~="" and p.anim and p.anim~="" then
                 setPedAnimation(e,p.block,p.anim,-1,true,false,false)
@@ -841,7 +844,11 @@ addEventHandler("onClientRender", root, function()
                 if isElement(placementVehicle) then
                     local weapon = playerPlacement and fieldNum(gui.pWeapon,0) or (gui.actorPanel and gui.actorPanel.value("weapon") or 0)
                     local ammo = playerPlacement and fieldNum(gui.pAmmo,100) or (gui.actorPanel and gui.actorPanel.value("ammo") or 500)
-                    if playerPlacement then previewClothes(placementVehicle) end
+                    DyomMissionModels.previewWeapon(placementVehicle,appearance and appearance.customWeapon)
+                    if playerPlacement then previewClothes(placementVehicle)
+                    elseif placementModel==0 and appearance and not appearance.customModel then
+                        V.style(placementVehicle,move and (move.draft.clothes or "") or gui.actorPanel.value("clothes"))
+                    end
                     P.lightPed(placementVehicle)
                     if weapon > 0 then givePedWeapon(placementVehicle,weapon,math.max(1,ammo),true) end
                 end
@@ -1045,6 +1052,7 @@ local function editEntity(group,index,title)
             if row.customModel and group=="peds" then values.special="None" end
         end
         for key,value in pairs(values) do row[key] = value end
+        if group=="peds" then row.customWeapon=values.customWeapon or nil end
         attackRadiusPreview = nil
         refresh()
         if group == "vehicles" and gui.showVehicle then gui.showVehicle(true) end
@@ -1486,6 +1494,7 @@ function syncMeta()
         M.timerSeconds = math.max(5,math.floor(fieldNum(gui.timerSeconds,600)))
     end
     M.player.weapon = fieldNum(gui.pWeapon,0)
+    if gui.weaponVariants then M.player.customWeapon=gui.weaponVariants[guiComboBoxGetSelected(gui.pWeapon)] end
     M.player.ammo = fieldNum(gui.pAmmo,100)
     M.player.minute = math.max(0,math.min(59,math.floor(fieldNum(gui.minute,0))))
     if M.player.equippedWeapon~=nil then M.player.equippedWeapon=D.initialEquipped(M.player) end
@@ -1618,7 +1627,7 @@ local function applyMissionToGui()
         guiSetText(gui.timerSeconds,tostring(M.timerSeconds or 600))
     end
     gui.syncArmour(pl.armour or 0)
-    selectNumber(gui.pWeapon,pl.weapon or 0)
+    combos[gui.pWeapon],gui.weaponVariants=DyomWeaponVariants.menu(gui.pWeapon,pl.weapon or 0,pl.customWeapon,0)
     guiSetText(gui.pAmmo, tostring(pl.ammo or 100))
     guiSetText(gui.minute,tostring(pl.minute or 0))
     gui.playerPanel.load()
@@ -2020,7 +2029,7 @@ function updatePlayerPortrait(direction)
     guiSetText(gui.previewItem,"Equipped: "..(weaponName(equipped) or ("Item "..equipped)))
     guiSetEnabled(gui.previewItem,#choices>1)
     local outfit = M.player.skin==0 and M.player.clothes or ""
-    V.set(DyomMissionModels.id("actors",M.player.skin or 0,M.player.customModel),outfit or "",equipped,M.player.fat,M.player.muscle)
+    V.set(DyomMissionModels.id("actors",M.player.skin or 0,M.player.customModel),outfit or "",equipped,M.player.fat,M.player.muscle,M.player.customWeapon)
     if isElement(previewPlayer) then
         if equipped==0 then setPedWeaponSlot(previewPlayer,0)
         else givePedWeapon(previewPlayer,equipped,1,true) end
@@ -2134,7 +2143,11 @@ local function buildActorPanel(tActors,scale)
             local ped=previewElements.peds[index]
             if key:match("^arrow") then return editor.previewArrow("peds",ped,draft) end
             if key=="model" and isElement(ped) then setElementModel(ped,DyomMissionModels.id("actors",value,draft.customModel)) end
+            if (key=="model" or key=="clothes") and isElement(ped) and draft.model==0 and not draft.customModel then
+                V.style(ped,draft.clothes)
+            end
             if (key=="model" or key=="weapon" or key=="ammo") and isElement(ped) then
+                DyomMissionModels.previewWeapon(ped,draft.customWeapon)
                 if (draft.weapon or 0)>0 then givePedWeapon(ped,draft.weapon,math.max(1,draft.ammo or 1),true)
                 else setPedWeaponSlot(ped,0) end
             end
@@ -2237,6 +2250,7 @@ local function buildActorPanel(tActors,scale)
             changes.bar=true
         end
         actor.customModel=changes.customModel
+        actor.customWeapon=changes.customWeapon
         for key,value in pairs(changes) do actor[key]=value end
         actorPanel.dirty=false
         refresh()
@@ -2479,7 +2493,7 @@ local function buildGui()
         preview=function()
             if layout.dressing then
                 local p=M.player
-                V.set(DyomMissionModels.id("actors",p.skin or 0,p.customModel),p.clothes or "",D.initialEquipped(p),p.fat,p.muscle)
+                V.set(DyomMissionModels.id("actors",p.skin or 0,p.customModel),p.clothes or "",D.initialEquipped(p),p.fat,p.muscle,p.customWeapon)
             elseif gui.updateLoadout then gui.updateLoadout() end
         end,
         record=function()
@@ -3206,7 +3220,16 @@ function editor.loadModels()
     end)
 end
 addEventHandler("dyom:visualsChanged",resourceRoot,function(reason)
-    if not reason then editor.loadModels() end
+    if reason then return end
+    if gui.pWeapon then
+        local pl=M.player
+        combos[gui.pWeapon],gui.weaponVariants=DyomWeaponVariants.menu(gui.pWeapon,pl.weapon or 0,pl.customWeapon,0)
+    end
+    if gui.actorPanel then
+        local panel=gui.actorPanel
+        panel.refreshWeapons(panel.value("weapon"),panel.customWeapon)
+    end
+    editor.loadModels()
 end)
 
 addEvent("dyom:started",true)
@@ -3625,6 +3648,7 @@ DyomEditorApi = {
         syncMeta()
         for key,value in pairs(changes or {}) do M[key] = value end
         for key,value in pairs(player or {}) do M.player[key] = value end
+        if player and player.weapon then M.player.customWeapon=player.customWeapon or nil end
         if M.player.equippedWeapon ~= nil then M.player.equippedWeapon = D.initialEquipped(M.player) end
         applyMissionToGui()
     end,

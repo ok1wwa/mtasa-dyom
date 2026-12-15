@@ -3,6 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.5.2 - Gamemode Foundation
+
+- Both editors now support CJ clothing for actors with skin 0. Outfits carry over to mission playback.
+- Actors and the player can use different DFF/TXD appearances for the same weapon ID. Both editor styles support selection, and co-op clients share fallback decisions.
+- The mission guides in `actors/`, `vehicles/` and `weapons/` now list IDs and names. Saving updates untouched templates and preserves edited guides.
+
 ## 0.9.5.1 - Gamemode Foundation
 
 - Fixed stationary panoramas by calculating camera positions directly. Tests now check movement within all ten shots and continuity after a pause.
