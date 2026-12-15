@@ -38,23 +38,42 @@ addEventHandler("onClientElementStreamIn", root, function()
     end
 end)
 
--- Check once after a queued animation starts. The host can still be releasing
--- movement controls when the server clip arrives. Never restart a later step.
-addEventHandler("onClientElementDataChange",resourceRoot,function(key)
-    if key ~= "dyom:actionStep" then return end
-    local ped = source
-    local step = getElementData(ped,key)
-    if not step or step.kind ~= "animation" or not isElementStreamedIn(ped) then return end
-    local clip = getElementData(ped,"dyom:anim")
-    if not clip or not clip.n then return end
+-- A local skin swap can rebuild a ped after the native animation packet.
+-- Verify the same clip after streaming settles, including for the syncer.
+local function repair(ped,a)
+    local block,anim=getPedAnimation(ped)
+    if not (block and anim and block:lower()==a.b:lower() and anim:lower()==a.a:lower()) then replay(ped) end
+end
+
+local function checkClip(ped,queued)
+    if not isElementStreamedIn(ped) then return end
+    local clip=getElementData(ped,"dyom:anim")
+    if type(clip)~="table" or not clip.n then return end
     setTimer(function()
         if not isElement(ped) or not isElementStreamedIn(ped) or isPedDead(ped) or isPedInVehicle(ped) then return end
-        local current = getElementData(ped,key)
-        local a = getElementData(ped,"dyom:anim")
-        if not current or current.kind ~= "animation" or not a or a.n ~= clip.n then return end
-        local block,anim = getPedAnimation(ped)
-        if not (block and anim and block:lower()==a.b:lower() and anim:lower()==a.a:lower()) then replay(ped) end
+        local a=getElementData(ped,"dyom:anim")
+        if type(a)~="table" or a.n~=clip.n or not a.b or not a.a then return end
+        if queued then
+            local step=getElementData(ped,"dyom:actionStep")
+            if not step or step.kind~="animation" then return end
+        elseif not getElementData(ped,"dyom:missionModel") then return end
+        repair(ped,a)
     end,50,1)
+end
+
+addEventHandler("onClientElementDataChange",resourceRoot,function(key)
+    if key=="dyom:actionStep" then
+        local step=getElementData(source,key)
+        if step and step.kind=="animation" then checkClip(source,true) end
+    elseif key=="dyom:anim" and getElementType(source)=="ped" and getElementData(source,"dyom:missionModel") then
+        checkClip(source,false)
+    end
+end)
+
+addEventHandler("onClientElementModelChange",resourceRoot,function()
+    if getElementType(source)=="ped" and getElementData(source,"dyom:missionModel") then
+        checkClip(source,false)
+    end
 end)
 
 -- A looping clip that went missing on a copy (an animation packet that came before the actor was in view, or a
@@ -62,9 +81,9 @@ end)
 setTimer(function()
     for _, ped in ipairs(getElementsByType("ped", resourceRoot, true)) do
         local a = getElementData(ped, "dyom:anim")
-        if type(a) == "table" and a.l and a.b and not isElementSyncer(ped) and not isPedDead(ped) and not isPedInVehicle(ped) then
-            local block, anim = getPedAnimation(ped)
-            if not (block and anim and block:lower() == a.b:lower() and anim:lower() == a.a:lower()) then replay(ped) end
+        if type(a)=="table" and a.l and a.b and a.a and not isPedDead(ped) and not isPedInVehicle(ped)
+            and (not isElementSyncer(ped) or getElementData(ped,"dyom:missionModel")) then
+            repair(ped,a)
         end
     end
 end, 1000, 0)

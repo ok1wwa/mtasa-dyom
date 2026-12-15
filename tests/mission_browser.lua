@@ -80,3 +80,19 @@ click("GTA SA skins")
 click("Use skin")
 assert(not chosen.customModel and chosen.model==7)
 print("GTA and mission catalogues, stale preview, manual base and skin selection passed.")
+
+local shaders,targets=0,{}
+function dxCreateShader(path,_,__,___,kind)
+    assert(path=="client/ui/preview_skin.fx" and kind=="ped")
+    shaders=shaders+1
+    return control()
+end
+function engineApplyShaderToWorldTexture(shader,texture,ped)
+    assert(isElement(shader) and texture=="*" and isElement(ped))
+    targets[ped]=shader
+end
+local actor,ghost=control(),control()
+P.lightPed(actor)
+P.lightPed(ghost)
+assert(shaders==1 and targets[actor]==targets[ghost])
+print("Shared preview lighting targets individual actors only.")

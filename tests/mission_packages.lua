@@ -156,7 +156,7 @@ function setTimer() end
 function triggerServerEvent(_,_,token,offset) requests[#requests+1] = {token,offset} end
 function decodeString(_,data) return data end
 dofile("client/mission_assets.lua")
-local chunkSize = 512*1024
+local chunkSize = DyomOptions.assetChunkBytes
 local audio = "ID3" .. string.rep("a",chunkSize)
 local digest = hash("sha256",audio)
 local mp3 = "asset:mp3:" .. digest

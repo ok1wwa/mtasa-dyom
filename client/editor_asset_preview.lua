@@ -35,6 +35,15 @@ function P.destroy(asset)
     asset.element,asset.kind = nil,nil
 end
 
+-- Frozen, non-colliding preview peds can miss GTA's ground lighting.
+-- Restrict the shared catalogue shader to individual editor elements.
+local previewLight
+function P.lightPed(ped)
+    if not isElement(ped) then return end
+    if previewLight==nil then previewLight=dxCreateShader("client/ui/preview_skin.fx",0,0,false,"ped") end
+    if isElement(previewLight) then engineApplyShaderToWorldTexture(previewLight,"*",ped) end
+end
+
 function P.model(asset,kind,model)
     P.destroy(asset)
     if type(model) ~= "number" or model % 1 ~= 0 then return end
@@ -49,10 +58,7 @@ function P.model(asset,kind,model)
     setElementDimension(element,getElementDimension(localPlayer))
     setElementCollisionsEnabled(element,false)
     if kind ~= "ped" or stage then setElementFrozen(element,true) end
-    if stage and kind=="ped" then
-        if asset.light == nil then asset.light = dxCreateShader("client/ui/preview_skin.fx",0,0,false,"ped") end
-        if isElement(asset.light) then engineApplyShaderToWorldTexture(asset.light,"*",element) end
-    end
+    if kind=="ped" then P.lightPed(element) end
     return element
 end
 
@@ -126,7 +132,6 @@ end
 
 function P.releaseStage(state)
     P.destroy(state)
-    if isElement(state.light) then destroyElement(state.light) end
     local stage = state.stage
     if not stage or not stage.cameraZ then return end
     local cx,cy,cz = getCameraMatrix()

@@ -12,6 +12,7 @@ local function t(key, label, default, length)
     return {key=key,label=label,default=default or "",length=length or 64}
 end
 D.maxPath = 1800 -- characters per route ("x,y,z;x,y,z"), room for DYOM's 64-point routes
+D.assetChunkBytes = 1024 * 1024
 D.visualLimits = {files=128,fileBytes=12*1024*1024,imageBytes=4*1024*1024,totalBytes=64*1024*1024}
 
 -- Dynamic IDs are local to a client. The base distinguishes manual variants.
