@@ -2,9 +2,15 @@ DyomMissionAssets = {}
 local A = DyomMissionAssets
 local queue,pending,verified = {},{},{}
 local active,timeout
-local chunkSize = 512 * 1024
+local chunkSize = DyomOptions.assetChunkBytes
 local audioLimit = DyomOptions.audioLimits.fileBytes
-local formats = {mp3=true,ogg=true,wav=true,jpg=true}
+local formats = {mp3=true,ogg=true,wav=true,jpg=true,png=true,jpeg=true,dff=true,txd=true}
+
+local function fileLimit(ext)
+    if ext=="jpg" or ext=="jpeg" or ext=="png" then return DyomOptions.visualLimits.imageBytes end
+    if ext=="dff" or ext=="txd" then return DyomOptions.visualLimits.fileBytes end
+    return audioLimit
+end
 
 local function tokenParts(token)
     if type(token) ~= "string" then return nil end
@@ -17,7 +23,7 @@ local function cachePath(ext,digest)
 end
 
 local function valid(data,ext,digest)
-    local limit = ext == "jpg" and chunkSize or audioLimit
+    local limit = fileLimit(ext)
     return type(data) == "string" and #data > 0 and #data <= limit and hash("sha256",data) == digest
 end
 
@@ -28,7 +34,7 @@ local function lookup(token,ext,digest)
     local file = fileOpen(path,true)
     if not file then return nil end
     local size = fileGetSize(file)
-    local data = size > 0 and size <= audioLimit and fileRead(file,size)
+    local data = size > 0 and size <= fileLimit(ext) and fileRead(file,size)
     fileClose(file)
     if valid(data,ext,digest) then verified[token] = true; return path end
     fileDelete(path)
@@ -41,7 +47,7 @@ local function finish(token,path,reason)
     local callbacks = pending[token]
     pending[token],active,timeout = nil,nil,nil
     for _,callback in ipairs(callbacks.done) do callback(path,reason) end
-    setTimer(pump,150,1)
+    pump()
 end
 
 local function request()
@@ -77,18 +83,18 @@ function A.fetch(token,callback,onProgress)
 end
 
 addEvent("dyom:missionAsset",true)
-addEventHandler("dyom:missionAsset",resourceRoot,function(token,offset,total,encoded)
+addEventHandler("dyom:missionAsset",resourceRoot,function(token,offset,total,chunk)
     if not active or active.token ~= token or active.offset ~= offset then return end
     local ext,digest = tokenParts(token)
-    local limit = ext == "jpg" and chunkSize or audioLimit
+    local limit = fileLimit(ext)
     if not ext or type(total) ~= "number" or total % 1 ~= 0 or total <= offset or total > limit
-        or active.total and total ~= active.total or type(encoded) ~= "string" or #encoded > math.ceil(chunkSize/3)*4 then
+        or active.total and total ~= active.total then
         return finish(token,nil,"Invalid mission file.")
     end
-    local chunk = decodeString("base64",encoded)
     if type(chunk) ~= "string" or #chunk ~= math.min(chunkSize,total-offset) then
         return finish(token,nil,"Invalid mission file.")
     end
+    if isTimer(timeout) then resetTimer(timeout) end
     active.total = total
     active.chunks[#active.chunks+1] = chunk
     active.offset = offset+#chunk
@@ -119,20 +125,7 @@ addEventHandler("dyom:missionAssetBusy",resourceRoot,function(token,offset)
     if not active or active.token ~= token or active.offset ~= offset then return end
     setTimer(function()
         if active and active.token == token and active.offset == offset then request() end
-    end,400,1)
-end)
-
-addEvent("dyom:preloadMissionAudio",true)
-addEventHandler("dyom:preloadMissionAudio",resourceRoot,function(tokens,opening,dimension)
-    for _,token in ipairs(tokens) do
-        if token == opening then
-            A.fetch(token,function()
-                triggerServerEvent("dyom:openingAudioReady",resourceRoot,dimension,token)
-            end)
-        else
-            A.fetch(token)
-        end
-    end
+    end,100,1)
 end)
 
 local settings = "@dyom_mission_language.xml"

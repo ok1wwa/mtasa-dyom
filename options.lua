@@ -12,6 +12,25 @@ local function t(key, label, default, length)
     return {key=key,label=label,default=default or "",length=length or 64}
 end
 D.maxPath = 1800 -- characters per route ("x,y,z;x,y,z"), room for DYOM's 64-point routes
+D.assetChunkBytes = 1024 * 1024
+D.visualLimits = {files=128,fileBytes=12*1024*1024,imageBytes=4*1024*1024,totalBytes=64*1024*1024}
+
+-- Dynamic IDs are local to a client. The base distinguishes manual variants.
+function D.modelKey(dir,id,base)
+    return dir..":"..tostring(base)..":"..id
+end
+
+function D.assetName(name)
+    if type(name) ~= "string" or #name > 120 or name:find('[%c/\\:<>|?*"]')
+        or not name:match("^[^%.%s]") or name:find("[%.%s]$") then return nil end
+    return name:lower()
+end
+
+function D.imageId(source)
+    local id = type(source)=="string" and D.assetName(source:match("^image:(.+)$"))
+    if id and (id:match("%.png$") or id:match("%.jpe?g$")) then return id end
+end
+
 D.audioLimits = {files=128,fileBytes=12*1024*1024,totalBytes=64*1024*1024}
 D.description = {key="description",label="Description",default="",length=2000,multiline=true}
 local function b(key, label, default)
@@ -463,7 +482,7 @@ local extra = {
     missionTimer={c("timerAction","Action","add",{"add","remove","set","stopwatch","off"}),n("timerSeconds","Seconds (add / remove / set)",30,1,3600)},
     -- money is added to / subtracted from the mission payout; real money is only ever paid at the end of a rewarded mission
     money={c("moneyAction","Action","give",{"give","take"}),n("moneyAmount","Amount ($)",500,1,1000000)},
-    picture={t("image","Picture link (png / jpg; Drive and Dropbox links work)","",400),
+    picture={t("image","Picture link or mission image (PNG / JPG)","",400),
         c("picturePos","Position","center",D.picturePositions),n("pictureSize","Width (% of screen)",40,5,100),
         n("seconds","Seconds on screen",5,1,120),b("pictureWait","Wait until it ends (off: next objective starts at once)",true),
         b("pictureFade","Fade in and out",true)},
@@ -608,6 +627,8 @@ end
 -- Picture links: direct png / jpg links, Google Drive and Dropbox share links (converted to direct downloads)
 function D.pictureUrl(text)
     text = tostring(text or ""):gsub("^%s+",""):gsub("%s+$","")
+    local id = D.imageId(text)
+    if id then return "image:"..id end
     if text == "" or D.audioFileId(text) then return nil,"Enter a picture link." end
     if D.youtubeId(text) then return nil,"That is a YouTube link, not a picture." end
     local url,err = D.musicUrl(text)

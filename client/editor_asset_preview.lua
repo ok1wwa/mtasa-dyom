@@ -35,6 +35,15 @@ function P.destroy(asset)
     asset.element,asset.kind = nil,nil
 end
 
+-- Frozen, non-colliding preview peds can miss GTA's ground lighting.
+-- Restrict the shared catalogue shader to individual editor elements.
+local previewLight
+function P.lightPed(ped)
+    if not isElement(ped) then return end
+    if previewLight==nil then previewLight=dxCreateShader("client/ui/preview_skin.fx",0,0,false,"ped") end
+    if isElement(previewLight) then engineApplyShaderToWorldTexture(previewLight,"*",ped) end
+end
+
 function P.model(asset,kind,model)
     P.destroy(asset)
     if type(model) ~= "number" or model % 1 ~= 0 then return end
@@ -49,10 +58,7 @@ function P.model(asset,kind,model)
     setElementDimension(element,getElementDimension(localPlayer))
     setElementCollisionsEnabled(element,false)
     if kind ~= "ped" or stage then setElementFrozen(element,true) end
-    if stage and kind=="ped" then
-        if asset.light == nil then asset.light = dxCreateShader("client/ui/preview_skin.fx",0,0,false,"ped") end
-        if isElement(asset.light) then engineApplyShaderToWorldTexture(asset.light,"*",element) end
-    end
+    if kind=="ped" then P.lightPed(element) end
     return element
 end
 
@@ -126,7 +132,6 @@ end
 
 function P.releaseStage(state)
     P.destroy(state)
-    if isElement(state.light) then destroyElement(state.light) end
     local stage = state.stage
     if not stage or not stage.cameraZ then return end
     local cx,cy,cz = getCameraMatrix()
@@ -139,11 +144,12 @@ end
 
 function P.isOpen() return session ~= nil end
 
-function P.close(restore)
+function P.close(restore,keepModel)
     if not session then return end
     local old = session
     session = nil
     P.releaseStage(old)
+    if old.releaseModel then old.releaseModel(keepModel) end
     destroyElement(old.window)
     if restore ~= false then
         L.setVisible(old.showEditor)
@@ -183,51 +189,63 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
     local vehicleBrowser = kind=="vehicle" and browser
     local state,w,h = open(title,onClose,true,browser and 64)
     if not state then return false end
+    local dir=vehicleBrowser and "vehicles" or "actors"
+    local custom=browser and browser.customModel and true or false
+    local offset=browser and 32 or 0
+    local gta,mission,refresh,base
+    local manualBases={}
     guiSetPosition(state.status,14,h-116,false)
     local name = guiCreateLabel(14,32,w-28,22,"",false,state.window)
     guiSetFont(name,"default-bold-small")
     guiLabelSetColor(name,143,178,255)
-    local filter = guiCreateEdit(14,62,w-28,25,"",false,state.window)
+    local filter = guiCreateEdit(14,62+offset,w-28,25,"",false,state.window)
     addEventHandler("onClientGUIFocus",filter,function() state.typing = true end,false)
     addEventHandler("onClientGUIBlur",filter,function() state.typing = false end,false)
-    local grid = guiCreateGridList(14,96,w-28,h-(browser and 168 or 217),false,state.window)
+    local grid = guiCreateGridList(14,96+offset,w-28,h-offset-(browser and 168 or 217),false,state.window)
     if vehicleBrowser then
         guiSetPosition(state.status,14,h-96,false)
         guiSetText(filter,vehicleBrowser.filter or "")
     end
-    guiGridListAddColumn(grid,"ID",0.22)
+    local idColumn=guiGridListAddColumn(grid,"ID",0.22)
     guiGridListAddColumn(grid,"Model",0.67)
     guiGridListSetSortingEnabled(grid,false)
     local items,selected = {},false
     local buttonY = browser and h-66 or h-43
-    local middleWidth = vehicleBrowser and math.floor((w-44)*0.43) or 0
-    local sideWidth = vehicleBrowser and math.floor((w-44-middleWidth)/2) or math.floor(w/2)-19
+    local middleWidth = vehicleBrowser and not vehicleBrowser.selectOnly and math.floor((w-44)*0.43) or 0
+    local sideWidth = middleWidth>0 and math.floor((w-44-middleWidth)/2) or math.floor(w/2)-19
     local use = button(state,vehicleBrowser and "Use vehicle" or browser and "Use skin" or "Use model",14,buttonY,sideWidth,function()
         if not selected or not isElement(state.element) then return end
         local item = selected
-        P.close()
+        P.close(nil,true)
         onChoose(item)
     end)
     local workshopButton
-    if vehicleBrowser then
+    if middleWidth>0 then
         workshopButton = button(state,"Vehicle workshop",22+sideWidth,buttonY,middleWidth,function()
             if not selected or not isElement(state.element) then return end
             local item = selected
-            local draft,palette = {model=item.model},{getVehicleColor(state.element,true)}
+            local draft,palette = {model=item.model,customModel=item.customModel},{getVehicleColor(state.element,true)}
+            vehicleBrowser.customModel=item.customModel
             vehicleBrowser.filter,vehicleBrowser.rotate = guiGetText(filter),state.stage.autoRotate
+            -- The workshop borrows the preview until a placement is accepted.
+            local release=state.releaseModel
+            state.releaseModel=nil
             P.close()
             local function reopen()
+                if release then release() end
                 P.browse(title,kind,rows,item.model,onChoose,onClose,vehicleBrowser)
             end
             if not dyomOpenVehicleWorkshop(draft,palette,function(changes)
                 for key,value in pairs(changes) do draft[key] = value end
                 return true
             end,function(applied)
-                if applied then onChoose(item,draft,palette) else reopen() end
+                if not applied then return reopen() end
+                if release then release(true) end
+                onChoose(item,draft,palette)
             end,"Apply & place") then reopen() end
         end)
     end
-    button(state,"Close",vehicleBrowser and 30+sideWidth+middleWidth or math.floor(w/2)+5,buttonY,sideWidth,P.close)
+    button(state,"Close",middleWidth>0 and 30+sideWidth+middleWidth or math.floor(w/2)+5,buttonY,sideWidth,P.close)
     local rotate = not vehicleBrowser or vehicleBrowser.rotate~=false
     state.stage.autoRotate = rotate
     state.rotate = guiCreateCheckBox(14,
@@ -235,41 +253,104 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
     addEventHandler("onClientGUIClick",state.rotate,function(button)
         if button == "left" then state.stage.autoRotate = guiCheckBoxGetSelected(state.rotate) end
     end,false)
-    local function select(item)
-        if item == selected then return end
-        selected = item
-        local loaded = item and P.model(state,kind,item.model)
-        if not item then P.destroy(state) end
-        state.stage.distance,state.stage.centerZ = nil,0
-        guiSetEnabled(use,loaded and true or false)
-        if workshopButton then guiSetEnabled(workshopButton,loaded and true or false) end
-        guiSetText(name,item and item.name or "")
-        local message = item and (loaded and "" or "This model could not be loaded.") or "No matching models."
+    local function status(message,ready)
+        guiSetEnabled(use,ready==true)
+        if workshopButton then guiSetEnabled(workshopButton,ready==true) end
         guiSetText(state.status,message)
         if browser then
-            guiSetSize(grid,w-28,h-168-(message ~= "" and 28 or 0),false)
+            local extra=base and guiGetVisible(base) and 31 or 0
+            guiSetSize(grid,w-28,h-offset-168-extra-(message~="" and 28 or 0),false)
             guiSetPosition(state.status,14,h-96,false)
+            if extra>0 then guiSetPosition(base,14,h-99-(message~="" and 28 or 0),false) end
         end
     end
+    local function select(item,reason)
+        if selected==item and item then return end
+        selected=item
+        P.destroy(state)
+        if state.releaseModel then state.releaseModel(); state.releaseModel=nil end
+        state.stage.distance,state.stage.centerZ=nil,0
+        guiSetText(name,item and item.name or "")
+        if base then
+            guiSetVisible(base,custom and item and item.manual==true or false)
+            if item and item.manual then guiComboBoxSetSelected(base,item.model and item.model-400 or -1) end
+        end
+        if not item then return status(reason or "No matching models.") end
+        if item.error then return status(item.error) end
+        if not item.model then return status("Choose a compatible GTA base vehicle.") end
+        local function preview(id)
+            if session~=state or selected~=item then return end
+            if id and P.model(state,kind,id) then status("",true)
+            else status("This model could not be loaded.") end
+        end
+        if custom then
+            status("Loading model...")
+            state.releaseModel=DyomMissionModels.load(dir,item,item.model,preview,true)
+        else preview(item.model) end
+    end
     local function fill()
-        local query = guiGetText(filter):lower():match("^%s*(.-)%s*$")
-        local previous = selected and selected.model or initial
+        local query=guiGetText(filter):lower():match("^%s*(.-)%s*$")
+        local previous=selected and (selected.customModel or selected.model) or custom and browser.customModel or initial
         guiGridListClear(grid)
-        items = {}
-        local target
-        for _,item in ipairs(rows) do
-            if item.name:lower():find(query,1,true) or tostring(item.model):find(query,1,true)
+        items={}
+        local target,reason
+        local list=rows
+        if custom then list,reason=DyomMissionModels.rows(dir) end
+        for _,entry in ipairs(list) do
+            local item=entry
+            if custom and vehicleBrowser and not item.model then
+                item=setmetatable({manual=true,model=manualBases[entry.id] or (entry.id==browser.customModel and initial or nil)},{__index=entry})
+            end
+            if item.name:lower():find(query,1,true) or tostring(item.model or ""):find(query,1,true)
                 or (item.keywords and item.keywords:find(query,1,true)) then
-                local row = guiGridListAddRow(grid)
-                guiGridListSetItemText(grid,row,1,tostring(item.model),false,true)
+                local row=guiGridListAddRow(grid)
+                local label=custom and (item.error and "!" or not vehicleBrowser and "-" or tostring(item.model or "?")) or tostring(item.model)
+                guiGridListSetItemText(grid,row,1,label,false,false)
                 guiGridListSetItemText(grid,row,2,item.name,false,false)
-                items[row] = item
-                if item.model == previous and not target then target = row end
+                items[row]=item
+                if (item.customModel or item.model)==previous and not target then target=row end
             end
         end
-        target = target or 0
+        target=target or 0
         if items[target] then guiGridListSetSelectedItem(grid,target,1) end
-        select(items[target])
+        select(items[target],reason or (custom and #list==0 and "Place DFF and TXD files in "..dir.."/ and refresh."))
+    end
+    if browser then
+        local function switch(value)
+            custom=value
+            selected=nil
+            guiSetEnabled(gta,custom)
+            guiSetEnabled(mission,not custom)
+            guiSetVisible(refresh,custom)
+            guiSetSize(filter,w-28-(custom and 80 or 0),25,false)
+            guiGridListSetColumnTitle(grid,idColumn,custom and (vehicleBrowser and "Base" or "") or "ID")
+            guiSetText(filter,"")
+            fill()
+            if custom then DyomMissionModels.scan(false) end
+        end
+        gta=button(state,vehicleBrowser and "GTA SA vehicles" or "GTA SA skins",14,59,w/2-17,function() switch(false) end)
+        mission=button(state,vehicleBrowser and "Mission vehicles" or "Mission skins",w/2+3,59,w/2-17,function() switch(true) end)
+        refresh=button(state,"Refresh",w-88,94,74,function() DyomMissionModels.scan(true) end)
+        if vehicleBrowser then
+            base=guiCreateComboBox(14,h-99,w-28,155,"Base vehicle",false,state.window)
+            for _,row in ipairs(rows) do guiComboBoxAddItem(base,row.model.." - "..row.name) end
+            addEventHandler("onClientGUIComboBoxAccepted",base,function()
+                local choice=rows[guiComboBoxGetSelected(base)+1]
+                if not choice or not selected or not selected.manual then return end
+                manualBases[selected.id]=choice.model
+                local item=setmetatable({manual=true,model=choice.model},getmetatable(selected))
+                items[guiGridListGetSelectedItem(grid)]=item
+                guiGridListSetItemText(grid,guiGridListGetSelectedItem(grid),1,tostring(choice.model),false,false)
+                select(item)
+            end,false)
+        end
+        state.catalogChanged=function(reason)
+            if not custom then return end
+            if reason then guiSetText(state.status,reason); return end
+            fill()
+        end
+        switch(custom)
+        if vehicleBrowser then guiSetText(filter,vehicleBrowser.filter or "") end
     end
     addEventHandler("onClientGUIChanged",filter,fill,false)
     addEventHandler("onClientGUIClick",grid,function(button)
@@ -279,12 +360,54 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
     return true
 end
 
-function P.browseActorSkins(initial,onChoose)
-    return P.browse("Actor skins","ped",P.skins(),initial,onChoose,nil,{})
+addEvent("dyom:visualsChanged",false)
+addEventHandler("dyom:visualsChanged",resourceRoot,function(reason)
+    if session and session.catalogChanged then session.catalogChanged(reason) end
+end)
+
+function P.browseActorSkins(initial,onChoose,customModel)
+    return P.browse("Actor skins","ped",P.skins(),initial,onChoose,nil,{customModel=customModel})
 end
 
-function P.browseVehicles(initial,onChoose)
-    return P.browse("Vehicle catalogue","vehicle",P.vehicles(),initial,onChoose,nil,{})
+function P.browsePlayerSkins(player,onChoose)
+    return P.browse("Player skins","ped",P.skins(),player.skin or 0,onChoose,nil,{customModel=player.customModel})
+end
+
+function P.browseVehicles(initial,onChoose,customModel)
+    return P.browse("Vehicle catalogue","vehicle",P.vehicles(),initial,onChoose,nil,{customModel=customModel})
+end
+
+-- Keep placement choices outside saved mission data. Editing an existing
+-- actor or vehicle still opens its own model.
+local actorChoices=setmetatable({},{__mode="k"})
+function P.actorChoice(mission)
+    if not actorChoices[mission] then
+        actorChoices[mission]={model=0,weapon=0,ammo=500,group="neutral",health=100}
+    end
+    return actorChoices[mission]
+end
+
+function P.browseNewActor(mission,selected,onChoose)
+    local choice=P.actorChoice(mission)
+    local initial=selected or choice
+    return P.browseActorSkins(initial.model,function(item)
+        choice.model,choice.customModel=item.model,item.customModel
+        onChoose(item)
+    end,initial.customModel)
+end
+
+local vehicleChoices=setmetatable({},{__mode="k"})
+function P.vehicleChoice(mission)
+    if not vehicleChoices[mission] then vehicleChoices[mission]={model=410} end
+    return vehicleChoices[mission]
+end
+
+function P.browseNewVehicle(mission,onChoose)
+    local choice=P.vehicleChoice(mission)
+    return P.browseVehicles(choice.model,function(item,draft,palette)
+        choice.model,choice.customModel=item.model,item.customModel
+        onChoose(item,draft,palette)
+    end,choice.customModel)
 end
 
 function P.animation(model,block,clip,onClose)

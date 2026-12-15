@@ -3,6 +3,7 @@ dofile("options.lua")
 dofile("client/animations.lua")
 dofile("client/editor_skin_names.lua")
 local function noop() end
+addEvent=noop
 local function element(kind,text)
     return {kind=kind,text=text,enabled=true,events={},items={}}
 end

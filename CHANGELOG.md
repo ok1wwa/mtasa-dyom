@@ -3,9 +3,82 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
-## Unreleased
+## 0.9.4 - Mission Assets
 
-### Fixes
+### Added
+
+- Mission authors can bundle actor skins, vehicles, pictures and translations with a mission. The English and Polish guides explain how to name files, refresh the catalogues and share the finished package.
+- Co-op players can see download progress and which participants are still loading.
+
+### Changed
+
+- The editor keeps the selected mission variant when you reopen a catalogue. Both editor styles use the same player skin browser. Starting a new mission clears the previous mission’s actor and vehicle choices.
+- Mission files transfer at up to 4 MiB/s per client. On repeat plays, the client verifies cached files and downloads only missing or invalid content.
+
+### Fixed
+
+- Custom actors could appear almost black in the editor or lose their animation during play. Low cars could float above the road after placement.
+- Co-op clients now agree on a fallback model if a participant cannot load a custom variant. A returning player finishes loading before rejoining the action.
+
+### Removed
+
+- Removed Base64 encoding from mission file transfers. The server sends binary chunks directly.
+- Removed the fixed one-metre height offset for road vehicles. The editor now uses each preview model’s ground clearance.
+
+### Mission folders and sharing
+
+- Saving a new or existing mission creates missing English `README.txt` guides at the package root and in `audio/`, `actors/`, `vehicles/`, `images/` and `subtitles/`. Existing guides are preserved. Guides stay out of pickers, asset counts, reference checks and gameplay downloads.
+- **Save copy** and **Export ZIP** include the guides, valid model pairs, local images, translations and generated catalogues alongside the existing mission, audio and optional cover. Incomplete or invalid model pairs and images report the source file on copy or export.
+- **Check mission files** checks custom model and picture references, incomplete pairs, duplicate filenames that differ only by case, unsupported names, file headers and size limits. A refresh by the author or an admin writes `actors.xml` and `vehicles.xml`. Scans use the actual files and require no manual XML edits.
+- Images and models share a separate budget of 128 files and 64 MiB. Each DFF or TXD can be up to 12 MiB and each image up to 4 MiB. Audio keeps its existing limits.
+- Translations in `subtitles/<language>.json` override matching keys in older `text/<language>.json` files. Other legacy keys and the original objective text remain available as fallbacks.
+
+### Editor
+
+- **Add actor** remembers the last skin you chose in each mission. If an actor is selected, the catalogue opens on that actor’s exact skin, even when several mission skins share a GTA model ID.
+- **Browse vehicles** reopens on the last vehicle you chose in the current mission. Both editor styles remember the catalogue, exact custom variant and manually selected GTA base.
+- Placing or moving a road vehicle now uses the preview model's ground clearance instead of adding a fixed metre. Low cars no longer inherit the actor placement height. Move an existing car to update its saved height.
+- **Mission skins** in Actors and Player lists matching DFF/TXD pairs from `actors/`. The GTA list remains separate. Choose a skin by name, search, preview, rotate and refresh in the existing browser. Missing files disable selection and show a reason. The player uses the standard non-CJ clothing restrictions.
+- **Mission vehicles** supports multiple variants of one base alongside the stock vehicle. For example, `411_Red` and `411_Blue` both use Infernus. The browser tries to recognise GTA model names and offers manual base selection for unrecognised names without a numeric prefix. Each placed vehicle stores its chosen base.
+- Both windowed and classic editors keep model selections through placement and editing. Model names appear in lists and searches. Player portraits, placement, route ghosts, attachment previews and the workshop use the loaded models. Late model downloads cannot take over a newer selection.
+- **Vehicle workshop** excludes upgrade parts and rims for custom models. Server validation also removes these upgrades. Paint, headlights, paintjobs, plates and door controls remain available where supported.
+- The windowed editor now capitalises built-in objective choices consistently, including picture positions, checkpoint markers, movement, actor tasks, vehicle locks and engines, timer and money actions, mounting and attachment options. Saved mission values are unchanged.
+- **Show picture** accepts local PNG, JPG and JPEG files through **Files**, with refresh and preview. Local images use the existing placement, size, timing, fade and wait controls. Web links continue to work. No new objective type is required.
+
+### Playback and Co-op
+
+- Missions store a stable `customModel` name with the original GTA base. Clients allocate local model IDs, share repeated uses of one model and apply them to tagged elements, including after streaming and rejoining. Stock traffic and unrelated players keep their original models.
+- The player skin follows the existing shared player configuration. Random guest skins still use GTA models. Individual player skin assignments were not added. The existing vehicle seating rules remain in force.
+- The server grants access to referenced assets for each participant. The client downloads audio, pictures and model files in chunks, checks SHA-256, reuses cached files and resets transfer timeouts on progress. Identical file tokens transfer once per run.
+- A loading screen shows per-folder counts, file progress and pending players. Spawn and objectives wait for participants to finish loading or fall back. Acknowledgements from other runs are ignored. Departing players leave the wait list. The session stops after five minutes if loading stalls.
+- Missing or rejected models fall back to their GTA bases with a warning. Failed allocations, editor switches and ended missions release local models. Trunk profiles and replay recording use stable base IDs. Replays show base models.
+
+### Model compatibility and Co-op fixes
+
+- Raised the mission file transfer limit from 768 KiB/s to 4 MiB/s per client. Binary 1 MiB chunks avoid Base64 overhead and halve the number of requests for large files. The next queued file can start immediately, and a busy transfer retries after 100 ms.
+- The editor uses the skin browser's neutral lighting for frozen actor and player previews, including placement. In-game lighting stays unchanged.
+- Check for missing actor animations after a mission skin swap or a new clip arrives, including on the client controlling the actor. Restore only the current clip for its remaining time and recover interrupted loops.
+- Added tests for binary transfers across chunk boundaries, repeat plays with warm and on-disk caches, individual changed or damaged files, preview lighting and custom actor animations.
+
+- Wait a full client frame before releasing a model, its DFF and its TXD. Detach any remaining preview elements first. This avoids freeing a model in the same frame as `destroyElement` on older MTA builds.
+- Discard unused browser previews and cancel pending installations when the selection changes. Keep shared models in use by the editor. Recognise GTA vehicle names via a lookup of valid IDs to avoid debug errors for arbitrary filenames.
+- Accept DFFs with a leading RenderWare UV animation dictionary. Check both chunk lengths and reject incomplete data.
+- Assign a unique ID to each run and a fresh ticket to each download attempt. Reusing the same dimension or cancelling and retrying a rejoin cannot satisfy a new readiness check.
+- Wait for a returning guest to finish loading before spawning them, restoring their slot or announcing their return. Other players continue playing. Stopping, leaving or timing out during a rejoin clears that download without ending the active mission.
+- Use the GTA base for the entire group when a client cannot load or apply a model. Only the affected file and base combination changes. A returning player receives all previous fallback decisions.
+- Count new chunks of granted run files toward each player's five-minute inactivity limit. Repeated requests do not extend it. Skip a second download attempt for a model file that failed during preload.
+- Preserve the standard skin chosen by a teleport when retrying from a checkpoint. Start recording replays after spawn and update the roster when players leave or return.
+- Reuse the editor catalogue for five seconds between automatic scans. Refresh remains available. Skip unchanged XML writes, read only referenced visual assets at launch and reuse scanned bytes for playback and export.
+- Check for references to missing pictures and missing model pairs before copy or ZIP export. Use the default instructions in the output when a guide is empty or unreadable. The source guide is preserved.
+
+### Verification and limitations
+
+- Added Lua regressions for package scanning and export, translations, model selection, manual vehicle bases, stale previews, shared model IDs, cleanup, streaming and Co-op readiness.
+- Added a two-client Lua simulation that runs the scanner, file transfer, local model allocation, shared fallback and reconnect handlers together. Expanded coverage of delayed deletion, manual base changes, checkpoint skins, stale acknowledgements, idle timeouts and export.
+- **Needs in-game verification** with real GTA assets on two clients. Check the first download and cache reuse, two variants of one vehicle next to stock traffic, seating and driver changes, special vehicle behaviour, paint and plates, respawns, rejoin and leaving the mission. Header and digest checks cannot establish compatibility or safety of third-party models. Use trusted files.
+- DFF and TXD must be paired. Standalone texture replacements are unsupported. The resource does not install Lua scripts from mission folders.
+
+### Editor, cutscene and Legacy DYOM fixes
 
 - **Typing in a text box no longer triggers keys.** Writing an objective text (or any name or number in the editor) opened the chat on T, the admin panel on P and the handling editor on B. Key binds, ours and other resources', are now off while one of the editor's text boxes has the focus (MTA's "no binds when editing" mode, restored when the resource stops). The classic menu already switched binds off while typing.
 - **Legacy DYOM actors and pick-ups no longer end up on roofs.** The ground fix (it lifts what a DYOM file put under the ground) looked for the floor from 1.5 m above the element, which is above porch roofs, awnings and low ceilings: it found those first and moved the actor or pick-up on top of them. It now looks from just above the element, lifts what sank into the ground only onto a surface at most 3.5 m above it, and leaves things near mission objects alone.
@@ -17,7 +90,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - **Legacy DYOM routes are no longer cut at 64 points.** Long actor and driver routes (the pizza chase has 95 points, 1.6 km) were cut short and the actor stopped halfway; up to 256 points are kept now.
 - **Player stuck on the spot after cutscenes.** When you were in a car or on a bike and two or more cutscenes in a row were filmed far away (you wait hidden at the camera meanwhile), the second cutscene took that waiting freeze for your normal state, and the end of the cutscenes froze you for good: you could turn and run on the spot but not move. The freeze of the waiting host is now left to the waiting itself, and you move again after the cutscenes.
 
-### Enemy AI (editor and Legacy DYOM)
+### Actor behaviour and gameplay
 
 - **Less crouching.** Ducking after every burst behind low cover looked restless: now actors behind low cover duck only in about half of their longer pauses, behind a wall in about half of their hidden spells, and in the open only 3 in 10 actors holding a post and 1 in 8 of the others fire from a crouch, and only from beyond 10 m.
 - **Drive-by enemies are no longer deadly.** They fired without pause and aimed dead on from a moving car. Now they lean out and aim for about a second first, fire bursts of 0.7-1.4 s with pauses of 2-4 s, their aim wanders with distance, the car's speed and a low accuracy setting, and they do not fire from beyond 45 m.

@@ -75,7 +75,7 @@ function DyomActorPanel.create(parent,scale,options)
             return rows
         end
         DyomAnimationBrowser.open{blocks=blocks,clipsOf=clipsOf,block=guiGetText(panel.fields.block.control),clip=guiGetText(panel.fields.anim.control),
-            onSelect=function(block,clip) DyomPlayerPreview.animation(tonumber(guiGetText(panel.fields.model.control)) or 0,block,clip) end,
+            onSelect=function(block,clip) DyomPlayerPreview.animation(DyomMissionModels.id("actors",panel.value("model"),panel.customModel),block,clip) end,
             onPick=function(block,clip)
                 if block==original then
                     for _,entry in ipairs(originals) do
@@ -156,9 +156,8 @@ function DyomActorPanel.create(parent,scale,options)
                 if key=="model" then
                 row.extra,row.extraStyle=makeAction("Select skin",175,function()
                         DyomAssetPreview.browseActorSkins(tonumber(guiGetText(row.control)) or 0,function(item)
-                            guiSetText(row.control,tostring(item.model))
-                            fieldChanged(key,row)
-                        end)
+                            panel.setSkin(item.model,item.customModel)
+                        end,panel.customModel)
                     end)
                 end
             end
@@ -262,6 +261,7 @@ function DyomActorPanel.create(parent,scale,options)
         end
     end
     function panel.load(actor)
+        panel.customModel=actor and actor.customModel
         panel.actor=actor
         panel.draft=actor and setmetatable({},{__index=actor})
         panel.loading=true
@@ -277,6 +277,7 @@ function DyomActorPanel.create(parent,scale,options)
             elseif type(row.field.default)=="boolean" then guiCheckBoxSetSelected(row.control,value==true)
             else guiSetText(row.control,tostring(value)) end
         end
+        guiSetText(panel.fields.model.label,panel.customModel or "Skin")
         panel.loading=false
         panel.dirty=false
     end
@@ -300,7 +301,8 @@ function DyomActorPanel.create(parent,scale,options)
         end
         if not options.validSkin(changes.model) then return nil,"Choose a valid skin ID." end
         -- Keep old special characters intact until their skin is changed explicitly.
-        if panel.actor and changes.model~=panel.actor.model then changes.special="None" end
+        changes.customModel=panel.customModel
+        if panel.actor and (changes.model~=panel.actor.model or panel.customModel~=panel.actor.customModel) then changes.special="None" end
         if changes.hide>0 and changes.hide<math.max(changes.spawn,changes.survive)
             or changes.survive>0 and changes.survive<changes.spawn then return nil,"Check spawn, hide and protection IDs." end
         return changes
@@ -310,8 +312,15 @@ function DyomActorPanel.create(parent,scale,options)
         if row.values then return row.values[guiComboBoxGetSelected(row.control)+1] end
         return tonumber(guiGetText(row.control))
     end
-    function panel.setSkin(model)
+    function panel.setSkin(model,customModel)
+        panel.customModel=customModel
+        if panel.draft then
+            panel.draft.customModel=customModel or false
+            panel.draft.model=nil
+        end
+        guiSetText(panel.fields.model.label,customModel or "Skin")
         guiSetText(panel.fields.model.control,tostring(model))
+        fieldChanged("model",panel.fields.model)
     end
     panel.layout()
     panel.load(nil)

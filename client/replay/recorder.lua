@@ -89,7 +89,7 @@ local function sample(only,t)
         end
         s.live[e] = t
         local rx,ry,rz = getElementRotation(e)
-        local model=kind=="rocket" and 345 or getElementModel(e)
+        local model=kind=="rocket" and 345 or DyomMissionModels and DyomMissionModels.base(e) or getElementModel(e)
         local f = {t=t,x=x,y=y,z=z,rx=rx or 0,ry=ry or 0,rz=rz or 0,model=model,
             interior=kind=="rocket" and s.rockets[e] or getElementInterior(e),
             alpha=kind=="rocket" and 255 or getElementAlpha(e),shot=s.shot or false}
@@ -301,11 +301,15 @@ addEventHandler("onClientVehicleRespawn",resourceRoot,function()
     if session then session.wrecks[source]=nil end
 end)
 
-addEventHandler("dyom:started",resourceRoot,function(host,guests,missionName)
+addEventHandler("dyom:started",resourceRoot,function()
     R.stop(true)
     finish()
     R.inMission = true
-    if not R.enabled then return end
+end,false,"low")
+
+-- Downloads and other players' loading time must not consume the clip budget.
+addEventHandler("dyom:playStarted",resourceRoot,function(host,guests,missionName)
+    if not R.inMission or not R.enabled or session then return end
     session = {clip=R.newClip(),start=getTickCount(),ids={[localPlayer]=1},live={},members={},actions={},wrecks={},wheels={},rockets={},missionSounds={}}
     session.clip.missionName=missionName
     if host then session.members[host] = true end
@@ -315,6 +319,13 @@ addEventHandler("dyom:started",resourceRoot,function(host,guests,missionName)
     addEventHandler("onClientPedsProcessed",root,sampleFrame)
     record()
 end,false,"low")
+
+addEventHandler("dyom:partnerJoined",resourceRoot,function(player)
+    if session then session.members[player]=true end
+end)
+addEventHandler("dyom:partnerLeft",resourceRoot,function(player)
+    if session then session.members[player]=nil end
+end)
 
 addEventHandler("dyom:ended",resourceRoot,function()
     R.inMission = false
