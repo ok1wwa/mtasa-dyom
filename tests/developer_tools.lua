@@ -49,7 +49,9 @@ local function exercise(w,h,pl)
     function showCursor(v) cursor=v end
     function getTickCount() return now end
     function getKeyState(k) return keys[k] end
-    function getCameraMatrix() return 0,0,0,0,1,0 end
+    local lookX,lookY,lookZ=0,1,0
+    local vx,vy,vz
+    function getCameraMatrix() return 10,20,30,10+lookX,20+lookY,30+lookZ end
     function getPlayerMapBoundingBox() return 0,0,w,h end
     function processLineOfSight() return true,0,0,80 end
     function hash(_,key) return key end
@@ -63,7 +65,8 @@ local function exercise(w,h,pl)
     xmlSaveFile,xmlUnloadFile=yes,noop
     addEvent,guiFocus,guiEditSetMaxLength,destroyElement,toggleControl,dyomInterfaceClick=noop,noop,noop,noop,noop,noop
     isControlEnabled,isChatVisible,isPlayerHudComponentVisible=yes,yes,yes
-    showChat,setPlayerHudComponentVisible,setTime,setMinuteDuration,setElementVelocity=noop,noop,noop,noop,noop
+    showChat,setPlayerHudComponentVisible,setTime,setMinuteDuration=noop,noop,noop,noop
+    function setElementVelocity(_,a,b,c) vx,vy,vz=a,b,c end
     isPedDead,isPedInVehicle,isPedWearingJetpack,isMTAWindowActive,isChatBoxInputActive=no,no,no,no,no
     guiGetInputEnabled,dyomObjectEditorBusy,dyomCarrecBusy,isPlayerMapVisible,isElementFrozen=no,no,no,no,no
     dxDrawRectangle,dyomHover,forcePlayerMap,setCameraTarget,setCameraMatrix,setCameraInterior=noop,noop,noop,noop,noop,noop
@@ -128,9 +131,30 @@ local function exercise(w,h,pl)
     click("Movement","Poruszanie")
     click("No clip")
     assert(not cursor and not collisions and T.state.god and not clouds and fog)
-    keys.w=true
-    emit("onClientPreRender",50)
-    assert(y>30)
+    -- Compare both movement paths in units of the configured flight speed.
+    for _,mode in ipairs({"fly","noclip"}) do
+        T.fly(mode)
+        local function step(key,ax,ay,az,ex,ey,ez)
+            local ox,oy,oz=x,y,z
+            lookX,lookY,lookZ=ax,ay,az
+            keys[key]=true
+            emit("onClientPreRender",50)
+            keys[key]=nil
+            local a,b,c,k=vx,vy,vz,T.speed/50
+            if mode=="noclip" then a,b,c,k=x-ox,y-oy,z-oz,T.speed*0.05 end
+            assert(math.abs(a/k-ex)<1e-6 and math.abs(b/k-ey)<1e-6 and math.abs(c/k-ez)<1e-6,mode.." / "..key)
+        end
+        step("w",0,1,0,0,1,0)
+        step("w",0,3,4,0,0.6,0.8)
+        step("w",3,0,-4,0.6,0,-0.8)
+        step("s",3,0,-4,-0.6,0,0.8)
+        step("w",0,0,1,0,0,1)
+        step("w",0,0,-1,0,0,-1)
+        step("d",0,0,-1,0,-1,0)
+        step("space",0,3,-4,0,0,1)
+        step("lctrl",0,3,4,0,0,-1)
+        step("w",0,0,0,0,0,0)
+    end
     emit("dyom:started")
     testing=true
     assert(collisions and not T.state.god and weather==4 and clouds and not fog)

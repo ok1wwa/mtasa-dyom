@@ -174,3 +174,49 @@ assert(math.abs(lines[2][1]+3)<0.001 and math.abs(lines[2][6]-0.75)<0.001)
 dyomDrawCameraCone(0,0,0,0,0,10,60)
 assert(#lines==18 and lines[10][6]==4)
 print("Camera paths, FOV, cancellation, legacy shots and view cone passed.")
+
+-- Native camera fades also change GTA sound levels. A shot must only fade the picture.
+function fadeCamera() error("Cutscene changed GTA audio") end
+function tocolor(_,_,_,a) return a end
+local opacity,timer,ready
+function dxDrawRectangle(_,_,w,h,a)
+    if w==1600 and h==900 then opacity=a end
+end
+local function checkFade(elapsed,expected)
+    now=now+elapsed
+    opacity=nil
+    events.onClientRender()
+    assert(opacity==expected,("fade expected %s, got %s"):format(tostring(expected),tostring(opacity)))
+end
+function setTimer(fn) timer=fn; return fn end
+function isTimer(t) return t==timer end
+function killTimer(t) assert(isTimer(t)); timer=nil end
+function triggerServerEvent(name,_,id) if name=="dyom:cutsceneReady" then ready=id end end
+local scene={mode="static",seconds=3,objective=7,fade=true}
+now=now+1000
+events["dyom:cutscene"](scene)
+checkFade(0,255)
+checkFade(300,127)
+checkFade(300,nil)
+events["dyom:cutscene"](scene)
+checkFade(0,nil)
+dyomStopCutscene()
+scene.loadFirst=true
+events["dyom:cutscene"](scene)
+checkFade(3000,255)
+timer()
+assert(ready==7 and not timer)
+checkFade(250,127)
+checkFade(250,nil)
+events["dyom:cutscene"](scene)
+checkFade(0,255)
+events["dyom:objective"]()
+assert(not timer)
+checkFade(0,nil)
+now=now+1000
+scene.loadFirst=false
+events["dyom:cutscene"](scene)
+checkFade(120,204)
+events["dyom:banner"]()
+checkFade(0,nil)
+print("Cutscene fades, loading, consecutive shots and interruption preserve GTA audio.")

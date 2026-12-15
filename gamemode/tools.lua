@@ -131,7 +131,7 @@ function T.fly(mode)
         T.state.fly=nil
         return A.say(tr("Exit the vehicle or remove the jetpack first.","Wysiądź lub zdejmij jetpack."))
     end
-    flight={collisions=getElementCollisionsEnabled(localPlayer),controls={}}
+    flight={collisions=getElementCollisionsEnabled(localPlayer),controls={},rightX=1,rightY=0}
     for _,control in ipairs({"forwards","backwards","left","right","jump","sprint","crouch","enter_exit"}) do
         flight.controls[control]=isControlEnabled(control)
         toggleControl(control,false)
@@ -146,10 +146,16 @@ addEventHandler("onClientPreRender",root,function(ms)
     local dx,dy,dz=0,0,0
     if not isCursorShowing() and not guiGetInputEnabled() and not isMTAWindowActive() and not dyomCameraBusy()
         and not isChatBoxInputActive() and not isPlayerMapVisible() and not A.placing() and not L.blocked() then
-        local x,y,_,lx,ly=getCameraMatrix()
-        local yaw=math.atan2(lx-x,ly-y)
-        local f,r=axis("w","s"),axis("d","a")
-        dx,dy,dz=f*math.sin(yaw)+r*math.cos(yaw),f*math.cos(yaw)-r*math.sin(yaw),axis("space","lctrl")
+        local x,y,z,lx,ly,lz=getCameraMatrix()
+        local fx,fy,fz=lx-x,ly-y,lz-z
+        local flat=math.sqrt(fx*fx+fy*fy)
+        local length=math.sqrt(flat*flat+fz*fz)
+        -- Keep strafing level and retain the last heading at vertical pitch.
+        if flat>1e-6 then flight.rightX,flight.rightY=fy/flat,-fx/flat end
+        local f=length>1e-6 and axis("w","s")/length or 0
+        local r=axis("d","a")
+        dx,dy=f*fx+r*flight.rightX,f*fy+r*flight.rightY
+        dz=f*fz+axis("space","lctrl")
         local speed=T.speed*(getKeyState("lshift") and 4 or getKeyState("lalt") and 0.25 or 1)
         local scale=speed/math.max(1,math.sqrt(dx*dx+dy*dy+dz*dz))
         dx,dy,dz=dx*scale,dy*scale,dz*scale
