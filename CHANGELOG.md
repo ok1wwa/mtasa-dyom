@@ -29,9 +29,23 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - A loading screen shows per-folder counts, file progress and pending players. Spawn and objectives wait for participants to finish loading or fall back. Acknowledgements from other runs are ignored. Departing players leave the wait list. The session stops after five minutes if loading stalls.
 - Missing or rejected models fall back to their GTA bases with a warning. Failed allocations, editor switches and ended missions release local models. Trunk profiles and replay recording use stable base IDs. Replays show base models.
 
+### Model compatibility and Co-op fixes
+
+- Wait a full client frame before releasing a model, its DFF and its TXD. Detach any remaining preview elements first. This avoids freeing a model in the same frame as `destroyElement` on older MTA builds.
+- Discard unused browser previews and cancel pending installations when the selection changes. Keep shared models in use by the editor. Recognise GTA vehicle names via a lookup of valid IDs to avoid debug errors for arbitrary filenames.
+- Accept DFFs with a leading RenderWare UV animation dictionary. Check both chunk lengths and reject incomplete data.
+- Assign a unique ID to each run and a fresh ticket to each download attempt. Reusing the same dimension or cancelling and retrying a rejoin cannot satisfy a new readiness check.
+- Wait for a returning guest to finish loading before spawning them, restoring their slot or announcing their return. Other players continue playing. Stopping, leaving or timing out during a rejoin clears that download without ending the active mission.
+- Use the GTA base for the entire group when a client cannot load or apply a model. Only the affected file and base combination changes. A returning player receives all previous fallback decisions.
+- Count new chunks of granted run files toward each player's five-minute inactivity limit. Repeated requests do not extend it. Skip a second download attempt for a model file that failed during preload.
+- Preserve the standard skin chosen by a teleport when retrying from a checkpoint. Start recording replays after spawn and update the roster when players leave or return.
+- Reuse the editor catalogue for five seconds between automatic scans. Refresh remains available. Skip unchanged XML writes, read only referenced visual assets at launch and reuse scanned bytes for playback and export.
+- Check for references to missing pictures and missing model pairs before copy or ZIP export. Use the default instructions in the output when a guide is empty or unreadable. The source guide is preserved.
+
 ### Verification and limitations
 
 - Added Lua regressions for package scanning and export, translations, model selection, manual vehicle bases, stale previews, shared model IDs, cleanup, streaming and Co-op readiness.
+- Added a two-client Lua simulation that runs the scanner, file transfer, local model allocation, shared fallback and reconnect handlers together. Expanded coverage of delayed deletion, manual base changes, checkpoint skins, stale acknowledgements, idle timeouts and export.
 - **Needs in-game verification** with real GTA assets on two clients. Check the first download and cache reuse, two variants of one vehicle next to stock traffic, seating and driver changes, special vehicle behaviour, paint and plates, respawns, rejoin and leaving the mission. Header and digest checks cannot establish compatibility or safety of third-party models. Use trusted files.
 - DFF and TXD must be paired. Standalone texture replacements are unsupported. The resource does not install Lua scripts from mission folders.
 

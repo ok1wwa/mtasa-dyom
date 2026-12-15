@@ -8,6 +8,7 @@ local retryTicket = 0
 local running = {}   -- [player] = mission state
 local guests = {} -- host sessions alone own the objective timers
 local MAX_GUESTS = 3
+local Assets = {sequence=0,ticket=0,returning={}}
 local freeGlue = {}   -- [player] = vehicle the player glued themselves to (key J, see dyom:vehicleGlue)
 local INVITE_TIMEOUT_MS = 60000
 local invitations, lobbies = {}, {}
@@ -37,6 +38,11 @@ end
 
 local function busy(p)
     return running[p] or guests[p]
+end
+
+-- A returning guest is reserved for this run but has no access to gameplay yet.
+local function occupied(p)
+    return busy(p) or Assets.returning[p]
 end
 
 local function closeInvitePrompt(p,invite)
@@ -2914,9 +2920,24 @@ function advance(p)
     beginObjective(s)
 end
 
+function Assets.cancel(p,notify)
+    local join=Assets.returning[p]
+    if not join then return end
+    Assets.returning[p],join.entry.loading=nil,nil
+    Packages.clear(p,"run")
+    if notify and isElement(p) then triggerClientEvent(p,"dyom:ended",resourceRoot) end
+end
+
+function Assets.cancelReturns(s)
+    for player,join in pairs(Assets.returning) do
+        if join.session==s then Assets.cancel(player,true) end
+    end
+end
+
 function finishMission(s)
     local p = s.player
     s.done = true
+    Assets.cancelReturns(s)
     DyomTrunk.closeMission(s)
     freezeClock(s)
     local timeText = clockText(s)
@@ -2936,6 +2957,7 @@ end
 function failMission(s, reason)
     if s.failed or s.done then return end
     s.failed = true
+    Assets.cancelReturns(s)
     DyomTrunk.closeMission(s)
     freezeClock(s)
     for player in pairs(s.rescues) do closeRescue(s,player) end
@@ -3289,7 +3311,10 @@ local function leaveGuest(s,p,restore,notify)
         if restore then restorePlayer(p,s.guestPrevious[p]) end
         if notify then triggerClientEvent(p,"dyom:ended",resourceRoot) end
     end
-    if running[s.player] == s then triggerClientEvent(audience(s),"dyom:partnerLeft",resourceRoot,p) end
+    if running[s.player] == s then
+        triggerClientEvent(audience(s),"dyom:partnerLeft",resourceRoot,p)
+        if s.pendingAssets then Assets.waiting(s) end
+    end
     s.guestPrevious[p] = nil
     if running[s.player] == s and not s.pendingAssets then
         refreshRescue(s)
@@ -3301,6 +3326,7 @@ function stopMission(p, restore, silent)
     local s = running[p]
     if not s then return end
     running[p] = nil
+    Assets.cancelReturns(s)
     if s.m.player.customModel and isElement(p) then removeElementData(p,"dyom:missionModel") end
     Packages.clear(p,"run")
     if isElement(p) then removeElementData(p,"dyom:incapacitated") end
@@ -3341,6 +3367,8 @@ local function spawnParticipant(s,p,offset)
     end
     if pl.customModel and not s.guestSkins[p] and not s.teleportSkin then
         setElementData(p,"dyom:missionModel",{s.dim,pl.customModel,skin},true,"deny")
+    elseif pl.customModel then
+        removeElementData(p,"dyom:missionModel")
     end
     setElementFrozen(p,false)
     setPedWearingJetpack(p,false)
@@ -3370,6 +3398,54 @@ local function spawnParticipant(s,p,offset)
     return true
 end
 
+-- Only accept failures for model variants in this run's manifest.
+function Assets.init(s)
+    Assets.sequence=Assets.sequence+1
+    s.assetRun=Assets.sequence
+    s.modelKeys,s.fallbacks={},{}
+    local visuals=s.package.visuals or {}
+    for id in pairs(visuals.actors or {}) do s.modelKeys[D.modelKey("actors",id,7)]=true end
+    for id,row in pairs(visuals.vehicles or {}) do
+        for base in pairs(row.bases) do s.modelKeys[D.modelKey("vehicles",id,base)]=true end
+    end
+end
+
+function Assets.report(s,failed)
+    if type(failed)~="table" then return end
+    local changed=false
+    for key in pairs(s.modelKeys) do
+        if failed[key]==true and not s.fallbacks[key] then
+            s.fallbacks[key]=true
+            changed=true
+        end
+    end
+    if changed and not s.pendingAssets then
+        triggerClientEvent(audience(s),"dyom:modelFallbacks",resourceRoot,s.assetRun,s.fallbacks)
+    end
+end
+
+function Assets.ready(s,player)
+    triggerClientEvent(player,"dyom:assetsReady",resourceRoot,s.assetRun,s.fallbacks)
+end
+
+function Assets.send(s,player)
+    -- A player can cancel and rejoin again in the very same run.
+    Assets.ticket=Assets.ticket+1
+    local wait={last=getTickCount(),ticket=Assets.ticket}
+    Packages.sendRunAssets(s,player,wait)
+    return wait
+end
+
+function Assets.expired(wait)
+    return (getTickCount()-wait.last)%4294967296 > 300000
+end
+
+function Assets.waiting(s)
+    local names={}
+    for player in pairs(s.pendingAssets) do names[#names+1]=getPlayerName(player) end
+    triggerClientEvent(audience(s),"dyom:assetsWaiting",resourceRoot,s.assetRun,names)
+end
+
 function startMission(p,m,pays,members,randomSkins,point,startAt,package)
     local participants = {}
     for _,member in ipairs(members or {}) do
@@ -3391,6 +3467,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
         revealGuests(old)
         for _,guest in ipairs(old.members) do
             Packages.clear(guest,"run")
+            if old.m.player.customModel then removeElementData(guest,"dyom:missionModel") end
             guests[guest] = nil
             removeElementData(guest,"dyom:incapacitated")
         end
@@ -3405,6 +3482,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
         moneyNet=point and point.moneyNet or 0,items={},rescues={},env=point and copyFields(point.env) or {weather=m.weather,hour=m.hour,minute=m.player.minute},
         all={},cur={},timers={},objTimers={},peds={},vehs={},pickups={},collected={},routeDrivers={},vehicleRoutes={},actorActions={},alerted={},
         marks={peds={},vehicles={},pickups={}},dropped=dropped}   -- a retry keeps the rejoin slots
+    s.teleportSkin=point and point.teleportSkin
     running[p] = s
     local skinPool = {}
     if randomSkins then
@@ -3435,9 +3513,6 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
     end
     local function launch()
         if s.failed or s.done then return end
-        if (m.music or "") ~= "" then
-            triggerClientEvent(audience(s),"dyom:music",resourceRoot,Packages.source(s.package,m.music),m.musicVolume or 60)
-        end
         local ok,reason = spawnParticipant(s,p,0)
         for i,guest in ipairs(s.members) do
             if not ok then break end
@@ -3445,6 +3520,10 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
             ok,reason = spawnParticipant(s,guest,offset)
         end
         if not ok then return failMission(s,reason) end
+        triggerClientEvent(audience(s),"dyom:playStarted",resourceRoot,p,s.members,m.name)
+        if (m.music or "") ~= "" then
+            triggerClientEvent(audience(s),"dyom:music",resourceRoot,Packages.source(s.package,m.music),m.musicVolume or 60)
+        end
         triggerClientEvent(audience(s),"dyom:env",resourceRoot,s.env.weather,s.env.hour,s.env.minute)
         local ready, err
         if point then ready,err = restoreRetryPoint(s,point)
@@ -3479,37 +3558,52 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package)
         eachParticipant(s,function(player) msg(player,s.package.issues[1].." Using defaults where necessary.") end)
     end
     if #s.package.used==0 then return launch() end
+    Assets.init(s)
     s.pendingAssets={}
     eachParticipant(s,function(player)
-        s.pendingAssets[player]=true
-        Packages.sendRunAssets(s,player,true)
+        s.pendingAssets[player]=Assets.send(s,player)
     end)
-    local since=getTickCount()
     local function waitForAssets()
         if s.failed or s.done then return end
-        if next(s.pendingAssets) then
-            if (getTickCount()-since)%4294967296 > 300000 then
-                eachParticipant(s,function(player) msg(player,"Mission file loading timed out.") end)
+        for player,wait in pairs(s.pendingAssets) do
+            if Assets.expired(wait) then
+                msg(audience(s),"Mission file loading stalled for "..getPlayerName(player)..".")
                 return stopMission(p,true)
             end
-            return after(s,250,waitForAssets)
         end
+        if next(s.pendingAssets) then return after(s,250,waitForAssets) end
         s.pendingAssets=nil
-        triggerClientEvent(audience(s),"dyom:assetsReady",resourceRoot,s.dim)
+        Assets.ready(s,audience(s))
         launch()
     end
     waitForAssets()
 end
 
 addEvent("dyom:runAssetsReady",true)
-addEventHandler("dyom:runAssetsReady",resourceRoot,function(dimension)
-    if source~=resourceRoot or not client then return end
-    local s=busy(client)
-    if not s or not s.pendingAssets or s.dim~=dimension or not s.pendingAssets[client] then return end
+addEventHandler("dyom:runAssetsReady",resourceRoot,function(run,failed,ticket)
+    if source~=resourceRoot or not client or type(run)~="number" then return end
+    local join=Assets.returning[client]
+    local s=join and join.session or busy(client)
+    if not s or s.assetRun~=run or s.failed or s.done or running[s.player]~=s then return end
+    local wait=join and join.wait or s.pendingAssets and s.pendingAssets[client]
+    if not wait or wait.ticket~=ticket then return end
+    if join then
+        Assets.report(s,failed)
+        Assets.ready(s,client)
+        Assets.returning[client],join.entry.loading=nil,nil
+        return Assets.admit(s,client,join.entry,join.serial)
+    end
+    Assets.report(s,failed)
     s.pendingAssets[client]=nil
-    local names={}
-    for player in pairs(s.pendingAssets) do names[#names+1]=getPlayerName(player) end
-    triggerClientEvent(audience(s),"dyom:assetsWaiting",resourceRoot,s.dim,names)
+    Assets.waiting(s)
+end)
+
+addEvent("dyom:modelFailed",true)
+addEventHandler("dyom:modelFailed",resourceRoot,function(run,key)
+    if source~=resourceRoot or not client or type(key)~="string" or #key>160 then return end
+    local s=busy(client)
+    if not s or type(run)~="number" or s.assetRun~=run or s.pendingAssets or s.failed or s.done then return end
+    if s.modelKeys[key] and not s.fallbacks[key] then Assets.report(s,{[key]=true}) end
 end)
 
 addEventHandler("onVehicleStartExit",root,function(player)
@@ -3647,7 +3741,7 @@ local function rejoinSlot(p)
     local serial = getPlayerSerial(p)
     for host,s in pairs(running) do
         local entry = s.dropped and s.dropped[serial]
-        if entry then
+        if entry and not entry.loading then
             if getTickCount() > entry.expires or s.done or not isElement(host) then
                 s.dropped[serial] = nil
             elseif not s.failed then
@@ -3657,8 +3751,7 @@ local function rejoinSlot(p)
     end
 end
 
-local function rejoinGuest(s, p, entry, serial)
-    local raw = DyomObjects._rawTriggerClientEvent or triggerClientEvent
+function Assets.admit(s,p,entry,serial)
     s.dropped[serial] = nil
     removeInvite(p)
     s.guestPrevious[p] = entry.previous or snapshot(p)
@@ -3666,22 +3759,12 @@ local function rejoinGuest(s, p, entry, serial)
     guests[p] = s
     s.members[#s.members+1] = p
     s.playerNumbers[p] = entry.number
-    -- this player's game starts the mission's client side (sent straight to them: the modules that watch
-    -- "dyom:started" must not start their sessions again)
-    raw(p,"dyom:started",resourceRoot,s.player,s.members,s.m.name)
-    msg(p,"Co-op: you are player "..entry.number..".")
-    if s.package and #s.package.used>0 then
-        if s.pendingAssets then s.pendingAssets[p]=true end
-        Packages.sendRunAssets(s,p,s.pendingAssets~=nil)
-    end
     if s.pendingAssets then
+        s.pendingAssets[p]=Assets.send(s,p)
+        Assets.waiting(s)
         DyomRetry.rebind(s,entry.oldPlayer,p)
         return
     end
-    if (s.m.music or "") ~= "" then
-        triggerClientEvent(p,"dyom:music",resourceRoot,Packages.source(s.package,s.m.music),s.m.musicVolume or 60)
-    end
-    triggerClientEvent(p,"dyom:env",resourceRoot,s.env.weather,s.env.hour,s.env.minute)
     local ok = spawnParticipant(s,p,0)
     if not ok then
         leaveGuest(s,p,true,true)
@@ -3705,6 +3788,11 @@ local function rejoinGuest(s, p, entry, serial)
     end
     setElementHealth(p,math.max(1,D.healthLimit(p)*0.5))
     setPedArmor(p,0)
+    triggerClientEvent(p,"dyom:playStarted",resourceRoot,s.player,s.members,s.m.name)
+    if (s.m.music or "") ~= "" then
+        triggerClientEvent(p,"dyom:music",resourceRoot,Packages.source(s.package,s.m.music),s.m.musicVolume or 60)
+    end
+    triggerClientEvent(p,"dyom:env",resourceRoot,s.env.weather,s.env.hour,s.env.minute)
     -- what the others already see
     for _,list in ipairs({s.cur,s.all}) do
         for _,el in ipairs(list) do
@@ -3737,17 +3825,37 @@ end
 addCommandHandler("dyomrejoin",function(p)
     local s,entry,serial = rejoinSlot(p)
     if not s then return msg(p,"There is no mission to rejoin (the slot is kept for " .. REJOIN_MINUTES .. " minutes).") end
-    if busy(p) then return msg(p,"Leave your current mission first.") end
+    if occupied(p) then return msg(p,"Leave your current mission first.") end
     if isPedInVehicle(p) then removePedFromVehicle(p) end
     if #s.members >= MAX_GUESTS then return msg(p,"The mission is full.") end
-    rejoinGuest(s,p,entry,serial)
+    clearLobby(p)
+    -- Start only the returning client. Other clients and server modules keep playing.
+    local raw=DyomObjects._rawTriggerClientEvent or triggerClientEvent
+    local roster={}
+    for i,member in ipairs(s.members) do roster[i]=member end
+    roster[#roster+1]=p
+    raw(p,"dyom:started",resourceRoot,s.player,roster,s.m.name)
+    msg(p,"Co-op: you are player "..entry.number..".")
+    if not s.assetRun or s.pendingAssets then return Assets.admit(s,p,entry,serial) end
+    local join={session=s,entry=entry,serial=serial}
+    entry.loading,Assets.returning[p]=true,join
+    join.wait=Assets.send(s,p)
+    local function checkJoin()
+        if Assets.returning[p]~=join then return end
+        if Assets.expired(join.wait) then
+            Assets.cancel(p,true)
+            return msg(p,"Mission file loading stalled. Try /dyomrejoin again.")
+        end
+        after(s,5000,checkJoin)
+    end
+    after(s,5000,checkJoin)
 end)
 
 -- tell a player who comes back that the slot is waiting
 addEventHandler("onPlayerJoin",root,function()
     local p = source
     setTimer(function()
-        if not isElement(p) or busy(p) then return end
+        if not isElement(p) or occupied(p) then return end
         local s = rejoinSlot(p)
         if s then
             msg(p,("You dropped out of %s's mission. Type /dyomrejoin to rejoin it with half health (the slot is kept for %d minutes)."):format(
@@ -3836,6 +3944,7 @@ end)
 
 addEventHandler("onPlayerQuit", root, function(quitType)
     clearLobby(source)
+    Assets.cancel(source,false)
     if guests[source] then
         local s = guests[source]
         local canRejoin = quitType ~= "Kicked" and quitType ~= "Banned" and not s.failed and not s.done
@@ -3929,7 +4038,7 @@ end)
 
 addEvent("dyom:freecamTeleport",true)
 addEventHandler("dyom:freecamTeleport",resourceRoot,function(x,y,z,interior)
-    if source ~= resourceRoot or not client or busy(client) or isPedDead(client) or isPedInVehicle(client) then return end
+    if source ~= resourceRoot or not client or occupied(client) or isPedDead(client) or isPedInVehicle(client) then return end
     if type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number"
         or x ~= x or y ~= y or z ~= z or math.abs(x) > 8000 or math.abs(y) > 8000
         or z < -1000 or z > 8000 or interior ~= getElementInterior(client) then return end
@@ -3938,7 +4047,7 @@ end)
 
 addEvent("dyom:objectiveTeleport",true)
 addEventHandler("dyom:objectiveTeleport",resourceRoot,function(x,y,z,interior)
-    if source ~= resourceRoot or not client or not editorSessions[client] or busy(client) or isPedDead(client) then return end
+    if source ~= resourceRoot or not client or not editorSessions[client] or occupied(client) or isPedDead(client) then return end
     if isPedInVehicle(client) then return msg(client,"Exit your vehicle before jumping to an objective.") end
     if type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number"
         or x ~= x or y ~= y or z ~= z or math.abs(x)>8000 or math.abs(y)>8000 or z< -1000 or z>8000
@@ -3948,7 +4057,7 @@ addEventHandler("dyom:objectiveTeleport",resourceRoot,function(x,y,z,interior)
 end)
 
 addEventHandler("dyom:editor", resourceRoot, function(state)
-    if source ~= resourceRoot or not client or type(state) ~= "boolean" or busy(client) then return end
+    if source ~= resourceRoot or not client or type(state) ~= "boolean" or occupied(client) then return end
     editorSessions[client] = state or nil
     if state then
         if editors[client] == nil and hasObjectPermissionTo(client,"resource.dyom_mta.editorJetpack",false) then
@@ -3967,7 +4076,7 @@ end)
 -- Tools > JetPack in the classic editor menu: put the jetpack on or take it off while editing.
 addEvent("dyom:editorJetpack",true)
 addEventHandler("dyom:editorJetpack",resourceRoot,function()
-    if source ~= resourceRoot or not client or not editorSessions[client] or editors[client] == nil or busy(client) then return end
+    if source ~= resourceRoot or not client or not editorSessions[client] or editors[client] == nil or occupied(client) then return end
     if isPedInVehicle(client) then return end
     setPedWearingJetpack(client,not isPedWearingJetpack(client))
 end)
@@ -4009,13 +4118,13 @@ end
 
 addEvent("dyom:newMissionPackage",true)
 addEventHandler("dyom:newMissionPackage",resourceRoot,function()
-    if source ~= resourceRoot or not client or busy(client) then return end
+    if source ~= resourceRoot or not client or occupied(client) then return end
     packageEditorKeys[client] = nil
     Packages.clear(client,"editor")
 end)
 
 addEventHandler("dyom:test", resourceRoot, function(m,startAt)
-    if source ~= resourceRoot or not client or busy(client) then return end
+    if source ~= resourceRoot or not client or occupied(client) then return end
     if isPedInVehicle(client) then return msg(client,"Exit your vehicle before starting a mission.") end
     local c, err = cleanMission(m)
     if not c then return msg(client, err or "Invalid mission.") end
@@ -4028,6 +4137,7 @@ end)
 
 addEventHandler("dyom:stop", resourceRoot, function()
     if source ~= resourceRoot or not client then return end
+    if Assets.returning[client] then return Assets.cancel(client,true) end
     if guests[client] then
         local s = guests[client]
         leaveGuest(s,client,true,true)
@@ -4037,7 +4147,7 @@ end)
 
 addEventHandler("dyom:save", resourceRoot, function(m,request)
     local p = client
-    if source ~= resourceRoot or not p or busy(p) then return end
+    if source ~= resourceRoot or not p or occupied(p) then return end
     local author = accountOf(p)
     if not author then return msg(p, "Log in to save missions.") end
     local c, err = cleanMission(m)
@@ -4108,7 +4218,7 @@ end
 
 local lastListRequest = setmetatable({},{__mode="k"})
 addEventHandler("dyom:requestList", resourceRoot, function(explicit)
-    if source ~= resourceRoot or not client or busy(client) then return end
+    if source ~= resourceRoot or not client or occupied(client) then return end
     local now = getTickCount()
     local requestKind = explicit == "coop" and "coop" or "library"
     local recent = lastListRequest[client] or {}
@@ -4144,7 +4254,7 @@ end
 
 local lastPackageRequest = setmetatable({},{__mode="k"})
 local function packageRequest(player)
-    if source ~= resourceRoot or not player or busy(player) then return false end
+    if source ~= resourceRoot or not player or occupied(player) then return false end
     local now = getTickCount()
     if lastPackageRequest[player] and (now-lastPackageRequest[player]) % 4294967296 < 400 then return false end
     lastPackageRequest[player] = now
@@ -4156,7 +4266,7 @@ do
     addEvent("dyom:scanVisuals",true)
     addEventHandler("dyom:scanVisuals",resourceRoot,function(key,refresh)
         local p=client
-        if source~=resourceRoot or not p or busy(p) or not validLibraryKey(key) or packageEditorKeys[p]~=key then return end
+        if source~=resourceRoot or not p or occupied(p) or not validLibraryKey(key) or packageEditorKeys[p]~=key then return end
         local info=loadIndex()[key]
         if not info or info.missing or not validLibraryKey(info.folder) then return end
         local now=getTickCount()
@@ -4203,7 +4313,7 @@ end)
 addEvent("dyom:missionPackageCover",true)
 addEventHandler("dyom:missionPackageCover",resourceRoot,function(key)
     local p = client
-    if source ~= resourceRoot or not p or busy(p) or not validLibraryKey(key) then return end
+    if source ~= resourceRoot or not p or occupied(p) or not validLibraryKey(key) then return end
     local info = loadIndex()[key]
     local cover = info and not info.hiddenLegacy and not info.missing and validLibraryKey(info.folder) and Packages.cover(info.folder)
     Packages.grant(p,"cover",cover and {cover} or {})
@@ -4225,7 +4335,7 @@ addEventHandler("dyom:exportMissionPackage",resourceRoot,function()
     mission.packageFolder = nil
     mission.author,mission.formatVersion = info.author,1
     msg(p,("Exporting '%s' as ZIP..."):format(mission.name))
-    local files,err = Packages.files(info.folder,toJSON(mission,false,"spaces"))
+    local files,err = Packages.files(info.folder,toJSON(mission,false,"spaces"),mission)
     if not files then return msg(p,err) end
     local folder = info.folder
     local job = coroutine.create(function()
@@ -4268,7 +4378,7 @@ addEventHandler("dyom:copyMissionPackage",resourceRoot,function(draft,request)
     mission.author,mission.formatVersion = author,1
     local manifest = toJSON(mission,false,"spaces")
     local files,err = {},nil
-    if info and validLibraryKey(info.folder) then files,err = Packages.files(info.folder,manifest) end
+    if info and validLibraryKey(info.folder) then files,err = Packages.files(info.folder,manifest,mission) end
     if not files then return msg(p,err) end
     local dir = Packages.root(folder)
     local written = {}
@@ -4300,7 +4410,7 @@ addEventHandler("dyom:copyMissionPackage",resourceRoot,function(draft,request)
 end)
 
 local function available(p)
-    return isElement(p) and getElementType(p) == "player" and not busy(p)
+    return isElement(p) and getElementType(p) == "player" and not occupied(p)
         and not isPedDead(p) and not isPedInVehicle(p)
 end
 
@@ -4447,7 +4557,7 @@ addEventHandler("dyom:randomGuestSkins",resourceRoot,function(enabled)
 end)
 
 addEventHandler("dyom:playSaved", resourceRoot, function(key)
-    if source ~= resourceRoot or not client or busy(client) then return end
+    if source ~= resourceRoot or not client or occupied(client) then return end
     if isPedInVehicle(client) then return msg(client,"Exit your vehicle before starting a mission.") end
     local m, reason, pays = loadMission(key)
     if not m then return msg(client,reason or "Mission not found.") end
@@ -4455,7 +4565,7 @@ addEventHandler("dyom:playSaved", resourceRoot, function(key)
 end)
 
 addEventHandler("dyom:load", resourceRoot, function(key)
-    if source ~= resourceRoot or not client or busy(client) then return end
+    if source ~= resourceRoot or not client or occupied(client) then return end
     local m, reason = loadMission(key)
     if not m then return msg(client,reason or "Mission not found.") end
     if not isPedDead(client) then
@@ -4476,7 +4586,7 @@ end)
 
 addEventHandler("dyom:delete", resourceRoot, function(key)
     local p = client
-    if source ~= resourceRoot or not p or busy(p) or not validLibraryKey(key) then return end
+    if source ~= resourceRoot or not p or occupied(p) or not validLibraryKey(key) then return end
     local index = loadIndex()
     local info = index[key]
     if not info or info.hiddenLegacy or info.missing then return end

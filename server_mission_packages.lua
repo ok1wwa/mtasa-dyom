@@ -10,6 +10,7 @@ local maxTracks = audioLimits.files
 local chunkSize = 512 * 1024
 local formats = {mp3=true,ogg=true,wav=true}
 local grants = setmetatable({},{__mode="k"})
+local runWait = setmetatable({},{__mode="k"})
 local transfers = setmetatable({},{__mode="k"})
 local blobs = setmetatable({},{__mode="v"})
 
@@ -217,6 +218,7 @@ function P.grant(player,scope,rows)
 end
 
 function P.clear(player,scope)
+    if scope=="run" then runWait[player]=nil end
     if grants[player] then
         grants[player][scope] = nil
         if scope=="editor" then grants[player].visual=nil end
@@ -291,7 +293,7 @@ function P.check(folder,mission,rows)
     return issues
 end
 
-function P.files(folder,manifest)
+function P.files(folder,manifest,mission)
     local root = P.root(folder)
     local entries = {{name="mission.json",data=manifest}}
     local total = #manifest
@@ -321,7 +323,7 @@ function P.files(folder,manifest)
     for _,entry in ipairs(rows) do
         if not add("audio/" .. entry.name,audioLimit) then return nil,"Could not include " .. entry.name end
     end
-    return P.exportVisuals(folder,entries)
+    return P.exportVisuals(folder,entries,mission)
 end
 
 addEvent("dyom:requestMissionAsset",true)
@@ -349,6 +351,15 @@ addEventHandler("dyom:requestMissionAsset",resourceRoot,function(token,offset)
     if not triggerLatentClientEvent(p,"dyom:missionAsset",768*1024,false,resourceRoot,
         token,offset,entry.size,encodeString("base64",chunk)) then
         return fail()
+    end
+    -- Only a new chunk of a granted run file counts as progress. Retries,
+    -- editor downloads and repeated requests cannot keep a stalled run alive.
+    local wait=runWait[p]
+    if wait and scopes.run and scopes.run[token] then
+        local nextOffset=wait[token] or 0
+        if offset==nextOffset then
+            wait[token],wait.last=offset+#chunk,getTickCount()
+        end
     end
     for _,handle in ipairs(getLatentEventHandles(p) or {}) do
         if not known[handle] then transfers[p] = handle; break end
@@ -435,12 +446,20 @@ local limits = DyomOptions.visualLimits
 local function headerOK(data,ext)
     if ext=="png" then return data:sub(1,8)=="\137PNG\r\n\26\n" and data:sub(13,16)=="IHDR" end
     if ext=="jpg" or ext=="jpeg" then return data:sub(1,3)=="\255\216\255" end
-    -- RenderWare clump / texture dictionary. Check the outer chunk before
-    -- advertising it. The MTA loaders still have to accept the contents.
-    if #data<=12 or data:sub(1,4)~=(ext=="dff" and "\16\0\0\0" or "\22\0\0\0") then return false end
-    local a,b,c,d=data:byte(5,8)
-    local length=a+256*(b+256*(c+256*d))
-    return length>0 and length<=#data-12
+    -- A DFF can have a UV animation dictionary before the RenderWare clump.
+    -- Follow declared lengths only. Reject truncated chunks and unknown prefixes.
+    local pos=1
+    local expected=ext=="dff" and 0x10 or 0x16
+    for _=1,2 do
+        if pos+11>#data then return false end
+        local kind,b,c,d,a1,a2,a3,a4=data:byte(pos,pos+7)
+        local length=a1+256*(a2+256*(a3+256*a4))
+        pos=pos+12+length
+        if b+c+d~=0 or length==0 or pos>#data+1 then return false end
+        if kind==expected then return true end
+        if ext~="dff" or kind~=0x2B then return false end
+    end
+    return false
 end
 
 local function modelXML(dir,rows)
@@ -455,7 +474,7 @@ local function modelXML(dir,rows)
 end
 
 -- Catalog rows go to the editor. Paths and file data stay on the server.
-function P.visuals(folder,update)
+function P.visuals(folder,update,refs,retain)
     local catalog,entries,issues,total,count={},{},{},0,0
     for _,dir in ipairs({"actors","vehicles","images"}) do
         local path=P.root(folder)..dir
@@ -475,7 +494,7 @@ function P.visuals(folder,update)
                 local id=DyomOptions.assetName(image and name or stem)
                 if not id then
                     issues[#issues+1]="Unsupported file name in "..dir..": "..name
-                else
+                elseif not refs or refs[dir][id] then
                     local row=byID[id]
                     if not row then
                         row={name=image and name or stem:gsub("_"," "),id=id,size=0}
@@ -496,6 +515,12 @@ function P.visuals(folder,update)
                     elseif not headerOK(data,ext) then row.error="Invalid "..ext:upper().." header."
                     else
                         local entry=asset(path.."/"..name,ext,data)
+                        -- Runs and exports already have the bytes. Keep this exact
+                        -- snapshot instead of reading and hashing it a second time.
+                        if retain then
+                            entry.blob=blobs[entry.token] or {data=data}
+                            blobs[entry.token]=entry.blob
+                        end
                         entry.name,entry.dir,entry.id=name,dir,id
                         entries[#entries+1]=entry
                         row[ext]=entry.token
@@ -511,16 +536,20 @@ function P.visuals(folder,update)
             end
             if row.error then issues[#issues+1]=dir.."/"..row.id..": "..row.error end
         end
-        if update and dir~="images" and not P.write(path.."/"..dir..".xml",modelXML(dir,rows)) then
-            return nil,"Could not write "..dir..".xml."
+        if update and dir~="images" then
+            local file,xml=path.."/"..dir..".xml",modelXML(dir,rows)
+            if read(file,#xml)~=xml and not P.write(file,xml) then
+                return nil,"Could not write "..dir..".xml."
+            end
         end
     end
     return catalog,entries,issues
 end
 
-function P.exportVisuals(folder,files)
-    local catalog,entries,issues=P.visuals(folder)
+function P.exportVisuals(folder,files,mission)
+    local catalog,entries,issues=P.visuals(folder,false,nil,true)
     if not catalog then return nil,entries end
+    if mission then P.prepareVisuals(folder,mission,nil,issues,catalog) end
     if #issues>0 then return nil,issues[1] end
     for _,entry in ipairs(entries) do
         if not pin(entry) then return nil,"Could not include "..entry.name end
@@ -531,17 +560,13 @@ function P.exportVisuals(folder,files)
     end
     for name,default in pairs(guides) do
         local path=P.root(folder)..name
-        local data=default
-        if fileExists(path) then
-            data=read(path,textLimit)
-            if not data then return nil,"Could not include "..name end
-        end
+        local data=read(path,textLimit) or default
         files[#files+1]={name=name,data=data}
     end
     return files
 end
 
-function P.prepareVisuals(folder,m,result,issues)
+function P.prepareVisuals(folder,m,result,issues,catalog)
     local refs={actors={},vehicles={},images={}}
     local bases={}
     local function use(dir,id,model)
@@ -559,7 +584,8 @@ function P.prepareVisuals(folder,m,result,issues)
     end
     for _,o in ipairs(m.objectives) do if o.type=="picture" then use("images",DyomOptions.imageId(o.image)) end end
     if result and not (next(refs.actors) or next(refs.vehicles) or next(refs.images)) then return end
-    local catalog,entries,errors=P.visuals(folder)
+    local entries,errors={},{}
+    if not catalog then catalog,entries,errors=P.visuals(folder,false,result and refs,result~=nil) end
     issues=issues or {}
     if result then result.issues=issues end
     if not catalog then issues[#issues+1]=entries; return end
@@ -590,6 +616,7 @@ end
 
 function P.sendRunAssets(s,player,wait)
     P.grant(player,"run",s.package.used)
+    runWait[player]=wait
     local files,seen={},{}
     for _,entry in ipairs(s.package.used) do
         if not seen[entry.token] then
@@ -597,5 +624,5 @@ function P.sendRunAssets(s,player,wait)
             seen[entry.token]=true
         end
     end
-    triggerClientEvent(player,"dyom:runAssets",resourceRoot,s.dim,files,s.package.visuals or {},wait)
+    triggerClientEvent(player,"dyom:runAssets",resourceRoot,s.dim,files,s.package.visuals or {},s.assetRun,wait.ticket)
 end

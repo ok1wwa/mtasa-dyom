@@ -20,7 +20,15 @@ Zmiany w 0.9.4 – Mission Assets
   nie gwarantuje poprawności modelu.
 - Przed startem gry uczestnicy pobierają użyte pliki. Ekran pokazuje
   postęp i graczy, na których czekasz. Przy ponownym uruchomieniu gra
-  korzysta z lokalnej pamięci podręcznej. Brakujący model zastępuje baza GTA.
+  korzysta z lokalnej pamięci podręcznej. Jeżeli choć jedna osoba nie może
+  załadować modelu, cała grupa zobaczy w jego miejscu oryginalny model GTA.
+  Pozostałe warianty tego samego pojazdu zachowają własny wygląd.
+- Po /dyomrejoin gość wraca do gry po załadowaniu plików. Pozostali grają
+  dalej. Pięć minut bez postępu przerywa próbę powrotu. Powtórka zaczyna
+  się po pojawieniu się gracza w misji.
+- Przy tworzeniu kopii lub eksportowaniu ZIP edytor sprawdza, czy pliki
+  modeli i zdjęć nadal istnieją. Pustą instrukcję zastępuje w kopii domyślna
+  treść. Plik w źródłowym folderze misji pozostaje bez zmian.
 
 Zmiany w 0.9.3
 - Ruch uliczny uwzględnia wysokość drogi, kierunek jazdy i ustawienie aut

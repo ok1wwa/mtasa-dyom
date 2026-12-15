@@ -88,7 +88,12 @@ DyomLayout = {setVisible=noop}
 DyomObjectsEditor = {refreshPreviews=noop}
 R.clearPreview,R.restorePreview = noop,noop
 for _,file in ipairs({"camera","skeleton","audio","effects","player","gui","recorder"}) do dofile("client/replay/"..file..".lua") end
-handlers["dyom:started"]()
+local function startRecording(...)
+    handlers["dyom:started"](...)
+    assert(not handlers.onClientPedsProcessed,"the loading screen must not be recorded")
+    handlers["dyom:playStarted"](...)
+end
+startRecording()
 now,localPlayer.car = 100,car
 handlers.onClientPedsProcessed()
 handlers["dyom:objective"]("",0,3)
@@ -165,7 +170,7 @@ print("Replay outfits, actions, HUD, mouse, FOV, sampling, interpolation, seekin
 
 -- A filmed walk must not leak into the preceding objective or a short local stop.
 now,localPlayer.x=1000,1
-handlers["dyom:started"]()
+startRecording()
 now,localPlayer.x=1050,5
 handlers["dyom:cutscene"]({objective=2})
 now=1100
@@ -193,7 +198,7 @@ function updateElementRpHAnim() updated=updated+1 end
 function getPedMoveState() return "walk" end
 world.vehicle={car}
 now=2000
-handlers["dyom:started"]()
+startRecording()
 now,localPlayer.x=2050,7
 handlers.onClientPedsProcessed()
 now,source=2100,car
@@ -238,7 +243,7 @@ function getElementBonePosition(e,bone)
 end
 function setElementBonePosition(e,bone,x,y,z) rendered[bone]={x,z} end
 now,localPlayer.x=3000,0
-handlers["dyom:started"]()
+startRecording()
 now,localPlayer.x,hips=3050,0.1,-0.5
 handlers.onClientPedsProcessed()
 now,localPlayer.x=3100,0.2
@@ -284,7 +289,7 @@ function isElementInWater() return false end
 function getVehicleComponentPosition() return 1,2,3 end
 function processLineOfSight() return true,1,2,2.6,nil,0,0,1,28 end
 now=4000
-handlers["dyom:started"]()
+startRecording()
 now,source=4020,localPlayer
 handlers.onClientPlayerWeaponFire(24,0,0,5,2,3)
 now=4050
@@ -329,7 +334,7 @@ function playSFX3D(archive,bank,index)
     return {}
 end
 now=5000
-handlers["dyom:started"](localPlayer,{guest})
+startRecording(localPlayer,{guest})
 now,source=5020,npc
 npc.x=20.4
 handlers.onClientPedWeaponFire(24,7,5,5,2,3)
@@ -391,7 +396,7 @@ world.object,world.player,world.ped={prop},{localPlayer},{}
 localPlayer.car,localPlayer.seat,localPlayer.x=nil,nil,0
 car.x,car.y=0,0
 now=6000
-handlers["dyom:started"]()
+startRecording()
 now,localPlayer.y=6025,0.15
 handlers.onClientPedsProcessed()
 now,localPlayer.x,car[2]=6050,0.15,1
@@ -465,7 +470,7 @@ function setTime(h,m) hour,minute=h,m end
 function setWeather(w) weather=w end
 function setMinuteDuration(d) minuteDuration=d end
 now=7000
-handlers["dyom:started"]()
+startRecording()
 now=7010
 handlers["dyom:env"](8,8,15)
 now,car[1],showProp=7050,1,true
@@ -499,7 +504,7 @@ print("Replay trunk lid, contents and the mission environment survive seeking.")
 local rocket={x=0,y=0}
 function getProjectileType(e) assert(e==rocket); return 19 end
 now=8000
-handlers["dyom:started"]()
+startRecording()
 now,source=8010,rocket
 handlers.onClientProjectileCreation(localPlayer)
 now,rocket.x=8030,4
@@ -540,7 +545,7 @@ end
 car.engine=false
 world.pickup={}
 now=9000
-handlers["dyom:started"]()
+startRecording()
 now,world.pickup,car.engine=9050,{shared,health},true
 handlers.onClientPedsProcessed()
 now,world.pickup,personal.deleted=9100,{},true
@@ -588,7 +593,7 @@ function isPedReloadingWeapon(e) return e.reloading end
 function getElementVelocity(e) return e==car and 0.45 or 0,0,0 end
 localPlayer.item,localPlayer.reloading,car.engine=24,false,true
 now=10000
-handlers["dyom:started"]()
+startRecording()
 now,localPlayer.reloading=10050,true
 handlers.onClientPedsProcessed()
 now=10100
@@ -640,7 +645,7 @@ function playSound(url,loop)
 end
 car.engine=false
 now=11000
-handlers["dyom:started"]()
+startRecording()
 now=11100
 R.missionSoundChanged(audio,0.5)
 R.missionSoundChanged(audio,0.5)
@@ -680,7 +685,7 @@ editor.rows()[1]={model=1318,sound={},x=0,y=0,z=0}
 triggerServerEvent("dyom:editor",resourceRoot,true)
 pending()
 assert(live==2)
-handlers["dyom:started"]()
+startRecording()
 handlers["dyom:ended"]()
 pending()
 assert(live==2)

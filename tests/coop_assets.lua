@@ -1,0 +1,118 @@
+-- Two isolated client Lua environments, the server's real package scanner,
+-- chunk protocol and readiness handlers. Only MTA and the filesystem are mocked.
+local events,commands,timers=dofile("tests/support/coop_server.lua")
+local unpack=unpack or table.unpack
+local clients,queue={},{}
+local function enqueue(fn,...)
+    local args={...}
+    queue[#queue+1]=function() fn(unpack(args)) end
+end
+local function flush()
+    while queue[1] do table.remove(queue,1)() end
+end
+function triggerClientEvent(target,event,_,...)
+    for _,player in ipairs(clients[target] and {target} or target) do
+        local fn=clients[player].events[event]
+        if fn then enqueue(fn,...) end
+    end
+    return true
+end
+function triggerLatentClientEvent(player,event,_,__,...)
+    return triggerClientEvent(player,event,...)
+end
+function getLatentEventHandles() return {} end
+function encodeString(_,bytes) return bytes end
+decodeString=encodeString
+function hash(_,bytes) return ("%064x"):format(bytes:byte(-1)) end
+function getVehicleNameFromModel(id) if id==411 then return "Infernus" end end
+local files={}
+for i,name in ipairs({"411_red","411_blue"}) do
+    for ext,kind in pairs({dff=16,txd=22}) do
+        local path="missions/demo/vehicles/"..name.."."..ext
+        files[path]=string.char(kind).."\0\0\0\1\0\0\0\0\0\0\0"..string.char(64+i)
+    end
+end
+function pathIsDirectory(path) return path=="missions/demo/vehicles" end
+function pathListDir(path)
+    local names={}
+    for file in pairs(files) do names[#names+1]=file:sub(#path+2) end
+    return names
+end
+function fileExists(path) return files[path]~=nil end
+pathIsFile=fileExists
+function fileOpen(path) return files[path] end
+function fileGetSize(data) return #data end
+function fileRead(data) return data end
+function fileClose() end
+
+local function attach(player,first,reject)
+    local localFiles={}
+    local red,blue={model=411},{model=411}
+    local c=setmetatable({events={},red=red,blue=blue,downloads=0},{__index=_G})
+    clients[player]=c
+    function c.addEventHandler(name,_,fn) c.events[name]=fn end
+    function c.addCommandHandler() end
+    function c.triggerServerEvent(name,_,...)
+        if name=="dyom:requestMissionAsset" then c.downloads=c.downloads+1 end
+        enqueue(function(...)
+            source,client=resourceRoot,player
+            assert(events[name],name)(...)
+        end,...)
+    end
+    function c.setTimer(fn,ms,_,...)
+        if ms<1000 then enqueue(fn,...) end
+    end
+    function c.fileExists(path) return localFiles[path]~=nil end
+    function c.fileCreate(path) return path end
+    function c.fileWrite(path,data) localFiles[path]=data; return #data end
+    function c.getElementsByType(kind) return kind=="vehicle" and {red,blue} or {} end
+    function c.getElementType() return "vehicle" end
+    function c.getElementModel(e) return e.model end
+    function c.setElementModel(e,id) e.model=id; return true end
+    function c.getElementData(e) return {100,e==red and "411_red" or "411_blue",411} end
+    function c.engineRequestModel() first=first+1; return first end
+    function c.engineLoadTXD(path) assert(localFiles[path]); return {} end
+    function c.engineLoadDFF(path)
+        if assert(localFiles[path]):sub(-1)~=reject then return {} end
+    end
+    function c.engineImportTXD() return true end
+    function c.engineReplaceModel() return true end
+    function c.engineRestoreModel() end
+    function c.engineFreeModel() end
+    function c.destroyElement() end
+    for _,path in ipairs({"client/mission_assets.lua","client/mission_models.lua"}) do
+        if setfenv then setfenv(assert(loadfile(path)),c)()
+        else assert(loadfile(path,"t",c))() end
+    end
+    return c
+end
+
+local host,guest={name="Host"},{name="Guest"}
+local a,b=attach(host,20000),attach(guest,22000,"A")
+local mission={start={x=0,y=0,z=0,rot=0,int=0},player={skin=7,health=100,weapon=0,weapons=""},
+    vehicles={},peds={},pickups={},objectives={{type="countdown",timeLimit=0,seconds=10}}}
+local package={used={}}
+DyomPackages.prepareVisuals("demo",{player={},objectives={},vehicles={
+    {model=411,customModel="411_red"},{model=411,customModel="411_blue"}}},package)
+assert(#package.used==4)
+DyomCore.start(host,mission,false,{guest},false,nil,nil,package)
+local session=DyomCore.running[host]
+assert(session.dim==100 and not host.dim)
+flush()
+assert(not next(session.pendingAssets) and not host.dim)
+timers[250]()
+flush()
+assert(a.downloads==4 and b.downloads==4)
+assert(a.red.model==411 and b.red.model==411)
+assert(a.blue.model>20000 and b.blue.model>22000 and a.blue.model~=b.blue.model)
+assert(host.dim==100 and guest.dim==100)
+source=guest
+events.onPlayerQuit("Timed out")
+local back={name="Guest"}
+local c=attach(back,24000,"B")
+commands.dyomrejoin(back)
+assert(not back.dim and #session.members==0)
+flush()
+assert(back.dim==100 and session.members[1]==back)
+assert(a.red.model==411 and a.blue.model==411 and c.red.model==411 and c.blue.model==411)
+print("Two-client transfer, different local IDs, shared model failures and Co-op rejoin passed.")

@@ -14,6 +14,11 @@ end
 D.maxPath = 1800 -- characters per route ("x,y,z;x,y,z"), room for DYOM's 64-point routes
 D.visualLimits = {files=128,fileBytes=12*1024*1024,imageBytes=4*1024*1024,totalBytes=64*1024*1024}
 
+-- Dynamic IDs are local to a client. The base distinguishes manual variants.
+function D.modelKey(dir,id,base)
+    return dir..":"..tostring(base)..":"..id
+end
+
 function D.assetName(name)
     if type(name) ~= "string" or #name > 120 or name:find('[%c/\\:<>|?*"]')
         or not name:match("^[^%.%s]") or name:find("[%.%s]$") then return nil end

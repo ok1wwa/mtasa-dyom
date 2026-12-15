@@ -139,11 +139,12 @@ end
 
 function P.isOpen() return session ~= nil end
 
-function P.close(restore)
+function P.close(restore,keepModel)
     if not session then return end
     local old = session
     session = nil
     P.releaseStage(old)
+    if old.releaseModel then old.releaseModel(keepModel) end
     destroyElement(old.window)
     if restore ~= false then
         L.setVisible(old.showEditor)
@@ -210,7 +211,7 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
     local use = button(state,vehicleBrowser and "Use vehicle" or browser and "Use skin" or "Use model",14,buttonY,sideWidth,function()
         if not selected or not isElement(state.element) then return end
         local item = selected
-        P.close()
+        P.close(nil,true)
         onChoose(item)
     end)
     local workshopButton
@@ -221,15 +222,21 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
             local draft,palette = {model=item.model,customModel=item.customModel},{getVehicleColor(state.element,true)}
             vehicleBrowser.customModel=item.customModel
             vehicleBrowser.filter,vehicleBrowser.rotate = guiGetText(filter),state.stage.autoRotate
+            -- The workshop borrows the preview until a placement is accepted.
+            local release=state.releaseModel
+            state.releaseModel=nil
             P.close()
             local function reopen()
+                if release then release() end
                 P.browse(title,kind,rows,item.model,onChoose,onClose,vehicleBrowser)
             end
             if not dyomOpenVehicleWorkshop(draft,palette,function(changes)
                 for key,value in pairs(changes) do draft[key] = value end
                 return true
             end,function(applied)
-                if applied then onChoose(item,draft,palette) else reopen() end
+                if not applied then return reopen() end
+                if release then release(true) end
+                onChoose(item,draft,palette)
             end,"Apply & place") then reopen() end
         end)
     end
@@ -256,6 +263,7 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
         if selected==item and item then return end
         selected=item
         P.destroy(state)
+        if state.releaseModel then state.releaseModel(); state.releaseModel=nil end
         state.stage.distance,state.stage.centerZ=nil,0
         guiSetText(name,item and item.name or "")
         if base then
@@ -272,7 +280,7 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
         end
         if custom then
             status("Loading model...")
-            DyomMissionModels.load(dir,item,item.model,preview)
+            state.releaseModel=DyomMissionModels.load(dir,item,item.model,preview,true)
         else preview(item.model) end
     end
     local function fill()
@@ -313,7 +321,7 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
             guiGridListSetColumnTitle(grid,idColumn,custom and (vehicleBrowser and "Base" or "") or "ID")
             guiSetText(filter,"")
             fill()
-            if custom then DyomMissionModels.scan(true) end
+            if custom then DyomMissionModels.scan(false) end
         end
         gta=button(state,vehicleBrowser and "GTA SA vehicles" or "GTA SA skins",14,59,w/2-17,function() switch(false) end)
         mission=button(state,vehicleBrowser and "Mission vehicles" or "Mission skins",w/2+3,59,w/2-17,function() switch(true) end)

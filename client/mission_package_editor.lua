@@ -201,7 +201,7 @@ function E.images(choose,onClose,source)
     end)
     button(2,"Close",E.close)
     fill()
-    DyomMissionModels.scan(true)
+    DyomMissionModels.scan(false)
     return true
 end
 
