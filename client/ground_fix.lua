@@ -1,5 +1,5 @@
 -- Legacy DYOM missions: the .dat files do not agree on heights (some store the ground, some the player's centre),
--- so an actor, pick-up or checkpoint can come out under the ground or floating. When the player comes close (the
+-- so an actor, pick-up or checkpoint can come out under the ground or floating, and a pick-up in a wall. When the player comes close (the
 -- world's collision is loaded then), this game looks for the ground under each such element the server marked
 -- ("dyom:snap", server.lua track) and asks the server to move it there.
 
@@ -19,33 +19,64 @@ local function surface(x, y, fromZ, toZ)
     return hit and gz or nil
 end
 
--- the floor under the element; under the ground: the surface above it
-local function ground(x, y, z)
-    return surface(x, y, z + 1.5, z - 40) or surface(x, y, z + 80, z - 1.5)
-end
-
--- a mission object under it (maybe not solid yet in this game): then it is not floating, it stands on that
-local function objectBelow(x, y, z, gz)
+-- a mission object close by (maybe not solid yet in this game): it may stand on it
+local function objectNear(x, y, z, below)
     for _, object in ipairs(getElementsByType("object", resourceRoot)) do
         local ox, oy, oz = getElementPosition(object)
-        if math.abs(ox - x) <= 4 and math.abs(oy - y) <= 4 and oz <= z + 0.5 and oz >= gz - 1 then return true end
+        if math.abs(ox - x) <= 4 and math.abs(oy - y) <= 4 and oz <= z + 0.5 and oz >= below - 1 then return true end
     end
     return false
+end
+
+-- The floor under the element. The ray starts just above the element's centre: starting 1.5 m up began above
+-- porch roofs, awnings and low ceilings, found those first and put the actor or pick-up on top of them.
+-- Nothing below it: it sank into the ground, and the surface just above it (at most 3.5 m: higher up is a roof
+-- or a bridge, not the ground it sank into) is the ground, unless a mission object it may stand on is near.
+local function ground(x, y, z)
+    local floor = surface(x, y, z + 0.9, z - 40)
+    if floor then return floor end
+    if objectNear(x, y, z, z - 40) then return nil end
+    return surface(x, y, z + 3.5, z - 1.5)
+end
+
+-- a mission object under it: then it is not floating, it stands on that
+local function objectBelow(x, y, z, gz) return objectNear(x, y, z, gz) end
+
+-- A pick-up DYOM placed 1.5 m in front of the author can be in a wall or behind it: pushed out of walls
+-- that are closer than 0.6 m (rays around it at its height), at most 0.8 m.
+local function outOfWalls(x, y, z)
+    local px, py = 0, 0
+    for i = 0, 7 do
+        local a = i * math.pi / 4
+        local dx, dy = math.cos(a), math.sin(a)
+        local hit, hx, hy = processLineOfSight(x, y, z, x + dx * 0.6, y + dy * 0.6, z, true, true, false, true, false, false, false, false)
+        if hit then
+            local d = math.sqrt((hx - x) ^ 2 + (hy - y) ^ 2)
+            px, py = px - dx * (0.6 - d), py - dy * (0.6 - d)
+        end
+    end
+    local len = math.sqrt(px * px + py * py)
+    if len < 0.05 then return nil end
+    if len > 0.8 then px, py = px / len * 0.8, py / len * 0.8 end
+    return x + px, y + py
 end
 
 local function check(el, kind)
     local rule = RULES[kind]
     if not rule then return end
     local x, y, z = getElementPosition(el)
-    local gz = ground(x, y, z)
-    if not gz then return end
-    local height = z - gz
-    local fix
-    if height < rule[2] then fix = true                                   -- in the ground
-    elseif height > rule[3] and height <= rule[4] and not objectBelow(x, y, z, gz) then
-        fix = true                                                        -- floating a little (not a flying checkpoint)
+    local nx, ny
+    if kind == "pickup" then nx, ny = outOfWalls(x, y, z) end
+    local gz = ground(nx or x, ny or y, z)
+    local newZ
+    if gz then
+        local height = z - gz
+        if height < rule[2] then newZ = gz + rule[1]                          -- in the ground
+        elseif height > rule[3] and height <= rule[4] and not objectBelow(x, y, z, gz) then
+            newZ = gz + rule[1]                                               -- floating a little (not a flying checkpoint)
+        end
     end
-    if fix then triggerServerEvent("dyom:snapGround", resourceRoot, el, gz + rule[1]) end
+    if newZ or nx then triggerServerEvent("dyom:snapGround", resourceRoot, el, newZ or z, nx, ny) end
 end
 
 -- actors the server holds on a mission object (server.lua holdOnObjects): let go once the object is solid here
