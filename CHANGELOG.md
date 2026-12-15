@@ -15,6 +15,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Editor
 
+- Placing or moving a road vehicle now uses the preview model's ground clearance instead of adding a fixed metre. Low cars no longer inherit the actor placement height. Move an existing car to update its saved height.
+
 - **Mission skins** in Actors and Player lists matching DFF/TXD pairs from `actors/`. The GTA list remains separate. Choose a skin by name, search, preview, rotate and refresh in the existing browser. Missing files disable selection and show a reason. The player uses the standard non-CJ clothing restrictions.
 - **Mission vehicles** supports multiple variants of one base alongside the stock vehicle. For example, `411_Red` and `411_Blue` both use Infernus. The browser tries to recognise GTA model names and offers manual base selection for unrecognised names without a numeric prefix. Each placed vehicle stores its chosen base.
 - Both windowed and classic editors keep model selections through placement and editing. Model names appear in lists and searches. Player portraits, placement, route ghosts, attachment previews and the workshop use the loaded models. Late model downloads cannot take over a newer selection.
