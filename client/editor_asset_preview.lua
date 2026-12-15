@@ -373,6 +373,22 @@ function P.browseVehicles(initial,onChoose,customModel)
     return P.browse("Vehicle catalogue","vehicle",P.vehicles(),initial,onChoose,nil,{customModel=customModel})
 end
 
+-- Keep placement choices outside saved mission data. Editing an existing
+-- vehicle still opens its own model, independent of the last placement.
+local vehicleChoices=setmetatable({},{__mode="k"})
+function P.vehicleChoice(mission)
+    if not vehicleChoices[mission] then vehicleChoices[mission]={model=410} end
+    return vehicleChoices[mission]
+end
+
+function P.browseNewVehicle(mission,onChoose)
+    local choice=P.vehicleChoice(mission)
+    return P.browseVehicles(choice.model,function(item,draft,palette)
+        choice.model,choice.customModel=item.model,item.customModel
+        onChoose(item,draft,palette)
+    end,choice.customModel)
+end
+
 function P.animation(model,block,clip,onClose)
     local state,w,h = open("Animation preview",onClose)
     if not state then return false end
