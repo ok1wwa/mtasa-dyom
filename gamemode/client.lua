@@ -2,14 +2,16 @@
 DyomHome = DyomHome or {}
 local H,P,cfg = DyomHome,DyomPanorama,DyomConfig
 local sw,sh = guiGetScreenSize()
-local scale = math.min(sw/800,sh/740,1.9)
-local w,h = sw/scale,sh/scale
-local logo,background
+local screenScale = math.min(sw/800,sh/740,1.9)
+local scale = screenScale*0.70
+local w,h = sw/screenScale,sh/screenScale
+local menuWidth,menuHeight = sw/scale,sh/scale
+local logo
 local logoGap,loginHeight=12,448
-local function panelTop(height,logoHeight)
-    return (h-height+logoHeight+logoGap)/2
+local function controlsTop(height,logoHeight)
+    return (menuHeight-height+logoHeight+logoGap)/2
 end
-local x,y = (w-386)/2,panelTop(loginHeight,150)
+local x,y = (menuWidth-386)/2,controlsTop(loginHeight,150)
 local page,server,sessionName,slot
 local fields,buttons,focus = {},{},1
 local registering,remember,reveal,busy,notice,preferences,input
@@ -105,8 +107,7 @@ function H.leave()
     page,buttons,slot,H.mine=nil,{},nil,nil
     clearFields()
     if isElement(logo) then destroyElement(logo) end
-    if isElement(background) then destroyElement(background) end
-    logo,background=nil,nil
+    logo=nil
     P.close()
     showCursor(false)
 end
@@ -128,7 +129,6 @@ addEventHandler("dyom:screen",resourceRoot,function(state,name,host,port,rejoin)
     busy,notice,buttons=false,nil,{}
     P.open()
     if not logo then logo=dxCreateTexture("client/ui/dyom-logo.png","argb",true,"clamp") end
-    if not background then background=dxCreateTexture("client/ui/grovestreet.png","argb",true,"clamp") end
     if page=="login" then
         H.mine=nil
         DyomEditorApi.resetAccount()
@@ -186,53 +186,54 @@ addEventHandler("onClientResourceStop",resourceRoot,H.leave,true,"high+20")
 addEventHandler("onClientPlayerDamage",localPlayer,function() if page then cancelEvent() end end)
 
 local white,mint,soft,dark=tocolor(246,249,255),tocolor(124,239,210),tocolor(192,207,222),tocolor(9,20,32)
-local function rect(a,b,c,d,col)
-    dxDrawRectangle(a*scale,b*scale,c*scale,d*scale,col)
-end
-local function label(text,a,b,c,d,col,size,align,font)
-    dxDrawText(text,a*scale,b*scale,(a+c)*scale,(b+d)*scale,col,size*scale,font or "default-bold",
-        align or "left","center",true,false,false,false)
-end
 local function inside(a,b,c,d,mx,my)
     return mx and mx>=a and mx<a+c and my>=b and my<b+d
 end
-local function button(id,text,a,b,c,d,style)
-    local mx,my=getCursorPosition()
-    local over=mx and inside(a,b,c,d,mx*w,my*h)
-    local primary=style=="main"
-    if primary then rect(a,b,c,d,over and white or mint)
-    elseif style=="row" then
-        rect(a,b,c,d,over and tocolor(17,65,66,211) or tocolor(5,12,22,114))
-        if over then rect(a,b,4,d,mint) end
-    elseif over then rect(a,b,c,d,tocolor(98,226,205,32)) end
-    label(text,a,b,c,d,primary and dark or (over or style=="link") and mint or white,
-        style=="row" and 1.22 or 1.04,"center")
-    buttons[#buttons+1]={id,a,b,c,d}
-end
 
--- Keep the logo and panel centered as a single unit. The original Grove Street
--- picture is wider than the panel, so crop the sides without stretching it.
-local function drawPanel(left,top,width,height,logoHeight,shade)
+-- Keep the footer and F1 prompt at screen scale. Hit boxes use screen pixels.
+local function drawing(unit,shadow)
+    local function rect(a,b,c,d,col)
+        dxDrawRectangle(a*unit,b*unit,c*unit,d*unit,col)
+    end
+    local function label(text,a,b,c,d,col,size,align,font)
+        local left,top,right,bottom=a*unit,b*unit,(a+c)*unit,(b+d)*unit
+        font,align=font or "default-bold",align or "left"
+        if shadow and col~=dark then
+            dxDrawText(text,left+1,top+1,right+1,bottom+1,shadow,size*unit,font,align,"center",true)
+        end
+        dxDrawText(text,left,top,right,bottom,col,size*unit,font,align,"center",true)
+    end
+    local function button(id,text,a,b,c,d,style)
+        local mx,my=getCursorPosition()
+        local over=mx and inside(a,b,c,d,mx*sw/unit,my*sh/unit)
+        local primary=style=="main"
+        if primary then rect(a,b,c,d,over and white or mint)
+        elseif style=="row" then
+            rect(a,b,c,d,over and tocolor(17,65,66,211) or tocolor(5,12,22,114))
+            if over then rect(a,b,4,d,mint) end
+        elseif over then rect(a,b,c,d,tocolor(98,226,205,32)) end
+        label(text,a,b,c,d,primary and dark or (over or style=="link") and mint or white,
+            style=="row" and 1.22 or 1.04,"center")
+        buttons[#buttons+1]={id,a*unit,b*unit,c*unit,d*unit}
+    end
+    return rect,label,button
+end
+local rect,caption,control=drawing(screenScale)
+local _,label,button=drawing(scale,tocolor(0,0,0,220))
+
+local function drawLogo(top,logoHeight)
     local logoTop=top-logoGap-logoHeight
     if logo then
         local iw,ih=dxGetMaterialSize(logo)
         local lw=logoHeight*iw/ih
-        dxDrawImage((w-lw)*0.5*scale,logoTop*scale,lw*scale,logoHeight*scale,logo)
+        dxDrawImage((menuWidth-lw)*0.5*scale,logoTop*scale,lw*scale,logoHeight*scale,logo)
     else
-        label("MTA DYOM",left,logoTop,width,logoHeight,white,2,"center")
+        label("MTA DYOM",0,logoTop,menuWidth,logoHeight,white,2,"center")
     end
-    if background then
-        local iw,ih=dxGetMaterialSize(background)
-        local crop=ih*width/height
-        dxDrawImageSection(left*scale,top*scale,width*scale,height*scale,
-            (iw-crop)/2,0,crop,ih,background,0,0,0,tocolor(255,244,225,164))
-    end
-    rect(left,top,width,height,tocolor(7,15,23,shade))
-    rect(left,top,width,2,mint)
 end
 
 local function drawLogin()
-    drawPanel(x,y,386,loginHeight,150,178)
+    drawLogo(y,150)
     label(registering and tr("Create account","Utwórz konto") or tr("Sign in","Zaloguj się"),
         x+24,y+17,338,36,white,1.75,"center")
     label(server,x+25,y+53,336,22,soft,1,"center","default")
@@ -276,9 +277,9 @@ local function drawMenu()
     local count=#entries+(slot and 1 or 0)
     local width,row,gap=332,37,5
     local height=count*row+(count-1)*gap+60
-    local left=(w-width)/2
-    local top=panelTop(height,162)
-    drawPanel(left-15,top,width+30,height,162,112)
+    local left=(menuWidth-width)/2
+    local top=controlsTop(height,162)
+    drawLogo(top,162)
     label(notice or sessionName.."   /   "..server,left,top+7,width,30,notice and tocolor(255,185,158) or white,1,"center")
     top=top+44
     if slot then
@@ -296,8 +297,8 @@ addEventHandler("onClientRender",root,function()
         local title=hosting and tr("End the mission for everyone?", "Zakończyć misję dla wszystkich?")
             or tr("Leave the mission?", "Opuścić misję?")
         rect(w/2-195,h-104,390,72,dark)
-        label(title,w/2-190,h-98,380,28,white,1.15,"center")
-        label(tr("Press F1 again to return to the menu","Naciśnij ponownie F1, aby wrócić do menu"),
+        caption(title,w/2-190,h-98,380,28,white,1.15,"center")
+        caption(tr("Press F1 again to return to the menu","Naciśnij ponownie F1, aby wrócić do menu"),
             w/2-190,h-68,380,26,mint,1,"center")
     end
     if not page then return end
@@ -306,8 +307,8 @@ addEventHandler("onClientRender",root,function()
     if page=="login" then drawLogin() else drawMenu() end
     local location,region,paused=P.caption()
     rect(0,h-54,w,54,tocolor(5,12,24,145))
-    label(location.."   /   "..region,w/2-210,h-53,420,52,white,1.12,"center")
-    button("pause",paused and tr("Resume","Wznów") or tr("Pause","Pauza"),w-138,h-46,105,38,"row")
+    caption(location.."   /   "..region,w/2-210,h-53,420,52,white,1.12,"center")
+    control("pause",paused and tr("Resume","Wznów") or tr("Pause","Pauza"),w-138,h-46,105,38,"row")
 end)
 
 local function choose(id)
@@ -336,6 +337,6 @@ end
 addEventHandler("onClientClick",root,function(buttonName,state,cx,cy)
     if buttonName~="left" or state~="down" or not page or blocked() or isMTAWindowActive() then return end
     for _,b in ipairs(buttons) do
-        if inside(b[2],b[3],b[4],b[5],cx/scale,cy/scale) then return choose(b[1]) end
+        if inside(b[2],b[3],b[4],b[5],cx,cy) then return choose(b[1]) end
     end
 end)

@@ -1,5 +1,7 @@
 -- Drive the actual menu callbacks, including focus, masked fields and camera cleanup.
 local function exercise(width,height,lang)
+    local screenScale=math.min(width/800,height/740,1.9)
+    local menuScale=screenScale*0.70
     root,resourceRoot,localPlayer={},{},{}
     DyomHome=nil
     local text,edits,events,files,sent={},{},{},{},{}
@@ -29,6 +31,8 @@ local function exercise(width,height,lang)
     function getLocalization() return {code=lang} end
     function guiCreateEdit(x,y,w,h,t)
         assert(x>=0 and y>=0 and x+w<=width and y+h<=height)
+        local fieldWidth=(#edits%3==1 and 254 or 330)*menuScale
+        assert(math.abs(w-fieldWidth)<0.01 and math.abs(h-35*menuScale)<0.01)
         local e={text=t}
         edits[#edits+1]=e
         return e
@@ -75,38 +79,35 @@ local function exercise(width,height,lang)
     end
     function setSoundVolume(sound,volume) assert(volume>0 and volume<=1) end
     stopSound=noop
-    local logo,panel
-    function dxCreateTexture(path) return {path=path} end
+    local logo
+    function dxCreateTexture(path)
+        assert(path=="client/ui/dyom-logo.png","unexpected menu texture")
+        return {path=path}
+    end
     function dxGetMaterialSize(mat)
         assert(not mat.destroyed)
-        if mat.path=="client/ui/dyom-logo.png" then return 1536,1024 end
-        assert(mat.path=="client/ui/grovestreet.png")
-        return 516,387
+        return 1536,1024
     end
     function dxDrawImage(x,y,w,h,mat)
         assert(mat.path=="client/ui/dyom-logo.png" and math.abs(w/h-1.5)<0.001)
         assert(y>0 and math.abs(2*x+w-width)<0.01)
-        logo={top=y,bottom=y+h}
-    end
-    function dxDrawImageSection(x,y,w,h,u,v,cw,ch,mat)
-        assert(mat.path=="client/ui/grovestreet.png" and u>=0 and u+cw<=516)
-        assert(math.abs(w/h-cw/ch)<0.001 and math.abs(2*x+w-width)<0.01)
-        panel={top=y,bottom=y+h}
-        assert(logo.bottom<panel.top and math.abs(logo.top+panel.bottom-height)<0.01)
-        assert(panel.bottom < height-54*math.min(width/800,height/740,1.9))
+        logo={top=y,bottom=y+h,height=h}
     end
     function setCameraTarget(target) assert(target==localPlayer); camera=nil end
     function isElement(e) return type(e)=="table" end
     function tocolor(r,g,b,a) return r end
     function dxDrawText(value,x,y,x2,y2)
         assert(x>=0 and x2<=width+1 and y>=0 and y2<=height+1,value)
-        text[value]={x=(x+x2)/2,y=(y+y2)/2}
+        text[value]={x=(x+x2)/2,y=(y+y2)/2,width=x2-x}
     end
     function dxDrawRectangle(x,y,w,h)
         assert(x>=0 and x+w<=width+1 and y>=0 and y+h<=height+1)
+        if camera and w<width-1 and y<height-54*screenScale-1 then
+            assert(h<=47*menuScale+0.01 and w<=346*menuScale+0.01,"unexpected menu backdrop")
+        end
     end
     local function draw()
-        text={}
+        text,logo={},nil
         emit("onClientPreRender")
         emit("onClientRender")
     end
@@ -167,8 +168,15 @@ local function exercise(width,height,lang)
     local function centered(first,last)
         draw()
         assert(math.abs(text[first].x-width/2)<0.01 and math.abs(text[last].x-width/2)<0.01)
-        assert(panel.top<text[first].y and text[last].y<panel.bottom)
+        assert(logo.bottom<text[first].y and text[last].y<height-54*screenScale)
+        assert(math.abs(logo.height-162*menuScale)<0.01)
+        assert(math.abs(text[last].width-332*menuScale)<0.01)
+        assert(math.abs(logo.top+text[last].y+34.5*menuScale-height)<0.01)
     end
+    assert(math.abs(logo.height-150*menuScale)<0.01)
+    assert(math.abs(logo.top+logo.bottom+(448+12)*menuScale-height)<0.01)
+    local pause=text[lang=="pl" and "Pauza" or "Pause"]
+    assert(math.abs(pause.width-105*screenScale)<0.01)
     emit("onClientClick","left","down",0,0)
     assert(clicks==2)
     click("[  ]  Remember username","[  ]  Zapamiętaj nazwę konta")
@@ -245,6 +253,7 @@ local function exercise(width,height,lang)
 end
 exercise(800,600,"pl")
 exercise(1920,1080,"en")
+exercise(2048,864,"en")
 exercise(2560,1080,"en")
 exercise(3840,2160,"pl")
 print("Login, 10 camera paths, pause, click sounds, centered menu, F1 and logout passed.")
