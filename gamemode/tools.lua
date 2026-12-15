@@ -1,6 +1,7 @@
 -- Session state and world overrides. Only an explicit camera import edits M.
 local A,L=DyomEditorApi,DyomLayout
-local T={state={},speed=18,positions={}}
+local defaultSpeed=18
+local T={state={},speed=defaultSpeed,maxSpeed=50,positions={}}
 DyomTools=T
 local tr=DyomMenuUI.tr
 local editing,test,paused=false,false
@@ -48,6 +49,8 @@ local function marks(write)
     if write then
         ok=xmlSaveFile(f) and ok
     else
+        local speed=tonumber(xmlNodeGetAttribute(f,"flightSpeed"))
+        if speed and speed>=1 and speed<=T.maxSpeed and speed%1==0 then T.speed=speed end
         local positions=fromJSON(xmlNodeGetAttribute(f,"positions") or "{}")
         for _,id in ipairs({"panel","hud"}) do
             local pos=type(positions)=="table" and positions[id]
@@ -58,11 +61,12 @@ local function marks(write)
     xmlUnloadFile(f)
     return ok
 end
-function T.savePositions()
+function T.savePreferences()
     local f=openSettings(true)
-    local ok=f and xmlNodeSetAttribute(f,"positions",toJSON(T.positions,true)) and xmlSaveFile(f)
+    local ok=f and xmlNodeSetAttribute(f,"positions",toJSON(T.positions,true))
+        and xmlNodeSetAttribute(f,"flightSpeed",tostring(T.speed)) and xmlSaveFile(f)
     if f then xmlUnloadFile(f) end
-    if not ok then A.say(tr("Could not save panel positions.","Nie udało się zapisać położenia paneli.")) end
+    if not ok then A.say(tr("Could not save tool settings.","Nie udało się zapisać ustawień narzędzi.")) end
 end
 function T.save(kind,index,name)
     local list=T[kind]
@@ -135,18 +139,40 @@ function T.hideHUD(enabled)
     end
 end
 
+-- Work in metres per second. Ease down over the last fraction of a
+-- second, keeping enough downward speed for GTA to register foot contact.
+local function softDescent(dx,dy,dz,ms)
+    if dz>=-2 then return dz end
+    local x,y,z=getElementPosition(localPlayer)
+    local reach=1-dz*0.2
+    local function limitAt(px,py)
+        local hit,_,_,floor=processLineOfSight(px,py,z,px,py,z-reach,true,true,false,true,false,false,false,false,localPlayer)
+        if hit then
+            local clearance=z-floor-1
+            dz=math.max(dz,-math.max(2,clearance/0.2))
+        end
+    end
+    limitAt(x,y)
+    -- Look ahead as well when crossing a ledge at speed.
+    local dt=math.min(ms,100)/1000
+    if (dx*dx+dy*dy)*dt*dt>0.04 then limitAt(x+dx*dt,y+dy*dt) end
+    return dz
+end
+
 -- GTA can report ground contact before it delivers the fall damage event.
 local landing
-local function updateLanding()
+local function updateLanding(ms)
     if not T.available() or isPedInVehicle(localPlayer) or isPedWearingJetpack(localPlayer)
         or isElementInWater(localPlayer) then
         landing=nil
-    elseif isPedOnGround(localPlayer) then
+    elseif landing.groundedAt or isPedOnGround(localPlayer) then
         local now=getTickCount()
         landing.groundedAt=landing.groundedAt or now
         if (now-landing.groundedAt)%4294967296>=300 then landing=nil end
-    else
-        landing.groundedAt=nil
+    elseif not isElementFrozen(localPlayer) and not dyomCameraBusy() then
+        local vx,vy,vz=getElementVelocity(localPlayer)
+        local dz=softDescent(vx*50,vy*50,vz*50,ms)
+        if dz>vz*50 then setElementVelocity(localPlayer,vx,vy,dz/50) end
     end
 end
 addEventHandler("onClientPlayerSpawn",localPlayer,function() landing=nil end)
@@ -177,7 +203,7 @@ function T.fly(mode)
 end
 local function axis(pos,neg) return (getKeyState(pos) and 1 or 0)-(getKeyState(neg) and 1 or 0) end
 addEventHandler("onClientPreRender",root,function(ms)
-    if landing then updateLanding() end
+    if landing then updateLanding(ms) end
     if not flight then return end
     if not T.available() or isPedInVehicle(localPlayer) or isPedWearingJetpack(localPlayer) then return T.fly(nil) end
     if isElementFrozen(localPlayer) then return end
@@ -194,7 +220,7 @@ addEventHandler("onClientPreRender",root,function(ms)
         local r=axis("d","a")
         dx,dy=f*fx+r*flight.rightX,f*fy+r*flight.rightY
         dz=f*fz+axis("space","lctrl")
-        local speed=T.speed*(getKeyState("lshift") and 4 or getKeyState("lalt") and 0.25 or 1)
+        local speed=math.min(T.maxSpeed,T.speed*(getKeyState("lshift") and 4 or getKeyState("lalt") and 0.25 or 1))
         local scale=speed/math.max(1,math.sqrt(dx*dx+dy*dy+dz*dz))
         dx,dy,dz=dx*scale,dy*scale,dz*scale
     end
@@ -204,6 +230,7 @@ addEventHandler("onClientPreRender",root,function(ms)
         setElementPosition(localPlayer,x+dx*dt,y+dy*dt,z+dz*dt,false)
         setElementVelocity(localPlayer,0,0,0)
     else
+        dz=softDescent(dx,dy,dz,ms)
         setElementVelocity(localPlayer,dx/50,dy/50,dz/50)
     end
 end)
@@ -272,7 +299,7 @@ end
 addEventHandler("dyom:screen",resourceRoot,function(page,name,host,port)
     if page=="editor" then editing=true; return end
     T.reset()
-    T.places,T.cameras,T.positions={},{},{}
+    T.places,T.cameras,T.positions,T.speed={},{},{},defaultSpeed
     marksFile=name and "@dyom-tools-"..hash("sha256",host..":"..port..":"..name)..".xml"
     marks(false)
 end,true,"high")

@@ -63,7 +63,14 @@ local function exercise(w,h,pl)
     local vx,vy,vz
     function getCameraMatrix() return 10,20,30,10+lookX,20+lookY,30+lookZ end
     function getPlayerMapBoundingBox() return 0,0,w,h end
-    function processLineOfSight() return true,0,0,80 end
+    local floorZ,edgeX=80
+    function processLineOfSight(px,py,fromZ,_,_,toZ)
+        if floorZ and fromZ>=floorZ and toZ<=floorZ and (not edgeX or px>=edgeX) then
+            return true,px,py,floorZ
+        end
+        return false
+    end
+    function getElementVelocity() return vx,vy,vz end
     function hash(_,key) return key end
     function fileExists(file) return files[file]~=nil end
     function xmlLoadFile(file) return files[file] end
@@ -184,7 +191,18 @@ local function exercise(w,h,pl)
     T.toggle()
     click("Movement","Poruszanie")
     draw()
-    assert(buttons[flyLabel])
+    assert(buttons[flyLabel] and buttons["18 m/s"])
+    local center=buttons[pl and "PORUSZANIE" or "MOVEMENT"][1]
+    local trackY=buttons["18 m/s"][2]+27.5*scale
+    local start={center,trackY}
+    drag(start,w,trackY)
+    assert(T.speed==50 and buttons["50 m/s"])
+    drag(start,0,trackY,true)
+    assert(T.speed==50 and buttons["50 m/s"])
+    drag(start,0,trackY)
+    assert(T.speed==1 and buttons["1 m/s"])
+    drag(start,center+(31/49-0.5)*308*scale,trackY)
+    assert(T.speed==32 and buttons["32 m/s"] and not T.positions.speed)
     T.toggleFly()
     assert(T.state.fly=="fly" and not cursor and not T.isOpen())
     T.toggleFly()
@@ -239,6 +257,43 @@ local function exercise(w,h,pl)
     T.toggleFly()
     assert(not T.state.fly)
     dyomInputUses=no
+    -- Fast flight brakes over a roof without cutting horizontal speed.
+    local previousZ=z
+    floorZ,grounded=z-1.2,false
+    T.toggleFly()
+    lookX,lookY,lookZ=3,0,-4
+    keys.w,keys.lshift=true,true
+    emit("onClientPreRender",40)
+    assert(math.abs(vx*50-50*0.6)<1e-6 and vz<0 and vz*50>=-2.1)
+    edgeX=x+0.5
+    emit("onClientPreRender",40)
+    assert(vz*50>=-2.1,"brake before crossing a roof edge")
+    edgeX,floorZ=nil,nil
+    emit("onClientPreRender",40)
+    assert(math.abs(vz*50+50*0.8)<1e-6,"no braking in open air")
+    keys.w,keys.lshift=nil,nil
+    T.fly("noclip")
+    floorZ=z-1.2
+    keys.lctrl=true
+    emit("onClientPreRender",100)
+    assert(z<floorZ,"active No clip can still pass through the floor")
+    keys.lctrl=nil
+    T.fly(nil)
+    -- Approximate gravity at several frame rates after switching flight off.
+    for _,ms in ipairs({10,40,100}) do
+        floorZ,z=20,101
+        vx,vy,vz=0.1,-0.05,-1
+        local frames=0
+        while z>floorZ+1 and frames<500 do
+            emit("onClientPreRender",ms)
+            assert(vx==0.1 and vy==-0.05 and vz<0)
+            z=z+vz*50*ms/1000
+            vz=vz-20*ms/50000
+            frames=frames+1
+        end
+        assert(frames<500 and vz*50>=-4.1,"touch down slowly without hovering")
+    end
+    floorZ,z=nil,previousZ
     -- Protection stays independent of the manual toggle. A long fall must
     -- remain safe even if contact is reported before the damage event.
     for _,mode in ipairs({"fly","noclip"}) do
@@ -313,9 +368,9 @@ local function exercise(w,h,pl)
     testing=false
     emit("dyom:ended")
     emit("dyom:screen","menu","Guest","Home",22003)
-    assert(#T.places==0 and #T.cameras==0 and not next(T.positions))
+    assert(#T.places==0 and #T.cameras==0 and not next(T.positions) and T.speed==18)
     emit("dyom:screen","menu","Test","Home",22003)
-    assert(T.places[1].name=="Roof" and T.cameras[1].fov==75)
+    assert(T.places[1].name=="Roof" and T.cameras[1].fov==75 and T.speed==32)
     assert(T.positions.panel and T.debugBox().x==hud.x and T.debugBox().y==0)
     emit("dyom:screen","editor")
     T.toggle()
@@ -325,7 +380,7 @@ local function exercise(w,h,pl)
     draw()
     assert(buttons[title][1]==initial[1] and T.debugBox().x==16)
     emit("dyom:screen","menu","Test","Home",22003)
-    assert(not next(T.positions) and #T.places==1 and #T.cameras==1)
+    assert(not next(T.positions) and #T.places==1 and #T.cameras==1 and T.speed==32)
 end
 exercise(800,600,true)
 exercise(2048,864,false)

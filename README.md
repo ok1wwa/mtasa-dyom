@@ -4,7 +4,7 @@ Build and play your own missions in Multi Theft Auto: San Andreas, on your own o
 
 [Polska instrukcja](README_PL.txt) · [Full changelog](CHANGELOG.md)
 
-## 0.9.5.18 — Gamemode Foundation
+## 0.9.5.19 — Gamemode Foundation
 
 Host DYOM on your own MTA server. Each installation uses its existing MTA accounts, permissions and mission library. You can play with friends without a central service. Copy mission ZIPs between servers to share your work.
 
@@ -40,7 +40,7 @@ When upgrading from 0.9.5, replace `meta.xml` as well as the scripts, then run `
 
 Press **F2** while editing or testing your draft. In either editor style, drag the panel by its title with the left mouse button. With F2 open, you can also drag the **Debug HUD** independently. Press Esc during a drag to cancel. Positions are saved locally for each account and server. Use **Mission debug → Reset panel positions** to return both panels to the left. Rebind it in **Settings → Developer tools**. U still toggles the editor. The panel is unavailable in saved missions, co-op and replays.
 
-- **Movement** has Fly, No clip, Jetpack, Freecam, XYZ teleport, Go back and eight named locations. Press **R** on foot to toggle Fly mode in the world or from either F2 page showing **Fly mode [R]**. In Fly and No clip, W follows the camera up and down, S reverses and A/D strafe horizontally. Space/left Ctrl adjust altitude and left Shift/Alt control speed. Fly and No clip automatically protect you from damage. If you switch off flight midair, fall protection lasts through landing. Your manual God mode setting stays unchanged. For map teleport, press F11 with the panel open and click a spot. Esc cancels.
+- **Movement** has Fly, No clip, Jetpack, Freecam, XYZ teleport, Go back and eight named locations. Press **R** on foot to toggle Fly mode in the world or from either F2 page showing **Fly mode [R]**. In Fly and No clip, W follows the camera up and down, S reverses and A/D strafe horizontally. Space/left Ctrl adjust altitude. Drag **Flight speed** to set 1–50 m/s (default 18). Release to save it locally for this account and server, or press Esc to cancel. Left Shift boosts speed up to 50 m/s and left Alt slows you down. Fly mode brakes near the ground. No clip passes through surfaces until you turn it off. Both modes soften the descent after you switch them off in midair. Fly and No clip automatically protect you from damage. If you switch off flight midair, fall protection lasts through landing. Your manual God mode setting stays unchanged. For map teleport, press F11 with the panel open and click a spot. Esc cancels.
 - **World** previews time, weather, clouds, fog, visibility, interiors and traffic. **Player & vehicles** provides God mode, health, skins and one temporary vehicle. The editor removes this vehicle before a test or when you leave.
 - **Mission debug** shows IDs, routes, trigger radii and coordinates. During a test you can skip a step or rebuild the test from that objective. This uses the editor's Play from selected logic. Earlier actions and inventory changes are not replayed.
 - **Camera tools** includes a clean cinematic view. In Freecam, scroll for FOV, click to teleport, press Enter to capture a frame or Backspace to cancel. F2 → Camera tools lets you save up to eight frames or explicitly add a cutscene. Named frames and locations stay on your computer, separated by account and server.

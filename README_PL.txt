@@ -1,5 +1,14 @@
-DYOM MTA 0.9.5.18 – Gamemode Foundation
+DYOM MTA 0.9.5.19 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.19
+- F2 → Poruszanie → Prędkość lotu. Ustaw suwakiem od 1 do 50 m/s
+  (domyślnie 18 m/s). Puść przycisk myszy, żeby zapisać ustawienie
+  dla danego konta i serwera. Esc anuluje zmianę. Lewy Shift przyspiesza
+  do maksymalnie 50 m/s, a lewy Alt spowalnia.
+- Fly mode wyhamowuje opadanie nad ziemią i dachami. Po wyłączeniu
+  Fly mode lub No clip w powietrzu postać też zwalnia tuż przed lądowaniem.
+  Aktywny No clip nadal pozwala przenikać przez podłoże.
 
 Zmiany w 0.9.5.18
 - Fly mode i No clip automatycznie chronią przed obrażeniami podczas lotu.
