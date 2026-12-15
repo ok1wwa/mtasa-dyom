@@ -23,9 +23,16 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 ### Mission creation
 
 - The objective picker separates Original and Optional categories. **Key input** accepts a key or a case-insensitive sequence of 1–16 letters with optional hints and a time limit. One co-op player can complete it for the team.
-- **Pager** supports scrolling, translated messages and three skins selected from a native dropdown. **Photograph dead actor** lets any team member photograph the specified actor within the configured range.
-- Both editors support CJ outfits for actors, custom appearance variants and updated mission folder guides. Copying, duplicating, moving and streaming actors back in preserve their preview animations.
-- Weather and time update live in the editor. Pick-ups support scales from 0.1 to 5. Show picture plays animated GIFs from files and links.
+- Both editor styles let you dress actors who use CJ’s skin (ID 0). You can preview each actor’s outfit in the editor. The mission saves the outfit and applies it whenever the actor spawns.
+- Both editor styles now preview weather and time changes as you edit them. The preview resumes after a mission test. Closing the editor restores the original weather and time.
+- **Pick-ups → General → Scale** lets you preview sizes from 0.1 to 5 in real time. The chosen size applies in solo and co-op missions. Existing pick-ups keep their default scale of 1.
+- **Show picture** plays animated GIFs from the mission’s `images/` folder or a web link. **Preview picture** shows the animation with the selected position, size and fade settings.
+- **Optional: Actors → Photograph dead actor** lets you choose an actor ID and set the camera range from 3 to 100 metres. Any team member with a camera can complete the objective once the actor is dead.
+- **Optional: Player** now includes **Pager**. The pager slides in from the left as it fades in, scrolls the message from right to left, then slides back out and fades away.
+  Set the duration and choose **Beeper 220**, **Blue** or **Sumo Wordman** from the native **Pager skin** dropdown. Messages support translation keys. Co-op players who rejoin mid-message see it at the current scroll position.
+- Actors and the player can use different DFF/TXD appearances for the same weapon ID. Both editor styles support selection, and co-op clients share fallback decisions.
+- The mission guides in `actors/`, `vehicles/` and `weapons/` now list IDs and names. Saving updates untouched templates and preserves edited guides.
+- Copying, duplicating, moving and streaming actors back in preserve their preview animations.
 
 ### Developer Tools
 
