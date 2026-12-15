@@ -4,7 +4,7 @@ Build and play your own missions in Multi Theft Auto: San Andreas, on your own o
 
 [Polska instrukcja](README_PL.txt) · [Full changelog](CHANGELOG.md)
 
-## 0.9.5.7 — Gamemode Foundation
+## 0.9.5.8 — Gamemode Foundation
 
 Host DYOM on your own MTA server. Each installation uses its existing MTA accounts, permissions and mission library. You can play with friends without a central service. Copy mission ZIPs between servers to share your work.
 
@@ -27,7 +27,9 @@ When upgrading from 0.9.5, replace `meta.xml` as well as the scripts, then run `
 - Sign in with an account on **this server** or create one. Use Tab to move between fields and Enter to submit. Only the username can be remembered. An existing MTA login survives a resource restart.
 - Chat stays hidden in the login and main menus. Entering the editor or a mission restores your prior chat visibility.
 - **F1** returns to the main menu from the editor, mission list or Legacy browser. During a mission or test, press F1 again within eight seconds to confirm. If the host leaves, the session ends for everyone. F6 ends a test and returns to the editor.
-- **Play missions** opens the local library. **My missions** filters by the signed-in author. **DYOM Legacy** opens the original .dat browser.
+- Move the pointer over a main menu entry to highlight it in gold. Click to open it. Use **Back** or Esc to go up one level.
+- **Play missions** opens the local library. **My missions** filters by the signed-in author. Search by mission name or author and use the arrows to change pages. Click a row to select it, then choose an action. Deleting a mission requires confirmation.
+- **DYOM Legacy** lists original .dat missions. Select a partner before inviting them. Leave the mission unselected for a random online invitation. Start the session from **Co-op**.
 - **Settings** opens your local preferences over the panorama. Adjust **Text size** from 80% to 140% with a live sample, switch **Menu style** between Modern and Classic, or click **Menu key** and press a key to replace U for showing and hiding the editor menu. Esc cancels key selection. Changes save automatically on your computer.
 - **Replays** opens your local recordings without starting the editor. Choose a recording and select **Play**. Backspace takes you back to the list and F1 opens the main menu. **Playback controls** lists the camera and audio shortcuts.
 - **Co-op** opens the lobby. Choose a saved mission and a player, then click **Invite**. You can invite up to three guests. Click **Start co-op** once someone accepts. **Back** keeps the lobby open. Use **Cancel lobby** as host or **Leave lobby** as guest to exit.
@@ -114,3 +116,5 @@ Run **Check mission files** before sharing. It can identify a missing texture, a
 Models and pictures share a limit of 128 files and 64 MiB per mission. Each DFF or TXD can be up to 12 MiB, and each picture can be up to 4 MiB. Audio has its own allowance of 128 files and 64 MiB.
 
 Use models from trusted sources and test them in game before sharing. File checks can't tell you whether a vehicle's seats line up or how it behaves when another player takes the wheel.
+
+The gamemode menu uses [Bungee](https://github.com/djrrb/Bungee) under the [SIL Open Font License 1.1](client/ui/Bungee-OFL.txt).

@@ -1,5 +1,16 @@
-DYOM MTA 0.9.5.7 – Gamemode Foundation
+DYOM MTA 0.9.5.8 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.8
+- Menu ma ciemne tło i kremowe napisy. Złoty pasek ze strzałką
+  wskazuje opcję pod kursorem. Kliknij, aby ją otworzyć.
+- Listy misji, kooperacja, powtórki, ustawienia oraz ekrany logowania
+  i rejestracji korzystają z tego samego stylu.
+- W zakładkach Graj w misje i Moje misje wyszukasz misje po nazwie
+  lub autorze. Strony zmienisz strzałkami. Wybierz wiersz i kliknij
+  akcję. Usunięcie misji wymaga potwierdzenia.
+- W DYOM Legacy wybierz partnera. Jeśli nie zaznaczysz misji, zaprosisz
+  go do losowej misji online. Grę rozpoczniesz w zakładce Kooperacja.
 
 Zmiany w 0.9.5.7
 - Zmiany pogody, godziny i minut od razu widać w edytorze.

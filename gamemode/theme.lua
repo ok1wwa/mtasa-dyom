@@ -1,0 +1,147 @@
+-- Shared drawing and hit testing in logical menu units.
+local sw,sh=guiGetScreenSize()
+local scale=math.min(sw/800,sh/740,1.9)*0.70
+local ui={
+    scale=scale, width=410, screenWidth=sw/scale, screenHeight=sh/scale,
+    white=tocolor(255,239,210), gold=tocolor(255,199,46), soft=tocolor(226,224,219),
+    ink=tocolor(10,8,5)
+}
+DyomMenuUI=ui
+local logoGap=15
+local shadow=tocolor(0,0,0,220)
+local materials={}
+local buttons,mx,my
+local display,displayScale
+
+function ui.open()
+    if display then return end
+    for key,path in pairs({logo="dyom-logo",panel="menu-charcoal",bar="menu-gold"}) do
+        materials[key]=dxCreateTexture("client/ui/"..path..".png","argb",true,"clamp")
+    end
+    materials.font=dxCreateFont("client/ui/Bungee-Regular.ttf",math.ceil(24*scale),false,"antialiased")
+    display=materials.font or "default-bold"
+    -- Match the reference line width even when MTA falls back to a system font.
+    displayScale=193*scale/math.max(1,dxGetTextWidth("PLAY MISSIONS",1,display))
+end
+
+function ui.close()
+    for key,item in pairs(materials) do
+        if isElement(item) then destroyElement(item) end
+        materials[key]=nil
+    end
+    display=nil
+end
+
+function ui.begin(targets)
+    buttons=targets
+    local x,y=getCursorPosition()
+    mx,my=x and x*sw/scale,y and y*sh/scale
+end
+
+function ui.over(x,y,w,h)
+    return mx and mx>=x and mx<x+w and my>=y and my<y+h
+end
+
+local function surface(mat,x,y,w,h,tint)
+    if mat then dxDrawImage(x*scale,y*scale,w*scale,h*scale,mat,0,0,0,tint)
+    else dxDrawRectangle(x*scale,y*scale,w*scale,h*scale,tint) end
+end
+
+function ui.rule(x,y,w)
+    dxDrawRectangle(x*scale,math.floor(y*scale),w*scale,math.max(1,math.floor(scale)),tocolor(225,219,207,118))
+end
+
+function ui.label(text,x,y,w,h,col,size,align,font)
+    local left,top,right,bottom=x*scale,y*scale,(x+w)*scale,(y+h)*scale
+    font,align=font or "default-bold",align or "left"
+    local factor=size*scale
+    local natural=dxGetTextWidth(text,factor,font)
+    if natural>w*scale then
+        local ratio=w*scale/natural
+        factor=factor*math.max(0.74,ratio)
+        if ratio<0.74 then
+            local low,high=0,utf8.len(text)
+            while low<high do
+                local mid=math.ceil((low+high)/2)
+                if dxGetTextWidth(utf8.sub(text,1,mid).."...",factor,font)<=w*scale then low=mid
+                else high=mid-1 end
+            end
+            text=utf8.sub(text,1,low).."..."
+        end
+    end
+    if col~=ui.ink then
+        dxDrawText(text,left+1,top+1,right+1,bottom+1,shadow,factor,font,align,"center",true)
+    end
+    dxDrawText(text,left,top,right,bottom,col,factor,font,align,"center",true)
+end
+
+local function headline(text,x,y,w,h,col,size)
+    ui.label(materials.font and text or utf8.upper(text),x,y,w,h,col,
+        size*displayScale/scale,"center",display)
+end
+
+function ui.title(text,x,y,w)
+    headline(text,x,y,w,38,ui.white,1.05)
+    ui.rule(x+8,y+40,w-16)
+end
+
+function ui.button(id,text,x,y,w,h,style)
+    local over=ui.over(x,y,w,h)
+    local active=over or style=="selected"
+    local nav=style=="nav" or style=="selectedNav"
+    if nav then active=style=="selectedNav" end
+    if style=="selected" and mx and not over then
+        -- Keep a selected row distinct from the item under the cursor.
+        surface(nil,x,y,w,h,tocolor(255,199,46,42))
+        surface(nil,x,y,4,h,ui.gold)
+        active=false
+    elseif active then
+        surface(materials.bar,x,y,w,h,materials.bar and tocolor(255,255,255) or ui.gold)
+    elseif style=="row" or style=="value" then
+        surface(nil,x,y,w,h,tocolor(255,245,219,15))
+    end
+    buttons[#buttons+1]={id,x*scale,y*scale,w*scale,h*scale}
+    local color=active and ui.ink or style=="main" and ui.gold or ui.white
+    if text~="" then
+        if nav and active then
+            local tw=math.min(w-60,dxGetTextWidth(text,displayScale,display)/scale)
+            local a,b=(x+(w-tw)/2-27)*scale,(y+h/2)*scale
+            dxDrawPrimitive("trianglelist",false,{a,b-9*scale,ui.ink},{a+13*scale,b,ui.ink},{a,b+9*scale,ui.ink})
+        end
+        if style=="value" then ui.label(text,x+6,y,w-12,h,color,1.15,"center")
+        elseif nav and dxGetTextWidth(text,displayScale,display)>(w-60)*scale then
+            headline(text,x+30,y,w-60,h,color,1)
+        else headline(text,x,y,w,h,color,nav and 1 or style=="link" and 0.75 or 0.84) end
+    end
+    return active
+end
+
+function ui.back(bottom,id)
+    local center=ui.screenWidth/2
+    ui.rule(center-144,bottom-51,288)
+    ui.button(id or "back",ui.tr("Back","Wróć"),center-68,bottom-43,136,32,"back")
+end
+
+function ui.top(height,logoHeight)
+    return (ui.screenHeight-height+logoHeight+logoGap)/2
+end
+
+function ui.panel(width,height,logoHeight)
+    logoHeight=logoHeight or 162
+    local left,top=(ui.screenWidth-width)/2,ui.top(height,logoHeight)
+    surface(materials.panel,left-16,top-6,width+32,height+12,
+        materials.panel and tocolor(255,255,255,244) or tocolor(12,12,12,244))
+    local y=top-logoGap-logoHeight
+    if materials.logo then
+        local iw,ih=dxGetMaterialSize(materials.logo)
+        local lw=logoHeight*iw/ih
+        local x=(ui.screenWidth-lw)/2
+        for offset=3,1,-1 do
+            surface(materials.logo,x,y+offset,lw,logoHeight,tocolor(0,0,0,100-20*offset))
+        end
+        surface(materials.logo,x,y,lw,logoHeight,tocolor(255,255,255))
+    else
+        headline("MTA DYOM",left,y,width,logoHeight,ui.white,1.5)
+    end
+    return left,top
+end

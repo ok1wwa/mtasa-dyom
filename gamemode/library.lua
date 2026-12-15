@@ -1,0 +1,202 @@
+-- Mission browsers over the panorama. The editor keeps its own file dialogs.
+DyomMenuLibrary={}
+local L,ui=DyomMenuLibrary,DyomMenuUI
+local state,cache
+local perPage,height=5,486
+
+local function filter()
+    local b=state
+    local q=utf8.lower(guiGetText(b.search))
+    b.rows,b.selected,b.confirm,b.message={},nil,nil,nil
+    for _,row in ipairs(b.all or {}) do
+        if (not b.owner or b.owner==row.author) and
+            utf8.lower((row.name or "").." "..(row.author or "")):find(q,1,true) then
+            b.rows[#b.rows+1]=row
+        end
+    end
+    b.page=math.min(b.page,math.max(1,math.ceil(#b.rows/perPage)))
+end
+
+local function refresh()
+    triggerServerEvent(state.legacy and "dyom:legacyRequest" or "dyom:requestList",resourceRoot,"home")
+end
+
+function L.open(id,account)
+    local legacy=id=="legacy"
+    local b={legacy=legacy,owner=id=="mine" and account or nil,page=1,rows={}}
+    state=b
+    if not legacy then
+        local unit=ui.scale
+        local x,y=(ui.screenWidth-ui.width)/2,ui.top(height,162)
+        b.search=guiCreateEdit((x+98)*unit,(y+51)*unit,(ui.width-98)*unit,34*unit,"",false)
+        guiEditSetMaxLength(b.search,64)
+        addEventHandler("onClientGUIChanged",b.search,function()
+            b.page=1
+            filter()
+        end,false)
+        b.all=cache
+        filter()
+    end
+    refresh()
+end
+
+function L.close(reset)
+    if state and state.search then destroyElement(state.search) end
+    state=nil
+    if reset then cache=nil end
+end
+
+function L.visible(visible)
+    if state and state.search then guiSetVisible(state.search,visible) end
+end
+
+function L.back()
+    if not state or not state.picking then return false end
+    state.picking,state.page=nil,state.previous
+    return true
+end
+
+addEvent("dyom:homeList",true)
+addEventHandler("dyom:homeList",resourceRoot,function(rows)
+    cache=rows
+    if not state or state.legacy then return end
+    state.all=rows
+    filter()
+end)
+
+addEventHandler("dyom:legacyList",resourceRoot,function(rows)
+    if not state or not state.legacy then return end
+    state.rows,state.selected,state.message=rows,nil,nil
+end)
+
+addEventHandler("dyom:lobby",resourceRoot,function(rows,info)
+    if not state or not state.inviting or not info or info.host~=localPlayer then return end
+    for _,row in ipairs(rows) do
+        if row.player==state.inviting then
+            state.inviting=nil
+            state.message=ui.tr("Invitation sent. Start from Co-op.","Wysłano zaproszenie. Uruchom w Kooperacji.")
+            return
+        end
+    end
+end)
+
+addEventHandler("dyom:coopError",resourceRoot,function()
+    if state and state.inviting then
+        state.inviting=nil
+        state.message=ui.tr("Could not invite this player.","Nie udało się zaprosić gracza.")
+    end
+end)
+
+local function playerName(p)
+    return isElement(p) and getPlayerName(p):gsub("#%x%x%x%x%x%x","") or "?"
+end
+
+function L.draw()
+    local b,tr,w=state,ui.tr,ui.width
+    local rows=b.picking or b.rows
+    local panelHeight=b.picking and 190+40*math.max(1,math.min(#rows,perPage)) or height
+    local x,y=ui.panel(w,panelHeight)
+    local pages=math.max(1,math.ceil(#rows/perPage))
+    b.page=math.min(b.page,pages)
+    local title=b.picking and tr("Choose a player","Wybierz gracza") or b.legacy and "DYOM Legacy"
+        or b.owner and tr("My missions","Moje misje") or tr("Play missions","Graj w misje")
+    ui.title(title,x,y,w)
+    if b.legacy then
+        local partner=isElement(b.player) and playerName(b.player)
+        ui.button("player",partner or tr("Co-op partner","Partner do gry"),x,y+51,w,34,partner and "value" or "row")
+    else
+        ui.label(tr("Search","Szukaj"),x,y+51,94,34,ui.white,1.14)
+    end
+    if pages>1 then
+        ui.button("prev","<",x,y+94,44,30,"row")
+        ui.button("next",">",x+w-44,y+94,44,30,"row")
+    end
+    ui.label(b.page.." / "..pages,x+48,y+94,w-96,30,ui.gold,1.08,"center")
+    if #rows==0 then
+        ui.label(b.picking and tr("No other players","Brak innych graczy") or tr("No missions found","Nie znaleziono misji"),
+            x,y+130,w,36,ui.soft,1.15,"center")
+    end
+    for i=1,perPage do
+        local row=rows[(b.page-1)*perPage+i]
+        if not row then break end
+        local top=y+130+(i-1)*40
+        local selected=b.picking and b.player==row or b.selected==row
+        local active=ui.button({item=row},"",x,top,w,36,selected and "selected" or "row")
+        local color=active and ui.ink or ui.white
+        ui.label(b.picking and playerName(row) or row.name,x+8,top,b.picking and w-16 or 236,36,color,1.1)
+        if not b.picking then
+            ui.label(row.error and tr("Error","Błąd") or row.author or "?",x+248,top,w-256,36,
+                active and ui.ink or ui.soft,1,"right")
+        end
+    end
+    if not b.picking then
+        local row=b.selected
+        local hint=row and (row.error or (tr("Objectives","Cele").."  "..(row.count or 0)))
+            or b.legacy and tr("No selection invites to a random mission","Bez wyboru zapraszasz do losowej misji")
+            or tr("Select a mission","Wybierz misję")
+        ui.label(b.message or hint,x,y+331,w,26,ui.soft,1,"center")
+        local function action(id,text,col,line)
+            local columns=not b.legacy and line==0 and 3 or 2
+            local step=(w+10)/columns
+            ui.button(id,text,x+col*step,y+361+line*37,step-10,32,id=="play" and "main" or "row")
+        end
+        action("play",tr("Play","Graj"),0,0)
+        if b.legacy then
+            action("random",tr("Random online","Losuj online"),1,0)
+            action("invite",tr("Invite","Zaproś"),0,1)
+        else
+            action("edit",tr("Edit","Edytuj"),1,0)
+            action("new",tr("New","Nowa"),2,0)
+            action("delete",b.confirm and tr("Confirm","Potwierdź") or tr("Delete","Usuń"),1,1)
+        end
+        action("refresh",tr("Refresh","Odśwież"),b.legacy and 1 or 0,1)
+    end
+    ui.back(y+panelHeight)
+end
+
+function L.choose(id)
+    local b,tr=state,ui.tr
+    local confirm,row=b.confirm,b.selected
+    b.confirm,b.message=nil,nil
+    if type(id)=="table" then
+        for _,item in ipairs(b.picking or b.rows) do
+            if item==id.item then
+                if b.picking then
+                    if isElement(item) then b.player=item end
+                    L.back()
+                elseif item==row then b.selected=nil
+                else b.selected=item end
+                return
+            end
+        end
+    elseif id=="prev" or id=="next" then
+        local pages=math.max(1,math.ceil(#(b.picking or b.rows)/perPage))
+        b.page=(b.page-1+(id=="next" and 1 or -1))%pages+1
+        if not b.picking then b.selected=nil end
+    elseif id=="player" then
+        if L.back() then return end
+        b.previous,b.page,b.picking=b.page,1,{}
+        for _,p in ipairs(getElementsByType("player")) do
+            if p~=localPlayer then table.insert(b.picking,p) end
+        end
+    elseif id=="refresh" then refresh()
+    elseif id=="new" then
+        if not DyomEditorApi.newFromLibrary() then b.message=tr("Check unsaved changes","Sprawdź niezapisane zmiany") end
+    elseif id=="random" then triggerServerEvent("dyom:legacyRandom",resourceRoot)
+    elseif id=="invite" and not isElement(b.player) then b.message=tr("Select a player","Wybierz gracza")
+    elseif row and row.error then b.message=row.error
+    elseif id=="invite" then
+        triggerServerEvent("dyom:invite",resourceRoot,row and row.key or "legacy-random:online",b.player,false)
+        b.message=tr("Sending invitation...","Wysyłanie zaproszenia...")
+        b.inviting=b.player
+    elseif not row then b.message=tr("Select a mission","Wybierz misję")
+    elseif id=="play" then
+        triggerServerEvent(b.legacy and "dyom:legacyPlay" or "dyom:playSaved",resourceRoot,row.key)
+    elseif id=="edit" then
+        if not DyomEditorApi.loadMission(row.key) then b.message=tr("Check unsaved changes","Sprawdź niezapisane zmiany") end
+    elseif id=="delete" then
+        if confirm~=row.key then b.confirm=row.key; b.message=tr("Delete ","Usunąć ")..row.name.."?"; return end
+        triggerServerEvent("dyom:delete",resourceRoot,row.key,"home")
+    end
+end
+function L.isOpen() return state~=nil end

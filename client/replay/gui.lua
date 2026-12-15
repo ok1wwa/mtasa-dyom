@@ -60,7 +60,7 @@ function R.drawBrowser(ui,left,top)
     if b.help then
         for i,row in ipairs(shortcuts) do
             local y=top+44+(i-1)*25
-            label(row[1],left,y,132,25,ui.mint,1)
+            label(row[1],left,y,132,25,ui.gold,1)
             label(tr(row[2],row[3]),left+134,y,width-134,25,ui.white,1)
         end
     else
@@ -78,7 +78,7 @@ function R.drawBrowser(ui,left,top)
         end
         local heading=tr("Saved replays","Zapisane nagrania")
         if pages>1 then heading=heading.."   "..page.." / "..pages end
-        label(heading,left+42,top+134,width-84,30,ui.mint,1.06,"center")
+        label(heading,left+42,top+134,width-84,30,ui.gold,1.06,"center")
         local entry=b.rows[b.index]
         if entry then
             for i=1,perPage do
@@ -90,9 +90,9 @@ function R.drawBrowser(ui,left,top)
                 elseif row.slot==0 then name=tr("Unsaved","Niezapisana").." · "..name end
                 local y=top+170+(i-1)*37
                 local selected=index==b.index
-                button(index,"",left,y,width,33,selected and "selected" or "row")
-                label(name,left+10,y,width-104,33,ui.white,1.04)
-                label(row.duration and clock(row.duration) or "-",left+width-90,y,80,33,ui.soft,1,"right")
+                local active=button(index,"",left,y,width,33,selected and "selected" or "row")
+                label(name,left+10,y,width-104,33,active and ui.ink or ui.white,1.04)
+                label(row.duration and clock(row.duration) or "-",left+width-90,y,80,33,active and ui.ink or ui.soft,1,"right")
             end
             local info=b.message or (entry.slot==0 and R.saveError) or entry.date or ""
             label(info,left,bottom-163,width,28,ui.soft,1,"center")

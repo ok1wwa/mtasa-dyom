@@ -2939,7 +2939,6 @@ local function buildList()
     end
     local function closeList()
         guiSetVisible(listGui.window, false)
-        DyomHome.mine=nil
         restoreEditorCursor()
     end
     listGui.close = closeList
@@ -2981,7 +2980,7 @@ local function buildList()
         local selected
         for _,m in ipairs(listGui.all or {}) do
             local text = (m.name or "").." "..(m.author or "")
-            if (not DyomHome.mine or m.author==DyomHome.mine) and text:lower():find(query,1,true) then
+            if text:lower():find(query,1,true) then
                 table.insert(missionRows,m)
                 addRow(listGui.grid,m.name,m.author,m.count)
                 if previous and previous.key == m.key then selected = #missionRows end
@@ -3024,7 +3023,6 @@ addEventHandler("dyom:list", resourceRoot, function(list)
     end
     if not listGui.window then buildList() end
     local oldMission = missionRows[selectedIndex(listGui.grid) or 0]
-    guiSetText(listGui.window,DyomHome.mine and "My missions" or "Saved missions")
     listGui.all = list
     listGui.filter(oldMission)
     guiSetVisible(listGui.window, true)
@@ -3218,6 +3216,7 @@ end
 bindKey("f7","down",toggleEditorWithKey)
 
 addCommandHandler("missions", function()
+    if DyomHome.inMenu() then return DyomHome.showLibrary("missions") end
     if not DyomHome.loggedIn() or DyomHome.legacyOpen() or DyomReplay.playing then return end
     if P.isOpen() or dyomVehicleWorkshopOpen() or editor.entityMove then return end
     if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
@@ -3689,6 +3688,11 @@ DyomEditorApi = {
     end,
     playSaved = function(key) triggerServerEvent("dyom:playSaved",resourceRoot,key) end,
     deleteMission = function(key) triggerServerEvent("dyom:delete",resourceRoot,key) end,
+    newFromLibrary = function()
+        if not ready() or not editor.guard("new") then return false end
+        startNewMission()
+        return true
+    end,
     newMission = function() if ready() and editor.guard("new",true) then startNewMission() end end,
     publish = function()
         if not ready() then return end
