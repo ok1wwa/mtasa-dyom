@@ -72,6 +72,17 @@ local function exercise(width,height,lang)
     function setTime(h,m) hour,minute=h,m end
     function getWeather() return weather end
     function setWeather(v) weather=v end
+    local initialClouds=lang=="en"
+    local clouds,fog,clip=initialClouds
+    function getCloudsEnabled() return clouds end
+    function setCloudsEnabled(value) clouds=value end
+    function setFogDistance(value) fog=value end
+    function setFarClipDistance(value) clip=value end
+    function resetFogDistance() fog=nil end
+    function resetFarClipDistance() clip=nil end
+    local function normalVisibility()
+        assert(clouds==initialClouds and not fog and not clip)
+    end
     function getMinuteDuration() return duration end
     function setMinuteDuration(v) duration=v end
     function getTickCount() return now end
@@ -244,11 +255,24 @@ local function exercise(width,height,lang)
         return math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2)
     end
     local function tick(ms) now=now+ms; draw() end
+    local function seekSkyline()
+        for i=1,28 do -- may start partway through a rotation
+            if fog then return end
+            tick(DyomConfig.panoramaSeconds*1000)
+        end
+        assert(fog,"no skyline in rotation")
+    end
     local seen={}
     for i=1,14 do
         draw()
         local location=table.concat(camera,",",4,6)
         assert(location~="-2680,1630,70","Gant Bridge should be excluded")
+        if location=="-1960,570,80" or location=="-1780,880,87" or location=="1530,-1340,83" then
+            assert(not clouds and fog and clip>fog and (weather==0 or weather==1))
+            assert(fog>distance(camera,{camera[4],camera[5],camera[6]}))
+        else
+            normalVisibility()
+        end
         assert(not seen[location])
         seen[location]=true
         local first=camera
@@ -291,6 +315,7 @@ local function exercise(width,height,lang)
     edits[3].text="dummy-test"
     click("Register and enter","Utwórz konto i wejdź")
     assert(sent["dyom:account"][1]=="register" and edits[2].text=="" and edits[3].text=="")
+    seekSkyline() -- before starting the rejoin countdown
     emit("dyom:screen","menu","Karo","Local",22003,{host="Host",remaining=600000})
     assert(edits[2].destroyed and not chat and blocked and cursor and mode=="no_binds_when_editing")
     centered(lang=="pl" and "Wróć · Host · 10:00" or "Rejoin · Host · 10:00",lang=="pl" and "Wyloguj się" or "Log out")
@@ -416,9 +441,11 @@ local function exercise(width,height,lang)
     click("Play","Odtwórz")
     local savedCamera=camera
     tick(5000)
+    normalVisibility()
     assert(alpha==0 and R.playing and R.clip.slot==5 and not logo and not panel and camera==savedCamera)
     emit("onClientKey","backspace",true)
     draw()
+    assert(fog and clip and not clouds)
     assert(alpha==255 and not R.playing and R.browser.index==5 and text["Test 5"] and camera and not chat)
     click("Delete","Usuń")
     click("Confirm delete","Potwierdź usunięcie")
@@ -434,6 +461,7 @@ local function exercise(width,height,lang)
     click("Rejoin · Host · 09:55","Wróć · Host · 09:55")
     assert(sent["dyom:resume"])
     emit("dyom:started")
+    normalVisibility()
     assert(not cursor and chat and not blocked and not camera and weather==3 and hour==14 and minute==25 and duration==1000)
     emit("dyom:screen","menu","Karo","Local",22003)
     centered(lang=="pl" and "Graj w misje" or "Play missions",lang=="pl" and "Wyloguj się" or "Log out")
@@ -539,7 +567,9 @@ local function exercise(width,height,lang)
     emit("dyom:screen","login",nil,"Local",22003)
     assert(not chat and blocked)
     assert(edits[4].text=="Karo" and edits[5].text=="")
+    seekSkyline()
     emit("onClientResourceStop")
+    normalVisibility()
     assert(not cursor and chat and not blocked and mode=="no_binds_when_editing")
     -- An already logged-in player with chat hidden but input enabled.
     chat=false

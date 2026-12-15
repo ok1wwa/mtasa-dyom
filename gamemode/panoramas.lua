@@ -1,12 +1,12 @@
 -- Two camera locations and a common point of interest, all in exterior coordinates.
 local shots = {
-    {"Downtown", "Los Santos", 18,30, 0,  1180,-1480,158, 1330,-1575,148, 1530,-1340,83},
+    {"Downtown", "Los Santos", 18,30, 0,  1180,-1480,158, 1330,-1575,148, 1530,-1340,83, skyline=true},
     {"Grove Street", "Los Santos", 16,0, 1,  2380,-1680,45, 2440,-1695,33, 2490,-1670,15},
     {"Grove Street cul-de-sac", "Los Santos", 7,15, 0,  2545,-1632,46, 2531,-1707,36, 2492,-1669,16},
     {"Pershing Square", "Los Santos", 17,45, 1,  1430,-1640,54, 1532,-1650,38, 1481,-1772,26},
     {"Santa Maria Beach", "Los Santos", 19,45, 0,  180,-1950,44, 245,-2020,36, 370,-2015,12},
-    {"Financial", "San Fierro", 12,0, 5,  -2400,680,188, -2290,565,165, -1960,570,80},
-    {"Downtown skyline", "San Fierro", 8,30, 5,  -1435,705,145, -1450,946,124, -1780,880,87},
+    {"Financial", "San Fierro", 12,0, 1,  -2400,680,188, -2290,565,165, -1960,570,80, skyline=true},
+    {"Downtown skyline", "San Fierro", 8,30, 1,  -1435,705,145, -1450,946,124, -1780,880,87, skyline=true},
     {"The Strip", "Las Venturas", 23,0, 10,  2012,995,75, 2012,1120,51, 2020,1470,26},
     {"Caligula's Casino", "Las Venturas", 22,30, 10,  2083,1615,51, 2130,1695,28, 2215,1677,25},
     {"Area 69", "Bone County", 6,30, 17,  155,2042,78, 333,2025,85, 219,1917,20},
@@ -21,6 +21,22 @@ local length = math.max(4000,cfg.panoramaSeconds*1000)
 local fade = math.max(1,math.min(length/3,cfg.fadeSeconds*1000))
 local saved,shot,started,music
 local queue = {}
+-- High city cameras can fly through a cloud. Keep the whole skyline (up to
+-- 465 units away) in front of the fog, without locking the gameplay timecycle.
+local function setSkyline(enabled)
+    if enabled and saved.clouds==nil then
+        saved.clouds=getCloudsEnabled()
+        setCloudsEnabled(false)
+        setFarClipDistance(1000)
+        setFogDistance(550)
+    elseif not enabled and saved.clouds~=nil then
+        setCloudsEnabled(saved.clouds)
+        saved.clouds=nil
+        resetFogDistance()
+        resetFarClipDistance()
+    end
+end
+
 local function advance()
     if #queue==0 then
         for i=1,#shots do table.insert(queue,math.random(1,i),shots[i]) end
@@ -30,6 +46,7 @@ local function advance()
     started=getTickCount()
     setWeather(shot[5])
     setTime(shot[3],shot[4])
+    setSkyline(shot.skyline)
 end
 
 function P.open()
@@ -58,6 +75,7 @@ function P.close()
     for id,on in pairs(saved.hud) do setPlayerHudComponentVisible(id,on) end
     if saved.blocked==nil then showChat(saved.chat)
     else showChat(saved.chat,saved.blocked) end
+    setSkyline(false)
     setTime(saved.h,saved.m)
     setWeather(saved.weather)
     setMinuteDuration(saved.duration)
@@ -71,6 +89,7 @@ addEventHandler("onClientPreRender",root,function()
     -- Playback owns the camera and environment until the viewer returns.
     if DyomReplay.playing then
         if not saved.suspended then
+            setSkyline(false)
             saved.suspended=getTickCount()
             if isElement(music) then setSoundPaused(music,true) end
         end
@@ -78,6 +97,7 @@ addEventHandler("onClientPreRender",root,function()
     elseif saved.suspended then
         started=(started+getTickCount()-saved.suspended)%4294967296
         saved.suspended=nil
+        setSkyline(shot.skyline)
         if isElement(music) then setSoundPaused(music,false) end
     end
     local t=(getTickCount()-started)%4294967296
