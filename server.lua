@@ -1094,6 +1094,8 @@ local function startActor(s, data)
     -- scale (server_legacy.lua), missions from the editor D.actorDamage
     local damageScale = s.m.legacyInfo and tonumber(s.m.legacyInfo.damageScale) or D.actorDamage
     if damageScale and damageScale < 1 then setElementData(ped,"dyom:damageScale",damageScale,true,"deny") end
+    -- must-survive actors take less damage from actors (client/actor_flags.lua)
+    if data.mustSurvive or (tonumber(data.survive) or 0) > 0 then setElementData(ped,"dyom:guarded",true,true,"deny") end
     if data.weapon > 0 and data.ammo > 0 then
         giveWeapon(ped,data.weapon,data.ammo,true)
         setPedWeaponSlot(ped,getSlotFromWeapon(data.weapon))
@@ -1115,13 +1117,24 @@ local function startActor(s, data)
     elseif data.block ~= "" and not actorAnimation(ped,data.block,data.anim,-1,true,false,false,true) then return nil end
     if data.vehicle > 0 then
         local vehicle = s.vehs[data.vehicle]
-        if not isElement(vehicle) or isVehicleBlown(vehicle) then return nil end
-        if data.seat == 0 then removeRouteDriver(s,vehicle) end
-        setElementInterior(ped,getElementInterior(vehicle))
-        if not warpPedIntoVehicle(ped,vehicle,data.seat) then return nil end
+        local seated
+        if isElement(vehicle) and not isVehicleBlown(vehicle) then
+            if data.seat == 0 then removeRouteDriver(s,vehicle) end
+            local interior = getElementInterior(ped)
+            setElementInterior(ped,getElementInterior(vehicle))
+            seated = warpPedIntoVehicle(ped,vehicle,data.seat)
+            -- its seat taken (a player, a follower) or missing on this model: another free passenger seat. With
+            -- none it stays on foot where it was placed; it used to be dropped, and the stage failed with it.
+            if not seated and data.seat > 0 then
+                for seat = 1,(getVehicleMaxPassengers(vehicle) or 0) do
+                    if not getVehicleOccupant(vehicle,seat) and warpPedIntoVehicle(ped,vehicle,seat) then seated = true; break end
+                end
+            end
+            if not seated then setElementInterior(ped,interior) end
+        end
         -- a driver that chases the player steers from one player's game, and that game must also move the car:
         -- driver and car always get the same syncer (two different games left the car standing)
-        if data.seat == 0 and data.driveMode and data.driveMode ~= "off" then
+        if seated and data.seat == 0 and data.driveMode and data.driveMode ~= "off" then
             local owner = getElementSyncer(ped)
             if not (isElement(owner) and getElementType(owner) == "player") then owner = s.player end
             setElementSyncer(vehicle,owner,true)
@@ -1213,7 +1226,7 @@ local function publishVehicleSegment(vehicle,route)
     if route.robot then
         -- legacy missions: the vehicle itself is moved along the whole path by its syncer client
         return setElementData(vehicle,"dyom:vehiclePath",{robot=true,points=route.points,loop=route.loop,startedAt=route.startedAt,
-            limit=route.limit,air=route.air},true,"deny")
+            limit=route.limit,air=route.air,drive=route.drive},true,"deny")
     end
     return setElementData(vehicle,"dyom:vehiclePath",{
         from=route.from,goal=route.points[index],
@@ -1227,7 +1240,7 @@ local function setVehicleRoute(s,vehicle,data)
         stopVehicleRoute(s,vehicle,true)
         return true
     end
-    local points = D.waypoints(data.drivePath)
+    local points = data.drivePoints or D.waypoints(data.drivePath)
     if not points or #points == 0 then return false end
     local distinct = {}
     for _,point in ipairs(points) do
@@ -1255,7 +1268,9 @@ local function setVehicleRoute(s,vehicle,data)
         driverSkin=tonumber(data.driverSkin) or 7,driverHidden=data.driverHidden and true or false,
         air=D.isAircraft(getElementModel(vehicle)) or nil,
         -- Registered recordings use server_carrec's sentinel. Only raw points need the robot.
-        robot=not (DyomCarrec and distinct[1][1]==DyomCarrec.SENTINEL_X and distinct[1][2]==DyomCarrec.SENTINEL_Y)}
+        robot=not (DyomCarrec and distinct[1][1]==DyomCarrec.SENTINEL_X and distinct[1][2]==DyomCarrec.SENTINEL_Y),
+        -- Legacy cars driven like the traffic (velocity along the route, client/legacy_robot.lua)
+        drive=data.drive and not D.isAircraft(getElementModel(vehicle)) or nil}
     if route.robot then route.finish = distinct[#distinct] end
     route.startedAt = getTickCount()
     s.vehicleRoutes[vehicle] = route
@@ -1270,8 +1285,16 @@ end
 -- near the first. Wait for the host to traverse the whole polyline as well.
 addEvent("dyom:robotFinished",true)
 addEventHandler("dyom:robotFinished",resourceRoot,function(vehicle,startedAt)
-    local s=client and running[client]
-    if source~=resourceRoot or not s or s.player~=client or not isElement(vehicle) then return end
+    if source~=resourceRoot or not client or not isElement(vehicle) then return end
+    -- the host, or the co-op player whose game drives the car (it goes to the closest player)
+    local s=running[client]
+    if not s or s.player~=client then
+        s=nil
+        for _,session in pairs(running) do
+            if session.vehicleRoutes and session.vehicleRoutes[vehicle] and getElementSyncer(vehicle)==client then s=session end
+        end
+    end
+    if not s then return end
     local route=s.vehicleRoutes and s.vehicleRoutes[vehicle]
     if route and route.robot and not route.chase and not route.loop and route.startedAt==startedAt then
         route.finished=true
@@ -1292,7 +1315,8 @@ local function advanceVehicleRoute(s,vehicle,route)
         end
         if not route.loop then
             local last = route.points[#route.points]
-            if route.finished and (x-last[1])^2+(y-last[2])^2 <= 9 then
+            -- a driven car brakes to a stop on its last point; physics may leave it a few metres short
+            if route.finished and (x-last[1])^2+(y-last[2])^2 <= (route.drive and 49 or 9) then
                 if route.air then setElementFrozen(vehicle,true); setElementData(vehicle,"dyom:airHold",true,false) end
                 stopVehicleRoute(s,vehicle)
                 if DyomLegacy and DyomLegacy.routeEnded then DyomLegacy.routeEnded(s,vehicle) end

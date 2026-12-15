@@ -582,6 +582,12 @@ end
 
 -- DYOM puts "sit in car / enter car" actors into the nearest car (< 999 m) that exists at that objective,
 -- also counting the car of the objective that is current when the actor spawns.
+-- passenger seats of a model (MTA counts the driver apart); 3 when the server function is not there (tests)
+local function maxPassengers(model)
+    local n = getVehicleMaxPassengers and getVehicleMaxPassengers(model)
+    return tonumber(n) or 3
+end
+
 local function findActorCar(m,a,objVehicle)
     local cur = a.spawnWith
     local best,min = nil,999
@@ -695,12 +701,23 @@ function DyomLegacy.translate(m,fileKey)
                 local d = a.distInt
                 local seat = (d > 0 and d <= 8) and d or 0
                 local sp,hd = mapSpawn(a.spawnWith),mapHide(a.hideWith)
-                local key = found.index .. ":" .. seat
-                local clash = false
-                for _,other in ipairs(seatUse[key] or {}) do
-                    if (hd == 0 or other.sp <= hd) and (other.hd == 0 or sp <= other.hd) then clash = true end
+                local function clashes(at)
+                    for _,other in ipairs(seatUse[found.index .. ":" .. at] or {}) do
+                        if (hd == 0 or other.sp <= hd) and (other.hd == 0 or sp <= other.hd) then return true end
+                    end
+                    return false
                 end
-                if clash then skip(("Actor %d: seat %d of car %d is taken by another actor"):format(i-1,seat,found.index))
+                -- a passenger whose seat is taken, or that the model does not have (seat 3 of a two-door car),
+                -- takes another free passenger seat (DYOM's own put_actor would leave it out of the car)
+                local seats = maxPassengers(found.model)
+                if seat > 0 and (seat > seats or clashes(seat)) then
+                    local wanted = seat
+                    seat = nil
+                    for other = 1,seats do if not clashes(other) then seat = other; break end end
+                    if seat then skip(("Actor %d: seat %d of car %d is not free, it takes seat %d"):format(i-1,wanted,found.index,seat)) end
+                end
+                local key = found.index .. ":" .. tostring(seat)
+                if not seat or clashes(seat) then skip(("Actor %d: no free seat in car %d"):format(i-1,found.index))
                 else
                     seatUse[key] = seatUse[key] or {}
                     seatUse[key][#seatUse[key]+1] = {sp=sp,hd=hd or 0}
@@ -1133,11 +1150,17 @@ function DyomLegacy.translate(m,fileKey)
         end
     end
 
-    -- Use the same deterministic recordings as the editor, with raw points as fallback.
+    -- Cars, bikes and boats are driven along their DYOM route points like the traffic: the car's own
+    -- velocity and turn rate, wheels on the road, round turns, slower in bends (client/legacy_robot.lua,
+    -- route.drive). Aircraft use the same deterministic recordings as the editor, raw points as fallback.
     local C = DyomCarrec
     for vehId,route in pairs(carRoutes) do
         local v = vehicles[vehId]
-        if v and C and C.encodeRoute and C.canRecordModel(v.model) and #route.points > 0 then
+        if v and not D.isAircraft(v.model) and #route.points > 0 then
+            local points = {}
+            for _,p in ipairs(route.points) do points[#points+1] = {p.x,p.y,p.z} end
+            route.drive = points
+        elseif v and C and C.encodeRoute and C.canRecordModel(v.model) and #route.points > 0 then
             local points = {}
             for _,p in ipairs(route.points) do points[#points+1] = {p.x,p.y,p.z} end
             local rec,reason = C.encodeRoute({x=v.x,y=v.y,z=v.z,rz=v.rot},points,{speed=route.kmh/3.6,loop=route.loop,tilt=true})
@@ -1190,13 +1213,24 @@ function DyomLegacy.translate(m,fileKey)
         local p = peds[pi]
         local v = vehicles[veh]
         if p and p.vehicle == 0 and v and v.spawn <= p.spawn and (v.hide == 0 or p.spawn <= v.hide) then
-            local seats = getVehicleMaxPassengers and getVehicleMaxPassengers(v.model) or 0
-            for seat = 0,(seats or 0) do
-                local taken = false
+            local seats = maxPassengers(v.model)
+            local function taken(seat)
                 for other,row in ipairs(peds) do
-                    if other ~= pi and row.vehicle == veh and row.seat == seat and overlaps(row,p) then taken = true; break end
+                    if other ~= pi and row.vehicle == veh and row.seat == seat and overlaps(row,p) then return true end
                 end
-                if not taken then
+                -- actors who run to this car to get in have their seat already
+                for other,e in pairs(info.enter) do
+                    if other ~= pi and e.veh == veh and e.seat == seat and peds[other] and overlaps(peds[other],p) then return true end
+                end
+                return false
+            end
+            -- DYOM: a "leave car" actor with distInt 1..8 sits in that passenger seat, otherwise it drives
+            local d = m.actors[pedSource[pi]].distInt
+            local wanted = (d > 0 and d <= seats) and d or 0
+            local order = {wanted}
+            for seat = 0,seats do if seat ~= wanted then order[#order+1] = seat end end
+            for _,seat in ipairs(order) do
+                if not taken(seat) then
                     p.vehicle,p.seat = veh,seat
                     break
                 end
@@ -1577,7 +1611,9 @@ local function startMovement(s,vehId)
     if not isElement(vehicle) then return end
     local route,chase = info.routes[vehId],info.chase[vehId]
     if route then
-        if route.rec and DyomCarrec.registerRoute then
+        if route.drive then
+            DyomCore.setVehicleRoute(s,vehicle,{drivePoints=route.drive,routeLoop=route.loop,routeSpeed=route.kmh,drive=true})
+        elseif route.rec and DyomCarrec.registerRoute then
             DyomCarrec.registerRoute(route.path,route.rec,100,route.loop)
             DyomCore.setVehicleRoute(s,vehicle,{drivePath=route.path,routeLoop=route.loop,routeSpeed=route.kmh,carrec=true})
         else
@@ -1630,7 +1666,8 @@ function DyomLegacy.stageBuilt(s,index)
     for pedId,e in pairs(info.enter) do
         local row = s.m.peds[pedId]
         if row and row.spawn == index and isElement(s.peds[pedId]) then
-            s.legacyPending[#s.legacyPending+1] = {ped=s.peds[pedId],veh=e.veh,seat=e.seat,deadline=getTickCount()+30000}
+            -- DYOM gives an actor 10 s (plus a second's pause) to get in, then puts it in the car
+            s.legacyPending[#s.legacyPending+1] = {ped=s.peds[pedId],veh=e.veh,seat=e.seat,deadline=getTickCount()+12000}
             if e.seat == 0 then waitingDriver[e.veh] = true end
         end
     end
@@ -1680,11 +1717,22 @@ setTimer(function()
                     local px,py = getElementPosition(entry.ped)
                     local vx,vy = getElementPosition(vehicle)
                     local close = (px-vx)^2+(py-vy)^2 <= 9
-                    if now >= entry.deadline or (close and (getVehicleOccupant(vehicle,entry.seat)
+                    if getPedOccupiedVehicle(entry.ped) == vehicle then
+                        table.remove(list,i)
+                    elseif now >= entry.deadline or (close and (getVehicleOccupant(vehicle,entry.seat)
                         or DyomPedSync.readyToBoard(entry.ped,vehicle,entry.seat))) then
                         table.remove(list,i)
-                        if not getVehicleOccupant(vehicle,entry.seat) and warpPedIntoVehicle(entry.ped,vehicle,entry.seat)
-                            and entry.seat == 0 then
+                        -- its seat taken meanwhile (a player, a follower): another free passenger seat
+                        local seat = entry.seat
+                        if getVehicleOccupant(vehicle,seat) and seat > 0 then
+                            seat = nil
+                            for other = 1,(getVehicleMaxPassengers(vehicle) or 0) do
+                                if not getVehicleOccupant(vehicle,other) then seat = other; break end
+                            end
+                        end
+                        if isPedInVehicle(entry.ped) then removePedFromVehicle(entry.ped) end
+                        if seat and not getVehicleOccupant(vehicle,seat) and warpPedIntoVehicle(entry.ped,vehicle,seat)
+                            and seat == 0 then
                             s.legacyMoving = s.legacyMoving or {}
                             s.legacyMoving[entry.veh] = entry.ped
                             startMovement(s,entry.veh)

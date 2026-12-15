@@ -206,6 +206,34 @@ local function findRotation(x1, y1, x2, y2)
     return t < 0 and t + 360 or t
 end
 
+-- Drive-by actors: they used to fire without pause and aim dead on, from a moving car, which made them
+-- deadlier than anyone on foot. Now, as the police do: a moment to lean out and aim when a target is new,
+-- bursts of 0.7-1.4 s with pauses of 2-4 s, and a spread that grows with distance, the car's speed and a
+-- low accuracy setting (only beyond 45 m they do not shoot at all).
+local drivebyState = setmetatable({}, {__mode = "k"})
+function dyomDrivebyAim(ped, vehicle, target, distance, x, y, tx, ty, tz)
+    if not target then drivebyState[ped] = nil return end
+    local now = getTickCount()
+    local st = drivebyState[ped]
+    if not st or st.target ~= target then
+        st = {target = target, fireUntil = 0, nextAt = now + math.random(900, 1600)}
+        drivebyState[ped] = st
+    end
+    if now >= st.nextAt then
+        st.fireUntil = now + math.random(700, 1400)
+        st.nextAt = st.fireUntil + math.random(2000, 4000)
+    end
+    local accuracy = tonumber(getElementData(ped, "dyom:accuracy")) or 50
+    local vx, vy = getElementVelocity(vehicle)
+    local speed = math.sqrt(vx * vx + vy * vy) * 50
+    local spread = (0.6 + (100 - accuracy) / 100 * 2.2) * (1 + distance / 25) * (1 + math.min(speed, 25) / 12)
+    if now >= (st.jitterAt or 0) then
+        st.jitterAt = now + 250
+        st.dx, st.dy, st.dz = (math.random() - 0.5) * spread, (math.random() - 0.5) * spread, (math.random() - 0.5) * spread * 0.4
+    end
+    return {x = tx + st.dx, y = ty + st.dy, z = tz + 0.3 + st.dz, fire = now < st.fireUntil and distance <= 45}
+end
+
 local function idle(ped)
     setPedControlState(ped, "aim_weapon", false)
     setPedControlState(ped, "fire", false)
@@ -414,6 +442,30 @@ local function followOnFoot(ped,x,y,z,stop,radius)
     C.moveTo(ped,trail,x,y,tx,ty,d<stop+2,d>10)
 end
 
+-- Friends fight for the player, not on their own: they live longer (cover first, more of it and no charging
+-- when hurt or when the mission needs them alive), now and then charge an enemy close by when healthy, only
+-- close in on enemies near the player, and a follower takes cover around the player and runs back to them when
+-- the fight pulled it away. Returns true when the follower should regroup instead of fighting.
+local friendTop = setmetatable({},{__mode="k"})
+local function friendOptions(ped,x,y,z,tx,ty,tz,o,follows)
+    local health = getElementHealth(ped)
+    local top = math.max(friendTop[ped] or 100,health)
+    friendTop[ped] = top
+    local careful = health < top*0.55 or getElementData(ped,"dyom:guarded")
+    o.coverChance = careful and 1 or 0.6
+    o.rush,o.rushOpen,o.rushHidden = not careful,0.08,0.18
+    if careful then o.approach,o.pauseScale = false,1.25 end
+    local lead = followLead(ped)
+    if not isElement(lead) or isPedDead(lead) or leadAway(lead) or getElementDimension(lead) ~= getElementDimension(ped)
+        or getElementInterior(lead) ~= getElementInterior(ped) then return false end
+    local lx,ly = getElementPosition(lead)
+    if getDistanceBetweenPoints2D(tx,ty,lx,ly) > 22 then o.approach = false end
+    if not follows then return false end
+    o.home,o.radius = {lx,ly},9
+    return getDistanceBetweenPoints2D(x,y,lx,ly) > 14 and getDistanceBetweenPoints3D(x,y,z,tx,ty,tz) > 8
+end
+dyomFriendOptions = friendOptions -- tests
+
 local function updateTactical(ped,ai,target,task)
     local state = tactical[ped]
     local mode,now = ai.behaviour,getTickCount()
@@ -444,11 +496,19 @@ local function updateTactical(ped,ai,target,task)
         local accuracy = getElementData(ped,"dyom:accuracy") or 50
         local canAdvance = not hold and (mode~="ALLY_FOLLOW" or flat<10)
         if armed then
-            C.gunfight(ped,state,target,{
-                home=home,radius=D.holdRadius-1,hold=hold,
+            local group = getElementData(ped,"dyom:group")
+            local o = {home=home,radius=D.holdRadius-1,hold=hold,
                 approach=canAdvance and distance>16,sprintFrom=22,
                 actorSpread=true,range=FIRE_RANGE,accuracy=accuracy,
-                coverChance=hold and 0.45 or 0.3,rush=D.enemy(getElementData(ped,"dyom:group")) and true or false})
+                coverChance=hold and 0.45 or 0.3,rush=D.enemy(group) and true or false}
+            if (group == "friend" or group == "follow") and not hold
+                and friendOptions(ped,x,y,z,tx,ty,tz,o,mode == "ALLY_FOLLOW" or group == "follow") then
+                state.cover = nil
+                C.release(ped)
+                followOnFoot(ped,x,y,z,4,math.huge)
+                return
+            end
+            C.gunfight(ped,state,target,o)
         else
             idle(ped)
             -- hold units may step out to hit someone close by, but never leave their post
@@ -487,7 +547,7 @@ local function updateTactical(ped,ai,target,task)
     elseif mode=="PATROL" then
         state.waypoint = followWaypoints(ped,ai.path,state.waypoint,ai.patrolLoop~=false,ai.patrolSpeed or "walk",x,y,z)
     elseif mode=="ALLY_FOLLOW" then
-        followOnFoot(ped,x,y,z,5,math.huge)
+        followOnFoot(ped,x,y,z,3.5,math.huge)
     end
 end
 
@@ -547,12 +607,14 @@ setTimer(function()
                 local clear=C.lineOfFire(vehicle,target,x,y,z+0.7,tx,ty,tz+0.7)
                 local matrix=getElementMatrix(vehicle)
                 local side=matrix and ((tx-x)*matrix[1][1]+(ty-y)*matrix[1][2]) or 0
-                setPedAimTarget(ped,tx,ty,tz+0.3)
+                local aim=dyomDrivebyAim(ped,vehicle,target,best,x,y,tx,ty,tz)
+                setPedAimTarget(ped,aim.x,aim.y,aim.z)
                 setPedControlState(ped,"aim_weapon",true)
                 setPedControlState(ped,"vehicle_look_left",side<0)
                 setPedControlState(ped,"vehicle_look_right",side>=0)
-                setPedControlState(ped,"vehicle_fire",clear)
+                setPedControlState(ped,"vehicle_fire",clear and aim.fire)
             else
+                dyomDrivebyAim(ped)
                 setPedControlState(ped,"aim_weapon",false)
                 setPedControlState(ped,"vehicle_fire",false)
                 setPedControlState(ped,"vehicle_look_left",false)
@@ -747,9 +809,16 @@ setTimer(function()
                     local tx,ty,tz = getElementPosition(target)
                     local far = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz) > 28
                     if far then st.anchor = {x,y} end
-                    C.gunfight(ped,st,target,{home=st.anchor,radius=8,hold=false,approach=far,sprintFrom=40,
+                    local o = {home=st.anchor,radius=8,hold=false,approach=far,sprintFrom=40,
                         actorSpread=true,range=FIRE_RANGE,accuracy=accuracy,
-                        coverChance=0.3,rush=D.enemy(group) and true or false})
+                        coverChance=0.3,rush=D.enemy(group) and true or false}
+                    if (group == "friend" or group == "follow") and friendOptions(ped,x,y,z,tx,ty,tz,o,group == "follow") then
+                        st.cover = nil
+                        C.release(ped)
+                        followOnFoot(ped,x,y,z,4,math.huge)
+                    else
+                        C.gunfight(ped,st,target,o)
+                    end
                     st.fighting = true
                 else
                     attack(ped,target)

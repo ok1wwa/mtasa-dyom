@@ -144,21 +144,93 @@ end
 -------------------------------------------------------------------------------
 -- Movement
 -------------------------------------------------------------------------------
--- st: the caller's per-ped state table (used for stuck detection only)
+-- Obstacles right in front of a walking ped (rays at knee, chest and head height, buildings, cars and objects):
+-- the hit element too, a car is walked round rather than climbed over.
+local function probe(ped, x, y, z, heading, len, dz)
+    local r = math.rad(heading)
+    local hit, _, _, _, element = processLineOfSight(x, y, z + dz, x - math.sin(r) * len, y + math.cos(r) * len, z + dz,
+        true, true, false, true, false, true, false, false, ped)
+    return hit and true or false, element
+end
+C.probe = probe
+
+local function hop(ped, st, now)
+    if st.jumpAt and now - st.jumpAt < 1100 then return end
+    st.jumpAt = now
+    setPedControlState(ped, "jump", true)
+    setTimer(function()
+        if isElement(ped) and isElementSyncer(ped) then setPedControlState(ped, "jump", false) end
+    end, 160, 1)
+end
+
+-- the heading closest to the wanted one that is free for a few metres; keeps to one side while going round
+function C.detourHeading(ped, x, y, z, heading, st)
+    local side = st.side or (math.random() < 0.5 and 1 or -1)
+    for _, offset in ipairs({35, 70, 105, 140}) do
+        for _, sign in ipairs({side, -side}) do
+            local h = heading + offset * sign
+            if not probe(ped, x, y, z, h, 2.6, 0.25) and not probe(ped, x, y, z, h, 2.0, -0.55) then
+                st.side = sign
+                return h % 360
+            end
+        end
+    end
+end
+
+-- st: the caller's per-ped state table (obstacle and stuck state)
 function C.moveTo(ped, st, x, y, tx, ty, walk, sprint)
     local now = getTickCount()
-    setElementRotation(ped, 0, 0, rotationTo(x, y, tx, ty), "default", true)
+    local _, _, z = getElementPosition(ped)
+    local heading = rotationTo(x, y, tx, ty)
+    local away = dist2(x, y, tx, ty)
+
+    -- in front: hop over a low obstacle (kerb, fence, crate), jump at a chest-high one (GTA climbs it), walk
+    -- round a wall or a car, holding the detour a moment so it really gets round
+    local detour = st.detour
+    if detour and now > detour.untilT then st.detour, detour = nil, nil end
+    if detour then
+        heading = detour.h
+    elseif away > 1.2 and now >= (st.probeAt or 0) then
+        st.probeAt = now + 200
+        local len = math.min(away, sprint and 2.2 or 1.5)
+        local low, element = probe(ped, x, y, z, heading, len, -0.55)
+        if low then
+            local isCar = isElement(element) and getElementType(element) == "vehicle"
+            if not isCar and not probe(ped, x, y, z, heading, len, 0.85) then
+                hop(ped, st, now)
+            else
+                local h = C.detourHeading(ped, x, y, z, heading, st)
+                if h then
+                    st.detour = { h = h, untilT = now + 900 }
+                    heading = h
+                elseif not isCar then
+                    hop(ped, st, now)
+                end
+            end
+        else
+            st.side = nil
+        end
+    end
+
+    setElementRotation(ped, 0, 0, heading, "default", true)
     setPedControlState(ped, "walk", walk and true or false)
     setPedControlState(ped, "sprint", sprint and true or false)
     setPedControlState(ped, "forwards", true)
 
-    -- stuck detection: pressed forwards but hardly moved for ~1.6 s -> hop (kerbs, low fences)
+    -- stuck: pressed forwards but hardly moved for ~1.6 s -> hop; stuck again right after -> go round
     if not st.mvT or now - st.mvT > 1600 then
         if st.mvT and dist2(x, y, st.mvX, st.mvY) < 0.5 then
-            setPedControlState(ped, "jump", true)
-            setTimer(function()
-                if isElement(ped) and isElementSyncer(ped) then setPedControlState(ped, "jump", false) end
-            end, 160, 1)
+            st.stuck = (st.stuck or 0) + 1
+            if st.stuck >= 2 then
+                local side = (st.side or (math.random() < 0.5 and 1 or -1))
+                st.side = -side
+                st.detour = { h = (rotationTo(x, y, tx, ty) + 90 * st.side) % 360, untilT = now + 1400 }
+                st.stuck = 0
+            else
+                hop(ped, st, now)
+            end
+        else
+            st.stuck = 0
         end
         st.mvT, st.mvX, st.mvY = now, x, y
     end
@@ -367,6 +439,7 @@ local function rhythm(st, weapon, accuracy, pauseScale, now)
         st.fire = f
     end
     if now >= f.untilT then
+        f.duck = nil
         if f.mode == "pause" then
             f.mode, f.startT = "burst", now
             f.untilT = now + (AUTO[weapon] and rnd(500, 1300) or rnd(900, 2200))
@@ -382,7 +455,7 @@ end
 -- o.hold     : walk (not run) between positions (guards / hold allies)
 -- o.home, o.radius : keep cover spots within this circle
 -- o.noCover  : never seek cover (police); o.coverChance : odds that this ped wants cover at all
--- o.rush     : may rarely charge a target that is close by / hiding
+-- o.rush     : may rarely charge a target that is close by / hiding (o.rushOpen / o.rushHidden: the odds)
 -- o.spread, o.range, o.accuracy, o.pauseScale
 -- Returns "approach", "rush", "toCover" or "fire".
 function C.gunfight(ped, st, target, o)
@@ -418,7 +491,7 @@ function C.gunfight(ped, st, target, o)
         st.rushRollAt = now + 4000
         if now >= (st.rushCooldown or 0) then
             local hidden = not C.clearPath(ped, x, y, z + 0.7, tx, ty, tz + 0.5)
-            if math.random() < (hidden and 0.10 or 0.03) then
+            if math.random() < (hidden and (o.rushHidden or 0.10) or (o.rushOpen or 0.03)) then
                 st.rushUntil = now + rnd(3500, 5500)
                 st.rushCooldown = now + 30000
             end
@@ -482,6 +555,7 @@ function C.gunfight(ped, st, target, o)
             if now >= e.untilT then
                 e.out = not e.out
                 e.untilT = now + (e.out and rnd(4500, 7000) or rnd(1500, 3000))
+                e.duck = not e.out and math.random() < 0.5
             end
             exposed = e.out
             if e.out then goalX, goalY = spot.peek[1], spot.peek[2] end
@@ -519,15 +593,17 @@ function C.gunfight(ped, st, target, o)
     if exposed then bursting, f = rhythm(st, weapon, o.accuracy, o.pauseScale, now) end
     local aiming = bursting or (f and f.mode == "pause" and f.untilT - now < 400)
 
-    -- behind low cover: duck between bursts and stand up to fire; behind a wall: crouch while hidden.
-    -- In the open some fighters (more of the ones holding a post) fire from a crouch.
-    if st.kneels == nil then st.kneels = math.random() < (o.hold and 0.7 or 0.45) end
+    -- Crouching is the exception, not the rhythm (ducking after every burst looked restless): behind low cover
+    -- only in some of the longer pauses (a reload), behind a wall in some of the hidden spells, and in the open
+    -- only a few fighters (more of the ones holding a post) fire from a crouch, and only from a distance.
+    if st.kneels == nil then st.kneels = math.random() < (o.hold and 0.3 or 0.12) end
+    if f and f.mode == "pause" and f.duck == nil then f.duck = f.untilT - now > 1800 and math.random() < 0.5 end
     local pressing
     if spot then
-        if spot.peek then pressing = C.crouch(ped, not exposed)
-        else pressing = C.crouch(ped, not bursting) end
+        if spot.peek then pressing = C.crouch(ped, not exposed and st.expose and st.expose.duck)
+        else pressing = C.crouch(ped, f and f.mode == "pause" and f.duck or false) end
     else
-        pressing = C.crouch(ped, st.kneels and distance > 5)
+        pressing = C.crouch(ped, st.kneels and distance > 10)
     end
     if pressing then aiming, bursting = false, false end
     setElementRotation(ped, 0, 0, rotationTo(x, y, tx, ty), "default", true)
