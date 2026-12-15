@@ -333,19 +333,19 @@ D.types = {
     {"checkpoint","Checkpoint"},{"cutscene","Cutscene"},{"message","Timeout"},{"collectSet","Collect pick-ups"},{"kill","Kill"},
     {"enter","Enter vehicle"},{"destroy","Destroy vehicle"},{"deliver","Deliver vehicle"},
     {"warp","Place player in vehicle"},{"damage","Damage vehicle"},{"photo","Photograph vehicle"},
-    {"stalkVehicle","Follow vehicle discreetly"},{"stalkActor","Follow actor discreetly"},{"approach","Approach"},{"board","Enter vehicle"},
+    {"stalkVehicle","Follow vehicle discreetly"},{"photoDeadActor","Photograph dead actor"},{"stalkActor","Follow actor discreetly"},{"approach","Approach"},{"board","Enter vehicle"},
     {"countdown","Countdown"},{"teleport","Teleport player"},{"animation","Player animation"},
     {"stripWeapons","Remove weapons"},{"dialogue","Dialogue"},{"playerDialogue","Dialogue"},
     {"actorTask","Sequence"},{"actorAnimation","Animation"},{"modifyVehicle","Modify vehicle"},{"vehicleRoute","Drive route"},
     {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},
     {"missionItemCollect","Collect mission item"},{"missionItemDeliver","Deliver mission item"},
-    {"glue","Glue player to vehicle"},{"gunner","Mounted gunner"},{"retryPoint","Set respawn"},{"missionTimer","Mission timer"},{"money","Add or remove money"},{"picture","Show picture"},{"phoneCall","Phone call"},{"playerRoute","Player route"},
+    {"glue","Glue player to vehicle"},{"gunner","Mounted gunner"},{"retryPoint","Set respawn"},{"missionTimer","Mission timer"},{"money","Add or remove money"},{"picture","Show picture"},{"phoneCall","Phone call"},{"pager","Pager"},{"playerRoute","Player route"},
 }
 D.names = {collect="Placed pick-up",wait="Timeout"}
 for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
 
 D.vehicleTargets = {enter=true,destroy=true,deliver=true,warp=true,damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true,gunner=true}
-D.actorTargets = {kill=true,stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}
+D.actorTargets = {kill=true,photoDeadActor=true,stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}
 D.itemObjectives = {missionItemCollect=true,missionItemDeliver=true}
 D.positions = {checkpoint=true,collect=true,deliver=true,teleport=true,missionItemCollect=true,missionItemDeliver=true}
 D.parallelTasks = {
@@ -384,7 +384,7 @@ local base = {t("text","Objective text","",100),n("timeLimit","Time limit (secon
     audio[1],audio[2],audio[3]}
 local markerColours = {c("markerColor","Marker colour","default",
     {"default","red","green","blue","yellow","orange","purple","white","cyan","pink"})}
-local objectivesWithMarkers = {checkpoint=true,collect=true,collectSet=true,approach=true,kill=true,
+local objectivesWithMarkers = {photoDeadActor=true,checkpoint=true,collect=true,collectSet=true,approach=true,kill=true,
     enter=true,deliver=true,destroy=true,damage=true,photo=true,stalkVehicle=true,stalkActor=true,missionItemCollect=true,missionItemDeliver=true}
 local retryName = t("retryName","Respawn name","",40)
 
@@ -484,6 +484,7 @@ local extra = {
         b("lockPlayer","Lock player controls while walking",true),n("timeout","Timeout (seconds, 0 = none)",60,0,300),
         b("waitForRoute","Finish the route before a following cutscene",false),
         t("path","Route waypoints","",450)}),
+    pager=fields({c("pagerSkin","Pager skin","Beeper 220",{"Beeper 220","Blue","Sumo Wordman"})},seconds),
     phoneCall=fields({t("caller","Caller name","",30)},seconds,{b("phoneLock","Lock player during call",false)}),
     approach=fields(targetActor,{{key="radius",label="Radius (m)",default=3,min=1,max=20,float=true,slider=true}}),
     actorTask=fields(targetActor,{c("task","Task","move",{"move","patrol","hold","clear","drive follow player","drive attack player"}),
@@ -501,6 +502,7 @@ local extra = {
     deliver=fields(targetCar,size,interior,stay),
     warp=fields({warpPlayer},targetCar,passengers,stay,guestVehicles),
     damage=fields(targetCar,{n("threshold","Integrity at or below (%)",50,1,199)}),
+    photoDeadActor=fields(targetActor,{n("maximum","Camera range (m)",35,3,100)}),
     photo=fields(targetCar,{n("maximum","Camera range (m)",35,3,100)}),
     stalkVehicle=fields(targetCar,tail,seconds),
     stalkActor=fields(targetActor,tail,seconds),
@@ -534,7 +536,7 @@ function D.objective(kind)
     if kind == "cutscene" then return fields(cutsceneSubtitle,audio,cutsceneOptions,cutsceneFrames) end
     if kind == "changeEnvironment" or kind == "missionTimer" or kind == "money" then return fields({base[2]},extra[kind]) end
     if kind == "retryPoint" then return extra[kind] end
-    local translated = kind == "message" or kind == "dialogue" or kind == "playerDialogue" or kind == "phoneCall"
+    local translated = kind == "message" or kind == "dialogue" or kind == "playerDialogue" or kind == "phoneCall" or kind == "pager"
     return fields(base,translated and {subtitleKey} or {},D.positions[kind] and coords or {},extra[kind] or {},
         objectivesWithMarkers[kind] and markerColours or {})
 end
@@ -930,6 +932,11 @@ function D.checkMission(m)
             end
         elseif D.actorTargets[o.type] and not D.inStage(m.peds[o.target],i) then
             return invalid("Actor is unavailable on this stage.")
+        elseif o.type == "photoDeadActor" then
+            local actor = m.peds[o.target]
+            if actor.mustSurvive or (actor.survive or 0) >= i then
+                return invalid("Cannot photograph a dead actor who must survive this stage.")
+            end
         end
         if o.type == "actorTask" and (o.task == "move" or o.task == "patrol") then
             local path = D.waypoints(o.path)

@@ -1,5 +1,11 @@
-DYOM MTA 0.9.5.8 – Gamemode Foundation
+DYOM MTA 0.9.5.9 – Gamemode Foundation
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.5.9
+- W Optional: Player znajdziesz cel Pager. Wybierz jeden z trzech
+  wyglądów urządzenia, wpisz wiadomość i ustaw czas jej wyświetlania.
+- W Optional: Actors znajdziesz cel Photograph dead actor. W kooperacji
+  zdjęcie może zrobić dowolny członek drużyny.
 
 Zmiany w 0.9.5.8
 - Menu ma ciemne tło i kremowe napisy. Złoty pasek ze strzałką
@@ -441,8 +447,12 @@ Etapy i cele
   przez kolejny cel. W Deliver obowiązują od zajęcia miejsca kierowcy do
   dostarczenia pojazdu. Actor boards vehicle umieszcza aktora w wybranym
   fotelu od razu.
-- Photograph vehicle dodaje aparat, jeśli potrzeba. Wyceluj w oznaczony
-  pojazd i zrób zdjęcie. W celach Follow discreetly utrzymuj się między
+- W Optional: Actors wybierz Photograph dead actor, ustaw ID aktora i zasięg
+  aparatu. Ciało musi pozostać na mapie do końca tego celu. Ustaw Hide after
+  objective na 0 lub numer celu ze zdjęciem. Zdjęcie żywego aktora nie liczy się.
+- W Photograph dead actor i Photograph vehicle zapewnij graczowi aparat
+  w ekwipunku lub jako pick-up. Wyceluj w oznaczony obiekt i zrób zdjęcie.
+- W celach Follow discreetly utrzymuj się między
   ustawionymi odległościami.
   Move forward ustala prosty odcinek ruchu od pozycji i kierunku celu.
   Dla pojazdu wyznacz go na przejezdnym odcinku drogi. Dystans 0 zostawia

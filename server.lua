@@ -2323,7 +2323,7 @@ function beginObjective(s)
     local text = o.text or ""
     local clock = o.timeLimit
     if kind == "countdown" then clock = o.seconds end
-    local shown = (kind == "message" or kind == "wait" or kind == "cutscene" or kind == "dialogue" or kind == "playerDialogue" or kind == "phoneCall") and "" or text
+    local shown = (kind == "message" or kind == "wait" or kind == "cutscene" or kind == "dialogue" or kind == "playerDialogue" or kind == "phoneCall" or kind == "pager") and "" or text
     triggerClientEvent(audience(s),"dyom:objective",resourceRoot,shown,clock,s.idx,#m.objectives)
     s.lastObjective = {text=shown,clock=clock,idx=s.idx,total=#m.objectives,at=getTickCount()}   -- for a rejoining player
     if (m.music or "") ~= "" and (m.musicMuteFrom or 0) > 0 then
@@ -2557,12 +2557,21 @@ function beginObjective(s)
             if kind == "destroy" then return isVehicleBlown(car) end
             return isVehicleBlown(car) or getElementHealth(car) <= D.vehicleHealth(o.threshold)
         end)
-    elseif kind == "photo" then
-        if not liveVehicle() then return end
-        -- the objective hands out no camera: any player who has one can take the picture
-        mark(car,100,210,255,2.5)
-        triggerClientEvent(audience(s),"dyom:photoTarget",resourceRoot,car,s.idx,o.maximum)
-        monitor(s,o,function() return liveVehicle() and s.photoTaken == s.idx end)
+    elseif kind == "photo" or kind == "photoDeadActor" then
+        local target = kind == "photo" and car or actor
+        local function available()
+            if kind == "photo" then return liveVehicle() end
+            if isElement(target) then return true end
+            failMission(s,"The required actor is unavailable.")
+            return false
+        end
+        if not available() then return end
+        mark(target,100,210,255,kind == "photo" and 2.5 or 1.2)
+        s.photoTaken = nil
+        s.lastObjective.photoTarget = target
+        s.lastObjective.maximum = o.maximum
+        triggerClientEvent(audience(s),"dyom:photoTarget",resourceRoot,target,s.idx,o.maximum)
+        monitor(s,o,function() return available() and s.photoTaken == s.idx end)
     elseif kind == "stalkVehicle" or kind == "stalkActor" then
         local target = kind == "stalkVehicle" and car or actor
         local function targetGone()
@@ -2827,6 +2836,11 @@ function beginObjective(s)
     elseif kind == "stripWeapons" then
         eachParticipant(s,function(player) if isElement(player) then takeAllWeapons(player) end end)
         after(s,150,function() advance(p) end,s.objTimers)
+    elseif kind == "pager" then
+        local pager = {text=text,skin=o.pagerSkin,duration=o.seconds*1000,translations=Packages.subtitle(s.package,o.subtitleKey)}
+        s.lastObjective.pager = pager
+        triggerClientEvent(audience(s),"dyom:pager",resourceRoot,pager,0)
+        after(s,pager.duration,function() advance(p) end,s.objTimers)
     elseif kind == "playerDialogue" then
         triggerClientEvent(audience(s),"dyom:actorDialogue",resourceRoot,p,o.text,o.seconds,Packages.subtitle(s.package,o.subtitleKey))
         after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
@@ -3701,15 +3715,19 @@ addEventHandler("onVehicleExit",root,function(player)
 end)
 
 addEvent("dyom:photographed",true)
-DyomGame.on("dyom:photographed",resourceRoot,function(vehicle,stage)
+DyomGame.on("dyom:photographed",resourceRoot,function(target,stage)
     if source ~= resourceRoot or not client then return end
     local s = busy(client)
     local o = s and s.m.objectives[s.idx]
-    if not o or s.failed or s.done or o.type ~= "photo" or stage ~= s.idx or not activeMember(s,client)
-        or not isElement(vehicle) or vehicle ~= s.vehs[o.target]
-        or getPedWeapon(client) ~= 43 or getElementDimension(client) ~= s.dim
-        or getElementInterior(client) ~= getElementInterior(vehicle) then return end
-    if distanceTo(client,vehicle) <= o.maximum then s.photoTaken = s.idx end
+    if not o or s.failed or s.done or stage ~= s.idx or not activeMember(s,client)
+        or not isElement(target) or getElementDimension(target) ~= s.dim
+        or getPedWeapon(client) ~= 43 or getElementInterior(client) ~= getElementInterior(target) then return end
+    if o.type == "photoDeadActor" then
+        if target ~= s.peds[o.target] or not isPedDead(target) then return end
+    elseif o.type == "photo" then
+        if target ~= s.vehs[o.target] then return end
+    else return end
+    if distanceTo(client,target) <= o.maximum then s.photoTaken = s.idx end
 end)
 
 addEvent("dyom:pedMovement",true)
@@ -3883,6 +3901,12 @@ function Assets.admit(s,p,entry,serial)
         local clock = last.clock
         if clock and clock > 0 then clock = math.max(1,math.floor(clock-(getTickCount()-last.at)/1000)) end
         triggerClientEvent(p,"dyom:objective",resourceRoot,last.text,clock,last.idx,last.total)
+        if isElement(last.photoTarget) then
+            triggerClientEvent(p,"dyom:photoTarget",resourceRoot,last.photoTarget,last.idx,last.maximum)
+        end
+        if last.pager then
+            triggerClientEvent(p,"dyom:pager",resourceRoot,last.pager,getTickCount()-last.at)
+        end
     end
     sendClock(s)
     local o = s.m.objectives[s.idx]
