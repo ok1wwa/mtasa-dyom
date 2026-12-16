@@ -223,6 +223,7 @@ D.actorActionFields = {
         n("timeout","Timeout (seconds, 0 = off)",30,0,300),
         b("loop","Loop route"),stepObjective},
     -- a single jump (DYOM's "jump" actor animation); "forward" leaps ahead, otherwise straight up
+    exitVehicle={stepObjective,f("seconds","Delay (seconds)",0,0,3600)},
     jump={b("forward","Jump forward",true),stepObjective},
     -- the actor joins another group (a neutral turns hostile, an enemy gives up) once its objective has begun
     -- and the delay after that has passed; the next step follows right after

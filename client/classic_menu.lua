@@ -898,6 +898,9 @@ function Menu.openActions(actorId,queue,editStep,placeStep,changed,onBack,select
         end
         if step.kind == "animation" then return ("%s (%g s)"):format(step.anim or "?",step.seconds or 0) end
         if step.kind == "jump" then return step.forward and "Jump forward" or "Jump up" end
+        if step.kind == "exitVehicle" then
+            return (step.seconds or 0)>0 and ("Exit vehicle after %g s"):format(step.seconds) or "Exit vehicle"
+        end
         if step.kind == "group" then
             local when = (step.objective or 0) > 0 and (" at objective %d"):format(step.objective) or ""
             if (step.seconds or 0) > 0 then when = when..(" after %g s"):format(step.seconds) end
@@ -947,6 +950,7 @@ function Menu.openActions(actorId,queue,editStep,placeStep,changed,onBack,select
         items[#items+1] = link("Add Animation",function() add("animation") end)
         items[#items+1] = link("Add Move",function() add("move") end)
         items[#items+1] = link("Add Jump",function() add("jump") end)
+        items[#items+1] = link("Exit vehicle",function() add("exitVehicle") end)
         items[#items+1] = link("Add Group Change",function() add("group") end)
         items[#items+1] = link("Back",function() remove(entry,false); onBack() end)
         return {title="Actors",header=("Actor %d action queue"):format(actorId),items=items}

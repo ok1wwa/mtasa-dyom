@@ -441,6 +441,10 @@ Pierwsza misja
    model pojazdu lub etap pojawienia się elementu. Apply changes zatwierdza
    zmiany w misji, a Cancel przywraca poprzedni stan.
    Action queue otwiera kolejkę akcji po zapisaniu zmian w panelu.
+   Aby aktor wysiadł z auta, dodaj Exit vehicle przed krokami pieszymi.
+   W Start at objective wybierz numer celu (0 = od razu), a w Delay podaj
+   opóźnienie w sekundach. Aby kilka osób wysiadło razem, ustaw ten sam
+   cel i opóźnienie dla każdej z nich. Aktor na piechotę pominie wysiadanie.
    Dla pozostałych elementów wybierz Edit selected, żeby ustawić szczegóły.
    W Vehicles użyj Browse vehicles, aby wybrać model nowego pojazdu.
    Opcja Arrow colour wybiera kolor strzałki. Włącz Show marker,

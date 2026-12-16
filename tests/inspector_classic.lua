@@ -23,15 +23,15 @@ function guiCreateButton(x,y,w,h,title)
     buttons[#buttons+1]={x=x,w=w,title=title}
     return {}
 end
-local queue = {{kind="jump"}}
+local queue = {{kind="jump"},{kind="exitVehicle",objective=2,seconds=1.5}}
 dyomOpenActorActions(1,queue,noop,noop,noop,noop)
--- top row: Add animation, Add move, Add jump, Add group, Place waypoints; bottom row: Up, Down, Delete, Edit, Back
-assert(#buttons==10 and buttons[10].title=="Back" and buttons[4].title=="Add group")
+-- top row: Add animation, Add move, Add jump, Add group, Exit vehicle, Place waypoints; bottom row: Up, Down, Delete, Edit, Back
+assert(#buttons==11 and buttons[5].title=="Exit vehicle" and buttons[11].title=="Back" and buttons[4].title=="Add group")
 for i,b in ipairs(buttons) do
-    if i==1 or i==6 then assert(b.x==12)
+    if i==1 or i==7 then assert(b.x==12)
     else assert(math.abs(b.x-buttons[i-1].x-buttons[i-1].w-6)<0.001) end
-    if i==5 or i==10 then assert(math.abs(b.x+b.w-452)<0.001) end
-    if i>=6 then assert(b.w==buttons[6].w) end
+    if i==6 or i==11 then assert(math.abs(b.x+b.w-558)<0.001) end
+    if i>=7 then assert(b.w==buttons[7].w) end
 end
 assert(not opened.actions and dyomInspectorOpen(),"modern style: the action queue window opens")
 dyomCloseInspector()

@@ -26,7 +26,7 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
   return DyomClassicMenu.openActions(actorId,queue,editStep,placeStep,changed,onBack,selection)
  end
  local sw,sh = guiGetScreenSize()
- local w,h = math.min(464,sw-12),math.min(362,sh-12)
+ local w,h = math.min(570,sw-12),math.min(362,sh-12)
  local frame = guiCreateWindow((sw-w)/2,(sh-h)/2,w,h,("Actor ID %d – Action queue"):format(actorId),false)
  active = frame
  DyomLayout.styleWindow(frame)
@@ -45,6 +45,8 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  label,finish = step.anim,("%g s"):format(step.seconds)
  elseif step.kind=="jump" then
  label,finish = step.forward and "Jump forward" or "Jump up","Landing"
+ elseif step.kind=="exitVehicle" then
+ label,finish = "Exit vehicle",(step.seconds or 0)>0 and ("%g s"):format(step.seconds) or "At once"
  elseif step.kind=="group" then
  label = "Becomes "..(D.groupLabels[step.group] or tostring(step.group))
  local parts = {}
@@ -74,7 +76,7 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  addEventHandler("onClientGUIClick",control,fn,false)
  end
  end
- local top=row(h-66,{1.15,1,0.9,1.05,1.3})
+ local top=row(h-66,{1.15,1,0.9,1.05,1.1,1.3})
  local bottom=row(h-37,{1,1,1,1,1})
  local function selectStep(fn)
  return function()
@@ -97,6 +99,7 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  top("Add move",function() add("move") end)
  top("Add jump",function() add("jump") end)
  top("Add group",function() add("group") end)
+ top("Exit vehicle",function() add("exitVehicle") end)
  top("Place waypoints",selectStep(function(index)
  if queue[index].kind~="move" then return guiSetText(status,"Select a movement step.") end
  placeStep(index)

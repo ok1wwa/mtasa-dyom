@@ -12,8 +12,8 @@ end
 function R.resumeAction(saved,now)
     local step = saved.current
     local state = {steps=saved.steps,index=saved.index,startAt=saved.startAt,idle=saved.idle}
-    -- a group change still waiting: run the step again with the time it had left
-    if step and step.kind == "group" then
+    -- a timed action still waiting: run the step again with the time it had left
+    if step and (step.kind == "group" or step.kind == "exitVehicle") then
         state.index=state.index-1
         local steps,change={},{}
         for i,v in ipairs(saved.steps) do steps[i]=v end

@@ -679,14 +679,36 @@ local function updateActorActions(mission,actor,state,now)
             return stopActorActions(mission,actor)
         end
     end
-    -- a group change waits for its delay (also in a car: a driver can turn hostile)
+    -- Timed steps that can run while seated.
     local current = state.current
     if current and current.kind == "group" then
         if now < (state.deadline or 0) then return end
         setActorGroup(mission,actor,current.group)
         state.current,state.deadline = nil,nil
     end
-    if isPedInVehicle(actor) or isElementFrozen(actor) then return end
+    if isElementFrozen(actor) then return end
+    if current and current.kind == "exitVehicle" then
+        local car = getPedOccupiedVehicle(actor)
+        if car then
+            if now < state.deadline then return end
+            -- Put each occupant beside their own door, even on simultaneous exits.
+            local seat = getPedOccupiedVehicleSeat(actor) or 0
+            local m = getElementMatrix(car)
+            setPedDoingGangDriveby(actor,false)
+            if not removePedFromVehicle(actor) then return end
+            if m then
+                local side = seat%2 == 0 and -1.6 or 1.6
+                local row = 0.6 - math.floor(seat/2)*1.3
+                setElementPosition(actor,m[4][1]+side*m[1][1]+row*m[2][1],
+                    m[4][2]+side*m[1][2]+row*m[2][2],m[4][3]+0.5)
+            end
+        end
+        state.current,state.deadline = nil,nil
+    end
+    if isPedInVehicle(actor) then
+        local nextStep = state.steps[state.index+1]
+        if state.current or not nextStep or nextStep.kind ~= "exitVehicle" then return end
+    end
     if state.deadline and now>=state.deadline then clearActorStep(actor,state) end
     if state.points then
         local x,y,z = getElementPosition(actor)
@@ -717,7 +739,7 @@ local function updateActorActions(mission,actor,state,now)
     local step = state.steps[state.index]
     if not step then return stopActorActions(mission,actor) end
     state.current,state.sentPoint = step,nil
-    if step.kind=="group" then
+    if step.kind=="group" or step.kind=="exitVehicle" then
         state.deadline = now+math.floor((step.seconds or 0)*1000+0.5)
         return updateActorActions(mission,actor,state,now)
     elseif step.kind=="jump" then
@@ -742,6 +764,10 @@ local function updateActorActions(mission,actor,state,now)
 end
 
 local function alertActor(mission,actor)
+    -- A sight report during a drive-by must not cancel a scheduled exit.
+    local state = mission.actorActions[actor]
+    local step = state and (state.current or state.steps[state.index+1])
+    if step and step.kind == "exitVehicle" and isPedInVehicle(actor) then return end
     if mission.alerted[actor] then return end
     mission.alerted[actor] = true
     stopActorActions(mission,actor)

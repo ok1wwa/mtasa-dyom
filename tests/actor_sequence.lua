@@ -20,7 +20,7 @@ function setPedAnimation(e, block, name) anims[e] = block and (block .. "/" .. n
 function getElementPosition(e) return 0, 0, 0 end
 function getElementInterior() return 0 end
 function getDistanceBetweenPoints2D() return 0 end
-local update = assert(load(chunk, "server/server.lua parts", "t", _G))(DyomOptions, function() end)
+local update = assert((loadstring or load)(chunk, "server/server.lua parts", "t", _G))(DyomOptions, function() end)
 dofile("server/server_retry.lua")
 local R = DyomRetry
 
@@ -67,7 +67,7 @@ local fields = {}
 for kind,list in pairs(DyomOptions.actorActionFields) do
     for _,field in ipairs(list) do if field.key == "objective" then fields[kind] = true end end
 end
-assert(fields.move and fields.animation and fields.jump and fields.group, "every step type has Start at objective")
+assert(fields.move and fields.animation and fields.jump and fields.group and fields.exitVehicle, "every step type has Start at objective")
 local read = DyomOptions.readActorActions({{kind = "move", path = "1,2,3", speed = "run", timeout = 0, loop = false, objective = 4}})
 assert(read and read[1].objective == 4, "a move step keeps its objective")
 
@@ -106,4 +106,47 @@ local ok = DyomOptions.readActorActions({{kind = "group", group = "enemy3", obje
 assert(ok and ok[1].group == "enemy3" and ok[1].objective == 2, "a group step reads back")
 assert(not DyomOptions.readActorActions({{kind = "group", group = "aliens"}}), "unknown groups are refused")
 assert(DyomOptions.actorActionFields.group[1].optionLabel("enemy1") == "Enemy1", "readable group names")
-print("Actor sequence: start at objective, group changes by objective and delay, retries passed.")
+-- Three passengers share a car. A checkpoint keeps the remaining delay.
+local car = {}
+function isPedInVehicle(p) return p.car ~= nil end
+function getPedOccupiedVehicle(p) return p.car end
+function getPedOccupiedVehicleSeat(p) return p.seat end
+function getElementMatrix(v)
+    assert(v == car)
+    return {{0,1,0},{-1,0,0},{0,0,1},{10,20,3}}
+end
+function setPedDoingGangDriveby(p,on) p.driveby = on end
+function removePedFromVehicle(p)
+    assert(p.car == car and p.driveby == false)
+    p.car = nil
+    return true
+end
+function setElementPosition(p,x,y,z) p.x,p.y,p.z = x,y,z end
+local exits = assert(DyomOptions.readActorActions({
+    {kind="exitVehicle",objective=2,seconds=1.5},
+    {kind="jump",forward=true},
+}))
+s = mission(exits)
+s.actorActions,s.peds = {},{}
+for seat=1,3 do
+    local passenger = {car=car,seat=seat,driveby=true}
+    s.peds[seat] = passenger
+    s.actorActions[passenger] = {steps=exits,index=0}
+    update(s,passenger,s.actorActions[passenger],0)
+    assert(passenger.car and s.actorActions[passenger].index == 0)
+end
+s.idx = 2
+for _,p in ipairs(s.peds) do
+    update(s,p,s.actorActions[p],1000)
+    s.actorActions[p] = R.resumeAction(R.captureAction(s.actorActions[p],1500),5000)
+    update(s,p,s.actorActions[p],5000)
+    update(s,p,s.actorActions[p],5999)
+    assert(p.car and p.driveby)
+    update(s,p,s.actorActions[p],6000)
+    assert(not p.car and not p.driveby and data[p]["dyom:actionStep"].kind == "jump")
+end
+assert(s.peds[1].x < s.peds[3].x and s.peds[2].y < s.peds[3].y)
+s = mission({{kind="exitVehicle",seconds=5}})
+tick(s,0)
+assert(not s.actorActions[actor], "already on foot: finish the step")
+print("Actor sequence and vehicle exits passed.")
