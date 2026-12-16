@@ -2,7 +2,7 @@
 -- on the selected ped, leaving other characters and ground pickups untouched.
 DyomWeaponVariants={}
 local W,D=DyomWeaponVariants,DyomOptions
-local targets,shader={},nil
+local targets,shader,flashShader={},nil,nil
 local hide=[[
 technique Hide {
     pass P0 {
@@ -48,6 +48,7 @@ function W.clear(slot)
         elseif not slot or slot==t.slot then W.bind(ped,nil) end
     end
     if not slot and isElement(shader) then destroyElement(shader); shader=nil end
+    if not slot and isElement(flashShader) then destroyElement(flashShader); flashShader=nil end
 end
 
 function W.prepare(slot)
@@ -59,6 +60,11 @@ end
 local function createVisual(ped,slot)
     local obj=createObject(slot.id,getElementPosition(ped))
     if not obj then return end
+    -- the whole weapon (clump model) is drawn, its muzzle flash too: GTA shows that only while firing
+    if slot.clump then
+        if not isElement(flashShader) then flashShader=dxCreateShader(hide,1000,0,false,"object") end
+        if isElement(flashShader) then engineApplyShaderToWorldTexture(flashShader,"*flash*",obj) end
+    end
     setElementCollisionsEnabled(obj,false)
     setElementFrozen(obj,true)
     setElementAlpha(obj,0)

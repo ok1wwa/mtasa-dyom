@@ -36,7 +36,7 @@ end
 function isElement(e) return type(e)=="table" and not e.deleted end
 function destroyElement(e) e.deleted=true end
 function engineRequestModel(kind,base)
-    assert(kind=="ped" and base==7 or kind=="object" and base==1337 or kind=="vehicle" and base>=400 and base<=611)
+    assert(kind=="ped" and base==7 or kind=="clump" and base==3425 or kind=="object" and base==1337 or kind=="vehicle" and base>=400 and base<=611)
     seq=seq+1
     allocated[seq]=base
     return seq
@@ -163,9 +163,14 @@ function getElementData(e,key)
     if key=="dyom:weaponVariant" then return e.variant end
     return e.tag
 end
-function dxCreateShader(_,_,_,_,kind) assert(kind=="ped"); return {} end
+function dxCreateShader(_,_,_,_,kind) assert(kind=="ped" or kind=="object"); return {kind=kind} end
 function engineGetModelTextureNames(id) assert(id==348 or id==355); return {"original"} end
-function engineApplyShaderToWorldTexture(_,name,e) assert(name=="original"); hidden[e]=true; return true end
+local flashHidden={}
+function engineApplyShaderToWorldTexture(shader,name,e)
+    -- the held clump copy hides its muzzle flash; the ped hides the stock weapon
+    if shader.kind=="object" then assert(name=="*flash*"); flashHidden[e]=true; return true end
+    assert(name=="original"); hidden[e]=true; return true
+end
 function engineRemoveShaderFromWorldTexture(_,_,e) hidden[e]=nil end
 function isElementStreamedIn(e) return not e.out end
 function isPedDead() return false end
@@ -175,7 +180,7 @@ function getElementBoneMatrix(e,bone)
     return {{2,0,0},{1,e.collapsed and 0 or 3,0},{0,0,4},{11,12,13},ped=e}
 end
 function getElementPosition() return 0,0,0 end
-function createObject(id) assert(allocated[id]==1337); return {model=id} end
+function createObject(id) assert(allocated[id]==3425,"custom weapons are clump models (gun and flash)"); return {model=id} end
 function setElementMatrix(obj,matrix)
     for i=1,3 do
         assert(matrix[i][i]==1 and matrix[i][4]==0 and matrix[4][i]==10+i)
@@ -203,6 +208,7 @@ assert(ready==41 and not next(failures))
 events["dyom:assetsReady"](41,{})
 events.onClientPedsProcessed()
 assert(held[actor].model~=held[guest].model and not held[outsider])
+assert(flashHidden[held[actor]] and flashHidden[held[guest]],"the held weapon's muzzle flash is hidden")
 assert(hidden[actor] and hidden[guest] and not hidden[outsider])
 local ground={model=348}
 M.pickup(ground,one.id)

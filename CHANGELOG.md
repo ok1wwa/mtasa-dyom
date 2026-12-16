@@ -3,6 +3,12 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## Unreleased
+
+### Fixes
+
+- **Custom weapons show the whole gun.** A weapon's .dff holds two parts, the gun and its muzzle flash. Custom weapons were loaded as object models, which keep only one of them, and that was the flash: an actor or the player held nothing but a muzzle flash. They are now loaded as clump models (MTA 1.6), which keep both, and the flash is hidden on the held weapon. Without clump models (older MTA) the old object model is used.
+
 ## 0.9.5 - Gamemode Foundation
 
 ### Hosting and accounts

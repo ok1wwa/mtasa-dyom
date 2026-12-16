@@ -62,21 +62,29 @@ function M.release()
     slots={}
 end
 
+-- A weapon .dff holds two parts, the gun and its muzzle flash ("gunflash"). An object model keeps only one of
+-- them, and that was the flash: custom weapons showed nothing but a muzzle flash. A clump model (MTA 1.6) keeps
+-- both; the flash is hidden on the held copy (client/mission_weapons.lua). Without clump models: an object model.
 local function install(dir,base,txd,dff)
     local slot={base=base,weapon=dir=="weapons"}
+    local kinds={{dir=="actors" and "ped" or "vehicle",base}}
     if slot.weapon then
         if not DyomWeaponVariants.prepare(slot) then return end
-        slot.id=engineRequestModel("object",1337)
-    else
-        slot.id=engineRequestModel(dir=="actors" and "ped" or "vehicle",base)
+        kinds={{"clump",3425},{"object",1337}}
     end
-    if not slot.id then return end
-    slot.txd=engineLoadTXD(txd)
-    if slot.txd and engineImportTXD(slot.txd,slot.id) then
-        slot.dff=engineLoadDFF(dff)
-        if slot.dff and engineReplaceModel(slot.dff,slot.id) then return slot end
+    for _,kind in ipairs(kinds) do
+        slot.id=engineRequestModel(kind[1],kind[2])
+        if slot.id then
+            slot.clump=kind[1]=="clump"
+            slot.txd=engineLoadTXD(txd)
+            if slot.txd and engineImportTXD(slot.txd,slot.id) then
+                slot.dff=engineLoadDFF(dff)
+                if slot.dff and engineReplaceModel(slot.dff,slot.id) then return slot end
+            end
+            free(slot)
+            slot.id,slot.txd,slot.dff=nil,nil,nil
+        end
     end
-    free(slot)
 end
 
 -- Only browser previews are temporary. A placement or an editor/run load
