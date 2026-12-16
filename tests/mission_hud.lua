@@ -27,7 +27,7 @@ dofile("client/textcolors.lua")
 function DyomText.draw(text,left,top,right,bottom,color,scale,font,ax,ay)
     if ax=="right" then return end -- objective counter
     assert(ax=="center" and ay=="bottom" and font=="default-bold")
-    if text~="Waiting" then assert(color[1]==255 and color[2]==240 and color[3]==150) end
+    assert(color[1]==255 and color[2]==255 and color[3]==255) -- objectives and subtitles are white
     captions[#captions+1]={text=text,left=left,top=top,right=right,bottom=bottom,scale=scale}
 end
 local function render(tick)

@@ -1522,11 +1522,20 @@ local function clockField(control, default, maximum)
     return math.max(0,math.min(maximum,math.floor(fieldNum(control,default))))
 end
 
+-- The Hour box also takes a full time such as 21:30 and fills in the minutes from it.
+local function clockSettings()
+    local h,m=tostring(guiGetText(gui.hour) or ""):match("^%s*(%d%d?)%s*[:.]%s*(%d%d?)%s*$")
+    if h then return math.min(23,tonumber(h)),math.min(59,tonumber(m)) end
+    if not fieldNum(gui.hour) or not fieldNum(gui.minute) then return end
+    return clockField(gui.hour,12,23),clockField(gui.minute,0,59)
+end
+
 function editor.previewEnvironment()
     if not editor.active or editor.testing then return end
     -- Leave the current preview intact while a time field is being replaced.
-    if not fieldNum(gui.hour) or not fieldNum(gui.minute) then return end
-    local weather,hour,minute=fieldNum(gui.weather,0),clockField(gui.hour,12,23),clockField(gui.minute,0,59)
+    local hour,minute=clockSettings()
+    if not hour then return end
+    local weather=fieldNum(gui.weather,0)
     DyomEnvironment.apply(weather,hour,minute)
     if DyomTools then DyomTools.environment(weather,hour,minute) end
 end
@@ -1535,7 +1544,8 @@ function syncMeta()
     M.name = fieldText(gui.name)
     M.reward = guiCheckBoxGetSelected(gui.rewardEnabled) and fieldNum(gui.reward,0) or 0
     M.weather = fieldNum(gui.weather, 0)
-    M.hour = clockField(gui.hour,12,23)
+    local hour,minute = clockSettings()
+    M.hour = hour or clockField(gui.hour,12,23)
     if gui.timerMode then
         M.timerMode = gui.timerMode.get()
         M.timerSeconds = math.max(5,math.floor(fieldNum(gui.timerSeconds,600)))
@@ -1543,7 +1553,7 @@ function syncMeta()
     M.player.weapon = fieldNum(gui.pWeapon,0)
     if gui.weaponVariants then M.player.customWeapon=gui.weaponVariants[guiComboBoxGetSelected(gui.pWeapon)] end
     M.player.ammo = fieldNum(gui.pAmmo,100)
-    M.player.minute = clockField(gui.minute,0,59)
+    M.player.minute = minute or clockField(gui.minute,0,59)
     if M.player.equippedWeapon~=nil then M.player.equippedWeapon=D.initialEquipped(M.player) end
 end
 
@@ -1680,6 +1690,7 @@ local function applyMissionToGui()
     guiSetEnabled(gui.reward,guiCheckBoxGetSelected(gui.rewardEnabled))
     selectNumber(gui.weather,M.weather or 0)
     guiSetText(gui.hour, tostring(M.hour or 12))
+    guiSetText(gui.minute, tostring(pl.minute or 0))
     if gui.timerMode then
         gui.timerMode.set(M.timerMode or "off")
         guiSetText(gui.timerSeconds,tostring(M.timerSeconds or 600))
@@ -2503,7 +2514,8 @@ function editor.bindEnvironmentFields()
         addEventHandler("onClientGUIChanged",control,editor.previewEnvironment,false)
         addEventHandler("onClientGUIBlur",control,function()
             syncMeta()
-            guiSetText(source,tostring(source == gui.hour and M.hour or M.player.minute))
+            guiSetText(gui.hour,tostring(M.hour))
+            guiSetText(gui.minute,tostring(M.player.minute))
             editor.previewEnvironment()
         end,false)
     end

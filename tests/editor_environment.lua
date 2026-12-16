@@ -54,8 +54,15 @@ gui.minute.text="75"
 gui.minute.onClientGUIChanged()
 assert(minute==59)
 
+gui.hour.text="21:30"
+gui.hour.onClientGUIChanged()
+assert(hour==21 and minute==30)
+gui.hour.text,gui.minute.text="0","59"
+gui.hour.onClientGUIChanged()
+
 editor.testing=true
 handlers["dyom:env"](2,9,15)
+assert(duration==1000) -- a running mission keeps the clock moving
 gui.hour.onClientGUIChanged()
 assert(weather==2 and hour==9 and minute==15)
 handlers["dyom:ended"]()

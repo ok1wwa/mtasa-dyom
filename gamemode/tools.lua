@@ -338,10 +338,12 @@ addEventHandler("dyom:ended",resourceRoot,function()
     showCursor(false)
     T.freecam(frame,frame.cinematic)
 end,true,"low-150")
+-- The mission's own weather and hour replace a time or weather picked in the tools panel.
 function T.environment(weather,hour,minute)
     if world then
-        if weather>=0 then world.weather=weather end
-        if hour>=0 then world.hour,world.minute=hour,minute or 0 end
+        local s=T.state
+        if weather>=0 then world.weather,s.weather=weather,nil end
+        if hour>=0 then world.hour,world.minute,s.hour,s.minute=hour,minute or 0,nil,nil end
         T.applyWorld()
     end
 end

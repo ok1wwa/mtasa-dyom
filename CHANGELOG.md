@@ -5,6 +5,12 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Time, weather and objective text
+
+- **The clock runs during missions.** A mission starts at its hour and minute and time then passes normally (one game minute per second); a "Change environment" objective sets a new time that also keeps running. The editor preview still holds the chosen hour still.
+- **The Settings hour takes effect.** A time or weather picked in the tools panel ("World") no longer overrides the mission's Hour, Minute and Weather: changing them in the Settings tab replaces the tools-panel values, so the editor shows the mission's time. The Hour box also accepts a full time such as `21:30` and fills in the minutes. The classic menu's settings now update the Minute box too.
+- **Objective text is white.** Objective and subtitle captions are drawn in white instead of pale yellow.
+
 ### Actor sequences
 
 - **Each step can start at an objective.** Every step of an action sequence (move, animation, jump, group change) has "Start at objective": the sequence waits there until that objective has begun, then plays the step. 0 starts it right after the step before, as until now.

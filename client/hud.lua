@@ -96,16 +96,20 @@ addEventHandler("dyom:subtitle", resourceRoot, function(text, ms, translations, 
     hud.sub = { text = DyomMissionAssets.translate(text,translations,prefix), t0 = getTickCount(), dur = ms or 3000 }
 end)
 
-local function applyEnv(weather, hour, minute)
+-- The editor preview holds the chosen hour still; a running mission starts at that hour and lets the clock run.
+local function applyEnv(weather, hour, minute, running)
     if not savedEnv then
         local h, m = getTime()
         savedEnv = { weather = getWeather(), h = h, m = m, md = getMinuteDuration() }
     end
+    weather, hour = tonumber(weather) or -1, tonumber(hour) or -1
     if weather >= 0 then setWeather(weather) end
-    if hour >= 0 then setTime(hour, minute or 0) end
-    setMinuteDuration(1000000)   -- effectively freezes the clock
+    if hour >= 0 then setTime(hour, tonumber(minute) or 0) end
+    setMinuteDuration(running and 1000 or 1000000)   -- 1000 ms per game minute is the normal GTA clock
 end
-addEventHandler("dyom:env", resourceRoot, applyEnv)
+addEventHandler("dyom:env", resourceRoot, function(weather, hour, minute)
+    applyEnv(weather, hour, minute, true)
+end)
 
 local function restoreEnv()
     if not savedEnv then return end
@@ -219,7 +223,7 @@ local function captionLayout(text, box)
 end
 
 local function drawCaption(box, bottom)
-    outlined(box.body, sw*0.2, bottom-box.h, sw*0.8, bottom, tocolor(255,240,150,255),
+    outlined(box.body, sw*0.2, bottom-box.h, sw*0.8, bottom, tocolor(255,255,255,255),
         box.scale, box.font, "center", "bottom")
     return bottom-box.h-6
 end
