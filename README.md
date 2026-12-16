@@ -6,13 +6,12 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 
 ## Features
 
-In the editor, you choose where the player starts, place characters, vehicles and objects on the map, and decide what the player has to do. For example, you could start with a cutscene showing a parked car, then ask the player to find it and drive it to a garage.
-
-You can also change the time of day, weather and traffic, or add your own skins, vehicle models, pictures, music, voice recordings and subtitles in different languages.
-
-To test a mission, you can start from the beginning or jump straight to a specific objective. You can watch replays on your computer and export the mission as a ZIP file to share it with another server.
-
-If you have missions from the original DYOM, you can play the `.dat` files in **DYOM Legacy**.
+- **Four-player co-op.** Give the team two objectives at once. One player can head to the docks while another drives to the airport. The mission continues once both checkpoints are clear. A solo player can visit both in either order.
+- **DYOM Legacy.** Play original DYOM `.dat` missions with a friend, or let the server pick a random mission online.
+- **Vehicle routes and actor actions.** Record a route by driving it yourself or draw it with the free camera. Preview the route with a ghost car, then have the driver get out at the last stop and continue on foot.
+- **Cutscenes.** Plan a camera move across several points, adjust the zoom along the way and preview the shot in the editor. You can test the scene from that objective without replaying the whole mission.
+- **Free-camera replays.** Watch a chase from the other driver's side or move the camera above an intersection to see how a crash happened. You can change the angle after the run is over.
+- **Custom models and audio.** Two cars can use the same GTA model and still look completely different. Pack your vehicles, skins, images, music, voice lines and translated subtitles into one mission ZIP. Players download the files they need when they join.
 
 ## Requirements
 
