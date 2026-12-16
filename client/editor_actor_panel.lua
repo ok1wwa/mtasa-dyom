@@ -7,7 +7,7 @@ local groups = {
     {name="Combat settings", keys={"weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
     {name="Behaviour", keys={"behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","routeSight","follow"}},
     {name="Vehicle settings", keys={"driveMode","followVehicle","vehicleFire","vehicle","seat","glue","glueX","glueY","glueZ","glueRx","glueRy","glueRz"}},
-    {name="Animation", keys={"block","anim"}},
+    {name="Animation", keys={"actionStart","block","anim"}},
 }
 
 function DyomActorPanel.create(parent,scale,options)
@@ -141,9 +141,11 @@ function DyomActorPanel.create(parent,scale,options)
             -- This label wraps to two lines, not the three estimated from its length.
             if key=="routeFirst" or key=="routeSight" then row.height=38 end
             if key=="vehicle" or key=="glue" or key=="spawn" or key=="hide" or key=="survive" or key=="bar" or key=="driveMode" then row.height=30 end
+            if key=="actionStart" then row.height=38 end
             local label = key=="model" and "Skin" or key=="vehicle" and "Put in a vehicle" or key=="glue" and "Glue to vehicle"
                 or key=="spawn" and "Spawn at objective" or key=="hide" and "Hide after objective"
                 or key=="survive" and "Protect through objective"
+                or key=="actionStart" and "Start sequence / animation at objective"
                 or key=="bar" and "Show name and health"
                 or key=="driveMode" and "Driver AI (while driving)"
                 or key=="randomSkin" and "Randomise skin" or key=="randomWeapon" and "Randomise weapon"
@@ -156,7 +158,7 @@ function DyomActorPanel.create(parent,scale,options)
                 row.control=guiCreateComboBox(172*scale,0,175*scale,150*scale,"",false,pane)
                 row.item=guiCreateComboBox(172*scale,0,175*scale,150*scale,"",false,pane)
                 row.read,row.load=dyomBindClothingMenus(row.control,row.item,"",function() fieldChanged(key,row) end)
-            elseif field.values or key=="seat" or key=="weapon" or key=="vehicle" or key=="glue" or key=="spawn" or key=="hide" or key=="survive" then
+            elseif field.values or key=="seat" or key=="weapon" or key=="vehicle" or key=="glue" or key=="spawn" or key=="hide" or key=="survive" or key=="actionStart" then
                 row.values=field.values or {}
                 if key=="seat" then for i=0,8 do row.values[#row.values+1]=i end end
                 row.control=guiCreateComboBox(172*scale,0,175*scale,(key=="shootPreset" and 85 or 150)*scale,"",false,pane)
@@ -267,12 +269,13 @@ function DyomActorPanel.create(parent,scale,options)
         end
     end
     function panel.refreshObjectives(actor)
-        for _,key in ipairs({"spawn","hide","survive"}) do
+        for _,key in ipairs({"spawn","hide","survive","actionStart"}) do
             local row=panel.fields[key]
             local selected=tonumber(actor and actor[key]) or 0
             row.values={0}
             guiComboBoxClear(row.control)
-            guiComboBoxAddItem(row.control,key=="spawn" and "Mission start" or key=="hide" and "Never" or "Disabled")
+            guiComboBoxAddItem(row.control,key=="spawn" and "Mission start" or key=="hide" and "Never"
+                or key=="actionStart" and "When it appears" or "Disabled")
             for id,objective in ipairs(options.objectives and options.objectives() or {}) do
                 row.values[#row.values+1]=id
                 guiComboBoxAddItem(row.control,("%d: %s"):format(id,objective))

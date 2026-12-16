@@ -25,12 +25,13 @@ function guiCreateButton(x,y,w,h,title)
 end
 local queue = {{kind="jump"}}
 dyomOpenActorActions(1,queue,noop,noop,noop,noop)
-assert(#buttons==9 and buttons[9].title=="Back")
+-- top row: Add animation, Add move, Add jump, Add group, Place waypoints; bottom row: Up, Down, Delete, Edit, Back
+assert(#buttons==10 and buttons[10].title=="Back" and buttons[4].title=="Add group")
 for i,b in ipairs(buttons) do
-    if i==1 or i==5 then assert(b.x==12)
+    if i==1 or i==6 then assert(b.x==12)
     else assert(math.abs(b.x-buttons[i-1].x-buttons[i-1].w-6)<0.001) end
-    if i==4 or i==9 then assert(math.abs(b.x+b.w-452)<0.001) end
-    if i>=5 then assert(b.w==buttons[5].w) end
+    if i==5 or i==10 then assert(math.abs(b.x+b.w-452)<0.001) end
+    if i>=6 then assert(b.w==buttons[6].w) end
 end
 assert(not opened.actions and dyomInspectorOpen(),"modern style: the action queue window opens")
 dyomCloseInspector()

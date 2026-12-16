@@ -222,7 +222,13 @@ D.actorActionFields = {
         b("loop","Loop route")},
     -- a single jump (DYOM's "jump" actor animation); "forward" leaps ahead, otherwise straight up
     jump={b("forward","Jump forward",true)},
+    -- the actor joins another group (a neutral turns hostile, an enemy gives up) once the objective has begun
+    -- and the delay has passed; the next step follows right after
+    group={c("group","New group","enemy1",D.groups),
+        n("objective","At objective (0 = right away)",0,0,100),
+        f("seconds","After a delay (seconds)",0,0,3600)},
 }
+D.actorActionFields.group[1].optionLabel = function(group) return D.groupLabels[group] or group end
 -- Story characters (MTA skin IDs). Picking one sets the actor's skin and name and shows the name caption.
 D.specialActors = {
     {"Truth",1},{"Maccer",2},{"Tenpenny",265},{"Pulaski",266},{"Hernandez",267},{"Dwayne",268},
@@ -267,6 +273,8 @@ D.peds = fields(stage(true),position,{
     c("patrolSpeed","Patrol speed","walk",patrolSpeeds),
     b("routeFirst","Keep route / animation until a player is close or shoots",false),
     b("routeSight","...or until it sees a player in its attack radius",false),
+    -- the action sequence (or the actor's animation) waits for this objective; 0 = as soon as the actor appears
+    n("actionStart","Start sequence / animation at objective (0 = when it appears)",0,0,100),
     n("shoot","Weapon skill",300,0,1000),preset("shootPreset","Weapon skill preset"),
     n("follow","Follow radius (m)",5,3,100),
     b("vehicleFire","Shoot from vehicle",true),
@@ -842,7 +850,7 @@ function D.checkMission(m)
     local function stageOkay(row)
         local count = #m.objectives
         local survival = row.survive or 0
-        return row.spawn <= count and row.hide <= count and survival <= count
+        return row.spawn <= count and row.hide <= count and survival <= count and (row.actionStart or 0) <= count
             and (row.hide == 0 or row.hide >= math.max(row.spawn,survival))
             and (survival == 0 or survival >= row.spawn)
     end

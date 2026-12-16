@@ -1,0 +1,88 @@
+-- Run from the repository root. Actor sequences: "start at objective" for a sequence and for an animation, and
+-- the "Change group" step (at an objective, after a delay), also through a retry.
+dofile("options.lua")
+local src = io.open("server.lua"):read("*a")
+local function cut(from, to)
+    local a = assert(src:find(from, 1, true), from)
+    local b = assert(src:find(to, a, true), to)
+    return src:sub(a, b - 1)
+end
+local chunk = "local D, msg = ...\n" .. cut("local function actorAnimation", "local function alertActor")
+    .. "\nreturn updateActorActions, stopActorActions"
+local data, anims = {}, {}
+function isElement(e) return type(e) == "table" end
+function isPedDead(e) return e.dead end
+function isPedInVehicle() return false end
+function isElementFrozen() return false end
+function setElementData(e, k, v) data[e] = data[e] or {}; data[e][k] = v end
+function removeElementData(e, k) if data[e] then data[e][k] = nil end end
+function setPedAnimation(e, block, name) anims[e] = block and (block .. "/" .. name) or nil; return true end
+function getElementPosition(e) return 0, 0, 0 end
+function getElementInterior() return 0 end
+function getDistanceBetweenPoints2D() return 0 end
+local update = assert(load(chunk, "server.lua parts", "t", _G))(DyomOptions, function() end)
+dofile("server_retry.lua")
+local R = DyomRetry
+
+local actor = {}
+local function mission(steps, startAt, idle)
+    local s = {idx = 1, peds = {actor}, m = {peds = {{group = "neutral"}}}, groupNow = {}, alerted = {}, actorActions = {}}
+    s.actorActions[actor] = {steps = steps, index = 0, startAt = startAt, idle = idle}
+    data[actor], anims[actor] = {}, nil
+    return s
+end
+local function tick(s, now) local st = s.actorActions[actor]; if st then update(s, actor, st, now) end end
+
+-- 1. a sequence that starts at objective 2, then turns hostile at objective 3 two seconds into its wait
+local steps = {
+    {kind = "group", group = "enemy1", objective = 3, seconds = 2},
+    {kind = "animation", block = "ped", anim = "fucku", seconds = 3, loop = false},
+}
+local s = mission(steps, 2)
+tick(s, 0)
+assert(s.actorActions[actor].index == 0 and not anims[actor], "waits for objective 2")
+s.idx = 2; tick(s, 1000)
+assert(s.actorActions[actor].current == steps[1], "objective 2: the sequence starts with the group change")
+assert(data[actor]["dyom:group"] == nil, "not hostile yet (objective 3 not reached)")
+s.idx = 3; tick(s, 2500)
+assert(data[actor]["dyom:group"] == nil, "objective 3 reached, but the 2 s delay has not passed")
+tick(s, 3100)
+assert(data[actor]["dyom:group"] == "enemy1" and s.groupNow[1] == "enemy1", "objective 3 and 2 s: an enemy now")
+assert(anims[actor] == "ped/fucku", "the next step follows at once")
+
+-- 2. a change with no objective and no delay happens right away
+s = mission({{kind = "group", group = "friend", objective = 0, seconds = 0}})
+tick(s, 0)
+assert(data[actor]["dyom:group"] == "friend", "at once")
+s = mission({{kind = "group", group = "neutral", objective = 0, seconds = 0}})
+tick(s, 0)
+assert(s.groupNow[1] == nil, "back to its own group: nothing to remember")
+
+-- 3. an actor's own animation can wait for an objective too
+s = mission({}, 4, {"ped", "smoke"})
+tick(s, 0)
+assert(not anims[actor], "the animation waits")
+s.idx = 4; tick(s, 100)
+assert(anims[actor] == "ped/smoke" and not s.actorActions[actor], "objective 4: it plays")
+
+-- 4. a retry keeps the waiting change with the time it had left, and the start objective
+s = mission({{kind = "group", group = "enemy2", objective = 0, seconds = 10}}, nil)
+tick(s, 0)
+local saved = R.captureAction(s.actorActions[actor], 4000)
+local resumed = R.resumeAction(saved, 50000)
+assert(resumed.index == 0 and math.abs(resumed.steps[1].seconds - 6) < 0.01, "6 s left after the retry")
+assert(steps[1].seconds == 2, "the mission's own step is untouched")
+s.actorActions[actor] = resumed
+tick(s, 50000); tick(s, 55000)
+assert(data[actor]["dyom:group"] == nil, "still waiting")
+tick(s, 56100)
+assert(data[actor]["dyom:group"] == "enemy2", "changes after the remaining time")
+local waiting = R.resumeAction(R.captureAction({steps = {}, index = 0, startAt = 5, idle = {"ped", "smoke"}}, 0), 0)
+assert(waiting.startAt == 5 and waiting.idle[2] == "smoke", "a retry keeps the start objective")
+
+-- 5. the editor's data: the field and the step are valid, the step form shows readable group names
+local ok = DyomOptions.readActorActions({{kind = "group", group = "enemy3", objective = 2, seconds = 1.5}})
+assert(ok and ok[1].group == "enemy3" and ok[1].objective == 2, "a group step reads back")
+assert(not DyomOptions.readActorActions({{kind = "group", group = "aliens"}}), "unknown groups are refused")
+assert(DyomOptions.actorActionFields.group[1].optionLabel("enemy1") == "Enemy1", "readable group names")
+print("Actor sequence: start at objective, group changes by objective and delay, retries passed.")

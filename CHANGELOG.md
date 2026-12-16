@@ -3,6 +3,13 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## Unreleased
+
+### Actor sequences
+
+- **Start a sequence at an objective.** New actor setting "Start sequence / animation at objective" (editor: Animation group; "When it appears" keeps the old behaviour). The actor's action sequence, or its animation when it has no sequence, waits until that objective begins. A retry keeps the waiting.
+- **"Change group" step.** The action sequence has a new step that moves the actor to another group: a neutral turns into an enemy, an enemy gives up and becomes neutral or friendly, and so on. It waits until a chosen objective has begun and/or a delay has passed (both optional), then the next step follows. As an enemy the actor attacks and notices players like any enemy (which also ends the rest of its sequence when a player is close); "Kill all enemies" objectives that start later count it, and a friend that follows the player starts following. The mission keeps the actor's original group: a retry from an earlier respawn point or a new run starts with it, a change still waiting keeps the time it had left. Add it with "Add group" in the action queue (classic menu: "Add Group Change").
+
 ## 0.9.5 - Gamemode Foundation
 
 ### Hosting and accounts

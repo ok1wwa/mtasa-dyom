@@ -5,12 +5,24 @@ local R = DyomRetry
 function R.captureAction(state,now)
     if not state then return end
     return {steps=state.steps,index=state.index,point=state.point,points=state.points,
-        current=state.current,remaining=state.deadline and math.max(0,state.deadline-now)}
+        current=state.current,remaining=state.deadline and math.max(0,state.deadline-now),
+        startAt=state.startAt,idle=state.idle}
 end
 
 function R.resumeAction(saved,now)
     local step = saved.current
-    local state = {steps=saved.steps,index=saved.index}
+    local state = {steps=saved.steps,index=saved.index,startAt=saved.startAt,idle=saved.idle}
+    -- a group change still waiting: run the step again with the time it had left
+    if step and step.kind == "group" then
+        state.index=state.index-1
+        local steps,change={},{}
+        for i,v in ipairs(saved.steps) do steps[i]=v end
+        for k,v in pairs(step) do change[k]=v end
+        change.seconds=(saved.remaining or 0)/1000
+        steps[saved.index]=change
+        state.steps=steps
+        return state
+    end
     if not step or saved.remaining == 0 then return state end
     if saved.points and saved.points[saved.point] then
         state.current,state.points,state.point = step,saved.points,saved.point

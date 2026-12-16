@@ -626,6 +626,26 @@ local function actorAnimation(ped,block,name,duration,loop,update,interrupt,free
     return setPedAnimation(ped,block,name,duration,loop,update,interrupt,freeze)
 end
 
+-- An actor's group can change during the run (the "Change group" sequence step). The mission data keeps the
+-- group it starts with (a retry or a new run starts from that); s.groupNow holds the change.
+local function actorGroup(s,id)
+    local row = s.m.peds[id]
+    return s.groupNow and s.groupNow[id] or (row and row.group)
+end
+
+local function setActorGroup(s,actor,group)
+    for id,ped in pairs(s.peds) do
+        if ped == actor then
+            local row = s.m.peds[id]
+            s.groupNow[id] = (row and row.group ~= group) and group or nil
+            break
+        end
+    end
+    setElementData(actor,"dyom:group",group,true,"deny")
+    -- an enemy now: it notices players nearby (and drops the rest of its sequence) like any enemy
+    s.alerted[actor] = nil
+end
+
 local function clearActorStep(actor,state)
     if not state.current then return end
     if state.current.kind=="animation" then actorAnimation(actor) end
@@ -650,6 +670,22 @@ end
 
 local function updateActorActions(mission,actor,state,now)
     if not isElement(actor) or isPedDead(actor) then return stopActorActions(mission,actor) end
+    -- "Start at objective": the sequence (or the actor's animation) waits for that objective
+    if state.startAt then
+        if (mission.idx or 0) < state.startAt then return end
+        state.startAt = nil
+        if state.idle then
+            actorAnimation(actor,state.idle[1],state.idle[2],-1,true,false,false,true)
+            return stopActorActions(mission,actor)
+        end
+    end
+    -- a group change waits for its objective and its delay (also in a car: a driver can turn hostile)
+    local current = state.current
+    if current and current.kind == "group" then
+        if (current.objective or 0) > (mission.idx or 0) or now < (state.deadline or 0) then return end
+        setActorGroup(mission,actor,current.group)
+        state.current,state.deadline = nil,nil
+    end
     if isPedInVehicle(actor) or isElementFrozen(actor) then return end
     if state.deadline and now>=state.deadline then clearActorStep(actor,state) end
     if state.points then
@@ -678,7 +714,10 @@ local function updateActorActions(mission,actor,state,now)
     local step = state.steps[state.index]
     if not step then return stopActorActions(mission,actor) end
     state.current,state.sentPoint = step,nil
-    if step.kind=="jump" then
+    if step.kind=="group" then
+        state.deadline = now+math.floor((step.seconds or 0)*1000+0.5)
+        return updateActorActions(mission,actor,state,now)
+    elseif step.kind=="jump" then
         -- the syncing client presses the jump control once (client/actors.lua); the step ends after the landing
         actorAnimation(actor)
         setElementData(actor,"dyom:actionStep",{kind="jump",forward=step.forward and true or false,id=now},true,"deny")
@@ -714,7 +753,7 @@ setTimer(function()
             for id, actor in pairs(mission.peds) do
                 local data = mission.m.peds[id]
                 -- enemies drop idle animations and action sequences the moment someone enters their sight radius
-                if data and D.enemy(data.group) and isElement(actor) and not isPedDead(actor) and not isPedInVehicle(actor)
+                if data and D.enemy(actorGroup(mission,id)) and isElement(actor) and not isPedDead(actor) and not isPedInVehicle(actor)
                     and not mission.alerted[actor] and mission.animationActor ~= actor
                     and data.sightMode ~= "cone" and (mission.actorActions[actor] or data.block ~= "") then
                     local radius = tonumber(data.attackRadius) or D.attackRadius.default
@@ -1189,9 +1228,16 @@ local function startActor(s, data)
     setElementData(ped,"dyom:vehicleFire",data.vehicleFire,true,"deny")
     setElementData(ped,"dyom:follow",data.follow,true,"deny")
     if data.bar then setElementData(ped,"dyom:healthbar",{data.name,data.health},true,"deny") end
+    -- the sequence or the animation may start later, at a chosen objective
+    local startAt = tonumber(data.actionStart) or 0
+    local waiting = startAt > (s.idx or 0)
     if data.actions and #data.actions>0 then
-        s.actorActions[ped] = {steps=data.actions,index=0}
-    elseif data.block ~= "" and not actorAnimation(ped,data.block,data.anim,-1,true,false,false,true) then return nil end
+        s.actorActions[ped] = {steps=data.actions,index=0,startAt=waiting and startAt or nil}
+    elseif data.block ~= "" then
+        if waiting then
+            s.actorActions[ped] = {steps={},index=0,startAt=startAt,idle={data.block,data.anim}}
+        elseif not actorAnimation(ped,data.block,data.anim,-1,true,false,false,true) then return nil end
+    end
     if data.vehicle > 0 then
         local vehicle = s.vehs[data.vehicle]
         local seated
@@ -1579,8 +1625,9 @@ local function assignFollowers(s)
     if not leader then return end
     for id,ped in pairs(s.peds) do
         local row = s.m.peds[id]
+        local group = actorGroup(s,id)
         if isElement(ped) and not isPedDead(ped) and row
-            and (row.group == "follow" or (row.group == "friend" and row.behaviour == "ALLY_FOLLOW")) then
+            and (group == "follow" or (group == "friend" and row.behaviour == "ALLY_FOLLOW")) then
             if s.followAssign[ped] ~= leader then
                 s.followAssign[ped] = leader
                 setElementData(ped,"dyom:followPlayer",leader,true,"deny")
@@ -1604,7 +1651,7 @@ local function updateFollowerVehicles(s)
         local lead = followedPlayer(s,ped)
         local vehicle = not s.failed and not s.done and getPedOccupiedVehicle(lead)
         if vehicle and (isVehicleBlown(vehicle) or getElementDimension(vehicle) ~= s.dim) then vehicle = nil end
-        if isElement(ped) and not isPedDead(ped) and row.group == "friend"
+        if isElement(ped) and not isPedDead(ped) and actorGroup(s,id) == "friend"
             and row.behaviour == "ALLY_FOLLOW" and row.followVehicle ~= false then
             local occupied = getPedOccupiedVehicle(ped)
             local carried = s.followPassengers[ped]
@@ -2564,7 +2611,7 @@ function beginObjective(s)
                 s.targets[1] = o.target
             else
                 for i, ped in ipairs(m.peds) do
-                    if D.enemyMatch(ped.group,o.enemyGroup) and D.inStage(ped,s.idx) then s.targets[#s.targets+1] = i end
+                    if D.enemyMatch(actorGroup(s,i),o.enemyGroup) and D.inStage(ped,s.idx) then s.targets[#s.targets+1] = i end
                 end
             end
         end
@@ -3213,6 +3260,7 @@ captureRetryPoint = function(s,o)
             state.dead,state.armour = isPedDead(ped),getPedArmor(ped)
             state.task = getElementData(ped,"dyom:task")
             state.actions = DyomRetry.captureAction(s.actorActions[ped],now)
+            state.group = s.groupNow[id]
             state.weapon,state.ammo = getPedWeapon(ped),getPedTotalAmmo(ped)
             occupiedSeat(s,ped,state)
             point.peds[id] = state
@@ -3289,6 +3337,7 @@ restoreRetryPoint = function(s,point)
             else
                 s.actorActions[ped] = nil
             end
+            setActorGroup(s,ped,state.group or s.m.peds[id].group)
             restoreSeat(ped,state)
         end
     end
@@ -3614,7 +3663,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
         hidden={},movementTick={},downed={},
         personalPickups=#participants > 0 or (point and point.personalPickups),pickupPointers={},followBoard={},followPassengers={},
         moneyNet=point and point.moneyNet or 0,items={},rescues={},env=point and copyFields(point.env) or {weather=m.weather,hour=m.hour,minute=m.player.minute},
-        all={},cur={},timers={},objTimers={},peds={},vehs={},pickups={},collected={},routeDrivers={},vehicleRoutes={},actorActions={},alerted={},
+        all={},cur={},timers={},objTimers={},peds={},vehs={},pickups={},collected={},routeDrivers={},vehicleRoutes={},actorActions={},alerted={},groupNow={},
         marks={peds={},vehicles={},pickups={}},dropped=dropped}   -- a retry keeps the rejoin slots
     s.draftTest=draftTest==true and not pays and #participants==0
     s.teleportSkin=point and point.teleportSkin

@@ -45,6 +45,12 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  label,finish = step.anim,("%g s"):format(step.seconds)
  elseif step.kind=="jump" then
  label,finish = step.forward and "Jump forward" or "Jump up","Landing"
+ elseif step.kind=="group" then
+ label = "Becomes "..(D.groupLabels[step.group] or tostring(step.group))
+ local parts = {}
+ if (step.objective or 0)>0 then parts[#parts+1]=("objective %d"):format(step.objective) end
+ if (step.seconds or 0)>0 then parts[#parts+1]=("%g s"):format(step.seconds) end
+ finish = #parts>0 and table.concat(parts," + ") or "At once"
  else
  label = ("%s · %d waypoints"):format(step.speed:gsub("^%l",string.upper),pointCount)
  finish = step.timeout>0 and ("Arrival or %d s"):format(step.timeout) or "Arrival"
@@ -67,7 +73,7 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  addEventHandler("onClientGUIClick",control,fn,false)
  end
  end
- local top=row(h-66,{1.15,1,1,1.3})
+ local top=row(h-66,{1.15,1,0.9,1.05,1.3})
  local bottom=row(h-37,{1,1,1,1,1})
  local function selectStep(fn)
  return function()
@@ -89,6 +95,7 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  top("Add animation",function() add("animation") end)
  top("Add move",function() add("move") end)
  top("Add jump",function() add("jump") end)
+ top("Add group",function() add("group") end)
  top("Place waypoints",selectStep(function(index)
  if queue[index].kind~="move" then return guiSetText(status,"Select a movement step.") end
  placeStep(index)
