@@ -40,7 +40,7 @@ function fileFlush() return false end
 assert(not D.write("bad") and #D.list()==5)
 files["@dyom-draft-"..rows[1].slot..".dat"]="broken"
 assert(D.list()[1].mission.name==rows[2].mission.name)
-dofile("server_library.lua")
+dofile("server/server_library.lua")
 local L=DyomLibrary
 assert(L.truncate("zażółć",3)=="za" and L.truncate("zażółć",4)=="zaż")
 local key="mission_library_v2.json"

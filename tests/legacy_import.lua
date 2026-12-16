@@ -6,7 +6,7 @@ function hash(_,s) return s end
 DyomCore={running={},clean=function(m) return m end}
 dofile("options.lua")
 dofile("tests/support/session.lua")
-dofile("server_legacy.lua")
+dofile("server/server_legacy.lua")
 local L=DyomLegacy
 local bytes
 for _,id in ipairs({1,2,3,5}) do

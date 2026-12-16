@@ -1,10 +1,10 @@
 -- Lua 5.1. Use the editor's actual clipboard, splice and preview creation with mocked MTA peds.
 dofile("options.lua")
-dofile("vehicle_customization.lua")
-dofile("objects.lua")
+dofile("vehicles/vehicle_customization.lua")
+dofile("modules/objects.lua")
 dofile("client/editor_workflow.lua")
-dofile("wanted.lua")
-dofile("traffic.lua")
+dofile("modules/wanted.lua")
+dofile("modules/traffic.lua")
 
 local function noop() end
 local events,timers={},{}

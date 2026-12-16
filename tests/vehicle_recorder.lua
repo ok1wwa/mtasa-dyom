@@ -24,7 +24,7 @@ getElementVelocity=getElementRotation
 getPedAnalogControlState,getPedControlState=noop,noop
 isMTAWindowActive,guiGetInputEnabled=noop,noop
 
-dofile("carrec.lua")
+dofile("modules/carrec.lua")
 dofile("client/vehicle_recorder.lua")
 for _,key in ipairs({"enter","num_enter"}) do
     local saved

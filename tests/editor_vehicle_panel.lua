@@ -38,8 +38,8 @@ function guiComboBoxSetSelected(e,index) e.selected=index end
 function guiComboBoxGetSelected(e) return e.selected end
 function getWeaponNameFromID(id) return "Weapon "..id end
 
-dofile("vehicle_trunk.lua")
-dofile("carrec.lua")
+dofile("vehicles/vehicle_trunk.lua")
+dofile("modules/carrec.lua")
 root=element("root")
 dofile("client/mission_weapons.lua")
 dofile("client/editor_vehicle_panel.lua")
@@ -201,7 +201,7 @@ assert(not form.pane.enabled)
 print("Item panel filters, selection guards, Apply and Cancel passed.")
 
 -- Exercise the actual Objects panel against a map preview and a sky catalogue.
-dofile("objects.lua")
+dofile("modules/objects.lua")
 dofile("client/editor_workflow.lua")
 root,resourceRoot=element("root"),element("resource")
 page,selection=element("objects"),{1}

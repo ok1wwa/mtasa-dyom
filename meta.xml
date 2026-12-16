@@ -11,39 +11,39 @@
  <script src="gamemode/config.lua" type="shared" />
  <script src="gamemode/server.lua" type="server" />
  <script src="options.lua" type="shared" />
- <script src="vehicle_trunk.lua" type="shared" />
- <script src="vehicle_colors.lua" type="shared" />
- <script src="vehicle_customization.lua" type="shared" />
- <script src="carrec.lua" type="shared" />
- <script src="carrec_build.lua" type="shared" />
- <script src="objects.lua" type="shared" />
- <script src="wanted.lua" type="shared" />
- <script src="traffic.lua" type="shared" />
- <script src="cameras.lua" type="shared" />
- <script src="server_vehicle_trunk.lua" type="server" />
- <script src="mission_zip.lua" type="server" />
+ <script src="vehicles/vehicle_trunk.lua" type="shared" />
+ <script src="vehicles/vehicle_colors.lua" type="shared" />
+ <script src="vehicles/vehicle_customization.lua" type="shared" />
+ <script src="modules/carrec.lua" type="shared" />
+ <script src="modules/carrec_build.lua" type="shared" />
+ <script src="modules/objects.lua" type="shared" />
+ <script src="modules/wanted.lua" type="shared" />
+ <script src="modules/traffic.lua" type="shared" />
+ <script src="modules/cameras.lua" type="shared" />
+ <script src="server/server_vehicle_trunk.lua" type="server" />
+ <script src="modules/mission_zip.lua" type="server" />
  <script src="client/editor_skin_names.lua" type="shared" />
- <script src="server_mission_packages.lua" type="server" />
- <script src="server_ped_sync.lua" type="server" />
- <script src="server_library.lua" type="server" />
- <script src="server_retry.lua" type="server" />
+ <script src="server/server_mission_packages.lua" type="server" />
+ <script src="server/server_ped_sync.lua" type="server" />
+ <script src="server/server_library.lua" type="server" />
+ <script src="server/server_retry.lua" type="server" />
  <script src="server.lua" type="server" />
- <script src="server_carrec.lua" type="server" />
- <script src="server_coop_combat.lua" type="server" />
- <script src="server_objects.lua" type="server" />
- <script src="server_wanted.lua" type="server" />
- <script src="server_traffic.lua" type="server" />
+ <script src="server/server_carrec.lua" type="server" />
+ <script src="server/server_coop_combat.lua" type="server" />
+ <script src="server/server_objects.lua" type="server" />
+ <script src="server/server_wanted.lua" type="server" />
+ <script src="server/server_traffic.lua" type="server" />
  <script src="gamemode/tools_server.lua" type="server" />
- <script src="server_cameras.lua" type="server" />
- <script src="enex_data.lua" type="server" />
- <script src="server_enex.lua" type="server" />
- <script src="server_garages.lua" type="server" />
+ <script src="server/server_cameras.lua" type="server" />
+ <script src="modules/enex_data.lua" type="server" />
+ <script src="server/server_enex.lua" type="server" />
+ <script src="server/server_garages.lua" type="server" />
  <script src="client/input_mode.lua" type="client" />
  <script src="client/editor_workflow.lua" type="client" />
  <script src="legacy_data.lua" type="server" />
- <script src="server_pictures.lua" type="server" />
- <script src="server_legacy.lua" type="server" />
- <script src="server_legacy_random.lua" type="server" />
+ <script src="server/server_pictures.lua" type="server" />
+ <script src="server/server_legacy.lua" type="server" />
+ <script src="server/server_legacy_random.lua" type="server" />
  <file src="legacy/DYOM1.dat" download="false" />
  <file src="legacy/DYOM2.dat" download="false" />
  <file src="legacy/DYOM3.dat" download="false" />

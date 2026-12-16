@@ -96,7 +96,7 @@ DyomEnexData={{"a",1,2,3,0,0,10,20,30,90,4},{"b",4,5,6,0,0,10,20,30,90,4}}
 function setElementData() end
 function addEvent() end
 dofile("tests/support/session.lua")
-dofile("server_enex.lua")
+dofile("server/server_enex.lua")
 DyomEnex.start({dim=1})
 -- standing in the arrow and pressing E (client/enex.lua sends dyom:enexUse)
 function getDistanceBetweenPoints2D(x,y,a,b) return math.sqrt((x-a)^2+(y-b)^2) end

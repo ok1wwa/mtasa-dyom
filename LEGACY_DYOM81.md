@@ -1,7 +1,7 @@
 # DYOM 8.1 → MTA DYOM: legacy player feature map
 
 How `/dyomlegacy` plays original DYOM 8.1 `.dat` missions. Every DYOM feature is listed with the MTA DYOM feature it
-uses. Sources: the DYOM 8.1 script (`scr.txt`, OfficialDyom/DYOM_8.1_Source-Code) and `server_legacy.lua`.
+uses. Sources: the DYOM 8.1 script (`scr.txt`, OfficialDyom/DYOM_8.1_Source-Code) and `server/server_legacy.lua`.
 
 Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mapped, behaves a little differently ·
 **Missing** = not supported (logged in the server log when a mission uses it).
@@ -35,7 +35,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | DYOM 8.1 | MTA DYOM | Status |
 |---|---|---|
 | Gang 24 enemy / 26 second enemy / 25 friend / 4 neutral | Groups enemy1 / enemy2 / friend / neutral | Done |
-| Weapon, ammo, accuracy, health | Same fields (weapon 47 / 48 → unarmed); health above 100 counts a quarter (max 150) and actors deal half damage, adjustable in server_legacy.lua | Approx. |
+| Weapon, ammo, accuracy, health | Same fields (weapon 47 / 48 → unarmed); health above 100 counts a quarter (max 150) and actors deal half damage, adjustable in server/server_legacy.lua | Approx. |
 | Spawn with / hide with (0-based objective; hide values past the last objective, e.g. 999, mean never) | Spawn / hide stages | Done |
 | Must live | Must survive | Done |
 | Prop bit 1 hold | GUARD (enemy) / ALLY_HOLD (friend) | Done |
@@ -132,7 +132,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 
 ## Entrances
 
-The single-player entrances are built into DYOM (enex_data.lua, taken from MTA's "interiors" resource, which is no longer needed) and are put into each mission's dimension.
+The single-player entrances are built into DYOM (modules/enex_data.lua, taken from MTA's "interiors" resource, which is no longer needed) and are put into each mission's dimension.
 
 ## Co-op
 
@@ -148,7 +148,7 @@ their own actor or car). Editor missions keep 100 / 50 / 20 / 100.
 
 Rainbomizer adds "Random Mission" to the DYOM menu: it opens the mission list on dyom.gtagames.nl, reads the page count,
 opens a random page, picks a random `show/<id>` mission, follows its "download for slot 1" link and saves the file as
-DYOM9.dat. The legacy player downloads a random mission ID directly from `download/<id>?slot=1` (the same file as the "download for slot 1" link) on the server (`server_legacy_random.lua`): "Random (online)" in /dyomlegacy
+DYOM9.dat. The legacy player downloads a random mission ID directly from `download/<id>?slot=1` (the same file as the "download for slot 1" link) on the server (`server/server_legacy_random.lua`): "Random (online)" in /dyomlegacy
 or `/dyomrandom`. The download is saved as `legacy/random_<id>.dat` (the last 20 are kept) and played like any other
 .dat. When the server has no internet access, the player's game downloads the mission instead (MTA asks once to allow dyom.gtagames.nl) and sends it to the server. If the site cannot be reached or ten IDs fail (deleted or not convertible), a random local .dat is played instead.
 

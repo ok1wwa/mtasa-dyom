@@ -61,10 +61,10 @@ dofile("options.lua")
 dofile("client/editor_skin_names.lua")
 function getVehicleNameFromModel(id) return id==411 and "Infernus" or nil end
 function getWeaponNameFromID(id) return "Item "..id end
-dofile("vehicle_trunk.lua")
-dofile("server_vehicle_trunk.lua")
-dofile("server_mission_packages.lua")
-dofile("server_library.lua")
-dofile("server_retry.lua")
+dofile("vehicles/vehicle_trunk.lua")
+dofile("server/server_vehicle_trunk.lua")
+dofile("server/server_mission_packages.lua")
+dofile("server/server_library.lua")
+dofile("server/server_retry.lua")
 dofile("server.lua")
 return events,commands,timers

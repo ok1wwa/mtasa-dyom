@@ -1,12 +1,12 @@
 -- Run from the repository root with Lua 5.1.
 dofile("options.lua")
-dofile("vehicle_customization.lua")
-dofile("objects.lua")
+dofile("vehicles/vehicle_customization.lua")
+dofile("modules/objects.lua")
 dofile("client/editor_workflow.lua")
 local function noop() end
 local selected = 1
-dofile("wanted.lua")
-dofile("traffic.lua")
+dofile("modules/wanted.lua")
+dofile("modules/traffic.lua")
 local visible,cursor,shift
 function showCursor(show) cursor=show end
 DyomLayout = {actors=1,vehicles=2,pickups=3,objects=4,objectives=5,setVisible=function(show) visible=show end,rowSelection=function() return {} end,selectRows=function(_,_,index) selected=index end}

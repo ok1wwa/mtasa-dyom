@@ -1,4 +1,4 @@
-dofile("server_retry.lua")
+dofile("server/server_retry.lua")
 local R=DyomRetry
 local steps={{kind="move"},{kind="animation",seconds=8}}
 local live={steps=steps,current=steps[1],index=1,points={{1},{2},{3}},point=2,deadline=9000}

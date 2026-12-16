@@ -53,9 +53,9 @@ function triggerClientEvent(player,name,_,...)
 end
 
 dofile("options.lua")
-dofile("vehicle_trunk.lua")
+dofile("vehicles/vehicle_trunk.lua")
 dofile("tests/support/session.lua")
-dofile("server_vehicle_trunk.lua")
+dofile("server/server_vehicle_trunk.lua")
 local T,D = DyomTrunk,DyomOptions
 
 local function advance(ms)

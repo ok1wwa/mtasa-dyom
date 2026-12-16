@@ -27,7 +27,7 @@ function triggerServerEvent(name) assert(name=="dyom:pictureReady") end
 function tocolor() end
 function dxDrawImage(x,y,w,h,texture) assert(texture==browser and w==400 and h==300) end
 dofile("tests/support/session.lua")
-dofile("server_pictures.lua")
+dofile("server/server_pictures.lua")
 assert(DyomPictures.isPicture(data) and DyomPictures.isPicture(data:gsub("89a","87a")))
 assert(not DyomPictures.isPicture("GIF89a") and not DyomPictures.isPicture("GIF89a\0\0"..data))
 dofile("client/pictures.lua")

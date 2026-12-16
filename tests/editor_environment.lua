@@ -1,10 +1,10 @@
 -- Run from the repository root with Lua 5.1.
 dofile("options.lua")
-dofile("vehicle_customization.lua")
-dofile("objects.lua")
+dofile("vehicles/vehicle_customization.lua")
+dofile("modules/objects.lua")
 dofile("client/editor_workflow.lua")
-dofile("wanted.lua")
-dofile("traffic.lua")
+dofile("modules/wanted.lua")
+dofile("modules/traffic.lua")
 
 local function noop() end
 DyomLayout = {actors=1,vehicles=2,pickups=3,objects=4,objectives=5,setVisible=noop}

@@ -141,7 +141,7 @@ print("Co-op numbering, individual seats, team priority, separate vehicles and r
 
 -- Imported .dat missions cannot be configured in the editor. Exercise both
 -- the Telecar objective and the nearest-car player action with the real boarding timer.
-dofile("server_legacy.lua")
+dofile("server/server_legacy.lua")
 DyomLegacy.playRandom=noop
 DyomPedSync={readyToBoard=function() return true end}
 local routed

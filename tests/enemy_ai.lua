@@ -124,7 +124,7 @@ local D = DyomOptions
 local headshot
 for _,field in ipairs(D.peds) do if field.key == "headshot" then headshot = field end end
 assert(headshot.default == "instant","editor actors: instant headshots by default")
-local source = io.open("server_legacy.lua"):read("*a")
+local source = io.open("server/server_legacy.lua"):read("*a")
 assert(source:find('row.headshot = bit(props,4) and "immune" or "instant"',1,true),"Legacy headshot bit")
 assert(source:find("row.routeFirst,row.routeSight = true,true",1,true),"Legacy route actors see the player")
 

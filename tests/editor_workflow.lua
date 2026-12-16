@@ -1,7 +1,7 @@
 -- Run from the repository root with Lua 5.1.
 dofile("options.lua")
-dofile("vehicle_customization.lua")
-dofile("objects.lua")
+dofile("vehicles/vehicle_customization.lua")
+dofile("modules/objects.lua")
 dofile("client/editor_workflow.lua")
 
 local O,W = DyomObjects,DyomEditorWorkflow

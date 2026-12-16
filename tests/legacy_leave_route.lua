@@ -9,10 +9,10 @@ function getVehicleType() return "Bike" end
 function getVehicleNameFromModel(m) return "veh"..m end
 function getWeaponNameFromID(w) return "w"..w end
 DyomCore={running={},clean=function(m) return m end}
-dofile("options.lua"); dofile("legacy_data.lua"); dofile("carrec.lua"); dofile("carrec_build.lua")
-dofile("objects.lua"); dofile("enex_data.lua"); dofile("cameras.lua"); dofile("vehicle_colors.lua")
+dofile("options.lua"); dofile("legacy_data.lua"); dofile("modules/carrec.lua"); dofile("modules/carrec_build.lua")
+dofile("modules/objects.lua"); dofile("modules/enex_data.lua"); dofile("modules/cameras.lua"); dofile("vehicles/vehicle_colors.lua")
 dofile("tests/support/session.lua")
-dofile("server_legacy.lua")
+dofile("server/server_legacy.lua")
 local f = assert(io.open("legacy/DYOM3.dat","rb")); local bytes = f:read("*a"); f:close()
 local mission,skipped,info = DyomLegacy.translate(DyomLegacy.parse(bytes),"DYOM3")
 for _,line in ipairs(skipped) do assert(not line:find("route cut",1,true),line) end
