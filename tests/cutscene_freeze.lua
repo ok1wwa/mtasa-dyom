@@ -1,6 +1,6 @@
 -- Run from the repository root. The host on a bike goes through two cutscenes filmed far away (parked at the
 -- camera) and must be able to move afterwards, on the bike and on foot.
-local src = io.open("server.lua"):read("*a")
+local src = io.open("server/server.lua"):read("*a")
 local function cut(from, to)
     local a = assert(src:find(from, 1, true), from)
     local b = assert(src:find(to, a, true), to)
@@ -55,7 +55,7 @@ end
 
 local s = {player = player, objTimers = {}}
 local running = {[player] = s}
-local park, returnHost, stop, release = assert((loadstring or load)(chunk, "server.lua parts", "t", _G))(running, 80)
+local park, returnHost, stop, release = assert((loadstring or load)(chunk, "server/server.lua parts", "t", _G))(running, 80)
 
 local function finish() returnHost(s); release(s) end
 

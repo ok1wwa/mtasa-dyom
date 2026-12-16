@@ -1,5 +1,5 @@
 -- Lua 5.1. Feed real server pickup events to the client for the host.
-dofile("options.lua")
+dofile("modules/options.lua")
 local events,timers={},{}
 local host,guest={kind="player"},{kind="player"}
 local model,session
@@ -32,7 +32,7 @@ function triggerClientEvent(player,name,root,...)
     if player==host then events[name](...) end
 end
 dofile("client/mission_effects.lua")
-local src=assert(io.open("server.lua")):read("*a")
+local src=assert(io.open("server/server.lua")):read("*a")
 local code=assert(src:match("(local function pickupEffect.-)local function setStartHealth"))
 local start=assert(loadstring(code.."return startPickup"))()
 for _,coop in ipairs({false,true}) do

@@ -10,7 +10,7 @@ function getVehicleMaxPassengers(model) return model == 448 and 1 or 3 end
 function getVehicleNameFromModel(m) return "veh"..m end
 function getWeaponNameFromID(w) return "w"..w end
 DyomCore={running={},clean=function(m) return m end}
-dofile("options.lua"); dofile("legacy_data.lua"); dofile("modules/carrec.lua"); dofile("modules/carrec_build.lua")
+dofile("modules/options.lua"); dofile("legacy/legacy_data.lua"); dofile("modules/carrec.lua"); dofile("modules/carrec_build.lua")
 dofile("modules/objects.lua"); dofile("modules/enex_data.lua"); dofile("modules/cameras.lua"); dofile("vehicles/vehicle_colors.lua")
 dofile("tests/support/session.lua")
 dofile("server/server_legacy.lua")

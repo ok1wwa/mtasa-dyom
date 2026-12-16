@@ -1,5 +1,5 @@
 -- Only a complete, matching answer is sent, and only during the challenge.
-dofile("options.lua")
+dofile("modules/options.lua")
 local D=DyomOptions
 local row={}
 assert(D.apply(D.objective("keyInput"),{inputMode="Type letters",inputLetters="gRoVe"},row))

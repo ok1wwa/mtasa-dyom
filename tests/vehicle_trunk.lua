@@ -52,7 +52,7 @@ function triggerClientEvent(player,name,_,...)
     outbox[#outbox+1] = {player=player,name=name,args={...}}
 end
 
-dofile("options.lua")
+dofile("modules/options.lua")
 dofile("vehicles/vehicle_trunk.lua")
 dofile("tests/support/session.lua")
 dofile("server/server_vehicle_trunk.lua")

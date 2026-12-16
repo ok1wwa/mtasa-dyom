@@ -50,7 +50,7 @@ function engineReplaceModel(dff,id) return dff.path and allocated[id] end
 DyomMissionAssets={fetch=function(token,cb)
     if token=="delayed" then delayed=cb else cb(token) end
 end}
-dofile("options.lua")
+dofile("modules/options.lua")
 function fileOpen() return nil end -- the stubbed asset paths are not files: loaded as they are
 dofile("client/mission_weapons.lua")
 dofile("client/dff_strip.lua")

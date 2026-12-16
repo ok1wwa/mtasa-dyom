@@ -1,5 +1,5 @@
 -- Run from the repository root with Lua 5.1.
-dofile("options.lua")
+dofile("modules/options.lua")
 local D=DyomOptions
 local player={weapon=25,ammo=33,weapons="22,100;31,200"}
 assert(D.initialEquipped(player)==25)

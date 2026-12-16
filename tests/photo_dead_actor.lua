@@ -1,5 +1,5 @@
 -- Lua 5.1. Exercise both sides of the camera event without MTA.
-dofile("options.lua")
+dofile("modules/options.lua")
 local D = DyomOptions
 local o = {type="photoDeadActor"}
 assert(D.apply(D.inspector(o.type),{},o))
@@ -47,7 +47,7 @@ function getDistanceBetweenPoints3D() return range end
 function processLineOfSight() return hit~=nil,0,0,0,hit end
 function triggerServerEvent(name,root,...) events[name](...) end
 dofile("tests/support/session.lua")
-local src=assert(io.open("server.lua")):read("*a")
+local src=assert(io.open("server/server.lua")):read("*a")
 assert(loadstring(assert(src:match('(addEvent%("dyom:photographed".-)addEvent%("dyom:pedMovement"'))))()
 dofile("client/mission_effects.lua")
 local submit,shoot=events["dyom:photographed"],events.onClientPlayerWeaponFire

@@ -1,6 +1,6 @@
 -- Run from the repository root. The editor's forms open as windows, or as classic menu pages when
 -- the classic DYOM menu style is on (client/inspector.lua).
-dofile("options.lua")
+dofile("modules/options.lua")
 local function noop() end
 local function element() return {} end
 setmetatable(_G,{__index=function(_,name)

@@ -57,7 +57,7 @@ if ... == "gamemode" then
 else
     dofile("tests/support/session.lua")
 end
-dofile("options.lua")
+dofile("modules/options.lua")
 dofile("client/editor_skin_names.lua")
 function getVehicleNameFromModel(id) return id==411 and "Infernus" or nil end
 function getWeaponNameFromID(id) return "Item "..id end
@@ -66,5 +66,5 @@ dofile("server/server_vehicle_trunk.lua")
 dofile("server/server_mission_packages.lua")
 dofile("server/server_library.lua")
 dofile("server/server_retry.lua")
-dofile("server.lua")
+dofile("server/server.lua")
 return events,commands,timers

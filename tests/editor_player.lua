@@ -1,5 +1,5 @@
 -- Lua 5.1, from the resource root. Native controls and catalogue stage are mocked.
-dofile("options.lua")
+dofile("modules/options.lua")
 dofile("client/animations.lua")
 dofile("client/editor_skin_names.lua")
 local function noop() end

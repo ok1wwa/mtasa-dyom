@@ -1,5 +1,5 @@
 -- Lua 5.1. Use the editor's actual clipboard, splice and preview creation with mocked MTA peds.
-dofile("options.lua")
+dofile("modules/options.lua")
 dofile("vehicles/vehicle_customization.lua")
 dofile("modules/objects.lua")
 dofile("client/editor_workflow.lua")

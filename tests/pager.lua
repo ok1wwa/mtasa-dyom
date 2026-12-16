@@ -1,5 +1,5 @@
 -- Lua 5.1. Drive the client clock without an MTA graphics device.
-dofile("options.lua")
+dofile("modules/options.lua")
 dofile("client/textcolors.lua")
 local D = DyomOptions
 local row = {}

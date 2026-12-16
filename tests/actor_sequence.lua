@@ -1,7 +1,7 @@
 -- Run from the repository root. Actor sequences: "start at objective" for a sequence and for an animation, and
 -- the "Change group" step (at an objective, after a delay), also through a retry.
-dofile("options.lua")
-local src = io.open("server.lua"):read("*a")
+dofile("modules/options.lua")
+local src = io.open("server/server.lua"):read("*a")
 local function cut(from, to)
     local a = assert(src:find(from, 1, true), from)
     local b = assert(src:find(to, a, true), to)
@@ -20,7 +20,7 @@ function setPedAnimation(e, block, name) anims[e] = block and (block .. "/" .. n
 function getElementPosition(e) return 0, 0, 0 end
 function getElementInterior() return 0 end
 function getDistanceBetweenPoints2D() return 0 end
-local update = assert(load(chunk, "server.lua parts", "t", _G))(DyomOptions, function() end)
+local update = assert(load(chunk, "server/server.lua parts", "t", _G))(DyomOptions, function() end)
 dofile("server/server_retry.lua")
 local R = DyomRetry
 

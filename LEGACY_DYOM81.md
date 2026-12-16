@@ -83,7 +83,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 
 | DYOM 8.1 | MTA DYOM | Status |
 |---|---|---|
-| Objects (DYOM object table, -17 and lower) | Placed objects (`legacy_data.lua` names → MTA models) | Done |
+| Objects (DYOM object table, -17 and lower) | Placed objects (`legacy/legacy_data.lua` names → MTA models) | Done |
 | Script objects -1 to -15 (money, briefcase, health...) | Placed objects with the real model | Done |
 | -16 fire, -15 explosion | Effect objects (burning fire that keeps burning, explosion when it appears) | Done |
 | -388 to -454 particle effects | Effect objects with the same game effect (the editor's effect list now has all of them) | Done |

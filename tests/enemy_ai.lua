@@ -119,7 +119,7 @@ assert(result == "fire" and st.cover == nil and st.noCoverUntil,"gives up a spot
 
 -- 4. Legacy DYOM: headshots kill at once unless the actor has the headshot (immunity) bit;
 --    actors on routes / animations break off when they see the player in their attack radius
-dofile("options.lua")
+dofile("modules/options.lua")
 local D = DyomOptions
 local headshot
 for _,field in ipairs(D.peds) do if field.key == "headshot" then headshot = field end end

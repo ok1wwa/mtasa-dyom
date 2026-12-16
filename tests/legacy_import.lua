@@ -4,7 +4,7 @@ setTimer,addEventHandler,addEvent,addCommandHandler,outputServerLog=noop,noop,no
 function getTickCount() return 100 end
 function hash(_,s) return s end
 DyomCore={running={},clean=function(m) return m end}
-dofile("options.lua")
+dofile("modules/options.lua")
 dofile("tests/support/session.lua")
 dofile("server/server_legacy.lua")
 local L=DyomLegacy

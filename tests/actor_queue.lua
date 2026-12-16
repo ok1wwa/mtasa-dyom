@@ -31,7 +31,7 @@ function setPedControlState(e,key,on) e[key]=on end
 local plays=0
 function getPedAnimation(e) return e.block,e.name end
 function setPedAnimation(e,b,a) e.block,e.name=b,a; plays=plays+1 end
-dofile("options.lua")
+dofile("modules/options.lua")
 dofile("client/actors.lua")
 dofile("client/anim_sync.lua")
 
@@ -52,7 +52,7 @@ local server=setmetatable({setPedAnimation=function(_,b,a,t,l)
     return true
 end},{__index=_G})
 dofile("tests/support/session.lua")
-local loadServer=assert(loadfile("server.lua","t",server))
+local loadServer=assert(loadfile("server/server.lua","t",server))
 if setfenv then setfenv(loadServer,server) end
 loadServer()
 local queue={index=0,steps={

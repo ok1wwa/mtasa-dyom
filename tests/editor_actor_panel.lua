@@ -1,5 +1,5 @@
 -- Run from the repository root with Lua 5.1.
-dofile("options.lua")
+dofile("modules/options.lua")
 local function element(kind,parent,text)
     local e={kind=kind,parent=parent,text=text or "",visible=true,enabled=true,handlers={},children={}}
     if parent then parent.children[#parent.children+1]=e end

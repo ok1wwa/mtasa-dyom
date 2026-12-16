@@ -1,5 +1,5 @@
 -- Free camera, mission serialization, preview, network playback and guide geometry without MTA.
-dofile("options.lua")
+dofile("modules/options.lua")
 local D = DyomOptions
 local function noop() end
 local function no() return false end

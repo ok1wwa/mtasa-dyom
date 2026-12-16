@@ -87,7 +87,7 @@ function tocolor() end
 function dxDrawRectangle() end
 local image
 function dxDrawImage(x,y,w,h) image={x,y,w,h} end
-dofile("options.lua")
+dofile("modules/options.lua")
 dofile("client/pictures.lua")
 events["dyom:picturePreload"]("test","data")
 events["dyom:picture"]("test","ready",{size=100,pos="bottomright"})

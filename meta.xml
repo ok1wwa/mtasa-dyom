@@ -10,7 +10,7 @@
 
  <script src="gamemode/config.lua" type="shared" />
  <script src="gamemode/server.lua" type="server" />
- <script src="options.lua" type="shared" />
+ <script src="modules/options.lua" type="shared" />
  <script src="vehicles/vehicle_trunk.lua" type="shared" />
  <script src="vehicles/vehicle_colors.lua" type="shared" />
  <script src="vehicles/vehicle_customization.lua" type="shared" />
@@ -27,7 +27,7 @@
  <script src="server/server_ped_sync.lua" type="server" />
  <script src="server/server_library.lua" type="server" />
  <script src="server/server_retry.lua" type="server" />
- <script src="server.lua" type="server" />
+ <script src="server/server.lua" type="server" />
  <script src="server/server_carrec.lua" type="server" />
  <script src="server/server_coop_combat.lua" type="server" />
  <script src="server/server_objects.lua" type="server" />
@@ -40,7 +40,7 @@
  <script src="server/server_garages.lua" type="server" />
  <script src="client/input_mode.lua" type="client" />
  <script src="client/editor_workflow.lua" type="client" />
- <script src="legacy_data.lua" type="server" />
+ <script src="legacy/legacy_data.lua" type="server" />
  <script src="server/server_pictures.lua" type="server" />
  <script src="server/server_legacy.lua" type="server" />
  <script src="server/server_legacy_random.lua" type="server" />

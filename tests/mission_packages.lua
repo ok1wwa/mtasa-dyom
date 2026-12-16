@@ -72,7 +72,7 @@ end
 function getLatentEventHandles() return {1} end
 function getLatentEventStatus() return false end
 
-dofile("options.lua")
+dofile("modules/options.lua")
 dofile("tests/support/session.lua")
 dofile("client/editor_skin_names.lua")
 function getValidPedModels() return {312,0,1} end

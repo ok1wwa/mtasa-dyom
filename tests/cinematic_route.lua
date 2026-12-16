@@ -24,7 +24,7 @@ function setPedControlState(_,key,state) if key=="forwards" then forward=state e
 function setCameraMatrix() camera=true end
 DyomCore={after=function(_,ms) delay=ms end}
 DyomAudio={stop=noop}
-dofile("options.lua")
+dofile("modules/options.lua")
 dofile("tests/support/session.lua")
 dofile("server/server_legacy.lua")
 local walk={type="legacyWalk",path="10,0,0",gait=1}

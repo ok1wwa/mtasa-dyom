@@ -1,5 +1,5 @@
 -- Run from the repository root with Lua 5.1.
-dofile("options.lua")
+dofile("modules/options.lua")
 dofile("vehicles/vehicle_customization.lua")
 dofile("modules/objects.lua")
 dofile("client/editor_workflow.lua")

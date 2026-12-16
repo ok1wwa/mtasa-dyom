@@ -1,5 +1,5 @@
 -- Lua 5.1. Exercise both picture delivery paths without MTA.
-dofile("options.lua")
+dofile("modules/options.lua")
 local events,now,browser={},0
 local data="GIF89a\4\0\3\0\240\0\0\255\0\0\0\0\0!\255\11NETSCAPE2.0\3\1\0\0\0"
     .."!\249\4\0\20\0\0\0,\0\0\0\0\4\0\3\0\0\2\3\132\143V\0"

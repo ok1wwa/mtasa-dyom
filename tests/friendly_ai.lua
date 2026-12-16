@@ -81,7 +81,7 @@ world = nil
 -- 3. friends: careful when hurt or needed, regroup with the player, only close in on enemies near the player
 localPlayer.x,localPlayer.y = 0,0
 function getElementsByType() return {} end
-dofile("options.lua")
+dofile("modules/options.lua")
 dofile("client/actors.lua")
 local friend = {kind="ped",hp=100,x=20,y=0,z=1,["dyom:followPlayer"]=localPlayer}
 local o = {approach=true}

@@ -1,5 +1,5 @@
 -- Lua 5.1. Drive the actual inspector and picker with small CEGUI stand-ins.
-dofile("options.lua")
+dofile("modules/options.lua")
 dofile("modules/objects.lua")
 dofile("client/editor_workflow.lua")
 local D,W=DyomOptions,DyomEditorWorkflow
