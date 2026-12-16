@@ -124,6 +124,7 @@
  <script src="client/vehicle_workshop.lua" type="client" />
  <script src="client/mission_assets.lua" type="client" />
  <script src="client/mission_weapons.lua" type="client" />
+ <script src="client/dff_strip.lua" type="client" />
  <script src="client/mission_models.lua" type="client" />
  <script src="client/mission_package_editor.lua" type="client" />
  <script src="client/inspector.lua" type="client" />

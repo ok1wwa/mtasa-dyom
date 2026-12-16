@@ -67,6 +67,9 @@ local function attach(player,first,reject,cache)
     end
     function c.fileExists(path) return localFiles[path]~=nil end
     function c.fileOpen(path) return localFiles[path] end
+    function c.fileGetSize(file) return #file end
+    function c.fileRead(file) return file end
+    function c.fileClose() end
     function c.fileDelete(path) localFiles[path]=nil end
     function c.fileCreate(path) return path end
     function c.fileWrite(path,data) localFiles[path]=data; return #data end
@@ -88,7 +91,7 @@ local function attach(player,first,reject,cache)
     function c.engineRestoreModel() end
     function c.engineFreeModel() end
     function c.destroyElement() end
-    for _,path in ipairs({"client/mission_assets.lua","client/mission_weapons.lua","client/mission_models.lua"}) do
+    for _,path in ipairs({"client/mission_assets.lua","client/mission_weapons.lua","client/dff_strip.lua","client/mission_models.lua"}) do
         if setfenv then setfenv(assert(loadfile(path)),c)()
         else assert(loadfile(path,"t",c))() end
     end

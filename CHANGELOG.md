@@ -7,7 +7,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixes
 
-- **Custom weapons show the whole gun.** A weapon's .dff holds two parts, the gun and its muzzle flash. Custom weapons were loaded as object models, which keep only one of them, and that was the flash: an actor or the player held nothing but a muzzle flash. They are now loaded as clump models (MTA 1.6), which keep both, and the flash is hidden on the held weapon. Without clump models (older MTA) the old object model is used.
+- **Custom weapons show the gun instead of a muzzle flash.** A weapon's .dff holds two parts, the gun and its muzzle flash (on a frame named "gunflash"). The held custom weapon is an object model, which keeps only one part of the file, and it kept the flash: actors and the player held nothing but a muzzle flash. The flash part (any part on a frame whose name contains "flash" or "muzzle") is now taken out of the file before it is loaded, so the gun is what remains. Files without a flash part are loaded as they are.
 
 ## 0.9.5 - Gamemode Foundation
 
