@@ -1,6 +1,6 @@
 # MTA:SA DYOM
 
-**MTA:SA DYOM** is a mission editor and game mode for Multi Theft Auto: San Andreas. You can create missions right in the game, from a simple car delivery to a story with dialogue and cutscenes. Play them solo or with up to three friends. No scripting required.
+**MTA:SA DYOM** is a mission editor for Multi Theft Auto: San Andreas. You can create missions right in the game, from a simple car delivery to a story with dialogue and cutscenes. Play them solo or with up to three friends. No scripting required.
 
 We made this mod as a tribute to **[PatrickW](https://dyomworld.fandom.com/wiki/PatrickW) and [Dutchy3010](https://www.youtube.com/user/Dutchy3010)**, the creators of the original **Design Your Own Mission (DYOM)** for GTA: San Andreas.
 
