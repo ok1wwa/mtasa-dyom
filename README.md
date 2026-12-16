@@ -19,6 +19,11 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 - **Character customization.** Pick CJ's clothes, build and walk style. You can also give each actor who uses CJ's model a different outfit.
 - **Pickups.** Leave a health pack along a race route and set how long it takes to reappear. You can also have a character drop a mission item, such as a keycard.
 - **Editor tools.** Fly across the map, teleport to a street and save up to eight locations. During a test, you can see exactly where an objective starts by displaying its trigger area.
+- **Phone calls and pager messages.** Have a contact call the player on the way to a job, then send the new meeting spot by pager.
+- **Passwords.** Hide a clue in the dialogue and let players figure out which word to type. You can turn off the on-screen hints so the answer stays a secret.
+- **Mission timers.** Give players two minutes to catch the last train, or start a stopwatch and see how fast they can get across town.
+- **Wanted levels.** Start a getaway with three stars and set a limit on how many more the player can pick up along the way.
+- **Retry points.** Add a retry point just before a tricky jump. If players miss the landing, they can try again without repeating the drive up the mountain.
 - **Automatic backups.** The editor checks for changes every 30 seconds and keeps the five most recent drafts on your computer across all your missions.
 - **Mission library.** Search the server's missions by title or author. If you want to try a different ending to someone else's mission, save your version under a new name.
 
