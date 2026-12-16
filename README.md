@@ -15,26 +15,20 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 
 ## Core Features
 
-- **Two editor layouts.** Use the mouse to browse models and edit properties, or switch to the classic DYOM menu and use the keyboard.
-- **Mission objectives.** Send instructions by phone or pager, give the player a time limit and set up tasks like taking a photo or delivering a briefcase.
-- **Map editing.** Place objects around San Andreas and choose when they appear or disappear. A gate can block a shortcut until the player delivers the briefcase.
-- **Time, weather and traffic.** Preview the streets at different times of day, change the weather during a mission and control how much traffic is on the road.
-- **Vehicle workshop.** Pick a paint job, change the wheels and license plate, and choose what players will find in the trunk.
-- **Checkpoints.** Save the mission state before a difficult section so players can retry it without starting over.
+- **Interior browser.** Jump straight into a shop, apartment or casino and place characters and objectives inside. When you're done, return to the spot you left outside.
+- **Character customization.** Pick CJ's clothes, build and walk style. You can also give each actor who uses CJ's model a different outfit.
+- **Pickups.** Leave a health pack along a race route and set how long it takes to reappear. You can also have a character drop a mission item, such as a keycard.
+- **Editor tools.** Fly across the map, teleport to a street and save up to eight locations. During a test, you can see exactly where an objective starts by displaying its trigger area.
+- **Automatic backups.** The editor checks for changes every 30 seconds and keeps the five most recent drafts on your computer across all your missions.
+- **Mission library.** Search the server's missions by title or author. If you want to try a different ending to someone else's mission, save your version under a new name.
 
-## Requirements
-
-You'll need GTA: San Andreas and **MTA:SA 1.6.0 build 22864 or later** to play or make missions.
-
-If you're hosting a server, you'll need **MTA Server 1.6.0 build 22864 or later**. Make sure the server can save files in the DYOM folder.
-
-## Download and documentation
+## Download and Documentation
 
 [Download v0.9.5 (ZIP)](https://github.com/ok1wwa/mtasa-dyom/archive/refs/tags/v0.9.5.zip) · [Server installation](GUIDE.md#install-or-update-a-server) · [Full changelog](CHANGELOG.md)
 
 [English guide](GUIDE.md) · [Polska instrukcja](README_PL.txt) · [Poradnik powtórek (PL)](REPLAY_PL.md)
 
-## Getting started
+## Getting Started
 
 1. Join a server running DYOM or [set up your own](GUIDE.md#install-or-update-a-server).
 2. Choose a mission from the server’s list or open the editor to [make your first mission](GUIDE.md#create-your-first-mission).
