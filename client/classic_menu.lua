@@ -369,8 +369,8 @@ end
 
 local weaponIds = D.weaponIds
 
-local function characterWeapon(label,character,change)
-    local list=weaponIds(0)
+local function characterWeapon(label,character,change,min)
+    local list=weaponIds(min or 0)
     local names={}
     for _,row in ipairs(DyomMissionModels.rows("weapons")) do
         if not row.error then
@@ -433,7 +433,7 @@ local function showNumber(field,value)
 end
 
 -- items for `field` editing draft[field.key]; setValue(field,value) stores and previews the change
-local function fieldItem(field,draft,setValue,catalogue)
+local function fieldItem(field,draft,setValue,catalogue,pickup)
     local key = field.key
     local label = tostring(field.label or key)
     local function get() return draft[key] end
@@ -458,11 +458,11 @@ local function fieldItem(field,draft,setValue,catalogue)
             left=function() set("") end,
         }
     end
-    if key=="weapon" and catalogue and catalogue.kind=="ped" then
+    if key=="weapon" and (pickup or catalogue and catalogue.kind=="ped") then
         return characterWeapon(label,draft,function(base,id)
             draft.customWeapon=id
             set(base)
-        end)
+        end,field.min)
     end
     if field.min and (key == "weapon" or (field.max == 46 and tostring(label):find("[Ww]eapon"))) then
         local list = weaponIds(field.min)
@@ -663,7 +663,8 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
         draft[field.key] = value
     end
     local catalogue = preview and preview.catalogue
-    if catalogue then draft.customModel=row.customModel; draft.customWeapon=row.customWeapon end
+    local pickup=preview and preview.pickup
+    if catalogue or pickup then draft.customModel=row.customModel; draft.customWeapon=row.customWeapon end
     local entry
     local function setValue(field,value)
         draft[field.key] = value
@@ -676,7 +677,7 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     local function collect(ignorePosition)
         local result = {}
         if catalogue then result.customModel=draft.customModel or false end
-        if catalogue and catalogue.kind=="ped" then result.customWeapon=draft.customWeapon or false end
+        if pickup or catalogue and catalogue.kind=="ped" then result.customWeapon=draft.customWeapon or false end
         for index,field in ipairs(shown) do
             local key = field.key
             if not (ignorePosition and (key == "x" or key == "y" or key == "z" or key == "interior")) then
@@ -725,7 +726,7 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
         if field.key == "block" and fieldsByKey.anim then item = animationItem(draft,setValue,fieldsByKey)
         elseif field.key == "anim" and fieldsByKey.block then item = nil
         elseif field.key == "clothes" then item = clothesItem(field,draft,setValue)
-        else item = fieldItem(field,draft,setValue,catalogue) end
+        else item = fieldItem(field,draft,setValue,catalogue,pickup) end
         if item then
             items[#items+1] = item
             keys[#items] = field.key
@@ -811,7 +812,7 @@ function Menu.openEquipment(player,onApply)
     local armour = tonumber(player.armour) or 0
     local bySlot = {}
     for _,weapon in ipairs(D.equipmentWeapons(player.weapons or "") or {}) do
-        bySlot[getSlotFromWeapon(weapon[1])] = {weapon[1],weapon[2]}
+        bySlot[getSlotFromWeapon(weapon[1])] = {D.equippedVariant(player,weapon[1]) or weapon[1],weapon[2]}
     end
     local primary = tonumber(player.weapon) or 0
     local primarySlot = primary > 0 and getSlotFromWeapon(primary) or nil
@@ -821,6 +822,12 @@ function Menu.openEquipment(player,onApply)
         if slot then
             slotWeapons[slot] = slotWeapons[slot] or {}
             table.insert(slotWeapons[slot],id)
+        end
+    end
+    for _,row in ipairs(DyomMissionModels.rows("weapons")) do
+        if not row.error then
+            local list=slotWeapons[getSlotFromWeapon(row.weapon)]
+            if list then list[#list+1]=row.id end
         end
     end
     local entry
@@ -841,7 +848,7 @@ function Menu.openEquipment(player,onApply)
                 items[#items+1] = {
                     text=function()
                         local weapon = bySlot[slot]
-                        return slotNames[slot]..": "..(weapon and ("%s (%d)"):format(weaponLabel(weapon[1]),weapon[2]) or "none")
+                        return slotNames[slot]..": "..(weapon and ("%s (%d)"):format(type(weapon[1])=="string" and weapon[1] or weaponLabel(weapon[1]),weapon[2]) or "none")
                     end,
                     left=function() change(-1) end,right=function() change(1) end,
                     run=function()
@@ -858,13 +865,17 @@ function Menu.openEquipment(player,onApply)
     end
     items[#items+1] = separator("")
     items[#items+1] = link("Apply Changes",function()
-        local parts = {}
+        local parts,variants = {},{}
         for slot = 1,12 do
             local weapon = bySlot[slot]
-            if weapon then parts[#parts+1] = weapon[1]..","..weapon[2] end
+            if weapon then
+                local variant,base=D.weaponVariant(weapon[1])
+                parts[#parts+1]=(base or weapon[1])..","..weapon[2]
+                if variant then variants[tostring(base)]=variant end
+            end
         end
         remove(entry,false)
-        onApply({armour=armour,weapons=table.concat(parts,";")})
+        onApply({armour=armour,weapons=table.concat(parts,";"),equipmentVariants=next(variants) and variants})
     end)
     items[#items+1] = link("Cancel",function() remove(entry,true) end)
     entry = push(function()

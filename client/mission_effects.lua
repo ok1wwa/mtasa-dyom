@@ -21,20 +21,21 @@ local function clearPersonalPickups()
 end
 
 addEvent("dyom:personalPickup",true)
-addEventHandler("dyom:personalPickup",resourceRoot,function(shape,visible,kind,amount,rot,scale)
+addEventHandler("dyom:personalPickup",resourceRoot,function(shape,visible,kind,amount,rot,scale,variant)
     if not isElement(shape) then return end
     removePersonalPickup(shape)
     if not visible then return end
-    local model = kind == 2 and getOriginalWeaponProperty(amount,"std","model")
+    local model = kind == 2 and DyomOptions.weaponModel(amount)
         or (kind == 0 and 1240 or kind == 1 and 1242 or kind == 3 and amount)
     local x,y,z = getElementPosition(shape)
     local pickup
-    if scale and scale ~= 1 then
+    if variant or scale and scale ~= 1 then
         pickup = createObject(model or 1274,x,y,z)
         if pickup then
             setElementCollisionsEnabled(pickup,false)
             setElementFrozen(pickup,true)
-            setObjectScale(pickup,scale)
+            if variant then DyomMissionModels.pickup(pickup,variant) end
+            setObjectScale(pickup,scale or 1)
         end
     else
         pickup = createPickup(x,y,z,3,model or 1274)

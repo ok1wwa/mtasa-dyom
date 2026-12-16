@@ -170,12 +170,22 @@ function engineRemoveShaderFromWorldTexture(_,_,e) hidden[e]=nil end
 function isElementStreamedIn(e) return not e.out end
 function isPedDead() return false end
 function getPedWeapon(e) return e.weapon end
-function getElementBoneMatrix(e,bone) assert(bone==24); return {ped=e} end
+function getElementBoneMatrix(e,bone)
+    assert(bone==24)
+    return {{2,0,0},{1,e.collapsed and 0 or 3,0},{0,0,4},{11,12,13},ped=e}
+end
 function getElementPosition() return 0,0,0 end
 function createObject(id) assert(allocated[id]==1337); return {model=id} end
-function setElementMatrix(obj,matrix) held[matrix.ped]=obj; return true end
+function setElementMatrix(obj,matrix)
+    for i=1,3 do
+        assert(matrix[i][i]==1 and matrix[i][4]==0 and matrix[4][i]==10+i)
+    end
+    assert(matrix[2][1]==0 and matrix[4][4]==1 and obj.frozen)
+    held[matrix.ped]=obj
+    return true
+end
 function setElementCollisionsEnabled() end
-function setElementDoubleSided() end
+function setElementFrozen(obj,value) obj.frozen=value end
 function setElementAlpha(e,a) e.alpha=a end
 function getElementAlpha(e) return e.alpha or 255 end
 function getElementDimension() return 10 end
@@ -194,6 +204,13 @@ events["dyom:assetsReady"](41,{})
 events.onClientPedsProcessed()
 assert(held[actor].model~=held[guest].model and not held[outsider])
 assert(hidden[actor] and hidden[guest] and not hidden[outsider])
+local ground={model=348}
+M.pickup(ground,one.id)
+assert(ground.model==held[actor].model)
+guest.collapsed=true
+events.onClientPedsProcessed()
+assert(not hidden[guest] and held[guest].deleted)
+guest.collapsed=nil
 local first=held[actor]
 actor.weapon=30
 events.onClientPedsProcessed()
@@ -204,7 +221,7 @@ assert(not hidden[actor] and held[actor].deleted and hidden[guest])
 actor.weapon=24
 events.onClientPedsProcessed()
 events["dyom:modelFallbacks"](41,{["weapons:348:24_red"]=true})
-assert(not hidden[actor] and hidden[guest] and held[actor].deleted)
+assert(ground.model==348 and not hidden[actor] and hidden[guest] and held[actor].deleted)
 actor.weapon=30
 events.onClientPedsProcessed()
 assert(hidden[actor])

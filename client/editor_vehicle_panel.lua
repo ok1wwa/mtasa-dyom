@@ -48,7 +48,10 @@ function DyomVehiclePanel.create(parent,scale,options)
                     if panel.loading or not panel.vehicle then return end
                     panel.dirty=true
                     local value=readControl(row)
-                    if value==nil or rawget(panel.draft,key)==value then return end
+                    if row.variants then
+                        panel.draft.customWeapon=row.variants[guiComboBoxGetSelected(row.control)] or false
+                    elseif rawget(panel.draft,key)==value then return end
+                    if value==nil then return end
                     panel.draft[key]=value
                     if options.preview then options.preview(key,value,panel.draft) end
                 end
@@ -60,11 +63,10 @@ function DyomVehiclePanel.create(parent,scale,options)
                 row.label=guiCreateLabel(4*scale,0,(row.slot and (row.slotAmmo and 43 or 111) or 165)*scale,(row.slot and (row.slotAmmo and 25 or 18) or row.height-3)*scale,label,false,pane)
                 guiLabelSetVerticalAlign(row.label,"center"); guiLabelSetHorizontalAlign(row.label,"left",true)
                 if field.values or key=="car" or key=="weapon" or key=="spawn" or key=="hide" or key=="survive" then
-                    row.values=key=="weapon" and D.weaponIds(field.min) or field.values or {}
+                    row.values=field.values or {}
                     row.control=guiCreateComboBox(172*scale,0,(row.slot and 111 or 175)*scale,(row.slot and 130 or 150)*scale,"",false,pane)
                     for _,v in ipairs(row.values) do
                         local text=field.optionLabel and field.optionLabel(v) or tostring(v)
-                        if key=="weapon" then text=getWeaponNameFromID(v) or text end
                         if key=="arrowColor" or key=="kind" or key=="mode" then text=text:gsub("^%l",string.upper) end
                         guiComboBoxAddItem(row.control,text)
                     end
@@ -245,6 +247,14 @@ function DyomVehiclePanel.create(parent,scale,options)
         end
         panel.loading=loading
     end
+    function panel.refreshWeapons()
+        local row=panel.fields.weapon
+        if not row then return end
+        local draft,loading=panel.draft or {},panel.loading
+        panel.loading=true
+        row.values,row.variants=DyomWeaponVariants.menu(row.control,draft.weapon or row.field.default,draft.customWeapon,1,row.field.min)
+        panel.loading=loading
+    end
     function panel.load(vehicle)
         panel.vehicle=vehicle; panel.loading=true
         panel.customModel,panel.workshop=vehicle and vehicle.customModel,nil
@@ -266,7 +276,8 @@ function DyomVehiclePanel.create(parent,scale,options)
                 local found=false; for _,id in ipairs(row.values) do if id==value then found=true end end
                 if not found then row.values[#row.values+1]=value; guiComboBoxAddItem(row.control,value..": Unavailable") end
             end
-            if row.values then
+            if key=="weapon" then panel.refreshWeapons()
+            elseif row.values then
                 local selected=0; for i,v in ipairs(row.values) do if v==value then selected=i-1; break end end
                 guiComboBoxSetSelected(row.control,selected)
             elseif type(row.field.default)=="boolean" then guiCheckBoxSetSelected(row.control,value==true)
@@ -285,6 +296,9 @@ function DyomVehiclePanel.create(parent,scale,options)
             changes[key]=value
         end
         if options.fields then
+            if panel.fields.weapon then
+                changes.customWeapon=changes.kind=="weapon" and panel.draft.customWeapon or false
+            end
             if changes.hide>0 and changes.hide<changes.spawn then return nil,"Check spawn and hide objectives." end
             return changes
         end

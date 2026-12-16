@@ -131,17 +131,9 @@ function dyomOpenEquipment(player,onApply)
  end
  guiCreateLabel(15,42,90,20,"Armour",false,frame)
  guiCreateLabel(15,78,90,20,"Weapon",false,frame)
- local weapons,weaponIds = guiCreateComboBox(115,74,w-135,164,"",false,frame),{}
- for id=1,46 do
- if id<19 or id>21 then
- local name=getWeaponNameFromID(id)
- if name then
- local index=guiComboBoxAddItem(weapons,name)
- weaponIds[index]=id
- if index==0 then guiComboBoxSetSelected(weapons,index) end
- end
- end
- end
+ local weapons=guiCreateComboBox(115,74,w-135,164,"",false,frame)
+ local weaponIds,variants=DyomWeaponVariants.menu(weapons,1,nil,0,1)
+ for _,entry in ipairs(entries) do entry[3]=D.equippedVariant(player,entry[1]) end
  guiCreateLabel(15,115,90,20,"Ammo",false,frame)
  local ammo=guiCreateEdit(115,111,120,25,"100",false,frame)
  guiEditSetMaxLength(ammo,5)
@@ -164,12 +156,12 @@ function dyomOpenEquipment(player,onApply)
  local primary=tonumber(player.weapon) or 0
  if primary>0 then
  row=guiGridListAddRow(grid)
- guiGridListSetItemText(grid,row,1,(getWeaponNameFromID(primary) or tostring(primary)).." (main)",false,false)
+ guiGridListSetItemText(grid,row,1,(player.customWeapon or getWeaponNameFromID(primary) or tostring(primary)).." (main)",false,false)
  guiGridListSetItemText(grid,row,2,tostring(player.ammo or 0),false,false)
  end
  for _,entry in ipairs(entries) do
  row=guiGridListAddRow(grid)
- guiGridListSetItemText(grid,row,1,getWeaponNameFromID(entry[1]) or tostring(entry[1]),false,false)
+ guiGridListSetItemText(grid,row,1,entry[3] or getWeaponNameFromID(entry[1]) or tostring(entry[1]),false,false)
  guiGridListSetItemText(grid,row,2,tostring(entry[2]),false,false)
  end
  end
@@ -192,7 +184,7 @@ function dyomOpenEquipment(player,onApply)
  return
  end
  end
- entries[#entries+1]={id,count}
+ entries[#entries+1]={id,count,variants[guiComboBoxGetSelected(weapons)]}
  guiSetText(status,"")
  fill()
  end,false)
@@ -210,9 +202,12 @@ function dyomOpenEquipment(player,onApply)
  addEventHandler("onClientGUIClick",save,function()
  local value=armorValues[guiComboBoxGetSelected(armor)+1]
  if value==nil then return end
- local parts={}
- for _,entry in ipairs(entries) do parts[#parts+1]=entry[1]..","..entry[2] end
- onApply({armour=value,weapons=table.concat(parts,";")})
+ local parts,selected={},{}
+ for _,entry in ipairs(entries) do
+ parts[#parts+1]=entry[1]..","..entry[2]
+ selected[tostring(entry[1])]=entry[3]
+ end
+ onApply({armour=value,weapons=table.concat(parts,";"),equipmentVariants=next(selected) and selected})
  dyomCloseInspector()
  end,false)
  addEventHandler("onClientGUIClick",cancel,dyomCloseInspector,false)
@@ -745,9 +740,9 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end
  elseif field.key == "weapon" then
  control = guiCreateComboBox(inputX,y,w-inputX-48,124,"",false,pane)
- if preview and preview.catalogue and preview.catalogue.kind=="ped" then
+ if preview and (preview.pickup or preview.catalogue and preview.catalogue.kind=="ped") then
  variantControl=control
- weaponRows[i],variants=DyomWeaponVariants.menu(control,value,row.customWeapon,0)
+ weaponRows[i],variants=DyomWeaponVariants.menu(control,value,row.customWeapon,0,field.min)
  else
  weaponRows[i] = {}
  for _,id in ipairs(D.weaponIds(field.min)) do
@@ -1023,8 +1018,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end
  if preview and preview.catalogue then
   result.customModel=result.model==customBase and customModel or false
-  if variants then result.customWeapon=variants[guiComboBoxGetSelected(variantControl)] or false end
  end
+ if variants then result.customWeapon=variants[guiComboBoxGetSelected(variantControl)] or false end
  return result
  end
  addEventHandler("onClientGUIClick",save,function(button,state)

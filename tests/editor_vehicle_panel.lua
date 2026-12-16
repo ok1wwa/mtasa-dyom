@@ -40,6 +40,8 @@ function getWeaponNameFromID(id) return "Weapon "..id end
 
 dofile("vehicle_trunk.lua")
 dofile("carrec.lua")
+root=element("root")
+dofile("client/mission_weapons.lua")
 dofile("client/editor_vehicle_panel.lua")
 local recorded=false
 local panel=DyomVehiclePanel.create(element("parent"),1,{actions={record=function() recorded=true end},browse=function(_,pick) pick(458) end,objectives=function() return {"Checkpoint", "Reach car"} end})
@@ -102,6 +104,7 @@ DyomLayout={scale=1,registerFormScrollPane=noop,styleButton=noop,styleInput=noop
     filterRows=function(_,ids) filtered=ids end}
 dofile("client/editor_item_panel.lua")
 local page=element("parent")
+DyomMissionModels.rows=function() return {{id="30_blue",weapon=30}} end
 local items={{name="Aid",kind="health",model=1240},{name="Cash",kind="object",model=1212}}
 local form=DyomItemPanel.create(page,{title="pick-ups",fields=DyomOptions.pickups,
     groups={{name="General",keys={"name","kind","model","scale","spawn","hide","respawn"}},
@@ -157,7 +160,16 @@ local function chooseKind(index)
 end
 checkContents(false)
 chooseKind(1)
+for i,name in ipairs(weapon.items) do
+    if name=="Weapon 30 / 30_blue" then guiComboBoxSetSelected(weapon,i-1) end
+end
+fire(weapon,"onClientGUIComboBoxAccepted")
+assert(form.read().weapon==30 and form.read().customWeapon=="30_blue")
+form.refreshWeapons()
+assert(weapon.items[weapon.selected+1]=="Weapon 30 / 30_blue")
 guiComboBoxSetSelected(weapon,18)
+fire(weapon,"onClientGUIComboBoxAccepted")
+assert(not form.read().customWeapon)
 assert(form.draftKind(1)=="weapon" and not form.draftKind(2))
 assert(form.read().weapon==22 and items[1].kind=="health")
 guiSetText(form.fields.ammo.control,"")

@@ -129,23 +129,41 @@ function M.id(dir,base,name)
 end
 
 local previews=setmetatable({},{__mode="k"})
-function M.previewWeapon(ped,id)
-    if run or not isElement(ped) then return end
-    previews[ped]=id
+-- A catalogue download can finish after a picker change or cancellation.
+local function bindWeapon(element,id,bind)
+    previews[element]=id
     local _,weapon=DyomOptions.weaponVariant(id)
-    local k=weapon and slotKey("weapons",id,DyomOptions.weaponModel(weapon))
-    DyomWeaponVariants.bind(ped,k and slots[k])
-    if not k or slots[k] or not catalog then return end
+    local base=weapon and DyomOptions.weaponModel(weapon)
+    local k=base and slotKey("weapons",id,base)
+    bind(element,k and slots[k])
+    if not k or slots[k] or run or not catalog then return end
     for _,row in ipairs(catalog.weapons) do
         if row.id==id and not row.error then
-            M.load("weapons",row,row.model,function(model)
-                if run or previews[ped]~=id or not isElement(ped) then return end
-                if model then DyomWeaponVariants.bind(ped,slots[k])
+            M.load("weapons",row,base,function(model)
+                if run or previews[element]~=id or not isElement(element) then return end
+                if model then bind(element,slots[k])
                 else outputChatBox("[DYOM] Could not preview "..id..".",255,190,110) end
             end)
             return
         end
     end
+end
+
+function M.previewWeapon(ped,id)
+    if run or not isElement(ped) then return end
+    bindWeapon(ped,id,DyomWeaponVariants.bind)
+end
+
+-- Track ground models too so a shared fallback restores them before freeing the ID.
+local function applyPickup(obj,slot)
+    if slot and setElementModel(obj,slot.id) then assigned[obj]=slot end
+end
+
+function M.pickup(obj,id,base)
+    if not isElement(obj) then return end
+    restore(obj)
+    if base and getElementModel(obj)~=base then setElementModel(obj,base) end
+    bindWeapon(obj,id,applyPickup)
 end
 
 local function applyWeapon(ped)
@@ -264,6 +282,10 @@ function M.prepareEditor(m,changed)
     for _,row in ipairs(m.vehicles or {}) do add("vehicles",row) end
     local weapons={}
     if m.player.customWeapon then weapons[m.player.customWeapon]=true end
+    for _,id in pairs(m.player.equipmentVariants or {}) do weapons[id]=true end
+    for _,pk in ipairs(m.pickups or {}) do
+        if pk.customWeapon then weapons[pk.customWeapon]=true end
+    end
     for _,ped in ipairs(m.peds or {}) do
         if ped.customWeapon then weapons[ped.customWeapon]=true end
     end

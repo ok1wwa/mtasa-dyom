@@ -338,6 +338,13 @@ local function cleanMission(m,legacyLimits)
         local slot=getSlotFromWeapon(weapon[1])
         if not slot or usedSlots[slot] then return nil,"Choose at most one weapon for each weapon slot." end
         usedSlots[slot]=true
+        local variant=type(pl.equipmentVariants)=="table" and pl.equipmentVariants[tostring(weapon[1])]
+        if variant then
+            local id,base=D.weaponVariant(variant)
+            if not id or base~=weapon[1] then return nil,"Invalid equipment weapon variant." end
+            c.player.equipmentVariants=c.player.equipmentVariants or {}
+            c.player.equipmentVariants[tostring(base)]=id
+        end
     end
     c.player.equippedWeapon = D.initialEquipped({weapon=c.player.weapon,ammo=c.player.ammo,
         weapons=c.player.weapons,equippedWeapon=pl.equippedWeapon})
@@ -423,6 +430,11 @@ local function cleanMission(m,legacyLimits)
         local ok, err = D.apply(D.pickups,pk,row)
         if not ok then return nil,("Pick-up #%d. %s"):format(i,err) end
         if row.kind == "weapon" and not weaponAllowed(row.weapon) then return nil,"Invalid pick-up weapon." end
+        if row.kind=="weapon" and pk.customWeapon then
+            local id,base=D.weaponVariant(pk.customWeapon)
+            if not id or base~=row.weapon then return nil,"Invalid pick-up weapon variant." end
+            row.customWeapon=id
+        end
         c.pickups[i] = row
     end
 
@@ -930,7 +942,7 @@ local function personalPickup(s,list,data,onCollect)
     local amount = kind == 3 and (pickupModels[data.kind] or data.model) or (kind == 2 and data.weapon or data.amount)
     local claimed = {}
     local function visuals(player,visible)
-        triggerClientEvent(player,"dyom:personalPickup",resourceRoot,shape,visible,kind,amount,data.rot,data.scale)
+        triggerClientEvent(player,"dyom:personalPickup",resourceRoot,shape,visible,kind,amount,data.rot,data.scale,data.customWeapon)
         local mark = s.marks.pickups[data.index]
         if isElement(mark) then setElementVisibleTo(mark,player,visible) end
         if not visible then
@@ -943,7 +955,9 @@ local function personalPickup(s,list,data,onCollect)
         if claimed[player] or not activeMember(s,player) or s.failed or s.done
             or isPedInVehicle(player)
             or getElementInterior(player) ~= data.interior then return end
-        if kind == 2 then giveWeapon(player,amount,data.ammo,true)
+        if kind == 2 then
+            if not giveWeapon(player,amount,data.ammo,true) then return end
+            DyomTrunk.replaceVariant(player,getSlotFromWeapon(amount),data.customWeapon)
         elseif kind == 1 then setPedArmor(player,math.min(100,getPedArmor(player)+amount))
         elseif kind == 0 then
             local maxHealth = D.healthLimit(player)
@@ -997,9 +1011,9 @@ end
 
 local function startPickup(s, data, index)
     -- Native pickups cannot be scaled. Reuse the co-op collection zone with a client-side model.
-    if s.personalPickups or (data.scale or 1) ~= 1 then
+    if s.personalPickups or data.customWeapon or (data.scale or 1) ~= 1 then
         local row = {scale=data.scale,x=data.x,y=data.y,z=data.z,interior=data.interior,kind=data.kind,model=data.model,
-            weapon=data.weapon,amount=data.amount,ammo=data.ammo,rot=data.rot,respawn=data.respawn,index=index}
+            weapon=data.weapon,customWeapon=data.customWeapon,amount=data.amount,ammo=data.ammo,rot=data.rot,respawn=data.respawn,index=index}
         return personalPickup(s,s.all,row,function(player)
             if not s.personalPickups then
                 s.collected[index] = true
@@ -1027,7 +1041,10 @@ local function startPickup(s, data, index)
     local taken
     if kind == 2 then
         offerWeapon(s,pk,data.weapon,function(player)
-            if allowed(player) and usePickup(pk,player) ~= false then taken(player) end
+            if allowed(player) and usePickup(pk,player) ~= false then
+                DyomTrunk.replaceVariant(player,getSlotFromWeapon(data.weapon))
+                taken(player)
+            end
         end)
     end
     addEventHandler("onPickupHit",pk,function(player)
@@ -1083,8 +1100,9 @@ local function dropActorWeapon(s,ped,row)
     local x,y,z = getElementPosition(ped)
     local interior = getElementInterior(ped)
     local ammo = math.max(1,getPedTotalAmmo(ped,getSlotFromWeapon(weapon)) or 0)
-    if s.personalPickups then
-        personalPickup(s,s.all,{x=x,y=y,z=z,interior=interior,kind="weapon",weapon=weapon,ammo=ammo})
+    local variant=not row.randomWeapon and weapon==row.weapon and row.customWeapon or nil
+    if s.personalPickups or variant then
+        personalPickup(s,s.all,{x=x,y=y,z=z,interior=interior,kind="weapon",weapon=weapon,customWeapon=variant,ammo=ammo})
         return
     end
     local pickup = track(s,s.all,createPickup(x,y,z,2,weapon,3600000,ammo),interior)
@@ -1101,6 +1119,7 @@ local function dropActorWeapon(s,ped,row)
     end
     offerWeapon(s,pickup,weapon,function(player)
         if not allowed(player) or usePickup(pickup,player) == false then return end
+        DyomTrunk.replaceVariant(player,getSlotFromWeapon(weapon))
         claimed = true
         after(s,100,function() if isElement(pickup) then destroyElement(pickup) end end)
     end)
@@ -2491,6 +2510,7 @@ function beginObjective(s)
         if o.weapon > 0 then
             offerWeapon(s,pk,o.weapon,function(player)
                 if not allowed(player) or usePickup(pk,player) == false then return end
+                DyomTrunk.replaceVariant(player,getSlotFromWeapon(o.weapon))
                 claimed = true
                 after(s,100,function() if isCurrent(s,o) then advance(p) end end,s.objTimers)
             end)
@@ -3473,7 +3493,9 @@ local function spawnParticipant(s,p,offset)
         return false,"Could not spawn a mission player."
     end
     DyomGame.playing(p)
-    DyomTrunk.setVariants(p,pl.customWeapon and {s.dim,pl.customWeapon} or nil)
+    local variants={s.dim,pl.customWeapon}
+    for _,id in pairs(pl.equipmentVariants or {}) do variants[#variants+1]=id end
+    DyomTrunk.setVariants(p,variants[2] and variants or nil)
     if pl.customModel and not s.guestSkins[p] and not s.teleportSkin then
         setElementData(p,"dyom:missionModel",{s.dim,pl.customModel,skin},true,"deny")
     elseif pl.customModel then

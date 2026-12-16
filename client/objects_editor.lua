@@ -78,6 +78,10 @@ local function previewsAllowed()
     return editorOpen and not missionTesting and not (DyomReplay and DyomReplay.playing)
 end
 
+local function previewCollisions(el,obj)
+    setElementCollisionsEnabled(el,obj.collisions~=false and not (obj.camera or obj.sound or obj.effect))
+end
+
 local function rebuildObjectPreviews()
     clearObjectPreviews()
     if not previewsAllowed() or (dyomCarrecBusy and dyomCarrecBusy()) then return end
@@ -94,7 +98,7 @@ local function rebuildObjectPreviews()
                 setElementDimension(el, dim)
                 setObjectScale(el, obj.scale or 1.0)
                 setElementFrozen(el, true)
-                setElementCollisionsEnabled(el, false)
+                previewCollisions(el,itemPanel and itemPanel.draftRow(i) or obj)
                 setElementDoubleSided(el, obj.doublesided == true)
             end
             local blip = createBlip(obj.x, obj.y, obj.z, 0, 2, 255, 165, 60, 255, 2, 65535)
@@ -1081,6 +1085,7 @@ local function buildObjectsTab()
             if key:match("^arrow") then entry.arrow=DyomEditorWorkflow.previewArrow("objects",entry.el,draft,entry.arrow)
             elseif key=="scale" then setObjectScale(entry.el,value)
             elseif key=="model" then setElementModel(entry.el,value)
+            elseif key=="collisions" then previewCollisions(entry.el,draft)
             elseif key=="doublesided" then setElementDoubleSided(entry.el,value) end
         end,
         onLoad=function(id,item,form)
@@ -1095,6 +1100,7 @@ local function buildObjectsTab()
                 entry.arrow=DyomEditorWorkflow.previewArrow("objects",entry.el,item,entry.arrow)
                 if getElementModel(entry.el)~=item.model then setElementModel(entry.el,item.model) end
                 setObjectScale(entry.el,item.scale or 1)
+                previewCollisions(entry.el,item)
                 setElementDoubleSided(entry.el,item.doublesided==true)
             end
         end,

@@ -53,3 +53,22 @@ for _,coop in ipairs({false,true}) do
     assert(model.dead)
 end
 print("Scaled solo and co-op pick-ups, collection, respawn and cleanup passed.")
+
+local take,granted
+function offerWeapon(s,shape,id,fn) assert(id==24); take=fn end
+function getSlotFromWeapon(id) assert(id==24); return 2 end
+function giveWeapon(p,id,ammo) assert(id==24 and ammo==40); return true end
+DyomTrunk={replaceVariant=function(p,slot,id) assert(slot==2); granted={p,id} end}
+DyomMissionModels={pickup=function(e,id) e.variant=id end}
+for _,coop in ipairs({false,true}) do
+    session={player=host,personalPickups=coop,marks={pickups={}},pickupPointers={},collected={},all={}}
+    start(session,{kind="weapon",weapon=24,customWeapon="24_blue",ammo=40,interior=0,respawn=0},1)
+    assert(model.id==348 and model.variant=="24_blue" and model.scale==1 and not model.dead)
+    take(host)
+    assert(model.dead and granted[1]==host and granted[2]=="24_blue")
+    if coop then
+        take(guest)
+        assert(granted[1]==guest and granted[2]=="24_blue")
+    end
+end
+print("Custom pick-up display and collection passed.")

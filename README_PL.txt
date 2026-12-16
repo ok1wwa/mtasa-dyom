@@ -169,9 +169,11 @@ Własne modele broni i listy ID
   wybierz wariant w polu Weapon i kliknij Apply changes. Drugiemu aktorowi
   możesz przypisać inny wariant tego samego ID. Zwykła pozycja przywraca
   wygląd GTA. W menu klasycznym otwórz listę Weapon spacją.
-- W Player > Primary weapon ustawisz wspólny wariant dla graczy w co-opie.
-  Zmiana dotyczy wyglądu w dłoni. Przedmioty na ziemi i aktorzy z losową
-  bronią zachowują standardowe modele. Eksport ZIP obejmuje wszystkie pary.
+- W Player > Primary weapon oraz Player > Select equipment ustawisz warianty
+  startowe dla graczy. W Pick-ups > Contents > Weapon wybierzesz model
+  przedmiotu na ziemi. Po podniesieniu zachowa on wygląd, również gdy
+  upuścił go aktor. Aktorzy z losową bronią używają standardowych modeli.
+  Eksport ZIP obejmuje wszystkie pary.
 
 Zmiany w 0.9.4 – Mission Assets
 - Po zapisie zajrzyj do katalogu misji na serwerze. W każdym podfolderze

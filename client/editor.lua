@@ -423,7 +423,7 @@ local function placeObject()
         x,y,z = getElementPosition(placementVehicle)
         M.pickups[#M.pickups+1] = {x=x,y=y,z=z,rot=placementRotation,interior=interior,
             kind=weapon>0 and "weapon" or (pickupDraft.kind or "object"),model=pickupDraft.model,
-            weapon=weapon>0 and weapon or 28,ammo=pickupDraft.ammo,spawn=spawn}
+            weapon=weapon>0 and weapon or 28,customWeapon=pickupDraft.customWeapon,ammo=pickupDraft.ammo,spawn=spawn}
     elseif editor.placement then
         if #M.objectives >= 100 then return say("Objective limit reached.") end
         if not isElement(placementVehicle) then return end
@@ -617,12 +617,12 @@ function rebuildPreview()
     local function addPlayerPed(position,interior)
         local ped = add(createPed(DyomMissionModels.id("actors",M.player.skin,M.player.customModel),position.x,position.y,position.z,position.rot),interior)
         if ped then
-            DyomMissionModels.previewWeapon(ped,M.player.customWeapon)
             previewClothes(ped)
             P.lightPed(ped)
             setElementFrozen(ped,true)
             setElementCollisionsEnabled(ped,false)
             local equipped = D.initialEquipped(M.player)
+            DyomMissionModels.previewWeapon(ped,D.equippedVariant(M.player,equipped))
             if equipped > 0 then givePedWeapon(ped,equipped,1,true) end
         end
         return ped
@@ -736,6 +736,7 @@ function rebuildPreview()
         local e = createObject(model or 1274,pk.x,pk.y,pk.z)
         if add(e,pk.interior) then
             previewElements.pickups[i] = e
+            DyomMissionModels.pickup(e,pk.kind=="weapon" and pk.customWeapon)
             editor.previewArrow("pickups",e,pk)
             if getElementType(e) == "object" then
                 setElementCollisionsEnabled(e,false)
@@ -828,7 +829,7 @@ addEventHandler("onClientRender", root, function()
             elseif groundPlacement(placementKind) then placementModel = 0
             elseif placementKind == "pickup" then
                 local weapon = pickupDraft.weapon
-                placementModel = weapon > 0 and getOriginalWeaponProperty(weapon,"std","model") or pickupDraft.model
+                placementModel = weapon > 0 and D.weaponModel(weapon) or pickupDraft.model
             else placementModel = actorSkin end
             local _,_,rot = getElementRotation(localPlayer)
             placementRotation = placementRotation or rot
@@ -848,15 +849,21 @@ addEventHandler("onClientRender", root, function()
             elseif placementKind == "patrolWaypoints" then
                 placementVehicle = createMarker(0,0,0,"cylinder",0.7,70,200,255,100)
             elseif placementKind == "pickup" or move and move.group=="pickups" then
-                if placementModel then placementVehicle = createObject(placementModel,0,0,0) end
+                local item=move and move.draft or pickupDraft
+                if placementModel then
+                    placementVehicle=createObject(item.kind=="weapon" and D.weaponModel(item.weapon) or placementModel,0,0,0)
+                    DyomMissionModels.pickup(placementVehicle,item.customWeapon)
+                end
                 if move and isElement(placementVehicle) then setObjectScale(placementVehicle,move.draft.scale or 1) end
             else
                 local appearance=playerPlacement and M.player or move and move.draft or gui.actorPanel
                 placementVehicle = createPed(DyomMissionModels.id("actors",placementModel,appearance and appearance.customModel),0,0,0,placementRotation)
                 if isElement(placementVehicle) then
-                    local weapon = playerPlacement and fieldNum(gui.pWeapon,0) or (gui.actorPanel and gui.actorPanel.value("weapon") or 0)
+                    local weapon = playerPlacement and D.initialEquipped(M.player) or (gui.actorPanel and gui.actorPanel.value("weapon") or 0)
                     local ammo = playerPlacement and fieldNum(gui.pAmmo,100) or (gui.actorPanel and gui.actorPanel.value("ammo") or 500)
-                    DyomMissionModels.previewWeapon(placementVehicle,appearance and appearance.customWeapon)
+                    local variant=appearance and appearance.customWeapon
+                    if playerPlacement then variant=D.equippedVariant(M.player,weapon) end
+                    DyomMissionModels.previewWeapon(placementVehicle,variant)
                     if playerPlacement then previewClothes(placementVehicle)
                     elseif placementModel==0 and appearance and not appearance.customModel then
                         V.style(placementVehicle,move and (move.draft.clothes or "") or gui.actorPanel.value("clothes"))
@@ -1076,6 +1083,10 @@ local function editEntity(group,index,title)
         end
         for key,value in pairs(values) do row[key] = value end
         if group=="peds" then row.customWeapon=values.customWeapon or nil end
+        if group=="pickups" then
+            row.customWeapon=row.kind=="weapon" and values.customWeapon or nil
+            row.model=gui.pickupRow(row).model
+        end
         attackRadiusPreview = nil
         refresh()
         if group == "vehicles" and gui.showVehicle then gui.showVehicle(true) end
@@ -1098,7 +1109,7 @@ local function editEntity(group,index,title)
         if key == "coneAngle" then attackRadiusPreview.angle = value end
     end,group=="vehicles" and function(draft,onFinish)
         return beginEntityMove("vehicles",index,draft,onFinish)
-    end,{catalogue=catalogue})
+    end,{catalogue=catalogue,pickup=group=="pickups"})
     if group == "peds" then
         attackRadiusPreview = {index=index,radius=row.attackRadius or D.attackRadius.default,visible=row.showAttackRadius~=false,mode=row.sightMode,angle=row.coneAngle}
     end
@@ -1557,8 +1568,8 @@ end
 function gui.pickupRow(pk)
     local kind,model,name = pk.kind,pk.model,pk.name
     if kind == "weapon" then
-        model = getOriginalWeaponProperty(pk.weapon,"std","model")
-        if not name or name == "Pick-up" then name = getWeaponNameFromID(pk.weapon) end
+        model = D.weaponModel(pk.weapon)
+        if not name or name == "Pick-up" then name = pk.customWeapon or getWeaponNameFromID(pk.weapon) end
     elseif kind == "armour" or (kind == "object" and model == 1242) then
         kind,model = "armour",1242
         if not name or name == "Pick-up" then name = "Armor" end
@@ -1674,6 +1685,7 @@ local function applyMissionToGui()
         guiSetText(gui.timerSeconds,tostring(M.timerSeconds or 600))
     end
     gui.syncArmour(pl.armour or 0)
+    if gui.refreshPickupChoices then gui.refreshPickupChoices() end
     combos[gui.pWeapon],gui.weaponVariants=DyomWeaponVariants.menu(gui.pWeapon,pl.weapon or 0,pl.customWeapon,0)
     guiSetText(gui.pAmmo, tostring(pl.ammo or 100))
     guiSetText(gui.minute,tostring(pl.minute or 0))
@@ -2097,8 +2109,9 @@ function updatePlayerPortrait(direction)
     guiSetText(gui.previewItem,"Equipped: "..(weaponName(equipped) or ("Item "..equipped)))
     guiSetEnabled(gui.previewItem,#choices>1)
     local outfit = M.player.skin==0 and M.player.clothes or ""
-    V.set(DyomMissionModels.id("actors",M.player.skin or 0,M.player.customModel),outfit or "",equipped,M.player.fat,M.player.muscle,M.player.customWeapon)
+    V.set(DyomMissionModels.id("actors",M.player.skin or 0,M.player.customModel),outfit or "",equipped,M.player.fat,M.player.muscle,D.equippedVariant(M.player,equipped))
     if isElement(previewPlayer) then
+        DyomMissionModels.previewWeapon(previewPlayer,D.equippedVariant(M.player,equipped))
         if equipped==0 then setPedWeaponSlot(previewPlayer,0)
         else givePedWeapon(previewPlayer,equipped,1,true) end
     end
@@ -2394,19 +2407,31 @@ local function buildPickups(page)
     }
     for id=1,46 do
         if id<19 or id>21 then
-            local name,model=getWeaponNameFromID(id),getOriginalWeaponProperty(id,"std","model")
+            local name,model=getWeaponNameFromID(id),D.weaponModel(id)
             if name and model then pickupChoices[#pickupChoices+1]={name=name,model=model,weapon=id} end
         end
     end
-    gui.pickupChoices = pickupChoices
-    function gui.setPickupDraft(choice,ammo,spawn)
-        pickupDraft={model=choice.model,weapon=choice.weapon or 0,ammo=ammo or 500,spawn=spawn or 0,kind=choice.kind}
+    function gui.refreshPickupChoices()
+        local choices={}
+        for i,item in ipairs(pickupChoices) do choices[i]=item end
+        for _,row in ipairs(DyomMissionModels.rows("weapons")) do
+            if not row.error then
+                choices[#choices+1]={name=getWeaponNameFromID(row.weapon).." / "..row.name,
+                    model=row.model,weapon=row.weapon,customWeapon=row.id}
+            end
+        end
+        gui.pickupChoices=choices
+        if gui.pickupForm then gui.pickupForm.refreshWeapons() end
     end
-    local items={}
-    for i,choice in ipairs(pickupChoices) do items[i]={label=choice.name,value=i} end
+    gui.refreshPickupChoices()
+    function gui.setPickupDraft(choice,ammo,spawn)
+        pickupDraft={model=choice.model,weapon=choice.weapon or 0,customWeapon=choice.customWeapon,ammo=ammo or 500,spawn=spawn or 0,kind=choice.kind}
+    end
     local function browse()
+        local items,choices={},gui.pickupChoices
+        for i,choice in ipairs(choices) do items[i]={label=choice.name,value=i} end
         DyomPicker.open{title="Pick-up type",items=items,onPick=function(i)
-            local choice=pickupChoices[i]
+            local choice=choices[i]
             if i==1 then
                 return dyomOpenInspector("Custom pick-up",{{key="model",label="Model ID",default=1274,min=321,max=19999}},choice,
                     function(values) return true,nil,function() gui.setPickupDraft(values); setTool("pickup") end end)
@@ -2422,7 +2447,7 @@ local function buildPickups(page)
             {name="Marker",keys={"arrow","arrowSize","arrowColor"}}},
         say=say,rows=function() return M.pickups end,add=browse,
         caption=function(p)
-            return table.concat({p.name or "",p.kind or "",p.model or "",p.kind=="weapon" and getWeaponNameFromID(p.weapon) or ""}," ")
+            return table.concat({p.name or "",p.kind or "",p.model or "",p.customWeapon or "",p.kind=="weapon" and getWeaponNameFromID(p.weapon) or ""}," ")
         end,
         objectives=function()
             local names={}
@@ -2435,16 +2460,14 @@ local function buildPickups(page)
             if not isElement(e) then return end
             if key=="scale" then return setObjectScale(e,value) end
             if key~="model" and key~="kind" and key~="weapon" then return end
-            local model=gui.pickupRow(draft).model
-            if model then setElementModel(e,model) end
+            DyomMissionModels.pickup(e,draft.kind=="weapon" and draft.customWeapon,gui.pickupRow(draft).model)
             setObjectScale(e,draft.scale or 1)
         end,
         onLoad=function(id,item)
             local e=previewElements.pickups[id]
             if item and isElement(e) then
                 editor.previewArrow("pickups",e,item)
-                local model=gui.pickupRow(item).model
-                if model and model~=getElementModel(e) then setElementModel(e,model) end
+                DyomMissionModels.pickup(e,item.customWeapon,gui.pickupRow(item).model)
                 setObjectScale(e,item.scale or 1)
             end
         end,
@@ -2456,6 +2479,7 @@ local function buildPickups(page)
             if not model or model<=0 then return false,"Check the pick-up model." end
             changes.model=model
             for key,v in pairs(changes) do M.pickups[id][key]=v end
+            M.pickups[id].customWeapon=changes.customWeapon or nil
             refresh()
             return true
         end,
@@ -2556,7 +2580,7 @@ local function buildGui()
         preview=function()
             if layout.dressing then
                 local p=M.player
-                V.set(DyomMissionModels.id("actors",p.skin or 0,p.customModel),p.clothes or "",D.initialEquipped(p),p.fat,p.muscle,p.customWeapon)
+                V.set(DyomMissionModels.id("actors",p.skin or 0,p.customModel),p.clothes or "",D.initialEquipped(p),p.fat,p.muscle,D.equippedVariant(p,D.initialEquipped(p)))
             elseif gui.updateLoadout then gui.updateLoadout() end
         end,
         record=function()
@@ -2877,13 +2901,13 @@ local function buildGui()
         addRow(gui.loadout,"Skin",M.player.customModel or M.player.skin or 0)
         addRow(gui.loadout,"Health",M.player.health or 100)
         addRow(gui.loadout,"Armour",M.player.armour or 0)
-        addRow(gui.loadout,"Weapon",weaponName(fieldNum(gui.pWeapon,0)) or "Unarmed")
+        addRow(gui.loadout,"Weapon",M.player.customWeapon or weaponName(fieldNum(gui.pWeapon,0)) or "Unarmed")
         addRow(gui.loadout,"Ammunition",fieldNum(gui.pAmmo,0))
         local selected = D.initialEquipped({weapon=fieldNum(gui.pWeapon,0),ammo=fieldNum(gui.pAmmo,100),
             weapons=M.player.weapons or "",equippedWeapon=M.player.equippedWeapon})
-        addRow(gui.loadout,"Equipped",weaponName(selected) or ("Item "..selected))
+        addRow(gui.loadout,"Equipped",D.equippedVariant(M.player,selected) or weaponName(selected) or ("Item "..selected))
         for _,entry in ipairs(D.equipmentWeapons(M.player.weapons or "") or {}) do
-            addRow(gui.loadout,weaponName(entry[1]) or tostring(entry[1]),entry[2])
+            addRow(gui.loadout,D.equippedVariant(M.player,entry[1]) or weaponName(entry[1]) or tostring(entry[1]),entry[2])
         end
     end
     gui.updateLoadout = updateLoadout
@@ -3165,6 +3189,7 @@ end
 addEventHandler("dyom:visualsChanged",resourceRoot,function(reason)
     if reason then return end
     if gui.vehiclePanel then gui.vehiclePanel.refreshTrunk() end
+    if gui.refreshPickupChoices then gui.refreshPickupChoices() end
     if gui.pWeapon then
         local pl=M.player
         combos[gui.pWeapon],gui.weaponVariants=DyomWeaponVariants.menu(gui.pWeapon,pl.weapon or 0,pl.customWeapon,0)
@@ -3670,6 +3695,7 @@ DyomEditorApi = {
         syncMeta()
         dyomOpenEquipment(M.player,function(values)
             M.player.armour,M.player.weapons = values.armour,values.weapons
+            M.player.equipmentVariants=values.equipmentVariants
             if M.player.equippedWeapon~=nil then M.player.equippedWeapon=D.initialEquipped(M.player) end
             gui.syncArmour(values.armour)
             refresh()

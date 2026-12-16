@@ -16,7 +16,7 @@ function T.setVariants(player,tag)
     else removeElementData(player,"dyom:weaponVariant") end
 end
 
-local function replaceVariant(player,slot,item)
+function T.replaceVariant(player,slot,item)
     local old=T.variants[player]
     local tag={getElementDimension(player)}
     for i=2,old and #old or 1 do
@@ -231,7 +231,7 @@ remote("trunkStore",function(player, token, index, expectedWeapon)
     if not amount or amount < 1 then return tell(player,"The equipped weapon has no ammo.") end
     if not takeWeapon(player,weapon) then return tell(player,"Could not store this weapon.") end
     local item=T.equippedItem(player,weapon,T.variants[player])
-    replaceVariant(player,weaponSlot)
+    T.replaceVariant(player,weaponSlot)
     slot.stored = {item=item,amount=amount}
     changedSlot(trunk,slot,player)
     tell(player,T.itemName(item).." stored.")
@@ -272,7 +272,7 @@ remote("trunkTake",function(player, token, index, replacement, revision)
             setWeaponAmmo(player,item,total)
         end
         if granted and (previous~=item or type(entry.item)=="string") then
-            replaceVariant(player,weaponSlot,entry.item)
+            T.replaceVariant(player,weaponSlot,entry.item)
         end
         message = T.itemName(entry.item)
         if hasAmmo then message = ("%s: %d ammo"):format(message,amount) end

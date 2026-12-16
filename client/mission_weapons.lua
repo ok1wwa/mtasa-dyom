@@ -7,9 +7,9 @@ local hide=[[
 technique Hide {
     pass P0 {
         ZWriteEnable = FALSE;
-        AlphaBlendEnable = TRUE;
-        SrcBlend = ZERO;
-        DestBlend = ONE;
+        AlphaTestEnable = TRUE;
+        AlphaFunc = NEVER;
+        ColorWriteEnable = 0;
     }
 }
 ]]
@@ -60,9 +60,33 @@ local function createVisual(ped,slot)
     local obj=createObject(slot.id,getElementPosition(ped))
     if not obj then return end
     setElementCollisionsEnabled(obj,false)
-    setElementDoubleSided(obj,true)
+    setElementFrozen(obj,true)
     setElementAlpha(obj,0)
     return obj
+end
+
+-- Animated bones can carry scale and shear. Only copy a rigid transform
+-- to the independent object. A collapsed bone should show the native model.
+local function normalize(v)
+    local length=math.sqrt(v[1]^2+v[2]^2+v[3]^2)
+    if not (length>1e-6 and length<math.huge) then return false end
+    for i=1,3 do v[i]=v[i]/length end
+    v[4]=0
+    return true
+end
+
+local function handMatrix(ped,bone)
+    local m=getElementBoneMatrix(ped,bone)
+    if not m then return end
+    local x,y,z,p=m[1],m[2],m[3],m[4]
+    for i=1,3 do if not (math.abs(p[i])<math.huge) then return end end
+    if not normalize(x) then return end
+    local dot=x[1]*y[1]+x[2]*y[2]+x[3]*y[3]
+    for i=1,3 do y[i]=y[i]-dot*x[i] end
+    if not normalize(y) then return end
+    z[1],z[2],z[3]=x[2]*y[3]-x[3]*y[2],x[3]*y[1]-x[1]*y[3],x[1]*y[2]-x[2]*y[1]
+    z[4],p[4]=0,1
+    return m
 end
 
 local function position(ped,obj,matrix)
@@ -94,7 +118,7 @@ local function update(ped,t)
         end
         if not slot then return true end
     end
-    local matrix=D.weaponModel(weapon)==t.slot.base and getElementBoneMatrix(ped,24)
+    local matrix=D.weaponModel(weapon)==t.slot.base and handMatrix(ped,24)
     if not matrix then
         if t.object then detach(ped,t) end
         return true
@@ -103,7 +127,7 @@ local function update(ped,t)
     if not position(ped,t.object,matrix) then return false end
 
     local stat=D.dualStats[weapon]
-    local left=stat and getPedStat(ped,stat)>=1000 and getElementBoneMatrix(ped,34)
+    local left=stat and getPedStat(ped,stat)>=1000 and handMatrix(ped,34)
     if left then
         if not isElement(t.left) then t.left=createVisual(ped,t.slot) end
         -- The left hand's local Y and Z axes are reversed.
@@ -140,7 +164,8 @@ end)
 
 -- The player menu indexes by GUI row (zero-based), the actor form by Lua
 -- array position. Keep the variant separate from the numeric gameplay ID.
-function W.menu(control,base,variant,offset)
+function W.menu(control,base,variant,offset,min)
+    variant=variant or nil
     local values,names,selected={},{},nil
     guiComboBoxClear(control)
     local function add(label,id,name)
@@ -149,13 +174,13 @@ function W.menu(control,base,variant,offset)
         if id==base and name==variant then selected=index end
     end
     local rows=DyomMissionModels.rows("weapons")
-    add("Unarmed",0)
+    if not min or min==0 then add("Unarmed",0) end
     for id=1,46 do
         local label=D.weaponModel(id) and getWeaponNameFromID(id)
         if label then
             add(label,id)
             for _,row in ipairs(rows) do
-                if row.weapon==id and not row.error then add(label.." / "..row.name,id,row.id) end
+                if row.weapon==id and not row.error then add(label.." / "..(row.name or row.id),id,row.id) end
             end
         end
     end

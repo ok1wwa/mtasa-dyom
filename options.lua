@@ -188,6 +188,11 @@ function D.availableEquipment(player)
     return choices,seen
 end
 
+function D.equippedVariant(player,weapon)
+    if weapon==player.weapon then return player.customWeapon end
+    return player.equipmentVariants and player.equipmentVariants[tostring(weapon)]
+end
+
 function D.initialEquipped(player)
     local _,seen = D.availableEquipment(player)
     local selected = tonumber(player.equippedWeapon)

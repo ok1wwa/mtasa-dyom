@@ -625,6 +625,8 @@ function P.prepareVisuals(folder,m,result,issues,catalog)
     end
     use("actors",m.player.customModel)
     use("weapons",m.player.customWeapon)
+    for _,id in pairs(m.player.equipmentVariants or {}) do use("weapons",id) end
+    for _,pk in ipairs(m.pickups or {}) do use("weapons",pk.customWeapon) end
     for _,p in ipairs(m.peds or {}) do
         if not p.randomSkin then use("actors",p.customModel) end
         if not p.randomWeapon then use("weapons",p.customWeapon) end
