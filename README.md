@@ -30,7 +30,7 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 
 ## Getting Started
 
-1. Join a server running DYOM or [set up your own](GUIDE.md#install-or-update-a-server).
+1. [Download the gamemode](https://github.com/ok1wwa/mtasa-dyom/archive/refs/tags/v0.9.5.zip) from GitHub, unzip it and put the folder containing `meta.xml` in your MTA server's `resources` folder. Rename it to `dyom_mta`.
 2. Choose a mission from the server’s list or open the editor to [make your first mission](GUIDE.md#create-your-first-mission).
 3. Start the mission on your own or invite friends to join you in co-op.
 
