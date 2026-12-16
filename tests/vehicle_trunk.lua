@@ -20,6 +20,7 @@ function getElementInterior() return 0 end
 function isPedInVehicle() return false end
 function getDistanceBetweenPoints3D(x,y,z,a,b,c) return math.sqrt((x-a)^2+(y-b)^2+(z-c)^2) end
 function getDistanceBetweenPoints2D(x,y,a,b) return math.sqrt((x-a)^2+(y-b)^2) end
+function removeElementData(player,key) player[key]=nil end
 function setElementData(vehicle,key,value) vehicle[key] = value end
 function getVehicleDoorOpenRatio(vehicle) return vehicle.lid or 0 end
 function setVehicleDoorOpenRatio(vehicle,_,value) vehicle.lid = value end
@@ -286,4 +287,43 @@ T.register(mission,locked,row({model=405,trunkEnabled=true,trunkLocked=true}),pe
 a.y = -3.3
 advance(350)
 assert(not T.open(a,locked) and locked[T.dataKey].locked)
+-- Two inventory slots, a saved trunk, then another player taking the item.
+a,b=player(),player()
+local custom={dim=100}
+assert(not D.apply(D.vehicles,{trunkItem1="../30_blue"},{}))
+assert(not D.apply(D.vehicles,{trunkItem1="19_test"},{}))
+T.register(mission,custom,row({model=405,trunkEnabled=true,trunkItem1="30_Blue",trunkItem2="22_Red",
+    trunkItem3=31,trunkAmount1=42}),permit)
+assert(T.open(a,custom))
+local _,customToken=received(a,"trunkOpened")
+advance(T.openDuration)
+take(a,customToken,1)
+take(a,customToken,2)
+local saved=a["dyom:weaponVariant"]
+assert(saved[2]=="30_blue" and saved[3]=="22_red")
+a.ammo=42
+event(a,"trunkStore",customToken,4,30)
+assert(a["dyom:weaponVariant"][2]=="22_red" and saved[2]=="30_blue")
+assert(not T.replacement(a,22,22,a["dyom:weaponVariant"]))
+assert(T.replacement(a,22,"22_green",a["dyom:weaponVariant"])=="22_red")
+local stored=T.capture(custom,now)
+assert(stored[4].stored.item=="30_blue" and stored[4].stored.amount==42)
+take(a,customToken,4)
+take(a,customToken,3,30)
+assert(a.weapons[5]==30)
+take(a,customToken,3,"30_blue")
+assert(a.weapons[5]==31 and a["dyom:weaponVariant"][2]=="22_red" and not a["dyom:weaponVariant"][3])
+T.closeMission(mission)
+T.restore(custom,stored,now)
+advance(500)
+assert(T.open(b,custom))
+local _,secondToken=received(b,"trunkOpened")
+advance(T.openDuration)
+take(b,secondToken,4)
+assert(b.weapons[5]==30 and b.ammo==42 and b["dyom:weaponVariant"][2]=="30_blue")
+event(b,"trunkStore",secondToken,5,30)
+assert(not b["dyom:weaponVariant"])
+a.dim=101
+T.setVariants(a,saved)
+assert(a["dyom:weaponVariant"][1]==101 and saved[1]==100)
 print("Trunk ownership, weapon transfers, refill, retry and opening stabilisation checks passed.")

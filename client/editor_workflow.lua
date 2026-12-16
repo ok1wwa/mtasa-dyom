@@ -107,7 +107,13 @@ function W.objectiveFields(row,groups,index)
         local key = field.key
         local current = row[key] or field.default
         local group,zero
-        if kind=="keyInput" and (key=="inputKey" or key=="inputLetters" or key=="showLetters") then
+        if kind=="parallel" and (key:match("^[xyz][AB]$") or key:match("^interior[AB]$")) then
+            local suffix=key:sub(-1)
+            field.enabledBy="task"..suffix
+            field.initialMode=row[field.enabledBy]
+            field.enabledValue="Checkpoint"
+            if key=="x"..suffix then field.checkpoint=suffix end
+        elseif kind=="keyInput" and (key=="inputKey" or key=="inputLetters" or key=="showLetters") then
             field.enabledBy="inputMode"
             field.initialMode=row.inputMode or "Press key"
             field.enabledValue=key=="inputKey" and "Press key" or "Type letters"
@@ -128,6 +134,14 @@ function W.objectiveFields(row,groups,index)
             field.dependsOn="task"..key:sub(-1)
             field.updateChoices=function(task,id)
                 local spec=D.parallelTasks[task or "Use object"]
+                if spec.action=="checkpoint" then
+                    local ids=field.values or {}
+                    for i=#ids,1,-1 do ids[i]=nil end
+                    ids[1]=id
+                    field.values=ids
+                    field.optionLabel=function() return "Use coordinates below" end
+                    return
+                end
                 targetChoices(field,spec.group,groups[spec.group],id,nil,spec.group=="objects" and spec.action=="destroy")
             end
             field.updateChoices(row[field.dependsOn],current)
@@ -193,7 +207,7 @@ local function references(kind,row,visit)
         if row.type == "parallel" then
             for _,suffix in ipairs({"A","B"}) do
                 local task = D.parallelTasks[row["task"..suffix]]
-                if task then visit(task.group,"ref"..suffix) end
+                if task and task.group then visit(task.group,"ref"..suffix) end
             end
         end
     else

@@ -81,7 +81,43 @@ for id=1,46 do
     end
 end
 
+function T.choices(current)
+    local values={}
+    for _,value in ipairs(itemChoices) do values[#values+1]=value end
+    local missing=D.weaponVariant(current)
+    for _,row in ipairs(DyomMissionModels and DyomMissionModels.rows("weapons") or {}) do
+        if row.weapon and not row.error then
+            values[#values+1]=row.id
+            if row.id==current then missing=nil end
+        end
+    end
+    if missing then values[#values+1]=current end
+    return values
+end
+
+function T.base(item)
+    local _,base=D.weaponVariant(item)
+    return base or item
+end
+
+function T.equippedItem(player,weapon,tag)
+    if type(tag)=="table" and tag[1]==getElementDimension(player) then
+        for i=2,#tag do
+            if T.base(tag[i])==weapon then return tag[i] end
+        end
+    end
+    return weapon
+end
+
+-- Stock ammo tops up a matching variant. A different variant changes its appearance.
+function T.replacement(player,previous,item,tag)
+    if previous==0 then return end
+    local current=T.equippedItem(player,previous,tag)
+    if previous~=T.base(item) or (type(item)=="string" and current~=item) then return current end
+end
+
 function T.itemName(item)
+    if D.weaponVariant(item) then return (item:gsub("_"," ")) end
     return ({empty="Empty",health="Health",armour="Armour"})[item]
         or getWeaponNameFromID(item)
 end

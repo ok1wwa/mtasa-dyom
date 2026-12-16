@@ -59,7 +59,10 @@ local function syncTrunkProps(state)
     for i=1,T.slotCount do
         local slot = state.slots[i]
         local pickup = slot and pickupModels[slot.item]
-        local model = pickup or (slot and T.weaponModel(slot.item))
+        local model = pickup or (slot and T.weaponModel(T.base(slot.item)))
+        if model and not pickup and type(slot.item)=="string" then
+            model=DyomMissionModels.id("weapons",model,slot.item)
+        end
         local old = state.props[i]
         if old and (old.model ~= model or not isElement(old.object)) then
             removeTrunkProp(state,i)
@@ -210,7 +213,10 @@ end
 
 local function slotDetails(slot, equipped)
     if not slot then
-        if equipped then return "Empty","Store "..T.itemName(equipped),true end
+        if equipped then
+            local tag=getElementData(localPlayer,"dyom:weaponVariant",false)
+            return "Empty","Store "..T.itemName(T.equippedItem(localPlayer,equipped,tag)),true
+        end
         return "Empty","",false
     end
     local item, amount = slot.item,slot.amount
@@ -222,12 +228,14 @@ local function slotDetails(slot, equipped)
         local full = getPedArmor(localPlayer) >= 100
         return name,full and "Armour already full" or "+"..amount.." armour",not full
     end
+    item=T.base(item)
     local weaponSlot = getSlotFromWeapon(item)
     if not weaponSlot then return name,"Unavailable in MTA",false end
     local previous = getPedWeapon(localPlayer,weaponSlot)
     local ammo = T.weaponUsesAmmo(weaponSlot)
-    if previous ~= 0 and previous ~= item then
-        return name,("Replaces %s%s"):format(T.itemName(previous),ammo and (" · "..amount.." ammo") or ""),true,previous
+    local replacement=T.replacement(localPlayer,previous,slot.item,getElementData(localPlayer,"dyom:weaponVariant",false))
+    if replacement then
+        return name,("Replaces %s%s"):format(T.itemName(replacement),ammo and (" · "..amount.." ammo") or ""),true,replacement
     end
     return name,ammo and ((previous == item and "+" or "")..amount.." ammo") or "Equip",true
 end
@@ -266,7 +274,7 @@ local function drawSlotIcon(item, x,y,size,color)
     elseif item == "armour" then
         dxDrawImage(x+size*0.12,y+size*0.12,size*0.76,size*0.76,"client/ui/armour.png",0,0,0,color)
     elseif item then
-        dxDrawImage(x+size*0.08,y+size*0.08,size*0.84,size*0.84,("client/ui/weapons/%d.png"):format(item),0,0,0,color)
+        dxDrawImage(x+size*0.08,y+size*0.08,size*0.84,size*0.84,("client/ui/weapons/%d.png"):format(T.base(item)),0,0,0,color)
     else
         dxDrawRectangle(x+size*0.33,y+size*0.48,size*0.34,size*0.04,color)
     end
@@ -428,6 +436,9 @@ addEventHandler("dyom:trunkSlots",resourceRoot,function(token,slots)
         syncTrunkProps(view)
     end
 end)
+addEventHandler("dyom:modelFallbacks",resourceRoot,function()
+    if view and view.loaded then syncTrunkProps(view) end
+end,true,"low")
 addEventHandler("dyom:trunkClosed",resourceRoot,function(token,smooth)
     if view and view.token == token then closeView(smooth,false) end
 end)

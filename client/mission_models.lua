@@ -150,16 +150,22 @@ end
 
 local function applyWeapon(ped)
     local tag=getElementData(ped,"dyom:weaponVariant",false)
-    local id=type(tag)=="table" and tag[1]==run.dim and tag[2]
-    local _,weapon=DyomOptions.weaponVariant(id)
-    local k=weapon and slotKey("weapons",id,DyomOptions.weaponModel(weapon))
-    local state=run
-    DyomWeaponVariants.bind(ped,k and not state.failed[k] and slots[k] or nil,function()
-        if state==run and not state.failed[k] then
-            state.failed[k]=true
-            triggerServerEvent("dyom:modelFailed",resourceRoot,state.id,k)
+    local state,variants=run,{}
+    if type(tag)=="table" and tag[1]==state.dim then
+        for i=2,#tag do
+            local id,weapon=DyomOptions.weaponVariant(tag[i])
+            local k=weapon and slotKey("weapons",id,DyomOptions.weaponModel(weapon))
+            if k and not state.failed[k] and slots[k] then
+                variants[weapon]={slot=slots[k],failed=function()
+                    if state==run and not state.failed[k] then
+                        state.failed[k]=true
+                        triggerServerEvent("dyom:modelFailed",resourceRoot,state.id,k)
+                    end
+                end}
+            end
         end
-    end)
+    end
+    DyomWeaponVariants.bindInventory(ped,variants)
 end
 
 function M.base(e)

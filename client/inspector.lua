@@ -597,6 +597,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  local inputX = math.floor(w*(cutscene and 0.48 or 0.57))
  local sectionHeight = 0
  local mainRows,trunkRows = 0,0
+ local trunkChoices={}
  local function trunkSlot(field,value)
   local gap = 9
   local width = math.floor((w-49-2*gap)/3)
@@ -606,7 +607,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    local label = guiCreateLabel(x,y,width,18,field.label,false,trunkPane)
    guiSetFont(label,"default-bold-small")
    local combo = guiCreateComboBox(x,y+20,width,25,"",false,trunkPane)
-   for _,item in ipairs(field.values) do
+   trunkChoices[field]=DyomTrunk.choices(value)
+   for _,item in ipairs(trunkChoices[field]) do
     local index = guiComboBoxAddItem(combo,field.optionLabel(item))
     if item == value then guiComboBoxSetSelected(combo,index) end
    end
@@ -649,7 +651,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  if field.key == "block" or field.key == "anim" then animationLabels[field.key] = label end
  guiLabelSetVerticalAlign(label,"center")
  guiLabelSetHorizontalAlign(label,"left",true)
- local control
+ local control,here
  if field.multiple then
   lists[i]=value
   control=guiCreateButton(inputX,y,w-inputX-48,25,value~="" and value or "None",false,pane)
@@ -788,7 +790,17 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end,false)
  end
  else
- control = guiCreateEdit(inputX,y,w-inputX-48,25,tostring(value),false,pane)
+ control = guiCreateEdit(inputX,y,w-inputX-48-(field.checkpoint and 65 or 0),25,tostring(value),false,pane)
+ if field.checkpoint then
+  here=guiCreateButton(w-108,y,60,25,"Here",false,pane)
+  addEventHandler("onClientGUIClick",here,function(button)
+   if button~="left" then return end
+   local x,y,z=getElementPosition(localPlayer)
+   for offset,v in ipairs({x,y,z,getElementInterior(localPlayer)}) do
+    guiSetText(controls[i+offset-1],tostring(v))
+   end
+  end,false)
+ end
  guiEditSetMaxLength(control,field.length or 16)
  if onFieldChange then
  addEventHandler("onClientGUIChanged",control,function()
@@ -834,6 +846,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  if field.enabledBy then
   local function updateEnabled(mode)
    local enabled=mode==field.enabledValue
+   if here then guiSetEnabled(here,enabled) end
    guiSetEnabled(visibleControl,enabled)
    guiSetAlpha(visibleControl,enabled and 1 or 0.45)
    guiSetAlpha(label,enabled and 1 or 0.45)
@@ -989,7 +1002,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  elseif weaponRows[i] then
  raw = weaponRows[i][guiComboBoxGetSelected(element)]
  elseif field.values then
- raw = field.values[guiComboBoxGetSelected(element)+1]
+ raw = (trunkChoices[field] or field.values)[guiComboBoxGetSelected(element)+1]
  elseif type(field.default) == "boolean" then raw = guiCheckBoxGetSelected(element)
  elseif field.multiline then raw = guiGetText(element):gsub("[\r\n]+$","")
  else raw = guiGetText(element) end

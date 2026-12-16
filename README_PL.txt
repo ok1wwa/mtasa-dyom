@@ -261,6 +261,10 @@ Nowe cele i kooperacja
 - W Objectives > Events wybierz Parallel objectives. Ustaw dwa zadania,
   ich typy i identyfikatory elementów. Misja przejdzie dalej po ukończeniu
   obu zadań w dowolnej kolejności. Użycie obiektu wymaga E w jego pobliżu.
+  Dla zadania Checkpoint zamiast ID wpisz współrzędne i wnętrze lub użyj
+  Here przy polu X, żeby pobrać pozycję gracza. Wartość -1 oznacza wnętrze
+  startowe misji. Oba zadania mogą być checkpointami w różnych miejscach.
+  W kooperacji każdy punkt może zaliczyć inny gracz, pieszo lub pojazdem.
 - Collect mission item umieszcza przedmiot na mapie. Deliver mission item
   wskazuje punkt dostawy dla tego samego ID. Tylko nosiciel może dostarczyć
   przedmiot. Upuszczony przedmiot odzyskuje się klawiszem E. Aby otworzyć
@@ -312,6 +316,9 @@ Ekwipunek w bagażniku
   określa punkty zdrowia, pancerza lub amunicję. Czas uzupełniania 0 oznacza
   jednorazową zawartość. W tej samej sekcji ustawisz blokadę, marker,
   ukrywanie markera pustego bagażnika i automatyczne zamykanie po odejściu.
+- Warianty z folderu weapons pojawiają się na liście po odświeżeniu plików
+  misji. Broń zachowuje wygląd i amunicję także po przekazaniu przez bagażnik
+  drugiemu graczowi. Zwykła broń tego samego typu uzupełnia amunicję.
 - W misji podejdź pieszo do tyłu zaparkowanego pojazdu i naciśnij E.
   Kliknij zajęty slot, aby wyjąć przedmiot. Zastąpienie broni wymaga ponownego
   kliknięcia. Aby włożyć aktualnie trzymaną broń wraz z amunicją, wybierz pusty

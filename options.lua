@@ -349,13 +349,14 @@ D.actorTargets = {kill=true,photoDeadActor=true,stalkActor=true,approach=true,bo
 D.itemObjectives = {missionItemCollect=true,missionItemDeliver=true}
 D.positions = {checkpoint=true,collect=true,deliver=true,teleport=true,missionItemCollect=true,missionItemDeliver=true}
 D.parallelTasks = {
+    Checkpoint={action="checkpoint"},
     ["Use object"]={group="objects",action="use"},
     ["Destroy object"]={group="objects",action="destroy"},
     ["Approach actor"]={group="peds",action="reach"},
     ["Defeat actor"]={group="peds",action="destroy"},
     ["Enter vehicle"]={group="vehicles",action="enter"},
 }
-local taskChoices = {"Use object","Destroy object","Approach actor","Defeat actor","Enter vehicle"}
+local taskChoices = {"Use object","Destroy object","Approach actor","Defeat actor","Enter vehicle","Checkpoint"}
 local targetCar = {n("target","Vehicle ID",1,1,50)}
 local targetActor = {n("target","Actor ID",1,1,100)}
 local passengers = {n("seat","Seat",0,0,8)}
@@ -542,6 +543,20 @@ local extra = {
     animation=fields(anim,seconds,{b("animationLoop","Loop animation",true),b("waitForAnimation","Wait for animation")}),
     actorAnimation=fields(targetActor,anim,seconds,{b("animationLoop","Loop animation",true)}),
 }
+for _,suffix in ipairs({"A","B"}) do
+    for _,axis in ipairs({"x","y","z","interior"}) do
+        local label="Checkpoint "..suffix.." "..axis:upper()
+        local key=axis..suffix
+        extra.parallel[#extra.parallel+1]=axis=="interior" and n(key,label,-1,-1,255) or f(key,label,0,-8000,8000)
+    end
+end
+
+function D.parallelPoint(o,suffix,startInterior)
+    local interior=o["interior"..suffix]
+    return {x=o["x"..suffix],y=o["y"..suffix],z=o["z"..suffix],size=o.size,
+        interior=interior==-1 and (startInterior or 0) or interior}
+end
+
 function D.objective(kind)
     if kind == "cutscene" then return fields(cutsceneSubtitle,audio,cutsceneOptions,cutsceneFrames) end
     if kind == "changeEnvironment" or kind == "missionTimer" or kind == "money" then return fields({base[2]},extra[kind]) end
@@ -570,6 +585,10 @@ function D.read(field, value)
         return nil
     end
     if field.key=="cameraPath" and not D.cameraPoints(value) then return nil end
+    if field.trunk and field.values then
+        local id=D.weaponVariant(value)
+        if id then return id end
+    end
     if field.values then
         for _, option in ipairs(field.values) do if value == option then return value end end
     elseif type(field.default) == "boolean" then
@@ -880,11 +899,18 @@ function D.checkMission(m)
             if not missionItems[o.itemId] then return invalid("Place its collection objective before delivery.") end
             if o.consumeItem then missionItems[o.itemId] = false end
         elseif o.type == "parallel" then
-            if o.taskA == o.taskB and o.refA == o.refB then return invalid("Choose two different tasks.") end
+            if o.taskA == o.taskB then
+                if o.taskA=="Checkpoint" then
+                    local a,b=D.parallelPoint(o,"A",m.start.int),D.parallelPoint(o,"B",m.start.int)
+                    if a.x==b.x and a.y==b.y and a.z==b.z and a.interior==b.interior then
+                        return invalid("Choose two different checkpoints.")
+                    end
+                elseif o.refA == o.refB then return invalid("Choose two different tasks.") end
+            end
             for _, suffix in ipairs({"A","B"}) do
                 local spec = D.parallelTasks[o["task"..suffix]]
                 local id = o["ref"..suffix]
-                if spec.group ~= "objects" then
+                if spec.group and spec.group ~= "objects" then
                     local row = m[spec.group][id]
                     if not D.inStage(row,i) then return invalid("Task "..suffix.." target is unavailable at this stage.") end
                     if spec.action == "destroy" and (row.mustSurvive or row.survive >= i) then

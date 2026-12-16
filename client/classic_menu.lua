@@ -443,7 +443,8 @@ local function fieldItem(field,draft,setValue,catalogue)
             function() DyomPicker.pickIds(field,get(),set) end)
     end
     if field.values then
-        return cycleItem(label,field.values,get,set,function(value) return optionLabel(field,value) end)
+        local values=field.trunk and DyomTrunk.choices(get()) or field.values
+        return cycleItem(label,values,get,set,function(value) return optionLabel(field,value) end)
     end
     if type(field.default) == "boolean" then return toggleItem(label,function() return draft[key] == true end,set) end
     if field.filePicker or key == "sound" then
@@ -706,6 +707,14 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     end
     local items,keys = {},{}
     for _,field in ipairs(shown) do
+        if field.checkpoint then
+            items[#items+1]=link("Set checkpoint "..field.checkpoint.." here",function()
+                local x,y,z=getElementPosition(localPlayer)
+                for key,value in pairs({x=x,y=y,z=z,interior=getElementInterior(localPlayer)}) do
+                    setValue(fieldsByKey[key..field.checkpoint],value)
+                end
+            end)
+        end
         if field.key=="image" then
             items[#items+1]=link("Mission images",function()
                 DyomMissionPackageEditor.images(function(value) setValue(field,value) end,nil,draft.image)

@@ -228,6 +228,23 @@ function DyomVehiclePanel.create(parent,scale,options)
     if options.fields==D.pickups and panel.fields.kind then
         addEventHandler("onClientGUIComboBoxAccepted",panel.fields.kind.control,updateWeaponFields,false)
     end
+    function panel.refreshTrunk()
+        if not panel.vehicle then return end
+        local loading=panel.loading
+        panel.loading=true
+        for key,row in pairs(panel.fields) do
+            if row.slot and not row.slotAmmo then
+                local value=panel.draft[key] or row.field.default
+                row.values=DyomTrunk.choices(value)
+                guiComboBoxClear(row.control)
+                for i,item in ipairs(row.values) do
+                    guiComboBoxAddItem(row.control,DyomTrunk.itemName(item))
+                    if item==value then guiComboBoxSetSelected(row.control,i-1) end
+                end
+            end
+        end
+        panel.loading=loading
+    end
     function panel.load(vehicle)
         panel.vehicle=vehicle; panel.loading=true
         panel.customModel,panel.workshop=vehicle and vehicle.customModel,nil
@@ -235,6 +252,7 @@ function DyomVehiclePanel.create(parent,scale,options)
             guiSetText(panel.fields.model.label,panel.customModel or "Vehicle")
         end
         panel.draft=vehicle and setmetatable({},{__index=vehicle})
+        panel.refreshTrunk()
         for key,row in pairs(panel.fields) do
             local source=vehicle
             if source and row.field.section then source=source[row.field.section] end

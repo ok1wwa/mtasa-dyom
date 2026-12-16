@@ -82,6 +82,15 @@ local custom=panel.read()
 assert(custom.customModel=="405_sedan" and custom.rims==0 and #custom.upgrades==0)
 fire(panel.fields.model.button,"onClientGUIClick","left","up")
 assert(not panel.read().customModel and not panel.draft.customModel and vehicle.customModel=="405_sedan")
+DyomMissionModels={rows=function() return {{id="30_blue",weapon=30},{id="30_bad",weapon=30,error="broken"}} end}
+panel.load(vehicle)
+local combo=panel.fields.trunkItem1.control
+assert(combo.items[#combo.items]=="30 blue")
+guiComboBoxSetSelected(combo,#combo.items-1)
+fire(combo,"onClientGUIComboBoxAccepted")
+DyomMissionModels.rows=function() return {} end
+panel.refreshTrunk()
+assert(panel.read().trunkItem1=="30_blue")
 print("Vehicle panel drafts, objectives and trunk passed.")
 
 -- The item tabs share the renderer, with separate staged edits and filters.

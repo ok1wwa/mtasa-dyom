@@ -48,7 +48,6 @@ takeAllWeapons,fadeCamera,setCameraTarget,setElementInterior,setElementDimension
 setElementPosition,setElementRotation=noop,noop
 DyomObjects={prepareRun=noop,restoreRunState=function() return true end}
 DyomPictures={prefetch=noop}
-DyomTrunk={closeMission=noop}
 DyomLegacy={playRandom=noop}
 DyomCameras={stop=noop}
 getPlayerAccount=no
@@ -62,6 +61,8 @@ dofile("options.lua")
 dofile("client/editor_skin_names.lua")
 function getVehicleNameFromModel(id) return id==411 and "Infernus" or nil end
 function getWeaponNameFromID(id) return "Item "..id end
+dofile("vehicle_trunk.lua")
+dofile("server_vehicle_trunk.lua")
 dofile("server_mission_packages.lua")
 dofile("server_library.lua")
 dofile("server_retry.lua")

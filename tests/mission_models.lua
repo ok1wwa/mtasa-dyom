@@ -164,7 +164,7 @@ function getElementData(e,key)
     return e.tag
 end
 function dxCreateShader(_,_,_,_,kind) assert(kind=="ped"); return {} end
-function engineGetModelTextureNames(id) assert(id==348); return {"original"} end
+function engineGetModelTextureNames(id) assert(id==348 or id==355); return {"original"} end
 function engineApplyShaderToWorldTexture(_,name,e) assert(name=="original"); hidden[e]=true; return true end
 function engineRemoveShaderFromWorldTexture(_,_,e) hidden[e]=nil end
 function isElementStreamedIn(e) return not e.out end
@@ -183,15 +183,21 @@ function getElementInterior() return 0 end
 DyomMissionAssets.fetch=function(token,cb) cb(token) end
 local one,two=model("24_red"),model("24_blue")
 one.model,two.model=348,348
-actor.variant,guest.variant,outsider.variant={10,one.id},{10,two.id},{11,one.id}
+local third=model("30_green")
+third.model=355
+actor.variant,guest.variant,outsider.variant={10,one.id,third.id},{10,two.id},{11,one.id}
 actor.weapon,guest.weapon,outsider.weapon=24,24,24
-events["dyom:runAssets"](10,{},{weapons={[one.id]=one,[two.id]=two}},41,52)
+events["dyom:runAssets"](10,{},{weapons={[one.id]=one,[two.id]=two,[third.id]=third}},41,52)
 drain()
 assert(ready==41 and not next(failures))
 events["dyom:assetsReady"](41,{})
 events.onClientPedsProcessed()
 assert(held[actor].model~=held[guest].model and not held[outsider])
 assert(hidden[actor] and hidden[guest] and not hidden[outsider])
+local first=held[actor]
+actor.weapon=30
+events.onClientPedsProcessed()
+assert(first.deleted and held[actor].model~=first.model and hidden[actor])
 actor.weapon=0
 events.onClientPedsProcessed()
 assert(not hidden[actor] and held[actor].deleted and hidden[guest])
@@ -199,6 +205,9 @@ actor.weapon=24
 events.onClientPedsProcessed()
 events["dyom:modelFallbacks"](41,{["weapons:348:24_red"]=true})
 assert(not hidden[actor] and hidden[guest] and held[actor].deleted)
+actor.weapon=30
+events.onClientPedsProcessed()
+assert(hidden[actor])
 events["dyom:ended"]()
 frames(2)
 assert(not next(hidden) and not next(allocated) and held[guest].deleted)

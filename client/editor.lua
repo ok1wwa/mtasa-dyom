@@ -547,6 +547,7 @@ local function objectivePoint(o)
         local groups = missionRowsByGroup()
         for _,suffix in ipairs({"A","B"}) do
             local task = D.parallelTasks[o["task"..suffix]]
+            if task and task.action=="checkpoint" then return D.parallelPoint(o,suffix,M.start and M.start.int) end
             local point = task and groups[task.group][o["ref"..suffix]]
             if point then return point end
         end
@@ -707,6 +708,14 @@ function rebuildPreview()
         elseif o.type == "teleport" then
             addPlayerPed(o,o.interior)
             add(createTeleportGlow(o.x,o.y,o.z,o),o.interior)
+        elseif o.type=="parallel" then
+            for _,suffix in ipairs({"A","B"}) do
+                if o["task"..suffix]=="Checkpoint" then
+                    local point=D.parallelPoint(o,suffix,M.start and M.start.int)
+                    add(createMarker(point.x,point.y,point.z-1,"cylinder",point.size,255,200,0,120),point.interior)
+                    if suffix=="B" then mapPoint(point,2,246,190,67,0) end
+                end
+            end
         elseif o.type == "checkpoint" or o.type == "deliver" or D.itemObjectives[o.type] then
             local style = o.marker == "invisible" and "corona" or (o.marker or "cylinder")
             add(createMarker(o.x,o.y,o.z-(style == "cylinder" and 1 or 0),style,
@@ -959,6 +968,13 @@ addEventHandler("onClientRender", root, function()
                     previous = p
                 else
                     previous = nil
+                end
+            end
+        elseif o.type=="parallel" then
+            for _,suffix in ipairs({"A","B"}) do
+                if o["task"..suffix]=="Checkpoint" then
+                    local p=D.parallelPoint(o,suffix,M.start and M.start.int)
+                    tag("Checkpoint "..i..suffix,p.x,p.y,p.z+1,255,220,80,p.interior)
                 end
             end
         elseif o.x then tag("Obj " .. i,o.x,o.y,o.z+1,255,220,80,o.interior) end
@@ -3148,6 +3164,7 @@ function editor.loadModels()
 end
 addEventHandler("dyom:visualsChanged",resourceRoot,function(reason)
     if reason then return end
+    if gui.vehiclePanel then gui.vehiclePanel.refreshTrunk() end
     if gui.pWeapon then
         local pl=M.player
         combos[gui.pWeapon],gui.weaponVariants=DyomWeaponVariants.menu(gui.pWeapon,pl.weapon or 0,pl.customWeapon,0)

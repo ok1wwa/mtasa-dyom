@@ -630,6 +630,12 @@ function P.prepareVisuals(folder,m,result,issues,catalog)
         if not p.randomWeapon then use("weapons",p.customWeapon) end
     end
     for _,v in ipairs(m.vehicles or {}) do
+        if v.trunkEnabled then
+            for i=1,DyomTrunk.slotCount do
+                local id=DyomOptions.weaponVariant(v["trunkItem"..i])
+                use("weapons",id)
+            end
+        end
         if v.customModel then
             use("vehicles",v.customModel,v.model)
             local set=bases[v.customModel] or {}

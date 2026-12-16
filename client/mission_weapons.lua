@@ -26,14 +26,26 @@ end
 
 function W.bind(ped,slot,failed)
     local old=targets[ped]
-    if old and old.slot==slot then return end
+    if old and not old.variants and old.slot==slot then return end
     if old then detach(ped,old) end
     targets[ped]=slot and {slot=slot,failed=failed} or nil
 end
 
+function W.bindInventory(ped,variants)
+    local old=targets[ped]
+    if old then detach(ped,old) end
+    targets[ped]=next(variants) and {variants=variants} or nil
+end
+
 function W.clear(slot)
     for ped,t in pairs(targets) do
-        if not slot or slot==t.slot then W.bind(ped,nil) end
+        if slot and t.variants then
+            for weapon,item in pairs(t.variants) do
+                if item.slot==slot then t.variants[weapon]=nil end
+            end
+            if t.slot==slot then detach(ped,t); t.slot=nil end
+            if not next(t.variants) then targets[ped]=nil end
+        elseif not slot or slot==t.slot then W.bind(ped,nil) end
     end
     if not slot and isElement(shader) then destroyElement(shader); shader=nil end
 end
@@ -73,6 +85,15 @@ end
 
 local function update(ped,t)
     local weapon=getPedWeapon(ped)
+    if t.variants then
+        local item=t.variants[weapon]
+        local slot=item and item.slot
+        if slot~=t.slot then
+            detach(ped,t)
+            t.slot,t.failed=slot,item and item.failed
+        end
+        if not slot then return true end
+    end
     local matrix=D.weaponModel(weapon)==t.slot.base and getElementBoneMatrix(ped,24)
     if not matrix then
         if t.object then detach(ped,t) end
@@ -103,8 +124,12 @@ addEventHandler("onClientPedsProcessed",root,function()
             or ped==localPlayer and dyomGunnerActive then
             if t.object then detach(ped,t) end
         elseif not update(ped,t) then
-            W.bind(ped,nil)
             if t.failed then t.failed() end
+            if t.variants then
+                t.variants[getPedWeapon(ped)]=nil
+                detach(ped,t)
+                t.slot=nil
+            else W.bind(ped,nil) end
         end
     end
 end)

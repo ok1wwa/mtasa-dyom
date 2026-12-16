@@ -2074,7 +2074,7 @@ local function playPlayerAnimation(s,o,carried)
     return true
 end
 
-local function startParallel(s,o,mark)
+local function startParallel(s,o,mark,destination)
     local tasks = {}
     local function report()
         local lines = {}
@@ -2091,12 +2091,19 @@ local function startParallel(s,o,mark)
             (spec.group == "peds" and s.peds[id] or spec.group == "vehicles" and s.vehs[id])
         local task = {spec=spec,object=object,element=element,label=("%s ID %d%s"):format(name,id,
             spec.action == "use" and " (E)" or "")}
-        task.blip,task.arrow = mark(element,255,190,80,2.1,0.65)
+        if spec.action=="checkpoint" then
+            task.label="Checkpoint "..suffix
+            task.point=D.parallelPoint(o,suffix,s.m.start.int)
+            task.blip,task.marker=destination(task.point)
+        else
+            task.blip,task.arrow = mark(element,255,190,80,2.1,0.65)
+        end
         tasks[#tasks+1] = task
     end
     local function complete(task)
         task.done = true
-        for _,marker in pairs({task.blip,task.arrow}) do if isElement(marker) then destroyElement(marker) end end
+        if task.marker and s.snapObjective then s.snapObjective[task.marker]=nil end
+        for _,marker in pairs({task.blip,task.arrow,task.marker}) do if isElement(marker) then destroyElement(marker) end end
         report()
     end
     local function nearby(player,element)
@@ -2117,7 +2124,12 @@ local function startParallel(s,o,mark)
         for _,task in ipairs(tasks) do
             local action,element = task.spec.action,task.element
             if not task.done then
-                if action == "destroy" and ((task.object and task.object.broken)
+                if task.point then
+                    eachParticipant(s,function(player)
+                        if not task.done and activeMember(s,player)
+                            and atDestination(s,getPedOccupiedVehicle(player) or player,task.point) then complete(task) end
+                    end)
+                elseif action == "destroy" and ((task.object and task.object.broken)
                     or (isElement(element) and task.spec.group == "peds" and isPedDead(element))) then
                     complete(task)
                 elseif not isElement(element) or (task.object and task.object.broken)
@@ -2301,17 +2313,18 @@ function beginObjective(s)
         blip = cur(blip,getElementInterior(el))
         return blip,arrow(s,s.cur,el,height,r,g,b,size)
     end
-    local function destination()
+    local function destination(point)
+        local o=point or o
         if o.marker == "invisible" then return end
         local marker = o.marker or "cylinder"
         local z = o.z - (marker == "cylinder" and 1 or 0)
         local color = D.arrowColors[o.markerColor] or {255,200,0}
-        local made = cur(createMarker(o.x,o.y,z,marker,o.size,color[1],color[2],color[3],145,p))
+        local made = cur(createMarker(o.x,o.y,z,marker,o.size,color[1],color[2],color[3],145,p),o.interior)
         if isElement(made) then
             s.snapObjective = s.snapObjective or {}
             s.snapObjective[made] = {o=o,z=z}
         end
-        cur(createBlip(o.x,o.y,o.z,0,2,color[1],color[2],color[3],255,0,99999,p))
+        return cur(createBlip(o.x,o.y,o.z,0,2,color[1],color[2],color[3],255,0,99999,p),o.interior),made
     end
     local function liveVehicle()
         if isElement(car) and not isVehicleBlown(car) then return true end
@@ -2381,7 +2394,7 @@ function beginObjective(s)
         captureRetryPoint(s,o)
         after(s,100,function() advance(p) end,s.objTimers)
     elseif kind == "parallel" then
-        startParallel(s,o,mark)
+        startParallel(s,o,mark,destination)
     elseif kind == "missionItemCollect" then
         local object = cur(createObject(o.itemModel,o.x,o.y,o.z))
         if not object then return failMission(s,"Could not create the mission item.") end
@@ -2842,7 +2855,7 @@ function beginObjective(s)
             s.moneyNet < 0 and "-" or "+",math.abs(s.moneyNet),s.pays and ", added to the reward when the mission is passed" or ", test run: nothing is paid"))
         after(s,150,function() advance(p) end,s.objTimers)
     elseif kind == "stripWeapons" then
-        eachParticipant(s,function(player) if isElement(player) then takeAllWeapons(player) end end)
+        eachParticipant(s,function(player) if isElement(player) then takeAllWeapons(player); DyomTrunk.setVariants(player,nil) end end)
         after(s,150,function() advance(p) end,s.objTimers)
     elseif kind == "pager" then
         local pager = {text=text,skin=o.pagerSkin,duration=o.seconds*1000,translations=Packages.subtitle(s.package,o.subtitleKey)}
@@ -3068,7 +3081,7 @@ local function snapshot(p)
     local prev = {x=x,y=y,z=z,rot=getPedRotation(p),int=getElementInterior(p),dim=getElementDimension(p),
         skin=getElementModel(p),team=getPlayerTeam(p) or nil,health=getElementHealth(p),armour=getPedArmor(p),walk=getPedWalkingStyle(p),
         frozen=isElementFrozen(p),jetpack=isPedWearingJetpack(p),target=getCameraTarget(p),
-        slot=getPedWeaponSlot(p),weapons={},stats={},clothes={}}
+        slot=getPedWeaponSlot(p),variants=DyomTrunk.variants[p],weapons={},stats={},clothes={}}
     for _, id in ipairs(affectedStats) do prev.stats[id] = getPedStat(p,id) end
     for slot=0,12 do
         local weapon, ammo = getPedWeapon(p,slot),getPedTotalAmmo(p,slot)
@@ -3113,6 +3126,7 @@ local function restorePlayer(p,v)
     setPedWearingJetpack(p,v.jetpack)
     takeAllWeapons(p)
     for _, weapon in ipairs(v.weapons) do giveWeapon(p,weapon[1],weapon[2],false) end
+    DyomTrunk.setVariants(p,v.variants)
     setPedWeaponSlot(p,v.slot)
     -- Native timed fades also ramp GTA audio. Restore the camera immediately,
     -- even when the previous view was still fading out.
@@ -3360,7 +3374,7 @@ end
 local function leaveGuest(s,p,restore,notify)
     Packages.clear(p,"run")
     if s.m.player.customModel and isElement(p) then removeElementData(p,"dyom:missionModel") end
-    if s.m.player.customWeapon and isElement(p) then removeElementData(p,"dyom:weaponVariant") end
+    if isElement(p) then DyomTrunk.setVariants(p,nil) end
     if s.pendingAssets then s.pendingAssets[p]=nil end
     revealGuest(s,p)
     if s.parked and s.parked[p] then
@@ -3417,7 +3431,7 @@ function stopMission(p, restore, silent)
     running[p] = nil
     Assets.cancelReturns(s)
     if s.m.player.customModel and isElement(p) then removeElementData(p,"dyom:missionModel") end
-    if s.m.player.customWeapon and isElement(p) then removeElementData(p,"dyom:weaponVariant") end
+    if isElement(p) then DyomTrunk.setVariants(p,nil) end
     Packages.clear(p,"run")
     if isElement(p) then removeElementData(p,"dyom:incapacitated") end
     returnHost(s)
@@ -3459,7 +3473,7 @@ local function spawnParticipant(s,p,offset)
         return false,"Could not spawn a mission player."
     end
     DyomGame.playing(p)
-    if pl.customWeapon then setElementData(p,"dyom:weaponVariant",{s.dim,pl.customWeapon},true,"deny") end
+    DyomTrunk.setVariants(p,pl.customWeapon and {s.dim,pl.customWeapon} or nil)
     if pl.customModel and not s.guestSkins[p] and not s.teleportSkin then
         setElementData(p,"dyom:missionModel",{s.dim,pl.customModel,skin},true,"deny")
     elseif pl.customModel then
@@ -3565,7 +3579,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
         for _,guest in ipairs(old.members) do
             Packages.clear(guest,"run")
             if old.m.player.customModel then removeElementData(guest,"dyom:missionModel") end
-            if old.m.player.customWeapon then removeElementData(guest,"dyom:weaponVariant") end
+            DyomTrunk.setVariants(guest,nil)
             guests[guest] = nil
             removeElementData(guest,"dyom:incapacitated")
         end
@@ -3836,7 +3850,7 @@ local function keepRejoinSlot(s, p)
         if weapon and weapon > 0 then weapons[#weapons+1] = {weapon,math.max(ammo or 0,1)} end
     end
     s.dropped = s.dropped or {}
-    s.dropped[getPlayerSerial(p)] = {account=accountOf(p),oldPlayer=p,name=getPlayerName(p),expires=getTickCount()+REJOIN_MINUTES*60000,weapons=weapons,
+    s.dropped[getPlayerSerial(p)] = {account=accountOf(p),oldPlayer=p,name=getPlayerName(p),expires=getTickCount()+REJOIN_MINUTES*60000,weapons=weapons,variants=DyomTrunk.variants[p],
         number=s.playerNumbers[p],skin=s.guestSkins[p],armour=getPedArmor(p)}
 end
 
@@ -3886,10 +3900,9 @@ function Assets.admit(s,p,entry,serial)
     local offset = getElementInterior(host) == 0 and 1.5 or 0
     setElementPosition(p,x+math.cos(side)*offset,y+math.sin(side)*offset,z+0.3)
     setElementRotation(p,0,0,rz,"default",true)
-    if #entry.weapons > 0 then
-        takeAllWeapons(p)
-        for _,w in ipairs(entry.weapons) do giveWeapon(p,w[1],w[2],false) end
-    end
+    takeAllWeapons(p)
+    for _,w in ipairs(entry.weapons) do giveWeapon(p,w[1],w[2],false) end
+    DyomTrunk.setVariants(p,entry.variants)
     setElementHealth(p,math.max(1,D.healthLimit(p)*0.5))
     setPedArmor(p,0)
     triggerClientEvent(p,"dyom:playStarted",resourceRoot,s.player,s.members,s.m.name)

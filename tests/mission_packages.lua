@@ -408,6 +408,10 @@ local weaponsOnly={packageFolder=visual,player={weapon=24,customWeapon="24"},obj
 pair("weapons/24_Red","r")
 pair("weapons/24_Unused","u")
 pair("weapons/24","w")
+dofile("vehicle_trunk.lua")
+local trunkRun=P.prepare({packageFolder=visual,player={},objectives={},vehicles={
+    {trunkEnabled=true,trunkItem6="24_red",trunkItem1=24},{trunkEnabled=false,trunkItem1="24_unused"}}})
+assert(#trunkRun.used==2 and trunkRun.visuals.weapons["24_red"] and not trunkRun.visuals.weapons["24_unused"])
 local weaponRun=P.prepare(weaponsOnly)
 assert(#weaponRun.used==4 and weaponRun.visuals.weapons["24"].model==348)
 assert(weaponRun.visuals.weapons["24_red"] and not weaponRun.visuals.weapons["24_unused"])

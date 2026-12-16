@@ -3,6 +3,29 @@ local T = DyomTrunk
 local trunks, sessions, lastOpen = {}, {}, {}
 local nextSession = 0
 
+-- Immutable tags can be shared with retry, rescue and reconnect snapshots.
+T.variants=setmetatable({},{__mode="k"})
+function T.setVariants(player,tag)
+    -- A retry allocates a new mission dimension, including for returning guests.
+    if tag and tag[1]~=getElementDimension(player) then
+        tag={getElementDimension(player),unpack(tag,2)}
+    end
+    if T.variants[player]==tag then return end
+    T.variants[player]=tag
+    if tag then setElementData(player,"dyom:weaponVariant",tag,true,"deny")
+    else removeElementData(player,"dyom:weaponVariant") end
+end
+
+local function replaceVariant(player,slot,item)
+    local old=T.variants[player]
+    local tag={getElementDimension(player)}
+    for i=2,old and #old or 1 do
+        if getSlotFromWeapon(T.base(old[i]))~=slot then tag[#tag+1]=old[i] end
+    end
+    if type(item)=="string" then tag[#tag+1]=item end
+    T.setVariants(player,tag[2] and tag or nil)
+end
+
 local function tell(player, message)
     outputChatBox("[Trunk] "..message,player,255,220,120)
 end
@@ -207,9 +230,11 @@ remote("trunkStore",function(player, token, index, expectedWeapon)
     local amount = T.weaponUsesAmmo(weaponSlot) and (getPedTotalAmmo(player,weaponSlot) or 0) or 1
     if not amount or amount < 1 then return tell(player,"The equipped weapon has no ammo.") end
     if not takeWeapon(player,weapon) then return tell(player,"Could not store this weapon.") end
-    slot.stored = {item=weapon,amount=amount}
+    local item=T.equippedItem(player,weapon,T.variants[player])
+    replaceVariant(player,weaponSlot)
+    slot.stored = {item=item,amount=amount}
     changedSlot(trunk,slot,player)
-    tell(player,T.itemName(weapon).." stored.")
+    tell(player,T.itemName(item).." stored.")
 end)
 
 remote("trunkTake",function(player, token, index, replacement, revision)
@@ -227,10 +252,12 @@ remote("trunkTake",function(player, token, index, replacement, revision)
         local setter = health and setElementHealth or setPedArmor
         granted, message = setter(player,value),("%s +%d"):format(T.itemName(item),math.floor(value-current+0.5))
     else
+        item=T.base(item)
         local weaponSlot = getSlotFromWeapon(item)
         if not weaponSlot then return tell(player,"This weapon has no usable inventory slot.") end
         local previous = getPedWeapon(player,weaponSlot)
-        if previous ~= 0 and previous ~= item and previous ~= replacement then
+        local expected=T.replacement(player,previous,entry.item,T.variants[player])
+        if expected and expected~=replacement then
             return tell(player,"Confirm the weapon replacement.")
         end
         local hasAmmo = T.weaponUsesAmmo(weaponSlot)
@@ -244,7 +271,10 @@ remote("trunkTake",function(player, token, index, replacement, revision)
             or (previous ~= 0 and previous ~= item and weaponSlot >= 3 and weaponSlot <= 5)) then
             setWeaponAmmo(player,item,total)
         end
-        message = T.itemName(item)
+        if granted and (previous~=item or type(entry.item)=="string") then
+            replaceVariant(player,weaponSlot,entry.item)
+        end
+        message = T.itemName(entry.item)
         if hasAmmo then message = ("%s: %d ammo"):format(message,amount) end
     end
     if not granted then return tell(player,"Could not take this item.") end
