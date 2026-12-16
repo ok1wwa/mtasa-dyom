@@ -4,7 +4,7 @@
 
 This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com/wiki/PatrickW) and [Dutchy3010](https://www.youtube.com/user/Dutchy3010)**, the creators of the original **Design Your Own Mission (DYOM)** for GTA: San Andreas.
 
-## What you can do
+## Features
 
 In the editor, you choose where the player starts, place characters, vehicles and objects on the map, and decide what the player has to do. For example, you could start with a cutscene showing a parked car, then ask the player to find it and drive it to a garage.
 
