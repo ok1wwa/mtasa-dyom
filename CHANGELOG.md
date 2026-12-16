@@ -10,6 +10,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - **Start a sequence at an objective.** New actor setting "Start sequence / animation at objective" (editor: Animation group; "When it appears" keeps the old behaviour). The actor's action sequence, or its animation when it has no sequence, waits until that objective begins. A retry keeps the waiting.
 - **"Change group" step.** The action sequence has a new step that moves the actor to another group: a neutral turns into an enemy, an enemy gives up and becomes neutral or friendly, and so on. It waits until a chosen objective has begun and/or a delay has passed (both optional), then the next step follows. As an enemy the actor attacks and notices players like any enemy (which also ends the rest of its sequence when a player is close); "Kill all enemies" objectives that start later count it, and a friend that follows the player starts following. The mission keeps the actor's original group: a retry from an earlier respawn point or a new run starts with it, a change still waiting keeps the time it had left. Add it with "Add group" in the action queue (classic menu: "Add Group Change").
 
+### Fixes
+
+- **Custom weapons show the gun instead of a muzzle flash.** A weapon's .dff holds two parts, the gun and its muzzle flash (on a frame named "gunflash"). The held custom weapon is an object model, which keeps only one part of the file, and it kept the flash: actors and the player held nothing but a muzzle flash. The flash part (any part on a frame whose name contains "flash" or "muzzle") is now taken out of the file before it is loaded, so the gun is what remains. Files without a flash part are loaded as they are.
+
 ## 0.9.5 - Gamemode Foundation
 
 ### Hosting and accounts

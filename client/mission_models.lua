@@ -67,6 +67,8 @@ local function install(dir,base,txd,dff)
     if slot.weapon then
         if not DyomWeaponVariants.prepare(slot) then return end
         slot.id=engineRequestModel("object",1337)
+        -- an object model keeps one part of the clump: without the muzzle flash that is the gun (dff_strip.lua)
+        dff=DyomDff.weaponData(dff)
     else
         slot.id=engineRequestModel(dir=="actors" and "ped" or "vehicle",base)
     end

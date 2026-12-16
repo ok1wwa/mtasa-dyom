@@ -51,7 +51,9 @@ DyomMissionAssets={fetch=function(token,cb)
     if token=="delayed" then delayed=cb else cb(token) end
 end}
 dofile("options.lua")
+function fileOpen() return nil end -- the stubbed asset paths are not files: loaded as they are
 dofile("client/mission_weapons.lua")
+dofile("client/dff_strip.lua")
 dofile("client/mission_models.lua")
 local function drain() while timers[1] do table.remove(timers,1)() end end
 local function frames(n) for _=1,n do events.onClientPreRender() end end
