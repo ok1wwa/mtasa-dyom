@@ -28,6 +28,11 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 - **Moving objects** – Set a gate to slide open or have a platform travel between two rooftops. You choose how fast it moves and where it stops.
 - **Vehicle attachments** – Load a flatbed with crates and position each one by hand. The cargo stays on the truck as it drives around town.
 - **3D sound** – Put a radio on a beach towel and have music play from that spot. It gets quieter as you walk away.
+- **Time and weather** – Start a race on a sunny afternoon and bring in the rain as the drivers reach the hills.
+- **Vehicle trunks** – Stock the trunk of a support car with health packs and armor. You get six slots and can choose how long it takes to refill them.
+- **Mission payouts** – Pay players a bonus for finishing a delivery or take the cost of a rental car out of their reward. Their own cash stays untouched.
+- **Changing sides** – A rival can join your crew halfway through a mission. Pick the objective that triggers the switch.
+- **HUD and field of view** – Switch to a smaller HUD and widen your view for a better look at the road. The game remembers both settings.
 - **Rejoining a mission** – Lost your connection halfway through a co-op session? You have ten minutes to rejoin on the same device with the same account while your friends keep playing.
 - **Automatic backups** – The editor checks for changes every 30 seconds and keeps the five most recent drafts on your computer across all your missions.
 - **Mission library** – Search the server's missions by title or author. If you want to try a different ending to someone else's mission, save your version under a new name.
