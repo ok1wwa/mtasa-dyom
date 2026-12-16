@@ -24,6 +24,11 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 - **Mission timers** – Give players two minutes to catch the last train, or start a stopwatch and see how fast they can get across town.
 - **Wanted levels** – Start a getaway with three stars and set a limit on how many more the player can pick up along the way.
 - **Retry points** – Add a retry point just before a tricky jump. If players miss the landing, they can try again without repeating the drive up the mountain.
+- **Photo assignments** – Give players a description of a car and send them out to find it. They’ll need to snap a photo with the in-game camera to finish the job.
+- **Moving objects** – Set a gate to slide open or have a platform travel between two rooftops. You choose how fast it moves and where it stops.
+- **Vehicle attachments** – Load a flatbed with crates and position each one by hand. The cargo stays on the truck as it drives around town.
+- **3D sound** – Put a radio on a beach towel and have music play from that spot. It gets quieter as you walk away.
+- **Rejoining a mission** – Lost your connection halfway through a co-op session? You have ten minutes to rejoin on the same device with the same account while your friends keep playing.
 - **Automatic backups** – The editor checks for changes every 30 seconds and keeps the five most recent drafts on your computer across all your missions.
 - **Mission library** – Search the server's missions by title or author. If you want to try a different ending to someone else's mission, save your version under a new name.
 
