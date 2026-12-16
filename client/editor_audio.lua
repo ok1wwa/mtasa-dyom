@@ -1,5 +1,30 @@
-function dyomPlayEffect(path)
-    local sound = playSound(path)
+-- Only built-in DYOM cues use these local preferences. Mission audio is separate.
+DyomSounds = {}
+local files = {
+    hover="client/hover.mp3", click="client/click.mp3", checkpoint="client/checkpoint.mp3",
+    openEditor="client/openeditor.wav", missionSaved="client/missionsaved.wav", missionPassed="client/missionpassed.mp3"
+}
+local muted, save = {}
+
+function DyomSounds.start(read,write)
+    save = write
+    for id in pairs(files) do
+        muted[id] = read("sound_"..id) == "false"
+    end
+end
+
+function DyomSounds.enabled(id)
+    return not muted[id]
+end
+
+function DyomSounds.toggle(id)
+    muted[id] = not muted[id]
+    return save("sound_"..id,tostring(not muted[id]))
+end
+
+function dyomPlayEffect(id)
+    if muted[id] then return end
+    local sound = playSound(files[id])
     if sound then setSoundVolume(sound, 0.5) end
     return sound
 end
@@ -7,14 +32,14 @@ end
 -- Respawn advances after 100 ms. Let its cue finish across objective changes.
 addEvent("dyom:respawnSound", true)
 addEventHandler("dyom:respawnSound", resourceRoot, function()
-    if not DyomAudio.globalMuted then dyomPlayEffect("client/checkpoint.mp3") end
+    if not DyomAudio.globalMuted then dyomPlayEffect("checkpoint") end
 end)
 
 -- Keep rapid selections from stacking multiple copies of the sound.
 local clickSound
 function dyomInterfaceClick()
     if isElement(clickSound) then stopSound(clickSound) end
-    clickSound = dyomPlayEffect("client/click.mp3")
+    clickSound = dyomPlayEffect("click")
 end
 
 function dyomEditorClick()
@@ -58,5 +83,5 @@ addEventHandler("onClientRender",root,function()
     previous=target
     if not target then return end
     if isElement(hoverSound) then stopSound(hoverSound) end
-    hoverSound=dyomPlayEffect("client/hover.mp3")
+    hoverSound=dyomPlayEffect("hover")
 end,true,"low-1000")

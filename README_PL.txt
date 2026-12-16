@@ -69,6 +69,10 @@ Ustawienia i skróty
   Domyślnie jest wyłączony i może obniżyć liczbę klatek na sekundę.
   Obie opcje zapisują się lokalnie i są też dostępne w Settings obu wersji edytora.
   Styl menu (Menu style) przełącza edytor między Modern i Classic.
+- Wybierz Ustawienia → Dźwięki, żeby osobno wyciszyć najechanie kursorem,
+  kliknięcie, punkt wznowienia, otwarcie edytora, zapis lub ukończenie misji.
+  Domyślnie wszystkie efekty są włączone. Zmiany działają od razu i nie
+  wpływają na muzykę ani dźwięki dodane przez autora misji.
 - W Ustawieniach menu głównego zmienisz skróty powrotu do menu (F1),
   narzędzi twórcy (F2), testowania misji (F3), wyjścia z misji (F4)
   i menu edytora (U). Kliknij skrót i naciśnij wolny klawisz. Esc anuluje

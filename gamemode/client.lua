@@ -120,9 +120,9 @@ end
 
 function H.loggedIn() return sessionName~=nil end
 function H.coopOpen() return page=="coop" end
-function H.submenuOpen() return invitation~=nil or L.isOpen() or page=="settings" or page=="replay" or H.coopOpen() end
+function H.submenuOpen() return invitation~=nil or L.isOpen() or H.settingsOpen() or page=="replay" or H.coopOpen() end
 function H.inMenu() return page=="menu" or H.submenuOpen() end
-function H.settingsOpen() return page=="settings" end
+function H.settingsOpen() return page=="settings" or page=="sounds" end
 
 local function showPage(id)
     if page=="replay" then closeBrowser() end
@@ -145,6 +145,8 @@ end
 local function back()
     if L.back() or H.coopOpen() and DyomCoop.back() then
         buttons={}
+    elseif page=="sounds" then
+        showPage("settings")
     elseif page=="replay" and R.browser.help then
         R.choose("back",tr)
         buttons={}
@@ -332,9 +334,36 @@ local shortcutRows={
     {"testKey",tr("Test mission","Testuj misję")},
     {"exitKey",tr("Exit mission","Opuść misję")}
 }
+local soundRows={
+    {"hover",tr("Hover","Najechanie kursorem")},
+    {"click",tr("Click","Kliknięcie")},
+    {"checkpoint",tr("Checkpoint","Punkt wznowienia")},
+    {"openEditor",tr("Open editor","Otwarcie edytora")},
+    {"missionSaved",tr("Mission saved","Zapis misji")},
+    {"missionPassed",tr("Mission passed","Ukończenie misji")}
+}
+local function onOff(enabled)
+    return enabled and tr("On","Wł.") or tr("Off","Wył.")
+end
+
+local function drawSounds()
+    local width,height=360,144+#soundRows*44
+    local left,top=drawPanel(width,height,162)
+    ui.title(tr("Sounds","Dźwięki"),left,top,width)
+    for i,entry in ipairs(soundRows) do
+        local y=top+50+(i-1)*44
+        label(entry[2],left,y,width-110,37,white,1.14)
+        button(entry[1],onOff(DyomSounds.enabled(entry[1])),left+width-100,y,100,37,"row")
+    end
+    if settingsMessage then
+        label(settingsMessage,left,top+height-86,width,26,tocolor(255,168,146),1,"center")
+    end
+    backButton(top+height)
+end
+
 local fovDrag
 local function drawSettings()
-    local width,height=360,360+#shortcutRows*44
+    local width,height=360,404+#shortcutRows*44
     local left,top=drawPanel(width,height,162)
     ui.title(tr("Settings","Ustawienia"),left,top,width)
     local size=DyomEditorApi.textScale()
@@ -364,8 +393,9 @@ local function drawSettings()
     dxDrawRectangle(x,(y+17)*scale,w*view.fraction(),3*scale,gold)
     dxDrawRectangle(x+w*view.fraction()-4*scale,(y+10)*scale,8*scale,17*scale,gold)
     label(view.fov().."°",right+116,y,52,37,white,1.14,"center")
-    button("compact",view.compactHud() and tr("On","Wł.") or tr("Off","Wył."),right,
+    button("compact",onOff(view.compactHud()),right,
         row(tr("Compact HUD","Kompaktowy HUD"),#shortcutRows+4),168,37,"row")
+    button("sounds",tr("Sounds","Dźwięki"),left,top+50+(#shortcutRows+4)*44,width,37,"row")
     label(settingsMessage or (choosingKey and tr("Esc to cancel","Esc anuluje wybór") or tr("Text preview","Podgląd tekstu")),
         left,top+height-130,width,26,settingsMessage and tocolor(255,168,146) or gold,1,"center")
     label(tr("Reach the checkpoint.","Dotrzyj do punktu."),left,top+height-104,width,41,white,size/100,"center")
@@ -376,7 +406,8 @@ local function chooseSetting(id)
     settingsMessage=nil
     if DyomEditorApi.shortcut(id) then choosingKey=choosingKey~=id and id; return end
     choosingKey=false
-    if id=="style" then
+    if id=="sounds" then showPage("sounds")
+    elseif id=="style" then
         local style=DyomEditorApi.style()=="classic" and "modern" or "classic"
         preferenceResult(DyomEditorApi.setStyle(style))
     elseif id=="compact" then
@@ -392,7 +423,8 @@ local function drawMenu()
     if blocked() then return end
     if invitation then return drawOffer() end
     if L.isOpen() then return L.draw() end
-    if H.settingsOpen() then return drawSettings() end
+    if page=="sounds" then return drawSounds() end
+    if page=="settings" then return drawSettings() end
     if H.coopOpen() then
         local left,top=drawPanel(ui.width,DyomCoop.height(),162)
         return DyomCoop.draw(ui,left,top)
@@ -445,7 +477,7 @@ addEventHandler("onClientRender",root,function()
     end
     if fovDrag then
         local mx=getCursorPosition()
-        if mx and H.settingsOpen() and not invitation and getKeyState("mouse1") then
+        if mx and page=="settings" and not invitation and getKeyState("mouse1") then
             DyomEditorApi.view.slide((mx*sw-fovDrag.x)/fovDrag.w)
         else
             DyomEditorApi.view.commit()
@@ -461,6 +493,12 @@ end)
 
 local function choose(id)
     if busy then return end
+    -- Apply the click preference before playing feedback for its own button.
+    if page=="sounds" and not invitation and id~="back" then
+        preferenceResult(true,DyomSounds.toggle(id))
+        dyomInterfaceClick()
+        return
+    end
     dyomInterfaceClick()
     if invitation then
         triggerServerEvent("dyom:answerInvite",resourceRoot,invitation.id,id=="accept")

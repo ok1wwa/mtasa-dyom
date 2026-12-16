@@ -63,7 +63,7 @@ addEventHandler("dyom:banner", resourceRoot, function(title, subtitle, duration,
     hud.banner = {title=title,sub=subtitle,t0=getTickCount(),dur=duration or 4000,host=host,ticket=ticket,retryName=retryName}
     hud.banner.passed = title:find("PASSED") ~= nil
     if hud.banner.passed then
-        dyomPlayEffect("client/missionpassed.mp3")
+        dyomPlayEffect("missionPassed")
         passedTexture = passedTexture or dxCreateTexture("client/ui/mission-passed.png", "argb", true, "clamp")
     end
 end)
