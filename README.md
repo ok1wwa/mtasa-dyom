@@ -6,26 +6,26 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 
 ## What Makes MTA:SA DYOM Different
 
-- **Four-player co-op.** Give the team two objectives at once. One player can head to the docks while another drives to the airport. The mission continues once both checkpoints are clear. A solo player can visit both in either order.
-- **DYOM Legacy.** Play original DYOM `.dat` missions with a friend, or let the server pick a random mission online.
-- **Vehicle routes and actor actions.** Record a route by driving it yourself or draw it with the free camera. Preview the route with a ghost car, then have the driver get out at the last stop and continue on foot.
-- **Cutscenes.** Plan a camera move across several points, adjust the zoom along the way and preview the shot in the editor. You can test the scene from that objective without replaying the whole mission.
-- **Free-camera replays.** Watch a chase from the other driver's side or move the camera above an intersection to see how a crash happened. You can change the angle after the run is over.
-- **Custom models and audio.** Two cars can use the same GTA model and still look completely different. Pack your vehicles, skins, images, music, voice lines and translated subtitles into one mission ZIP. Players download the files they need when they join.
+- **Four-player co-op** – Give the team two objectives at once. One player can head to the docks while another drives to the airport. The mission continues once both checkpoints are clear. A solo player can visit both in either order.
+- **DYOM Legacy** – Play original DYOM `.dat` missions with a friend, or let the server pick a random mission online.
+- **Vehicle routes and actor actions** – Record a route by driving it yourself or draw it with the free camera. Preview the route with a ghost car, then have the driver get out at the last stop and continue on foot.
+- **Cutscenes** – Plan a camera move across several points, adjust the zoom along the way and preview the shot in the editor. You can test the scene from that objective without replaying the whole mission.
+- **Free-camera replays** – Watch a chase from the other driver's side or move the camera above an intersection to see how a crash happened. You can change the angle after the run is over.
+- **Custom models and audio** – Two cars can use the same GTA model and still look completely different. Pack your vehicles, skins, images, music, voice lines and translated subtitles into one mission ZIP. Players download the files they need when they join.
 
 ## Core Features
 
-- **Interior browser.** Jump straight into a shop, apartment or casino and place characters and objectives inside. When you're done, return to the spot you left outside.
-- **Character customization.** Pick CJ's clothes, build and walk style. You can also give each actor who uses CJ's model a different outfit.
-- **Pickups.** Leave a health pack along a race route and set how long it takes to reappear. You can also have a character drop a mission item, such as a keycard.
-- **Editor tools.** Fly across the map, teleport to a street and save up to eight locations. During a test, you can see exactly where an objective starts by displaying its trigger area.
-- **Phone calls and pager messages.** Have a contact call the player on the way to a job, then send the new meeting spot by pager.
-- **Passwords.** Hide a clue in the dialogue and let players figure out which word to type. You can turn off the on-screen hints so the answer stays a secret.
-- **Mission timers.** Give players two minutes to catch the last train, or start a stopwatch and see how fast they can get across town.
-- **Wanted levels.** Start a getaway with three stars and set a limit on how many more the player can pick up along the way.
-- **Retry points.** Add a retry point just before a tricky jump. If players miss the landing, they can try again without repeating the drive up the mountain.
-- **Automatic backups.** The editor checks for changes every 30 seconds and keeps the five most recent drafts on your computer across all your missions.
-- **Mission library.** Search the server's missions by title or author. If you want to try a different ending to someone else's mission, save your version under a new name.
+- **Interior browser** – Jump straight into a shop, apartment or casino and place characters and objectives inside. When you're done, return to the spot you left outside.
+- **Character customization** – Pick CJ's clothes, build and walk style. You can also give each actor who uses CJ's model a different outfit.
+- **Pickups** – Leave a health pack along a race route and set how long it takes to reappear. You can also have a character drop a mission item, such as a keycard.
+- **Editor tools** – Fly across the map, teleport to a street and save up to eight locations. During a test, you can see exactly where an objective starts by displaying its trigger area.
+- **Phone calls and pager messages** – Have a contact call the player on the way to a job, then send the new meeting spot by pager.
+- **Passwords** – Hide a clue in the dialogue and let players figure out which word to type. You can turn off the on-screen hints so the answer stays a secret.
+- **Mission timers** – Give players two minutes to catch the last train, or start a stopwatch and see how fast they can get across town.
+- **Wanted levels** – Start a getaway with three stars and set a limit on how many more the player can pick up along the way.
+- **Retry points** – Add a retry point just before a tricky jump. If players miss the landing, they can try again without repeating the drive up the mountain.
+- **Automatic backups** – The editor checks for changes every 30 seconds and keeps the five most recent drafts on your computer across all your missions.
+- **Mission library** – Search the server's missions by title or author. If you want to try a different ending to someone else's mission, save your version under a new name.
 
 ## Download and Documentation
 
