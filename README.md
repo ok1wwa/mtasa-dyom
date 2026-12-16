@@ -4,15 +4,6 @@
 
 This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com/wiki/PatrickW) and [Dutchy3010](https://www.youtube.com/user/Dutchy3010)**, the creators of the original **Design Your Own Mission (DYOM)** for GTA: San Andreas.
 
-## Features
-
-- **Two editor layouts.** Use the mouse to browse models and edit properties, or switch to the classic DYOM menu and use the keyboard.
-- **Mission objectives.** Send instructions by phone or pager, give the player a time limit and set up tasks like taking a photo or delivering a briefcase.
-- **Map editing.** Place objects around San Andreas and choose when they appear or disappear. A gate can block a shortcut until the player delivers the briefcase.
-- **Time, weather and traffic.** Preview the streets at different times of day, change the weather during a mission and control how much traffic is on the road.
-- **Vehicle workshop.** Pick a paint job, change the wheels and license plate, and choose what players will find in the trunk.
-- **Checkpoints.** Save the mission state before a difficult section so players can retry it without starting over.
-
 ## What Makes MTA:SA DYOM Different
 
 - **Four-player co-op.** Give the team two objectives at once. One player can head to the docks while another drives to the airport. The mission continues once both checkpoints are clear. A solo player can visit both in either order.
@@ -21,6 +12,15 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 - **Cutscenes.** Plan a camera move across several points, adjust the zoom along the way and preview the shot in the editor. You can test the scene from that objective without replaying the whole mission.
 - **Free-camera replays.** Watch a chase from the other driver's side or move the camera above an intersection to see how a crash happened. You can change the angle after the run is over.
 - **Custom models and audio.** Two cars can use the same GTA model and still look completely different. Pack your vehicles, skins, images, music, voice lines and translated subtitles into one mission ZIP. Players download the files they need when they join.
+
+## Features
+
+- **Two editor layouts.** Use the mouse to browse models and edit properties, or switch to the classic DYOM menu and use the keyboard.
+- **Mission objectives.** Send instructions by phone or pager, give the player a time limit and set up tasks like taking a photo or delivering a briefcase.
+- **Map editing.** Place objects around San Andreas and choose when they appear or disappear. A gate can block a shortcut until the player delivers the briefcase.
+- **Time, weather and traffic.** Preview the streets at different times of day, change the weather during a mission and control how much traffic is on the road.
+- **Vehicle workshop.** Pick a paint job, change the wheels and license plate, and choose what players will find in the trunk.
+- **Checkpoints.** Save the mission state before a difficult section so players can retry it without starting over.
 
 ## Requirements
 
