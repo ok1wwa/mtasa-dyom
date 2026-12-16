@@ -49,6 +49,11 @@ local vehicles={{name="Patrol car"},{name="Van"}}
 local panel=DyomActorPanel.create(element("parent"),1,{validSkin=function(id)return id>=0 and id<=312 end,vehicles=function() return vehicles end,objectives=function() return {"Reach point","Enter car"} end,patrol=function() end,glue=function() end})
 local actor={name="Guard",model=26,spawn=1,hide=3,survive=2,group="enemy1",weapon=24,ammo=123,vehicle=2,glue=9,attackRadius=6.5,behaviour="PATROL",block="PED",anim="IDLE",x=123.456}
 panel.load(actor)
+assert(panel.read().leaveAfterRoute==false)
+guiCheckBoxSetSelected(panel.fields.leaveAfterRoute.control,true)
+panel.load(assert(panel.read()))
+assert(panel.read().leaveAfterRoute==true)
+panel.load(actor)
 local picker
 DyomAnimationBrowser={open=function(options) picker=options end}
 fire(panel.groups[5].extra,"onClientGUIClick","left","up")

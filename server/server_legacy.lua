@@ -1419,20 +1419,6 @@ DyomGame.on("dyom:legacyPlay",resourceRoot,function(key)
     ;(DyomCore.startForLobby or DyomCore.start)(client,mission,false)
 end)
 
--- Called by server_carrec.lua when a recorded legacy route ends.
-function DyomLegacy.carrecEnded(vehicle)
-    for _,s in pairs(DyomCore.running) do
-        if s.legacy then
-            for _,car in pairs(s.vehs) do
-                if car == vehicle then
-                    if s.vehicleRoutes then s.vehicleRoutes[vehicle] = nil end
-                    return DyomLegacy.routeEnded(s,vehicle)
-                end
-            end
-        end
-    end
-end
-
 -- Called by the runtime when a robotic route ends: actors with the "leave car" animation step out.
 function DyomLegacy.routeEnded(s,vehicle)
     local info = s.m and s.m.legacyInfo

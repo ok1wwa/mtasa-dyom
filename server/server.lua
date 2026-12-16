@@ -1430,6 +1430,19 @@ DyomGame.on("dyom:robotFinished",resourceRoot,function(vehicle,startedAt)
     end
 end)
 
+-- Only natural completion triggers actor exits. Cancelling a route uses stopVehicleRoute directly.
+function DyomCore.finishVehicleRoute(s,vehicle)
+    stopVehicleRoute(s,vehicle)
+    if s.legacy then return DyomLegacy.routeEnded(s,vehicle) end
+    for id,ped in pairs(s.peds) do
+        local row = s.m.peds[id]
+        if row and row.leaveAfterRoute and isElement(ped) and not isPedDead(ped)
+            and getPedOccupiedVehicle(ped) == vehicle then
+            if setPedExitVehicle then setPedExitVehicle(ped) else removePedFromVehicle(ped) end
+        end
+    end
+end
+
 local function advanceVehicleRoute(s,vehicle,route)
     if not isElement(vehicle) or isVehicleBlown(vehicle) then return stopVehicleRoute(s,vehicle) end
     local driver = getVehicleOccupant(vehicle,0)
@@ -1447,8 +1460,7 @@ local function advanceVehicleRoute(s,vehicle,route)
             -- a driven car brakes to a stop on its last point; physics may leave it a few metres short
             if route.finished and (x-last[1])^2+(y-last[2])^2 <= (route.drive and 49 or 9) then
                 if route.air then setElementFrozen(vehicle,true); setElementData(vehicle,"dyom:airHold",true,false) end
-                stopVehicleRoute(s,vehicle)
-                if DyomLegacy and DyomLegacy.routeEnded then DyomLegacy.routeEnded(s,vehicle) end
+                DyomCore.finishVehicleRoute(s,vehicle)
             end
         end
         return

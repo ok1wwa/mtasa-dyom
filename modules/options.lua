@@ -282,6 +282,7 @@ D.peds = fields(stage(true),position,{
     b("dual","Akimbo (22, 26, 28, 32)"),
     n("vehicle","Put in a vehicle (ID, 0 = none)",0,0,50),
     n("seat","Seat",0,0,8),
+    b("leaveAfterRoute","Leave car after route finishes"),
     n("glue","Glue to vehicle (ID, 0 = none)",0,0,50),
 },glueOffsets,anim)
 

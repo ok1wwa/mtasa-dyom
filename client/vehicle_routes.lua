@@ -332,7 +332,7 @@ addEventHandler("onClientPreRender", root, function(ms)
                         setElementPosition(vehicle, f[2], f[3], routeHeight(vehicle,pb,f[2],f[3],f[4]), false)
                         setElementRotation(vehicle, f[5], f[6], f[7])
                     end
-                    -- The server clock finishes the route and runs Legacy exit actions.
+                    -- The server clock finishes the route and runs actor exit actions.
                     stopCarrecLocal(vehicle, true, false)
                 elseif isElementStreamedIn(vehicle) then
                     local sampleT = pb.loop and (rawElapsed % dur) or rawElapsed
