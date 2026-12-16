@@ -13,7 +13,7 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 - **Free-camera replays.** Watch a chase from the other driver's side or move the camera above an intersection to see how a crash happened. You can change the angle after the run is over.
 - **Custom models and audio.** Two cars can use the same GTA model and still look completely different. Pack your vehicles, skins, images, music, voice lines and translated subtitles into one mission ZIP. Players download the files they need when they join.
 
-## Features
+## Core Features
 
 - **Two editor layouts.** Use the mouse to browse models and edit properties, or switch to the classic DYOM menu and use the keyboard.
 - **Mission objectives.** Send instructions by phone or pager, give the player a time limit and set up tasks like taking a photo or delivering a briefcase.
