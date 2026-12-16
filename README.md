@@ -4,6 +4,15 @@
 
 This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com/wiki/PatrickW) and [Dutchy3010](https://www.youtube.com/user/Dutchy3010)**, the creators of the original **Design Your Own Mission (DYOM)** for GTA: San Andreas.
 
+## Features
+
+- **Two editor layouts.** Use the mouse to browse models and edit properties, or switch to the classic DYOM menu and use the keyboard.
+- **Mission objectives.** Send instructions by phone or pager, give the player a time limit and set up tasks like taking a photo or delivering a briefcase.
+- **Map editing.** Place objects around San Andreas and choose when they appear or disappear. A gate can block a shortcut until the player delivers the briefcase.
+- **Time, weather and traffic.** Preview the streets at different times of day, change the weather during a mission and control how much traffic is on the road.
+- **Vehicle workshop.** Pick a paint job, change the wheels and license plate, and choose what players will find in the trunk.
+- **Checkpoints.** Save the mission state before a difficult section so players can retry it without starting over.
+
 ## What Makes MTA:SA DYOM Different
 
 - **Four-player co-op.** Give the team two objectives at once. One player can head to the docks while another drives to the airport. The mission continues once both checkpoints are clear. A solo player can visit both in either order.
