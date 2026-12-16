@@ -96,6 +96,13 @@ Tworzenie misji
   wcześniejszą pogodę, czas i tempo zegara.
 - W Pick-ups → General zmienisz skalę przedmiotu od 0,1 do 5 z podglądem
   na żywo. Ustawienie działa w misjach solo i w kooperacji.
+- W Pick-ups umieść np. teczkę (Briefcase) lub kartę dostępu (Keycard).
+  W Actors → General → Drop pick-up on death wybierz jej numer. W menu
+  klasycznym znajdziesz tę opcję w Edit Actor. Przedmiot pojawi się
+  w miejscu śmierci aktora. Każdy pick-up możesz przypisać jednemu aktorowi.
+  W celu Collect pick-ups wybierz ten sam numer. Jeśli gracz ma najpierw
+  zrobić zdjęcie, ustaw pojawienie się przedmiotu na cel następujący
+  po Photograph dead actor. Przy ustawieniu 0 przedmiot wypadnie od razu.
 - Show picture i podgląd w edytorze odtwarzają animowane GIF-y z plików
   misji oraz linków internetowych.
 - W obu edytorach możesz dobrać ubrania CJ-a dla aktorów ze skórką 0.

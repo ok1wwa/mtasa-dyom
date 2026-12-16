@@ -255,6 +255,7 @@ D.peds = fields(stage(true),position,{
     n("health","Health",100,1,200),
     n("weapon","Weapon",0,0,46),n("ammo","Ammo",500,0,9999),
     b("dropWeapon","Drop weapon on death",false),
+    n("dropPickup","Drop pick-up on death",0,0,20),
     b("randomSkin","Random skin each run",false),
     b("randomWeapon","Random weapon each run",false),
     n("accuracy","Accuracy (%)",30,0,100),
@@ -874,8 +875,19 @@ function D.checkMission(m)
             end
         end
     end
-    local occupied = {}
+    local occupied, carriers = {}, {}
     for index, ped in ipairs(m.peds) do
+        local id = ped.dropPickup or 0
+        if id > 0 then
+            local pickup = m.pickups[id]
+            if not pickup then return false,("Actor ID %d refers to missing pick-up #%d."):format(index,id) end
+            if carriers[id] then return false,("Pick-up #%d already belongs to actor #%d."):format(id,carriers[id]) end
+            local last = math.min(ped.hide > 0 and ped.hide or #m.objectives, pickup.hide > 0 and pickup.hide or #m.objectives)
+            if ped.mustSurvive or ped.spawn > last or (ped.survive or 0) > 0 and ped.survive >= last then
+                return false,("Actor ID %d cannot drop pick-up #%d during its active stages."):format(index,id)
+            end
+            carriers[id] = index
+        end
         if not D.validActorBehaviour(ped.group,ped.behaviour) then
             return false,("Actor ID %d has a behaviour that does not match its group."):format(index)
         end
@@ -1026,6 +1038,10 @@ function D.checkMission(m)
             local ids = D.ids(o.pickups,math.max(20,#m.pickups))
             if not ids or (#ids == 0 and o.type == "collectSet") then return invalid("Enter pick-up numbers separated by commas.") end
             for _, id in ipairs(ids) do
+                local carrier = m.peds[carriers[id]]
+                if carrier and (carrier.spawn > i or (carrier.survive or 0) >= i) then
+                    return invalid(("Actor #%d cannot drop pick-up #%d yet."):format(carriers[id],id))
+                end
                 if not mayHaveCollected[id] and not D.inStage(m.pickups[id],i) then
                     return invalid("A pick-up is unavailable and was not required on an earlier stage.")
                 end

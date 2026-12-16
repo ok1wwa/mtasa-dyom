@@ -254,6 +254,9 @@ local function crosshairPos()
 end
 
 local function spliceRows(group,index,insert,remove)
+    if group=="pickups" and gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then
+        return say("Apply or cancel actor changes first.")
+    end
     local ids,err,nextClipboard,encoded = W.splice(missionRowsByGroup(),group,index,insert,remove,clipboard)
     if not ids then say(err); return end
     if clipboard and not nextClipboard then say("Clipboard cleared because a referenced row was removed.") end
@@ -422,7 +425,7 @@ local function placeObject()
         local weapon = pickupDraft.weapon
         x,y,z = getElementPosition(placementVehicle)
         M.pickups[#M.pickups+1] = {x=x,y=y,z=z,rot=placementRotation,interior=interior,
-            kind=weapon>0 and "weapon" or (pickupDraft.kind or "object"),model=pickupDraft.model,
+            kind=weapon>0 and "weapon" or (pickupDraft.kind or "object"),model=pickupDraft.model,name=pickupDraft.name,
             weapon=weapon>0 and weapon or 28,customWeapon=pickupDraft.customWeapon,ammo=pickupDraft.ammo,spawn=spawn}
     elseif editor.placement then
         if #M.objectives >= 100 then return say("Objective limit reached.") end
@@ -566,7 +569,7 @@ local function objectivePoint(o)
     if D.vehicleTargets[o.type] then return M.vehicles[o.target] end
     if o.type == "collectSet" then
         local ids = D.ids(o.pickups or "",20)
-        if ids and ids[1] then return M.pickups[ids[1]] end
+        if ids and ids[1] then return M.peds[W.pickupCarrier(M.peds,ids[1])] or M.pickups[ids[1]] end
     end
 end
 
@@ -1059,6 +1062,12 @@ local function editEntity(group,index,title)
     end
     local fields = {}
     for _,field in ipairs(D[group]) do
+        if field.key=="dropPickup" then
+            field=W.copy(field)
+            local ids,labels=W.dropChoices(M.peds,M.pickups,row)
+            field.values=ids
+            field.optionLabel=function(id) return labels[id] end
+        end
         if field.key ~= "patrolPath" and field.key ~= "drivePath" then fields[#fields+1] = field end
     end
     local function apply(values)
@@ -1575,7 +1584,7 @@ local function stageText(row)
     return tostring(row.spawn or 0)
 end
 
-function gui.pickupRow(pk)
+function gui.pickupRow(pk,id)
     local kind,model,name = pk.kind,pk.model,pk.name
     if kind == "weapon" then
         model = D.weaponModel(pk.weapon)
@@ -1587,7 +1596,10 @@ function gui.pickupRow(pk)
         model = ({health=1240,bribe=1247,jetpack=370})[kind]
         if not name or name == "Pick-up" then name = kind:gsub("^%l",string.upper) end
     end
-    return {kind=kind,model=model,caption=("%s [%s]"):format(name or "Pick-up",tostring(model or "-")),stage=stageText(pk)}
+    local caption=("%s [%s]"):format(name or "Pick-up",tostring(model or "-"))
+    local carrier=W.pickupCarrier(M.peds,id)
+    if carrier then caption=caption.." · Actor #"..carrier end
+    return {kind=kind,model=model,caption=caption,stage=stageText(pk)}
 end
 
 local function refreshStats()
@@ -1655,7 +1667,7 @@ function refresh(skipHistory)
     if gui.filterVehicles then gui.filterVehicles(false) end
     local pickups = {}
     for i, pk in ipairs(M.pickups) do
-        pickups[i] = gui.pickupRow(pk)
+        pickups[i] = gui.pickupRow(pk,i)
     end
     layout.setPickups(pickups)
 
@@ -1778,7 +1790,7 @@ end
 -- Mouse drag in a mission list: move the dragged rows so they sit after `boundary` rows.
 local movableGroups = {objectives=true,peds=true,vehicles=true,pickups=true}
 layout.onRowMove = function(page,row,boundary)
-    if page==layout.actors and gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
+    if (page==layout.actors or page==layout.pickups) and gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
     if page==layout.vehicles and gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
     local group = rowGroups[page]
     if not group or not movableGroups[group] or editor.testing then return end
@@ -1884,9 +1896,12 @@ local function insertCopies(group,anchor,rows,verb)
     if group == "objectives" and not prepareObjectiveCopies(rows) then
         return say("No free mission item ID is available.")
     end
-    local detached
+    local detached,removedDrop
     if group == "peds" then
         for _,copy in ipairs(rows) do
+            if W.pickupCarrier(M.peds,copy.dropPickup) then
+                copy.dropPickup,removedDrop=0,true
+            end
             if (copy.vehicle or 0) > 0 then
                 for _,other in ipairs(M.peds) do
                     local first,lastStage = copy.spawn or 0,copy.hide or 0
@@ -1912,6 +1927,7 @@ local function insertCopies(group,anchor,rows,verb)
     local location = anchor > 0 and ("below ID %d"):format(anchor) or "into the empty list"
     say(("%s %d row(s) %s."):format(verb,#ids,location))
     if detached then say("A copied actor starts on foot because its vehicle seat is already occupied.") end
+    if removedDrop then say("The original actor keeps the pick-up. Choose another one for the copy.") end
     return true
 end
 
@@ -2224,6 +2240,7 @@ local function buildActorPanel(tActors,scale)
     actorOptions = {
         validSkin=function(id) return validPlayerSkins[id] end,
         vehicles=function() return M.vehicles end,
+        dropChoices=function(actor) return W.dropChoices(M.peds,M.pickups,actor) end,
         objectives=function()
             local result={}
             for i,objective in ipairs(M.objectives) do result[i]=describe(objective) end
@@ -2312,7 +2329,7 @@ local function buildActorPanel(tActors,scale)
             actorPanel.load(actor)
             actorSkin=actor and actor.model or 0
         elseif not actorPanel.dirty then
-            actorPanel.refreshVehicles(actor)
+            actorPanel.refreshTargets(actor)
             actorPanel.refreshObjectives(actor)
         end
     end
@@ -2410,6 +2427,8 @@ local function buildPickups(page)
         {name="Armour",model=1242,weapon=0,kind="armour"},
         {name="Police bribe (-1 star)",model=1247,weapon=0,kind="bribe"},
         {name="Jetpack",model=370,weapon=0,kind="jetpack"},
+        {name="Briefcase",model=1210,weapon=0,kind="object"},
+        {name="Keycard",model=1581,weapon=0,kind="object"},
         {name="Money",model=1212,weapon=0},
         {name="Information",model=1239,weapon=0},
         {name="Property for sale",model=1273,weapon=0},
@@ -2436,7 +2455,8 @@ local function buildPickups(page)
     end
     gui.refreshPickupChoices()
     function gui.setPickupDraft(choice,ammo,spawn)
-        pickupDraft={model=choice.model,weapon=choice.weapon or 0,customWeapon=choice.customWeapon,ammo=ammo or 500,spawn=spawn or 0,kind=choice.kind}
+        pickupDraft={model=choice.model,weapon=choice.weapon or 0,customWeapon=choice.customWeapon,ammo=ammo or 500,
+            spawn=spawn or 0,kind=choice.kind,name=choice.kind=="object" and choice.name or nil}
     end
     local function browse()
         local items,choices={},gui.pickupChoices
@@ -2499,7 +2519,7 @@ local function buildPickups(page)
     layout.pickupDraft=function(id)
         local draft=form.draftRow(id)
         if draft then
-            local row=gui.pickupRow(draft)
+            local row=gui.pickupRow(draft,id)
             return {[2]=row.stage,[3]=row.caption}
         end
     end

@@ -1,5 +1,7 @@
 -- Run from the repository root with Lua 5.1.
 dofile("modules/options.lua")
+dofile("modules/objects.lua")
+dofile("client/editor_workflow.lua")
 local function element(kind,parent,text)
     local e={kind=kind,parent=parent,text=text or "",visible=true,enabled=true,handlers={},children={}}
     if parent then parent.children[#parent.children+1]=e end
@@ -46,8 +48,19 @@ function getClothesByTypeIndex(slot,index) if index==0 then return "tex"..slot,"
 dofile("client/inspector.lua")
 dofile("client/editor_actor_panel.lua")
 local vehicles={{name="Patrol car"},{name="Van"}}
-local panel=DyomActorPanel.create(element("parent"),1,{validSkin=function(id)return id>=0 and id<=312 end,vehicles=function() return vehicles end,objectives=function() return {"Reach point","Enter car"} end,patrol=function() end,glue=function() end})
+local function dropChoices(actor)
+    return DyomEditorWorkflow.dropChoices({{dropPickup=1},actor},{{name="Keycard"},{name="Briefcase",model=1210}},actor)
+end
+local panel=DyomActorPanel.create(element("parent"),1,{validSkin=function(id)return id>=0 and id<=312 end,vehicles=function() return vehicles end,dropChoices=dropChoices,objectives=function() return {"Reach point","Enter car"} end,patrol=function() end,glue=function() end})
 local actor={name="Guard",model=26,spawn=1,hide=3,survive=2,group="enemy1",weapon=24,ammo=123,vehicle=2,glue=9,attackRadius=6.5,behaviour="PATROL",block="PED",anim="IDLE",x=123.456}
+panel.load(actor)
+local drop=panel.fields.dropPickup.control
+assert(panel.read().dropPickup==0 and drop.items[1]=="None" and drop.items[2]=="2: Briefcase [1210]")
+guiComboBoxSetSelected(drop,1)
+fire(drop,"onClientGUIComboBoxAccepted")
+assert(panel.dirty and panel.draft.dropPickup==2 and not actor.dropPickup)
+panel.load(panel.read())
+assert(panel.read().dropPickup==2 and not panel.read().dropWeapon)
 panel.load(actor)
 assert(panel.read().leaveAfterRoute==false)
 guiCheckBoxSetSelected(panel.fields.leaveAfterRoute.control,true)

@@ -52,6 +52,12 @@ Press **F2** while editing or testing your draft. In either editor style, drag t
 
 F3 suspends preview settings. Tools can be enabled separately during a draft test. F4 restores the editor settings. Neither Developer Tools nor the manual Jetpack switch requires Admin.
 
+### Actor pick-up drops
+
+Place a pick-up such as **Briefcase** or **Keycard** in **Pick-ups**. Select its ID under **Actors → General → Drop pick-up on death** or **Edit Actor** in Classic. Each pick-up can belong to one actor. It appears where the actor dies, and each co-op player can collect it. Use the same ID in **Collect pick-ups** or a checkpoint.
+
+Leave the pick-up's spawn stage at 0 for an immediate drop. To require a photo first, set the spawn stage to the objective after **Photograph dead actor**. The pick-up keeps its hide and respawn settings.
+
 ### Key input objective
 
 In **Add objective → Optional → Events → Key input**, choose **Press key** or **Type letters**. The second mode accepts 1–16 letters A–Z, without case sensitivity. An incorrect letter resets progress. Disable **Show letters on HUD** to give your own clue in the objective text. The usual time limit applies. One active player can complete the step for the team. Only the completed answer is submitted.

@@ -5,6 +5,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Actor pick-up drops
+
+- Both editors let you assign a pick-up to an actor with **Drop pick-up on death**. The pick-up appears at the death location once its spawn stage starts. The **Briefcase** and **Keycard** presets are available in the pick-up list.
+
 ### Time, weather and objective text
 
 - **The clock runs during missions.** A mission starts at its hour and minute and time then passes normally (one game minute per second); a "Change environment" objective sets a new time that also keeps running. The editor preview still holds the chosen hour still.

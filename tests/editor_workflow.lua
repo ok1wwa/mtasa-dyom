@@ -15,6 +15,13 @@ local function object()
 end
 
 local m = mission()
+m.peds={{dropPickup=2}}
+m.pickups={{},{}}
+assert(W.reorder(m,"pickups",{2,1}) and m.peds[1].dropPickup==1)
+assert(W.splice(m,"pickups",1,{{}},{}) and m.peds[1].dropPickup==2)
+assert(not W.splice(m,"pickups",2,{}, {[2]=true}))
+
+m = mission()
 local warp = {type="warp",warpPlayer="separate",target=1,warpVehicle2=3,warpVehicle3=0,warpVehicle4=2}
 m.objectives = {warp}
 m.vehicles = {{},{},{}}

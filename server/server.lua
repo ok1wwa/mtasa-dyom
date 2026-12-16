@@ -857,7 +857,7 @@ end
 
 local function clearCur(s)
     s.cutsceneLoaded=nil
-    s.pickupPointers, s.objectiveInteract = {}, nil
+    s.pickupPointers, s.markDrop, s.objectiveInteract = {}, nil, nil
     if isElement(s.animationActor) then
         actorAnimation(s.animationActor)
         removeElementData(s.animationActor,"dyom:scriptedAnim")
@@ -1556,12 +1556,51 @@ DyomGame.on("dyom:holdRelease",resourceRoot,function(ped)
 end)
 addEventHandler("onPedDamage",root,function() releaseHold(source) end)
 
+local function copyFields(row)
+    local copy = {}
+    for key,value in pairs(row) do copy[key] = value end
+    return copy
+end
+
+local function placeMissionPickup(s,id)
+    -- A reserved ID stays hidden until both the carrier is dead and the spawn stage has begun.
+    local row = s.pickupDrops[id]
+    if row == false then return true end
+    row = row or s.m.pickups[id]
+    local element = startPickup(s,row,id)
+    if not element then return false,("Cannot create pick-up #%d."):format(id) end
+    s.pickups[id] = element
+    if row.arrow then
+        local color = D.arrowColors[row.arrowColor] or {255,220,100}
+        local marker = arrow(s,s.all,element,1.2,color[1],color[2],color[3],row.arrowSize)
+        s.marks.pickups[id] = marker
+        local collected = s.restoring and row.respawn == 0 and s.collected[id]
+        if s.personalPickups and collected and isElement(marker) then
+            for player in pairs(collected) do if isElement(player) then setElementVisibleTo(marker,player,false) end end
+        end
+    end
+    if s.markDrop then s.markDrop(id) end
+    return true
+end
+
+local function dropActorPickup(s,ped,id)
+    if s.pickupDrops[id] ~= false or running[s.player] ~= s or s.failed or s.done then return end
+    -- Keep the death position even if the actor disappears before the pick-up's spawn stage.
+    local row = copyFields(s.m.pickups[id])
+    row.x,row.y,row.z = getElementPosition(ped)
+    row.interior = getElementInterior(ped)
+    s.pickupDrops[id] = row
+    if D.inStage(row,s.idx) then
+        local ok,reason = placeMissionPickup(s,id)
+        if not ok then failMission(s,reason) end
+    end
+end
+
 local function updateStage(s,index,restored)
     local created = {}
     local groups = {
         {"vehicles",s.vehs,startVehicle,2.5,{110,210,255}},
         {"peds",s.peds,startActor,2.4,{255,100,80}},
-        {"pickups",s.pickups,startPickup,1.2,{255,220,100}},
     }
     for _, group in ipairs(groups) do
         local key, elements, constructor, height, rgb = unpack(group)
@@ -1578,8 +1617,7 @@ local function updateStage(s,index,restored)
             elseif (restored and restored[key][id]) or (not restored and row.spawn == index) then
                 local spec = row
                 if restored and key == "peds" then
-                    spec = {}
-                    for k,v in pairs(row) do spec[k] = v end
+                    spec = copyFields(row)
                     spec.vehicle = 0
                 end
                 element = constructor(s,spec,id)
@@ -1590,10 +1628,6 @@ local function updateStage(s,index,restored)
                     local color = D.arrowColors[row.arrowColor] or rgb
                     local marker = arrow(s,s.all,element,height,color[1],color[2],color[3],row.arrowSize)
                     s.marks[key][id] = marker
-                    local collected = restored and key == "pickups" and row.respawn == 0 and s.collected[id]
-                    if s.personalPickups and collected and isElement(marker) then
-                        for player in pairs(collected) do if isElement(player) then setElementVisibleTo(marker,player,false) end end
-                    end
                 end
                 if key == "peds" then
                     addEventHandler("onPedWasted",element,function()
@@ -1601,8 +1635,9 @@ local function updateStage(s,index,restored)
                         if s.restoring then return end
                         if row.mustSurvive or (row.survive > 0 and s.idx <= row.survive) then
                             failMission(s,"Actor has been killed")
-                        elseif row.dropWeapon then
-                            dropActorWeapon(s,element,row)
+                        else
+                            if row.dropWeapon then dropActorWeapon(s,element,row) end
+                            if (row.dropPickup or 0)>0 then dropActorPickup(s,element,row.dropPickup) end
                         end
                     end)
                 elseif key == "vehicles" and row.survive > 0 then
@@ -1611,6 +1646,15 @@ local function updateStage(s,index,restored)
                     end)
                 end
             end
+        end
+    end
+    for id,row in ipairs(s.m.pickups) do
+        if row.hide > 0 and row.hide < index then
+            if isElement(s.pickups[id]) then destroyElement(s.pickups[id]) end
+            if isElement(s.marks.pickups[id]) then destroyElement(s.marks.pickups[id]) end
+        elseif (restored and restored.pickups[id]) or (not restored and row.spawn == index) then
+            local ok,reason = placeMissionPickup(s,id)
+            if not ok then return false,reason end
         end
     end
     holdOnObjects(s,created)
@@ -2456,7 +2500,7 @@ function beginObjective(s)
         triggerClientEvent(audience(s),"dyom:objectiveSound",resourceRoot,Packages.source(s.package,o.sound),o.soundVolume or 50,o.soundLoop == true)
     end
     local function markPickups(ids)
-        for _,id in ipairs(ids) do
+        local function markOne(id)
             local pickup = s.pickups[id]
             if isElement(pickup) and (s.personalPickups or not s.collected[id]) then
                 local blip,pointer = mark(pickup,0,200,255,0.9,0.35)
@@ -2471,6 +2515,12 @@ function beginObjective(s)
                         end
                     end)
                 end
+            end
+        end
+        for _,id in ipairs(ids) do markOne(id) end
+        s.markDrop = function(dropped)
+            for _,id in ipairs(ids) do
+                if id == dropped then return markOne(id) end
             end
         end
     end
@@ -3243,12 +3293,6 @@ local function restorePlayer(p,v)
     setCameraTarget(p,isElement(v.target) and v.target or p)
 end
 
-local function copyFields(row)
-    local copy = {}
-    for key,value in pairs(row) do copy[key] = value end
-    return copy
-end
-
 local function entityState(element)
     local x,y,z = getElementPosition(element)
     return {x=x,y=y,z=z,interior=getElementInterior(element),health=getElementHealth(element),
@@ -3277,7 +3321,7 @@ end
 captureRetryPoint = function(s,o)
     local point = {name=o.retryName ~= "" and o.retryName or ("Objective %d"):format(s.idx),
         index=s.idx,teleportSkin=s.teleportSkin,moneyNet=s.moneyNet,personalPickups=s.personalPickups,players={},vehicles={},peds={},pickups={},items={},collected={},env=copyFields(s.env),
-        objects=DyomObjects.captureRunState(s.player),
+        pickupDrops=copyFields(s.pickupDrops),objects=DyomObjects.captureRunState(s.player),
         clock=s.clock and {elapsed=clockElapsed(s),total=s.clock.total,off=s.clock.off,mode=s.clock.mode} or nil}
     local now = getTickCount()
     for id,car in pairs(s.vehs) do
@@ -3701,11 +3745,18 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
     clearLobby(p)
     local s = {legacy=m.legacy,player=p,m=m,package=package or m.packageFolder and Packages.prepare(m),dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
         members=participants,playerNumbers=playerNumbers,assignedCars={},guestPrevious=guestPrevious or {},guestSkins=guestSkins or {},
-        hidden={},movementTick={},downed={},
+        hidden={},movementTick={},downed={},pickupDrops={},
         personalPickups=#participants > 0 or (point and point.personalPickups),pickupPointers={},followBoard={},followPassengers={},
         moneyNet=point and point.moneyNet or 0,items={},rescues={},env=point and copyFields(point.env) or {weather=m.weather,hour=m.hour,minute=m.player.minute},
         all={},cur={},timers={},objTimers={},peds={},vehs={},pickups={},collected={},routeDrivers={},vehicleRoutes={},actorActions={},alerted={},groupNow={},
         marks={peds={},vehicles={},pickups={}},dropped=dropped}   -- a retry keeps the rejoin slots
+    if point and point.pickupDrops then
+        s.pickupDrops=copyFields(point.pickupDrops)
+    else
+        for _,ped in ipairs(m.peds) do
+            if (ped.dropPickup or 0)>0 then s.pickupDrops[ped.dropPickup]=false end
+        end
+    end
     s.draftTest=draftTest==true and not pays and #participants==0
     s.teleportSkin=point and point.teleportSkin
     running[p] = s

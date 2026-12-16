@@ -3,7 +3,7 @@ DyomActorPanel = {}
 local D = DyomOptions
 
 local groups = {
-    {name="General", keys={"name","group","health","mustSurvive","survive","spawn","hide","arrow","arrowSize","arrowColor","bar","model","clothes"}},
+    {name="General", keys={"name","group","health","mustSurvive","survive","dropPickup","spawn","hide","arrow","arrowSize","arrowColor","bar","model","clothes"}},
     {name="Combat settings", keys={"weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
     {name="Behaviour", keys={"behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","routeSight","follow"}},
     {name="Vehicle settings", keys={"driveMode","followVehicle","vehicleFire","vehicle","seat","leaveAfterRoute","glue","glueX","glueY","glueZ","glueRx","glueRy","glueRz"}},
@@ -158,7 +158,7 @@ function DyomActorPanel.create(parent,scale,options)
                 row.control=guiCreateComboBox(172*scale,0,175*scale,150*scale,"",false,pane)
                 row.item=guiCreateComboBox(172*scale,0,175*scale,150*scale,"",false,pane)
                 row.read,row.load=dyomBindClothingMenus(row.control,row.item,"",function() fieldChanged(key,row) end)
-            elseif field.values or key=="seat" or key=="weapon" or key=="vehicle" or key=="glue" or key=="spawn" or key=="hide" or key=="survive" or key=="actionStart" then
+            elseif field.values or key=="seat" or key=="weapon" or key=="vehicle" or key=="glue" or key=="dropPickup" or key=="spawn" or key=="hide" or key=="survive" or key=="actionStart" then
                 row.values=field.values or {}
                 if key=="seat" then for i=0,8 do row.values[#row.values+1]=i end end
                 row.control=guiCreateComboBox(172*scale,0,175*scale,(key=="shootPreset" and 85 or 150)*scale,"",false,pane)
@@ -247,7 +247,15 @@ function DyomActorPanel.create(parent,scale,options)
             end
         end
     end
-    function panel.refreshVehicles(actor)
+    function panel.refreshTargets(actor)
+        local drop=panel.fields.dropPickup
+        local labels
+        drop.values,labels=options.dropChoices(actor)
+        guiComboBoxClear(drop.control)
+        for i,id in ipairs(drop.values) do
+            guiComboBoxAddItem(drop.control,labels[id])
+            if id==(actor and actor.dropPickup or 0) then guiComboBoxSetSelected(drop.control,i-1) end
+        end
         for _,key in ipairs({"vehicle","glue"}) do
             local row=panel.fields[key]
             local selected=tonumber(actor and actor[key]) or 0
@@ -300,7 +308,7 @@ function DyomActorPanel.create(parent,scale,options)
         panel.actor=actor
         panel.draft=actor and setmetatable({},{__index=actor})
         panel.loading=true
-        panel.refreshVehicles(actor)
+        panel.refreshTargets(actor)
         panel.refreshObjectives(actor)
         for key,row in pairs(panel.fields) do
             local value=actor and actor[key]

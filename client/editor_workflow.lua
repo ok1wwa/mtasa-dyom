@@ -67,6 +67,30 @@ local function targetLabel(group,id,row)
     return ("%d: %s%s"):format(id,name,row.model and (" ["..row.model.."]") or "")
 end
 
+function W.pickupCarrier(peds,id)
+    if not id or id==0 then return end
+    for index,ped in ipairs(peds) do
+        if ped.dropPickup==id then return index end
+    end
+end
+
+function W.dropChoices(peds,pickups,actor)
+    local ids,labels = {0},{[0]="None"}
+    for id,row in ipairs(pickups) do
+        local carrier=W.pickupCarrier(peds,id)
+        if not carrier or peds[carrier]==actor then
+            ids[#ids+1]=id
+            labels[id]=targetLabel("pickups",id,row)
+        end
+    end
+    local current=actor and actor.dropPickup or 0
+    if not labels[current] then
+        ids[#ids+1]=current
+        labels[current]=targetLabel("pickups",current)
+    end
+    return ids,labels
+end
+
 local function targetChoices(field,group,rows,current,zero,breakable)
     local labels = {[0]=zero}
     -- Classic menu cycles the same table even after changing a parallel task.
@@ -212,7 +236,11 @@ local function references(kind,row,visit)
         end
     else
         for _,field in ipairs({"spawn","hide","survive"}) do visit("objectives",field) end
-        if kind == "peds" then visit("vehicles","vehicle"); visit("vehicles","glue") end
+        if kind == "peds" then
+            visit("vehicles","vehicle")
+            visit("vehicles","glue")
+            visit("pickups","dropPickup")
+        end
         if kind == "objects" then visit("vehicles","car") end
     end
 end

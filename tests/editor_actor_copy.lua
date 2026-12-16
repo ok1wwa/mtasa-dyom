@@ -78,7 +78,9 @@ table.remove(rows,1)
 gui.actorPanel=nil
 local queued={x=4,y=5,z=6,model=7,weapon=0,block="PED",anim="IDLE",actions={{kind="animation",block="DANCING",anim="dance_loop"}}}
 rows[5]=queued
+queued.dropPickup=1
 duplicate("peds",{1,5},"Cloned")
+assert(queued.dropPickup==1 and rows[7].dropPickup==0)
 assert(rows[6].block=="PED" and rows[6].anim=="IDLE" and preview(6).anim=="IDLE")
 assert(rows[7].actions[1].anim=="dance_loop" and not preview(7).anim)
 rows[7].actions[1].anim="other"
