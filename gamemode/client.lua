@@ -346,14 +346,48 @@ local function onOff(enabled)
     return enabled and tr("On","Wł.") or tr("Off","Wył.")
 end
 
+local sliderDrag
+local sliderTrack=tocolor(255,245,219,75)
+local function drawSlider(id,x,y,w,fraction,caption,enabled)
+    local color=enabled and gold or soft
+    buttons[#buttons+1]={id,(x-5)*scale,y*scale,(w+10)*scale,37*scale,slider=true}
+    dxDrawRectangle(x*scale,(y+17)*scale,w*scale,3*scale,sliderTrack)
+    dxDrawRectangle(x*scale,(y+17)*scale,w*fraction*scale,3*scale,color)
+    dxDrawRectangle((x+w*fraction-4)*scale,(y+10)*scale,8*scale,17*scale,color)
+    label(caption,x+w+4,y,52,37,enabled and white or soft,1.14,"center")
+end
+
+local function moveSlider(cx)
+    local fraction=(cx-sliderDrag.x)/sliderDrag.w
+    if sliderDrag.id=="fov" then
+        DyomEditorApi.view.slide(fraction)
+    else
+        sliderDrag.value=math.floor(math.max(0,math.min(1,fraction))*100+0.5)
+    end
+end
+
+local function finishSlider()
+    local id=sliderDrag.id
+    if id=="fov" then
+        DyomEditorApi.view.commit()
+    elseif sliderDrag.value~=DyomSounds.volume(id) then
+        preferenceResult(true,DyomSounds.setVolume(id,sliderDrag.value))
+    end
+    sliderDrag=nil
+end
+
 local function drawSounds()
-    local width,height=360,144+#soundRows*44
+    local width,height=480,144+#soundRows*44
     local left,top=drawPanel(width,height,162)
     ui.title(tr("Sounds","Dźwięki"),left,top,width)
     for i,entry in ipairs(soundRows) do
         local y=top+50+(i-1)*44
-        label(entry[2],left,y,width-110,37,white,1.14)
-        button(entry[1],onOff(DyomSounds.enabled(entry[1])),left+width-100,y,100,37,"row")
+        local id=entry[1]
+        local enabled=DyomSounds.enabled(id)
+        local volume=sliderDrag and sliderDrag.id==id and sliderDrag.value or DyomSounds.volume(id)
+        label(entry[2],left,y,180,37,white,1.14)
+        drawSlider(id,left+192,y,136,volume/100,volume.."%",enabled)
+        button(id,onOff(enabled),left+width-84,y,84,37,"row")
     end
     if settingsMessage then
         label(settingsMessage,left,top+height-86,width,26,tocolor(255,168,146),1,"center")
@@ -361,7 +395,6 @@ local function drawSounds()
     backButton(top+height)
 end
 
-local fovDrag
 local function drawSettings()
     local width,height=360,404+#shortcutRows*44
     local left,top=drawPanel(width,height,162)
@@ -387,12 +420,7 @@ local function drawSettings()
     end
     local view=DyomEditorApi.view
     y=row(tr("Field of view","Pole widzenia").." (FOV)",#shortcutRows+3)
-    local x,w=right*scale,112*scale
-    buttons[#buttons+1]={"fov",x-5*scale,y*scale,w+10*scale,37*scale}
-    dxDrawRectangle(x,(y+17)*scale,w,3*scale,soft)
-    dxDrawRectangle(x,(y+17)*scale,w*view.fraction(),3*scale,gold)
-    dxDrawRectangle(x+w*view.fraction()-4*scale,(y+10)*scale,8*scale,17*scale,gold)
-    label(view.fov().."°",right+116,y,52,37,white,1.14,"center")
+    drawSlider("fov",right,y,112,view.fraction(),view.fov().."°",true)
     button("compact",onOff(view.compactHud()),right,
         row(tr("Compact HUD","Kompaktowy HUD"),#shortcutRows+4),168,37,"row")
     button("sounds",tr("Sounds","Dźwięki"),left,top+50+(#shortcutRows+4)*44,width,37,"row")
@@ -475,13 +503,12 @@ addEventHandler("onClientRender",root,function()
         local key=DyomEditorApi.shortcut("homeKey"):upper()
         caption(tr("Press %s again to return to the menu","Naciśnij ponownie %s, aby wrócić do menu"):format(key),h-68,gold,1)
     end
-    if fovDrag then
+    if sliderDrag then
         local mx=getCursorPosition()
-        if mx and page=="settings" and not invitation and getKeyState("mouse1") then
-            DyomEditorApi.view.slide((mx*sw-fovDrag.x)/fovDrag.w)
+        if mx and page==sliderDrag.page and not invitation and getKeyState("mouse1") then
+            moveSlider(mx*sw)
         else
-            DyomEditorApi.view.commit()
-            fovDrag=nil
+            finishSlider()
         end
     end
     if not page or R.playing then return end
@@ -531,12 +558,19 @@ local function choose(id)
 end
 
 addEventHandler("onClientClick",root,function(buttonName,state,cx,cy)
-    if buttonName~="left" or state~="down" or not page or R.playing or blocked() or isMTAWindowActive() then return end
+    if buttonName~="left" then return end
+    if state=="up" and sliderDrag then
+        if page==sliderDrag.page and not invitation then moveSlider(cx) end
+        return finishSlider()
+    end
+    if state~="down" or not page or R.playing or blocked() or isMTAWindowActive() then return end
     for _,b in ipairs(buttons) do
         if cx>=b[2] and cx<b[2]+b[4] and cy>=b[3] and cy<b[3]+b[5] then
-            if b[1]=="fov" then
-                fovDrag={x=b[2]+5*scale,w=b[4]-10*scale}
-                DyomEditorApi.view.slide((cx-fovDrag.x)/fovDrag.w)
+            if b.slider then
+                choosingKey,settingsMessage=false,nil
+                sliderDrag={id=b[1],page=page,x=b[2]+5*scale,w=b[4]-10*scale}
+                moveSlider(cx)
+                return dyomInterfaceClick()
             end
             return choose(b[1])
         end

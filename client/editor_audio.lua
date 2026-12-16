@@ -4,12 +4,17 @@ local files = {
     hover="client/hover.mp3", click="client/click.mp3", checkpoint="client/checkpoint.mp3",
     openEditor="client/openeditor.wav", missionSaved="client/missionsaved.wav", missionPassed="client/missionpassed.mp3"
 }
-local muted, save = {}
+local muted, volumes, save = {}, {}
+
+local function percent(value)
+    return math.max(0,math.min(100,math.floor(value+0.5)))
+end
 
 function DyomSounds.start(read,write)
     save = write
     for id in pairs(files) do
         muted[id] = read("sound_"..id) == "false"
+        volumes[id] = percent(tonumber(read("volume_"..id) or "") or 50)
     end
 end
 
@@ -22,10 +27,20 @@ function DyomSounds.toggle(id)
     return save("sound_"..id,tostring(not muted[id]))
 end
 
+function DyomSounds.volume(id)
+    return volumes[id] or 50
+end
+
+function DyomSounds.setVolume(id,value)
+    volumes[id] = percent(value)
+    return save("volume_"..id,tostring(volumes[id]))
+end
+
 function dyomPlayEffect(id)
-    if muted[id] then return end
+    local volume = DyomSounds.volume(id)
+    if muted[id] or volume==0 then return end
     local sound = playSound(files[id])
-    if sound then setSoundVolume(sound, 0.5) end
+    if sound then setSoundVolume(sound, volume/100) end
     return sound
 end
 

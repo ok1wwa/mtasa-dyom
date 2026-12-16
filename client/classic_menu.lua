@@ -1063,8 +1063,6 @@ function pages.settings()
         link("Mission Audio",function() a.missionAudio() end),
         separator("Editor"),
         toggleItem("Waypoint Guides",function() return a.guides() end,function(value) a.guides(value) end),
-        numberItem("Field of view",a.view.fov,a.view.fov,a.view.min,a.view.max,1,function(value) return number(value).."°" end),
-        toggleItem("Compact HUD",a.view.compactHud,a.view.compactHud),
     }
     return {title="Settings",header="Settings",items=items,
         info={"Minimum / maximum wanted level: use a Set Wanted Level objective."}}

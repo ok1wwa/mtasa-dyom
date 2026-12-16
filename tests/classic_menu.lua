@@ -107,7 +107,6 @@ local M = {name="Test",description="",weather=0,hour=12,timerMode="off",timerSec
 local selected = {objectives=1}
 local calls = {}
 local function call(name) return function(...) calls[#calls+1] = {name,...} end end
-local fov,compact=90,false
 DyomEditorApi = {
     mission=function() return M end,
     rows=function(group) return group == "objects" and {} or M[group] end,
@@ -138,8 +137,6 @@ DyomEditorApi = {
     deleteMission=call("delete"), newMission=call("newMission"), publish=call("publish"), missionFiles=noop,
     closeEditor=noop, undo=noop, redo=noop,
     guides=function() return true end,
-    view={min=70,max=120,fov=function(v) fov=v or fov; return fov end,
-        compactHud=function(v) if v~=nil then compact=v end; return compact end},
 }
 
 dofile("client/classic_menu.lua")
@@ -192,8 +189,7 @@ key("arrow_r"); assert(M.timerMode == "countdown")
 key("arrow_d"); key("arrow_r"); assert(M.hour == 13)
 key("end")
 assert(has("Waypoint Guides") and not has("Menu Style") and not has("Text Size"))
-key("end"); key("arrow_r"); assert(compact and has("Compact HUD: On"))
-key("arrow_u"); key("arrow_r"); assert(fov==91 and has("Field of view: 91°"))
+assert(not has("Compact HUD") and not has("Field of view"))
 -- typing the mission name
 key("home"); key("space"); assert(inputEnabled)
 for c in ("Ryder"):gmatch(".") do emit("onClientCharacter",c) end

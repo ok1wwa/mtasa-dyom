@@ -54,6 +54,10 @@ assert(api.textScale(115)==115 and DyomTextScale==1.15)
 assert(api.setStyle("classic"))
 assert(DyomSounds.enabled("checkpoint") and DyomSounds.toggle("checkpoint"))
 assert(file.sound_checkpoint=="false")
+assert(DyomSounds.volume("checkpoint")==50 and DyomSounds.setVolume("checkpoint",28))
+file.volume_hover="invalid"
+file.volume_openEditor="-5"
+file.volume_missionSaved="111"
 for _,key in ipairs({"f1","f3","f4","f7","f8","mouse1","escape","invalid"}) do
     assert(not api.setMenuKey(key) and binds.u)
 end
@@ -71,6 +75,8 @@ api=loadEditor()
 assert(api.style()=="classic" and api.textScale()==115 and api.menuKey()=="k")
 assert(not DyomSounds.enabled("checkpoint") and DyomSounds.enabled("click"))
 assert(DyomSounds.toggle("checkpoint") and file.sound_checkpoint=="true")
+assert(DyomSounds.volume("checkpoint")==28 and DyomSounds.volume("hover")==50)
+assert(DyomSounds.volume("openEditor")==0 and DyomSounds.volume("missionSaved")==100)
 assert(binds.f5 and api.toolsKey()=="f5" and not api.setToolsKey("k"))
 assert(binds.k and not binds.u and dyomEditorMenuKey()=="k")
 assert(api.setStyle("modern") and api.setMenuKey("u"))

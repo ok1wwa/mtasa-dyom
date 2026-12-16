@@ -345,13 +345,38 @@ local function exercise(width,height,lang)
     assert(DyomHome.settingsOpen() and DyomHome.inMenu())
     local function toggleSound(en,pl,id,enabled)
         local before=clicks
-        local x=width/2+130*menuScale
+        local x=width/2+198*menuScale
         emit("onClientClick","left","down",x,entry(en,pl).y)
         draw()
         assert(prefs["sound_"..id]==tostring(enabled) and DyomSounds.enabled(id)==enabled)
         assert(clicks==before+(DyomSounds.enabled("click") and 1 or 0))
     end
+    local function slideSound(en,pl,id,value)
+        local y=entry(en,pl).y
+        local x=width/2-48*menuScale
+        local function track(fraction) return x+136*menuScale*fraction end
+        local enabled=DyomSounds.enabled(id)
+        local before=prefs["volume_"..id]
+        getKeyState=function(key) return key=="mouse1" end
+        emit("onClientClick","left","down",track(0.5),y)
+        mouseX,mouseY=track(0.25)/width,y/height
+        draw()
+        assert(text["25%"].y==y and prefs["volume_"..id]==before)
+        emit("onClientClick","left","up",track(value/100),y)
+        mouseX,mouseY,getKeyState=nil,nil,no
+        draw()
+        value=math.max(0,math.min(100,value))
+        assert(text[value.."%"].y==y and prefs["volume_"..id]==tostring(value))
+        assert(DyomSounds.enabled(id)==enabled and DyomSounds.volume(id)==value)
+    end
+    assert(text["50%"] and DyomSounds.volume("click")==50)
+    slideSound("Hover","Najechanie kursorem","hover",12)
+    slideSound("Checkpoint","Punkt wznowienia","checkpoint",110)
+    slideSound("Open editor","Otwarcie edytora","openEditor",-10)
+    slideSound("Mission saved","Zapis misji","missionSaved",37)
+    slideSound("Mission passed","Ukończenie misji","missionPassed",80)
     toggleSound("Click","Kliknięcie","click",false)
+    slideSound("Click","Kliknięcie","click",66)
     assert(entry("Off","Wył.").y==entry("Click","Kliknięcie").y)
     toggleSound("Hover","Najechanie kursorem","hover",false)
     toggleSound("Checkpoint","Punkt wznowienia","checkpoint",false)
@@ -364,6 +389,7 @@ local function exercise(width,height,lang)
     click("Sounds","Dźwięki")
     draw()
     assert(entry("On","Wł.").y==entry("Click","Kliknięcie").y)
+    assert(text["66%"] and text["12%"] and text["100%"] and text["0%"] and text["37%"] and text["80%"])
     toggleSound("Hover","Najechanie kursorem","hover",true)
     click("Back","Wróć")
     assert(DyomHome.settingsOpen())

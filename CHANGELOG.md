@@ -35,10 +35,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Sign in or register over 14 moving panoramas. The centered Polish and English menus hide chat, show the running version below Log out and can remember the username. High city shots keep clouds and fog clear of the skyline.
 - Browse Play missions, My missions and DYOM Legacy from the main menu. Co-op and Replays have dedicated pages. Replay playback takes over the panorama camera and restores it on exit.
 - Random Online shows download progress, attempts and errors in Legacy and the co-op lobby. Duplicate requests are blocked during loading and a timeout allows a retry.
-- Settings saves the gameplay field of view (70–120°) and optional compact HUD locally. Both editor menus also support these controls.
+- Gameplay field of view (70–120°) and Compact HUD are now available only in the main menu settings. Both preferences are saved locally.
 - Settings saves mission text size, Modern or Classic editor style and five shortcuts locally. Defaults are F1 for the main menu, F2 for Developer Tools, U for the editor menu, F3 to test and F4 to exit a mission or return to the editor after a test. Returning to the menu during play requires a second press within eight seconds.
 - Press **1** on the number row to switch between movement and the cursor while keeping the editor visible. In Classic, **1** toggles mouse control. Existing bindings take priority.
-- Added click and hover sounds. Settings → Sounds saves separate on/off choices for hover, click, checkpoint, opening the editor, saving a mission and passing a mission. Cutscene transitions fade the picture without changing GTA sound levels.
+- Added click and hover sounds. Settings → Sounds gives each built-in effect a volume slider (0–100%, default 50%) and a separate mute switch. Cutscene transitions fade the picture without changing GTA sound levels.
 
 ### Compact HUD
 

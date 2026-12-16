@@ -99,4 +99,16 @@ assert(DyomSounds.toggle("openEditor") and DyomSounds.toggle("missionSaved"))
 dyomPlayEffect("missionSaved")
 dyomPlayEffect("openEditor")
 assert(#paths==2 and paths[2]=="client/missionsaved.wav")
-print("Editor click, native and DX hover, independent sound preferences passed.")
+
+local levels={}
+function setSoundVolume(_,volume) levels[paths[#paths]]=volume end
+assert(DyomSounds.setVolume("hover",0))
+dyomPlayEffect("hover")
+assert(#paths==2)
+assert(DyomSounds.setVolume("hover",17) and DyomSounds.setVolume("click",83))
+dyomHover("menu:5"); render()
+dyomInterfaceClick()
+dyomPlayEffect("missionPassed")
+assert(levels["client/hover.mp3"]==0.17 and levels["client/click.mp3"]==0.83)
+assert(levels["client/missionpassed.mp3"]==0.5)
+print("Editor click, native and DX hover, independent volume and mute preferences passed.")
