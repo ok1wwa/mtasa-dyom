@@ -15,8 +15,10 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 
 ## Core Features
 
+- **Classic editor** – Prefer the original DYOM controls? Switch to the classic menu and use the keyboard to build your mission.
 - **Interior browser** – Jump straight into a shop, apartment or casino and place characters and objectives inside. When you're done, return to the spot you left outside.
 - **Character customization** – Pick CJ's clothes, build and walk style. You can also give each actor who uses CJ's model a different outfit.
+- **Animated characters** – Search for an animation and watch your character try it out before you pick one.
 - **Pickups** – Leave a health pack along a race route and set how long it takes to reappear. You can also have a character drop a mission item, such as a keycard.
 - **Editor tools** – Fly across the map, teleport to a street and save up to eight locations. During a test, you can see exactly where an objective starts by displaying its trigger area.
 - **Phone calls and pager messages** – Have a contact call the player on the way to a job, then send the new meeting spot by pager.
@@ -25,17 +27,28 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 - **Wanted levels** – Start a getaway with three stars and set a limit on how many more the player can pick up along the way.
 - **Retry points** – Add a retry point just before a tricky jump. If players miss the landing, they can try again without repeating the drive up the mountain.
 - **Photo assignments** – Give players a description of a car and send them out to find it. They’ll need to snap a photo with the in-game camera to finish the job.
+- **Breakable objects** – Mark a row of crates as breakable and make clearing them out of the way a mission objective.
 - **Moving objects** – Set a gate to slide open or have a platform travel between two rooftops. You choose how fast it moves and where it stops.
 - **Vehicle attachments** – Load a flatbed with crates and position each one by hand. The cargo stays on the truck as it drives around town.
 - **3D sound** – Put a radio on a beach towel and have music play from that spot. It gets quieter as you walk away.
 - **Time and weather** – Start a race on a sunny afternoon and bring in the rain as the drivers reach the hills.
+- **Vehicle workshop** – Give your car a new paint job, swap the rims and pick a custom license plate. Available upgrades depend on the model.
 - **Vehicle trunks** – Stock the trunk of a support car with health packs and armor. You get six slots and can choose how long it takes to refill them.
 - **Mission payouts** – Pay players a bonus for finishing a delivery or take the cost of a rental car out of their reward. Their own cash stays untouched.
 - **Changing sides** – A rival can join your crew halfway through a mission. Pick the objective that triggers the switch.
 - **HUD and field of view** – Switch to a smaller HUD and widen your view for a better look at the road. The game remembers both settings.
-- **Rejoining a mission** – Lost your connection halfway through a co-op session? You have ten minutes to rejoin on the same device with the same account while your friends keep playing.
 - **Automatic backups** – The editor checks for changes every 30 seconds and keeps the five most recent drafts on your computer across all your missions.
 - **Mission library** – Search the server's missions by title or author. If you want to try a different ending to someone else's mission, save your version under a new name.
+
+## Multiplayer
+
+Join the same server, pick a saved mission in **Co-op** and invite up to three friends. Once someone accepts, you can start the mission. If the host leaves, the session ends for everyone.
+
+- **Random skins** – The host keeps the character you chose for the mission. Turn on random skins in the lobby to give each guest a different look.
+- **Vehicle assignments** – Put everyone in the same car or give each player their own ride. For a four-way race, you can line up all four drivers in a single objective.
+- **Shared checkpoints** – At a regular checkpoint, everyone has to arrive. If you’re all in the same car, the passengers count too. The game shows who’s still on the way.
+- **Personal pickups** – If a friend grabs a health pack before you get there, yours is still waiting. For collection objectives, everyone has to pick up their own copy.
+- **Rejoining a mission** – If a guest disconnects, the others can keep playing. The guest has ten minutes to sign back in on the same device with the same account and select **Rejoin**.
 
 ## Download and Documentation
 
