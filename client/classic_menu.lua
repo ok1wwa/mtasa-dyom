@@ -890,6 +890,12 @@ function Menu.openActions(actorId,queue,editStep,placeStep,changed,onBack,select
     Menu.show()
     local entry
     local function describeStep(step)
+        if step.kind ~= "group" and (step.objective or 0) > 0 then
+            local plain = {}
+            for k,v in pairs(step) do plain[k] = v end
+            plain.objective = 0
+            return ("Objective %d: %s"):format(step.objective,describeStep(plain))
+        end
         if step.kind == "animation" then return ("%s (%g s)"):format(step.anim or "?",step.seconds or 0) end
         if step.kind == "jump" then return step.forward and "Jump forward" or "Jump up" end
         if step.kind == "group" then

@@ -33,7 +33,7 @@ local function mission(steps, startAt, idle)
 end
 local function tick(s, now) local st = s.actorActions[actor]; if st then update(s, actor, st, now) end end
 
--- 1. a sequence that starts at objective 2, then turns hostile at objective 3 two seconds into its wait
+-- 1. a sequence that starts at objective 2; its group change waits for objective 3, then 2 s more
 local steps = {
     {kind = "group", group = "enemy1", objective = 3, seconds = 2},
     {kind = "animation", block = "ped", anim = "fucku", seconds = 3, loop = false},
@@ -42,13 +42,34 @@ local s = mission(steps, 2)
 tick(s, 0)
 assert(s.actorActions[actor].index == 0 and not anims[actor], "waits for objective 2")
 s.idx = 2; tick(s, 1000)
-assert(s.actorActions[actor].current == steps[1], "objective 2: the sequence starts with the group change")
-assert(data[actor]["dyom:group"] == nil, "not hostile yet (objective 3 not reached)")
+assert(s.actorActions[actor].index == 0, "objective 2: the group change waits for its own objective 3")
 s.idx = 3; tick(s, 2500)
-assert(data[actor]["dyom:group"] == nil, "objective 3 reached, but the 2 s delay has not passed")
-tick(s, 3100)
-assert(data[actor]["dyom:group"] == "enemy1" and s.groupNow[1] == "enemy1", "objective 3 and 2 s: an enemy now")
+assert(s.actorActions[actor].current == steps[1] and data[actor]["dyom:group"] == nil, "objective 3: the 2 s start")
+tick(s, 4400)
+assert(data[actor]["dyom:group"] == nil, "not yet")
+tick(s, 4600)
+assert(data[actor]["dyom:group"] == "enemy1" and s.groupNow[1] == "enemy1", "objective 3 + 2 s: an enemy now")
 assert(anims[actor] == "ped/fucku", "the next step follows at once")
+
+-- 1b. any step can wait for an objective: here the second animation waits for objective 5
+local dance = {
+    {kind = "animation", block = "ped", anim = "idle", seconds = 1, loop = false},
+    {kind = "animation", block = "dancing", anim = "dance_loop", seconds = 3, loop = true, objective = 5},
+}
+s = mission(dance)
+tick(s, 0)
+assert(anims[actor] == "ped/idle", "the first step plays at once")
+tick(s, 1100); tick(s, 1200)
+assert(s.actorActions[actor].index == 1 and anims[actor] == nil, "after it, the next step waits for objective 5")
+s.idx = 5; tick(s, 1300)
+assert(anims[actor] == "dancing/dance_loop", "objective 5: it starts")
+local fields = {}
+for kind,list in pairs(DyomOptions.actorActionFields) do
+    for _,field in ipairs(list) do if field.key == "objective" then fields[kind] = true end end
+end
+assert(fields.move and fields.animation and fields.jump and fields.group, "every step type has Start at objective")
+local read = DyomOptions.readActorActions({{kind = "move", path = "1,2,3", speed = "run", timeout = 0, loop = false, objective = 4}})
+assert(read and read[1].objective == 4, "a move step keeps its objective")
 
 -- 2. a change with no objective and no delay happens right away
 s = mission({{kind = "group", group = "friend", objective = 0, seconds = 0}})

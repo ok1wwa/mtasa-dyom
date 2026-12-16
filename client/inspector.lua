@@ -55,6 +55,7 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  label = ("%s · %d waypoints"):format(step.speed:gsub("^%l",string.upper),pointCount)
  finish = step.timeout>0 and ("Arrival or %d s"):format(step.timeout) or "Arrival"
  end
+ if step.kind~="group" and (step.objective or 0)>0 then label = ("Obj. %d: %s"):format(step.objective,label) end
  guiGridListSetItemText(grid,row,1,tostring(i),false,true)
  guiGridListSetItemText(grid,row,2,label,false,false)
  guiGridListSetItemText(grid,row,3,finish,false,false)

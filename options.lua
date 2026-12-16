@@ -215,18 +215,19 @@ D.routeBreakRadius = 9
 D.attackRadius = {key="attackRadius",label="Attack radius (m)",default=5,min=1,max=100,float=true,slider=true}
 local patrolSpeeds = {"walk","run","sprint","crouch"}
 D.maxActorActions = 12
+-- every step can wait for an objective: it starts once that objective has begun (0 = right after the step before)
+local stepObjective = n("objective","Start at objective (0 = right away)",0,0,100)
 D.actorActionFields = {
-    animation=fields(anim,{f("seconds","Duration (seconds)",4,0.2,300),b("loop","Loop animation")}),
+    animation=fields(anim,{f("seconds","Duration (seconds)",4,0.2,300),b("loop","Loop animation"),stepObjective}),
     move={c("speed","Movement speed","walk",patrolSpeeds),
         n("timeout","Timeout (seconds, 0 = off)",30,0,300),
-        b("loop","Loop route")},
+        b("loop","Loop route"),stepObjective},
     -- a single jump (DYOM's "jump" actor animation); "forward" leaps ahead, otherwise straight up
-    jump={b("forward","Jump forward",true)},
-    -- the actor joins another group (a neutral turns hostile, an enemy gives up) once the objective has begun
-    -- and the delay has passed; the next step follows right after
-    group={c("group","New group","enemy1",D.groups),
-        n("objective","At objective (0 = right away)",0,0,100),
-        f("seconds","After a delay (seconds)",0,0,3600)},
+    jump={b("forward","Jump forward",true),stepObjective},
+    -- the actor joins another group (a neutral turns hostile, an enemy gives up) once its objective has begun
+    -- and the delay after that has passed; the next step follows right after
+    group={c("group","New group","enemy1",D.groups),stepObjective,
+        f("seconds","Delay after that (seconds)",0,0,3600)},
 }
 D.actorActionFields.group[1].optionLabel = function(group) return D.groupLabels[group] or group end
 -- Story characters (MTA skin IDs). Picking one sets the actor's skin and name and shows the name caption.

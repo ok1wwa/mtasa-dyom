@@ -679,10 +679,10 @@ local function updateActorActions(mission,actor,state,now)
             return stopActorActions(mission,actor)
         end
     end
-    -- a group change waits for its objective and its delay (also in a car: a driver can turn hostile)
+    -- a group change waits for its delay (also in a car: a driver can turn hostile)
     local current = state.current
     if current and current.kind == "group" then
-        if (current.objective or 0) > (mission.idx or 0) or now < (state.deadline or 0) then return end
+        if now < (state.deadline or 0) then return end
         setActorGroup(mission,actor,current.group)
         state.current,state.deadline = nil,nil
     end
@@ -710,6 +710,9 @@ local function updateActorActions(mission,actor,state,now)
         end
     end
     if state.current then return end
+    -- "Start at objective" of the next step: it waits (the actor stays as the step before left it)
+    local upcoming = state.steps[state.index+1]
+    if upcoming and (tonumber(upcoming.objective) or 0) > (mission.idx or 0) then return end
     state.index = state.index+1
     local step = state.steps[state.index]
     if not step then return stopActorActions(mission,actor) end
