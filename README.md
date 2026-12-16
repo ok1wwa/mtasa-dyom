@@ -4,7 +4,7 @@
 
 This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com/wiki/PatrickW) and [Dutchy3010](https://www.youtube.com/user/Dutchy3010)**, the creators of the original **Design Your Own Mission (DYOM)** for GTA: San Andreas.
 
-## Features
+## What Makes MTA:SA DYOM Different
 
 - **Four-player co-op.** Give the team two objectives at once. One player can head to the docks while another drives to the airport. The mission continues once both checkpoints are clear. A solo player can visit both in either order.
 - **DYOM Legacy.** Play original DYOM `.dat` missions with a friend, or let the server pick a random mission online.
