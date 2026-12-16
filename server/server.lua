@@ -1368,6 +1368,7 @@ end
 
 local function stopVehicleRoutes(s)
     for vehicle in pairs(s.vehicleRoutes or {}) do stopVehicleRoute(s,vehicle,true) end
+    if DyomCore.clearActorExits then DyomCore.clearActorExits(s) end
 end
 
 local function publishVehicleSegment(vehicle,route)
@@ -1462,7 +1463,7 @@ function DyomCore.finishVehicleRoute(s,vehicle)
         local row = s.m.peds[id]
         if row and row.leaveAfterRoute and isElement(ped) and not isPedDead(ped)
             and getPedOccupiedVehicle(ped) == vehicle then
-            if setPedExitVehicle then setPedExitVehicle(ped) else removePedFromVehicle(ped) end
+            DyomCore.exitActor(s,ped,vehicle)
         end
     end
 end

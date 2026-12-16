@@ -1461,7 +1461,7 @@ function DyomLegacy.routeEnded(s,vehicle)
     for pedId,vehId in pairs(info.leave) do
         local ped,car = s.peds[pedId],s.vehs[vehId]
         if car == vehicle and isElement(ped) and not isPedDead(ped) and getPedOccupiedVehicle(ped) == vehicle then
-            if setPedExitVehicle then setPedExitVehicle(ped) else removePedFromVehicle(ped) end
+            DyomCore.exitActor(s,ped,vehicle)
         end
     end
 end

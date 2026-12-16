@@ -11,6 +11,11 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - **The host runs every actor and traffic pedestrian.** Mission actors, police, traffic pedestrians and traffic drivers, and the cars actors and traffic drive, always stay with the host's game. If MTA hands one to another player (it does when the host is over 100 m away on servers without the newer `setElementSyncer` option), it goes straight back to the host. Chase drivers no longer stay with the partner who happened to run them.
 - **Partners can still hurt everyone.** A partner's hits on actors, police and now also traffic pedestrians go through the server, so the damage counts once whichever game runs the ped.
 
+### Actors leaving vehicles
+
+- **Leave the car when the route ends.** Actor setting "Leave car after route finishes" (Vehicle settings): when the actor's vehicle reaches the end of its waypoint route or recorded (carrec) route, the actor gets out. Looping routes, cancelled routes and dead actors are left alone. Legacy "leave car" actors use the same exit.
+- **They step out by their own door.** The driver stands beside the front left door, the front passenger by the front right, rear passengers by the rear doors; motorbike and quad riders get off on the left. The client that syncs the vehicle measures it (its width, the door positions, the ground below) and picks the other side when a wall or another vehicle blocks the door. If no answer comes within 0.7 s (for example nobody is near the vehicle), the server places the actor from an estimate for the vehicle type.
+
 ### Actor pick-up drops
 
 - Both editors let you assign a pick-up to an actor with **Drop pick-up on death**. The pick-up appears at the death location once its spawn stage starts. The **Briefcase** and **Keycard** presets are available in the pick-up list.

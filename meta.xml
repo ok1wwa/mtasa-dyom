@@ -14,6 +14,7 @@
  <script src="vehicles/vehicle_trunk.lua" type="shared" />
  <script src="vehicles/vehicle_colors.lua" type="shared" />
  <script src="vehicles/vehicle_customization.lua" type="shared" />
+ <script src="vehicles/vehicle_doors.lua" type="shared" />
  <script src="modules/carrec.lua" type="shared" />
  <script src="modules/carrec_build.lua" type="shared" />
  <script src="modules/objects.lua" type="shared" />
@@ -29,6 +30,7 @@
  <script src="server/server_retry.lua" type="server" />
  <script src="server/server.lua" type="server" />
  <script src="server/server_carrec.lua" type="server" />
+ <script src="server/server_vehicle_exit.lua" type="server" />
  <script src="server/server_coop_combat.lua" type="server" />
  <script src="server/server_objects.lua" type="server" />
  <script src="server/server_wanted.lua" type="server" />
@@ -155,6 +157,7 @@
  <script src="client/traffic_paths.lua" type="client" />
  <script src="client/traffic_ai.lua" type="client" />
  <script src="client/vehicle_routes.lua" type="client" />
+ <script src="client/vehicle_exit.lua" type="client" />
  <script src="client/mission_effects.lua" type="client" />
  <script src="client/nametag.lua" type="client" />
  <script src="client/cameras.lua" type="client" />
