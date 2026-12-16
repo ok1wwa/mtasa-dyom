@@ -28,9 +28,15 @@ function getValidPedModels() return {0} end
 DyomObjectsEditor,DyomObjects,DyomWanted,DyomTraffic,DyomEditorWorkflow={},{},{},{},{}
 DyomOptions={positions={}}
 DyomClassicMenu={reset=noop}
-addEvent,addEventHandler,setTimer,guiGetInputMode,guiSetInputMode=noop,noop,noop,noop,noop
+addEvent,setTimer,guiGetInputMode,guiSetInputMode=noop,noop,noop,noop
 showCursor,outputChatBox=noop,noop
+local start
+function addEventHandler(name,_,handler)
+    if name=="onClientResourceStart" then start=handler end
+end
+DyomView={start=noop}
 local function loadEditor()
+    dofile("client/editor_audio.lua")
     binds,commands={},{}
     DyomLayout={actors={},vehicles={},pickups={},objects={},objectives={},classic=false,setVisible=noop}
     function DyomLayout.setClassic(on) DyomLayout.classic=on end
@@ -38,6 +44,7 @@ local function loadEditor()
     local code=source:read("*a")
     source:close()
     editor,gui=assert(loadstring(code.."\nreturn editor,gui"))()
+    start()
     return DyomEditorApi
 end
 local api=loadEditor()
@@ -45,6 +52,8 @@ assert(api.style()=="modern" and api.textScale()==100 and binds.u)
 assert(api.textScale(5)==80 and api.textScale(145)==140)
 assert(api.textScale(115)==115 and DyomTextScale==1.15)
 assert(api.setStyle("classic"))
+assert(DyomSounds.enabled("checkpoint") and DyomSounds.toggle("checkpoint"))
+assert(file.sound_checkpoint=="false")
 for _,key in ipairs({"f1","f3","f4","f7","f8","mouse1","escape","invalid"}) do
     assert(not api.setMenuKey(key) and binds.u)
 end
@@ -60,6 +69,8 @@ commands.dyomexitkey("dyomexitkey","n")
 assert(not api.setMenuKey("n") and api.menuKey()=="k")
 api=loadEditor()
 assert(api.style()=="classic" and api.textScale()==115 and api.menuKey()=="k")
+assert(not DyomSounds.enabled("checkpoint") and DyomSounds.enabled("click"))
+assert(DyomSounds.toggle("checkpoint") and file.sound_checkpoint=="true")
 assert(binds.f5 and api.toolsKey()=="f5" and not api.setToolsKey("k"))
 assert(binds.k and not binds.u and dyomEditorMenuKey()=="k")
 assert(api.setStyle("modern") and api.setMenuKey("u"))

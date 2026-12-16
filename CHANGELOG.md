@@ -20,7 +20,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Settings saves the gameplay field of view (70–120°) and optional compact HUD locally. Both editor menus also support these controls.
 - Settings saves mission text size, Modern or Classic editor style and five shortcuts locally. Defaults are F1 for the main menu, F2 for Developer Tools, U for the editor menu, F3 to test and F4 to exit a mission or return to the editor after a test. Returning to the menu during play requires a second press within eight seconds.
 - Press **1** on the number row to switch between movement and the cursor while keeping the editor visible. In Classic, **1** toggles mouse control. Existing bindings take priority.
-- Added click and hover sounds. Cutscene transitions fade the picture without changing GTA sound levels.
+- Added click and hover sounds. Settings → Sounds saves separate on/off choices for hover, click, checkpoint, opening the editor, saving a mission and passing a mission. Cutscene transitions fade the picture without changing GTA sound levels.
 
 ### Compact HUD
 
