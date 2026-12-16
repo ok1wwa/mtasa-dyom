@@ -12,7 +12,7 @@ Aktualizacja serwera
   meta.xml w jego głównym folderze. Przywróć własne ustawienia serwera.
 - W konsoli serwera wpisz refresh, a następnie restart dyom_mta.
   Uprawnienie function.addAccount jest potrzebne do rejestracji kont.
-  Szczegółową instrukcję instalacji znajdziesz w README.md.
+  Szczegółową instrukcję instalacji znajdziesz w GUIDE.md (Install or update a server).
 
 Logowanie i rozgrywka
 - Każdy serwer korzysta z własnych kont MTA i własnej biblioteki misji.
