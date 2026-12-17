@@ -9,10 +9,10 @@ dofile("tests/support/session.lua")
 dofile("server/server_legacy.lua")
 local L=DyomLegacy
 local bytes
+local sample=dofile("tests/support/legacy_sample.lua")
+if not sample("DYOM1.dat") then print("Skipped: set DYOM_SAMPLES to a folder with DYOM1, 2, 3 and 5.dat"); return end
 for _,id in ipairs({1,2,3,5}) do
-    local f=assert(io.open("legacy/DYOM"..id..".dat","rb"))
-    bytes=f:read("*a")
-    f:close()
+    bytes=assert(sample("DYOM"..id..".dat"))
     local m=L.parse(bytes)
     assert(#m.objectives>0 and m.player and m.name)
     assert(not pcall(L.parse,bytes:sub(1,100)))

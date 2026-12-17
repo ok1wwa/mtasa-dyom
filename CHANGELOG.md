@@ -14,6 +14,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - **Crouched walking shows as crouched walking** on a partner's screen (it slid along in a crouch before).
 - **`/dyomsyncdebug`** shows above each actor who runs it and, for a partner, how far behind it is shown, how many positions it has, how often it ran out, and how far off MTA's own position was.
 
+### Sample missions removed
+
+- **`legacy/DYOM1.dat`, `DYOM2.dat`, `DYOM3.dat` and `DYOM5.dat` are no longer in the resource**, so the server loads it again. The Legacy tests that used them read them from a folder named in `DYOM_SAMPLES` and are skipped when it is not set.
+
 ### Co-op: actors no longer jump back
 
 - **Smooth actors for partners.** MTA sends a partner an actor's position only every `ped_sync_interval` (400 ms by default); in between, the partner's copy walked on by itself and every actor jumped back when the next update arrived (about once a second). The host's game now sends each actor's position and heading with what it is doing, 8 times a second while it moves, and the partner's game shows the actor a fixed 220 ms behind, gliding between those points. A position more than 30 m from where the server has the actor is not passed on, and a real teleport is shown as a jump, not a slide.
