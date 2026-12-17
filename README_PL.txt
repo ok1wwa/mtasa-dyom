@@ -11,7 +11,9 @@ Aktualizacja serwera
   w tym domyślny zasób play. Rozpakuj paczkę do katalogu dyom_mta z nowym
   meta.xml w jego głównym folderze. Przywróć własne ustawienia serwera.
 - W konsoli serwera wpisz refresh, a następnie restart dyom_mta.
-  Uprawnienie function.addAccount jest potrzebne do rejestracji kont.
+  Aby włączyć formularz rejestracji, po refresh wpisz w konsoli serwera
+  aclrequest allow dyom_mta function.addAccount
+  Jeśli katalog zasobu ma inną nazwę, użyj jej zamiast dyom_mta.
   Szczegółową instrukcję instalacji znajdziesz w GUIDE.md (Install or update a server).
 
 Logowanie i rozgrywka

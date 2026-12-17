@@ -12,7 +12,7 @@ local selected=1
 local page,server,sessionName,slot
 local choosingKey,settingsMessage,invitation,capturedHome
 local fields,buttons,focus = {},{},1
-local registering,remember,reveal,busy,notice,preferences,input
+local canRegister,registering,remember,reveal,busy,notice,preferences,input
 local lang = cfg.language=="auto" and getLocalization().code:sub(1,2):lower() or cfg.language
 local function tr(en,pl) return lang=="pl" and pl or en end
 ui.tr=tr
@@ -23,7 +23,7 @@ local errors = {
     invalid=tr("Check your account name and password.","Sprawdź nazwę konta i hasło."),
     aclLogin=tr("Resource lacks ACL: function.logIn","Brak ACL zasobu: function.logIn"),
     aclLogout=tr("Resource lacks ACL: function.logOut","Brak ACL zasobu: function.logOut"),
-    aclRegister=tr("Registration requires ACL: function.addAccount","Rejestracja wymaga ACL: function.addAccount"),
+    aclRegister=tr("Register via the F8 console: register","Rejestracja przez konsolę F8: register"),
     closed=tr("Registration is disabled.","Rejestracja jest wyłączona."),
     format=tr("Name: 3–32 (A–Z, 0–9, _.-). Password: 8+.",
         "Nazwa 3–32 (A–Z, 0–9, _.-). Hasło min. 8."),
@@ -156,7 +156,7 @@ local function back()
 end
 
 addEvent("dyom:screen",true)
-addEventHandler("dyom:screen",resourceRoot,function(state,name,host,port,rejoin)
+addEventHandler("dyom:screen",resourceRoot,function(state,name,host,port,rejoin,registrationAllowed)
     if state=="editor" then
         H.leave()
         DyomEditorApi.refreshDimension()
@@ -174,6 +174,7 @@ addEventHandler("dyom:screen",resourceRoot,function(state,name,host,port,rejoin)
     selected=1
     L.close(page=="login")
     if page=="login" then
+        canRegister=registrationAllowed
         DyomCoop.reset()
         DyomEditorApi.resetAccount()
         H.closeLegacy()
@@ -190,6 +191,11 @@ end)
 addEvent("dyom:accountResult",true)
 addEventHandler("dyom:accountResult",resourceRoot,function(key)
     busy=false
+    if key=="aclRegister" and page=="login" then
+        canRegister,registering=false,false
+        guiSetVisible(fields[3],false)
+        return
+    end
     notice=errors[key] or errors.invalid
     if not page then outputChatBox(notice,255,140,110) end
 end)
@@ -257,6 +263,8 @@ local function drawLogin()
         or tr("Sign in","Zaloguj się"),x+28,y+334,330,47,"main")
     if registering then
         backButton(y+loginHeight,"register")
+    elseif cfg.registration and not canRegister then
+        label(errors.aclRegister,x+8,y+390,370,45,soft,1,"center","default")
     elseif cfg.registration then
         button("register",tr("Create an account","Utwórz konto na tym serwerze"),x+20,y+390,346,45,"link")
     end
@@ -535,7 +543,7 @@ local function choose(id)
         if id=="submit" then submit()
         elseif id=="remember" then remember=not remember
         elseif id=="reveal" then reveal=not reveal; guiEditSetMasked(fields[2],not reveal)
-        elseif id=="register" then
+        elseif id=="register" and canRegister then
             registering,notice=not registering,nil
             guiSetText(fields[3],"")
             guiSetVisible(fields[3],registering)

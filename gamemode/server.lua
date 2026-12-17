@@ -67,6 +67,10 @@ local function spawn(p,dim)
     return true
 end
 
+local function canCreateAccount()
+    return hasObjectPermissionTo(getThisResource(),"function.addAccount",false)
+end
+
 local function menu(p)
     local s = sessions[p]
     if G.clearTools then G.clearTools(p,true) end
@@ -82,7 +86,7 @@ local function menu(p)
     visible(p,false)
     local rejoin = s.account and DyomCore.rejoinInfo(p)
     triggerClientEvent(p,"dyom:screen",resourceRoot,s.state,s.account and getAccountName(s.account),
-        getServerName(),getServerPort(),rejoin)
+        getServerName(),getServerPort(),rejoin,not s.account and cfg.registration and canCreateAccount())
 end
 
 function G.editor(p,open)
@@ -193,7 +197,7 @@ addEventHandler("dyom:account",resourceRoot,function(action,name,password)
         if not name:match("^[%w_.%-]+$") or #name < 3 or #name > 32 or #password < 8 then
             return message(p,"format")
         end
-        if not allowed("addAccount") then return message(p,"aclRegister") end
+        if not canCreateAccount() then return message(p,"aclRegister") end
         a = addAccount(name,password)
         if not a then return message(p,"createFailed") end
     else
@@ -220,7 +224,7 @@ addEventHandler("onPlayerQuit",root,function() sessions[source] = nil end)
 addEventHandler("onResourceStart",resourceRoot,function()
     local resource=getThisResource()
     setGameType("DYOM "..getResourceInfo(resource,"version"))
-    if cfg.registration and not hasObjectPermissionTo(resource,"function.addAccount",false) then
+    if cfg.registration and not canCreateAccount() then
         outputServerLog("[DYOM] To enable registration, run: aclrequest allow "..getResourceName(resource).." function.addAccount")
     end
 end)

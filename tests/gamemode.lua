@@ -29,8 +29,8 @@ function setElementFrozen(p,b) p.frozen=b end
 function setElementCollisionsEnabled(p,b) p.collisions=b end
 function setElementAlpha(p,n) p.alpha=n end
 function setElementDimension(p,n) p.dim=n end
-function triggerClientEvent(p,ev,_,value,info)
-    if ev=="dyom:screen" then p.screen=value; p.shown=(p.shown or 0)+1 end
+function triggerClientEvent(p,ev,_,value,info,host,port,rejoin,canRegister)
+    if ev=="dyom:screen" then p.canRegister=canRegister; p.screen=value; p.shown=(p.shown or 0)+1 end
     if ev=="dyom:accountResult" then p.error=value end
     if ev=="dyom:invitePrompt" then p.invited=value end
     if ev=="dyom:lobby" then p.lobby,p.members=info,value end
@@ -52,7 +52,7 @@ assert(not manifest:find('name="function.logOut"',1,true))
 assert(manifest:find('name="function.addAccount"',1,true))
 local deny
 isGuestAccount,isElementAttached=no,no
-function hasObjectPermissionTo(_,right,default) return right~=deny and default end
+function hasObjectPermissionTo(_,right,default) return right~=deny and (right=="function.addAccount" or default) end
 setPedAnimation,setElementModel,setElementVelocity=noop,noop,noop
 local function emit(p,event,...)
     source,client=resourceRoot,p
@@ -73,7 +73,11 @@ local car
 function createVehicle(model) car={model=model}; return car end
 function destroyElement(el) el.removed=true end
 dofile("gamemode/tools_server.lua")
-local host,guest=join("Host"),join("Guest")
+local host=join("Host")
+deny="function.addAccount"
+local guest=join("Guest")
+assert(host.canRegister and guest.canRegister==false)
+deny=nil
 emit(host,"editor",true)
 assert(host.dim==0 and not DyomGame.authorized(host))
 emit(host,"tool",0,"jetpack")
