@@ -26,6 +26,14 @@ local EXPIRE_MS = 800      -- a copy without news for this long stops acting
 local STOP_MS = 300
 local MOVE_CONTROLS = {"forwards", "backwards", "left", "right", "walk", "sprint"}
 
+-- the aim point the AI chose for each actor (setPedAimTarget is called by actors.lua, combat_tactics.lua ...)
+local aimOf = setmetatable({}, {__mode = "k"})
+local rawAim = setPedAimTarget
+function setPedAimTarget(ped, x, y, z, ...)
+    if ped ~= localPlayer and x then aimOf[ped] = {x, y, z, getTickCount()} end
+    return rawAim(ped, x, y, z, ...)
+end
+
 local function missionPed(ped)
     local traffic=getElementData(ped,"dyom:traffic")
     return getElementData(ped, "dyom:group") or getElementData(ped, "dyom:police")
@@ -180,7 +188,6 @@ function DyomPedTrack(track, t)
     return last[2], last[3], last[4], last[5], true
 end
 
--- A cutscene or another resource may already have replaced our local gait.
 -- the walking controls of a copy; gait 0 standing, 1 walk, 2 run, 3 sprint; strafe 1 left, 2 right, 3 back
 local function setGait(ped,st,gait,strafe)
     setPedControlState(ped,"forwards",gait > 0)

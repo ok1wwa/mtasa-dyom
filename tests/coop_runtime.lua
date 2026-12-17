@@ -137,10 +137,10 @@ function setPedDoingGangDriveby(e,v) e.driveby=v end
 function setPedAimTarget(e,x,y,z) e.aim={x,y,z} end
 dofile("client/ped_acts.lua")
 local function action(t,gait,side,fire)
-    emit("dyom:pedActs",host,t,{ped,{gait,0,0,0,0,1,2,3,side,fire}})
+    emit("dyom:pedActs",host,t,{ped,{gait,0,0,0,0,1,2,3,side,fire,1,2,3,0}})
 end
 action(1,2,0,0)
-assert(ped.name=="run_civi")
+assert(ped.forwards and not ped.walk and not ped.sprint, "the copy runs with GTA's own run")
 setPedAnimation(ped,"TEST","wave")
 ped["dyom:anim"]={b="TEST",a="wave"}
 action(2,0,0,0)
