@@ -177,8 +177,23 @@ local function updateLanding(ms)
 end
 addEventHandler("onClientPlayerSpawn",localPlayer,function() landing=nil end)
 
+local function flightAnimation(enabled)
+    if not flight or flight.animated==enabled then return end
+    local block,name=getPedAnimation(localPlayer)
+    if enabled then
+        if not block then
+            flight.animated=setPedAnimation(localPlayer,"PARACHUTE","FALL_skyDive",-1,true,false,false,false)
+        end
+    else
+        if block and block:lower()=="parachute" and name:lower()=="fall_skydive" then
+            setPedAnimation(localPlayer)
+        end
+        flight.animated=false
+    end
+end
 local function stopFlight()
     if not flight then return end
+    flightAnimation(false)
     setElementCollisionsEnabled(localPlayer,flight.collisions)
     for control,on in pairs(flight.controls) do toggleControl(control,on) end
     setElementVelocity(localPlayer,0,0,0)
@@ -194,7 +209,7 @@ function T.fly(mode)
         T.state.fly=nil
         return A.say(tr("Exit the vehicle or remove the jetpack first.","Wysiądź lub zdejmij jetpack."))
     end
-    flight={collisions=getElementCollisionsEnabled(localPlayer),controls={},rightX=1,rightY=0}
+    flight={collisions=getElementCollisionsEnabled(localPlayer),controls={},animated=false,rightX=1,rightY=0}
     for _,control in ipairs({"forwards","backwards","left","right","jump","sprint","crouch","enter_exit"}) do
         flight.controls[control]=isControlEnabled(control)
         toggleControl(control,false)
@@ -206,7 +221,7 @@ addEventHandler("onClientPreRender",root,function(ms)
     if landing then updateLanding(ms) end
     if not flight then return end
     if not T.available() or isPedInVehicle(localPlayer) or isPedWearingJetpack(localPlayer) then return T.fly(nil) end
-    if isElementFrozen(localPlayer) then return end
+    if isElementFrozen(localPlayer) then return flightAnimation(false) end
     local dx,dy,dz=0,0,0
     if not isCursorShowing() and not guiGetInputEnabled() and not isMTAWindowActive() and not dyomCameraBusy()
         and not isChatBoxInputActive() and not isPlayerMapVisible() and not A.placing() and not L.blocked() then
@@ -230,7 +245,11 @@ addEventHandler("onClientPreRender",root,function(ms)
         setElementPosition(localPlayer,x+dx*dt,y+dy*dt,z+dz*dt,false)
         setElementVelocity(localPlayer,0,0,0)
     else
+        if T.state.faceFlight~=false and dx*dx+dy*dy>1e-8 then
+            setElementRotation(localPlayer,0,0,math.deg(math.atan2(-dx,dy))%360,"default",true)
+        end
         dz=softDescent(dx,dy,dz,ms)
+        flightAnimation(T.state.flightAnim~=false and dx*dx+dy*dy+dz*dz>1e-8)
         setElementVelocity(localPlayer,dx/50,dy/50,dz/50)
     end
 end)
@@ -248,12 +267,20 @@ function T.cameraTeleport(f)
     request("teleport",f.x,f.y,f.z,getElementInterior(localPlayer))
     return true
 end
+addEventHandler("onClientKey",root,function(key,down)
+    if not camera or key~="h" or not down or isCursorShowing() or isMTAWindowActive()
+        or isChatBoxInputActive() or guiGetInputEnabled() then return end
+    cancelEvent()
+    cinematicMode=not T.cleanView()
+    T.hideHUD(cinematicMode)
+end)
 function T.freecam(frame,cinematic)
     T.close(false)
     stopFlight()
+    if cinematic==nil then cinematic=T.state.hidden end
     cinematicMode=cinematic
     T.cameraStart=getTickCount()
-    T.hideHUD(cinematic or T.state.hidden)
+    T.hideHUD(cinematic)
     camera=dyomStartFreeCam("Developer Tools",frame,function(result)
         camera,cinematicMode=nil,nil
         T.hideHUD(T.state.hidden)

@@ -627,7 +627,8 @@ addEventHandler("onClientRender", root, function()
             1.4, "default-bold", "center", "top")
         dxDrawText("+", sw / 2 - 20, sh / 2 - 20, sw / 2 + 20, sh / 2 + 20, white, 1.4, "default-bold",
             "center", "center")
-        outlined(("FOV: %g°  |  Mouse wheel: adjust\n"):format(free.fov)
+        outlined(("FOV: %g°  |  Mouse wheel: adjust%s\n"):format(free.fov,
+            DyomTools and DyomTools.inCamera() and "  |  H: HUD" or "")
             .. "Mouse: look   |   W A S D: move   |   Space / Ctrl: up / down   |   Shift: fast   |   Alt: slow\n"
             .. dyomEditorMenuKey():upper() .. ": editor   |   Left click: teleport   |   Enter: confirm   |   Right click / Backspace: exit", 0, sh - 80, sw, sh - 24, white, 1.05,
             "default-bold", "center", "bottom")

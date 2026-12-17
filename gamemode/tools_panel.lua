@@ -220,6 +220,8 @@ function pages.main()
 end
 function pages.movement()
     fly("fly",tr("Fly mode","Latanie"))
+    switch(tr("Face flight direction","Obrót w kierunku lotu"),"faceFlight",true)
+    switch(tr("Skydive animation","Animacja lotu"),"flightAnim",true)
     fly("noclip","No clip")
     row(tr("Flight speed","Prędkość lotu"),"speed")
     row("Freecam",freecam)

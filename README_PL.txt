@@ -130,6 +130,8 @@ Narzędzia twórcy
   na mapie. Esc anuluje wybór. Masz też teleport XYZ i powrót.
 - Freecam i Jetpack są w F2. W Freecam użyj kółka do zmiany pola widzenia,
   LPM do teleportu, Enter do przechwycenia kadru, Backspace do anulowania.
+  H w kamerze Developer Tools ukrywa lub pokazuje HUD, czat i podpowiedzi.
+  Po wyjściu z kamery wraca poprzednia widoczność.
   F2 → Kamera pozwala zapisać kadr lub dodać go do misji jako cutscenkę.
   Osiem miejsc i osiem kadrów zapisuje się lokalnie dla danego konta i serwera.
 - Podgląd świata obejmuje pogodę, czas, chmury, mgłę i ruch uliczny.
@@ -149,6 +151,8 @@ Latanie i lądowanie
 - Kiedy jesteś pieszo, R przełącza lot w edytorze i podczas testu szkicu.
   Skrót działa po ukryciu okna edytora oraz na obu stronach F2
   z przyciskiem „Latanie [R]”. Cele wymagające wpisania R mają pierwszeństwo.
+- W F2 → Poruszanie możesz osobno wyłączyć obrót w kierunku lotu
+  i animację swobodnego spadania. Obie opcje domyślnie działają w locie pod R.
 - W trybach Fly i No clip przytrzymaj W i skieruj kamerę w górę lub w dół,
   żeby zmienić wysokość lotu. S działa w przeciwnym kierunku. A i D
   przesuwają postać w poziomie. Spacja i lewy Ctrl zmieniają wysokość.

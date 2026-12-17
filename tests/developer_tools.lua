@@ -25,6 +25,10 @@ local function exercise(w,h,pl)
     function getElementPosition() return x,y,z end
     function setElementPosition(_,a,b,c) x,y,z=a,b,c end
     function getElementRotation() return 0,0,45 end
+    local heading,block,anim
+    function setElementRotation(_,_,_,angle,_,fix) assert(fix); heading=angle end
+    function getPedAnimation() return block,anim end
+    function setPedAnimation(_,b,a) block,anim=b,a; return true end
     function getElementHealth() return 100 end
     function getElementModel() return 7 end
     function getElementInterior() return 0 end
@@ -221,11 +225,24 @@ local function exercise(w,h,pl)
     T.toggleFly()
     T.toggle()
     click("Movement","Poruszanie")
+    click("Face flight direction","Obrót w kierunku lotu")
+    click("Skydive animation","Animacja lotu")
+    click("Fly mode [R]","Latanie [R]")
+    keys.d=true
+    emit("onClientPreRender",50)
+    keys.d=nil
+    assert(not heading and not anim)
+    T.toggleFly()
+    T.toggle()
+    click("Movement","Poruszanie")
+    click("Face flight direction","Obrót w kierunku lotu")
+    click("Skydive animation","Animacja lotu")
     click("No clip")
     assert(not cursor and not collisions and T.state.god and not clouds and fog)
     -- Compare both movement paths in units of the configured flight speed.
     for _,mode in ipairs({"fly","noclip"}) do
         T.fly(mode)
+        heading=nil
         local function step(key,ax,ay,az,ex,ey,ez)
             local ox,oy,oz=x,y,z
             lookX,lookY,lookZ=ax,ay,az
@@ -239,13 +256,19 @@ local function exercise(w,h,pl)
         step("w",0,1,0,0,1,0)
         step("w",0,3,4,0,0.6,0.8)
         step("w",3,0,-4,0.6,0,-0.8)
+        if mode=="fly" then
+            assert(heading==270 and block=="PARACHUTE" and anim=="FALL_skyDive")
+        else assert(not heading and not anim) end
         step("s",3,0,-4,-0.6,0,0.8)
         step("w",0,0,1,0,0,1)
         step("w",0,0,-1,0,0,-1)
+        if mode=="fly" then assert(heading==90) end
         step("d",0,0,-1,0,-1,0)
+        if mode=="fly" then assert(heading==180) end
         step("space",0,3,-4,0,0,1)
         step("lctrl",0,3,4,0,0,-1)
         step("w",0,0,0,0,0,0)
+        assert(not anim)
     end
     emit("dyom:started")
     testing=true
@@ -336,9 +359,16 @@ local function exercise(w,h,pl)
     T.toggle()
     click("Freecam")
     assert(done and not cursor)
+    emit("onClientKey","h",true)
+    emit("onClientKey","h",false)
+    assert(T.cleanView())
+    emit("onClientKey","h",true)
+    assert(not T.cleanView())
+    emit("onClientKey","h",true)
     now=now+550
     assert(T.cameraTeleport({x=11,y=12,z=13}) and sent[2]==11)
     T.toggle()
+    assert(not T.cleanView())
     click("Camera tools","Kamera")
     click("Save frame","Zapisz kadr")
     submit("View")
