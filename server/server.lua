@@ -4951,6 +4951,13 @@ setTimer(function()
 end,1000,0)
 
 DyomCore.nextDim = nextDim
+DyomCore.canManageLibrary = canManageLibrary
+function DyomCore.legacyLobbyOpen(key)
+    for _,lobby in pairs(lobbies) do
+        if lobby.key=="legacy:"..key then return true end
+    end
+    return false
+end
 DyomCore.occupied = occupied
 DyomCore.fail = failMission
 DyomCore.alert = alertActor

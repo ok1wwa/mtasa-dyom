@@ -65,9 +65,14 @@ addEventHandler("dyom:homeList",resourceRoot,function(rows)
     filter()
 end)
 
-addEventHandler("dyom:legacyList",resourceRoot,function(rows)
+addEventHandler("dyom:legacyList",resourceRoot,function(rows,manage)
     if not state or not state.legacy then return end
     state.rows,state.selected,state.message=rows,nil,nil
+    state.manage,state.confirm=manage,nil
+end)
+
+addEventHandler("dyom:legacyDeleteResult",resourceRoot,function(code)
+    if state and state.legacy then state.message=DyomHome.legacyDeleteText(code) end
 end)
 
 addEventHandler("dyom:lobby",resourceRoot,function(rows,info)
@@ -146,7 +151,7 @@ function L.draw()
         local color=loading and ui.gold or status and tocolor(255,169,137) or ui.soft
         ui.label(status or b.message or hint,x,y+331,w,26,color,1,"center")
         local function action(id,text,col,line)
-            local columns=not b.legacy and line==0 and 3 or 2
+            local columns=((not b.legacy and line==0) or (b.legacy and b.manage and line==1)) and 3 or 2
             local step=(w+10)/columns
             local left,top=x+col*step,y+361+line*37
             if loading and id=="random" then return ui.loading(left,top,step-10,32) end
@@ -157,6 +162,9 @@ function L.draw()
             DyomCoop.drawRoster(ui,x,y+441)
             action("random",tr("Random online","Losuj online"),1,0)
             action("invite",tr("Invite","Zaproś"),0,1)
+            if b.manage then
+                action("delete",b.confirm and tr("Confirm","Potwierdź") or tr("Delete","Usuń"),2,1)
+            end
         else
             action("edit",tr("Edit","Edytuj"),1,0)
             action("new",tr("New","Nowa"),2,0)
@@ -198,6 +206,15 @@ function L.choose(id)
         if not DyomEditorApi.newFromLibrary() then b.message=tr("Check unsaved changes","Sprawdź niezapisane zmiany") end
     elseif id=="random" then DyomRandom.request()
     elseif id=="invite" and not isElement(b.player) then b.message=tr("Select a player","Wybierz gracza")
+    elseif id=="delete" and b.legacy then
+        if not b.manage or not row or not row.filename then
+            b.message=tr("Select a mission","Wybierz misję")
+        elseif confirm~=row then
+            b.confirm=row
+            b.message=tr("Delete for everyone? ","Usunąć dla wszystkich? ")..row.name
+        else
+            triggerServerEvent("dyom:legacyDelete",resourceRoot,row.filename,row.digest)
+        end
     elseif row and row.error then b.message=row.error
     elseif id=="invite" then
         local code=DyomCoop.inviteLegacy(row and row.key,b.player)

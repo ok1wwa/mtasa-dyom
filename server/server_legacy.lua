@@ -1367,6 +1367,7 @@ function DyomLegacy.load(key)
 end
 
 local function sendLegacyList(p)
+    local manage = DyomCore.canManageLibrary(p)
     local out = {}
     for _,file in ipairs(datFiles()) do
         local mission,reason,entry = DyomLegacy.load(file.key)
@@ -1376,15 +1377,49 @@ local function sendLegacyList(p)
         else
             out[#out+1] = {key="",name=file.key .. ".dat",author="",count=0,error=reason}
         end
+        if manage then
+            out[#out].filename=file.path:match("[^/]+$")
+            out[#out].digest=entry and entry.digest or false
+        end
     end
-    triggerClientEvent(p,"dyom:legacyList",resourceRoot,out)
+    triggerClientEvent(p,"dyom:legacyList",resourceRoot,out,manage==true)
 end
+
+-- Resolve the exact filename from the directory, never a path supplied by a client.
+addEvent("dyom:legacyDelete",true)
+DyomGame.on("dyom:legacyDelete",resourceRoot,function(filename,digest)
+    local p=client
+    local function result(code)
+        triggerClientEvent(p,"dyom:legacyDeleteResult",resourceRoot,code)
+    end
+    if not DyomCore.canManageLibrary(p) then return result("denied") end
+    if DyomCore.occupied(p) then return result("busy") end
+    for _,file in ipairs(datFiles()) do
+        if file.path:match("[^/]+$")==filename and pathIsFile(file.path) then
+            if DyomLegacy.inUse(file.key) or DyomCore.legacyLobbyOpen(file.key) then return result("busy") end
+            local _,_,entry=DyomLegacy.load(file.key)
+            if (entry and entry.digest or false)~=digest then return result("changed") end
+            local archive=file.path..".deleted"
+            local n=0
+            while fileExists(archive) do
+                n=n+1
+                archive=file.path.."."..n..".deleted"
+            end
+            if not fileRename(file.path,archive) then return result("failed") end
+            DyomLegacy.forget(file.key)
+            outputServerLog("[DYOM] "..getPlayerName(p).." archived "..file.path.." as "..archive)
+            sendLegacyList(p)
+            return result("deleted")
+        end
+    end
+    result("changed")
+end)
 
 -- /dyomlegacycheck: loads every .dat in the legacy folder and prints the full result (errors and unsupported features)
 DyomGame.command("dyomlegacycheck",function(p)
     local function say(text,r,g,b) outputChatBox(text,p,r or 255,g or 220,b or 120) end
     local files = datFiles()
-    if #files == 0 then return say("[Legacy] No .dat files found in the legacy folder (or not listed in meta.xml).") end
+    if #files == 0 then return say("[Legacy] No .dat files found in the legacy folder.") end
     for _,file in ipairs(files) do
         local mission,reason,entry = DyomLegacy.load(file.key)
         if mission then

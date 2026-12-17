@@ -2,6 +2,11 @@
 local sw, sh = guiGetScreenSize()
 local win, missions, players, info, roster
 local partners = {}
+local deleteButton, pendingDelete, entries
+local function resetDelete()
+    pendingDelete=nil
+    guiSetText(deleteButton,DyomMenuUI.tr("Delete","Usuń"))
+end
 local rows = {}
 local errors = {}
 
@@ -68,11 +73,29 @@ local function openWindow()
     roster = guiCreateLabel(10, 236, 540, 98, "", false, win)
     guiGridListAddColumn(players, "Co-op partner", 0.9)
     info = guiCreateLabel(10, 336, 540, 20, " ", false, win)
-    local play = guiCreateButton(10, 364, 100, 40, "Play", false, win)
-    local random = guiCreateButton(118, 364, 100, 40, "Random (online)", false, win)
-    local invite = guiCreateButton(226, 364, 100, 40, "Invite", false, win)
-    local refresh = guiCreateButton(334, 364, 100, 40, "Refresh", false, win)
-    local close = guiCreateButton(450, 364, 100, 40, "Close", false, win)
+    local play = guiCreateButton(10, 364, 70, 40, "Play", false, win)
+    local random = guiCreateButton(84, 364, 116, 40, "Random (online)", false, win)
+    local invite = guiCreateButton(204, 364, 78, 40, "Invite", false, win)
+    local refresh = guiCreateButton(286, 364, 78, 40, "Refresh", false, win)
+    deleteButton = guiCreateButton(368, 364, 100, 40, "", false, win)
+    entries,pendingDelete=nil,nil
+    guiSetVisible(deleteButton,false)
+    local close = guiCreateButton(472, 364, 78, 40, "Close", false, win)
+    addEventHandler("onClientGUIClick",deleteButton,function()
+        local index=guiGridListGetSelectedItem(missions)
+        local entry=index and entries and entries[index+1]
+        if not entry or not entry.filename then
+            resetDelete()
+            return guiSetText(info,DyomMenuUI.tr("Select a mission","Wybierz misję"))
+        end
+        if pendingDelete~=entry then
+            pendingDelete=entry
+            guiSetText(deleteButton,DyomMenuUI.tr("Confirm","Potwierdź"))
+            return guiSetText(info,DyomMenuUI.tr("Delete for everyone? ","Usunąć dla wszystkich? ")..entry.name)
+        end
+        resetDelete()
+        triggerServerEvent("dyom:legacyDelete",resourceRoot,entry.filename,entry.digest)
+    end,false)
     addEventHandler("onClientGUIClick", random, function()
         closeWindow()
         triggerServerEvent("dyom:legacyRandom", resourceRoot)
@@ -81,6 +104,7 @@ local function openWindow()
     showCursor(true)
     triggerServerEvent("dyom:legacyRequest", resourceRoot)
     addEventHandler("onClientGUIClick", missions, function()
+        if pendingDelete then resetDelete(); guiSetText(info,"") end
         local row = guiGridListGetSelectedItem(missions)
         if row and row >= 0 and errors[row + 1] then guiSetText(info, errors[row + 1]) end
     end, false)
@@ -108,12 +132,15 @@ local function openWindow()
 end
 
 addEvent("dyom:legacyList", true)
-addEventHandler("dyom:legacyList", resourceRoot, function(list)
+addEventHandler("dyom:legacyList", resourceRoot, function(list,manage)
     if not isElement(win) then return end
+    entries=list
+    resetDelete()
+    guiSetVisible(deleteButton,manage==true)
     guiGridListClear(missions)
     rows, errors = {}, {}
     if #list == 0 then
-        guiSetText(info, "No .dat files found in the resource's legacy folder (add them to meta.xml as files).")
+        guiSetText(info, "No .dat files found in the resource's legacy folder.")
     end
     for _, entry in ipairs(list) do
         local row = guiGridListAddRow(missions)
@@ -124,6 +151,21 @@ addEventHandler("dyom:legacyList", resourceRoot, function(list)
         errors[row + 1] = entry.error
         if entry.error then guiGridListSetItemColor(missions, row, 1, 255, 100, 100) end
     end
+end)
+
+local deletionMessages={
+    deleted={"Mission removed from Legacy.","Usunięto misję z Legacy."},
+    busy={"Mission or lobby in use.","Misja lub lobby jest w użyciu."},
+    denied={"Admin access required.","Wymagane uprawnienia administratora."},
+    changed={"Mission changed. Refresh the list.","Misja się zmieniła. Odśwież listę."},
+    failed={"Could not remove mission.","Nie udało się usunąć misji."}
+}
+function DyomHome.legacyDeleteText(code)
+    return DyomMenuUI.tr(unpack(deletionMessages[code] or deletionMessages.failed))
+end
+addEvent("dyom:legacyDeleteResult",true)
+addEventHandler("dyom:legacyDeleteResult",resourceRoot,function(code)
+    if isElement(win) then guiSetText(info,DyomHome.legacyDeleteText(code)) end
 end)
 
 addCommandHandler("dyomlegacy", openWindow)

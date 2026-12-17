@@ -25,6 +25,7 @@ function guiCreateGridList()
 end
 function guiCreateButton(_,_,_,_,name) buttons[name]={}; return buttons[name] end
 function guiCreateLabel(_,y) labels[y]={}; return labels[y] end
+function guiSetVisible(e,v) e.visible=v end
 function guiSetText(e,text) e.text=text end
 function guiGridListClear(grid) grid.rows,grid.selected={},-1 end
 function guiGridListAddRow(grid) table.insert(grid.rows,{}); return #grid.rows-1 end
@@ -51,3 +52,18 @@ assert(labels[336].text=="Player already in a lobby.")
 events["dyom:lobby"]({},false)
 assert(not labels[236].text:find("Alice") and #grids[2].rows==2)
 print("Editor Legacy invitations and live roster passed.")
+
+assert(not buttons[""].visible)
+local rows={{key="legacy:1",name="Race",filename="Race.dat",digest="v1"},{key="legacy:2",name="City",filename="City.dat",digest="v2"}}
+events["dyom:legacyList"](rows,true)
+local delete=buttons[""]
+assert(delete.visible)
+grids[1].selected=0
+delete.onClientGUIClick()
+assert(delete.text=="Confirm" and not sent["dyom:legacyDelete"])
+grids[1].selected=1
+delete.onClientGUIClick()
+assert(not sent["dyom:legacyDelete"])
+delete.onClientGUIClick()
+assert(sent["dyom:legacyDelete"][1]=="City.dat" and sent["dyom:legacyDelete"][2]=="v2")
+print("Legacy editor confirmation follows the selected mission.")
