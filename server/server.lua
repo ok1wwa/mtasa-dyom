@@ -4482,7 +4482,11 @@ local function sendList(p,index,eventName)
     local out = {}
     for key, info in pairs(index or loadIndex()) do
         if type(info) == "table" and not info.hiddenLegacy and not info.missing then
-            out[#out + 1] = { key = key, name = info.name, author = info.author, count = info.objectives, folder=info.folder }
+            -- Older indexes can retain names after the standalone JSON files are gone.
+            local path = libraryMissionPath(info,key)
+            if fileExists(path) or fileExists(path .. ".bak") then
+                out[#out + 1] = { key = key, name = info.name, author = info.author, count = info.objectives, folder=info.folder }
+            end
         end
     end
     table.sort(out, function(a, b) return tostring(a.name):lower() < tostring(b.name):lower() end)
