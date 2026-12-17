@@ -109,13 +109,14 @@ local function sample(only,t)
             f.broken = s.wrecks[e] or isVehicleBlown(e) or false
             local track=clip.tracks[id]
             local prior=track[#track]
-            if prior and not prior.removed and not prior.engine and f.engine and not f.broken then
+            local vehicleType=getVehicleType(e)
+            if vehicleType~="Helicopter" and prior and not prior.removed and not prior.engine and f.engine and not f.broken then
                 sound(e,"engine_start",t)
             end
             local vx,vy=getElementVelocity(e)
             if vx then f.driveSpeed=math.floor(math.sqrt(vx*vx+vy*vy)*100+0.5)/100 end
             f.localCar = e==getPedOccupiedVehicle(localPlayer)
-            if not f.broken and getVehicleType(e)=="Automobile" then
+            if not f.broken and vehicleType=="Automobile" then
                 -- MTA door indices 2..5 are the four passenger compartment doors.
                 for door=1,5 do f[door]=getVehicleDoorOpenRatio(e,door) or 0 end
             end

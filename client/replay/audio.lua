@@ -29,6 +29,22 @@ function R.stopSounds(p)
     p.engines={}
 end
 
+-- Older clips store engine starts without a vehicle ID. Match the exact
+-- recorded start frame, even when playback has already advanced past it.
+local function helicopterStart(cue)
+    if cue.name~="engine_start" then return false end
+    for _,track in ipairs(R.clip.tracks) do
+        if track.kind=="vehicle" then
+            local i=R.index(track,cue.t)
+            local frame=track[i]
+            if frame and frame.t==cue.t and frame.engine and track[i-1] and not track[i-1].engine
+                and frame.interior==cue.interior and frame.x==cue.x and frame.y==cue.y and frame.z==cue.z
+                and getVehicleType(frame.model)=="Helicopter" then return true end
+        end
+    end
+    return false
+end
+
 function R.audio(p,previous)
     local active=0
     for sound in pairs(p.sounds) do
@@ -46,7 +62,7 @@ function R.audio(p,previous)
     for i=R.index(list,previous==0 and -1 or previous)+1,R.index(list,p.time) do
         if active>=24 then break end
         local cue=list[i]
-        local sound=nativeCue(cue) or playSound3D("client/replay/"..cue.name..".wav",cue.x,cue.y,cue.z)
+        local sound=not helicopterStart(cue) and (nativeCue(cue) or playSound3D("client/replay/"..cue.name..".wav",cue.x,cue.y,cue.z))
         if sound then
             setElementDimension(sound,getElementDimension(localPlayer))
             setElementInterior(sound,cue.interior)
@@ -68,7 +84,7 @@ function R.engineAudio(p)
         local car=p.elements[id]
         if frame.engine and not frame.broken and frame.driveSpeed and frame.interior==interior and isElement(car) then
             local x,y,z=getElementPosition(car)
-            if (x-p.x)^2+(y-p.y)^2+(z-p.z)^2<55^2 then
+            if (x-p.x)^2+(y-p.y)^2+(z-p.z)^2<55^2 and getVehicleType(car)~="Helicopter" then
                 local sound=p.engines[id]
                 if not isElement(sound) and not p.paused then
                     sound=playSFX3D and playSFX3D("genrl",1,0,x,y,z,true)

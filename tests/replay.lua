@@ -57,7 +57,7 @@ function getPedOccupiedVehicleSeat(e) return e.car and 0 end
 function warpPedIntoVehicle(e,v) e.car=v end
 function removePedFromVehicle(e) e.car=nil end
 function createPed(_,x) live=live+1; return {kind="ped",x=x} end
-function createVehicle() live=live+1; return {kind="vehicle"} end
+function createVehicle(model) live=live+1; return {kind="vehicle",model=model} end
 function getElementType(e) return e.kind end
 function destroyElement(e) live=live-1; e.deleted=true end
 function setElementPosition(e,x) e.x=x end
@@ -75,7 +75,10 @@ function isChatVisible() return chat end
 function showChat(visible) chat=visible end
 function isPlayerHudComponentVisible(name) return hud[name]~=false end
 function setPlayerHudComponentVisible(name,value) hud[name]=value end
-function getVehicleType() return "Automobile" end
+function getVehicleType(vehicle)
+    local model=type(vehicle)=="table" and getElementModel(vehicle) or vehicle
+    return model==487 and "Helicopter" or "Automobile"
+end
 function getElementVelocity() return 0,0,0 end
 local lastEffect
 function createEffect(kind)
@@ -629,6 +632,28 @@ assert(loop.deleted)
 R.stop()
 assert(live==0)
 print("Replay reload timing and spatial engine loop pause and cleanup passed.")
+
+-- Keep the native helicopter engine, without car sounds even in older clips.
+local heli={x=2,model=487,engine=false}
+world.vehicle={heli}
+now=10500
+startRecording()
+now,heli.engine=10550,true
+handlers.onClientPedsProcessed()
+now=10700
+handlers["dyom:ended"]()
+for _,cue in ipairs(R.clip.sounds) do assert(cue.name~="engine_start") end
+local frame=R.at(R.clip.tracks[2],50)
+assert(frame.model==487 and frame.engine and frame.driveSpeed)
+R.clip.sounds={{name="engine_start",t=50,x=frame.x,y=frame.y,z=frame.z,interior=frame.interior}}
+loop=nil
+R.play()
+handlers.onClientPreRender(75)
+assert(not loop and not next(R.playing.sounds) and not next(R.playing.engines))
+R.stop()
+world.vehicle={car}
+assert(live==0)
+print("Replay helicopter skips car ignition and engine loop.")
 
 -- Mission tracks restore their offset on seek, independently of other replay sounds.
 DyomAudio={isYoutube=function(url) return url:find("youtube",1,true)~=nil end}
