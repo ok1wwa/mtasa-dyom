@@ -163,7 +163,7 @@ If one player can't load a custom model, everyone sees the original GTA model fo
 
 If you disconnect, use `/dyomrejoin` to return. Your teammates can keep playing while your files load. You appear beside the host once you're ready. Five minutes without download progress ends the rejoin attempt. A slow transfer can continue as long as it keeps making progress.
 
-Replay recording begins when you spawn, so loading time no longer counts towards the recording limit. Replays use the original GTA models.
+Recording is off by default. Enable **Auto-record** under **Replays** to record missions. Recording begins when you spawn, so loading time no longer counts towards the recording limit. Replays use the original GTA models.
 
 ### Sharing your mission
 

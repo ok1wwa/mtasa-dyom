@@ -1,5 +1,5 @@
 -- Session-only format v1. Array indices are replay IDs. No MTA handles.
-DyomReplay = {enabled=true}
+DyomReplay = {enabled=false}
 local R = DyomReplay
 R.stride = {walk=0.78,jog=1.35,run=1.35,sprint=1.65}
 

@@ -95,6 +95,14 @@ local function startRecording(...)
     assert(not handlers.onClientPedsProcessed,"the loading screen must not be recorded")
     handlers["dyom:playStarted"](...)
 end
+assert(R.enabled == false)
+startRecording()
+assert(not handlers.onClientPedsProcessed, "missions must not record by default")
+handlers["dyom:ended"]()
+R.browser = {rows={}, index=1}
+R.choose("record")
+R.browser = nil
+assert(R.enabled)
 startRecording()
 now,localPlayer.car = 100,car
 handlers.onClientPedsProcessed()

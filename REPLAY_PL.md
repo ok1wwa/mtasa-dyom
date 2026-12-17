@@ -11,7 +11,7 @@ Zakładka Replay pokazuje lokalną bibliotekę powtórek. Każda nagrana próba 
 
 ## Próba ręczna w MTA:SA
 
-1. Włącz debugscript 3. Otwórz edytor (F7), wybierz Replay i sprawdź stan nagrywania. Uruchom F3 misję z aktorem, obiektem i pojazdem. Zatrzymaj się na kilka sekund, rusz, wsiądź, wysiądź, zmień cel i zakończ próbę.
+1. Włącz debugscript 3. W menu głównym otwórz Powtórki. Nagrywanie jest domyślnie wyłączone. Włącz „Nagrywaj misje” i otwórz edytor (F7). Uruchom F3 misję z aktorem, obiektem i pojazdem. Zatrzymaj się na kilka sekund, rusz, wsiądź, wysiądź, zmień cel i zakończ próbę.
 2. Wybierz Play replay. Sprawdź płynność, długość postoju, etykiety celów, wejście do auta oraz usunięcie aktora. Wstrzymaj spacją. PgDn i PgUp cofają i przesuwają o 5 s również na pauzie. Przejdź kilkakrotnie przez utworzenie i usunięcie auta. Sprawdź miejsce pasażera i brak duplikatów.
 3. Home rozpoczyna od początku. Zmień prędkość klawiszami minus i znak równości. Tab przełącza cel. C włącza swobodną kamerę. Obracaj kamerę myszą lub strzałkami. WASD porusza kamerą, Q/E zmienia wysokość, lewy Shift przyspiesza, lewy Alt spowalnia. B przełącza pięciokrotne spowolnienie ruchu i obrotu kamery. M włącza lub wyłącza płynne rozpędzanie i hamowanie. Oba tryby działają niezależnie, także na pauzie. Rolka zmienia FOV od 15 do 100 stopni. H ukrywa panel Replay, czat, minimapę i HUD GTA. Ponowne H lub wyjście z odtwarzania przywraca zapisany stan. Sprawdź także koniec klipu.
 4. Wyjdź Backspace w ruchu i na pauzie. Sprawdź kamerę, kursor, skróty, widoczność gracza i podglądy edytora. Uruchom kolejną próbę, sprawdź porażkę, śmierć i ponowienie. Wyłącz nagrywanie i potwierdź zachowanie poprzedniego klipu. Sprawdź usunięcie klipu i restart zasobu w trakcie odtwarzania.
