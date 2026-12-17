@@ -446,8 +446,10 @@ function O.syncPlayer(host, player)
 end
 
 function O.prepareRun(host,mission)
-    missionByHost[host] = {m=mission,objs=O.getMissionObjects(mission)}
+    missionByHost[host] = {m=mission,objs=O.getMissionObjects(mission),tick=getTickCount(),prepared=true}
 end
+
+function O._session(host) return sessions[host] end   -- tests
 
 function O.runEntry(host,id)
     local s = sessions[host]
@@ -694,15 +696,16 @@ O._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
         if not host then return end
         cleanupSession(host)
 
-        -- the mission validated right before this start wins: a start without a client (a timer, the lobby) left
-        -- missionByHost on the host's previous mission, and its objects were used (an object objective's target
-        -- was missing and the mission stuck there, e.g. a Legacy "touch object")
+        -- the mission being started (O.prepareRun, called by the start itself) wins; otherwise the one validated
+        -- right before this start, then the host's last validated one
         local rec = missionByHost[host]
-        if recentValidated and (getTickCount() - recentValidated.tick) <= 100
-            and (not rec or rec.tick <= recentValidated.tick) then
+        local fresh = recentValidated and recentValidated.m and recentValidated.tick
+            and getTickCount() - recentValidated.tick <= 100
+        if not (rec and rec.prepared) and fresh and (not rec or (rec.tick or 0) <= recentValidated.tick) then
             rec = recentValidated
         end
         if not rec then return end
+        rec.prepared = nil             -- used up: a later start that skips O.prepareRun does not reuse it
         missionByHost[host] = rec
 
         local s = {
