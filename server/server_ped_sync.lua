@@ -343,9 +343,13 @@ addEvent("dyom:pedActs", true)
 DyomGame.on("dyom:pedActs", resourceRoot, function(tick, list)
     local p = client
     if source ~= resourceRoot or not p or type(tick) ~= "number" or type(list) ~= "table" or #list > 96 then return end
+    -- flood guard: at most 16 batches a second. (A fixed 60 ms gap dropped every second batch whenever two arrived
+    -- close together on a busy connection, and the copies ran out of points and stopped, then jumped.)
     local now = getTickCount()
-    if actsAt[p] and now - actsAt[p] < 60 then return end
-    actsAt[p] = now
+    local bucket = actsAt[p]
+    if not bucket or now - bucket.since >= 1000 then bucket = {since = now, count = 0}; actsAt[p] = bucket end
+    if bucket.count >= 16 then return end
+    bucket.count = bucket.count + 1
     local s
     for _, session in pairs(DyomCore.running or {}) do
         if session.player == p then s = session; break end

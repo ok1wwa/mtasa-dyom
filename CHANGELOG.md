@@ -5,6 +5,15 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Co-op: smoother actors for partners
+
+- **No more dropped updates.** The server threw away an actor update from the host whenever it came less than 60 ms after the previous one, which happens all the time when the connection bunches packets. Every second update could go missing, so a partner's copies ran out of positions, stopped, and jumped forward. Up to 16 updates a second are now passed on.
+- **The delay adapts to the connection.** A partner sees the host's actors 220 ms behind to begin with. Each time a walking actor runs out of positions it is shown 40 ms further behind (up to 500 ms), and on a steady connection it creeps back down (to 150 ms).
+- **No stop-and-go, no snapping.** An actor that runs out of positions carries on in the same direction for 150 ms instead of stopping dead, and when it has to be corrected it is eased onto the right spot over about 150 ms instead of jumping.
+- **Positions are set twice a frame**, before the frame and again after GTA has moved its peds, so neither MTA's own late update nor GTA's walking can show on a partner's screen.
+- **Crouched walking shows as crouched walking** on a partner's screen (it slid along in a crouch before).
+- **`/dyomsyncdebug`** shows above each actor who runs it and, for a partner, how far behind it is shown, how many positions it has, how often it ran out, and how far off MTA's own position was.
+
 ### Co-op: actors no longer jump back
 
 - **Smooth actors for partners.** MTA sends a partner an actor's position only every `ped_sync_interval` (400 ms by default); in between, the partner's copy walked on by itself and every actor jumped back when the next update arrived (about once a second). The host's game now sends each actor's position and heading with what it is doing, 8 times a second while it moves, and the partner's game shows the actor a fixed 220 ms behind, gliding between those points. A position more than 30 m from where the server has the actor is not passed on, and a real teleport is shown as a jump, not a slide.

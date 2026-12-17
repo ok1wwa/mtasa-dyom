@@ -19,6 +19,7 @@ local KEEP_MS = 500        -- unchanged states are repeated this often
 local EXPIRE_MS = 800      -- a copy without news for this long stops acting
 
 local MOVE_ANIM = {[1] = "walk_civi", [2] = "run_civi", [3] = "sprint_civi"}
+local CROUCH_MOVE = "guncrouchfwd"   -- ped/GunCrouchFwd: the crouched walk, played in place on a copy
 
 -- the aim point the AI chose for each actor (setPedAimTarget is called by actors.lua, combat_tactics.lua ...)
 local aimOf = setmetatable({}, {__mode = "k"})
@@ -117,10 +118,15 @@ end, SEND_MS, 0)
 -------------------------------------------------------------------------------
 local copies = {}   -- [ped] = {owner=, tick=, at=, anim=, crouchAt=, track={{t,x,y,z,rot},...}}
 
--- The copy is drawn this far behind the owner's game, so there is nearly always a next point to glide to.
-local SHOW_BEHIND_MS = 220
-local TRACK_POINTS = 8
+-- The copy is drawn a little behind the owner's game, so there is nearly always a next point to glide to. How far
+-- behind adapts to the connection: each time the copy runs out of points while it moves, it waits a bit longer;
+-- on a steady connection it creeps back towards the minimum.
+local BEHIND_MIN, BEHIND_START, BEHIND_MAX = 150, 220, 500
+local EXTRAPOLATE_MS = 150          -- out of points: carry on in the same direction this long, then wait
+local TRACK_POINTS = 10
 local clockOf = {}  -- [owner] = local tick - owner's tick (the smallest seen: the least delayed message)
+local behindOf = {} -- [owner] = ms the copies of that owner's actors are shown behind
+local debugOn = false
 
 local function remember(st, owner, tick, e, now)
     if type(e[11]) ~= "number" or type(e[12]) ~= "number" or type(e[13]) ~= "number" then
@@ -134,15 +140,25 @@ local function remember(st, owner, tick, e, now)
     clockOf[owner] = clock
     local track = st.track or {}
     st.track = track
+    local previous = track[#track]
     track[#track + 1] = {tick, e[11], e[12], e[13], tonumber(e[14]) or 0}
     if #track > TRACK_POINTS then table.remove(track, 1) end
+    st.moving = (e[1] or 0) > 0 or (e[2] or 0) > 0
+        or (previous and ((previous[2] - e[11])^2 + (previous[3] - e[12])^2) > 0.0009) or false
 end
 
--- where the copy is at the owner's tick "t": between the two points around it (the last one past the end)
+local function between(a, b, k)
+    local turn = (b[5] - a[5] + 180) % 360 - 180
+    return a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k, a[4] + (b[4] - a[4]) * k, (a[5] + turn * k) % 360
+end
+
+-- Where the copy is at the owner's tick "t": between the two points around it. Past the last point it goes on a
+-- little in the direction it was moving (EXTRAPOLATE_MS), then waits there. The 5th value is true when "t" is past
+-- the last point (the copy ran out of points).
 function DyomPedTrack(track, t)
     local first = track[1]
     if not first then return end
-    if t <= first[1] then return first[2], first[3], first[4], first[5] end
+    if t <= first[1] then return first[2], first[3], first[4], first[5], false end
     for i = 2, #track do
         local a, b = track[i - 1], track[i]
         if t <= b[1] then
@@ -150,12 +166,21 @@ function DyomPedTrack(track, t)
             local k = span > 0 and (t - a[1]) / span or 1
             -- a jump of many metres between two points is a real teleport, not a walk
             if (b[2]-a[2])^2 + (b[3]-a[3])^2 > 100 then k = 1 end
-            local turn = (b[5] - a[5] + 180) % 360 - 180
-            return a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k, a[4] + (b[4] - a[4]) * k, (a[5] + turn * k) % 360
+            local x, y, z, r = between(a, b, k)
+            return x, y, z, r, false
         end
     end
-    local last = track[#track]
-    return last[2], last[3], last[4], last[5]
+    local last, before = track[#track], track[#track - 1]
+    if before then
+        local span = last[1] - before[1]
+        local moved = (last[2]-before[2])^2 + (last[3]-before[3])^2
+        if span > 0 and span <= 400 and moved > 0.0004 and moved < 100 then
+            local k = 1 + math.min(t - last[1], EXTRAPOLATE_MS) / span
+            local x, y, z = between(before, last, k)
+            return x, y, z, last[5], true
+        end
+    end
+    return last[2], last[3], last[4], last[5], true
 end
 
 -- A cutscene or another resource may already have replaced our local gait.
@@ -206,7 +231,9 @@ local function apply(ped, st, e)
     -- ducking is a toggle: press it once when the copy is not as ducked as the original. GTA ignores the press
     -- while the ped aims, so aim and fire are let go around it.
     local now = getTickCount()
-    if isPedDucked(ped) ~= ducked and now - (st.crouchAt or 0) > 700 then
+    -- a crouched walk is shown with the crouched-walk animation (in place); the duck toggle waits until it stops
+    local crouchWalk = ducked and not combat and not scripted and (gait > 0 or strafe > 0)
+    if not crouchWalk and isPedDucked(ped) ~= ducked and now - (st.crouchAt or 0) > 700 then
         st.crouchAt = now
         setPedControlState(ped, "crouch", true)
         setTimer(function()
@@ -224,6 +251,7 @@ local function apply(ped, st, e)
     -- the copy run ahead and snap back); not while it aims, fires, ducks or plays a mission animation
     local anim = (not combat and not ducked and not scripted and gait > 0) and MOVE_ANIM[gait] or nil
     if not anim and strafe > 0 and not combat and not scripted and not ducked then anim = "walk_civi" end
+    if crouchWalk then anim = CROUCH_MOVE end
     if not anim then
         clearGait(ped,st)
     else
@@ -263,8 +291,11 @@ setTimer(function()
     end
 end, 200, 0)
 
--- Every frame, after MTA's own (late) position update: the copy goes where the owner's game had it a moment ago.
-addEventHandler("onClientPreRender", root, function()
+-- Every frame: the copy goes where the owner's game had it a moment ago. It is done before the frame (after MTA's
+-- own late position update) and again once GTA has moved its peds, so neither MTA's update nor GTA's walking on
+-- the copy can show for a frame.
+local lastFrame = 0
+local function place(final)
     local now = getTickCount()
     for ped, st in pairs(copies) do
         local track = st.track
@@ -272,10 +303,75 @@ addEventHandler("onClientPreRender", root, function()
         if track and clock and now - st.at <= EXPIRE_MS and isElement(ped) and isElementStreamedIn(ped)
             and not isElementSyncer(ped) and not isPedDead(ped) and not isPedInVehicle(ped)
             and not isElementAttached(ped) then
-            local x, y, z, rot = DyomPedTrack(track, now - clock - SHOW_BEHIND_MS)
-            if x then
-                setElementPosition(ped, x, y, z, false)
-                setElementRotation(ped, 0, 0, rot, "default", true)
+            local behind = behindOf[st.owner] or BEHIND_START
+            if not final then
+                if debugOn then
+                    local mx, my = getElementPosition(ped)
+                    st.drift = st.x and math.sqrt((mx - st.x)^2 + (my - st.y)^2) or 0
+                end
+                local x, y, z, rot, starved = DyomPedTrack(track, now - clock - behind)
+                -- ran out of points while the actor moves: show this owner's actors a little further behind
+                if starved and st.moving and now - (st.starvedAt or 0) > 250 then
+                    st.starvedAt, st.starved = now, (st.starved or 0) + 1
+                    behindOf[st.owner] = math.min(BEHIND_MAX, behind + 40)
+                end
+                -- a correction (new points after running out) is blended in over ~150 ms, not jumped to
+                local ex, ey, ez = 0, 0, 0
+                local raw = st.raw
+                if raw and st.frameAt then
+                    local jx, jy, jz = x - raw[1], y - raw[2], z - raw[3]
+                    local jump = jx*jx + jy*jy + jz*jz
+                    -- more than a sprinting actor covers in this frame (and less than a teleport)
+                    local step = 0.3 + 0.012 * math.min(now - st.frameAt, 200)
+                    if jump > step*step and jump < 16 then
+                        ex, ey, ez = st.x - x, st.y - y, st.z - z         -- keep showing where it was
+                    elseif jump <= step*step and st.ex then
+                        local keep = math.max(0, 1 - (now - st.frameAt) / 150)
+                        ex, ey, ez = st.ex * keep, st.ey * keep, st.ez * keep
+                    end
+                end
+                st.ex, st.ey, st.ez, st.frameAt = ex, ey, ez, now
+                st.raw = {x, y, z}
+                st.x, st.y, st.z, st.rot = x + ex, y + ey, z + ez, rot
+            end
+            if st.x then
+                setElementPosition(ped, st.x, st.y, st.z, false)
+                setElementRotation(ped, 0, 0, st.rot, "default", true)
+            end
+        end
+    end
+    if not final and now - lastFrame >= 1000 then
+        lastFrame = now
+        for owner, behind in pairs(behindOf) do behindOf[owner] = math.max(BEHIND_MIN, behind - 5) end
+    end
+end
+addEventHandler("onClientPreRender", root, function() place(false) end)
+addEventHandler("onClientPedsProcessed", root, function() place(true) end)
+
+-- /dyomsyncdebug: what each copy of a partner's actor is doing (a host sees "runs here" over its own actors)
+addCommandHandler("dyomsyncdebug", function()
+    debugOn = not debugOn
+    outputChatBox("[DYOM] Actor sync debug " .. (debugOn and "on" or "off"))
+end)
+addEventHandler("onClientRender", root, function()
+    if not debugOn then return end
+    local now = getTickCount()
+    for _, ped in ipairs(getElementsByType("ped", resourceRoot, true)) do
+        if missionPed(ped) and not isPedDead(ped) then
+            local x, y, z = getPedBonePosition(ped, 8)
+            local sx, sy = x and getScreenFromWorldPosition(x, y, z + 0.45)
+            if sx then
+                local st = copies[ped]
+                local text
+                if isElementSyncer(ped) then text = "runs here"
+                elseif not st then text = "MTA sync only"
+                else
+                    local track = st.track
+                    text = ("copy  %dms behind  %d pts  last %dms ago  starved %d  MTA off by %.1fm"):format(
+                        behindOf[st.owner] or BEHIND_START, track and #track or 0, now - st.at, st.starved or 0, st.drift or 0)
+                end
+                dxDrawText(text, sx - 200 + 1, sy + 1, sx + 200 + 1, sy + 1, tocolor(0, 0, 0, 220), 1, "default", "center")
+                dxDrawText(text, sx - 200, sy, sx + 200, sy, tocolor(255, 255, 255, 255), 1, "default", "center")
             end
         end
     end
