@@ -155,6 +155,7 @@ local function openMap()
     if not onFoot() then return end
     change(nil)
     map=true
+    showCursor(true)
     forcePlayerMap(true)
 end
 local function coordinates()
@@ -464,7 +465,15 @@ addEventHandler("onClientClick",root,function(button,state,x,y)
     end
 end)
 addEventHandler("onClientKey",root,function(key,down)
-    if not down or not T.isOpen() or (not map and isMTAWindowActive()) then return end
+    if not down then return end
+    if not T.isOpen() then
+        if key~="f11" or toolsBlocked() or dyomCameraBusy() or isPlayerMapVisible()
+            or isCursorShowing() or guiGetVisible(L.window) or isPedInVehicle(localPlayer)
+            or (dyomInputUses and dyomInputUses(key)) then return end
+        cancelEvent()
+        return openMap()
+    end
+    if not map and isMTAWindowActive() then return end
     if drag then
         if key=="escape" then cancelEvent(); drag=nil end
         return

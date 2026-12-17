@@ -126,8 +126,8 @@ Narzędzia twórcy
   podgląd na czas testu. Po F4 wracają ustawienia edycji. Zwykła rozgrywka,
   Co-op i powtórki nie udostępniają narzędzi twórcy.
 - Latanie i No clip korzystają z WASD, Space i lewego Ctrl. Lewy Shift
-  przyspiesza, lewy Alt spowalnia. W panelu naciśnij F11 i kliknij punkt
-  na mapie. Esc anuluje wybór. Masz też teleport XYZ i powrót.
+  przyspiesza, lewy Alt spowalnia. Podczas chodzenia lub w panelu F2 naciśnij F11
+  i kliknij punkt na mapie. Esc lub F11 anuluje wybór. Masz też teleport XYZ i powrót.
 - Freecam i Jetpack są w F2. W Freecam użyj kółka do zmiany pola widzenia,
   LPM do teleportu, Enter do przechwycenia kadru, Backspace do anulowania.
   H w kamerze Developer Tools ukrywa lub pokazuje HUD, czat i podpowiedzi.

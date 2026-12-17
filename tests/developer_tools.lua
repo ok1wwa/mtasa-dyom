@@ -89,8 +89,11 @@ local function exercise(w,h,pl)
     showChat,setPlayerHudComponentVisible,setTime,setMinuteDuration=noop,noop,noop,noop
     function setElementVelocity(_,a,b,c) vx,vy,vz=a,b,c end
     isPedDead,isPedInVehicle,isPedWearingJetpack,isMTAWindowActive,isChatBoxInputActive=no,no,no,no,no
-    guiGetInputEnabled,dyomObjectEditorBusy,dyomCarrecBusy,isPlayerMapVisible,isElementFrozen=no,no,no,no,no
-    dxDrawRectangle,dyomHover,forcePlayerMap,setCameraTarget,setCameraMatrix,setCameraInterior=noop,noop,noop,noop,noop,noop
+    guiGetInputEnabled,dyomObjectEditorBusy,dyomCarrecBusy,isElementFrozen=no,no,no,no
+    dxDrawRectangle,dyomHover,setCameraTarget,setCameraMatrix,setCameraInterior=noop,noop,noop,noop,noop
+    local mapVisible=false
+    function forcePlayerMap(show) mapVisible=show end
+    function isPlayerMapVisible() return mapVisible end
     dxCreateFont,dxCreateTexture,isElement,getCursorPosition=no,no,no,no
     function tocolor(r) return r end
     function dxGetTextWidth(text,scale) return #text*7*scale end
@@ -192,6 +195,25 @@ local function exercise(w,h,pl)
     emit("onClientClick","left","down",w*0.75,h*0.25)
     now=350; draw()
     assert(sent[1]=="teleport" and sent[2]==1500 and sent[3]==1500 and sent[4]==81.2)
+    -- F11 must open a clickable map without first opening F2.
+    assert(not visible and not cursor and not T.isOpen())
+    isChatBoxInputActive=yes
+    cancelled=false
+    emit("onClientKey","f11",true)
+    assert(not cancelled and not mapVisible and not cursor)
+    isChatBoxInputActive=no
+    for _,key in ipairs({"f11","escape"}) do
+        emit("onClientKey","f11",true)
+        emit("onClientKey","f11",false)
+        assert(cancelled and mapVisible and cursor and T.isOpen())
+        emit("onClientKey",key,true)
+        assert(not mapVisible and not cursor and not T.isOpen())
+    end
+    emit("onClientKey","f11",true)
+    emit("onClientClick","left","down",w*0.25,h*0.75)
+    now=now+350; draw()
+    assert(sent[1]=="teleport" and sent[2]==-1500 and sent[3]==-1500 and sent[4]==81.2)
+    assert(not mapVisible and not cursor and not T.isOpen())
     T.toggle()
     click("Movement","Poruszanie")
     draw()
