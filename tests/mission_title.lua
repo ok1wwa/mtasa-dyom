@@ -22,6 +22,7 @@ end
 DyomMissionAssets = {translate=function(text) return text end}
 dofile("client/textcolors.lua")
 dofile("client/cutscene.lua")
+local renderCutscene = handlers.onClientRender
 dofile("client/hud.lua")
 local function render(tick)
     now, draws = tick, {}
@@ -69,3 +70,29 @@ assert(render(13000) and #draws == 9)
 handlers["dyom:ended"]()
 assert(not render(13100))
 print("Checkpoint notice passed.")
+
+-- MTA ignores wordBreak for colour-coded text. Both layers must arrive pre-wrapped.
+function bitExtract(color, shift) return color[({[0]=3,[8]=2,[16]=1,[24]=4})[shift]] end
+dxDrawRectangle = noop
+DyomAudio, setCameraTarget = {stop=noop}, noop
+local outlines, foreground = {}, nil
+function dxDrawText(text, left, top, right, bottom, color, scale, font, ax, ay, clip, wrap, post, coded)
+    assert(not wrap and ax == "center" and ay == "bottom")
+    if coded then
+        assert(text:find("#5F8CE1Cash:"))
+        foreground = text:gsub("#%x%x%x%x%x%x", "")
+        for line in foreground:gmatch("[^\n]+") do
+            assert(dxGetTextWidth(line, scale) <= right - left)
+        end
+        assert(math.abs(480 - top - dyomCutsceneTitleInset()) < 0.001)
+    else
+        outlines[#outlines+1] = text
+    end
+end
+local dialogue = "~b~Cash:~s~ Co jest?! Ty jesteś problem, Rico! Yayo wyparowało, a ty chodzisz po tropikach."
+assert(dyomStartCutscene({mode="static", seconds=10, text=dialogue}))
+renderCutscene()
+assert(foreground:find("\n") and foreground:gsub("\n", " ") == DyomText.strip(dialogue))
+assert(#outlines == 8)
+for _, outline in ipairs(outlines) do assert(outline == foreground) end
+print("Wrapped cutscene dialogue and outline passed.")

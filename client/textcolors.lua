@@ -72,19 +72,64 @@ local function unpack24(color)
     return { bitExtract(color, 16, 8), bitExtract(color, 8, 8), bitExtract(color, 0, 8) }
 end
 
+-- MTA disables automatic wrapping for colour-coded text. Lay out both layers once.
+function DyomText.captionLayout(text, box, width, maxHeight, baseScale)
+    local zoom = DyomTextScale or 1
+    if box and box.text==text and box.zoom==zoom and box.width==width
+        and box.maxHeight==maxHeight and box.baseScale==baseScale then return box end
+    local body = text:gsub("#%x%x%x%x%x%x", "")
+    local font = "default-bold"
+    local scale = baseScale * zoom
+    local function layout()
+        local lines,line = {},""
+        local function fits(value)
+            return dxGetTextWidth(DyomText.strip(value),scale,font)<=width
+        end
+        local function flush()
+            lines[#lines+1],line = line,""
+        end
+        for paragraph in (body:gsub("~n~","\n").."\n"):gmatch("(.-)\n") do
+            for word in paragraph:gmatch("%S+") do
+                if line~="" and not fits(line.." "..word) then flush() end
+                if line~="" then line=line.." " end
+                if fits(word) then line=line..word
+                else
+                    local i=1
+                    while i<=#word do
+                        local token=word:match("^~%a~",i) or word:match("^.[\128-\191]*",i)
+                        if not fits(line..token) then flush() end
+                        line=line..token
+                        i=i+#token
+                    end
+                end
+            end
+            flush()
+        end
+        return {text=text,zoom=zoom,width=width,maxHeight=maxHeight,baseScale=baseScale,
+            body=table.concat(lines,"\n"),
+            h=#lines*dxGetFontHeight(scale,font),scale=scale/zoom,font=font}
+    end
+    box=layout()
+    while box.h>maxHeight and scale>0.5 do
+        scale=scale*0.9
+        box=layout()
+    end
+    return box
+end
+
 -- Drop-in outlined drawing with colour codes.
 function DyomText.draw(text, x1, y1, x2, y2, color, scale, font, ax, ay)
     scale = scale * (DyomTextScale or 1)
     local black = tocolor(0, 0, 0, 255)
-    local plain = DyomText.strip(text)
+    local coded = DyomText.convert(text, unpack24(color))
+    local plain = coded:gsub("#%x%x%x%x%x%x", "")
     for ox = -1, 1 do
         for oy = -1, 1 do
             if ox ~= 0 or oy ~= 0 then
-                dxDrawText(plain, x1 + ox, y1 + oy, x2 + ox, y2 + oy, black, scale, font, ax, ay, false, true)
+                dxDrawText(plain, x1 + ox, y1 + oy, x2 + ox, y2 + oy, black, scale, font, ax, ay, false, false)
             end
         end
     end
     local alpha = bitExtract(color, 24, 8)
-    local coded = DyomText.convert(text, unpack24(color))
-    dxDrawText(coded, x1, y1, x2, y2, tocolor(255, 255, 255, alpha), scale, font, ax, ay, false, true, false, true)
+    dxDrawText(coded, x1, y1, x2, y2, tocolor(255, 255, 255, alpha), scale, font, ax, ay, false, false, false, true)
 end

@@ -179,47 +179,8 @@ end
 
 local unit = math.min(sw/720,sh/405)
 
--- MTA disables automatic wrapping for colour-coded text. Share the same
--- bottom-centred layout for objectives and Timeout subtitles.
 local function captionLayout(text, box)
-    local zoom = DyomTextScale or 1
-    if box and box.text==text and box.zoom==zoom then return box end
-    local font = "default-bold"
-    local scale = 1.3 * zoom
-    local function layout(width)
-        local lines,line = {},""
-        local function fits(value)
-            return dxGetTextWidth(DyomText.strip(value),scale,font)<=width
-        end
-        local function flush()
-            lines[#lines+1],line = line,""
-        end
-        for paragraph in (text:gsub("~n~","\n").."\n"):gmatch("(.-)\n") do
-            for word in paragraph:gmatch("%S+") do
-                if line~="" and not fits(line.." "..word) then flush() end
-                if line~="" then line=line.." " end
-                if fits(word) then line=line..word
-                else
-                    local i=1
-                    while i<=#word do
-                        local token=word:match("^~%a~",i) or word:match("^.[\128-\191]*",i)
-                        if not fits(line..token) then flush() end
-                        line=line..token
-                        i=i+#token
-                    end
-                end
-            end
-            flush()
-        end
-        return {text=text,zoom=zoom,body=table.concat(lines,"\n"),
-            h=#lines*dxGetFontHeight(scale,font),scale=scale/zoom,font=font}
-    end
-    box=layout(sw*0.6)
-    while box.h>sh*0.42 and scale>0.5 do
-        scale=scale*0.9
-        box=layout(sw*0.6)
-    end
-    return box
+    return DyomText.captionLayout(text, box, sw*0.6, sh*0.42, 1.3)
 end
 
 local function drawCaption(box, bottom)

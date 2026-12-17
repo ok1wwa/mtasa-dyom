@@ -285,16 +285,20 @@ function dyomFreeCamActive()
     return free ~= nil
 end
 
+local function dialogueLayout()
+    local text = DyomMissionAssets.translate(cut.o.text, cut.o.translations)
+    if not text or text == "" then return end
+    cut.dialogue = DyomText.captionLayout(text, cut.dialogue, sw * 0.7, sh * 0.42, 1.35)
+    return cut.dialogue
+end
+
 -- Leave room for the animated lower bar and the shot's dialogue.
 function dyomCutsceneTitleInset()
     local inset = sh * 0.11 * barsAmount
     if not cut then return inset end
     if cut.waitingLoad then return nil end
-    local text = DyomMissionAssets.translate(cut.o.text, cut.o.translations)
-    if text and text ~= "" then
-        local _, breaks = DyomText.strip(text):gsub("\n", "")
-        inset = inset + 18 + (breaks + 1) * dxGetFontHeight(1.35 * (DyomTextScale or 1), "default-bold")
-    end
+    local box = dialogueLayout()
+    if box then inset = inset + 18 + box.h end
     return inset
 end
 
@@ -598,10 +602,11 @@ addEventHandler("onClientRender", root, function()
                 cut.fadeMs = nil
             end
         end
-        local text = DyomMissionAssets.translate(cut.o.text,cut.o.translations)
-        if text and text ~= "" then
+        local box = dialogueLayout()
+        if box then
             local bottom = sh - sh * 0.11 * barsAmount - 18
-            outlined(text, sw * 0.15, bottom - 110, sw * 0.85, bottom, white, 1.35, "default-bold", "center", "bottom")
+            outlined(box.body, sw * 0.15, bottom - box.h, sw * 0.85, bottom, white,
+                box.scale, box.font, "center", "bottom")
         end
         if cut.preview then
             local hint = "CUTSCENE PREVIEW"
