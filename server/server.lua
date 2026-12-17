@@ -475,6 +475,8 @@ local function cleanMission(m,legacyLimits)
         c.objectives[i] = row
     end
     if #c.objectives == 0 then return nil, "Add at least one objective." end
+    -- a converted DYOM mission may hold more objects (modules/objects.lua); only the legacy player passes legacyLimits
+    if legacyLimits then c.legacy = true end
     local valid, reason = D.checkMission(c)
     if not valid then return nil, reason end
     return c

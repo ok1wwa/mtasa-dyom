@@ -286,7 +286,7 @@ function dyomFreeCamActive()
 end
 
 local function dialogueLayout()
-    local text = DyomMissionAssets.translate(cut.o.text, cut.o.translations)
+    local text = DyomText.clean(DyomMissionAssets.translate(cut.o.text, cut.o.translations))
     if not text or text == "" then return end
     cut.dialogue = DyomText.captionLayout(text, cut.dialogue, sw * 0.7, sh * 0.42, 1.35)
     return cut.dialogue

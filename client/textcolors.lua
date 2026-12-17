@@ -30,6 +30,15 @@ function DyomText.strip(text)
     return text
 end
 
+-- Objective, subtitle and cutscene text: "_" never shows. DYOM missions use a lone "_" for "no text" and "_" for
+-- spaces; it becomes a space, and text that is only spaces is no text at all.
+function DyomText.clean(text)
+    if type(text) ~= "string" then return text end
+    text = text:gsub("_", " ")
+    if not text:find("%S") then return "" end
+    return text
+end
+
 function DyomText.hasCodes(text)
     return tostring(text or ""):find("~%a~") ~= nil
 end

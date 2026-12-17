@@ -142,7 +142,7 @@ dyomStopCutscene()
 
 local hint
 tocolor=noop
-DyomText={draw=function(text) hint=text end}
+DyomText={draw=function(text) hint=text end,clean=function(text) return text end}
 DyomMissionAssets={translate=noop}
 dxDrawRectangle=noop
 assert(dyomStartCutscene(shot,nil,{preview=true}))

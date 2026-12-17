@@ -13,6 +13,8 @@ local O = DyomObjects
 
 O.HEADER = "mo1|"
 O.MAX_OBJECTS = 100
+-- DYOM 8.1 missions hold 100 placed objects plus one per object objective (server_legacy.lua): up to 200
+O.MAX_LEGACY_OBJECTS = 200
 O.MAX_STRING_LEN = 120000
 
 O.FLAG_BREAKABLE   = 1
@@ -577,7 +579,8 @@ function O.decode(data)
     local list = {}
     for token in (body .. ";"):gmatch("(.-);") do
         if token ~= "" then
-            if #list >= O.MAX_OBJECTS then return nil, "Too many placed objects (max 100)." end
+            -- reading accepts a converted DYOM mission's 200; an editor mission is held to 100 in D.checkMission
+            if #list >= O.MAX_LEGACY_OBJECTS then return nil, "Too many placed objects (max 200)." end
             local base = string.rep("([^,]+),", 15) .. "([^,]*)"
             local att
             local m, x, y, z, rx, ry, rz, sc, intId, sp, hd, fl, hp, asz, acol, nhex, cam, mv, fx
@@ -779,6 +782,9 @@ if D then
                 local objs, err = O.decode(raw)
                 if not objs then
                     return false, err or "Invalid placed objects."
+                end
+                if #objs > O.MAX_OBJECTS and not m.legacy then
+                    return false, ("Too many placed objects (max %d)."):format(O.MAX_OBJECTS)
                 end
                 local objCount = #(m.objectives or {})
                 for i, obj in ipairs(objs) do

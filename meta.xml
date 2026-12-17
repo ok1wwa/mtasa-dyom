@@ -31,6 +31,7 @@
  <script src="server/server.lua" type="server" />
  <script src="server/server_carrec.lua" type="server" />
  <script src="server/server_vehicle_exit.lua" type="server" />
+ <script src="server/server_vehicle_water.lua" type="server" />
  <script src="server/server_coop_combat.lua" type="server" />
  <script src="server/server_objects.lua" type="server" />
  <script src="server/server_wanted.lua" type="server" />
@@ -158,6 +159,7 @@
  <script src="client/traffic_ai.lua" type="client" />
  <script src="client/vehicle_routes.lua" type="client" />
  <script src="client/vehicle_exit.lua" type="client" />
+ <script src="client/vehicle_water.lua" type="client" />
  <script src="client/mission_effects.lua" type="client" />
  <script src="client/nametag.lua" type="client" />
  <script src="client/cameras.lua" type="client" />

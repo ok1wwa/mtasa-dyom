@@ -11,7 +11,7 @@ for _, e in ipairs({ "dyom:objective", "dyom:banner", "dyom:subtitle", "dyom:env
 end
 
 addEventHandler("dyom:objective", resourceRoot, function(text, limit, idx, total)
-    hud.objective, hud.limit, hud.idx, hud.total = text, limit or 0, idx, total
+    hud.objective, hud.limit, hud.idx, hud.total = DyomText.clean(text), limit or 0, idx, total
     hud.t0 = getTickCount()
     hud.waiting, hud.parallel, hud.counter = nil,nil,nil
 end)
@@ -93,7 +93,8 @@ addEventHandler("onClientPlayerDamage",localPlayer,function()
 end)
 
 addEventHandler("dyom:subtitle", resourceRoot, function(text, ms, translations, prefix)
-    hud.sub = { text = DyomMissionAssets.translate(text,translations,prefix), t0 = getTickCount(), dur = ms or 3000 }
+    local shown = DyomText.clean(DyomMissionAssets.translate(text,translations,prefix))
+    hud.sub = shown ~= "" and { text = shown, t0 = getTickCount(), dur = ms or 3000 } or nil
 end)
 
 -- The editor preview holds the chosen hour still; a running mission starts at that hour and lets the clock run.

@@ -5,6 +5,14 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Legacy missions, touch objects, text and water
+
+- **DYOM missions with more than 100 objects load.** A DYOM mission holds up to 100 placed objects plus one for each object objective, but objects past the 100th were refused, so missions like DYOM5 ("Objective #13. Invalid Object ID (must be Breakable)"), DYOM7 and DYOM8 would not load. Converted DYOM missions may now hold 200; missions made in the editor stay at 100.
+- **"Touch object" notices the player against the object.** It used to count only standing on the object or being within about 2.6 m of its origin, which a door or a wall-mounted object (DYOM4's hostage-room door) may never give. The player's game now measures against the object's shape: on foot within 0.75 m, in a car within 2.2 m.
+- **Object objectives use the mission that is starting.** A mission started without a player's request (a timer, the lobby) used the objects of the host's previous mission, so an object objective's target could be missing and the mission stuck there.
+- **No "_" in objective, subtitle or cutscene text.** DYOM missions use a lone "_" for "no text" and "_" between words; a lone "_" now shows nothing and the others show as spaces.
+- **Actors' cars under water stop and the actors drown.** When a car driven by an actor or traffic ends up in deep water (its centre 0.3 m under the surface), its route stops, the car stops and the actors in it die. Boats, the Vortex, the Skimmer, the Sea Sparrow and the Leviathan are left alone, and players in the car can swim out.
+
 ### Co-op: smoother actors for partners
 
 - **No more dropped updates.** The server threw away an actor update from the host whenever it came less than 60 ms after the previous one, which happens all the time when the connection bunches packets. Every second update could go missing, so a partner's copies ran out of positions, stopped, and jumped forward. Up to 16 updates a second are now passed on.

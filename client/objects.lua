@@ -311,11 +311,47 @@ addEventHandler("onClientVehicleCollision", root, function(hitEl)
     end
 end)
 
+-- How far the point is from the object's box (its bounding box, turned with the object): 0 inside it.
+function dyomDistanceToObjectBox(el, x, y, z)
+    local minX, minY, minZ, maxX, maxY, maxZ = getElementBoundingBox(el)
+    local m = getElementMatrix(el)
+    if not minX or not m then return nil end
+    local dx, dy, dz = x - m[4][1], y - m[4][2], z - m[4][3]
+    -- into the object's own axes (the matrix rows are its right, forward and up directions, scale included)
+    local function axis(row)
+        local len = math.sqrt(row[1]^2 + row[2]^2 + row[3]^2)
+        if len == 0 then return 0, 1 end
+        return (dx * row[1] + dy * row[2] + dz * row[3]) / len, len
+    end
+    local lx, sx = axis(m[1])
+    local ly, sy = axis(m[2])
+    local lz, sz = axis(m[3])
+    local function outside(v, lo, hi) if v < lo then return lo - v elseif v > hi then return v - hi end return 0 end
+    local ox = outside(lx, minX * sx, maxX * sx)
+    local oy = outside(ly, minY * sy, maxY * sy)
+    local oz = outside(lz, minZ * sz, maxZ * sz)
+    return math.sqrt(ox * ox + oy * oy + oz * oz)
+end
+
+-- Touching: standing on the object, or the player's body (or car) right against its shape (DYOM's "touching an
+-- object" is a bump, which a door or a wall-mounted object never gives as a contact element).
+local touchSentAt = 0
 addEventHandler("onClientPreRender", root, function()
     if not missionActive or not activeObjective or activeObjective.kind ~= "touchObject" then return end
     local el = activeObjective.el
     if not isElement(el) or not isElementStreamedIn(el) then return end
-    if getPedContactElement(localPlayer) == el then
+    local now = getTickCount()
+    if now - touchSentAt < 300 then return end
+    local touched = getPedContactElement(localPlayer) == el
+    if not touched and getElementInterior(localPlayer) == getElementInterior(el) then
+        local vehicle = getPedOccupiedVehicle(localPlayer)
+        local x, y, z = getElementPosition(vehicle or localPlayer)
+        local reach = vehicle and 2.2 or 0.75   -- a ped is ~0.35 m round (+ a little); a car's half length
+        local gap = dyomDistanceToObjectBox(el, x, y, z)
+        touched = gap and gap <= reach
+    end
+    if touched then
+        touchSentAt = now
         triggerServerEvent("dyom:objTouched", resourceRoot, el, activeObjective.stage)
     end
 end)

@@ -663,7 +663,9 @@ DyomGame.on("dyom:objTouched", resourceRoot, function(el, stageIdx)
     local ref = getPedOccupiedVehicle(client) or client
     local px, py, pz = getElementPosition(ref)
     local ox, oy, oz = getElementPosition(el)
-    local radius = (s.curObj.radius or 2.0) + (entry.spec.scale or 1.0) * 1.5 + 2.0
+    -- the player's game measures against the object's own shape (client/objects.lua); a big object's origin can be
+    -- far from the side the player touches, so the check here only rules out reports from far away
+    local radius = (s.curObj.radius or 2.0) + (entry.spec.scale or 1.0) * 12 + 4.0
     if getDistanceBetweenPoints3D(px, py, pz, ox, oy, oz) <= radius then
         completeObjectObjective(s, stageIdx)
     end
@@ -692,8 +694,12 @@ O._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
         if not host then return end
         cleanupSession(host)
 
+        -- the mission validated right before this start wins: a start without a client (a timer, the lobby) left
+        -- missionByHost on the host's previous mission, and its objects were used (an object objective's target
+        -- was missing and the mission stuck there, e.g. a Legacy "touch object")
         local rec = missionByHost[host]
-        if not rec and recentValidated and (getTickCount() - recentValidated.tick) <= 100 then
+        if recentValidated and (getTickCount() - recentValidated.tick) <= 100
+            and (not rec or rec.tick <= recentValidated.tick) then
             rec = recentValidated
         end
         if not rec then return end

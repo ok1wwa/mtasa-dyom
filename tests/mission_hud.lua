@@ -46,6 +46,13 @@ for _,size in ipairs({{720,405},{1920,1080},{2048,864},{640,480}}) do
     local objective=render(500)
     assert(not area and objective.text=="Use UP, DOWN, LEFT\nand RIGHT to move\nCarl.")
     assert(objective.left==w*0.2 and objective.right==w*0.8 and objective.bottom==h-60)
+    -- DYOM's "_": a lone one is no text, others are spaces
+    events["dyom:objective"]("_",0,2,2)
+    assert(render(520)==nil,"a lone _ shows nothing")
+    events["dyom:objective"]("Go_to_the~n~car",0,2,2)
+    assert(render(530).text=="Go to the\ncar")
+    events["dyom:subtitle"]("_",1000)
+    local shown=render(530); assert(shown and shown.text=="Go to the\ncar", shown and shown.text)
     events["dyom:objective"]("",0,2,2)
     events["dyom:subtitle"]("Timeout",1000)
     local timeout=render(550)

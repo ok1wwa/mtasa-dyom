@@ -939,7 +939,9 @@ function DyomLegacy.translate(m,fileKey)
             local props = o.props
             local color = MTA_COLORS[o.markerColor] or "default"
             local limit = math.max(0,math.floor(o.timeLimit/1000+0.5))
-            local text = o.text or ""
+            -- DYOM's "_" is a blank (a lone "_" = no text); it never shows (client/textcolors.lua DyomText.clean)
+            local text = (o.text or ""):gsub("_"," ")
+            if not text:find("%S") then text = "" end
             local flag8 = math.floor(props/256)%2 == 1
             local flag5 = math.floor(props/32)%2 == 1
             if t == 1 then
