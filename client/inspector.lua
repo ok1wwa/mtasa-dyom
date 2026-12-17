@@ -561,7 +561,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  local sw,sh = guiGetScreenSize()
  local cutscene = row.type == "cutscene"
  local cameraPreview = cutscene and extraAction and extraAction.second
- local w,h = math.min(454,sw-12),math.min(cutscene and 384 or 510,sh-12)
+ local wideChoice = #fields==1 and fields[1].fullWidth and fields[1].values
+ local w,h = math.min(454,sw-12),math.min(wideChoice and 290 or cutscene and 384 or 510,sh-12)
  local frame = guiCreateWindow(math.max(5,(sw-w)/2),math.max(5,(sh-h)/2),w,h,title,false)
  active = frame
  cancelActive = onCancel
@@ -652,7 +653,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   y = y+28
  end
  local labelX = cutscene and 24 or 3
- local label = guiCreateLabel(labelX,cutscene and y or y+3,field.multiline and w-40 or inputX-labelX-3,
+ local label = guiCreateLabel(labelX,cutscene and y or y+3,(wideChoice or field.multiline) and w-40 or inputX-labelX-3,
   cutscene and 25 or 29,field.label,false,pane)
  if field.key == "block" or field.key == "anim" then animationLabels[field.key] = label end
  guiLabelSetVerticalAlign(label,"center")
@@ -765,7 +766,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end
  elseif field.values then
  local visibleCount = math.min(5,#field.values)
- control = guiCreateComboBox(inputX,y,w-inputX-48,24+visibleCount*20,"",false,pane)
+ local left = wideChoice and labelX or inputX
+ control = guiCreateComboBox(left,wideChoice and y+32 or y,w-left-48,24+visibleCount*20,"",false,pane)
  for _, item in ipairs(field.values) do
  local label = tostring(item)
  if field.optionLabel then

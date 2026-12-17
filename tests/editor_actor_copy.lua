@@ -48,10 +48,10 @@ function getPedAnimation(ped) return ped.block,ped.anim end
 local file=assert(io.open("client/editor.lua"))
 local code=file:read("*a")
 file:close()
-local gui,rows,copy,paste,duplicate,preview,move,place=assert(loadstring(code..[[
+local gui,rows,copy,paste,duplicate,preview,move,place,stage,objectives=assert(loadstring(code..[[
 editor.active=true
 syncMeta,record,refreshStats,updatePlayerPortrait=function() end,function() end,function() end,function() end
-return gui,M.peds,copyRows,pasteRows,duplicateRows,function(i) return previewActors[i] end,beginEntityMove,placeObject
+return gui,M.peds,copyRows,pasteRows,duplicateRows,function(i) return previewActors[i] end,beginEntityMove,placeObject,stepValue,M.objectives
 ]]))()
 dofile("client/anim_sync.lua")
 local actor={name="Dancer",model=7,weapon=0,x=1,y=2,z=3,rot=90,block="PED",anim="IDLE"}
@@ -134,3 +134,25 @@ events.onClientPreRender()
 assert(ghost.destroyed and rows[6].x==10 and rows[6].anim=="IDLE" and preview(6).anim=="IDLE")
 assert(rows[1].x==1)
 print("Actor copy, paste, duplicate, queue isolation, movement and preview animations passed.")
+
+local field,initial,apply
+function dyomOpenInspector(_,fields,row,submit)
+    field,initial,apply=fields[1],row,submit
+end
+objectives[1]={type="enter",target=1}
+objectives[2]={type="kill",target=3}
+rows[1].spawn,rows[2].spawn=2,0
+stage("peds",{1},"spawn")
+assert(initial.spawn==2 and field.values[1]==0 and field.optionLabel(0)=="Mission start")
+assert(field.optionLabel(1)=="1: Enter Vehicle ID 1" and field.optionLabel(2)=="2: Kill actor ID 3")
+stage("peds",{1,2},"spawn")
+assert(initial.spawn==nil and DyomOptions.read(field,nil)==nil)
+assert(apply({spawn=DyomOptions.read(field,1)}))
+assert(rows[1].spawn==1 and rows[2].spawn==1)
+stage("peds",{1,2},"hide")
+assert(field.optionLabel(0)=="Never" and initial.hide==0)
+assert(apply({hide=1}))
+stage("peds",{1,2},"spawn")
+assert(not apply({spawn=2}) and rows[1].spawn==1 and rows[2].spawn==1)
+assert(apply({spawn=0}) and rows[1].spawn==0 and rows[2].spawn==0)
+print("Context menu objective choices and multi-selection passed.")

@@ -1979,13 +1979,21 @@ end
 
 local function stepValue(group,ids,key)
     local rows = missionRowsByGroup()[group]
-    local label = key == "spawn" and "Spawn at objective (0 = start)"
-        or key == "hide" and "Hide after objective (0 = never)" or "Time limit (seconds, 0 = off)"
+    local label = key == "spawn" and "Spawn at objective"
+        or key == "hide" and "Hide after objective" or "Time limit (seconds, 0 = off)"
     local field = {key=key,label=label,min=0,max=key=="timeLimit" and 3600 or #M.objectives,default=0}
     if key == "timeLimit" then
         for _,spec in ipairs(D.objective(rows[ids[1]].type)) do
             if spec.key == key then field = spec; break end
         end
+    else
+        local labels = {[0]=key=="spawn" and "Mission start" or "Never"}
+        local values = {0}
+        for id,objective in ipairs(M.objectives) do
+            values[#values+1] = id
+            labels[id] = id..": "..describe(objective)
+        end
+        field = {key=key,label=label,values=values,fullWidth=true,optionLabel=function(id) return labels[id] end}
     end
     local initial = rows[ids[1]][key] or 0
     for _,id in ipairs(ids) do
