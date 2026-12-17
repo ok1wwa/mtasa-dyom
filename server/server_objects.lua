@@ -335,6 +335,9 @@ local function spawnObjectEntry(s, id, spec, noMove)
         hp = entry.hp,
         maxHp = entry.maxHp,
         explosive = O.EXPLOSIVE_MODELS[spec.model] == true,
+        -- DYOM missions: a door model swings open when pushed, as in DYOM (client/objects.lua); not one that
+        -- moves along a route or rides on a car
+        door = (s.m and s.m.legacy and not spec.move and (spec.car or 0) == 0) or nil,
     }, true, "deny")
 
     if spec.breakable and spec.bar then

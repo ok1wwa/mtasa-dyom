@@ -1,4 +1,5 @@
--- Run from the repository root with Lua 5.1: a partner's copy walks without its animation snapping.
+-- Run from the repository root with Lua 5.1: a partner's copy walks with GTA's own walking while its position
+-- comes from the owner, through short pauses, and stops after a real stop.
 local now,handlers=1000,{}
 resourceRoot,root,localPlayer={},{},{}
 function getTickCount() return now end
@@ -12,47 +13,50 @@ function isPedDead() return false end
 function isElementStreamedIn() return true end
 function isPedInVehicle() return false end
 function isElementAttached() return false end
-function getElementData() return false end
-function setPedControlState() end
+local data={}
+function getElementData(_,k) return data[k] or false end
 function isPedDucked() return false end
 function setPedAimTarget() end
 function setElementPosition() end
 function setElementRotation() end
-local ped,calls,current,speeds={}, {}, nil, {}
-function getPedAnimation() if current then return "ped",current end return false end
-function setPedAnimation(_,block,anim,time,loop,update,interrupt,freeze,blend)
-    calls[#calls+1]={anim=anim,interrupt=interrupt,blend=blend}
-    current = anim and anim:lower() or nil
-    return true
-end
-function setPedAnimationSpeed(_,anim,rate) speeds[#speeds+1]={anim,rate} end
+local animations=0
+function setPedAnimation() animations=animations+1; return true end
+function getPedAnimation() return false end
+local ped,controls={}, {}
+function setPedControlState(_,name,on) controls[name]=on end
 dofile("client/ped_acts.lua")
-local owner={}
-local tick=0
-local function walk(gait,x)
+local owner,tick={},0
+local function send(gait,strafe,x,withPosition)
     tick=tick+125; now=now+125
-    handlers["dyom:pedActs"](owner,tick,{ped,{gait,0,0,0,0,false,false,false,0,0,x,0,10,0}})
+    local e={gait,strafe,0,0,0,false,false,false,0,0}
+    if withPosition ~= false then e[11],e[12],e[13],e[14]=x,0,10,0 end
+    handlers["dyom:pedActs"](owner,tick,{ped,e})
     handlers.onClientPreRender()
 end
-for i=1,8 do walk(1,i*0.175) end           -- 1.4 m/s
-assert(#calls==1 and calls[1].anim=="walk_civi" and calls[1].interrupt==false and calls[1].blend==200,
-    "the walk starts once, blended, and nothing interrupts it")
-assert(speeds[#speeds][1]=="walk_civi" and math.abs(speeds[#speeds][2]-1) < 0.06)
--- the owner's controls pause for one update: the copy keeps walking
-walk(0,1.4); walk(1,1.575)
-assert(#calls==1)
--- GTA dropped the animation: it comes back blended, not from a hard cut
-current=nil
-walk(1,1.75)
-assert(#calls==2 and calls[2].blend==200)
--- a real stop: after 300 ms it blends into standing, then lets go
-walk(0,1.75); walk(0,1.75); walk(0,1.75)
-assert(#calls==2, "250 ms is still a pause")
-walk(0,1.75)
-assert(calls[3].anim=="idle_stance" and calls[3].blend==200, calls[3] and calls[3].anim)
-walk(0,1.75); walk(0,1.75); walk(0,1.75)
-assert(#calls==4 and calls[4].anim==nil and current==nil)
--- running starts the run, sped to the real pace
-for i=1,4 do walk(2,1.75+i*0.6) end
-assert(calls[5].anim=="run_civi" and math.abs(speeds[#speeds][2]-1.2) < 0.06)
-print("Partner copies walk, pause and stop without their animation snapping.")
+-- no position from the owner yet: the copy does not walk by itself
+send(1,0,nil,false)
+assert(not controls.forwards)
+for i=1,4 do send(1,0,i*0.175) end
+assert(controls.forwards and controls.walk and not controls.sprint, "GTA's own walk")
+assert(animations==0, "no played animations that GTA could cancel and restart")
+send(3,0,1)
+assert(controls.forwards and controls.sprint and not controls.walk)
+send(2,0,1.5)
+assert(controls.forwards and not controls.sprint and not controls.walk, "run")
+-- a pause in the owner's controls shorter than 300 ms: still walking
+send(0,0,1.5); send(0,0,1.5)
+assert(controls.forwards)
+send(1,0,1.7)
+-- a real stop
+send(0,0,1.7); send(0,0,1.7); send(0,0,1.7)
+assert(controls.forwards)
+send(0,0,1.7)
+assert(not controls.forwards and not controls.walk)
+-- strafing while aiming
+send(0,2,1.7)
+assert(controls.right and not controls.forwards)
+-- a mission animation on the actor: no walking
+data["dyom:anim"]={b="ped",a="wave"}
+send(1,0,2)
+assert(not controls.forwards and not controls.right)
+print("Partner copies walk with GTA's own walking and stop cleanly.")

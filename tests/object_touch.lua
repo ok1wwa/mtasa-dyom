@@ -30,4 +30,17 @@ handlers["dyom:objObjective"]("touchObject",door,14,{radius=2})
 px,py,pz = 10.5,20.7,6      -- pressed against the middle of the door: 1.5 m from its hinge, 1 m above it
 handlers.onClientPreRender()
 assert(#sent==1 and sent[1][1]=="dyom:objTouched" and sent[1][2]==door)
-print("Touch objects notice a player against them.")
+-- DYOM mission doors swing (are let go) when they are GTA swing doors; other objects stay frozen
+function engineGetModelPhysicalPropertiesGroup(model) return model == 1492 and 12 or (model == 1220 and 30 or -1) end
+function engineGetObjectGroupPhysicalProperty(group) return group == 12 and "swingdoor" or "small_box" end
+function getElementType(e) return e.kind end
+function getElementModel(e) return e.model end
+function getElementData(e,k) return e[k] or false end
+function isElementFrozen(e) return e.frozen end
+function setElementFrozen(e,v) e.frozen=v end
+local legacyDoor={kind="object",model=1492,frozen=true,["dyom:mapObj"]={door=true}}
+local editorDoor={kind="object",model=1492,frozen=true,["dyom:mapObj"]={}}
+local box={kind="object",model=1220,frozen=true,["dyom:mapObj"]={door=true}}
+for _,obj in ipairs({legacyDoor,editorDoor,box}) do source=obj; handlers.onClientElementStreamIn() end
+assert(legacyDoor.frozen==false and editorDoor.frozen and box.frozen)
+print("Touch objects notice a player against them; DYOM doors swing.")

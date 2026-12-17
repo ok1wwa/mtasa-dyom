@@ -18,23 +18,13 @@ local SEND_MS = 125
 local KEEP_MS = 500        -- unchanged states are repeated this often
 local EXPIRE_MS = 800      -- a copy without news for this long stops acting
 
-local MOVE_ANIM = {[1] = "walk_civi", [2] = "run_civi", [3] = "sprint_civi"}
-local CROUCH_MOVE = "guncrouchfwd"   -- ped/GunCrouchFwd: the crouched walk, played in place on a copy
-local IDLE = "idle_stance"            -- blended into when a copy stops, then let go (GTA's own standing pose)
--- Gait animations on a copy: blended in and out (no snapping to the first frame or to standing), not interruptible
--- (bumping into something used to cancel the walk, and the next update started it again from its first frame),
--- and a stop has to last STOP_MS before the copy stops walking (a short pause in the owner's controls is not a stop).
-local BLEND_MS, STOP_MS = 200, 300
--- about how fast each animation walks (m/s): the cycle is sped up or slowed to the copy's real speed, so feet do not slide
-local GAIT_SPEED = {walk_civi = 1.4, run_civi = 4.0, sprint_civi = 6.6, guncrouchfwd = 1.2}
-
--- the aim point the AI chose for each actor (setPedAimTarget is called by actors.lua, combat_tactics.lua ...)
-local aimOf = setmetatable({}, {__mode = "k"})
-local rawAim = setPedAimTarget
-function setPedAimTarget(ped, x, y, z, ...)
-    if ped ~= localPlayer and x then aimOf[ped] = {x, y, z, getTickCount()} end
-    return rawAim(ped, x, y, z, ...)
-end
+-- Movement on a copy: the copy walks with GTA's own walking (the owner's walk / run / sprint / strafe controls,
+-- the actor's own walking style, starts, stops and turns), and its position is set every frame from the owner's
+-- (see place() below), so it cannot walk off. Played animations kept being cancelled by GTA and started again
+-- from their first frame, which showed as the walk snapping. A stop has to last STOP_MS (a short pause in the
+-- owner's controls is not a stop).
+local STOP_MS = 300
+local MOVE_CONTROLS = {"forwards", "backwards", "left", "right", "walk", "sprint"}
 
 local function missionPed(ped)
     local traffic=getElementData(ped,"dyom:traffic")
@@ -191,37 +181,22 @@ function DyomPedTrack(track, t)
 end
 
 -- A cutscene or another resource may already have replaced our local gait.
-local function ours(ped,st)
-    local block,name = getPedAnimation(ped)
-    return block and block:lower()=="ped" and name and name:lower()==st.anim
-        and not getElementData(ped,"dyom:anim") and not getElementData(ped,"dyom:scriptedAnim")
+-- the walking controls of a copy; gait 0 standing, 1 walk, 2 run, 3 sprint; strafe 1 left, 2 right, 3 back
+local function setGait(ped,st,gait,strafe)
+    setPedControlState(ped,"forwards",gait > 0)
+    setPedControlState(ped,"walk",gait == 1)
+    setPedControlState(ped,"sprint",gait == 3)
+    setPedControlState(ped,"left",gait == 0 and strafe == 1)
+    setPedControlState(ped,"right",gait == 0 and strafe == 2)
+    setPedControlState(ped,"backwards",gait == 0 and strafe == 3)
+    st.walking, st.stopAt = gait > 0 or strafe > 0, nil
 end
 
--- at once (a mission animation, a car, a death): no blending
 local function clearGait(ped,st)
-    if not st or not st.anim then return end
-    if ours(ped,st) then setPedAnimation(ped) end
-    st.anim, st.stopAt, st.idleAt, st.rate = nil, nil, nil, nil
-end
-
--- a walking copy stops: it blends into standing, and lets go of that a moment later
-local function stopGait(ped,st,now)
-    if not st.anim or st.anim == IDLE then return end
-    if ours(ped,st) and setPedAnimation(ped,"ped",IDLE,-1,true,false,false,false,BLEND_MS) then
-        st.anim, st.idleAt = IDLE, now
-    else
-        clearGait(ped,st)
+    if isElement(ped) then
+        for _, name in ipairs(MOVE_CONTROLS) do setPedControlState(ped,name,false) end
     end
-    st.stopAt = nil
-end
-
-local function startGait(ped,st,anim,now)
-    st.stopAt = nil
-    local block,name = getPedAnimation(ped)
-    if anim == st.anim and name and name:lower()==anim and block and block:lower()=="ped" then return end
-    if setPedAnimation(ped,"ped",anim,-1,true,false,false,false,BLEND_MS) then
-        st.anim, st.idleAt, st.rate = anim, nil, nil
-    end
+    if st then st.walking, st.stopAt = nil, nil end
 end
 
 local function clear(ped)
@@ -261,9 +236,7 @@ local function apply(ped, st, e)
     -- ducking is a toggle: press it once when the copy is not as ducked as the original. GTA ignores the press
     -- while the ped aims, so aim and fire are let go around it.
     local now = getTickCount()
-    -- a crouched walk is shown with the crouched-walk animation (in place); the duck toggle waits until it stops
-    local crouchWalk = ducked and not combat and not scripted and (gait > 0 or strafe > 0)
-    if not crouchWalk and isPedDucked(ped) ~= ducked and now - (st.crouchAt or 0) > 700 then
+    if isPedDucked(ped) ~= ducked and now - (st.crouchAt or 0) > 700 then
         st.crouchAt = now
         setPedControlState(ped, "crouch", true)
         setTimer(function()
@@ -277,16 +250,13 @@ local function apply(ped, st, e)
     end
     setPedControlState(ped, "aim_weapon", combat)
     setPedControlState(ped, "fire", firing)
-    -- walking: the animation in place (its position keeps coming from the owner's game, pressing "forwards" here made
-    -- the copy run ahead and snap back); not while it aims, fires, ducks or plays a mission animation
-    local anim = (not combat and not ducked and not scripted and gait > 0) and MOVE_ANIM[gait] or nil
-    if not anim and strafe > 0 and not combat and not scripted and not ducked then anim = "walk_civi" end
-    if crouchWalk then anim = CROUCH_MOVE end
-    if anim then
-        startGait(ped,st,anim,now)
-    elseif combat or scripted then
-        clearGait(ped,st)              -- aiming, firing or a mission animation take over at once
-    elseif st.anim and st.anim ~= IDLE and not st.stopAt then
+    -- walking: GTA's own walking on the copy, only while its position comes from the owner (place() below);
+    -- a mission animation on the actor stops it
+    if scripted or not st.track then
+        clearGait(ped,st)
+    elseif gait > 0 or strafe > 0 then
+        setGait(ped,st,gait,strafe)
+    elseif st.walking and not st.stopAt then
         st.stopAt = now                -- stopped: confirmed in place() after STOP_MS
     end
 end
@@ -368,19 +338,7 @@ local function place(final)
                 setElementRotation(ped, 0, 0, st.rot, "default", true)
             end
             if not final then
-                if st.stopAt and now - st.stopAt >= STOP_MS then stopGait(ped, st, now) end
-                if st.anim == IDLE and st.idleAt and now - st.idleAt >= BLEND_MS + 150 then clearGait(ped, st) end
-                -- the walk cycle at the copy's real speed (measured over the last points), within reason
-                local nominal = st.anim and GAIT_SPEED[st.anim]
-                local a, b = track[#track - 1], track[#track]
-                if nominal and a and b and b[1] > a[1] and setPedAnimationSpeed then
-                    local speed = math.sqrt((b[2]-a[2])^2 + (b[3]-a[3])^2) / ((b[1] - a[1]) / 1000)
-                    local rate = math.max(0.7, math.min(1.3, speed / nominal))
-                    if not st.rate or math.abs(rate - st.rate) > 0.05 then
-                        st.rate = rate
-                        setPedAnimationSpeed(ped, st.anim, rate)
-                    end
-                end
+                if st.stopAt and now - st.stopAt >= STOP_MS then clearGait(ped, st) end
             end
         end
     end

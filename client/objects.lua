@@ -311,6 +311,38 @@ addEventHandler("onClientVehicleCollision", root, function(hitEl)
     end
 end)
 
+-------------------------------------------------------------------------------
+-- Doors in DYOM missions swing open when pushed: GTA's swing doors only do that when they are not frozen.
+-- Each game lets go of its own copy (doors are not synced, as in single player).
+-------------------------------------------------------------------------------
+local swingModels = {}
+function dyomIsSwingDoor(model)
+    if swingModels[model] == nil then
+        local swing = false
+        if engineGetModelPhysicalPropertiesGroup and engineGetObjectGroupPhysicalProperty then
+            local ok, group = pcall(engineGetModelPhysicalPropertiesGroup, model)
+            if ok and type(group) == "number" and group >= 0 then
+                local ok2, response = pcall(engineGetObjectGroupPhysicalProperty, group, "special_col_response")
+                swing = ok2 and response == "swingdoor"
+            end
+        end
+        swingModels[model] = swing
+    end
+    return swingModels[model]
+end
+
+local function freeDoor(obj)
+    if getElementType(obj) ~= "object" then return end
+    local info = getElementData(obj, "dyom:mapObj")
+    if type(info) == "table" and info.door and dyomIsSwingDoor(getElementModel(obj)) and isElementFrozen(obj) then
+        setElementFrozen(obj, false)
+    end
+end
+addEventHandler("onClientElementStreamIn", resourceRoot, function() freeDoor(source) end)
+addEventHandler("onClientElementDataChange", resourceRoot, function(key)
+    if key == "dyom:mapObj" and isElementStreamedIn(source) then freeDoor(source) end
+end)
+
 -- How far the point is from the object's box (its bounding box, turned with the object): 0 inside it.
 function dyomDistanceToObjectBox(el, x, y, z)
     local minX, minY, minZ, maxX, maxY, maxZ = getElementBoundingBox(el)

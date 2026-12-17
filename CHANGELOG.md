@@ -7,9 +7,12 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Co-op: actors' walking no longer snaps
 
-- **The walk is not restarted.** On a partner's screen the walk, run and sprint animations of an actor could be cancelled by GTA (bumping into something, a position update) and were then started again from their first frame by the next update, several times a second. They now cannot be interrupted, and when one does have to start again it blends in.
-- **Pauses are not stops.** A copy keeps walking through a pause in the owner's controls shorter than 300 ms; a real stop blends into standing (200 ms) instead of cutting to it.
-- **Feet match the ground.** The walk, run, sprint and crouched-walk cycles play at the actor's real speed (70-130 % of normal), so a copy no longer slides or tiptoes.
+- **Copies walk with GTA's own walking.** On a partner's screen, actors used to walk by playing walk / run / sprint animations in place. GTA kept cancelling those, and the next update started them again from their first frame, so the walk snapped. The copy now walks like any GTA ped: the owner's walk, run, sprint and strafe controls are pressed on it (with the actor's own walking style, starts, stops and turns). Its position is still set every frame from the host's, so it cannot walk off on its own. A copy without positions from the host does not walk by itself.
+- **Pauses are not stops.** A copy keeps walking through a pause in the owner's controls shorter than 300 ms.
+
+### DYOM doors swing open
+
+- **Doors in DYOM missions open when pushed, as in DYOM.** Converted DYOM missions create their objects frozen, so a door (DYOM4's hostage-room door) stayed shut like a wall. A door model that GTA treats as a swinging door is now let go in each player's game, so it swings open when walked into. Doors that move along a route or ride on a car, and doors in editor missions, are unchanged.
 
 ### Legacy missions, touch objects, text and water
 
