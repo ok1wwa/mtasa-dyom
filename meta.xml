@@ -156,6 +156,7 @@
  <script src="client/traffic_ai.lua" type="client" />
  <script src="client/vehicle_routes.lua" type="client" />
  <script src="client/mission_effects.lua" type="client" />
+ <script src="client/nametag.lua" type="client" />
  <script src="client/cameras.lua" type="client" />
  <script src="client/garages.lua" type="client" />
  <script src="client/vehicle_glue.lua" type="client" />
