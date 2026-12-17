@@ -5,6 +5,12 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Co-op: actors' walking no longer snaps
+
+- **The walk is not restarted.** On a partner's screen the walk, run and sprint animations of an actor could be cancelled by GTA (bumping into something, a position update) and were then started again from their first frame by the next update, several times a second. They now cannot be interrupted, and when one does have to start again it blends in.
+- **Pauses are not stops.** A copy keeps walking through a pause in the owner's controls shorter than 300 ms; a real stop blends into standing (200 ms) instead of cutting to it.
+- **Feet match the ground.** The walk, run, sprint and crouched-walk cycles play at the actor's real speed (70-130 % of normal), so a copy no longer slides or tiptoes.
+
 ### Legacy missions, touch objects, text and water
 
 - **DYOM missions with more than 100 objects load.** A DYOM mission holds up to 100 placed objects plus one for each object objective, but objects past the 100th were refused, so missions like DYOM5 ("Objective #13. Invalid Object ID (must be Breakable)"), DYOM7 and DYOM8 would not load. Converted DYOM missions may now hold 200; missions made in the editor stay at 100.
