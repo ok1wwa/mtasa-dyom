@@ -8,6 +8,11 @@
 -- Shots of a copy are real in that game: they can hit that game's own player, and a player's damage is always
 -- decided in their own game, so an enemy fighting a partner hurts the partner (once) whoever runs the enemy.
 -- Damage to actors stays with the game that runs the hit actor, so nothing counts twice.
+--
+-- Position: MTA itself only sends an actor's position every ped_sync_interval (400 ms by default), and between two
+-- updates the copy walks on by itself: when the next update came in, every actor jumped back to where the owner's
+-- game had it a moment ago. The owner now sends the position and heading with the rest (8 times a second while it
+-- moves), and the copy is shown a fixed short time behind, gliding between those points.
 
 local SEND_MS = 125
 local KEEP_MS = 500        -- unchanged states are repeated this often
@@ -45,7 +50,10 @@ local lastKey = setmetatable({}, {__mode = "k"})
 local lastSent = setmetatable({}, {__mode = "k"})
 
 local positions = setmetatable({}, {__mode = "k"})
+local sentAt = setmetatable({}, {__mode = "k"})   -- [ped] = {x,y,z,rot} last position sent
 local function control(ped, name) return getPedControlState(ped, name) and 1 or 0 end
+local function round(v) return math.floor(v * 100 + 0.5) / 100 end
+local function angleGap(a, b) return math.abs((a - b + 180) % 360 - 180) end
 
 setTimer(function()
     if not partnersHere() then return end
@@ -82,9 +90,19 @@ setTimer(function()
                 seated and control(ped,"vehicle_fire") or 0}
             local key = table.concat({entry[1], entry[2], entry[3], entry[4], entry[5],
                 tostring(entry[6]), tostring(entry[7]), tostring(entry[8]),entry[9],entry[10]}, ",")
-            if key ~= lastKey[ped] or now - (lastSent[ped] or 0) >= KEEP_MS then
+            -- on foot the copy takes its position from here (in a car the car's own sync moves it)
+            local px, py, pz = getElementPosition(ped)
+            local _, _, rot = getElementRotation(ped)
+            local last = sentAt[ped]
+            local moved = not seated and (not last or (px - last[1])^2 + (py - last[2])^2 + (pz - last[3])^2 > 0.0009
+                or angleGap(rot, last[4]) > 2)
+            if not seated then
+                entry[11], entry[12], entry[13], entry[14] = round(px), round(py), round(pz), round(rot)
+            end
+            if moved or key ~= lastKey[ped] or now - (lastSent[ped] or 0) >= KEEP_MS then
                 if #list < 96 then
                     lastKey[ped], lastSent[ped] = key, now
+                    if not seated then sentAt[ped] = {px, py, pz, rot} end
                     list[#list + 1] = ped
                     list[#list + 1] = entry
                 end
@@ -97,7 +115,48 @@ end, SEND_MS, 0)
 -------------------------------------------------------------------------------
 -- receiver: copies of actors other games run
 -------------------------------------------------------------------------------
-local copies = {}   -- [ped] = {owner=, tick=, at=, anim=, crouchAt=}
+local copies = {}   -- [ped] = {owner=, tick=, at=, anim=, crouchAt=, track={{t,x,y,z,rot},...}}
+
+-- The copy is drawn this far behind the owner's game, so there is nearly always a next point to glide to.
+local SHOW_BEHIND_MS = 220
+local TRACK_POINTS = 8
+local clockOf = {}  -- [owner] = local tick - owner's tick (the smallest seen: the least delayed message)
+
+local function remember(st, owner, tick, e, now)
+    if type(e[11]) ~= "number" or type(e[12]) ~= "number" or type(e[13]) ~= "number" then
+        st.track = nil
+        return
+    end
+    local offset = now - tick
+    local clock = clockOf[owner]
+    -- a sudden delay is not taken over; the clock drifts up slowly if the delay really grew
+    if not clock or offset < clock then clock = offset else clock = clock + (offset - clock) * 0.02 end
+    clockOf[owner] = clock
+    local track = st.track or {}
+    st.track = track
+    track[#track + 1] = {tick, e[11], e[12], e[13], tonumber(e[14]) or 0}
+    if #track > TRACK_POINTS then table.remove(track, 1) end
+end
+
+-- where the copy is at the owner's tick "t": between the two points around it (the last one past the end)
+function DyomPedTrack(track, t)
+    local first = track[1]
+    if not first then return end
+    if t <= first[1] then return first[2], first[3], first[4], first[5] end
+    for i = 2, #track do
+        local a, b = track[i - 1], track[i]
+        if t <= b[1] then
+            local span = b[1] - a[1]
+            local k = span > 0 and (t - a[1]) / span or 1
+            -- a jump of many metres between two points is a real teleport, not a walk
+            if (b[2]-a[2])^2 + (b[3]-a[3])^2 > 100 then k = 1 end
+            local turn = (b[5] - a[5] + 180) % 360 - 180
+            return a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k, a[4] + (b[4] - a[4]) * k, (a[5] + turn * k) % 360
+        end
+    end
+    local last = track[#track]
+    return last[2], last[3], last[4], last[5]
+end
 
 -- A cutscene or another resource may already have replaced our local gait.
 local function clearGait(ped,st)
@@ -190,6 +249,7 @@ addEventHandler("dyom:pedActs", resourceRoot, function(owner, tick, list)
             -- older news than the last one from the same game: ignore (timestamps, not frames)
             if tick > st.tick then
                 st.tick, st.at = tick, now
+                remember(st, owner, tick, e, now)
                 apply(ped, st, e)
             end
         end
@@ -202,6 +262,24 @@ setTimer(function()
         if not isElement(ped) or now - st.at > EXPIRE_MS or isElementSyncer(ped) or isPedDead(ped) then clear(ped) end
     end
 end, 200, 0)
+
+-- Every frame, after MTA's own (late) position update: the copy goes where the owner's game had it a moment ago.
+addEventHandler("onClientPreRender", root, function()
+    local now = getTickCount()
+    for ped, st in pairs(copies) do
+        local track = st.track
+        local clock = clockOf[st.owner]
+        if track and clock and now - st.at <= EXPIRE_MS and isElement(ped) and isElementStreamedIn(ped)
+            and not isElementSyncer(ped) and not isPedDead(ped) and not isPedInVehicle(ped)
+            and not isElementAttached(ped) then
+            local x, y, z, rot = DyomPedTrack(track, now - clock - SHOW_BEHIND_MS)
+            if x then
+                setElementPosition(ped, x, y, z, false)
+                setElementRotation(ped, 0, 0, rot, "default", true)
+            end
+        end
+    end
+end)
 
 addEventHandler("onClientElementDestroy", resourceRoot, function() copies[source] = nil end)
 for _, name in ipairs({"dyom:started", "dyom:ended"}) do

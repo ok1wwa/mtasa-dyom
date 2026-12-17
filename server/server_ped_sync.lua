@@ -87,6 +87,13 @@ local function distance(a, b)
     return getDistanceBetweenPoints3D(ax, ay, az, bx, by, bz)
 end
 
+-- traffic pedestrians and traffic drivers (server_traffic.lua)
+local function isTrafficPed(ped)
+    local traffic = isElement(ped) and getElementType(ped) == "ped" and getElementData(ped, "dyom:traffic")
+    return type(traffic) == "table"
+end
+S.isTrafficPed = isTrafficPed
+
 local function sessionOf(ped)
     local dim = getElementDimension(ped)
     for _, s in pairs(DyomCore.running or {}) do
@@ -241,8 +248,36 @@ local function wake(ped)
     if not getElementData(ped, "dyom:hold") then setElementFrozen(ped, false) end
 end
 
+-- The host's game runs every actor, traffic pedestrian and the cars they drive, wherever the other players are.
+-- setElementSyncer's third argument asks MTA to keep that choice; a server too old for it still hands an element
+-- to the nearest player (or none) when the host is over 100 m away. Each hand-over moves the element back to the
+-- last position the server had, a visible jump, so a hand-over to anyone else is undone at once.
+local function hostOwned(element)
+    local kind = getElementType(element)
+    if kind == "ped" then return isMissionPed(element) or isTrafficPed(element) end
+    if kind ~= "vehicle" then return false end
+    local driver = getVehicleController(element)
+    if isElement(driver) and getElementType(driver) == "player" then return false end
+    if getElementData(element, "dyom:traffic") then return true end
+    return isElement(driver) and (isMissionPed(driver) or isTrafficPed(driver))
+end
+S.hostOwned = hostOwned
+
+addEventHandler("onElementStartSync", root, function(syncer)
+    local kind = getElementType(source)
+    if kind ~= "ped" and kind ~= "vehicle" then return end
+    local s = sessionOf(source)
+    if not s or not isElement(s.player) or syncer == s.player then return end
+    if getElementDimension(s.player) ~= s.dim or not hostOwned(source) then return end
+    setElementSyncer(source, s.player, true)
+end)
+
 local function updateOwner(s, ped, awake)
     if getElementSyncer(ped) ~= s.player then S.initial(ped, s) end
+    local vehicle = getPedOccupiedVehicle(ped)
+    if vehicle and isElement(s.player) and getElementSyncer(vehicle) ~= s.player and hostOwned(vehicle) then
+        setElementSyncer(vehicle, s.player, true)
+    end
     if awake or isPedInVehicle(ped) or isElementAttached(ped) then return wake(ped) end
     local host = s.player
     if not isElement(host) or getElementInterior(host) ~= getElementInterior(ped)
@@ -257,7 +292,12 @@ setTimer(function()
         if not s.failed and not s.done and s.dim then
             local peds = {}
             for _, ped in ipairs(getElementsByType("ped", resourceRoot)) do
-                if getElementDimension(ped) == s.dim and isMissionPed(ped) and not isPedDead(ped) then peds[#peds + 1] = ped end
+                if getElementDimension(ped) == s.dim and not isPedDead(ped) then
+                    if isMissionPed(ped) then peds[#peds + 1] = ped
+                    elseif isTrafficPed(ped) and isElement(s.player) and getElementSyncer(ped) ~= s.player then
+                        setElementSyncer(ped, s.player, true)
+                    end
+                end
             end
             -- how many enemies go for each player right now (fair share, see updateTarget)
             local load, eligible = {}, 0
@@ -316,8 +356,14 @@ DyomGame.on("dyom:pedActs", resourceRoot, function(tick, list)
         local ped, e = list[i], list[i + 1]
         local traffic=isElement(ped) and getElementType(ped)=="ped" and getElementData(ped,"dyom:traffic")
         if (isMissionPed(ped) or (type(traffic)=="table" and traffic.kind=="ped"))
-            and type(e) == "table" and #e == 10 and getElementDimension(ped) == s.dim
+            and type(e) == "table" and (#e == 10 or (#e == 14 and type(e[11]) == "number"
+                and type(e[12]) == "number" and type(e[13]) == "number")) and getElementDimension(ped) == s.dim
             and getElementSyncer(ped) == p and not isPedDead(ped) then
+            if e[11] then
+                -- a position far from where the server has the actor is not passed on (MTA's sync moves it then)
+                local x, y, z = getElementPosition(ped)
+                if (x - e[11])^2 + (y - e[12])^2 + (z - e[13])^2 > 30 * 30 then e[11], e[12], e[13], e[14] = nil, nil, nil, nil end
+            end
             verified[#verified + 1] = ped
             verified[#verified + 1] = e
         end

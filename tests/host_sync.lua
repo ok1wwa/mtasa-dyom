@@ -4,6 +4,10 @@ local host,guest={x=35},{x=1}
 local enemy={x=0,kind="ped",["dyom:group"]="enemy"}
 local cop={x=0,kind="ped",["dyom:police"]={}}
 local friend={x=0,kind="ped",["dyom:group"]="friend"}
+local walker={x=0,kind="ped",["dyom:traffic"]={kind="ped"}}
+local taxi={x=0,kind="vehicle",["dyom:traffic"]=true}
+local driver={x=0,kind="ped",["dyom:traffic"]={kind="driver"},car=taxi}
+taxi.driver=driver
 local mission={player=host,members={guest},dim=5}
 root,resourceRoot={},{}
 DyomCore={running={[host]=mission}}
@@ -13,7 +17,11 @@ function addEvent() end
 function addEventHandler(name,_,fn) events[name]=fn end
 function setTimer(fn,ms) timers[ms]=fn end
 function isElement(e) return type(e)=="table" end
-function getElementsByType() return {enemy,cop,friend} end
+function getElementsByType() return {enemy,cop,friend,walker,driver} end
+function getPedOccupiedVehicle(e) return e.car end
+function getVehicleController(v) return v.driver end
+local relayed
+function triggerClientEvent(_,name,_,owner,tick,list) relayed={name=name,list=list} end
 function getElementType(e) return e.kind or "player" end
 function getElementDimension() return 5 end
 function getElementInterior(e) return e.int or 0 end
@@ -69,4 +77,22 @@ assert(not DyomPedSync.readyToBoard(friend,car,0))
 setPedAnimation(friend,"ped","wave")
 timers[900]()
 assert(friend["dyom:anim"].a=="wave")
+-- traffic: the host runs pedestrians, drivers and their cars; nobody else keeps an actor (onElementStartSync)
+walker.owner,driver.owner,taxi.owner=guest,guest,guest
+enemy.owner=host
+timers[500]()
+assert(walker.owner==host and driver.owner==host)
+source=enemy; enemy.owner=guest; events.onElementStartSync(guest)
+assert(enemy.owner==host)
+source=taxi; taxi.owner=guest; events.onElementStartSync(guest)
+assert(taxi.owner==host)
+local mine={kind="vehicle",driver=guest}
+source=mine; mine.owner=guest; events.onElementStartSync(guest)
+assert(mine.owner==guest,"a car a player drives stays with that player")
+-- the owner's actor positions go to the partners, a far-off one is dropped
+client,source=host,resourceRoot
+enemy.owner,walker.owner=host,host
+events["dyom:pedActs"](1,{enemy,{1,0,0,0,0,false,false,false,0,0,2,0,0,90},walker,{1,0,0,0,0,false,false,false,0,0,80,0,0,0}})
+assert(relayed and relayed.name=="dyom:pedActs" and #relayed.list==4)
+assert(relayed.list[2][11]==2 and relayed.list[4][11]==nil)
 print("Host ownership, guest threat, police priority, wake and car boarding passed.")

@@ -5,6 +5,12 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Co-op: actors no longer jump back
+
+- **Smooth actors for partners.** MTA sends a partner an actor's position only every `ped_sync_interval` (400 ms by default); in between, the partner's copy walked on by itself and every actor jumped back when the next update arrived (about once a second). The host's game now sends each actor's position and heading with what it is doing, 8 times a second while it moves, and the partner's game shows the actor a fixed 220 ms behind, gliding between those points. A position more than 30 m from where the server has the actor is not passed on, and a real teleport is shown as a jump, not a slide.
+- **The host runs every actor and traffic pedestrian.** Mission actors, police, traffic pedestrians and traffic drivers, and the cars actors and traffic drive, always stay with the host's game. If MTA hands one to another player (it does when the host is over 100 m away on servers without the newer `setElementSyncer` option), it goes straight back to the host. Chase drivers no longer stay with the partner who happened to run them.
+- **Partners can still hurt everyone.** A partner's hits on actors, police and now also traffic pedestrians go through the server, so the damage counts once whichever game runs the ped.
+
 ### Actor pick-up drops
 
 - Both editors let you assign a pick-up to an actor with **Drop pick-up on death**. The pick-up appears at the death location once its spawn stage starts. The **Briefcase** and **Keycard** presets are available in the pick-up list.

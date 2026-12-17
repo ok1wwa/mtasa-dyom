@@ -1285,12 +1285,10 @@ local function startActor(s, data)
             if not seated then setElementInterior(ped,interior) end
         end
         -- a driver that chases the player steers from one player's game, and that game must also move the car:
-        -- driver and car always get the same syncer (two different games left the car standing)
-        if seated and data.seat == 0 and data.driveMode and data.driveMode ~= "off" then
-            local owner = getElementSyncer(ped)
-            if not (isElement(owner) and getElementType(owner) == "player") then owner = s.player end
-            setElementSyncer(vehicle,owner,true)
-            setElementSyncer(ped,owner,true)
+        -- driver and car always go to the host's game (two different games left the car standing)
+        if seated and data.seat == 0 and data.driveMode and data.driveMode ~= "off" and isElement(s.player) then
+            setElementSyncer(vehicle,s.player,true)
+            setElementSyncer(ped,s.player,true)
         end
     end
     if (data.glue or 0) > 0 then

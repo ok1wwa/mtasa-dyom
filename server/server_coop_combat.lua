@@ -11,12 +11,14 @@ local function clamp(v, lo, hi)
     return v
 end
 
--- mission actors and police (police have "dyom:police" instead of a group; without them here a teammate's shots on
--- a cop synced by another player were dropped and cops seemed unkillable)
+-- mission actors, police and traffic pedestrians (police have "dyom:police" instead of a group; without them here a
+-- teammate's shots on a cop synced by another player were dropped and cops seemed unkillable). The host's game runs
+-- them all, so a partner's hits always go through the server (dyom:coopPedHit).
 local function isMissionPed(ped)
     return isElement(ped) and getElementType(ped) == "ped"
         and getElementDimension(ped) ~= 0
-        and (getElementData(ped, "dyom:group") ~= false or getElementData(ped, "dyom:police") ~= false)
+        and (getElementData(ped, "dyom:group") ~= false or getElementData(ped, "dyom:police") ~= false
+            or type(getElementData(ped, "dyom:traffic")) == "table")
 end
 
 local function isLivingPlayer(p)
