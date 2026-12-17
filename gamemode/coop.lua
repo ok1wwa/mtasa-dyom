@@ -61,6 +61,7 @@ addEventHandler("dyom:lobby",resourceRoot,function(rows,info)
     if lobby then randomSkins=lobby.randomSkins end
     message,confirm=nil,nil
     if guest() or (picker=="mission" and lobby) then picker=nil end
+    if DyomHome.refreshLegacyLobby then DyomHome.refreshLegacyLobby() end
     if DyomHome.coopOpen() then updatePlayers() end
     if guest() and not wasGuest then DyomHome.joinedCoop() end
 end)
@@ -72,7 +73,10 @@ addEventHandler("dyom:legacyRandomStatus",resourceRoot,function(host,code,attemp
 end)
 
 addEvent("dyom:coopError",true)
-addEventHandler("dyom:coopError",resourceRoot,function(code) message=code end)
+addEventHandler("dyom:coopError",resourceRoot,function(code)
+    message=code
+    if DyomHome.legacyOpen() then DyomHome.legacyError(C.errorText(code)) end
+end)
 for _,event in ipairs({"onClientPlayerJoin","onClientPlayerChangeNick","onClientPlayerQuit"}) do
     addEventHandler(event,root,function()
         if DyomHome.coopOpen() then updatePlayers(eventName=="onClientPlayerQuit" and source or nil) end
@@ -80,6 +84,7 @@ for _,event in ipairs({"onClientPlayerJoin","onClientPlayerChangeNick","onClient
 end
 
 local errors={
+    unavailable={"Player unavailable.","Gracz niedostępny."},
     busy={"Players must be available and on foot.","Gracze muszą być dostępni i poza pojazdem."},
     taken={"Player already in a lobby.","Gracz jest już w lobby."},
     locked={"Cancel the lobby to change missions.","Anuluj lobby, aby zmienić misję."},
@@ -132,13 +137,58 @@ local function drawPicker(ui,x,y)
     end
 end
 
+function C.errorText(code)
+    return DyomMenuUI.tr(unpack(errors[code] or errors.unavailable))
+end
+
+function C.joinedCount()
+    local joined=1
+    for _,row in ipairs(members) do if row.joined then joined=joined+1 end end
+    return joined
+end
+
+function C.roster()
+    return lobby,members
+end
+
+function C.inLobby(p)
+    if lobby and lobby.host==p then return true end
+    for _,row in ipairs(members) do if row.player==p then return true end end
+    return false
+end
+
+function C.inviteLegacy(key,target)
+    if guest() or C.inLobby(target) then return "taken" end
+    if not isElement(target) or target==localPlayer then return "unavailable" end
+    if lobby then
+        if not (lobby.key:match("^legacy:") or lobby.key=="legacy-random:online")
+            or key and lobby.key~=key then return "locked" end
+        key=lobby.key
+    end
+    triggerServerEvent("dyom:invite",resourceRoot,key or "legacy-random:online",target,randomSkins==true)
+    return "sent"
+end
+
+function C.drawRoster(ui,x,top)
+    local tr,label,w,joined=ui.tr,ui.label,ui.width,C.joinedCount()
+    ui.rule(x+8,top-5,w-16)
+    label(("Lobby   %d / 4"):format(joined),x,top,w,27,ui.gold,1.12,"center")
+    local function member(i,n,status,col)
+        label(n,x+6,top+29+i*24,w-154,24,ui.white,1)
+        label(status,x+w-146,top+29+i*24,140,24,col,1,"right")
+    end
+    member(0,name(lobby and lobby.host or localPlayer),tr("Host","Gospodarz"),ui.gold)
+    for i,row in ipairs(members) do
+        member(i,name(row.player),row.joined and (tr("Joined","Dołączył").." · "..row.number) or tr("Invited","Zaproszono"),row.joined and ui.gold or ui.soft)
+    end
+end
+
 function C.draw(ui,x,y)
     local tr,label,button,w=ui.tr,ui.label,ui.button,ui.width
     local bottom=y+C.height()
     ui.back(bottom)
     if picker then return drawPicker(ui,x,y) end
-    local joined=1
-    for _,row in ipairs(members) do if row.joined then joined=joined+1 end end
+    local joined=C.joinedCount()
     local hosting=not guest()
     ui.title(tr("Co-op","Kooperacja"),x,y,w)
     local function option(title,id,value,offset,enabled)
@@ -154,15 +204,7 @@ function C.draw(ui,x,y)
         option(tr("Random skins","Losowe skiny"),"skins",randomSkins and tr("On","Wł.") or tr("Off","Wył."),134,true)
     end
     local top=y+(hosting and 183 or 94)
-    label(("Lobby   %d / 4"):format(joined),x,top,w,27,ui.gold,1.12,"center")
-    local function member(i,n,status,col)
-        label(n,x+6,top+29+i*24,w-154,24,ui.white,1)
-        label(status,x+w-146,top+29+i*24,140,24,col,1,"right")
-    end
-    member(0,name(lobby and lobby.host or localPlayer),tr("Host","Gospodarz"),ui.gold)
-    for i,row in ipairs(members) do
-        member(i,name(row.player),row.joined and (tr("Joined","Dołączył").." · "..row.number) or tr("Invited","Zaproszono"),row.joined and ui.gold or ui.soft)
-    end
+    C.drawRoster(ui,x,top)
     local errorText=errors[message]
     local hint=errorText and tr(unpack(errorText)) or guest() and tr("Waiting for the host","Oczekiwanie na gospodarza")
         or joined==1 and #members>0 and tr(unpack(errors.wait)) or ""

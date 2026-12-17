@@ -4683,9 +4683,14 @@ DyomGame.on("dyom:copyMissionPackage",resourceRoot,function(draft,request)
     msg(p,"Saved a copy as " .. folder .. "/mission.json.")
 end)
 
-local function available(p)
+local function lobbyAvailable(p)
     return isElement(p) and getElementType(p) == "player" and DyomGame.authorized(p) and not occupied(p)
-        and not isPedDead(p) and not isPedInVehicle(p)
+        and not isPedDead(p)
+end
+
+-- Joining a lobby does not move anyone. Require everyone on foot at launch.
+local function available(p)
+    return lobbyAvailable(p) and not isPedInVehicle(p)
 end
 
 -- The menu hides chat, so report failed lobby actions to its status line too.
@@ -4698,7 +4703,7 @@ addEvent("dyom:invite",true)
 DyomGame.on("dyom:invite",resourceRoot,function(key,guest,randomSkins)
     local host = client
     if source ~= resourceRoot or not host or host == guest then return end
-    if not available(host) or not available(guest) then return coopError(host,"busy","Both players must be available and on foot.") end
+    if not lobbyAvailable(host) or not lobbyAvailable(guest) then return coopError(host,"unavailable","Both players must be available.") end
     if invitations[host] or invitations[guest] or lobbies[guest] then
         return coopError(host,"taken","A player already belongs to a co-op lobby.")
     end
@@ -4754,7 +4759,7 @@ local function joinCoop(p)
     local invite = invitations[p]
     if not invite then return msg(p,"No incoming co-op invitation.") end
     if invite.accepted then return msg(p,"Waiting for the host to start the mission.") end
-    if not available(p) then return msg(p,"Exit your vehicle before joining.") end
+    if not lobbyAvailable(p) then return msg(p,"You are unavailable to join.") end
     if invite.timer and isTimer(invite.timer) then killTimer(invite.timer) end
     invite.timer,invite.accepted = nil,true
     closeInvitePrompt(p,invite)

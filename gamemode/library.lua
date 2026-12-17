@@ -71,20 +71,23 @@ addEventHandler("dyom:legacyList",resourceRoot,function(rows)
 end)
 
 addEventHandler("dyom:lobby",resourceRoot,function(rows,info)
-    if not state or not state.inviting or not info or info.host~=localPlayer then return end
+    if not state or not state.legacy then return end
+    state.message=nil
+    if not info then state.inviting=nil; return end
+    if not state.inviting or info.host~=localPlayer then return end
     for _,row in ipairs(rows) do
         if row.player==state.inviting then
-            state.inviting=nil
+            state.inviting,state.player=nil,nil
             state.message=ui.tr("Invitation sent. Start from Co-op.","Wysłano zaproszenie. Uruchom w Kooperacji.")
             return
         end
     end
 end)
 
-addEventHandler("dyom:coopError",resourceRoot,function()
+addEventHandler("dyom:coopError",resourceRoot,function(code)
     if state and state.inviting then
         state.inviting=nil
-        state.message=ui.tr("Could not invite this player.","Nie udało się zaprosić gracza.")
+        state.message=DyomCoop.errorText(code)
     end
 end)
 
@@ -96,6 +99,8 @@ function L.draw()
     local b,tr,w=state,ui.tr,ui.width
     local rows=b.picking or b.rows
     local panelHeight=b.picking and 190+40*math.max(1,math.min(#rows,perPage)) or height
+    local lobby,members=DyomCoop.roster()
+    if b.legacy and not b.picking then panelHeight=panelHeight+62+24*#members end
     local x,y=ui.panel(w,panelHeight)
     local pages=math.max(1,math.ceil(#rows/perPage))
     b.page=math.min(b.page,pages)
@@ -135,6 +140,7 @@ function L.draw()
         local hint=row and (row.error or (tr("Objectives","Cele").."  "..(row.count or 0)))
             or b.legacy and tr("No selection invites to a random mission","Bez wyboru zapraszasz do losowej misji")
             or tr("Select a mission","Wybierz misję")
+        if b.legacy and lobby and not row then hint=lobby.name end
         local status=b.legacy and DyomRandom.message
         local loading=b.legacy and DyomRandom.loading
         local color=loading and ui.gold or status and tocolor(255,169,137) or ui.soft
@@ -148,6 +154,7 @@ function L.draw()
         end
         action("play",tr("Play","Graj"),0,0)
         if b.legacy then
+            DyomCoop.drawRoster(ui,x,y+441)
             action("random",tr("Random online","Losuj online"),1,0)
             action("invite",tr("Invite","Zaproś"),0,1)
         else
@@ -184,7 +191,7 @@ function L.choose(id)
         if L.back() then return end
         b.previous,b.page,b.picking=b.page,1,{}
         for _,p in ipairs(getElementsByType("player")) do
-            if p~=localPlayer then table.insert(b.picking,p) end
+            if p~=localPlayer and not DyomCoop.inLobby(p) then table.insert(b.picking,p) end
         end
     elseif id=="refresh" then refresh()
     elseif id=="new" then
@@ -193,9 +200,9 @@ function L.choose(id)
     elseif id=="invite" and not isElement(b.player) then b.message=tr("Select a player","Wybierz gracza")
     elseif row and row.error then b.message=row.error
     elseif id=="invite" then
-        triggerServerEvent("dyom:invite",resourceRoot,row and row.key or "legacy-random:online",b.player,false)
-        b.message=tr("Sending invitation...","Wysyłanie zaproszenia...")
-        b.inviting=b.player
+        local code=DyomCoop.inviteLegacy(row and row.key,b.player)
+        b.message=DyomCoop.errorText(code)
+        if code=="sent" then b.inviting=b.player end
     elseif not row then b.message=tr("Select a mission","Wybierz misję")
     elseif id=="play" then
         triggerServerEvent(b.legacy and "dyom:legacyPlay" or "dyom:playSaved",resourceRoot,row.key)

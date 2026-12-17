@@ -183,6 +183,16 @@ DyomCore.advance(host)
 assert(DyomCore.running[host].done and reveals[host]==before)
 timers[6000]()
 assert(not DyomCore.running[host] and host.dim==100 and reveals[host]==before+1)
+-- Editor vehicles should block launch only, not invitations or acceptance.
+host.car,guest.car={},{}
+emit(host,"invite",DyomCore.RANDOM_KEY,guest)
+assert(guest.invited and host.members[1].player==guest)
+emit(guest,"answerInvite",guest.invited,true)
+assert(host.members[1].joined and guest.lobby.host==host)
+emit(host,"startCoop")
+assert(host.problem=="busy")
+emit(host,"leaveLobby")
+host.car,guest.car=nil,nil
 emit(host,"editor",false)
 assert(host.screen=="menu" and host.dim==0 and host.frozen)
 emit(guest,"editor",false)
