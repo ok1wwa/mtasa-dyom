@@ -69,7 +69,14 @@ local function check(el, kind)
     if kind == "pickup" then nx, ny = outOfWalls(x, y, z) end
     local gz = ground(nx or x, ny or y, z)
     local newZ
-    if gz then
+    if kind=="marker" and getMarkerType(el)=="cylinder" then
+        -- A doorway can stream before the stairs. Retry until collision is ready.
+        if not gz then return false end
+        if z-gz>=-1.5 and z-gz<=1.4 and math.abs(z-gz)>0.05 then
+            newZ=gz
+        end
+    end
+    if gz and not newZ then
         local height = z - gz
         if height < rule[2] then newZ = gz + rule[1]                          -- in the ground
         elseif height > rule[3] and height <= rule[4] and not objectBelow(x, y, z, gz) then
@@ -109,8 +116,7 @@ setTimer(function()
                     and not (kind == "ped" and isPedInVehicle(el)) then
                     local x, y, z = getElementPosition(el)
                     if getDistanceBetweenPoints3D(px, py, pz, x, y, z) <= RANGE then
-                        checked[el] = true
-                        check(el, snap)
+                        checked[el] = check(el, snap) ~= false
                     end
                 end
             end

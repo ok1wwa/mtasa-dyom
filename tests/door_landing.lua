@@ -1,0 +1,50 @@
+local events,timer,now,loaded,used={},nil,0,false,false
+root,resourceRoot,localPlayer={},{},{x=1554.5,y=-1675.55,z=15.328}
+local arrow={x=localPlayer.x,y=localPlayer.y,z=16.2+1.25}
+function getElementPosition(p) return p.x,p.y,p.z end
+function setElementPosition(p,x,y,z) p.x,p.y,p.z=x,y,z; return true end
+function getElementDimension() return 7 end
+function getElementInterior() return 0 end
+function getElementData() return "enter" end
+function getElementsByType() return {arrow} end
+function guiGetScreenSize() return 1280,720 end
+function getTickCount() return now end
+function isElement(e) return e~=nil end
+function addEventHandler(name,_,fn) events[name]=fn end
+function setTimer(fn) timer=fn end
+local function no() return false end
+addEvent,setElementVelocity,cancelEvent=no,no,no
+isPedDead,isPedInVehicle,isCursorShowing,isMTAWindowActive,guiGetInputEnabled=no,no,no,no,no
+function processLineOfSight(x,y,z,_,_,bottom)
+    if loaded and z>15.24 and bottom<15.24 then return true,x,y,15.24 end
+    return false
+end
+function triggerServerEvent(event,_,marker) used=event=="dyom:enexUse" and marker==arrow end
+dofile("client/enex.lua")
+local function land() events["dyom:doorLanding"](1554.5,-1675.55,15.328,0,7) end
+land()
+timer()
+assert(localPlayer.z==15.328)
+loaded=true
+timer()
+assert(localPlayer.z==15.24+1 and arrow.z==15.24+2.1)
+events.onClientKey("e",true)
+assert(used)
+localPlayer.z=16.2
+land()
+timer()
+assert(localPlayer.z==16.2)
+localPlayer.z=15.328
+land()
+localPlayer.x=1551
+timer()
+assert(localPlayer.z==15.328)
+now=3000
+localPlayer.x=1554.5
+timer()
+assert(localPlayer.z==15.328)
+land()
+events["dyom:ended"]()
+timer()
+assert(localPlayer.z==15.328)
+print("Doorway floor alignment, delayed collision, interaction and cancellation passed.")

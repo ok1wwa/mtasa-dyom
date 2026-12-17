@@ -61,3 +61,11 @@ local inWall = {x=20.1,y=0,z=11}
 m = run(inWall,"pickup")
 assert(m and m.x and m.x < 20 and m.x > 19.2,("a pick-up against a wall is pushed out (%.2f)"):format(m and m.x or 0))
 print("Ground fix: roofs and ceilings left alone, sunk actors and pick-ups lifted, pick-ups out of walls passed.")
+function getMarkerType() return "cylinder" end
+local door={x=10,y=0,z=9.6}
+local ray=processLineOfSight
+processLineOfSight=function() return false end
+assert(not run(door,"marker"))
+processLineOfSight=ray
+assert(run(door,"marker").z==10)
+print("Legacy doorway cylinder waits for collision and aligns with the floor.")

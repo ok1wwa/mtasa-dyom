@@ -2903,9 +2903,14 @@ function beginObjective(s)
             if isElementAttached(player) then detachElements(player) end
             if isPedInVehicle(player) then removePedFromVehicle(player) end
             local x,y,z = spot(i)
+            local doorway = s.legacy and getElementInterior(player) ~= interior
             setElementInterior(player,interior,x,y,z)
             setElementPosition(player,x,y,z,true)
             setElementRotation(player,0,0,o.rot,"default",true)
+            if doorway then
+                setElementVelocity(player,0,0,0)
+                triggerClientEvent(player,"dyom:doorLanding",resourceRoot,x,y,z,interior,s.dim)
+            end
         end
         local function placeAll()
             place(p,0)

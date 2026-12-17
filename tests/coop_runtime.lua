@@ -96,6 +96,12 @@ DyomEnexData={{"a",1,2,3,0,0,10,20,30,90,4},{"b",4,5,6,0,0,10,20,30,90,4}}
 function setElementData() end
 function addEvent() end
 dofile("tests/support/session.lua")
+local landing
+function setElementVelocity() end
+function triggerClientEvent(p,event,_,...)
+    assert(p==localPlayer and event=="dyom:doorLanding")
+    landing={...}
+end
 dofile("server/server_enex.lua")
 DyomEnex.start({dim=1})
 -- standing in the arrow and pressing E (client/enex.lua sends dyom:enexUse)
@@ -114,6 +120,7 @@ assert(visible and localPlayer.int==4 and localPlayer.x==10 and localPlayer.y==2
 enter(markers[3])
 timers[450]()
 assert(visible and localPlayer.int==0 and localPlayer.x==4)
+assert(landing[1]==4 and landing[3]==6 and landing[4]==0 and landing[5]==1)
 enter(markers[2])
 setElementPosition(localPlayer,100,100,100)
 timers[450]()
