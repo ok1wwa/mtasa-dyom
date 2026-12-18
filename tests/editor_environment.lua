@@ -23,6 +23,7 @@ function addEventHandler(name,target,fn,_,priority)
     else handlers[name]=fn end
 end
 function guiGetText(control) return control.text end
+function guiSetText(control,text) control.text=text end
 function guiComboBoxGetSelected(control) return control.row end
 guiSetFont,guiLabelSetVerticalAlign,DyomLayout.styleLabel=noop,noop,noop
 DyomLayout.scale,DyomLayout.isPanel=1,function() return true end
@@ -32,9 +33,9 @@ function guiCreateLabel(x,y,w,h,title,_,parent)
     captions[title]=x
     return {}
 end
-function guiCreateComboBox(x,y,w,h,_,_,parent)
+function guiCreateComboBox(x,y,w,h,caption,_,parent)
     assert(parent==page and y+25<392 and y+h<=462)
-    return {control=true,x=x,w=w,items={}}
+    return {control=true,x=x,w=w,items={},text=caption}
 end
 function guiComboBoxAddItem(box,name)
     table.insert(box.items,name)
@@ -53,12 +54,12 @@ function setWeather(w) weather=w end
 function setMinuteDuration(d) duration=d end
 
 local code=assert(io.open("client/editor.lua")):read("*a")
-local editor,gui=assert(loadstring(code..[[
+local editor,gui,resetMission=assert(loadstring(code..[[
 gui.weather,gui.hour,gui.minute={control=true,row=0},{control=true,text="12"},{control=true,text="0"}
 combos[gui.weather]={[0]=0,[1]=8}
 editor.loadModels,refresh=function() end,function() end
 editor.bindEnvironmentFields()
-return editor,gui
+return editor,gui,function() M=newMission(); editor.syncMissionModes() end
 ]]))()
 dofile("client/hud.lua")
 editor.active=true
@@ -69,7 +70,7 @@ assert(preview=="default")
 editor.buildMissionModes(page)
 local snow,fpp=gui.snowMode,gui.forceFirstPerson
 assert(captions["Snow Mode"] and captions["FPP Mode"] and snow.x+snow.w<fpp.x)
-assert(snow.row==0 and table.concat(snow.items,",")=="Default,Always on,Always off")
+assert(snow.row==0 and snow.text=="Default" and table.concat(snow.items,",")=="Default,Always on,Always off")
 assert(fpp.row==0 and table.concat(fpp.items,",")=="Player choice,Force FPP")
 for _,row in ipairs({1,0}) do
     fpp.row=row
@@ -105,6 +106,17 @@ handlers["dyom:ended"]()
 handlers.resume()
 assert(preview=="disabled")
 assert(weather==8 and hour==0 and minute==59)
+-- Reuse the same widgets when switching missions, including older saves.
+editor.syncMissionModes()
+assert(snow.row==2 and snow.text=="Always off")
+resetMission()
+assert(snow.row==0 and snow.text=="Default" and DyomEditorApi.mission().snowMode=="default")
+DyomEditorApi.mission().snowMode="enabled"
+editor.syncMissionModes()
+assert(snow.row==1 and snow.text=="Always on")
+DyomEditorApi.mission().snowMode=nil
+editor.syncMissionModes()
+assert(snow.row==0 and snow.text=="Default" and saves==3)
 editor.active=false
 DyomEnvironment.restore()
 gui.minute.onClientGUIChanged()

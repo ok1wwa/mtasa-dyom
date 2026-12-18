@@ -212,7 +212,7 @@ Własne modele broni i listy ID
   wybierz wariant w polu Weapon i kliknij Apply changes. Drugiemu aktorowi
   możesz przypisać inny wariant tego samego ID. Zwykła pozycja przywraca
   wygląd GTA. W menu klasycznym otwórz listę Weapon spacją.
-- W Player > Primary weapon oraz Player > Select equipment ustawisz warianty
+- W Player > Main weapon oraz Player > Select equipment ustawisz warianty
   startowe dla graczy. W Pick-ups > Contents > Weapon wybierzesz model
   przedmiotu na ziemi. Po podniesieniu zachowa on wygląd, również gdy
   upuścił go aktor. Aktorzy z losową bronią używają standardowych modeli.

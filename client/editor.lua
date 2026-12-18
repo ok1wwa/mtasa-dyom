@@ -1693,6 +1693,17 @@ function refresh(skipHistory)
     rebuildPreview()
 end
 
+function editor.syncMissionModes()
+    local snow=M.snowMode
+    if not D.snowLabels[snow] then snow="default" end
+    selectNumber(gui.snowMode,snow)
+    -- The closed combo can still display the previous mission's caption.
+    if guiGetText(gui.snowMode)~=D.snowLabels[snow] then
+        guiSetText(gui.snowMode,D.snowLabels[snow])
+    end
+    selectNumber(gui.forceFirstPerson,M.forceFirstPerson==true)
+end
+
 local function applyMissionToGui()
     local pl = M.player or { skin = 0, weapon = 0, ammo = 100, health = 100 }
     M.player = pl
@@ -1702,8 +1713,7 @@ local function applyMissionToGui()
     guiCheckBoxSetSelected(gui.rewardEnabled,(tonumber(M.reward) or 0) ~= 0)
     guiSetEnabled(gui.reward,guiCheckBoxGetSelected(gui.rewardEnabled))
     selectNumber(gui.weather,M.weather or 0)
-    selectNumber(gui.snowMode,M.snowMode or "default")
-    selectNumber(gui.forceFirstPerson,M.forceFirstPerson==true)
+    editor.syncMissionModes()
     guiSetText(gui.hour, tostring(M.hour or 12))
     guiSetText(gui.minute, tostring(pl.minute or 0))
     if gui.timerMode then
@@ -2556,12 +2566,11 @@ function editor.buildMissionModes(page)
         local caption=label(page,title,x+1,309,180)
         guiSetFont(caption,"default-normal")
         guiLabelSetVerticalAlign(caption,"center")
-        local box=guiCreateComboBox(x,332,181,125,"",false,page)
+        local box=guiCreateComboBox(x,332,181,125,labels[values[1]],false,page)
         gui[key],combos[box]=box,{}
         for _,value in ipairs(values) do
             combos[box][guiComboBoxAddItem(box,labels[value])]=value
         end
-        selectNumber(box,M[key])
         addEventHandler("onClientGUIComboBoxAccepted",box,function()
             local value=combos[box][guiComboBoxGetSelected(box)]
             if value==nil or M[key]==value then return end
@@ -2572,6 +2581,7 @@ function editor.buildMissionModes(page)
     end
     dropdown(10,"Snow Mode","snowMode",D.snowModes,D.snowLabels)
     dropdown(199,"FPP Mode","forceFirstPerson",D.fppModes,D.fppLabels)
+    editor.syncMissionModes()
 end
 
 local function buildGui()
@@ -2983,7 +2993,10 @@ local function buildGui()
     guiGridListAddColumn(gui.statsPaper,"Mission statistics",0.9)
     guiGridListSetSortingEnabled(gui.statsPaper,false)
     layout.registerStats(gui.statsPaper)
-    layout.onTabSelected(tMission,refreshStats)
+    layout.onTabSelected(tMission,function()
+        editor.syncMissionModes()
+        refreshStats()
+    end)
     button(tMission,"Play mission",10,bottom,181,testMission)
     button(tMission,"Save mission (Ctrl+S)",199,bottom,181,saveMission)
     button(tMission,"Saved missions",10,bottom+34,181,openMissions)
@@ -3330,6 +3343,7 @@ function editor.toggle(confirmed)
     triggerServerEvent("dyom:editor", resourceRoot, editor.active)
     if editor.active then
         editor.testing = false
+        editor.syncMissionModes()
         editor.previewEnvironment()
         layout.setVisible(true)
         showCursor(true)

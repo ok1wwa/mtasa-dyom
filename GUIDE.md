@@ -142,7 +142,7 @@ Save your mission to generate the ID lists in `actors/README.txt`, `vehicles/REA
 
 Place `24_Red.dff`, `24_Red.txd`, `24_Blue.dff` and `24_Blue.txd` in `weapons/`. Use the weapon ID (`24`) as the prefix. The model ID (`348`) is listed for reference. Click **Mission files → Check mission files**. In **Actors → Combat settings → Weapon**, choose Red for one actor and Blue for another, then apply each change. In the classic menu press Space on **Weapon**. Select the ordinary entry to restore the GTA appearance.
 
-**Player → Primary weapon** and **Player → Select equipment** set the starting appearances for co-op players. Choose a variant in **Pick-ups → Contents → Weapon** or **Vehicles → Trunk**. The model appears in the open trunk and stays with the weapon when another player takes it. Placed pickups and weapons dropped by actors keep their selected appearance when collected. Actors with random weapons use the original models. The ZIP includes all pairs, while gameplay downloads only selected variants.
+**Player → Main weapon** and **Player → Select equipment** set the starting appearances for co-op players. Choose a variant in **Pick-ups → Contents → Weapon** or **Vehicles → Trunk**. The model appears in the open trunk and stays with the weapon when another player takes it. Placed pickups and weapons dropped by actors keep their selected appearance when collected. Actors with random weapons use the original models. The ZIP includes all pairs, while gameplay downloads only selected variants.
 
 ### Adding sound, pictures and translations
 
