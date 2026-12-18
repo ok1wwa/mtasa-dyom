@@ -184,6 +184,11 @@ function dyomTrunkCapturesInteract()
     return view ~= nil or pending ~= nil
 end
 
+-- The close animation still owns the camera after the keys are released.
+function dyomTrunkCameraBusy()
+    return dyomTrunkCapturesInteract() or returning ~= nil
+end
+
 local function drawPrompt(sw,sh)
     if not candidate then return end
     local c = candidate
@@ -527,6 +532,7 @@ addEventHandler("onClientKey",root,function(key,down)
         end
     elseif down and key == "e" and findTrunk() and candidate.available then
         cancelEvent()
+        if dyomReleaseFirstPerson then dyomReleaseFirstPerson() end
         pending = {vehicle=candidate.vehicle,start=getTickCount()}
         triggerServerEvent("dyom:interactMission",resourceRoot,candidate.vehicle)
     end

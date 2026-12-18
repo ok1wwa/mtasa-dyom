@@ -17,6 +17,8 @@ function getCameraMatrix() return 0,0,2,0,20,2 end
 function setCameraMatrix(...) matrix={...} end
 function getElementInterior() return 0 end
 function getKeyState(key) return key=="d" end
+local releases=0
+function dyomReleaseFirstPerson() releases=releases+1 end
 dofile("client/cutscene.lua")
 local render=events.onClientPreRender
 local cancelled,controls=false,true
@@ -39,6 +41,7 @@ dyomStartFreeCam("Attachment",nil,noop,70,{onKey=function(key)
     dyomFreeCamFinish(true)
     return true
 end})
+assert(releases==1)
 events.onClientKey("enter",false)
 assert(handled==0)
 confirm("num_enter")
@@ -124,7 +127,9 @@ local function check(time,x,fov)
     render(16)
     assert(matrix[1]==x and matrix[4]==x and matrix[8]==fov)
 end
+local beforeShot=releases
 events["dyom:cutscene"](clean,nil,localPlayer)
+assert(releases==beforeShot+1)
 check(0,0,70)
 check(1000,6,67.5)
 check(2000,12,65)

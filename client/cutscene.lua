@@ -193,6 +193,7 @@ function dyomStartCutscene(o, actor, opts)
         cut.onFinish=nil
         dyomStopCutscene()
     end
+    if dyomReleaseFirstPerson then dyomReleaseFirstPerson() end
     cut = { o = o, actor = actor, lead = opts.lead or localPlayer, t0 = getTickCount(), preview = opts.preview, onFinish = opts.onFinish }
     if o.mode == "linear" then
         local frames = DyomOptions.cameraPoints(o.cameraPath) or {}
@@ -348,6 +349,7 @@ end
 
 function dyomStartFreeCam(title, frame, onDone, fov, session)
     if cut or free then return false end
+    if dyomReleaseFirstPerson then dyomReleaseFirstPerson() end
     local x, y, z, lx, ly, lz
     if frame then x, y, z, lx, ly, lz = unpack(frame) else x, y, z, lx, ly, lz = getCameraMatrix() end
     local dx, dy, dz = lx - x, ly - y, lz - z

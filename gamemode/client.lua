@@ -404,7 +404,7 @@ local function drawSounds()
 end
 
 local function drawSettings()
-    local width,height=360,404+#shortcutRows*44
+    local width,height=360,448+#shortcutRows*44
     local left,top=drawPanel(width,height,162)
     ui.title(tr("Settings","Ustawienia"),left,top,width)
     local size=DyomEditorApi.textScale()
@@ -429,9 +429,11 @@ local function drawSettings()
     local view=DyomEditorApi.view
     y=row(tr("Field of view","Pole widzenia").." (FOV)",#shortcutRows+3)
     drawSlider("fov",right,y,112,view.fraction(),view.fov().."°",true)
+    button("firstPerson",onOff(view.firstPerson()),right,
+        row(tr("First person","Widok z oczu"),#shortcutRows+4),168,37,"row")
     button("compact",onOff(view.compactHud()),right,
-        row(tr("Compact HUD","Kompaktowy HUD"),#shortcutRows+4),168,37,"row")
-    button("sounds",tr("Sounds","Dźwięki"),left,top+50+(#shortcutRows+4)*44,width,37,"row")
+        row(tr("Compact HUD","Kompaktowy HUD"),#shortcutRows+5),168,37,"row")
+    button("sounds",tr("Sounds","Dźwięki"),left,top+50+(#shortcutRows+5)*44,width,37,"row")
     label(settingsMessage or (choosingKey and tr("Esc to cancel","Esc anuluje wybór") or tr("Text preview","Podgląd tekstu")),
         left,top+height-130,width,26,settingsMessage and tocolor(255,168,146) or gold,1,"center")
     label(tr("Reach the checkpoint.","Dotrzyj do punktu."),left,top+height-104,width,41,white,size/100,"center")
@@ -446,6 +448,9 @@ local function chooseSetting(id)
     elseif id=="style" then
         local style=DyomEditorApi.style()=="classic" and "modern" or "classic"
         preferenceResult(DyomEditorApi.setStyle(style))
+    elseif id=="firstPerson" then
+        local view=DyomEditorApi.view
+        view.firstPerson(not view.firstPerson())
     elseif id=="compact" then
         local view=DyomEditorApi.view
         view.compactHud(not view.compactHud())

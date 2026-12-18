@@ -45,6 +45,7 @@ end
 local function start(vehicle)
     stop()
     if not isElement(vehicle) then return end
+    if dyomReleaseFirstPerson then dyomReleaseFirstPerson() end
     state = {vehicle=vehicle,hud={}}
     -- the game's HUD and the mission HUD are hidden while mounted; the crosshair stays
     dyomGunnerActive = true

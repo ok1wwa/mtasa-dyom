@@ -1,5 +1,6 @@
 -- Legacy DYOM: the player walks, runs or sprints along a route by itself (objective type "legacyWalk").
 local walk
+function dyomLegacyWalkActive() return walk ~= nil end
 local lastDuckTap
 local BLOCKED = {"left", "right", "backwards", "jump", "fire", "aim_weapon", "crouch", "enter_exit"}
 

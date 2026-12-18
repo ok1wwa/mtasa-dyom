@@ -37,10 +37,19 @@ addEventHandler("dyom:banner",resourceRoot,stop,false,"high")
 addEventHandler("onClientResourceStop",resourceRoot,stop)
 addEventHandler("onClientPlayerWasted",localPlayer,dyomReleaseFirstPerson)
 
+-- Also allow a per-player change mid-mission, including while suspended.
+addCommandHandler("fpp",function()
+    local enabled = DyomView.firstPerson(not DyomView.firstPerson())
+    if not enabled then dyomReleaseFirstPerson() end
+    outputChatBox(enabled and "[DYOM] FPP: ON" or "[DYOM] FPP: OFF",255,220,120)
+end)
+
 local function blocked()
     return isPedDead(localPlayer) or isElementFrozen(localPlayer) or isElementAttached(localPlayer)
         or getElementData(localPlayer,"dyom:incapacitated") or isCursorShowing() or isMTAWindowActive()
         or isPlayerMapVisible() or dyomCameraBusy() or dyomGunnerActive or dyomVehicleWorkshopOpen()
+        or dyomTrunkCameraBusy() or dyomPlayerRouteActive() or dyomLegacyWalkActive()
+        or isPedWearingJetpack(localPlayer) or getPedAnimation(localPlayer)
         or isPedInVehicle(localPlayer) or getPedOccupiedVehicle(localPlayer)
         or getPedWeapon(localPlayer)~=0 or getPedControlState(localPlayer,"fire")
         or getPedControlState(localPlayer,"aim_weapon")

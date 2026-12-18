@@ -282,6 +282,7 @@ end
 
 function R.play()
     if R.playing or R.inMission or dyomCameraBusy() or not R.clip then return end
+    if dyomReleaseFirstPerson then dyomReleaseFirstPerson() end
     local matrix = {getCameraMatrix()}
     R.playing = {doors={},poses={},effects={},sounds={},engines={},missionAudio={},elements={},last={},time=0,rate=1,target=1,alpha=getElementAlpha(localPlayer),
         cursor=getCursorAlpha(),matrix=matrix,subject=getCameraTarget(),interior=getCameraInterior(),

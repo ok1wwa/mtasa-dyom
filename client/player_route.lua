@@ -8,6 +8,7 @@ addEvent("dyom:ended", true)
 
 local D = DyomOptions
 local route          -- {points=, index=, speed=, lock=, watch=}
+function dyomPlayerRouteActive() return route ~= nil end
 local lastDuckTap = 0
 
 local function findRotation(x1, y1, x2, y2)

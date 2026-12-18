@@ -70,6 +70,7 @@ function dyomOpenVehicleWorkshop(row,basePalette,onApply,onClose,applyLabel)
     end
 
     local sw,sh = guiGetScreenSize()
+    if dyomReleaseFirstPerson then dyomReleaseFirstPerson() end
     local window,width,height,left = P.workshopWindow("Vehicle workshop",64)
     local w = {
         vehicle=car,window=window,sw=sw,sh=sh,left=left,x=x,y=y,z=z,yaw=35,zoom=1,distance=11,

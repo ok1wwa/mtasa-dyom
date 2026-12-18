@@ -36,6 +36,14 @@ function getElementData(_,key) assert(key=="dyom:incapacitated"); return down en
 function isCursorShowing() return cursor end
 function isMTAWindowActive() return false end
 function isPlayerMapVisible() return false end
+local trunk,route,walk,command
+function dyomTrunkCameraBusy() return trunk end
+function dyomPlayerRouteActive() return route end
+function dyomLegacyWalkActive() return walk end
+function isPedWearingJetpack() return false end
+function getPedAnimation() return false end
+function addCommandHandler(name,fn) assert(name=="fpp"); command=fn end
+function outputChatBox() end
 function dyomCameraBusy() return busy end
 function dyomVehicleWorkshopOpen() return false end
 function isPedInVehicle() return false end
@@ -47,7 +55,7 @@ function processLineOfSight(x,y,z,tx,ty,tz,_,_,_,_,_,_,_,_,ignored)
     if wall and y<wall and ty>=wall then return true,x,wall,z end
     return false
 end
-DyomView = {firstPerson=function() return enabled end,fov=function() return 96 end}
+DyomView = {firstPerson=function(on) if on~=nil then enabled=on end; return enabled end,fov=function() return 96 end}
 dofile("client/first_person.lua")
 local render,mouse = handlers.onClientPreRender,handlers.onClientCursorMove
 local function near(a,b) assert(math.abs(a-b)<0.0001,a.." ~= "..b) end
@@ -105,5 +113,60 @@ assert(target==localPlayer and headless) -- preserve a pre-existing headless ski
 headless,enabled=false,true
 render(16)
 handlers["dyom:ended"]()
+assert(not headless and target==localPlayer)
+-- Missions and rejoin, cutscene chains, trunk close, scripted walks.
+handlers["dyom:started"]()
+render(16)
+busy=true
+render(16)
+assert(not headless and target==localPlayer)
+local before=frames
+for i=1,2 do render(16) end
+busy,trunk=false,true
+render(16)
+trunk,walk=false,true
+render(16)
+walk,route=false,true
+render(16)
+route,dyomGunnerActive=false,true
+render(16)
+assert(frames==before)
+dyomGunnerActive=false
+render(16)
+assert(headless)
+-- A server spectate target and an unrelated script's matrix win immediately.
+local partner={}
+local previous=restores
+target,down=partner,true
+render(16)
+assert(not headless and restores==previous and target==partner)
+down=false
+render(16)
+assert(target==partner)
+target=localPlayer
+render(16)
+assert(headless)
+matrix[1]=matrix[1]+1
+render(16)
+assert(not headless and not target and previous==restores)
+target=localPlayer
+render(16)
+cursor=true
+render(16)
+command()
+cursor=false
+render(16)
+assert(not enabled and not headless and target==localPlayer)
+command()
+render(16)
+assert(headless)
+handlers["dyom:banner"]()
+handlers["dyom:ended"]()
+render(16)
+assert(target==localPlayer and not headless)
+handlers["dyom:started"]()
+render(16)
+assert(headless)
+handlers.onClientResourceStop()
 assert(not headless and target==localPlayer)
 print("First-person camera passed.")
