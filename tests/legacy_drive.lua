@@ -22,6 +22,7 @@ function getElementAngularVelocity(e) return 0,0,e.wz end
 function setElementAngularVelocity(e,_,_,z) e.wz = z end
 function getElementHealth(e) return e.hp end
 function getVehicleOccupant() return driver end
+function getVehicleType() return "Automobile" end
 function setPedAnalogControlState() end
 function setPedControlState() end
 function isElementSyncer() return true end

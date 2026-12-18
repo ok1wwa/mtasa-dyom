@@ -1780,14 +1780,41 @@ setTimer(function()
     end
 end,350,0)
 
+-- where each player / car was at the last check: a fast car can be before a checkpoint at one check and past it at
+-- the next (150 ms apart, 6 m at 150 km/h), so the line between the two checks counts too
+local lastSeen = setmetatable({}, {__mode = "k"})
+local SWEEP_MS, SWEEP_SPEED = 1000, 90   -- older samples or faster moves (m/s) are a teleport, not a drive
+
 local function atDestination(s, element, o)
-    if getElementDimension(element) ~= s.dim or getElementInterior(element) ~= o.interior then return false end
+    if getElementDimension(element) ~= s.dim or getElementInterior(element) ~= o.interior then
+        lastSeen[element] = nil
+        return false
+    end
     local x,y,z = getElementPosition(element)
     -- a cylinder: inside its radius and within its height (a little above, for cars and bikes); the height is
     -- the marker's own when it was moved onto the ground (dyom:snapGround)
     local oz = o.z+((s.zFix and s.zFix[o]) or 0)
-    return getDistanceBetweenPoints2D(x,y,o.x,o.y) <= o.size and z >= oz-math.max(2,o.size) and z <= oz+math.max(3,o.size)+1
+    local low, high = oz-math.max(2,o.size), oz+math.max(3,o.size)+1
+    local now = getTickCount()
+    -- per checkpoint (several can be checked in one go); a new checkpoint takes the last sample of any, so one
+    -- passed in the moment between two objectives counts as well
+    local seen = lastSeen[element] or {}
+    lastSeen[element] = seen
+    local last = seen[o] or seen.any
+    local sample = {x,y,z,now}
+    seen[o], seen.any = sample, sample
+    if getDistanceBetweenPoints2D(x,y,o.x,o.y) <= o.size and z >= low and z <= high then return true end
+    if not last or now - last[4] > SWEEP_MS or now <= last[4] then return false end
+    local dx,dy,dz = x-last[1], y-last[2], z-last[3]
+    local length2 = dx*dx + dy*dy
+    local reach = SWEEP_SPEED * (now - last[4]) / 1000
+    if length2 == 0 or length2 > reach*reach then return false end
+    -- the point of that line nearest to the checkpoint's centre
+    local k = math.max(0, math.min(1, ((o.x-last[1])*dx + (o.y-last[2])*dy) / length2))
+    local cx, cy, cz = last[1]+dx*k, last[2]+dy*k, last[3]+dz*k
+    return getDistanceBetweenPoints2D(cx,cy,o.x,o.y) <= o.size and cz >= low and cz <= high
 end
+DyomCore.atDestination = atDestination   -- tests
 
 local function monitor(s,o,action,ms)
     local timer = setTimer(function()

@@ -21,6 +21,9 @@ function isVehicleBlown() return false end
 isElementFrozen=isVehicleBlown
 function getVehicleOccupant() end
 function getGroundPosition() return 0 end
+local kind="Automobile"
+function getVehicleType() return kind end
+function getWaterLevel() return 3 end
 function setElementVelocity() end
 function setElementAngularVelocity() end
 function triggerServerEvent(event,_,vehicle,tick)
@@ -43,4 +46,8 @@ route.loop=true
 handlers.onClientResourceStart()
 frames(500)
 assert(reports==1)
-print("Host-only U-shaped and looped robot routes passed.")
+-- a boat on a route whose points lie on the sea bed (ground 0) rides on the water (surface 3)
+kind="Boat"
+frames(20)
+assert(math.abs(car.z-3.5) < 1e-6, car.z)
+print("Host-only U-shaped and looped robot routes passed; boats ride on the water.")

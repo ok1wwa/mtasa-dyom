@@ -230,7 +230,22 @@ local function driveLegacy(vehicle, route, dt)
     setElementVelocity(vehicle, fx * targetSpeed / 50 + sidewaysX * grip, fy * targetSpeed / 50 + sidewaysY * grip, vz)
 end
 
+-- Boats ride on the water: a route drawn with the free camera often has its points on the sea bed (the surface
+-- is not something the camera ray hits), and the boat was driven along the bottom. Its height is the water's
+-- (the boat's own floating height on it), and it keeps its own pitch and roll from the waves.
+local function boatHeight(vehicle, pb, x, y, z)
+    local water = getWaterLevel(x, y, z, true)
+    if not water then return nil end
+    if not pb.boatFloat then
+        local _, _, current = getElementPosition(vehicle)
+        local float = current - water
+        pb.boatFloat = (float > -0.5 and float < 2) and float or 0.5
+    end
+    return water + pb.boatFloat
+end
+
 local function routeHeight(vehicle, pb, x, y, z)
+    if getVehicleType(vehicle) == "Boat" then return boatHeight(vehicle, pb, x, y, z) or z end
     if not pb.groundRoute then return z end
     local kind = getVehicleType(vehicle)
     if kind ~= "Automobile" and kind ~= "Bike" and kind ~= "BMX" and kind ~= "Quad" and kind ~= "Monster Truck" then return z end
@@ -366,6 +381,11 @@ addEventHandler("onClientPreRender", root, function(ms)
                         end
                     end
 
+                    local boat = getVehicleType(vehicle) == "Boat"
+                    if boat then
+                        local px, py = getElementRotation(vehicle)
+                        rx, ry, vz = px, py, 0
+                    end
                     setElementPosition(vehicle, x, y, routeHeight(vehicle,pb,x,y,z), false)
                     setElementRotation(vehicle, rx, ry, rz)
                     setElementVelocity(vehicle, vx * pb.scale, vy * pb.scale, vz * pb.scale)
@@ -385,7 +405,10 @@ addEventHandler("onClientPreRender", root, function(ms)
             local driver = getVehicleOccupant(vehicle, 0)
             if not driver or getElementType(driver) ~= "player" then
                 if route.air or isAircraft(vehicle) then driveAir(vehicle, route, dt)
-                elseif onWheels(vehicle) then driveLegacy(vehicle, route, dt) end
+                -- a boat on the water steers the same way (it has no wheels on the ground)
+                elseif onWheels(vehicle) or (getVehicleType(vehicle) == "Boat" and isElementInWater(vehicle)) then
+                    driveLegacy(vehicle, route, dt)
+                end
             end
         end
     end

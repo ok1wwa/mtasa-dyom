@@ -24,8 +24,18 @@ function DyomActorPanel.create(parent,scale,options)
         guiSetEnabled(row.control,enabled)
         guiSetEnabled(row.item,enabled)
     end
+    -- "Changed" means the fields differ from the actor: a field changed back, or the same value chosen again,
+    -- is not a change (an Apply prompt came up for changes that were already applied)
+    local function settle()
+        if not panel.loading and panel.actor and panel.differs then panel.dirty = panel.differs() end
+    end
+    local updateDraft
     local function fieldChanged(key,row)
         onChange()
+        updateDraft(key,row)
+        settle()
+    end
+    function updateDraft(key,row)
         if panel.loading or not panel.actor then return end
         local raw
         if row.read then raw=row.read()
@@ -105,6 +115,7 @@ function DyomActorPanel.create(parent,scale,options)
                     panel.draft.block,panel.draft.anim=block,clip
                     if options.preview then options.preview("anim",clip,panel.draft) end
                 end
+                settle()
             end,
             onClose=function() DyomPlayerPreview.stopAnimation() end}
     end
@@ -354,6 +365,25 @@ function DyomActorPanel.create(parent,scale,options)
         if changes.hide>0 and changes.hide<math.max(changes.spawn,changes.survive)
             or changes.survive>0 and changes.survive<changes.spawn then return nil,"Check spawn, hide and protection IDs." end
         return changes
+    end
+    local function same(a,b)
+        if type(a)=="number" and type(b)=="number" then return math.abs(a-b) < 1e-6 end
+        return a==b
+    end
+    function panel.differs()
+        local actor=panel.actor
+        if not actor then return false end
+        local changes=panel.read()
+        if not changes then return true end
+        for key,row in pairs(panel.fields) do
+            local before=actor[key]
+            if before==nil then before=row.field.default end
+            local stored=D.read(row.field,before)
+            if stored==nil then stored=before end
+            if not same(stored,changes[key]) then return true end
+        end
+        return (changes.customModel or false)~=(actor.customModel or false)
+            or (changes.customWeapon or false)~=(actor.customWeapon or false)
     end
     function panel.value(key)
         local row=panel.fields[key]

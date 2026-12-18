@@ -5,6 +5,16 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Checkpoints, boats and the Apply prompt
+
+- **Fast checkpoints count.** A checkpoint is checked every 150 ms; at speed a car could be before it at one check and past it at the next, and the mission did not advance. The line driven between two checks now counts too (up to 1 s apart and 90 m/s, so a teleport or a lag spike does not). A checkpoint that starts while the car is already passing through it counts as well. This applies to every "go to" destination (checkpoints, deliveries, drive-to and parallel tasks), in editor and DYOM missions.
+- **Boats follow their routes.**
+  - Routes drawn with the free camera often had their points on the sea bed (the camera ray does not stop at water), and boats were driven along the bottom. A boat on a recorded or drawn route now rides on the water at its own floating height and keeps its own pitch and roll from the waves; on simple routes it is put on the water too, also when it is unstuck.
+  - Drawing a boat's route puts the points on the water's surface.
+  - Older editor routes steered by the driver now work for boats (they waited for wheels on the ground).
+  - DYOM missions: boats were refused a route ("cannot follow a route") and stood still; they are now driven along their DYOM points like cars. Trains, trailers and RC toys still cannot follow a route.
+- **No "Apply changes" prompt for nothing.** The actor, vehicle and placed-item panels counted any field event as a change, including the same value picked again or a field changed back, so Move, Details and other buttons asked to apply changes that were already applied. A panel now counts as changed only while its fields differ from the stored actor, vehicle or item.
+
 ### Co-op: actors' walking no longer snaps
 
 - **Copies walk with GTA's own walking.** On a partner's screen, actors used to walk by playing walk / run / sprint animations in place. GTA kept cancelling those, and the next update started them again from their first frame, so the walk snapped. The copy now walks like any GTA ped: the owner's walk, run, sprint and strafe controls are pressed on it (with the actor's own walking style, starts, stops and turns). Its position is still set every frame from the host's, so it cannot walk off on its own. A copy without positions from the host does not walk by itself.

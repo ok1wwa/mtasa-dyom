@@ -74,5 +74,6 @@ function V.draw(owner,car,label,onDone)
             routeLoop = loop,
             routeScale = 100,
         },label)
-    end,{vehicle=true,builder=builder,title=label or "Vehicle route",maxPoints=MAX_POINTS})
+    end,{vehicle=true,boat=getVehicleType and getVehicleType(car.model) == "Boat",builder=builder,
+        title=label or "Vehicle route",maxPoints=MAX_POINTS})
 end

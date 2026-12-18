@@ -16,6 +16,13 @@ local function aimPoint(f)
     if state.surface then
         local x2,y2,z2 = f.x+dir[1]*250,f.y+dir[2]*250,f.z+dir[3]*250
         local hit,hx,hy,hz = processLineOfSight(f.x,f.y,f.z,x2,y2,z2,true,not state.vehicle,false,true,false,false,false,false,localPlayer)
+        -- a boat's points go on the water's surface when the ray meets water before anything solid
+        if state.boat and testLineAgainstWater then
+            local wet,wx,wy,wz = testLineAgainstWater(f.x,f.y,f.z,x2,y2,z2)
+            if wet and wz and (not hit or (wx-f.x)^2+(wy-f.y)^2+(wz-f.z)^2 < (hx-f.x)^2+(hy-f.y)^2+(hz-f.z)^2) then
+                return {wx,wy,wz+state.lift}
+            end
+        end
         if hit and hz then return {hx,hy,hz+state.lift} end
     end
     return {f.x+dir[1]*state.dist,f.y+dir[2]*state.dist,f.z+dir[3]*state.dist}
@@ -321,7 +328,7 @@ function R.start(obj,points,move,onDone,options)
     if state then return false end
     options = options or {}
     state = {obj=obj,points={},move=move or {},dist=12,surface=false,lift=0.3,ghostOn=true,clock=0,axis=3,
-        vehicle=options.vehicle,builder=options.builder,maxPoints=options.maxPoints}
+        vehicle=options.vehicle,boat=options.boat,builder=options.builder,maxPoints=options.maxPoints}
     for i,p in ipairs(points or {}) do state.points[i] = {p[1],p[2],p[3],p[4],p[5],p[6]} end
     local frame = {obj.x,obj.y-10,obj.z+5,obj.x,obj.y,obj.z}
     local session = {

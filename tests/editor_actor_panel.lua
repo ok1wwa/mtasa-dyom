@@ -59,6 +59,13 @@ assert(panel.read().dropPickup==0 and drop.items[1]=="None" and drop.items[2]=="
 guiComboBoxSetSelected(drop,1)
 fire(drop,"onClientGUIComboBoxAccepted")
 assert(panel.dirty and panel.draft.dropPickup==2 and not actor.dropPickup)
+-- back to the stored choice: nothing to apply
+guiComboBoxSetSelected(drop,0)
+fire(drop,"onClientGUIComboBoxAccepted")
+assert(not panel.dirty, "changed back")
+guiComboBoxSetSelected(drop,1)
+fire(drop,"onClientGUIComboBoxAccepted")
+assert(panel.dirty)
 panel.load(panel.read())
 assert(panel.read().dropPickup==2 and not panel.read().dropWeapon)
 panel.load(actor)

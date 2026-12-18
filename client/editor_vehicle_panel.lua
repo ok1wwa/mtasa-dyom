@@ -50,10 +50,16 @@ function DyomVehiclePanel.create(parent,scale,options)
                     local value=readControl(row)
                     if row.variants then
                         panel.draft.customWeapon=row.variants[guiComboBoxGetSelected(row.control)] or false
-                    elseif rawget(panel.draft,key)==value then return end
-                    if value==nil then return end
-                    panel.draft[key]=value
-                    if options.preview then options.preview(key,value,panel.draft) end
+                    elseif rawget(panel.draft,key)==value then
+                        panel.dirty=panel.differs()
+                        return
+                    end
+                    if value~=nil then
+                        panel.draft[key]=value
+                        if options.preview then options.preview(key,value,panel.draft) end
+                    end
+                    -- the same value again, or a field changed back, is not a change
+                    panel.dirty=panel.differs()
                 end
                 local slotItem=key:match("^trunkItem(%d)$")
                 local slotAmmo=key:match("^trunkAmount(%d)$")
@@ -285,6 +291,32 @@ function DyomVehiclePanel.create(parent,scale,options)
         end
         updateWeaponFields()
         panel.loading=false; panel.dirty=false
+    end
+    local function same(a,b)
+        if type(a)=="number" and type(b)=="number" then return math.abs(a-b) < 1e-6 end
+        return a==b
+    end
+    -- whether the fields differ from the stored row (an invalid field counts as a change)
+    function panel.differs()
+        local current=panel.vehicle
+        if not current then return false end
+        local ok,changes=pcall(panel.read)
+        if not ok or not changes then return true end
+        for key,row in pairs(panel.fields) do
+            if not row.inactive then
+                local before=current[key]
+                if before==nil then before=row.field.default end
+                local stored=D.read(row.field,before)
+                if stored==nil then stored=before end
+                if not same(stored,changes[key]) then return true end
+            end
+        end
+        if not options.fields and (changes.customModel or false)~=(current.customModel or false) then return true end
+        if changes.customWeapon~=nil and (changes.customWeapon or false)~=(current.customWeapon or false) then return true end
+        for key,value in pairs(panel.workshop or {}) do
+            if type(value)=="table" or not same(value,current[key]) then return true end
+        end
+        return false
     end
     function panel.read()
         local changes={}

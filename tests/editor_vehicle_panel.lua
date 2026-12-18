@@ -75,7 +75,12 @@ assert(panel.draft.spawn==0 and vehicle.spawn==1)
 panel.load(vehicle)
 guiSetText(panel.fields.name.control,"Changed"); assert(panel.dirty and vehicle.name=="Test car")
 assert(panel.read().name=="Changed" and panel.draft.name=="Changed")
+-- typing a field back to its stored value is no change: no "Apply changes" prompt for it
+guiSetText(panel.fields.name.control,"Test car"); assert(not panel.dirty, "changed back")
+guiSetText(panel.fields.name.control,"Changed")
 panel.load(vehicle); assert(not panel.dirty)
+-- choosing the same value in a list again is no change either
+fire(panel.fields.spawn.control,"onClientGUIComboBoxAccepted"); assert(not panel.dirty)
 guiComboBoxSetSelected(panel.fields.hide.control,0)
 assert(panel.read().hide==0)
 vehicle.customModel="405_sedan"

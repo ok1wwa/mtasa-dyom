@@ -282,8 +282,9 @@ for _,pair in ipairs({{{435,450,584,591},{403,514,515}},{{606,607,608},{485}},{{
     for _,model in ipairs(pair[2]) do tows[model] = true end
     for _,model in ipairs(pair[1]) do TRAILER_TOWS[model] = tows end
 end
+-- trains, trailers and RC toys cannot follow a route; boats can (client/legacy_robot.lua drives them on the water)
 local NON_ROUTE = {}
-for _,model in ipairs({430,446,452,453,454,472,473,484,493,595,449,537,538,569,570,590,435,450,591,606,607,608,610,611,
+for _,model in ipairs({449,537,538,569,570,590,435,450,591,606,607,608,610,611,
     441,464,465,501,564,594}) do NON_ROUTE[model] = true end
 -- DYOM special actors 1000-1032 (scr.txt generic_actor_load, load_special_actor names) -> MTA skin IDs
 -- (MTA wiki "All Skins Page": the cutscene characters have their own IDs in MTA)

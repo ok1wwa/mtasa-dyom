@@ -10,6 +10,13 @@ local robots = {} -- [vehicle] = {route=, s=, speed=, poly=, cum=, last=}
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
+-- a boat's height on a route: on the water (route points can lie on the sea bed); nil = not a boat or no water
+local function boatZ(vehicle, x, y, z)
+    if getVehicleType(vehicle) ~= "Boat" then return nil end
+    local water = getWaterLevel(x, y, z, true)
+    return water and water + 0.5 or nil
+end
+
 local function build(vehicle, route)
     local x, y, z = getElementPosition(vehicle)
     local poly = {{x, y, z}}
@@ -164,7 +171,7 @@ local function driveChase(vehicle, r, dt)
     else
         local ground = getGroundPosition(nx, ny, z + 3)
         local gz = (ground and ground ~= 0 and math.abs(ground - z) < 4) and ground or (z - r.base)
-        setElementPosition(vehicle, nx, ny, gz + r.base + 0.05, false)
+        setElementPosition(vehicle, nx, ny, boatZ(vehicle, nx, ny, z) or (gz + r.base + 0.05), false)
     end
     setElementRotation(vehicle, pitch, roll, r.heading)
     setElementVelocity(vehicle, -math.sin(rad) * r.speed / 50, math.cos(rad) * r.speed / 50, 0)
@@ -210,7 +217,7 @@ local function driveRoute(vehicle, r, dt)
         -- the route's Z is ground level; use the real ground when it is known and close
         local ground = getGroundPosition(x, y, z + 3)
         local gz = (ground and ground ~= 0 and math.abs(ground - z) < 6) and ground or z
-        setElementPosition(vehicle, x, y, gz + r.base + 0.05, false)
+        setElementPosition(vehicle, x, y, boatZ(vehicle, x, y, z) or (gz + r.base + 0.05), false)
     end
     setElementRotation(vehicle, pitch, roll, r.heading)
     local rad = math.rad(r.heading)
@@ -370,7 +377,12 @@ local function driveCar(vehicle, r, dt)
             local fx, fy = along(r, r.s + 8)
             local ground = getGroundPosition(nx, ny, nz + 3)
             local base = r.base or 0.6
-            setElementPosition(vehicle, nx, ny, ((ground and ground ~= 0 and math.abs(ground - nz) < 6) and ground or nz) + base + 0.3)
+            local water = boatZ(vehicle, nx, ny, nz)
+            if water then
+                setElementPosition(vehicle, nx, ny, water)   -- a boat goes back onto the water, not the sea bed
+            else
+                setElementPosition(vehicle, nx, ny, ((ground and ground ~= 0 and math.abs(ground - nz) < 6) and ground or nz) + base + 0.3)
+            end
             setElementRotation(vehicle, 0, 0, headingOf(fx - nx, fy - ny))
             r.v, r.w = 0, 0
         end
