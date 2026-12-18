@@ -25,6 +25,9 @@ function dyomReleaseFirstPerson()
     if not view then return end
     local restore = ownsCamera()
     clearSight()
+    if view.nearClip and math.abs(getNearClipDistance()-0.1)<0.0001 then
+        setNearClipDistance(view.nearClip)
+    end
     if view.hidHead then setPedHeadless(localPlayer,false) end
     view = nil
     if restore then setCameraTarget(localPlayer) end
@@ -173,7 +176,8 @@ local function aimPoint(v)
     -- Compare with the previous frame actually processed by GTA, before
     -- applying this frame's mouse delta. Crosshairs can be off centre.
     local dot = dx*(v.lx-v.x)+dy*(v.ly-v.y)+dz*(v.lz-v.z)
-    if not (length>1 and dot>10*length*math.cos(math.rad(15))) then return end
+    if not (length>1 and length<1000 and dot>10*length*math.cos(math.rad(15))) then return end
+    if not ((sx-v.x)^2+(sy-v.y)^2+(sz-v.z)^2<9) then return end
     if not ((mx-v.x)^2+(my-v.y)^2+(mz-v.z)^2<4) then return end
     if obstructed(v.px,v.py,v.pz,mx,my,mz) then return end
 
@@ -265,7 +269,15 @@ addEventHandler("onClientPreRender",root,function(ms)
     if not x then return dyomReleaseFirstPerson() end
     local lx,ly,lz = x+dx*10,y+dy*10,z+dz*10
     if not setCameraMatrix(x,y,z,lx,ly,lz,0,DyomView.fov()) then dyomReleaseFirstPerson(); return end
+    if not view then
+        -- The normal GTA near plane can cut off the dashboard and hands.
+        local previous = getNearClipDistance()
+        if previous>0.1001 and setNearClipDistance(0.1) then v.nearClip = previous end
+    end
     view = v
     v.x,v.y,v.z,v.lx,v.ly,v.lz = x,y,z,lx,ly,lz
-    if not isPedHeadless(localPlayer) then v.hidHead = setPedHeadless(localPlayer,true) end
+    if not isPedHeadless(localPlayer) then
+        if not setPedHeadless(localPlayer,true) then return dyomReleaseFirstPerson() end
+        v.hidHead = true
+    end
 end,true,"low")

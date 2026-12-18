@@ -9,6 +9,9 @@ local dead,frozen,down,cursor,busy,wall = false,false,false,false,false,nil
 
 function addEventHandler(name,_,fn) handlers[name]=fn end
 function guiGetScreenSize() return 1600,900 end
+local clip=0.9
+function getNearClipDistance() return clip end
+function setNearClipDistance(distance) clip=distance; return true end
 function getCameraTarget() return target end
 function getCameraMatrix() return unpack(matrix) end
 function setCameraMatrix(...)
@@ -98,7 +101,7 @@ assert(frames==0)
 bones[4]={1,2,3.2} -- upper torso must not be mistaken for the neck
 skin(7,0.65,0.20)
 render(16)
-assert(frames==1 and headless and matrix[8]==96)
+assert(frames==1 and headless and matrix[8]==96 and clip==0.1)
 near(matrix[2],2.17)
 near(matrix[3],3.694)
 -- Live custom skin change and crouching. No stale calibration from skin 7.
@@ -130,7 +133,7 @@ render(16)
 near(matrix[6]-matrix[3],10*math.sin(math.rad(80)))
 position={100,250,3}
 render(16)
-assert(target==localPlayer and not headless) -- stale skeleton after teleport
+assert(target==localPlayer and not headless and clip==0.9) -- stale skeleton after teleport
 position={1,2,3}
 headless=true
 render(16)
@@ -164,9 +167,9 @@ assert(headless)
 -- A server spectate target and an unrelated script's matrix win immediately.
 local partner={}
 local previous=restores
-target,down=partner,true
+target,down,clip=partner,true,0.5
 render(16)
-assert(not headless and restores==previous and target==partner)
+assert(not headless and restores==previous and target==partner and clip==0.5)
 down=false
 render(16)
 assert(target==partner)
@@ -353,3 +356,83 @@ handlers.onClientResourceStop()
 assert(hud and not headless and target==localPlayer)
 
 print("First-person camera passed.")
+
+-- Use the actual trunk handlers. Its camera remains busy for 250 ms after
+-- closing, even though the cursor and interaction keys are already free.
+local fp=handlers
+handlers={}
+local sedan={m={{1,0,0},{0,1,0},{0,0,1},{1,5.3,3}}}
+local now,requested=0,false
+function getTickCount() return now end
+function isElement(v) return v==sedan or v==localPlayer end
+function getElementModel(v) return v==sedan and 405 or model end
+function isElementStreamedIn() return true end
+function getElementDimension() return 1 end
+function getElementInterior() return 0 end
+function getElementData(v,k) if v==sedan and k=="dyom:trunk" then return {} end return false end
+function getElementsByType() return {sedan} end
+function getElementVelocity() return 0,0,0 end
+function isVehicleBlown() return false end
+function getVehicleDoorState() return 0 end
+function getVehicleComponentPosition() return 0,-2,0.7 end
+function getDistanceBetweenPoints3D(x,y,z,a,b,c) return math.sqrt((x-a)^2+(y-b)^2+(z-c)^2) end
+function isLineOfSightClear() return true end
+function guiGetInputEnabled() return false end
+function addEvent() end
+function getWeaponNameFromID() return "weapon" end
+function showCursor(on) cursor=on end
+function cancelEvent() end
+function isControlEnabled() return true end
+function toggleControl() end
+function triggerServerEvent(name,_,v)
+    assert(name=="dyom:interactMission" and v==sedan and target==localPlayer and not headless)
+    requested=true
+end
+dofile("modules/options.lua")
+dofile("vehicles/vehicle_trunk.lua")
+dofile("client/vehicle_trunk.lua")
+fp["dyom:started"]()
+handlers["dyom:started"]()
+releaseKeys()
+handlers.onClientKey("e",true)
+assert(requested and dyomTrunkCameraBusy())
+render(16)
+assert(not headless)
+handlers["dyom:trunkRejected"]()
+render(16)
+assert(headless)
+handlers.onClientKey("e",true)
+handlers["dyom:trunkOpened"](sedan,42)
+now=300
+handlers.onClientRender()
+assert(cursor and not target and not headless)
+handlers["dyom:trunkClosed"](42,true)
+assert(not cursor and dyomTrunkCameraBusy() and not dyomTrunkCapturesInteract())
+function dyomInputUses() return true end
+now=549
+handlers.onClientRender()
+render(16)
+assert(not headless and dyomTrunkCameraBusy())
+now=550
+handlers.onClientRender()
+assert(target==localPlayer and not dyomTrunkCameraBusy())
+render(16)
+assert(headless and clip==0.1)
+fp["dyom:ended"]()
+assert(clip==0.5 and not headless)
+print("Trunk rejection, live transition and return to FPP passed.")
+
+-- Co-op spectating can start during a close animation.
+dyomInputUses=nil
+fp["dyom:started"]()
+render(16)
+handlers.onClientKey("e",true)
+handlers["dyom:trunkOpened"](sedan,43)
+now=850
+handlers.onClientRender()
+handlers["dyom:trunkClosed"](43,true)
+target,down=partner,true
+handlers.onClientRender()
+render(16)
+assert(target==partner and not headless,"trunk close replaced spectate target")
+fp["dyom:ended"]()

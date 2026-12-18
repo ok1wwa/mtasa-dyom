@@ -17,8 +17,14 @@ local directions = {
     pov_left={-1,0},pov_right={1,0},pov_up={0,-1},pov_down={0,1},
 }
 
+-- Spectating can start while the trunk is still blending back to GTA.
+local function watchingOther()
+    local target = getCameraTarget()
+    return target and target~=localPlayer
+end
+
 local function blocked()
-    return not inMission or isPedDead(localPlayer) or isPedInVehicle(localPlayer)
+    return not inMission or isPedDead(localPlayer) or isPedInVehicle(localPlayer) or watchingOther()
         or getElementData(localPlayer,"dyom:incapacitated") or isElementFrozen(localPlayer)
         or (dyomCameraBusy and dyomCameraBusy())
 end
@@ -28,7 +34,7 @@ local function cameraOwnedElsewhere()
 end
 
 local function resetCamera()
-    if not cameraOwnedElsewhere() then setCameraTarget(localPlayer) end
+    if not watchingOther() and not cameraOwnedElsewhere() then setCameraTarget(localPlayer) end
 end
 
 local pickupModels = {health=1240,armour=1242}
