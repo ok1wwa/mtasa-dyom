@@ -110,6 +110,7 @@ function processLineOfSight(x,y,z,tx,ty,tz,_,_,_,_,_,_,_,_,ignored)
     return false
 end
 dofile("client/view_settings.lua")
+function DyomView.drawHeading() end
 function DyomView.firstPerson(on) if on~=nil then enabled=on end; return enabled end
 function DyomView.firstPersonFov() return 96 end
 dofile("client/first_person.lua")
@@ -177,10 +178,21 @@ mouse(nil,nil,1350,450) -- discard first delta
 render(16)
 near(matrix[1],1)
 for i=1,2 do mouse(nil,nil,800+math.pi/4/0.0018,450) end
-render(33)
-near(matrix[4]-matrix[1],10)
-mouse(nil,nil,800,-1000)
 render(16)
+near(matrix[4]-matrix[1],10*math.sin(math.pi/2*(1-math.exp(-16/20))))
+render(16)
+near(matrix[4]-matrix[1],10*math.sin(math.pi/2*(1-math.exp(-32/20))))
+render(220)
+near(matrix[4]-matrix[1],10)
+mouse(nil,nil,800-math.pi/2/0.0018,450)
+render(32)
+near(matrix[4]-matrix[1],10*math.sin(math.pi/2*math.exp(-32/20)))
+mouse(nil,nil,800+math.pi/2/0.0018,450)
+local beforeReverse=matrix[4]-matrix[1]
+render(8)
+assert(matrix[4]-matrix[1]>beforeReverse)
+mouse(nil,nil,800,-1000)
+render(240)
 near(matrix[6]-matrix[3],10*math.sin(math.rad(80)))
 position={100,250,3}
 render(16)
@@ -302,7 +314,7 @@ near(matrix[5]-matrix[2],10)
 controls.vehicle_look_left=false
 mouse(nil,nil,1000,450)
 mouse(nil,nil,1200,450)
-render(16)
+render(32)
 assert(matrix[5]<matrix[2]-5)
 render(4000)
 near(matrix[5],matrix[2])
@@ -518,7 +530,7 @@ checkSight(800,450,true)
 ex,offscreen,controls.fire=1,false,false
 mouse(nil,nil,800,450)
 mouse(nil,nil,800+math.pi/2/0.0018,450)
-render(16)
+render(240)
 near(rotation,-90)
 checkSight(842,412)
 -- The rooftop shot: look down, then up. GTA must get the same pitch
@@ -526,7 +538,7 @@ checkSight(842,412)
 near(orbitYaw,math.pi/2)
 near(orbitPitch,0)
 mouse(nil,nil,800,450+math.rad(24)/0.0018)
-render(16)
+render(240)
 near(orbitPitch,math.rad(-24))
 near(matrix[6]-matrix[3],10*math.sin(orbitPitch))
 near(orbitYaw,math.pi/2)
@@ -538,7 +550,7 @@ shot(31,60,30,7,18,1)
 checkSight(842,412,false,764)
 shotTime,impactX=1149,700
 mouse(nil,nil,800,450-math.rad(40)/0.0018)
-render(16)
+render(240)
 near(orbitPitch,math.rad(16))
 checkSight(842,412,false,700)
 shotTime=1150
@@ -681,11 +693,33 @@ fp["dyom:ended"]()
 function dyomTrunkCameraBusy() return false end
 local function checkCenteredAim(width,height,fov,aspect)
     local ratio=aspect and 16/9 or width/height
-    local slope=math.tan(math.rad(fov)*0.5)
+    local slope
     local surface,failed,section
     function guiGetScreenSize() return width,height end
     function DyomView.firstPersonFov() return fov end
     function dxGetStatus() return {SettingAspectRatio=aspect or "auto"} end
+    local shader,viewport
+    function dxCreateShader(path)
+        assert(path=="client/ui/fpp_aim.fx")
+        if width~=2560 then return false end
+        shader={}
+        return shader
+    end
+    function dxSetShaderValue(fx,key,a,b,c)
+        assert(fx==shader)
+        if key=="scene" then assert(a==surface)
+        elseif key=="pixel" then assert(a==1/width and b==1/height)
+        else
+            assert(key=="viewport")
+            viewport={a*width,b*height,c*width,c*height}
+        end
+        return true
+    end
+    function dxDrawImage(x,y,w,h,fx)
+        assert(fx==shader and x==0 and y==0 and w==width and h==height)
+        section=viewport
+        return true
+    end
     function dxCreateScreenSource(w,h)
         assert(not surface and w==width and h==height)
         surface={}
@@ -698,7 +732,9 @@ local function checkCenteredAim(width,height,fov,aspect)
         section={u,v,cw,ch}
         return true
     end
-    function destroyElement(s) assert(s==surface); surface=nil end
+    function destroyElement(s)
+        if s==shader then shader=nil else assert(s==surface); surface=nil end
+    end
     local front,right,up
     local function ray(range)
         local result={}
@@ -728,12 +764,14 @@ local function checkCenteredAim(width,height,fov,aspect)
         move(nil,nil,width/2+(yaw-prevYaw)/.0018,height/2-(pitch-prevPitch)/.0018)
         prevYaw,prevPitch=yaw,pitch
         controls.aim_weapon=false
-        handlers.onClientPreRender(16)
+        handlers.onClientPreRender(240)
+        near(matrix[8],fov)
         handlers.onClientHUDRender()
         assert(not DyomView.aimCrop and hud)
         local centre={matrix[4],matrix[5],matrix[6]}
         controls.aim_weapon,controls.fire=true,true
         handlers.onClientPreRender(16)
+        slope=math.tan(math.rad(matrix[8])*0.5)
         near(rotation,-math.deg(orbitYaw))
         local sy,cy,sp,cp=math.sin(orbitYaw),math.cos(orbitYaw),math.sin(orbitPitch),math.cos(orbitPitch)
         front,right,up={sy*cp,cy*cp,sp},{cy,-sy,0},{-sy*sp,-cy*sp,cp}
@@ -746,6 +784,7 @@ local function checkCenteredAim(width,height,fov,aspect)
         draws,section={},nil
         handlers.onClientHUDRender()
         local x,y=getScreenFromWorldPosition(unpack(endPoint))
+        near(slope*section[3]/width,math.tan(math.rad(fov)*0.5))
         near((x-section[1])/section[3],.5)
         near((y-section[2])/section[4],.5)
         handlers.onClientPlayerWeaponFire(30,60,30,unpack(endPoint))
@@ -759,7 +798,7 @@ local function checkCenteredAim(width,height,fov,aspect)
     failed=true
     handlers.onClientPreRender(16)
     handlers.onClientHUDRender()
-    assert(not DyomView.aimCrop and not surface)
+    assert(not DyomView.aimCrop and not surface and not shader)
     handlers.onClientResourceStop()
     assert(hud and target==localPlayer)
 end

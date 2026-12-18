@@ -2,6 +2,7 @@
 -- Compare the two frames only in the HUD corners, before DYOM draws its UI.
 local sw,sh = guiGetScreenSize()
 local scene,hud,effect,ready,verticalStretch
+local compactFrame,scaleX,scaleY
 local corners = {
     {0,0,0.40,0.31}, -- help
     {1,0,0.29,0.32}, -- status and wanted level
@@ -52,7 +53,7 @@ end
 local fullScreenViews = {[34]=true,[35]=true,[36]=true,[43]=true}
 local function captureScene()
     restoreName()
-    ready = false
+    ready,compactFrame = false,false
     -- Chat input counts as an MTA window, but GTA still draws its normal HUD.
     if isPlayerMapVisible() or (isMTAWindowActive() and not isChatBoxInputActive()) then return end
     if getPedControlState(localPlayer,"aim_weapon") and fullScreenViews[getPedWeapon(localPlayer)] then return end
@@ -66,6 +67,7 @@ local function drawHud()
     local showName = hiddenName
     restoreName()
     if not dxUpdateScreenSource(hud,true) then return end
+    compactFrame=true
     for _,box in ipairs(corners) do
         local x,y,w,h = box[1],box[2],box[3],math.min(0.5,box[4]*verticalStretch)
         dxSetShaderValue(effect,"corner",x,y,w,h)
@@ -75,18 +77,50 @@ local function drawHud()
     if showName then drawName() end
 end
 
-local function updateScale()
+local function hudStretch()
     local status = dxGetStatus()
     local a,b = tostring(status.SettingAspectRatio):match("(%d+):(%d+)")
     local ratio = a and tonumber(a)/tonumber(b) or sw/sh
     -- GTA sizes X against a 4:3 canvas. HUD matching enlarges Y as well.
-    local sy = status.SettingHUDMatchAspectRatio and ratio*0.75 or 1
+    return status.SettingHUDMatchAspectRatio and ratio*0.75 or 1
+end
+
+local function updateScale()
+    local sy = hudStretch()
     verticalStretch = sy
     local height = math.min(0.94,sy,sw/sh*0.75)
-    dxSetShaderValue(effect,"hudScale",height*sh/sw*4/3,height/sy)
+    scaleX,scaleY=height*sh/sw*4/3,height/sy
+    dxSetShaderValue(effect,"hudScale",scaleX,scaleY)
+end
+
+-- Cover only GTA's centre sprite. Its centre is (87,382) on the
+-- 640x448 HUD canvas. Use the same pivot as the compact HUD pass.
+function DyomView.drawHeading(car)
+    if isPlayerMapVisible() or not isPlayerHudComponentVisible("radar") then return end
+    local sx,sy=sw/640,sh/448*(verticalStretch or hudStretch())
+    local kx,ky=1,1
+    if compactFrame then kx,ky=scaleX,scaleY end
+    local x,y=(36+51*kx)*sx,sh-(24+42*ky)*sy
+    local radius=math.max(6,7*sx*math.max(kx,ky))
+    local angle=0
+    if car then
+        local m=getElementMatrix(car)
+        if not m then return end
+        local cx,cy,_,lx,ly=getCameraMatrix()
+        angle=math.atan2(m[2][1],m[2][2])-math.atan2(lx-cx,ly-cy)
+    end
+    local dx,dy=math.sin(angle)*radius,-math.cos(angle)*radius
+    local white=tocolor(255,255,255,255)
+    local function point(f,r)
+        return {x+dx*f-dy*r,y+dy*f+dx*r,white}
+    end
+    dxDrawCircle(x,y,radius,0,360,tocolor(0,0,0,255),tocolor(0,0,0,255),24)
+    dxDrawPrimitive("trianglefan",false,point(0.92,0),point(-0.56,0.61),
+        point(-0.28,0),point(-0.56,-0.61))
 end
 
 local function release()
+    compactFrame,verticalStretch=false,nil
     restoreName()
     vehicle,label = nil,nil
     if effect then destroyElement(effect) end

@@ -56,6 +56,7 @@
  <script src="client/view_settings.lua" type="client" />
  <script src="client/compact_hud.lua" type="client" />
  <file src="client/ui/compact_hud.fx" />
+ <file src="client/ui/fpp_aim.fx" />
  <script src="client/editor_layout.lua" type="client" />
  <script src="client/editor_asset_preview.lua" type="client" />
  <script src="client/editor_player_preview.lua" type="client" />

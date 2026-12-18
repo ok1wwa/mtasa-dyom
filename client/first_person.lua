@@ -50,12 +50,13 @@ addEventHandler("onClientPedsProcessed",root,function()
 end,true,"low")
 
 -- GTA aims at (53%,40%) of the rendered world. Use the largest same-aspect
--- rectangle centred on that ray. Only the world gets the 1.25x aiming zoom.
+-- rectangle centred on that ray. Compensate its scale in the camera projection.
 local aimX,aimY = 0.53,0.40
 local scale = 2*aimY
 local crop = {left=(aimX-scale/2)*sw,top=0,width=sw*scale,height=sh*scale,scale=scale}
 
 local function releaseSource(v)
+    if v.sharpen then destroyElement(v.sharpen); v.sharpen=nil end
     if v.aimSource then destroyElement(v.aimSource) end
     v.aimSource,v.centered = false,false
     DyomView.aimCrop = nil
@@ -65,8 +66,9 @@ addEventHandler("onClientHUDRender",root,function()
     restoreHead()
     if not view or not view.centered or not ownsCamera() then return end
     -- Sample this frame before GTA draws the radar and the rest of the HUD.
-    if dxUpdateScreenSource(view.aimSource,true)
-        and dxDrawImageSection(0,0,sw,sh,crop.left,crop.top,crop.width,crop.height,view.aimSource) then
+    local updated = dxUpdateScreenSource(view.aimSource,true)
+    if updated and ((view.sharpen and dxDrawImage(0,0,sw,sh,view.sharpen))
+        or dxDrawImageSection(0,0,sw,sh,crop.left,crop.top,crop.width,crop.height,view.aimSource)) then
         DyomView.aimCrop = crop
     else
         releaseSource(view)
@@ -129,13 +131,28 @@ end
 addEventHandler("onClientCursorMove",root,function(_,_,x,y)
     if not view or (view.transfer and view.transfer.active) or isCursorShowing() or isMTAWindowActive() then return end
     if view.skipMouse then view.skipMouse = false; return end
-    view.yaw = view.yaw + (x-sw/2)*0.0018
-    if view.vehicle then
-        view.yaw = clamp(view.yaw,-math.rad(115),math.rad(115))
-        view.idle = 0
-    end
-    view.pitch = clamp(view.pitch-(y-sh/2)*0.0018,-maxPitch,maxPitch)
+    local dx,dy = (x-math.floor(sw/2))*0.0018,(math.floor(sh/2)-y)*0.0018
+    if dx==0 and dy==0 then return end
+    view.pendingYaw = (view.pendingYaw or 0)+dx
+    view.pendingPitch = (view.pendingPitch or 0)+dy
+    if view.vehicle then view.idle=0 end
 end)
+
+-- Integrate all mouse events once per frame. Keep the unconsumed angle,
+-- not a filtered speed, so the final turn is independent of frame rate.
+local function smoothLook(v,ms)
+    local decay=math.exp(-ms/20)
+    local function step(angle,delta,limit)
+        if not delta then return angle end
+        local goal=angle+delta
+        if limit then goal=clamp(goal,-limit,limit) end
+        local rest=(goal-angle)*decay
+        if math.abs(rest)<0.00005 then return goal end
+        return goal-rest,rest
+    end
+    v.yaw,v.pendingYaw=step(v.yaw,v.pendingYaw,v.vehicle and math.rad(115))
+    v.pitch,v.pendingPitch=step(v.pitch,v.pendingPitch,maxPitch)
+end
 
 local function begin(vehicle,seat)
     local target = getCameraTarget()
@@ -278,20 +295,32 @@ end
 local function aimDirection(v,fov)
     if v.aimSource==nil then
         v.aimSource = dxCreateScreenSource(sw,sh) or false
+        if v.aimSource then
+            local fx=dxCreateShader("client/ui/fpp_aim.fx")
+            if fx then
+                if dxSetShaderValue(fx,"scene",v.aimSource)
+                    and dxSetShaderValue(fx,"pixel",1/sw,1/sh)
+                    and dxSetShaderValue(fx,"viewport",crop.left/sw,crop.top/sh,scale) then
+                    v.sharpen=fx
+                else
+                    destroyElement(fx)
+                end
+            end
+        end
         local a,b = tostring(dxGetStatus().SettingAspectRatio):match("(%d+):(%d+)")
         v.aspect = a and tonumber(a)/tonumber(b) or sw/sh
     end
     if not v.aimSource then return end
     -- Invert GTA's aiming ray: front + right*u + up*w. This keeps the
     -- world point under the centre in place when pressing or releasing aim.
-    local tangent = math.tan(math.rad(fov)*0.5)
+    local tangent = math.tan(math.rad(fov)*0.5)/scale
     local u,w = (2*aimX-1)*tangent,(1-2*aimY)*tangent/v.aspect
     local elevation = math.asin(clamp(math.sin(v.pitch)*math.sqrt(1+u*u/(1+w*w)),-1,1))
     -- Keep the camera upright when looking almost straight down.
     local pitch = math.max(math.rad(-89.9),elevation-math.atan(w))
     local cp,sp = math.cos(pitch),math.sin(pitch)
     local yaw = v.yaw-math.atan2(u,cp-w*sp)
-    return math.sin(yaw)*cp,math.cos(yaw)*cp,sp
+    return math.sin(yaw)*cp,math.cos(yaw)*cp,sp,math.deg(2*math.atan(tangent))
 end
 
 local function syncAim(v,weapon,dx,dy,dz)
@@ -334,7 +363,18 @@ local function drawSight(x,y,warning)
 end
 
 addEventHandler("onClientRender",root,function()
-    if not view or not view.sightWeapon or not ownsCamera() then return end
+    if not running then return end
+    if not view then
+        if (forced or DyomView.firstPerson()) and isPedDoingGangDriveby(localPlayer) then
+            local car=getPedOccupiedVehicle(localPlayer)
+            local target=getCameraTarget()
+            if car and (target==localPlayer or target==car) then DyomView.drawHeading(car) end
+        end
+        return
+    end
+    if not ownsCamera() then return end
+    DyomView.drawHeading(view.vehicle)
+    if not view.sightWeapon then return end
     local wx,wy,wz,covered=aimPoint(view)
     local x,y
     if wx then x,y=DyomView.project(wx,wy,wz) end
@@ -397,6 +437,7 @@ local function transferring(v,car,seat,seated,changing,ms)
         clearSight()
         releaseSource(v)
         v.aimSource,v.settle=nil,nil
+        v.pendingYaw,v.pendingPitch=nil,nil
         t.active=true
         t.yaw,t.pitch=cameraAngles(v)
     end
@@ -489,6 +530,7 @@ addEventHandler("onClientPreRender",root,function(ms)
     end
     local v = view or begin(car,seat)
     if not v then return end
+    if not moving then smoothLook(v,ms) end
     local pose = moving and transferCamera or car and cabinCamera or footCamera
     local x,y,z,dx,dy,dz = pose(v,ms)
     if not x then return dyomReleaseFirstPerson() end
@@ -497,9 +539,9 @@ addEventHandler("onClientPreRender",root,function(ms)
     local fov = DyomView.firstPersonFov()
     v.centered = false
     if aimedWeapon then
-        local ax,ay,az = aimDirection(v,fov)
+        local ax,ay,az,lens = aimDirection(v,fov)
         if ax then
-            dx,dy,dz = ax,ay,az
+            dx,dy,dz,fov = ax,ay,az,lens
             v.centered = true
         end
     end

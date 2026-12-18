@@ -163,4 +163,31 @@ v.fov(81)
 assert(v.firstPerson(true) and v.fov()==118 and camera.player==81)
 v.stop()
 assert(camera.player==70 and camera.vehicle==70)
+-- GTA's circular radar, with and without the compact HUD transform.
+local cx,cy,tip,radar
+function isPlayerHudComponentVisible(key) return key=="radar" and radar end
+function dxDrawCircle(x,y) cx,cy=x,y end
+function dxDrawPrimitive(kind,_,first) assert(kind=="trianglefan"); tip=first end
+function getCameraMatrix() return 0,0,1,0,1,1 end
+function getElementMatrix(car) return {{},car} end
+v.drawHeading()
+assert(not tip)
+radar,matchAspect=true,true
+v.drawHeading()
+assert(math.abs(cx-87*3440/640)<0.001 and math.abs(cy-(1440-66*3440*0.75/448))<0.001)
+assert(tip[1]==cx and tip[2]<cy)
+v.drawHeading({1,0})
+assert(tip[1]>cx and math.abs(tip[2]-cy)<0.001)
+function getCameraMatrix() return 0,0,1,1,0,1 end
+v.drawHeading({1,0})
+assert(tip[1]==cx and tip[2]<cy)
+v.drawHeading({0,1})
+assert(tip[1]<cx)
+local oldX,oldY=cx,cy
+dxCreateShader=dxCreateScreenSource
+assert(v.compactHud(true))
+renderFrame()
+v.drawHeading({-1,0})
+assert(cx<oldX and cy>oldY and tip[2]>cy)
+v.compactHud(false)
 print("Camera, local preferences and compact HUD lifecycle passed.")

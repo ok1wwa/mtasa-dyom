@@ -8,7 +8,7 @@ W Mission Editorze otwórz **Mission → FPP Mode**. W menu Classic znajdziesz t
 
 [DyomView.head](client/view_settings.lua) odczytuje z aktualnego szkieletu głowę (8) i szyję (5). Odległość między nimi pozwala oszacować odsunięcie oczu. Dwa modele używające tego samego identyfikatora w różnych misjach mogą mieć inne proporcje. Dlatego pomiar jest wykonywany na bieżąco. Przy braku wiarygodnej pozycji głowy [kontroler FPP](client/first_person.lua) oddaje kamerę GTA. Przy braku pomiaru szyi korzysta z wartości domyślnej.
 
-Mysz obraca widok, a pochylenie jest ograniczone do ±80°. Wygładzanie obejmuje wysokość względem postaci i resetuje się po zmianie modelu lub dużym skoku pozycji. Kontroler sprawdza drogę od postaci do głowy oraz przestrzeń przed oczami. Przy przeszkodzie skraca odsunięcie lub wraca do GTA.
+Ruch myszy jest wygładzany na piechotę i w pojeździe ze stałą czasową 20 ms. Pochylenie jest ograniczone do ±80°. Osobny filtr wygładza wysokość względem postaci i resetuje się po zmianie modelu lub dużym skoku pozycji. Kontroler sprawdza drogę od postaci do głowy oraz przestrzeń przed oczami. Przy przeszkodzie skraca odsunięcie lub wraca do GTA.
 
 Domyślne pole widzenia w FPP wynosi **120°**. Po włączeniu widoku z oczu suwak **Pole widzenia (FPP)** w ustawieniach pozwala wybrać kąt od 70° do 120°. Gra zapisuje go oddzielnie od ustawienia dla trzeciej osoby.
 
@@ -29,13 +29,15 @@ Kamera działa w samochodach typu `Automobile`, na motocyklach (`Bike`), rowerac
 
 Podczas jazdy kamera korzysta z pozycji głowy na zajmowanym siedzeniu. Wygładzanie odbywa się względem pojazdu. Przy skręcie zmienia się kierunek patrzenia. Mysz pozwala rozglądać się w zakresie ±115°, działają też przyciski patrzenia na boki i do tyłu. Po 1,5 s bez ruchu myszy wzrok kierowcy wraca na drogę. Pasażer zachowuje wybrany kierunek.
 
+Na okrągłym radarze GTA biała strzałka w FPP wskazuje kierunek patrzenia na piechotę, a w pojeździe kierunek jego przodu względem kamery. Działa też podczas drive-by.
+
 Zmiana miejsca, przewrócenie auta, [drive-by](client/driveby.lua) i pozostałe typy pojazdów korzystają z kamery GTA. Ograniczenie wysokości według bryły pojazdu jest przybliżeniem. Niestandardowy dach lub nakrycie głowy mogą wymagać dodatkowego dostrojenia.
 
 ## 4. Walka
 
 Przytrzymaj prawy przycisk myszy, żeby celować, i strzelaj lewym. Działają też własne przypisania sterowania w MTA. Przy zwykłej broni palnej kamera pozostaje w FPP podczas celowania, strzelania z biodra, przeładowania i strzelania zza osłony. Karabin snajperski, wyrzutnie rakiet i aparat zachowują własne widoki GTA. Po zmianie z takiej broni na zwykłą możesz dalej trzymać przycisk celowania.
 
-Przy celowaniu z broni o ID 22–33 lub 38 celownik znajduje się na środku ekranu. GTA kieruje linię celowania do punktu położonego na 53% szerokości i 40% wysokości obrazu. Kontroler kompensuje to przesunięcie przy obrocie i pochyleniu kamery. Przed narysowaniem HUD kadruje obraz wokół tej linii, co daje przybliżenie 1,25×. [Etykiety i paski zdrowia](client/view_settings.lua) uwzględniają ten sam kadr.
+Przy celowaniu z broni o ID 22–33 lub 38 celownik znajduje się na środku ekranu. GTA kieruje linię celowania do punktu położonego na 53% szerokości i 40% wysokości obrazu. Kontroler kompensuje to przesunięcie przy obrocie i pochyleniu kamery. Przed kadrowaniem rozszerza pole widzenia kamery, żeby zachować skalę obrazu po wciśnięciu PPM. Opcjonalny shader delikatnie wyostrza obraz świata przed narysowaniem HUD. [Etykiety i paski zdrowia](client/view_settings.lua) uwzględniają ten sam kadr.
 
 Przy patrzeniu prawie pionowo w dół kamera ogranicza pochylenie, żeby uniknąć odwrócenia obrazu. Jeśli karta graficzna nie pozwala utworzyć lub odświeżyć kopii obrazu, widok pozostaje bez przybliżenia, a celownik wraca do pozycji wskazanej przez GTA.
 
@@ -60,7 +62,7 @@ W katalogu głównym projektu uruchom z Lua 5.1 polecenie `for t in tests/*.lua;
 | Wsiadanie na Freewaya w Doherty, odjazd, zejście i przerwanie kolejnego wejścia | Widok pozostaje przy głowie postaci. Kamera nie przeskakuje za motocykl ani pod siedzenie. |
 | Spacer bez obrażeń, spojrzenie w dół, obrót o 180° i kilka przełączeń `/fpp` | Brak rozprysków przy głowie i plam krwi na trasie. Po wyłączeniu FPP głowa jest widoczna. |
 | M4, kilkukrotne wciśnięcie PPM, seria z PPM i bez, przeładowanie, wyjście zza osłony | Kamera pozostaje w FPP. Celownik wraca po odsłonięciu lufy bez puszczania PPM. |
-| PPM na nieruchomym celu, FOV 70 i 120°, HUD zwykły i kompaktowy | Cel pozostaje w środku przy przybliżeniu i po puszczeniu PPM. Radar zostaje na miejscu, a paski zdrowia podążają za postaciami. |
+| PPM na nieruchomym celu, FOV 70 i 120°, HUD zwykły i kompaktowy | Cel pozostaje w środku po wciśnięciu i puszczeniu PPM bez skoku powiększenia. Radar zostaje na miejscu, a paski zdrowia podążają za postaciami. |
 | AK-47 na dachu, pojedyncze strzały w dół w ulicę i w górę w ścianę, także w 2560×1080 | Porównać położenie celownika, ślady po pociskach i błękitną kropkę. Pochylenie broni podąża za widokiem. Przy obrocie kropka zostaje w miejscu strzału w świecie gry. |
 | Pistolet i karabin na 3 i 30 m, następnie zza osłony, w solo i jako gość | Porównać punkt, ślady trafień i obrażenia u gospodarza. Sprawdzić brak trafień przez nieprzebijalną przeszkodę i brak podwójnych obrażeń. |
 | Wyłączenie FPP, porażka, ponowienie, powtórka i zatrzymanie zasobu w trakcie celowania | Głowa, celownik i odległość odcinania wracają do poprzednich ustawień. |
