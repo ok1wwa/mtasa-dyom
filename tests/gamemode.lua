@@ -142,6 +142,11 @@ fileExists,getPedClothes=no,no
 local draft={name="Tools",player=m.player,start=m.start,peds={},vehicles={},pickups={},
     objectives={{type="countdown",seconds=10},{type="countdown",seconds=10}}}
 assert(DyomCore.clean(draft).snowMode=="default")
+assert(DyomCore.clean(draft).forceFirstPerson==false)
+draft.forceFirstPerson="true"
+assert(DyomCore.clean(draft).forceFirstPerson==false)
+draft.forceFirstPerson=true
+assert(DyomCore.clean(draft).forceFirstPerson and not DyomCore.clean(draft,true).forceFirstPerson)
 draft.snowMode="invalid"
 assert(DyomCore.clean(draft).snowMode=="default")
 draft.snowMode="disabled"
@@ -149,7 +154,7 @@ assert(DyomCore.clean(draft).snowMode=="disabled")
 draft.snowMode="enabled"
 emit(host,"test",draft)
 assert(DyomCore.running[host] and DyomCore.running[host].draftTest)
-assert(DyomCore.running[host].snowMode)
+assert(DyomCore.running[host].snowMode and DyomCore.running[host].forceFirstPerson)
 assert(not host.jet and car.removed)
 timers[1200]()
 local first=DyomCore.running[host]
@@ -162,6 +167,7 @@ emit(host,"tool",101,"restart",2)
 assert(DyomCore.running[host]~=first)
 timers[1200]()
 assert(DyomCore.running[host].idx==2 and DyomCore.running[host].draftTest)
+assert(DyomCore.running[host].forceFirstPerson)
 emit(host,"tool",100,"jetpack")
 assert(not host.jet)
 emit(host,"tool",host.dim,"jetpack")
@@ -232,6 +238,7 @@ DyomCore.startForLobby(host,m,false)
 timers[1200]()
 local coop=DyomCore.running[host]
 assert(coop.snowMode and m.snowMode==nil,"old missions inherit without modifying the shared definition")
+assert(not coop.forceFirstPerson)
 local ticket=coop.lastObjective.input.ticket
 emit(guest,"keyInputDone",ticket,"a")
 assert(coop.idx==1)

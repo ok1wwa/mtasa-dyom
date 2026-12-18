@@ -289,6 +289,7 @@ local function cleanMission(m,legacyLimits)
         description = description,
         weather = clamp(int(m.weather, 0, 22), 0, 22),
         snowMode = (m.snowMode=="enabled" or m.snowMode=="disabled") and m.snowMode or "default",
+        forceFirstPerson = not legacyLimits and m.forceFirstPerson==true,
         hour = clamp(int(m.hour, 12, 23), 0, 23),
         timerMode = (m.timerMode == "countdown" or m.timerMode == "stopwatch") and m.timerMode or "off",
         timerSeconds = clamp(int(m.timerSeconds, 600, 86400), 5, 86400),
@@ -3781,6 +3782,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
     clearLobby(p)
     -- Keep the resolved value on the run. Legacy missions may be cached and played by multiple hosts.
     local s = {snowMode=D.snowEnabled(m.snowMode,snowDefaults[p]),
+        forceFirstPerson=not m.legacy and m.forceFirstPerson==true,
         legacy=m.legacy,player=p,m=m,package=package or m.packageFolder and Packages.prepare(m),dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
         members=participants,playerNumbers=playerNumbers,assignedCars={},guestPrevious=guestPrevious or {},guestSkins=guestSkins or {},
         hidden={},movementTick={},downed={},pickupDrops={},
@@ -3822,7 +3824,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
     DyomObjects.prepareRun(p,m)
     if DyomEnex then DyomEnex.start(s) end   -- single-player entrances inside the mission's dimension
     eachParticipant(s,DyomGame.loading)
-    triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members,m.name,s.snowMode)
+    triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members,m.name,s.snowMode,s.forceFirstPerson)
     if #participants > 0 then
         eachParticipant(s,function(player) msg(player,"Co-op: you are player "..playerNumbers[player]..".") end)
     end
@@ -4165,7 +4167,7 @@ function DyomCore.rejoin(p)
     for i,member in ipairs(s.members) do roster[i]=member end
     roster[#roster+1]=p
     DyomGame.loading(p)
-    raw(p,"dyom:started",resourceRoot,s.player,roster,s.m.name,s.snowMode)
+    raw(p,"dyom:started",resourceRoot,s.player,roster,s.m.name,s.snowMode,s.forceFirstPerson)
     msg(p,"Co-op: you are player "..entry.number..".")
     if not s.assetRun or s.pendingAssets then return Assets.admit(s,p,entry,serial) end
     local join={session=s,entry=entry,serial=serial}

@@ -1064,6 +1064,7 @@ function pages.settings()
             function(value) return D.weatherNames[value+1] or tostring(value) end),
         cycleItem("Snow Mode",D.snowModes,function() return mission().snowMode or "default" end,set("snowMode"),
             function(value) return D.snowLabels[value] end),
+        toggleItem("Force FPP for all players",function() return mission().forceFirstPerson==true end,set("forceFirstPerson")),
         numberItem("Reward",function() return mission().reward or 0 end,
             function(value) set("reward")(math.floor(value)) end,0,1000000,100,function(value) return "$"..value end),
         link("Mission Audio",function() a.missionAudio() end),

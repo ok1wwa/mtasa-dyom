@@ -110,7 +110,7 @@ function processLineOfSight(x,y,z,tx,ty,tz,_,_,_,_,_,_,_,_,ignored)
 end
 dofile("client/view_settings.lua")
 function DyomView.firstPerson(on) if on~=nil then enabled=on end; return enabled end
-function DyomView.fov() return 96 end
+function DyomView.firstPersonFov() return 96 end
 dofile("client/first_person.lua")
 local pre,mouse = handlers.onClientPreRender,handlers.onClientCursorMove
 local drawBones,hudPass = handlers.onClientPedsProcessed,handlers.onClientHUDRender
@@ -249,6 +249,30 @@ render(16)
 assert(masked)
 handlers.onClientResourceStop()
 assert(not masked and target==localPlayer)
+-- A mission override survives suspension and /fpp without modifying preferences.
+enabled=false
+handlers["dyom:started"](partner,{},"Forced",false,true)
+render(16)
+assert(masked and matrix[8]==96 and not enabled)
+command()
+render(16)
+assert(masked and not enabled)
+busy=true
+render(16)
+assert(not masked and target==localPlayer)
+busy=false
+render(16)
+assert(masked)
+handlers["dyom:banner"]()
+assert(not masked and target==localPlayer)
+handlers["dyom:started"]()
+render(16)
+assert(not masked and not enabled)
+enabled=true
+handlers["dyom:started"](partner,{},"Forced",false,true)
+command()
+assert(enabled)
+handlers["dyom:ended"]()
 -- A seat is measured from live bones, including after a 90 degree turn.
 dofile("client/driveby.lua")
 handlers["dyom:started"]()
@@ -561,7 +585,7 @@ local function checkCenteredAim(width,height,fov,aspect)
     local slope=math.tan(math.rad(fov)*0.5)
     local surface,failed,section
     function guiGetScreenSize() return width,height end
-    function DyomView.fov() return fov end
+    function DyomView.firstPersonFov() return fov end
     function dxGetStatus() return {SettingAspectRatio=aspect or "auto"} end
     function dxCreateScreenSource(w,h)
         assert(not surface and w==width and h==height)

@@ -122,7 +122,7 @@ local GROUP_COLORS = { enemy = {255,90,90}, enemy1 = {255,90,90}, enemy2 = {255,
     follow = { 110, 220, 255 }, neutral = { 200, 200, 200 } }
 
 local function newMission()
-    return { name = "My mission", reward = 0, weather = 0, snowMode = "default", hour = 12,
+    return { name = "My mission", reward = 0, weather = 0, snowMode = "default", forceFirstPerson = false, hour = 12,
              player = { skin = 0, weapon = 0, ammo = 100, health = 100 },
              start = nil, peds = {}, vehicles = {}, pickups = {}, objectives = {} }
 end
@@ -1703,6 +1703,7 @@ local function applyMissionToGui()
     guiSetEnabled(gui.reward,guiCheckBoxGetSelected(gui.rewardEnabled))
     selectNumber(gui.weather,M.weather or 0)
     gui.snowMode.set(M.snowMode or "default")
+    guiCheckBoxSetSelected(gui.forceFirstPerson,M.forceFirstPerson==true)
     guiSetText(gui.hour, tostring(M.hour or 12))
     guiSetText(gui.minute, tostring(pl.minute or 0))
     if gui.timerMode then
@@ -1754,7 +1755,7 @@ local function describeHistoryChange(before,after)
     if not sameValue(before.start,after.start) then changes[#changes+1] = "Player start changed" end
     if not sameValue(before.player,after.player) then changes[#changes+1] = "Player settings changed" end
     for _, field in ipairs({{"name","Mission name"},{"description","Mission description"},{"weather","Weather"},
-        {"snowMode","Snow Mode"},{"hour","Hour"},{"reward","Reward"}}) do
+        {"snowMode","Snow Mode"},{"forceFirstPerson","Force FPP"},{"hour","Hour"},{"reward","Reward"}}) do
         if before[field[1]] ~= after[field[1]] then changes[#changes+1] = field[2] .. " changed" end
     end
     return #changes > 0 and table.concat(changes,", ") or "Mission changed"
@@ -2669,6 +2670,13 @@ local function buildGui()
         DyomEditorApi.guides(guiCheckBoxGetSelected(waypointGuides))
     end
     addEventHandler("onClientGUIClick",waypointGuides,updateWaypointGuides,false)
+    gui.forceFirstPerson = guiCreateCheckBox(settingsPosition.right*scale,settingsPosition.fppY*scale,
+        settingsPosition.menuWidth*scale,26*scale,"Force FPP for all players",M.forceFirstPerson==true,false,shell.settings)
+    addEventHandler("onClientGUIClick",gui.forceFirstPerson,function(button,state)
+        if button~="left" or (state and state~="up") then return end
+        M.forceFirstPerson=guiCheckBoxGetSelected(gui.forceFirstPerson)
+        record()
+    end,false)
     gui.snowMode = cycleButton(shell.settings,"Snow Mode: ",D.snowModes,settingsPosition.right,settingsPosition.waypointsY,
         settingsPosition.menuWidth,D.snowLabels,function(value)
             M.snowMode=value
@@ -2715,7 +2723,7 @@ local function buildGui()
     local function openMissions()
         triggerServerEvent("dyom:requestList",resourceRoot)
     end
-    layout.registerSettingsControls(waypointGuides,versionLabel)
+    layout.registerSettingsControls(waypointGuides,versionLabel,gui.forceFirstPerson)
 
     buildActorPanel(tActors,scale)
 

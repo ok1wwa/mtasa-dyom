@@ -64,6 +64,11 @@ function V.start(read,write,message)
     if V.compact then V.compact = V.enableHud(true) end
 end
 
+-- A mission may require FPP even if the personal toggle is off.
+function V.firstPersonFov()
+    return firstFov
+end
+
 function V.fov(value,preview)
     if value then
         value = math.max(V.min,math.min(V.max,math.floor(value+0.5)))

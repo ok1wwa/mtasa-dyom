@@ -78,6 +78,8 @@ Ustawienia i skróty
   Kompaktowy HUD (Compact HUD) zmniejsza interfejs GTA i koryguje proporcje radaru.
   Domyślnie jest wyłączony i może obniżyć liczbę klatek na sekundę.
   Obie opcje znajdziesz wyłącznie w ustawieniach menu głównego.
+- W edytorze wybierz Settings → Force FPP for all players, żeby wymusić widok
+  z oczu na czas misji u wszystkich graczy. Puste pole pozostawia wybór graczom.
   Widok z oczu (First person) włączysz też komendą /fpp w misji.
   Po włączeniu tej opcji suwak Pole widzenia (FPP) domyślnie pokazuje 120°.
   Gra zapamiętuje osobne ustawienia dla pierwszej i trzeciej osoby.

@@ -95,7 +95,7 @@ local function attach(player,first,reject,cache)
         if setfenv then setfenv(assert(loadfile(path)),c)()
         else assert(loadfile(path,"t",c))() end
     end
-    c.events["dyom:started"]=function(_,_,_,snow) c.snow=snow end
+    c.events["dyom:started"]=function(_,_,_,snow,forced) c.snow,c.forced=snow,forced end
     return c
 end
 
@@ -112,6 +112,7 @@ local function scan()
 end
 local package=scan()
 mission.snowMode="enabled"
+mission.forceFirstPerson=true
 DyomCore.start(host,mission,false,{guest},false,nil,nil,package)
 local session=DyomCore.running[host]
 assert(session.dim==100 and not host.dim)
@@ -120,6 +121,7 @@ assert(not next(session.pendingAssets) and not host.dim)
 timers[250]()
 flush()
 assert(a.downloads==7 and b.downloads==7 and a.snow and b.snow)
+assert(a.forced and b.forced)
 local largePath="mission_asset_cache/"..hash("sha256",files[large])..".dff"
 assert(a.cache[largePath]==files[large] and b.cache[largePath]==files[large])
 assert(a.red.model==411 and b.red.model==411)
@@ -133,7 +135,7 @@ local c=attach(back,24000,"B")
 commands.dyomrejoin(back)
 assert(not back.dim and #session.members==0)
 flush()
-assert(back.dim==100 and session.members[1]==back and c.snow)
+assert(back.dim==100 and session.members[1]==back and c.snow and c.forced)
 assert(a.red.model==411 and a.blue.model==411 and c.red.model==411 and c.blue.model==411)
 print("Two-client transfer, different local IDs, shared model failures and Co-op rejoin passed.")
 
