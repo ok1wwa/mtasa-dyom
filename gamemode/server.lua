@@ -225,7 +225,8 @@ addEventHandler("onResourceStart",resourceRoot,function()
     local resource=getThisResource()
     setGameType("DYOM "..getResourceInfo(resource,"version"))
     if cfg.registration and not canCreateAccount() then
-        outputServerLog("[DYOM] To enable registration, run: aclrequest allow "..getResourceName(resource).." function.addAccount")
+        local name = getResourceName(resource)
+        outputServerLog("[DYOM] To enable registration, run: aclrequest allow "..name.." function.addAccount (then restart "..name..")")
     end
 end)
 addEventHandler("onResourceStop",resourceRoot,function()

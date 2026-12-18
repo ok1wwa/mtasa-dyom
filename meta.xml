@@ -6,6 +6,7 @@
  <aclrequest>
   <right name="function.addAccount" access="true" />
   <right name="function.fetchRemote" access="true" />
+  <right name="function.setServerConfigSetting" access="true" />
  </aclrequest>
 
  <script src="gamemode/config.lua" type="shared" />

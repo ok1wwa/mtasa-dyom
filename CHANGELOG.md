@@ -5,6 +5,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Server setup messages
+- meta.xml now requests function.setServerConfigSetting too, so `aclrequest allow mtasa-dyom function.setServerConfigSetting` works and the resource sets ped_sync_interval to 150 ms itself.
+- The start-up log lines give the full command (with the resource name) and say to restart the resource afterwards.
+
 ### Mission data only to the mission's players
 - Mission element data (actor tasks, car routes, health bars, object state, police and traffic data...) now uses MTA's "subscribe" mode: only the host and partners of that mission receive it, instead of every player on the server. Players who join the server no longer download the data of every running mission either.
 - New server/server_data.lua (DyomData.set / DyomData.remove) replaces the 86 direct setElementData / removeElementData calls for mission keys. Data outside any mission (for example a trunk weapon variant in freeroam) is still broadcast, and clients still may not change any of it.

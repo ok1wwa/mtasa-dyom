@@ -393,6 +393,7 @@ addEventHandler("onResourceStart", resourceRoot, function()
         and setServerConfigSetting("ped_sync_interval", "150", false) then
         outputServerLog("[DYOM] ped_sync_interval set to 150 ms for smoother actors")
     else
-        outputServerLog(("[DYOM] ped_sync_interval is %s ms; set it to 150 in mtaserver.conf (or allow function.setServerConfigSetting) for smoother actors in co-op"):format(tostring(current)))
+        local name = getResourceName(getThisResource())
+        outputServerLog(("[DYOM] ped_sync_interval is %s ms; for smoother actors in co-op set <ped_sync_interval>150</ped_sync_interval> in mtaserver.conf, or run: aclrequest allow %s function.setServerConfigSetting (then restart %s)"):format(tostring(current), name, name))
     end
 end)
