@@ -19,7 +19,7 @@ function DyomCore.drownVehicle(s, vehicle)
     setVehicleEngineState(vehicle, false)
     local _, _, vz = getElementVelocity(vehicle)
     setElementVelocity(vehicle, 0, 0, math.min(vz, 0))
-    setElementData(vehicle, "dyom:drowned", true, true, "deny")
+    DyomData.set(vehicle, "dyom:drowned", true)
     local killed = 0
     for _, ped in pairs(getVehicleOccupants(vehicle) or {}) do
         if actor(ped) then

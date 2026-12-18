@@ -146,11 +146,11 @@ local function spawnTrafficCarAt(s, target, sx, sy, sz, rot, curNode, nextNode, 
     warpPedIntoVehicle(ped, veh, 0)
 
     local cruiseSpeed = math.random(36, 52)
-    setElementData(ped, "dyom:traffic", { kind = "driver", speed = cruiseSpeed, heading = rot, curNode = curNode, nextNode = nextNode, lane = lane }, true, "deny")
+    DyomData.set(ped, "dyom:traffic", { kind = "driver", speed = cruiseSpeed, heading = rot, curNode = curNode, nextNode = nextNode, lane = lane })
     -- roll off at a gentle pace along the lane instead of starting from a dead stop
     local hr = math.rad(rot)
     setElementVelocity(veh, -math.sin(hr) * 0.08, math.cos(hr) * 0.08, 0)
-    setElementData(veh, "dyom:traffic", true, true, "deny")
+    DyomData.set(veh, "dyom:traffic", true)
 
     return { vehicle = veh, ped = ped }
 end
@@ -163,7 +163,7 @@ local function spawnTrafficPedAt(s, target, sx, sy, sz, rot, curNode, nextNode)
     setElementInterior(ped, 0)
     setElementDimension(ped, s.dim)
     setElementSyncer(ped, s.host, true)
-    setElementData(ped, "dyom:traffic", { kind = "ped", heading = rot, curNode = curNode, nextNode = nextNode }, true, "deny")
+    DyomData.set(ped, "dyom:traffic", { kind = "ped", heading = rot, curNode = curNode, nextNode = nextNode })
 
     return { ped = ped }
 end

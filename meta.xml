@@ -21,6 +21,7 @@
  <script src="modules/wanted.lua" type="shared" />
  <script src="modules/traffic.lua" type="shared" />
  <script src="modules/cameras.lua" type="shared" />
+ <script src="server/server_data.lua" type="server" />
  <script src="server/server_vehicle_trunk.lua" type="server" />
  <script src="modules/mission_zip.lua" type="server" />
  <script src="client/editor_skin_names.lua" type="shared" />
@@ -41,6 +42,7 @@
  <script src="modules/enex_data.lua" type="server" />
  <script src="server/server_enex.lua" type="server" />
  <script src="server/server_garages.lua" type="server" />
+ <script src="client/data_snapshot.lua" type="client" />
  <script src="client/input_mode.lua" type="client" />
  <script src="client/editor_workflow.lua" type="client" />
  <script src="legacy/legacy_data.lua" type="server" />

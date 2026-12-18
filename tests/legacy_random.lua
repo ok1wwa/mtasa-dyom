@@ -42,6 +42,7 @@ function DyomCore.startForLobby(p,m)
     DyomCore.running[p]=m
     events["dyom:started"]()
 end
+dofile("server/server_data.lua")
 dofile("server/server_legacy_random.lua")
 dofile("client/legacy_random.lua")
 local R=DyomRandom

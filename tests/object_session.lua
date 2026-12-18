@@ -12,6 +12,7 @@ function getElementInterior() return 0 end
 function triggerClientEvent() end
 DyomOptions={}
 DyomObjects={getMissionObjects=function(m) return m.objs end}
+dofile("server/server_data.lua")
 dofile("server/server_objects.lua")
 local O=DyomObjects
 local host={kind="player"}

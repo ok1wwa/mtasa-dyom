@@ -6,6 +6,7 @@ function hash(_,s) return s end
 DyomCore={running={},clean=function(m) return m end}
 dofile("modules/options.lua")
 dofile("tests/support/session.lua")
+dofile("server/server_data.lua")
 dofile("server/server_legacy.lua")
 local L=DyomLegacy
 local bytes

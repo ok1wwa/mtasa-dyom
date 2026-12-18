@@ -26,13 +26,13 @@ function setPedAnimation(ped, ...)
         local block, anim, time, loop, updatePosition, interruptable, freezeLast = ...
         if block and anim then
             animSerial = animSerial + 1
-            setElementData(ped, "dyom:anim", {
+            DyomData.set(ped, "dyom:anim", {
                 b = block, a = anim, t = tonumber(time) or -1,
                 l = loop ~= false, u = updatePosition ~= false, i = interruptable ~= false, f = freezeLast ~= false,
                 s = getTickCount(), n = animSerial,
-            }, true, "deny")
+            })
         elseif getElementData(ped, "dyom:anim") then
-            removeElementData(ped, "dyom:anim")
+            DyomData.remove(ped, "dyom:anim")
         end
     end
     return ok
@@ -40,7 +40,7 @@ end
 
 -- a spawn or a death ends whatever animation was stored
 local function clearAnim()
-    if getElementData(source, "dyom:anim") then removeElementData(source, "dyom:anim") end
+    if getElementData(source, "dyom:anim") then DyomData.remove(source, "dyom:anim") end
 end
 addEventHandler("onPlayerSpawn", root, clearAnim)
 addEventHandler("onPlayerWasted", root, clearAnim)
@@ -176,7 +176,7 @@ local function updateTarget(s, ped, players, load, eligible)
     if not enemy then best = nil end
     if best ~= current then targetSince[ped] = now end
     if best ~= current then
-        if best then setElementData(ped, "dyom:target", best, true, "deny") else removeElementData(ped, "dyom:target") end
+        if best then DyomData.set(ped, "dyom:target", best) else DyomData.remove(ped, "dyom:target") end
     end
     return best
 end
@@ -331,7 +331,7 @@ end, 500, 0)
 
 addEventHandler("onPedWasted", root, function()
     if dormant[source] then dormant[source] = nil end
-    if getElementData(source, "dyom:target") then removeElementData(source, "dyom:target") end
+    if getElementData(source, "dyom:target") then DyomData.remove(source, "dyom:target") end
 end)
 
 -------------------------------------------------------------------------------

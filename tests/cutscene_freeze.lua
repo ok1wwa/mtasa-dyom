@@ -41,6 +41,7 @@ _G.getPedWeaponSlot = function() return 0 end
 _G.setPedWeaponSlot = function() end
 _G.setElementData = function() end
 _G.removeElementData = function() end
+dofile("server/server_data.lua")
 _G.setElementCollisionsEnabled = function() end
 _G.getElementVelocity = function() return 0, 0, 0 end
 _G.getElementAngularVelocity = function() return 0, 0, 0 end

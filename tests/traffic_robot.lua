@@ -221,7 +221,13 @@ for _,fn in ipairs(handlers.onClientVehicleCollision) do source = hit; fn(queue[
 hit.vx,hit.vy = 0.1,0.05            -- the push
 run(1)
 assert(hit.vx == 0.1 and hit.vy == 0.05,"while rammed the robot does not hold the car")
-hit.vx,hit.vy = 0,0
+hit.vx,hit.vy,hit.az = 0,0,0
+-- gravity and tyre friction, which this 2-D simulation lacks, keep the pushed car on the road (it may be on a
+-- slope) and stop it spinning on with the turn rate it had when it was hit
+from,to,side=P.nearestCarLane(hit.x,hit.y,hit.rz)
+road=P.carSegment(from,to,side)
+_,_,height=P.segPoint(road,P.segProject(road,hit.x,hit.y))
+hit.z=height+0.6
 run(8)
 assert(speed(hit) > 2 and P.nearestCarLane(hit.x,hit.y,hit.rz),"drives on along a lane afterwards")
 print("Traffic robot: red lights, players, queues, two minutes of driving, smooth turns and rams passed.")

@@ -21,6 +21,7 @@ function getElementPosition(e) return 0, 0, 0 end
 function getElementInterior() return 0 end
 function getDistanceBetweenPoints2D() return 0 end
 local update = assert((loadstring or load)(chunk, "server/server.lua parts", "t", _G))(DyomOptions, function() end)
+dofile("server/server_data.lua")
 dofile("server/server_retry.lua")
 local R = DyomRetry
 

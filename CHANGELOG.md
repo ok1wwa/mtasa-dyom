@@ -5,6 +5,13 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Mission data only to the mission's players
+- Mission element data (actor tasks, car routes, health bars, object state, police and traffic data...) now uses MTA's "subscribe" mode: only the host and partners of that mission receive it, instead of every player on the server. Players who join the server no longer download the data of every running mission either.
+- New server/server_data.lua (DyomData.set / DyomData.remove) replaces the 86 direct setElementData / removeElementData calls for mission keys. Data outside any mission (for example a trunk weapon variant in freeroam) is still broadcast, and clients still may not change any of it.
+- A partner who rejoins a running mission is subscribed and gets the current values in one event (client/data_snapshot.lua); a partner who leaves stops getting updates and has their copy cleared.
+- Server-only keys (dyom:trafficHost, dyom:airHold) and dyom:version are unchanged.
+- New test: tests/data_subscribers.lua. tests/traffic_robot.lua: the rammed car now gets gravity and friction in the simulation (it failed about 1 run in 30 since faster traffic put the car on slopes and mid-turn).
+
 ### Legacy driving, chases and traffic speed
 - Legacy route cars follow DYOM's driving styles properly: safe (72 km/h), normal (108 km/h) and fast (144 km/h) now also pull away harder (3.5 / 4.8 / 6 m/s²), and the cars take corners harder (7.5 m/s² sideways).
 - Route corners are rounded into curves (about 12 m radius, less on short legs), so a car no longer slows to a crawl at every route point; the end point and a loop's first point stay exact.

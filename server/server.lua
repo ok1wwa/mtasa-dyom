@@ -84,6 +84,24 @@ local function audience(s)
     return #players == 1 and s.player or players
 end
 
+-- Mission element data goes only to the mission's own players (server/server_data.lua): a player's data to the
+-- players of their mission, anything else to the players of the mission whose dimension it is in.
+DyomData.setAudience(function(el)
+    local s
+    if getElementType(el) == "player" then
+        s = busy(el)
+    else
+        local dim = getElementDimension(el)
+        for _,r in pairs(running) do
+            if r.dim == dim then s = r; break end
+        end
+    end
+    if not s or not isElement(s.player) then return nil end
+    local players = {s.player}
+    for _,guest in ipairs(s.members or {}) do players[#players+1] = guest end
+    return players
+end)
+
 local function shareMarker(s,el,visible)
     for _,guest in ipairs(s.members or {}) do setElementVisibleTo(el,guest,visible) end
 end
@@ -643,7 +661,7 @@ local function setActorGroup(s,actor,group)
             break
         end
     end
-    setElementData(actor,"dyom:group",group,true,"deny")
+    DyomData.set(actor,"dyom:group",group)
     -- an enemy now: it notices players nearby (and drops the rest of its sequence) like any enemy
     s.alerted[actor] = nil
 end
@@ -651,7 +669,7 @@ end
 local function clearActorStep(actor,state)
     if not state.current then return end
     if state.current.kind=="animation" then actorAnimation(actor) end
-    removeElementData(actor,"dyom:actionStep")
+    DyomData.remove(actor,"dyom:actionStep")
     state.current,state.points,state.point,state.deadline,state.watch = nil,nil,nil,nil,nil
 end
 
@@ -665,8 +683,8 @@ end
 local function publishActorPoint(actor,state)
     local point = state.points[state.point]
     local continues = state.point < #state.points or (state.current.loop and #state.points>1)
-    setElementData(actor,"dyom:actionStep",{kind="move",path={point},speed=state.current.speed,
-        continues=continues,tight=D.tightActorPoint(state.points,state.point,state.current.loop,getElementInterior(actor))},true,"deny")
+    DyomData.set(actor,"dyom:actionStep",{kind="move",path={point},speed=state.current.speed,
+        continues=continues,tight=D.tightActorPoint(state.points,state.point,state.current.loop,getElementInterior(actor))})
     state.sentPoint = point
 end
 
@@ -747,12 +765,12 @@ local function updateActorActions(mission,actor,state,now)
     elseif step.kind=="jump" then
         -- the syncing client presses the jump control once (client/actors.lua); the step ends after the landing
         actorAnimation(actor)
-        setElementData(actor,"dyom:actionStep",{kind="jump",forward=step.forward and true or false,id=now},true,"deny")
+        DyomData.set(actor,"dyom:actionStep",{kind="jump",forward=step.forward and true or false,id=now})
         state.deadline = now+1600
     elseif step.kind=="animation" then
         local duration = math.floor(step.seconds*1000+0.5)
         if actorAnimation(actor,step.block,step.anim,duration,step.loop,false,false,false) then
-            setElementData(actor,"dyom:actionStep",{kind="animation"},true,"deny")
+            DyomData.set(actor,"dyom:actionStep",{kind="animation"})
             state.deadline = now+duration
         else
             msg(mission.player,("Could not play animation %s / %s. Skipping action %d."):format(step.block,step.anim,state.index))
@@ -862,12 +880,12 @@ local function clearCur(s)
     s.pickupPointers, s.markDrop, s.objectiveInteract = {}, nil, nil
     if isElement(s.animationActor) then
         actorAnimation(s.animationActor)
-        removeElementData(s.animationActor,"dyom:scriptedAnim")
+        DyomData.remove(s.animationActor,"dyom:scriptedAnim")
     end
     s.animationActor = nil
-    if isElement(s.routeActor) then removeElementData(s.routeActor,"dyom:route") end
+    if isElement(s.routeActor) then DyomData.remove(s.routeActor,"dyom:route") end
     s.routeActor = nil
-    if isElement(s.boardActor) then removeElementData(s.boardActor,"dyom:board") end
+    if isElement(s.boardActor) then DyomData.remove(s.boardActor,"dyom:board") end
     s.boardActor = nil
     for _, el in ipairs(s.cur) do if isElement(el) then destroyElement(el) end end
     for _, t in ipairs(s.objTimers) do if isTimer(t) then killTimer(t) end end
@@ -889,7 +907,7 @@ local function track(s, list, el, interior)
         local kind = getElementType(el)
         local snap = kind == "ped" and "ped" or kind == "pickup" and "pickup"
             or (kind == "marker" and (getMarkerType(el) == "cylinder" or getMarkerType(el) == "checkpoint") and "marker") or nil
-        if snap then setElementData(el,"dyom:snap",snap,true,"deny") end
+        if snap then DyomData.set(el,"dyom:snap",snap) end
     end
     return el
 end
@@ -900,7 +918,7 @@ local function arrow(s, list, el, offset, r, g, b, size)
     local marker = track(s,list,createMarker(x,y,z+offset,"arrow",size or 1,r,g,b,210,s.player),getElementInterior(el))
     if marker and getElementType(el) ~= "colshape" then
         attachElements(marker,el,0,0,offset)
-        setElementData(marker,"dyom:arrowOffset",offset,true,"deny")
+        DyomData.set(marker,"dyom:arrowOffset",offset)
     end
     return marker
 end
@@ -1230,35 +1248,35 @@ local function startActor(s, data)
         end
     end
     if data.customWeapon and not data.randomWeapon then
-        setElementData(ped,"dyom:weaponVariant",{s.dim,data.customWeapon},true,"deny")
+        DyomData.set(ped,"dyom:weaponVariant",{s.dim,data.customWeapon})
     end
     if data.customModel and not data.randomSkin then
-        setElementData(ped,"dyom:missionModel",{s.dim,data.customModel,data.model},true,"deny")
+        DyomData.set(ped,"dyom:missionModel",{s.dim,data.customModel,data.model})
     end
     DyomPedSync.initial(ped,s)
     setStartHealth(ped,data.health)
     -- actors deal reduced damage to players (client/legacy_player.lua applies it): legacy missions use their own
     -- scale (server_legacy.lua), missions from the editor D.actorDamage
     local damageScale = s.m.legacyInfo and tonumber(s.m.legacyInfo.damageScale) or D.actorDamage
-    if damageScale and damageScale < 1 then setElementData(ped,"dyom:damageScale",damageScale,true,"deny") end
+    if damageScale and damageScale < 1 then DyomData.set(ped,"dyom:damageScale",damageScale) end
     -- must-survive actors take less damage from actors (client/actor_flags.lua)
-    if data.mustSurvive or (tonumber(data.survive) or 0) > 0 then setElementData(ped,"dyom:guarded",true,true,"deny") end
+    if data.mustSurvive or (tonumber(data.survive) or 0) > 0 then DyomData.set(ped,"dyom:guarded",true) end
     if data.weapon > 0 and data.ammo > 0 then
         giveWeapon(ped,data.weapon,data.ammo,true)
         setPedWeaponSlot(ped,getSlotFromWeapon(data.weapon))
     end
     for _, stat in ipairs(D.statSkills) do setPedStat(ped,stat,D.skillPresets[data.shootPreset] or data.shoot) end
     if data.dual then setPedStat(ped,D.dualStats[data.weapon],1000) end
-    setElementData(ped,"dyom:group",data.group,true,"deny")
-    setElementData(ped,"dyom:ai",{behaviour=data.behaviour,fightRivals=data.fightRivals,
+    DyomData.set(ped,"dyom:group",data.group)
+    DyomData.set(ped,"dyom:ai",{behaviour=data.behaviour,fightRivals=data.fightRivals,
         attackRadius=data.attackRadius,sightMode=data.sightMode,coneAngle=data.coneAngle,alertSeconds=data.alertSeconds,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,driveMode=data.driveMode,
         routeFirst=data.routeFirst or nil,
-        home={data.x,data.y,data.z},path=data.behaviour=="PATROL" and D.waypoints(data.patrolPath) or nil},true,"deny")
-    setElementData(ped,"dyom:accuracy",data.accuracy,true,"deny")
-    if data.headshot and data.headshot ~= "normal" then setElementData(ped,"dyom:headshot",data.headshot,true,"deny") end
-    setElementData(ped,"dyom:vehicleFire",data.vehicleFire,true,"deny")
-    setElementData(ped,"dyom:follow",data.follow,true,"deny")
-    if data.bar then setElementData(ped,"dyom:healthbar",{data.name,data.health},true,"deny") end
+        home={data.x,data.y,data.z},path=data.behaviour=="PATROL" and D.waypoints(data.patrolPath) or nil})
+    DyomData.set(ped,"dyom:accuracy",data.accuracy)
+    if data.headshot and data.headshot ~= "normal" then DyomData.set(ped,"dyom:headshot",data.headshot) end
+    DyomData.set(ped,"dyom:vehicleFire",data.vehicleFire)
+    DyomData.set(ped,"dyom:follow",data.follow)
+    if data.bar then DyomData.set(ped,"dyom:healthbar",{data.name,data.health}) end
     -- the sequence or the animation may start later, at a chosen objective
     local startAt = tonumber(data.actionStart) or 0
     local waiting = startAt > (s.idx or 0)
@@ -1300,7 +1318,7 @@ local function startActor(s, data)
             attachElements(ped,vehicle,data.glueX,data.glueY,data.glueZ,data.glueRx,data.glueRy,data.glueRz)
             -- attaching can put the weapon away: equip it again
             if data.weapon > 0 and data.ammo > 0 then setPedWeaponSlot(ped,getSlotFromWeapon(data.weapon)) end
-            setElementData(ped,"dyom:glued",{vehicle=vehicle,rz=data.glueRz,weapon=data.weapon},true,"deny")
+            DyomData.set(ped,"dyom:glued",{vehicle=vehicle,rz=data.glueRz,weapon=data.weapon})
         elseif not s.restoring then
             return nil
         end
@@ -1336,15 +1354,15 @@ local function startVehicle(s, data)
     local vehicle = track(s,s.all,createVehicle(data.model,data.x,data.y,data.z,0,0,data.rot),data.interior)
     if not vehicle then return nil end
     if data.customModel then
-        setElementData(vehicle,"dyom:missionModel",{s.dim,data.customModel,data.model},true,"deny")
+        DyomData.set(vehicle,"dyom:missionModel",{s.dim,data.customModel,data.model})
     end
     setElementHealth(vehicle,D.vehicleHealth(data.hp))
-    if data.bar then setElementData(vehicle,"dyom:healthbar",{data.name,D.vehicleHealth(data.hp)},true,"deny") end
+    if data.bar then DyomData.set(vehicle,"dyom:healthbar",{data.name,D.vehicleHealth(data.hp)}) end
     setVehicleLocked(vehicle,data.locked)
     setVehicleDamageProof(vehicle,data.proof)
     if data.explosions then setVehicleFuelTankExplodable(vehicle,false) end
     if data.bullets or data.explosions or data.tyres or data.proof then
-        setElementData(vehicle,"dyom:protection",{data.bullets,data.explosions,data.tyres,data.proof},true,"deny")
+        DyomData.set(vehicle,"dyom:protection",{data.bullets,data.explosions,data.tyres,data.proof})
     end
     D.applyVehiclePaint(vehicle,data)
     D.applyVehicleParts(vehicle,data)
@@ -1358,7 +1376,7 @@ local function stopVehicleRoute(s,vehicle,brake)
     if route then
         s.vehicleRoutes[vehicle] = nil
         if isElement(vehicle) then
-            removeElementData(vehicle,"dyom:vehiclePath")
+            DyomData.remove(vehicle,"dyom:vehiclePath")
             if brake and not isVehicleBlown(vehicle) then
                 local _,_,vertical = getElementVelocity(vehicle)
                 setElementVelocity(vehicle,0,0,vertical)
@@ -1376,19 +1394,19 @@ end
 local function publishVehicleSegment(vehicle,route)
     local index = route.index
     if route.robot and route.chase then
-        return setElementData(vehicle,"dyom:vehiclePath",{robot=true,chase=route.chase,target=route.target,
-            limit=route.limit,air=route.air},true,"deny")
+        return DyomData.set(vehicle,"dyom:vehiclePath",{robot=true,chase=route.chase,target=route.target,
+            limit=route.limit,air=route.air})
     end
     if route.robot then
         -- legacy missions: the vehicle itself is moved along the whole path by its syncer client
-        return setElementData(vehicle,"dyom:vehiclePath",{robot=true,points=route.points,loop=route.loop,startedAt=route.startedAt,
-            limit=route.limit,air=route.air,drive=route.drive},true,"deny")
+        return DyomData.set(vehicle,"dyom:vehiclePath",{robot=true,points=route.points,loop=route.loop,startedAt=route.startedAt,
+            limit=route.limit,air=route.air,drive=route.drive})
     end
-    return setElementData(vehicle,"dyom:vehiclePath",{
+    return DyomData.set(vehicle,"dyom:vehiclePath",{
         from=route.from,goal=route.points[index],
         nextPoint=route.points[index+1] or (route.loop and route.points[1]),
         limit=route.limit,air=route.air,
-    },true,"deny")
+    })
 end
 
 local function setVehicleRoute(s,vehicle,data)
@@ -1536,7 +1554,7 @@ local function holdOnObjects(s,peds)
                         break
                     end
                 end
-                if onObject then setElementData(ped,"dyom:hold",true,true,"deny")
+                if onObject then DyomData.set(ped,"dyom:hold",true)
                 else setElementFrozen(ped,false) end
             end
         end
@@ -1545,7 +1563,7 @@ end
 
 local function releaseHold(ped)
     if isElement(ped) and getElementData(ped,"dyom:hold") then
-        removeElementData(ped,"dyom:hold")
+        DyomData.remove(ped,"dyom:hold")
         setElementFrozen(ped,false)
     end
 end
@@ -1716,7 +1734,7 @@ local function assignFollowers(s)
             and (group == "follow" or (group == "friend" and row.behaviour == "ALLY_FOLLOW")) then
             if s.followAssign[ped] ~= leader then
                 s.followAssign[ped] = leader
-                setElementData(ped,"dyom:followPlayer",leader,true,"deny")
+                DyomData.set(ped,"dyom:followPlayer",leader)
             end
         else
             s.followAssign[ped] = nil
@@ -1767,8 +1785,8 @@ local function updateFollowerVehicles(s)
             end
             if target ~= s.followBoard[ped] then
                 s.followBoard[ped] = target
-                if target then setElementData(ped,"dyom:followBoard",{vehicle=target,speed="run"},true,"deny")
-                else removeElementData(ped,"dyom:followBoard") end
+                if target then DyomData.set(ped,"dyom:followBoard",{vehicle=target,speed="run"})
+                else DyomData.remove(ped,"dyom:followBoard") end
             end
         end
     end
@@ -1935,7 +1953,7 @@ local function startTailRoute(s,target,vehicle,distance)
     local radians = math.rad(heading)
     local goal = {x-math.sin(radians)*distance,y+math.cos(radians)*distance,vehicle}
     s.routeActor = driver
-    setElementData(driver,"dyom:route",goal,true,"deny")
+    DyomData.set(driver,"dyom:route",goal)
     return true
 end
 
@@ -2032,7 +2050,7 @@ local function parkGuestsAtCamera(s, x, y, z, interior)
             setElementFrozen(guest,true)
             setElementInterior(guest,interior or 0)
             setElementPosition(guest,x+i*0.5,y,z,true)
-            setElementData(guest,"dyom:parked",true,true,"deny")   -- actors ignore it (client/actors.lua)
+            DyomData.set(guest,"dyom:parked",true)   -- actors ignore it (client/actors.lua)
         end
     end
 end
@@ -2062,7 +2080,7 @@ local function parkHostAtCamera(s, x, y, z, interior)
         setPedWeaponSlot(p,0)
         setElementAlpha(p,0)
         setPlayerNametagShowing(p,false)
-        setElementData(p,"dyom:parked",true,true,"deny")
+        DyomData.set(p,"dyom:parked",true)
     else
         -- the next cutscene films somewhere else: follow the camera (a short hop does not need a reload)
         local at = s.hostPark.at
@@ -2082,7 +2100,7 @@ local function returnHost(s)
     s.hostPark = nil
     local p = s.player
     if not isElement(p) then return end
-    removeElementData(p,"dyom:parked")
+    DyomData.remove(p,"dyom:parked")
     setElementCollisionsEnabled(p,true)
     setElementInterior(p,park.int)
     setElementAlpha(p,park.alpha or 255)
@@ -2108,7 +2126,7 @@ local function returnParkedGuests(s)
     local i = 0
     for guest,park in pairs(s.parked) do
         s.parked[guest] = nil
-        if isElement(guest) then removeElementData(guest,"dyom:parked") end
+        if isElement(guest) then DyomData.remove(guest,"dyom:parked") end
         if isElement(guest) and busy(guest) == s then
             i = i+1
             setElementCollisionsEnabled(guest,true)
@@ -2844,7 +2862,7 @@ function beginObjective(s)
             if getElementInterior(subject) ~= getElementInterior(car) then return failMission(s,"Actor and vehicle are in different interiors.") end
             if getVehicleOccupant(car,o.seat) then return failMission(s,"The selected seat is occupied.") end
             s.boardActor = subject
-            setElementData(subject,"dyom:board",{vehicle=car,speed=o.entrySpeed,seat=o.seat},true,"deny")
+            DyomData.set(subject,"dyom:board",{vehicle=car,speed=o.entrySpeed,seat=o.seat})
             monitor(s,o,function()
                 if not liveVehicle() then return false end
                 if subjectUnavailable() then return false end
@@ -2952,7 +2970,7 @@ function beginObjective(s)
             -- DYOM's teleport also hands out a weapon and sets the health, for every player here
             eachParticipant(s,function(player)
                 if not isElement(player) or isPedDead(player) then return end
-                if (o.skin or -1) >= 0 and s.m.player.customModel then removeElementData(player,"dyom:missionModel") end
+                if (o.skin or -1) >= 0 and s.m.player.customModel then DyomData.remove(player,"dyom:missionModel") end
                 if (o.skin or -1) >= 0 and getElementModel(player) ~= o.skin then
                     setElementModel(player,o.skin)
                 end
@@ -2979,7 +2997,7 @@ function beginObjective(s)
         if not actorAnimation(actor,o.block,o.anim,o.seconds*1000,o.animationLoop,false,false,o.animationLoop) then
             return failMission(s,"Animation name or block is invalid.")
         end
-        setElementData(actor,"dyom:scriptedAnim",true,true,"deny")
+        DyomData.set(actor,"dyom:scriptedAnim",true)
         s.animationActor = actor
         after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
     elseif kind == "animation" then
@@ -3065,9 +3083,9 @@ function beginObjective(s)
                 local car = getPedOccupiedVehicle(actor)
                 if car and getVehicleOccupant(car,0) == actor then setElementSyncer(car,s.player,true) end
             end
-            if o.task == "clear" then removeElementData(actor,"dyom:task")
-            else setElementData(actor,"dyom:task",{mode=o.task,path=D.waypoints(o.path),objective=s.idx,
-                loop=o.patrolLoop,speed=o.patrolSpeed},true,"deny") end
+            if o.task == "clear" then DyomData.remove(actor,"dyom:task")
+            else DyomData.set(actor,"dyom:task",{mode=o.task,path=D.waypoints(o.path),objective=s.idx,
+                loop=o.patrolLoop,speed=o.patrolSpeed}) end
         end
         after(s,kind == "dialogue" and o.seconds*1000 or 150,function() advance(p) end,s.objTimers)
     elseif kind == "playerRoute" then
@@ -3449,7 +3467,7 @@ restoreRetryPoint = function(s,point)
             setPedArmor(ped,state.armour)
             takeAllWeapons(ped)
             if state.weapon > 0 and state.ammo > 0 then giveWeapon(ped,state.weapon,state.ammo,true) end
-            if type(state.task) == "table" then setElementData(ped,"dyom:task",state.task,true,"deny") end
+            if type(state.task) == "table" then DyomData.set(ped,"dyom:task",state.task) end
             if state.actions then
                 s.actorActions[ped] = DyomRetry.resumeAction(state.actions,now)
             else
@@ -3550,7 +3568,7 @@ local function tryRescue(s,helper)
     local rescue = s.rescues[closest]
     closeRescue(s,closest)
     s.rescues[closest],s.downed[closest] = nil,nil
-    removeElementData(closest,"dyom:incapacitated")
+    DyomData.remove(closest,"dyom:incapacitated")
     rescue.state.health,rescue.state.armour,rescue.state.frozen,rescue.state.target = 50,0,false,closest
     restorePlayer(closest,rescue.state)
     refreshRescue(s)
@@ -3560,13 +3578,13 @@ end
 
 local function leaveGuest(s,p,restore,notify)
     Packages.clear(p,"run")
-    if s.m.player.customModel and isElement(p) then removeElementData(p,"dyom:missionModel") end
+    if s.m.player.customModel and isElement(p) then DyomData.remove(p,"dyom:missionModel") end
     if isElement(p) then DyomTrunk.setVariants(p,nil) end
     if s.pendingAssets then s.pendingAssets[p]=nil end
     revealGuest(s,p)
     if s.parked and s.parked[p] then
         s.parked[p] = nil
-        if isElement(p) then setElementCollisionsEnabled(p,true); setElementFrozen(p,false); removeElementData(p,"dyom:parked") end
+        if isElement(p) then setElementCollisionsEnabled(p,true); setElementFrozen(p,false); DyomData.remove(p,"dyom:parked") end
     end
     if s.glue and s.glue.player == p then releaseGlue(s) end
     if s.routeFollowers then releaseRouteFollower(s,p) end
@@ -3577,7 +3595,7 @@ local function leaveGuest(s,p,restore,notify)
     end
     closeRescue(s,p)
     s.downed[p],s.rescues[p] = nil,nil
-    if isElement(p) then removeElementData(p,"dyom:incapacitated") end
+    if isElement(p) then DyomData.remove(p,"dyom:incapacitated") end
     clearVehicleRules(s,p)
     s.playerNumbers[p] = nil
     s.assignedCars[p] = nil
@@ -3585,6 +3603,7 @@ local function leaveGuest(s,p,restore,notify)
     for i,guest in ipairs(s.members) do
         if guest == p then table.remove(s.members,i); break end
     end
+    DyomData.unsubscribePlayer(p)
     if isElement(p) then
         for _,list in ipairs({s.cur,s.all}) do
             for _,el in ipairs(list) do
@@ -3617,10 +3636,10 @@ function stopMission(p, restore, silent)
     if DyomGame.clearTools then DyomGame.clearTools(p) end
     running[p] = nil
     Assets.cancelReturns(s)
-    if s.m.player.customModel and isElement(p) then removeElementData(p,"dyom:missionModel") end
+    if s.m.player.customModel and isElement(p) then DyomData.remove(p,"dyom:missionModel") end
     if isElement(p) then DyomTrunk.setVariants(p,nil) end
     Packages.clear(p,"run")
-    if isElement(p) then removeElementData(p,"dyom:incapacitated") end
+    if isElement(p) then DyomData.remove(p,"dyom:incapacitated") end
     returnHost(s)
     releaseCutsceneMotion(s)
     stopVehicleRoutes(s)
@@ -3664,9 +3683,9 @@ local function spawnParticipant(s,p,offset)
     for _,id in pairs(pl.equipmentVariants or {}) do variants[#variants+1]=id end
     DyomTrunk.setVariants(p,variants[2] and variants or nil)
     if pl.customModel and not s.guestSkins[p] and not s.teleportSkin then
-        setElementData(p,"dyom:missionModel",{s.dim,pl.customModel,skin},true,"deny")
+        DyomData.set(p,"dyom:missionModel",{s.dim,pl.customModel,skin})
     elseif pl.customModel then
-        removeElementData(p,"dyom:missionModel")
+        DyomData.remove(p,"dyom:missionModel")
     end
     setElementFrozen(p,false)
     setPedWearingJetpack(p,false)
@@ -3767,10 +3786,10 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
         revealGuests(old)
         for _,guest in ipairs(old.members) do
             Packages.clear(guest,"run")
-            if old.m.player.customModel then removeElementData(guest,"dyom:missionModel") end
+            if old.m.player.customModel then DyomData.remove(guest,"dyom:missionModel") end
             DyomTrunk.setVariants(guest,nil)
             guests[guest] = nil
-            removeElementData(guest,"dyom:incapacitated")
+            DyomData.remove(guest,"dyom:incapacitated")
         end
         old.members = {}
         stopMission(p,false,true)
@@ -3999,7 +4018,7 @@ addEventHandler("onPlayerWasted", root, function()
     dropCarriedItems(s,player,pos)
     clearVehicleRules(s,player)
     if not availableTeammate(s,player) then return failMission(s,"No squad members are standing.") end
-    setElementData(player,"dyom:incapacitated",true,true,"deny")
+    DyomData.set(player,"dyom:incapacitated",true)
     local rescue = {state=state,deadline=getTickCount()+25000}
     s.rescues[player] = rescue
     rescue.blip = track(s,s.all,createBlip(pos.x,pos.y,pos.z,0,2,255,90,90,255,0,99999,s.player),pos.interior)
@@ -4072,6 +4091,7 @@ function Assets.admit(s,p,entry,serial)
     s.guestSkins[p] = entry.skin
     guests[p] = s
     s.members[#s.members+1] = p
+    DyomData.subscribePlayer(p)   -- what the mission's elements already carry
     s.playerNumbers[p] = entry.number
     if s.pendingAssets then
         s.pendingAssets[p]=Assets.send(s,p)
@@ -4239,7 +4259,7 @@ DyomGame.on("dyom:snapGround",resourceRoot,function(el,newZ,newX,newY)
     if getElementType(el) == "pickup" and type(newX) == "number" and type(newY) == "number"
         and math.abs(newX-x) <= 1 and math.abs(newY-y) <= 1 then x,y = newX,newY end
     setElementPosition(el,x,y,newZ)
-    removeElementData(el,"dyom:snap")
+    DyomData.remove(el,"dyom:snap")
     local snap = s.snapObjective and s.snapObjective[el]
     if snap then
         s.zFix = s.zFix or {}

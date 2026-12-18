@@ -1650,7 +1650,7 @@ local function startMovement(s,vehId)
         local target = s.player
         local driver = getVehicleOccupant(vehicle,0)
         if isElement(driver) and getElementType(driver) == "ped" then
-            setElementData(driver,"dyom:chaseFar",true,true,"deny")
+            DyomData.set(driver,"dyom:chaseFar",true)
             if isElement(target) then setElementSyncer(driver,target,true) end
         end
         if isElement(target) then setElementSyncer(vehicle,target,true) end

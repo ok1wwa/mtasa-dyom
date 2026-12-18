@@ -62,7 +62,7 @@ local function createArrowFor(s, el, r, g, b, size, zOffset)
     setElementDimension(arrow, s.dim)
     setVisibility(arrow, s)
     attachElements(arrow, el, 0, 0, zOffset)
-    setElementData(arrow, "dyom:arrowOffset", zOffset, true, "deny")
+    DyomData.set(arrow, "dyom:arrowOffset", zOffset)
     return arrow
 end
 
@@ -328,7 +328,7 @@ local function spawnObjectEntry(s, id, spec, noMove)
     }
     s.objects[id] = entry
 
-    setElementData(el, "dyom:mapObj", {
+    DyomData.set(el, "dyom:mapObj", {
         id = id,
         name = spec.name,
         breakable = spec.breakable == true,
@@ -338,10 +338,10 @@ local function spawnObjectEntry(s, id, spec, noMove)
         -- DYOM missions: a door model swings open when pushed, as in DYOM (client/objects.lua); not one that
         -- moves along a route or rides on a car
         door = (s.m and s.m.legacy and not spec.move and (spec.car or 0) == 0) or nil,
-    }, true, "deny")
+    })
 
     if spec.breakable and spec.bar then
-        setElementData(el, "dyom:objHealthbar", { spec.name, entry.hp, entry.maxHp }, true, "deny")
+        DyomData.set(el, "dyom:objHealthbar", { spec.name, entry.hp, entry.maxHp })
     end
 
     if spec.arrow then
@@ -387,15 +387,15 @@ local function breakMissionObject(s, entry, killer)
     local el = entry.el
     if isElement(el) then
         local x, y, z = getElementPosition(el)
-        removeElementData(el, "dyom:objHealthbar")
-        setElementData(el, "dyom:mapObj", {
+        DyomData.remove(el, "dyom:objHealthbar")
+        DyomData.set(el, "dyom:mapObj", {
             id = entry.id,
             name = entry.spec.name,
             breakable = true,
             hp = 0,
             maxHp = entry.maxHp,
             broken = true,
-        }, true, "deny")
+        })
 
         local aud = sessionAudience(s)
         if #aud > 0 then
@@ -495,9 +495,9 @@ function O.restoreRunState(host,rows,stage)
                 if spec.move then startObjectMove(s,entry,state.move) end
                 local data = getElementData(entry.el,"dyom:mapObj")
                 data.hp = state.hp
-                setElementData(entry.el,"dyom:mapObj",data,true,"deny")
+                DyomData.set(entry.el,"dyom:mapObj",data)
                 if spec.breakable and spec.bar then
-                    setElementData(entry.el,"dyom:objHealthbar",{spec.name,entry.hp,entry.maxHp},true,"deny")
+                    DyomData.set(entry.el,"dyom:objHealthbar",{spec.name,entry.hp,entry.maxHp})
                 end
             end
         end
@@ -563,7 +563,7 @@ local function beginObjectObjective(s, idx, o)
         rawTriggerClient(aud, "dyom:objObjective", resourceRoot, "shootObject", el, idx, { hits = o.hits or 1 })
     elseif o.type == "destroyObject" then
         -- Always display healthbar during a Destroy object objective
-        setElementData(el, "dyom:objHealthbar", { entry.spec.name, entry.hp, entry.maxHp }, true, "deny")
+        DyomData.set(el, "dyom:objHealthbar", { entry.spec.name, entry.hp, entry.maxHp })
         s.lastObjObjective = { "destroyObject", el, idx, {} }
         rawTriggerClient(aud, "dyom:objObjective", resourceRoot, "destroyObject", el, idx, {})
     elseif o.type == "touchObject" then
@@ -629,7 +629,7 @@ DyomGame.on("dyom:objHit", resourceRoot, function(el, damage, weapon)
         if foundEntry.hp <= 0 then
             breakMissionObject(s, foundEntry, client)
         elseif foundEntry.spec.bar or (s.curObj and s.curObj.type == "destroyObject" and s.curTargetId == foundEntry.id) then
-            setElementData(el, "dyom:objHealthbar", { foundEntry.spec.name, foundEntry.hp, foundEntry.maxHp }, true, "deny")
+            DyomData.set(el, "dyom:objHealthbar", { foundEntry.spec.name, foundEntry.hp, foundEntry.maxHp })
         end
     end
 end)

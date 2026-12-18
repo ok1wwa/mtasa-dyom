@@ -42,6 +42,7 @@ function setVehicleEngineState(v,on) v.engine=on end
 function getElementVelocity() return 0.3,0.2,-0.1 end
 function setElementVelocity(v,x,y,z) v.vel={x,y,z} end
 function setElementData(e,k,val) e[k]=val end
+dofile("server/server_data.lua")
 dofile("server/server_vehicle_water.lua")
 local friend={kind="ped",["dyom:group"]="friend"}
 car.seats={[0]=enemy,[1]=friend,[2]=player}

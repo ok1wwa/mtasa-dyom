@@ -24,6 +24,7 @@ function triggerClientEvent(_,event,_,id,kind)
 end
 dofile("modules/traffic.lua")
 dofile("tests/support/session.lua")
+dofile("server/server_data.lua")
 dofile("server/server_traffic.lua")
 local host,guest={x=200},{x=2}
 DyomTraffic._onMissionValidated({objectives={{type="wait"},{type="setTraffic",trafficEnabled=false},

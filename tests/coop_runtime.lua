@@ -102,6 +102,7 @@ function triggerClientEvent(p,event,_,...)
     assert(p==localPlayer and event=="dyom:doorLanding")
     landing={...}
 end
+dofile("server/server_data.lua")
 dofile("server/server_enex.lua")
 DyomEnex.start({dim=1})
 -- standing in the arrow and pressing E (client/enex.lua sends dyom:enexUse)

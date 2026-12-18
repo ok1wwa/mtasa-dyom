@@ -1,4 +1,5 @@
 local events=assert(loadfile("tests/support/coop_server.lua"))()
+dofile("server/server_data.lua")
 dofile("server/server_legacy.lua")
 local path="legacy/Example.DaT"
 local files={[path]=true,[path..".deleted"]=true}

@@ -12,8 +12,8 @@ function T.setVariants(player,tag)
     end
     if T.variants[player]==tag then return end
     T.variants[player]=tag
-    if tag then setElementData(player,"dyom:weaponVariant",tag,true,"deny")
-    else removeElementData(player,"dyom:weaponVariant") end
+    if tag then DyomData.set(player,"dyom:weaponVariant",tag)
+    else DyomData.remove(player,"dyom:weaponVariant") end
 end
 
 function T.replaceVariant(player,slot,item)
@@ -39,10 +39,10 @@ local function visibleState(trunk)
     for _,slot in ipairs(trunk.slots) do
         if contents(slot) then empty = false; break end
     end
-    setElementData(trunk.vehicle,T.dataKey,{
+    DyomData.set(trunk.vehicle,T.dataKey,{
         marker=trunk.marker and (not empty or not trunk.hideEmpty),
         locked=trunk.locked,
-    },true,"deny")
+    })
 end
 
 local function sendSlots(trunk)

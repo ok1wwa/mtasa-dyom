@@ -73,7 +73,7 @@ DyomGame.on("dyom:cameraSpotted",resourceRoot,function(id)
                             local x,y,z = getElementPosition(actor)
                             if getDistanceBetweenPoints3D(x,y,z,def.x,def.y,def.z) <= radius then
                                 DyomCore.alert(s,actor)
-                                setElementData(actor,"dyom:alarm",{n=s.alarmCounter,seconds=seconds,radius=radius},true,"deny")
+                                DyomData.set(actor,"dyom:alarm",{n=s.alarmCounter,seconds=seconds,radius=radius})
                             end
                         end
                     end

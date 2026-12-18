@@ -309,7 +309,7 @@ function C.stopPlayback(vehicle, brake, clearData)
             setElementVelocity(vehicle, 0, 0, vz)
         end
         if clearData and getElementData(vehicle, "dyom:vehiclePath") ~= nil then
-            removeElementData(vehicle, "dyom:vehiclePath")
+            DyomData.remove(vehicle, "dyom:vehiclePath")
         end
     end
     return true

@@ -26,6 +26,7 @@ DyomCore={after=function(_,ms) delay=ms end}
 DyomAudio={stop=noop}
 dofile("modules/options.lua")
 dofile("tests/support/session.lua")
+dofile("server/server_data.lua")
 dofile("server/server_legacy.lua")
 local walk={type="legacyWalk",path="10,0,0",gait=1}
 local s={m={objectives={walk,{type="cutscene"}}},idx=1}

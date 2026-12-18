@@ -12,6 +12,7 @@ DyomCore={running={},clean=function(m) return m end}
 dofile("modules/options.lua"); dofile("legacy/legacy_data.lua"); dofile("modules/carrec.lua"); dofile("modules/carrec_build.lua")
 dofile("modules/objects.lua"); dofile("modules/enex_data.lua"); dofile("modules/cameras.lua"); dofile("vehicles/vehicle_colors.lua")
 dofile("tests/support/session.lua")
+dofile("server/server_data.lua")
 dofile("server/server_legacy.lua")
 local bytes = dofile("tests/support/legacy_sample.lua")("DYOM3.dat")
 if not bytes then print("Skipped: set DYOM_SAMPLES to a folder with DYOM3.dat"); return end

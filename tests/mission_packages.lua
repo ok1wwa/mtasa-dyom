@@ -78,6 +78,7 @@ dofile("client/editor_skin_names.lua")
 function getValidPedModels() return {312,0,1} end
 function getVehicleNameFromModel(id) return id==411 and "Infernus" or nil end
 function getWeaponNameFromID(id) return "Item "..id end
+dofile("server/server_data.lua")
 dofile("server/server_mission_packages.lua")
 DyomObjects = {decode=function() return {{sound={url="audio:generator.wav"}}} end}
 local P = DyomPackages

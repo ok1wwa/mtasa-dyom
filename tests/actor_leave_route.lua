@@ -1,6 +1,7 @@
 -- Run from the repository root with Lua 5.1.
 local events,_,timers = dofile("tests/support/coop_server.lua")
 dofile("modules/carrec.lua")
+dofile("server/server_data.lua")
 dofile("server/server_carrec.lua")
 dofile("vehicles/vehicle_doors.lua")
 dofile("server/server_vehicle_exit.lua")

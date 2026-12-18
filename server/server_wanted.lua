@@ -260,12 +260,12 @@ local function createPoliceVehicleAt(s, target, sx, sy, sz, rot)
             -- 3+ stars: car crews carry an MP5 for drive-bys at the player's car (client/wanted_ai.lua)
             if s.stars >= 3 then giveWeapon(ped, 29, 500, true) end
             warpPedIntoVehicle(ped, veh, seat)
-            setElementData(ped, "dyom:police", {
+            DyomData.set(ped, "dyom:police", {
                 tier = s.stars,
                 accuracy = tier.accuracy,
                 isHeli = false,
                 seat = seat,
-            }, true, "deny")
+            })
             copToSession[ped] = s
             unit.peds[#unit.peds + 1] = ped
         end
@@ -293,12 +293,12 @@ local function createFootCopAt(s, target, sx, sy, sz, rot)
     setElementSyncer(ped, s.host, true)
     local wep = randomChoice(tier.weapons)
     giveWeapon(ped, wep, 500, true)
-    setElementData(ped, "dyom:police", {
+    DyomData.set(ped, "dyom:police", {
         tier = s.stars,
         accuracy = tier.accuracy,
         isHeli = false,
         foot = true,
-    }, true, "deny")
+    })
     copToSession[ped] = s
 
     return {
@@ -336,12 +336,12 @@ local function spawnPoliceHeli(s, tier)
             setElementSyncer(ped, s.host, true)
             giveWeapon(ped, randomChoice(tier.weapons), 500, true)
             warpPedIntoVehicle(ped, veh, seat)
-            setElementData(ped, "dyom:police", {
+            DyomData.set(ped, "dyom:police", {
                 tier = s.stars,
                 accuracy = tier.accuracy,
                 isHeli = true,
                 seat = seat,
-            }, true, "deny")
+            })
             copToSession[ped] = s
             unit.peds[#unit.peds + 1] = ped
         end

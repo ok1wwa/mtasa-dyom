@@ -1,3 +1,4 @@
+dofile("server/server_data.lua")
 dofile("server/server_retry.lua")
 local R=DyomRetry
 local steps={{kind="move"},{kind="animation",seconds=8}}

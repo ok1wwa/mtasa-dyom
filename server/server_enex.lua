@@ -68,7 +68,7 @@ local function marker(session, dim, at, info)
     if not m then return end
     setElementInterior(m, at.int)
     setElementDimension(m, dim)
-    setElementData(m, "dyom:enex", info.to and "enter" or "exit",true,"deny")   -- client/enex.lua shows "E" there
+    DyomData.set(m, "dyom:enex", info.to and "enter" or "exit")   -- client/enex.lua shows "E" there
     session.markers[m] = info
 end
 

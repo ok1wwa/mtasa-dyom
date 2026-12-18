@@ -62,6 +62,7 @@ dofile("client/editor_skin_names.lua")
 function getVehicleNameFromModel(id) return id==411 and "Infernus" or nil end
 function getWeaponNameFromID(id) return "Item "..id end
 dofile("vehicles/vehicle_trunk.lua")
+dofile("server/server_data.lua")
 dofile("server/server_vehicle_trunk.lua")
 dofile("server/server_mission_packages.lua")
 dofile("server/server_library.lua")

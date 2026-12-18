@@ -55,6 +55,7 @@ end
 dofile("modules/options.lua")
 dofile("vehicles/vehicle_trunk.lua")
 dofile("tests/support/session.lua")
+dofile("server/server_data.lua")
 dofile("server/server_vehicle_trunk.lua")
 local T,D = DyomTrunk,DyomOptions
 
