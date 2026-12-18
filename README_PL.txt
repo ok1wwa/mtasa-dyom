@@ -79,6 +79,8 @@ Ustawienia i skróty
   Domyślnie jest wyłączony i może obniżyć liczbę klatek na sekundę.
   Obie opcje znajdziesz wyłącznie w ustawieniach menu głównego.
   Widok z oczu (First person) włączysz też komendą /fpp w misji.
+  Po włączeniu tej opcji suwak Pole widzenia (FPP) domyślnie pokazuje 120°.
+  Gra zapamiętuje osobne ustawienia dla pierwszej i trzeciej osoby.
   Rozglądaj się myszą pieszo i w samochodzie. Wzrok kierowcy wraca na drogę
   po 1,5 s bez ruchu myszy. Pasażer zachowuje wybrany kierunek.
   Przytrzymaj PPM, żeby celować, i strzelaj LPM. Przy zwykłej broni palnej widok

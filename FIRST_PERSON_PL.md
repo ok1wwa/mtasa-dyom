@@ -6,7 +6,9 @@ Włącz **Ustawienia → Widok z oczu** lub wpisz `/fpp`. Ponowne użycie komend
 
 [DyomView.head](client/view_settings.lua) odczytuje z aktualnego szkieletu głowę (8) i szyję (5). Odległość między nimi pozwala oszacować odsunięcie oczu. Dwa modele używające tego samego identyfikatora w różnych misjach mogą mieć inne proporcje. Dlatego pomiar jest wykonywany na bieżąco. Przy braku wiarygodnej pozycji głowy [kontroler FPP](client/first_person.lua) oddaje kamerę GTA. Przy braku pomiaru szyi korzysta z wartości domyślnej.
 
-Mysz obraca widok, a pochylenie jest ograniczone do ±80°. Wygładzanie obejmuje wysokość względem postaci i resetuje się po zmianie modelu lub dużym skoku pozycji. Kontroler sprawdza drogę od postaci do głowy oraz przestrzeń przed oczami. Przy przeszkodzie skraca odsunięcie lub wraca do GTA. Pole widzenia pochodzi z istniejącego ustawienia 70–120°.
+Mysz obraca widok, a pochylenie jest ograniczone do ±80°. Wygładzanie obejmuje wysokość względem postaci i resetuje się po zmianie modelu lub dużym skoku pozycji. Kontroler sprawdza drogę od postaci do głowy oraz przestrzeń przed oczami. Przy przeszkodzie skraca odsunięcie lub wraca do GTA.
+
+Domyślne pole widzenia w FPP wynosi **120°**. Po włączeniu widoku z oczu suwak **Pole widzenia (FPP)** w ustawieniach pozwala wybrać kąt od 70° do 120°. Gra zapisuje go oddzielnie od ustawienia dla trzeciej osoby.
 
 Kontroler ukrywa głowę tylko podczas rysowania własnej postaci. Po przetworzeniu animacji w `onClientPedsProcessed` zeruje skalę kości 5–8, zachowując ich pozycje. Przywraca zapisane macierze w `onClientHUDRender` lub przy zwolnieniu kamery. Dzięki temu FPP nie wywołuje krwawienia przez `setPedHeadless` i nie zmienia efektów rzeczywistych obrażeń.
 

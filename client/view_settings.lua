@@ -2,6 +2,7 @@
 DyomView = {min=70,max=120}
 local V = DyomView
 local original, current, saved, save, warn
+local firstFov, savedFirstFov
 
 -- Labels drawn after the world pass must follow the same viewport as the
 -- player sees. Other cameras and the normal HUD use unmodified coordinates.
@@ -43,16 +44,21 @@ local function apply(value)
     current = value
 end
 
+local function readFov(read,key)
+    local value = tonumber(read(key) or "")
+    if value and value>=V.min and value<=V.max then return math.floor(value+0.5) end
+end
+
 function V.start(read,write,message)
     save,warn = write,message
     original = {}
     for _,mode in ipairs({"player","vehicle","vehicle_max"}) do
         original[mode] = getCameraFieldOfView(mode)
     end
-    saved = tonumber(read("fov") or "")
-    if saved and saved>=V.min and saved<=V.max then
-        apply(math.floor(saved+0.5))
-    end
+    saved = readFov(read,"fov")
+    if saved then apply(saved) end
+    savedFirstFov = readFov(read,"firstPersonFov") or V.max
+    firstFov = savedFirstFov
     V.first = read("firstPerson")=="true"
     V.compact = read("compactHud")=="true"
     if V.compact then V.compact = V.enableHud(true) end
@@ -61,13 +67,21 @@ end
 function V.fov(value,preview)
     if value then
         value = math.max(V.min,math.min(V.max,math.floor(value+0.5)))
-        if current~=value then apply(value) end
+        -- FPP sets its own lens in setCameraMatrix. Leave GTA's player and
+        -- vehicle lenses alone when adjusting the first-person slider.
+        if V.first then firstFov=value
+        elseif current~=value then apply(value) end
         if not preview then V.commit() end
     end
+    if V.first then return firstFov end
     return current or math.floor(original.player+0.5)
 end
 
 function V.commit()
+    if firstFov~=savedFirstFov then
+        if save("firstPersonFov",tostring(firstFov)) then savedFirstFov=firstFov
+        else warn("Could not save first-person field of view.") end
+    end
     if not current or current==saved then return end
     if save("fov",tostring(current)) then saved=current
     else warn("Could not save field of view.") end

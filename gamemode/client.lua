@@ -427,7 +427,7 @@ local function drawSettings()
         button(id,choosingKey==id and prompt or key:upper(),right,row(entry[2],i+2),168,37,"row")
     end
     local view=DyomEditorApi.view
-    y=row(tr("Field of view","Pole widzenia").." (FOV)",#shortcutRows+3)
+    y=row(tr("Field of view","Pole widzenia")..(view.firstPerson() and " (FPP)" or " (FOV)"),#shortcutRows+3)
     drawSlider("fov",right,y,112,view.fraction(),view.fov().."°",true)
     button("firstPerson",onOff(view.firstPerson()),right,
         row(tr("First person","Widok z oczu"),#shortcutRows+4),168,37,"row")

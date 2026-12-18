@@ -13,6 +13,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### First-person mission camera
 
+- First person defaults to 120° field of view. The settings slider remembers a separate angle for each perspective.
 - Enable **Settings → First person** or type `/fpp` for a local on-foot and car view. The camera follows the current skin and seat. The local head is hidden during rendering without triggering blood effects.
 - Regular guns stay in first person during aiming, hip fire and shots from cover. Aiming centres GTA's shot ray on screen with 1.25× zoom while leaving the radar in place. The crosshair follows GTA's aim ray and warns when the muzzle is blocked or the aim point is unavailable. A blue dot briefly marks the shot endpoint reported by MTA. The sniper rifle, rocket launchers, camera and drive-by keep their GTA views.
 - Actor and player first-person shots now account for head and neck spacing. Closing a trunk while downed preserves the teammate camera.
