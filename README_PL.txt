@@ -52,8 +52,8 @@ Menu główne, kooperacja i powtórki
   w losowych misjach online. Po wyjściu z sesji gość odzyskuje własne
   ustawienie. Wylogowanie wyłącza tryb śniegu.
 - W obu widokach edytora otwórz Settings → Snow Mode. Default
-  dziedziczy wybór gospodarza, Enabled włącza zimowe tekstury, a Disabled
-  przywraca standardową mapę. Efekt widać w edytorze. Wybór zapisuje się
+  przejmuje wybór z DYOM Legacy. Always on zawsze włącza śnieg, a Always off
+  zawsze go wyłącza, niezależnie od ustawienia gospodarza. Wybór zapisuje się
   w misji. Śnieg nie zmienia pogody ani przyczepności pojazdów.
 - W DYOM Legacy wybierz partnera. Jeśli nie zaznaczysz misji, zaprosisz
   go do losowej misji online. Grę rozpoczniesz w zakładce Kooperacja.

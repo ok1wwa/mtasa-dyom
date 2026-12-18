@@ -68,6 +68,11 @@ end
 
 DyomHome={coopOpen=function() return false end,joinedCoop=function() end}
 dofile("modules/options.lua")
+for _,choice in ipairs({true,false}) do
+    assert(DyomOptions.snowEnabled("default",choice)==choice)
+    assert(DyomOptions.snowEnabled("enabled",choice))
+    assert(not DyomOptions.snowEnabled("disabled",choice))
+end
 dofile("gamemode/coop.lua")
 dofile("client/snow/snow.lua")
 local lobby,start,stop=events["dyom:lobby"],events["dyom:started"],events["dyom:ended"]

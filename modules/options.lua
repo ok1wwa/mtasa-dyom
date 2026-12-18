@@ -95,7 +95,7 @@ local anim = {t("block","Animation block"),t("anim","Animation name")}
 D.statSkills = {69,70,71,72,73,74,75,76,77,78,79}
 D.statDriving = {160,223,229,230}
 D.snowModes = {"default","enabled","disabled"}
-D.snowLabels = {default="Default",enabled="Enabled",disabled="Disabled"}
+D.snowLabels = {default="Default",enabled="Always on",disabled="Always off"}
 function D.snowEnabled(mode,default)
     if mode=="enabled" then return true end
     if mode=="disabled" then return false end
