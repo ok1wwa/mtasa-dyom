@@ -15,7 +15,8 @@ function setCameraMatrix(...)
     frames,target,matrix = frames+1,false,{...}
     return true
 end
-function setCameraTarget(p)
+function setCameraTarget(p,y,z)
+    if type(p)=="number" then assert(target==localPlayer and y and z); return true end
     assert(p==localPlayer)
     restores,target = restores+1,p
     return true
@@ -65,9 +66,14 @@ function setTimer() end
 dofile("vehicles/vehicle_doors.lua")
 function getPedWeapon() return weapon end
 function getPedControlState(_,key) return controls[key] end
+local cover
 function processLineOfSight(x,y,z,tx,ty,tz,_,_,_,_,_,_,_,_,ignored)
     assert(ignored==(car or localPlayer))
-    if wall and y<wall and ty>=wall then return true,x,wall,z end
+    if cover and z==3.35 and ty>3 then return true,x,3,z end
+    if wall and y<wall and ty>=wall then
+        local t=(wall-y)/(ty-y)
+        return true,x+t*(tx-x),wall,z+t*(tz-z)
+    end
     return false
 end
 DyomView = {firstPerson=function(on) if on~=nil then enabled=on end; return enabled end,fov=function() return 96 end}
@@ -247,4 +253,97 @@ skin(13,0.65,0.18)
 render(16)
 assert(headless)
 handlers["dyom:ended"]()
+-- Firearms use the native aim ray, not a second damage or shooting system.
+local function releaseKeys()
+    controls.aim_weapon,controls.fire=false,false
+    render(16)
+    assert(headless and not target)
+end
+local hud,draws,projected,ex,offscreen=true,0,nil,1,false
+function getPedWeaponMuzzlePosition() return 1,2.6,3.35 end
+function getPedTargetStart() return 1,2.6,3.65 end
+function getPedTargetEnd() return ex,52,3.65 end
+function isPlayerHudComponentVisible(key) assert(key=="crosshair"); return hud end
+function setPlayerHudComponentVisible(key,on) assert(key=="crosshair"); hud=on; return true end
+function getScreenFromWorldPosition(x,y,z)
+    projected={x,y,z}
+    if not offscreen then return 842,412 end
+end
+function tocolor() return 123 end
+function dxDrawRectangle(x,y,w,h)
+    assert(x+w/2==842 and y+h/2==412)
+    draws=draws+1
+end
+matrix={1,-2,4,1,2,4}
+handlers["dyom:started"]()
+weapon=22
+render(16)
+assert(headless and hud)
+controls.aim_weapon=true
+render(16)
+handlers.onClientRender()
+assert(headless and not hud and draws==2 and projected[2]==52)
+controls.fire=true
+for id=22,33 do
+    weapon=id
+    render(16)
+    handlers.onClientPlayerWeaponFire(id,29,6,1,52,3.65,false,1,2.6,3.35)
+    assert(headless and not hud)
+end
+wall=4
+render(16)
+handlers.onClientRender()
+assert(projected[2]==4 and not hud)
+wall=nil
+releaseKeys()
+assert(hud)
+-- The eye clears the wall but the muzzle does not.
+controls.aim_weapon=true
+cover=true
+render(16)
+assert(target==localPlayer and not headless and hud)
+cover=false
+render(16)
+assert(target==localPlayer)
+releaseKeys()
+-- Missing or divergent native rays must not leave a false sight.
+controls.aim_weapon,ex=true,100
+render(16)
+assert(target==localPlayer and hud)
+ex=1
+releaseKeys()
+controls.aim_weapon,offscreen=true,true
+render(16)
+handlers.onClientRender()
+assert(target==localPlayer and hud)
+offscreen=false
+releaseKeys()
+controls.aim_weapon=true
+render(16)
+handlers.onClientPlayerWeaponFire(33,29,6,40,3,3.65,false,1,2.6,3.35)
+assert(target==localPlayer and hud)
+releaseKeys()
+controls.fire=true
+render(16)
+assert(target==localPlayer and not headless)
+releaseKeys()
+for _,id in ipairs({0,4,16,34,35,36,43}) do
+    weapon,controls.aim_weapon=id,true
+    render(16)
+    assert(target==localPlayer and hud and not headless)
+    releaseKeys()
+end
+hud,weapon,controls.aim_weapon=false,31,true
+render(16)
+handlers["dyom:ended"]()
+assert(not hud and not headless)
+hud=true
+handlers["dyom:started"]()
+releaseKeys()
+controls.aim_weapon=true
+render(16)
+assert(not hud and headless)
+handlers.onClientResourceStop()
+assert(hud and not headless and target==localPlayer)
+
 print("First-person camera passed.")

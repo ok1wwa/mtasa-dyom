@@ -1,6 +1,6 @@
 -- Local gameplay camera. The mission, GTA controls and other players keep their
 -- normal state. Only the owner of our last matrix may return the view to GTA.
-local running, view
+local running, view, nativeAim
 local sw, sh = guiGetScreenSize()
 local maxPitch = math.rad(80)
 
@@ -15,9 +15,16 @@ local function ownsCamera()
         and math.abs(lx-view.lx)<0.001 and math.abs(ly-view.ly)<0.001 and math.abs(lz-view.lz)<0.001
 end
 
+local function clearSight()
+    if not view or not view.aimX then return end
+    if view.hidSight then setPlayerHudComponentVisible("crosshair",true) end
+    view.aimX,view.hidSight = nil,nil
+end
+
 function dyomReleaseFirstPerson()
     if not view then return end
     local restore = ownsCamera()
+    clearSight()
     if view.hidHead then setPedHeadless(localPlayer,false) end
     view = nil
     if restore then setCameraTarget(localPlayer) end
@@ -30,7 +37,7 @@ end
 
 addEventHandler("dyom:started",resourceRoot,function()
     dyomReleaseFirstPerson()
-    running = true
+    running,nativeAim = true,false
 end)
 addEventHandler("dyom:ended",resourceRoot,stop,false,"high")
 addEventHandler("dyom:banner",resourceRoot,stop,false,"high")
@@ -169,6 +176,83 @@ local function cabinCamera(v,ms)
     return x,y,z,dx-m[4][1],dy-m[4][2],dz-m[4][3]
 end
 
+-- Observe GTA's shot ray. Never aim a scripted ped on behalf of the player,
+-- spawn extra bullets or send an additional damage report to the co-op host.
+local function aimPoint(v)
+    local sx,sy,sz = getPedTargetStart(localPlayer)
+    local ex,ey,ez = getPedTargetEnd(localPlayer)
+    local mx,my,mz = getPedWeaponMuzzlePosition(localPlayer)
+    if not sx or not ex or not mx then return end
+    local dx,dy,dz = ex-sx,ey-sy,ez-sz
+    local length = math.sqrt(dx*dx+dy*dy+dz*dz)
+    -- Compare with the previous frame actually processed by GTA, before
+    -- applying this frame's mouse delta. Crosshairs can be off centre.
+    local dot = dx*(v.lx-v.x)+dy*(v.ly-v.y)+dz*(v.lz-v.z)
+    if not (length>1 and dot>10*length*math.cos(math.rad(15))) then return end
+    if not ((mx-v.x)^2+(my-v.y)^2+(mz-v.z)^2<4) then return end
+    if obstructed(v.px,v.py,v.pz,mx,my,mz) then return end
+
+    local hit,hx,hy,hz = processLineOfSight(sx,sy,sz,ex,ey,ez,true,true,true,true,true,false,false,false,localPlayer)
+    if hit then ex,ey,ez = hx,hy,hz end
+    -- A camera ray can clear a sill with the muzzle still below it.
+    local blocked,bx,by,bz = obstructed(mx,my,mz,ex,ey,ez)
+    if blocked and (bx-ex)^2+(by-ey)^2+(bz-ez)^2>0.15^2 then return end
+    return ex,ey,ez
+end
+
+local function nativeCombat()
+    -- Stay in GTA for this entire trigger hold, including reloads and
+    -- weapon switches. Otherwise a wall can cause alternating views.
+    nativeAim = true
+    local v = view
+    dyomReleaseFirstPerson()
+    if v and getCameraTarget()==localPlayer then
+        setCameraTarget(v.lx,v.ly,v.lz)
+    end
+end
+
+local function combat()
+    local aim = getPedControlState(localPlayer,"aim_weapon")
+    local fire = getPedControlState(localPlayer,"fire")
+    if not aim and not fire then
+        nativeAim = false
+        clearSight()
+        return true
+    end
+    if nativeAim or not view then return false end
+    local weapon = getPedWeapon(localPlayer)
+    -- Keep GTA's scopes, launchers, melee, throws and unaimed fire.
+    if not aim or weapon<22 or weapon>33 then return false end
+    local x,y,z = aimPoint(view)
+    if not x then return false end
+    view.aimX,view.aimY,view.aimZ = x,y,z
+    if not view.hidSight and isPlayerHudComponentVisible("crosshair") then
+        view.hidSight = setPlayerHudComponentVisible("crosshair",false)
+    end
+    return true
+end
+
+addEventHandler("onClientRender",root,function()
+    if not view or not view.aimX or not view.hidSight then return end
+    local x,y = getScreenFromWorldPosition(view.aimX,view.aimY,view.aimZ)
+    if not x then return nativeCombat() end
+    local r = math.max(2,math.floor(sh/360))
+    dxDrawRectangle(x-r-1,y-r-1,r*2+2,r*2+2,tocolor(0,0,0,200))
+    dxDrawRectangle(x-r,y-r,r*2,r*2,tocolor(255,255,255,230))
+end)
+
+-- If a weapon or client reports a markedly different trajectory, let GTA
+-- finish this burst. Ignore close parallax and ordinary weapon spread.
+addEventHandler("onClientPlayerWeaponFire",localPlayer,function(_,_,_,x,y,z,_,sx,sy,sz)
+    if not view or not view.aimX or not sx or not x then return end
+    local ax,ay,az = view.aimX-sx,view.aimY-sy,view.aimZ-sz
+    local dx,dy,dz = x-sx,y-sy,z-sz
+    local a,b = ax*ax+ay*ay+az*az,dx*dx+dy*dy+dz*dz
+    if a>25 and b>25 and ax*dx+ay*dy+az*dz<math.sqrt(a*b)*math.cos(math.rad(12)) then
+        nativeCombat()
+    end
+end)
+
 local function changingSeat()
     local task = getPedTask(localPlayer,"primary",3)
     return task and (task:find("ENTER_CAR") or task:find("LEAVE_CAR") or task:find("CAR_JACK"))
@@ -187,8 +271,8 @@ addEventHandler("onClientPreRender",root,function(ms)
     if car then
         if not seat or not isPedInVehicle(localPlayer) or getVehicleType(car)~="Automobile"
             or isPedDoingGangDriveby(localPlayer) then return dyomReleaseFirstPerson() end
-    elseif isPedInVehicle(localPlayer) or getPedWeapon(localPlayer)~=0 or getPedControlState(localPlayer,"fire")
-        or getPedControlState(localPlayer,"aim_weapon") then return dyomReleaseFirstPerson() end
+    elseif isPedInVehicle(localPlayer) then return dyomReleaseFirstPerson()
+    elseif not combat() then return nativeCombat() end
     local v = view or begin(car,seat)
     if not v then return end
     local pose = car and cabinCamera or footCamera
