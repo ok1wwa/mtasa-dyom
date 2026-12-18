@@ -5,6 +5,16 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Legacy driving, chases and traffic speed
+- Legacy route cars follow DYOM's driving styles properly: safe (72 km/h), normal (108 km/h) and fast (144 km/h) now also pull away harder (3.5 / 4.8 / 6 m/s²), and the cars take corners harder (7.5 m/s² sideways).
+- Route corners are rounded into curves (about 12 m radius, less on short legs), so a car no longer slows to a crawl at every route point; the end point and a loop's first point stay exact.
+- A car pushed off its route rejoins at up to 43 km/h instead of 29 km/h.
+- "Attack player" / "follow player" drivers chase much harder (85 km/h close, 125 km/h far behind) and slow for sharp turns. At speed they turn only as fast as the tyres would grip, so they sweep round instead of pivoting.
+- Chase drivers look ahead for walls, ledges and deep water and take the nearest clear direction or brake. Off the ground they are left to physics, so they no longer fly off bridges with the steering still forced.
+- The fallback chase (robot driver) falls under gravity over a drop instead of hovering, and stops at a ledge instead of driving off it.
+- Traffic drives town roads at about 47-58 km/h and highways at about 85-105 km/h (it was about 30 km/h in town), pulls away faster and takes junction turns and bends less slowly.
+- New test: tests/pursuit_drive.lua; tests/legacy_drive.lua checks the fast style and a rounded corner.
+
 ### Checkpoints, boats and the Apply prompt
 
 - **Fast checkpoints count.** A checkpoint is checked every 150 ms; at speed a car could be before it at one check and past it at the next, and the mission did not advance. The line driven between two checks now counts too (up to 1 s apart and 90 m/s, so a teleport or a lag spike does not). A checkpoint that starts while the car is already passing through it counts as well. This applies to every "go to" destination (checkpoints, deliveries, drive-to and parallel tasks), in editor and DYOM missions.

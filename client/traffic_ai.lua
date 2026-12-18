@@ -159,14 +159,17 @@ local function acquire(st, x, y, heading, z)
     return true
 end
 
-local ACCEL = 2.6           -- m/s^2 when pulling away
+local ACCEL = 3.2           -- m/s^2 when pulling away
+-- Cruise speeds: the path map gives 40 for town roads and 110 for highways; GTA's own traffic drives town
+-- roads at about 50-60 km/h, so 40 (and 90 % of it) made the traffic crawl.
+local CITY_KMH, HIGHWAY_KMH = 55, 100
 local EMERGENCY = 8.0       -- m/s^2 when something appears in front
 local STEP = 2.0            -- look-ahead sample spacing along the route, metres
 
 local function newCarState(veh, info, x, y, h, z)
     local st = {
         segs = {}, d = 0, v = 0, h = h,
-        speedMul = 0.8 + math.random() * 0.2,
+        speedMul = 0.85 + math.random() * 0.2,
         blockedSince = nil, lostSince = nil, hornUntil = 0,
         bornAt = getTickCount(),
     }
@@ -200,7 +203,7 @@ local function jointSpeed(seg, nxt)
     dot = clamp(dot, -1, 1)
     local ang = deg(math.acos(dot))
     if ang < 8 then return 99 end
-    return max(2.6, 13 - ang * 0.14)
+    return max(4.5, 15 - ang * 0.11)   -- a right-angle turn at about 18 km/h, a gentle one hardly slower
 end
 
 -- planned target speed (m/s) from the route: cruise, bends, junction turns, red lights
@@ -210,7 +213,8 @@ local function planSpeed(st, speed)
     local dist = -st.d             -- distance from the car to the start of segs[i]
     for i = 1, min(#segs, 4) do
         local seg = segs[i]
-        local cruise = min(seg.speed * 0.9 * st.speedMul, seg.vcap or 99)
+        local road = (seg.speed * 3.6 <= 60 and CITY_KMH or HIGHWAY_KMH) / 3.6
+        local cruise = min(road * st.speedMul, seg.vcap or 99)
         local startD = max(0, dist)
         local v0 = sqrt(cruise * cruise + 2 * ACCEL_BRAKE * startD)
         if v0 < vt then vt = v0 end

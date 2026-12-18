@@ -544,7 +544,7 @@ local function buildSegment(a, b, c, lane, isCar)
             local t = pi * 0.5 * s
             pts[#pts + 1] = { bx + m1x * cos(t) + m2x * sin(t), by + m1y * cos(t) + m2y * sin(t), z1 + (z2 - z1) * s }
         end
-        vcap = max(3.5, sqrt(3.4 * max(r, 1)))
+        vcap = max(4.5, sqrt(5.0 * max(r, 1)))
     else
         pts[1] = { x1, y1, z1 }
         pts[2] = { x2, y2, z2 }

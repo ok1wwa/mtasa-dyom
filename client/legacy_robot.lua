@@ -17,6 +17,39 @@ local function boatZ(vehicle, x, y, z)
     return water and water + 0.5 or nil
 end
 
+-- DYOM route points are joined by straight lines with a hard corner at each point; GTA's drivers (and cars)
+-- take such a corner as a curve. Each corner becomes a curve of about ROUND_RADIUS (less when the legs are
+-- short), so a car keeps its speed through gentle bends and only slows properly for tight ones.
+local ROUND_RADIUS = 12
+
+local function rounded(poly, keepSecond)
+    if #poly < 3 then return poly end
+    local out = {poly[1]}
+    for i = 2, #poly - 1 do
+        local a, b, c = poly[i - 1], poly[i], poly[i + 1]
+        local d1x, d1y = b[1] - a[1], b[2] - a[2]
+        local d2x, d2y = c[1] - b[1], c[2] - b[2]
+        local l1, l2 = math.sqrt(d1x * d1x + d1y * d1y), math.sqrt(d2x * d2x + d2y * d2y)
+        local turn = (l1 > 0.5 and l2 > 0.5) and math.acos(clamp((d1x * d2x + d1y * d2y) / (l1 * l2), -1, 1)) or 0
+        if (keepSecond and i == 2) or turn < 0.08 or turn > 3.0 then
+            out[#out + 1] = b
+        else
+            local cut = math.min(ROUND_RADIUS * math.tan(turn / 2), l1 * 0.45, l2 * 0.45)
+            local p0 = {b[1] - d1x / l1 * cut, b[2] - d1y / l1 * cut, b[3] - (b[3] - a[3]) * cut / l1}
+            local p2 = {b[1] + d2x / l2 * cut, b[2] + d2y / l2 * cut, b[3] + (c[3] - b[3]) * cut / l2}
+            local n = clamp(math.floor(cut / 2), 3, 10)
+            for k = 0, n do
+                local t = k / n
+                local u = 1 - t
+                out[#out + 1] = {u * u * p0[1] + 2 * u * t * b[1] + t * t * p2[1],
+                    u * u * p0[2] + 2 * u * t * b[2] + t * t * p2[2], u * u * p0[3] + 2 * u * t * b[3] + t * t * p2[3]}
+            end
+        end
+    end
+    out[#out + 1] = poly[#poly]
+    return out
+end
+
 local function build(vehicle, route)
     local x, y, z = getElementPosition(vehicle)
     local poly = {{x, y, z}}
@@ -25,6 +58,8 @@ local function build(vehicle, route)
         local first = route.points[1]
         poly[#poly + 1] = {first[1], first[2], first[3]}
     end
+    -- a loop wraps back to its first point (poly[2]), which stays exact
+    if not route.air then poly = rounded(poly, route.loop) end
     local cum = {0}
     for i = 2, #poly do
         local a, b = poly[i - 1], poly[i]
@@ -156,6 +191,13 @@ local function driveChase(vehicle, r, dt)
     else
         local free = want > 0 and freeHeading(vehicle, x, y, z + 0.8, bearing)
         if free then bearing = free % 360 else want = 0 end
+        -- never drive off a ledge after the player (a bridge, an embankment)
+        if want > 0 and not boatZ(vehicle, x, y, z) then
+            local br = math.rad(bearing)
+            local ax, ay = x - math.sin(br) * 8, y + math.cos(br) * 8
+            local ahead = getGroundPosition(ax, ay, z + 3)
+            if not ahead or ahead == 0 or (z - (r.base or 0.6)) - ahead > 3.5 then want = 0 end
+        end
     end
     local err = (bearing - r.heading + 180) % 360 - 180
     r.heading = (r.heading + clamp(err * 5, -100, 100) * dt) % 360
@@ -169,9 +211,19 @@ local function driveChase(vehicle, r, dt)
         setElementPosition(vehicle, nx, ny, nz, false)
         if getVehicleType(vehicle) == "Helicopter" then setVehicleRotorSpeed(vehicle, 0.2) end
     else
+        -- on the ground it follows the ground; over a drop it falls under gravity instead of hovering in the air
         local ground = getGroundPosition(nx, ny, z + 3)
-        local gz = (ground and ground ~= 0 and math.abs(ground - z) < 4) and ground or (z - r.base)
-        setElementPosition(vehicle, nx, ny, boatZ(vehicle, nx, ny, z) or (gz + r.base + 0.05), false)
+        local floor = z - (r.base or 0.6)
+        local nz
+        if ground and ground ~= 0 and math.abs(ground - floor) < 1.5 then
+            r.fall = 0
+            nz = ground + (r.base or 0.6) + 0.05
+        else
+            r.fall = math.min((r.fall or 0) + 9.8 * dt, 40)
+            nz = z - r.fall * dt
+            if ground and ground ~= 0 and nz - (r.base or 0.6) < ground then nz, r.fall = ground + (r.base or 0.6) + 0.05, 0 end
+        end
+        setElementPosition(vehicle, nx, ny, boatZ(vehicle, nx, ny, z) or nz, false)
     end
     setElementRotation(vehicle, pitch, roll, r.heading)
     setElementVelocity(vehicle, -math.sin(rad) * r.speed / 50, math.cos(rad) * r.speed / 50, 0)
@@ -228,16 +280,23 @@ end
 -------------------------------------------------------------------------------
 -- Driven routes (route.drive)
 -------------------------------------------------------------------------------
+-- DYOM's three driving styles (scr.txt CAR_DRIVER: cruise speed 20 / 30 / 40) come in as the route's limit
+-- (72 / 108 / 144 km/h, server_legacy.lua DRIVER_STYLES); the faster styles also pull away harder.
 local DRIVE = {
-    accel = 3.0,       -- m/s^2 pulling away
-    brake = 4.5,       -- m/s^2 planned braking (bends, the route's end)
-    lateral = 5.5,     -- m/s^2 sideways in a bend: the speed a bend allows is sqrt(lateral / curvature)
+    accel = 3.5,       -- m/s^2 pulling away (the safe style; normal and fast: accelFor below)
+    brake = 5.5,       -- m/s^2 planned braking (bends, the route's end)
+    lateral = 7.5,     -- m/s^2 sideways in a bend: the speed a bend allows is sqrt(lateral / curvature)
     turnRate = 1.7,    -- rad/s at most
     turnAccel = 3.5,   -- rad/s^2: the steering eases into and out of a bend
     crashMs = 1600,    -- left to physics after a ram, a shot or an explosion
     stuckMs = 5000,    -- not moving while it should: put back on the route a little further on
 }
 DyomLegacyRobot = {DRIVE = DRIVE}
+
+local function accelFor(limit)
+    if limit >= 35 then return 6.0 elseif limit >= 25 then return 4.8 end
+    return DRIVE.accel
+end
 
 local function headingOf(dx, dy) return -math.deg(math.atan2(dx, dy)) % 360 end
 local function angleDiff(a, b) return (a - b + 180) % 360 - 180 end
@@ -337,10 +396,11 @@ local function driveCar(vehicle, r, dt)
 
     local limit = route.limit or 20
     local vt = plannedSpeed(r, limit)
-    if lateral > 3 then vt = math.min(vt, 8) end
+    -- well off the route (pushed aside, cutting a corner): back onto it at a sensible speed
+    if lateral > 6 then vt = math.min(vt, 12) end
     local finished = not route.loop and r.total - r.s < 2.5
     if finished then vt = 0 end
-    local rate = vt > r.v and DRIVE.accel or DRIVE.brake * 1.6
+    local rate = vt > r.v and accelFor(limit) or DRIVE.brake * 1.6
     r.v = clamp(r.v + clamp(vt - r.v, -rate * dt, rate * dt), 0, 60)
     if finished and r.v < 0.4 then
         r.v = 0

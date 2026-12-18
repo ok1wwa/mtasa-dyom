@@ -117,4 +117,18 @@ start({{0,300,0}},false,20)
 local wall = true
 run(20,function() if wall and car.y > 50 and car.y < 53 then car.y, car.vy = 50, 0 end end)
 assert(car.y > 52,"got past the obstacle after a while")
+-- DYOM's fast style (40 = 144 km/h) on a long road with a right-angle corner after 200 m: it gets well up to
+-- speed, goes round the corner as a curve (not a stop at the point), and is quick again after it
+start({{0,200,0},{200,200,0}},false,40)
+trace = {}
+run(30)
+local top, cornerLow, after = 0, 99, 0
+for _,t in ipairs(trace) do
+    if t[2] < 170 then top = math.max(top, t[3]) end
+    if t[2] > 185 and t[1] < 15 then cornerLow = math.min(cornerLow, t[3]) end
+    if t[1] > 60 and t[1] < 120 then after = math.max(after, t[3]) end
+end
+assert(top > 30, "fast style on the straight: "..top)
+assert(cornerLow > 8, "round the corner, not to a crawl: "..cornerLow)
+assert(after > 20, "quick again after the corner: "..after)
 print("Legacy driven routes: speed, bends, smooth steering, the end, loops, rams and obstacles passed.")
