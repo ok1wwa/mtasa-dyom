@@ -13,6 +13,7 @@ local freeGlue = {}   -- [player] = vehicle the player glued themselves to (key 
 local INVITE_TIMEOUT_MS = 60000
 local invitations, lobbies = {}, {}
 local inviteId = 0
+local snowDefaults = {} -- per login, independent of the lobby a player joins
 
 setElementData(resourceRoot,"dyom:version",getResourceInfo(getThisResource(),"version"))
 
@@ -35,8 +36,9 @@ local function sendLobby(host,recipient)
             end
         end
     end
-    local info=lobby and {host=host,key=lobby.key,name=lobby.name,randomSkins=lobby.randomSkins==true} or false
-    triggerClientEvent(recipient or host,"dyom:lobby",resourceRoot,rows,info)
+    local info=lobby and {host=host,key=lobby.key,name=lobby.name,randomSkins=lobby.randomSkins==true,
+        snowMode=snowDefaults[host]==true} or false
+    triggerClientEvent(recipient or host,"dyom:lobby",resourceRoot,rows,info,snowDefaults[recipient or host]==true)
     if not recipient then
         for _,row in ipairs(rows) do
             if row.joined then triggerClientEvent(row.player,"dyom:lobby",resourceRoot,rows,info) end
@@ -286,6 +288,7 @@ local function cleanMission(m,legacyLimits)
         reward = clamp(int(m.reward, 0, 1000000), 0, 1000000),
         description = description,
         weather = clamp(int(m.weather, 0, 22), 0, 22),
+        snowMode = (m.snowMode=="enabled" or m.snowMode=="disabled") and m.snowMode or "default",
         hour = clamp(int(m.hour, 12, 23), 0, 23),
         timerMode = (m.timerMode == "countdown" or m.timerMode == "stopwatch") and m.timerMode or "off",
         timerSeconds = clamp(int(m.timerSeconds, 600, 86400), 5, 86400),
@@ -3776,7 +3779,9 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
         stopMission(p,false,true)
     end
     clearLobby(p)
-    local s = {legacy=m.legacy,player=p,m=m,package=package or m.packageFolder and Packages.prepare(m),dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
+    -- Keep the resolved value on the run. Legacy missions may be cached and played by multiple hosts.
+    local s = {snowMode=D.snowEnabled(m.snowMode,snowDefaults[p]),
+        legacy=m.legacy,player=p,m=m,package=package or m.packageFolder and Packages.prepare(m),dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
         members=participants,playerNumbers=playerNumbers,assignedCars={},guestPrevious=guestPrevious or {},guestSkins=guestSkins or {},
         hidden={},movementTick={},downed={},pickupDrops={},
         personalPickups=#participants > 0 or (point and point.personalPickups),pickupPointers={},followBoard={},followPassengers={},
@@ -3817,7 +3822,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
     DyomObjects.prepareRun(p,m)
     if DyomEnex then DyomEnex.start(s) end   -- single-player entrances inside the mission's dimension
     eachParticipant(s,DyomGame.loading)
-    triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members,m.name)
+    triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members,m.name,s.snowMode)
     if #participants > 0 then
         eachParticipant(s,function(player) msg(player,"Co-op: you are player "..playerNumbers[player]..".") end)
     end
@@ -4160,7 +4165,7 @@ function DyomCore.rejoin(p)
     for i,member in ipairs(s.members) do roster[i]=member end
     roster[#roster+1]=p
     DyomGame.loading(p)
-    raw(p,"dyom:started",resourceRoot,s.player,roster,s.m.name)
+    raw(p,"dyom:started",resourceRoot,s.player,roster,s.m.name,s.snowMode)
     msg(p,"Co-op: you are player "..entry.number..".")
     if not s.assetRun or s.pendingAssets then return Assets.admit(s,p,entry,serial) end
     local join={session=s,entry=entry,serial=serial}
@@ -4262,6 +4267,7 @@ DyomGame.on("dyom:playerRouteArrived",resourceRoot,function(objective)
 end)
 
 addEventHandler("onPlayerQuit", root, function(quitType)
+    snowDefaults[source]=nil
     clearLobby(source)
     Assets.cancel(source,false)
     if guests[source] then
@@ -4417,6 +4423,7 @@ end
 -- Only release grants on a committed account change. A cancelled logout
 -- (e.g. while editing) must leave the current mission and files intact.
 function DyomCore.accountChanged(p)
+    snowDefaults[p]=nil
     clearLobby(p)
     packageEditorKeys[p] = nil
     Packages.clear(p,"editor")
@@ -4887,6 +4894,17 @@ end
 addEvent("dyom:startCoop",true)
 DyomGame.on("dyom:startCoop",resourceRoot,function()
     if source == resourceRoot and client then startCoop(client) end
+end)
+
+addEvent("dyom:snowMode",true)
+DyomGame.on("dyom:snowMode",resourceRoot,function(enabled)
+    if source~=resourceRoot or not client or type(enabled)~="boolean" or occupied(client) then return end
+    local invite=invitations[client]
+    if invite and invite.accepted then return end
+    if (snowDefaults[client]==true)~=enabled then
+        snowDefaults[client]=enabled
+        sendLobby(client)
+    end
 end)
 
 addEvent("dyom:randomGuestSkins",true)

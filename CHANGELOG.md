@@ -5,6 +5,12 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Snow Mode
+
+- Hosts can switch to winter map textures in DYOM Legacy, including random missions. Guests receive the host's choice when they join the lobby and the mission's setting when they rejoin a run.
+- Both editors preview and save **Default (Legacy)**, **Enabled** or **Disabled**. Existing missions inherit the host's choice. Weather, vehicle handling and the first-person camera are unchanged.
+- The client shares one shader per texture and releases its bindings on return to the standard map. Textures, shader and mappings adapted from Iron's SnowMod 1.0.0.
+
 ### First-person mission camera
 
 - Enable **Settings → First person** or type `/fpp` for a local on-foot and car view. The camera follows the current skin and seat. Aimed guns 22–33 use the native shot ray. Scopes, hip fire, drive-by and obstructed aim return to GTA.

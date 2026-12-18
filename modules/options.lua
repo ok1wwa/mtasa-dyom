@@ -94,6 +94,14 @@ end
 local anim = {t("block","Animation block"),t("anim","Animation name")}
 D.statSkills = {69,70,71,72,73,74,75,76,77,78,79}
 D.statDriving = {160,223,229,230}
+D.snowModes = {"default","enabled","disabled"}
+D.snowLabels = {default="Default (Legacy)",enabled="Enabled",disabled="Disabled"}
+function D.snowEnabled(mode,default)
+    if mode=="enabled" then return true end
+    if mode=="disabled" then return false end
+    return default==true
+end
+
 D.weatherNames = {"Extra sunny LS","Sunny LS","Extra sunny / smog LS","Sunny / smog LS","Cloudy LS",
     "Sunny SF","Extra sunny SF","Cloudy SF","Rainy SF","Foggy SF","Sunny LV","Extra sunny LV","Cloudy LV",
     "Extra sunny countryside","Sunny countryside","Cloudy countryside","Rainy countryside",

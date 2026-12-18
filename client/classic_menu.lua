@@ -1062,6 +1062,8 @@ function pages.settings()
         end),
         cycleItem("Weather",weatherIds,function() return mission().weather or 0 end,set("weather"),
             function(value) return D.weatherNames[value+1] or tostring(value) end),
+        cycleItem("Snow Mode",D.snowModes,function() return mission().snowMode or "default" end,set("snowMode"),
+            function(value) return D.snowLabels[value] end),
         numberItem("Reward",function() return mission().reward or 0 end,
             function(value) set("reward")(math.floor(value)) end,0,1000000,100,function(value) return "$"..value end),
         link("Mission Audio",function() a.missionAudio() end),

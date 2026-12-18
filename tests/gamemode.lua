@@ -141,8 +141,15 @@ assert(car.dim==100 and car.model==411)
 fileExists,getPedClothes=no,no
 local draft={name="Tools",player=m.player,start=m.start,peds={},vehicles={},pickups={},
     objectives={{type="countdown",seconds=10},{type="countdown",seconds=10}}}
+assert(DyomCore.clean(draft).snowMode=="default")
+draft.snowMode="invalid"
+assert(DyomCore.clean(draft).snowMode=="default")
+draft.snowMode="disabled"
+assert(DyomCore.clean(draft).snowMode=="disabled")
+draft.snowMode="enabled"
 emit(host,"test",draft)
 assert(DyomCore.running[host] and DyomCore.running[host].draftTest)
+assert(DyomCore.running[host].snowMode)
 assert(not host.jet and car.removed)
 timers[1200]()
 local first=DyomCore.running[host]
@@ -204,6 +211,12 @@ emit(guest,"answerInvite",guest.invited,true)
 assert(guest.lobby.host==host and guest.members[1].number==2 and host.members[1].joined)
 emit(host,"randomGuestSkins",true)
 assert(guest.lobby.randomSkins)
+emit(host,"snowMode","true")
+assert(not guest.lobby.snowMode)
+emit(host,"snowMode",true)
+assert(host.lobby.snowMode and guest.lobby.snowMode)
+emit(guest,"snowMode",false)
+assert(guest.lobby.snowMode and host.lobby.snowMode)
 emit(guest,"leaveLobby")
 assert(not guest.lobby and not host.lobby)
 emit(host,"invite",DyomCore.RANDOM_KEY,guest)
@@ -218,6 +231,7 @@ m.objectives={{type="keyInput",inputMode="Press key",inputKey="e",timeLimit=0},
 DyomCore.startForLobby(host,m,false)
 timers[1200]()
 local coop=DyomCore.running[host]
+assert(coop.snowMode and m.snowMode==nil,"old missions inherit without modifying the shared definition")
 local ticket=coop.lastObjective.input.ticket
 emit(guest,"keyInputDone",ticket,"a")
 assert(coop.idx==1)

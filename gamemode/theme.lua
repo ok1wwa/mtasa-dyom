@@ -117,6 +117,21 @@ function ui.button(id,text,x,y,w,h,style)
     return active
 end
 
+function ui.checkbox(id,text,x,y,w,h,checked,enabled)
+    local active=enabled and ui.button(id,"",x,y,w,h,"row")
+    local color=active and ui.ink or enabled and ui.white or ui.soft
+    local top=y+(h-18)/2
+    surface(nil,x+10,top,18,18,checked and (active and ui.ink or ui.gold) or color)
+    if checked then
+        local tick=active and ui.gold or ui.ink
+        dxDrawLine((x+13)*scale,(top+9)*scale,(x+18)*scale,(top+14)*scale,tick,2*scale)
+        dxDrawLine((x+18)*scale,(top+14)*scale,(x+25)*scale,(top+4)*scale,tick,2*scale)
+    else
+        surface(nil,x+12,top+2,14,14,ui.ink)
+    end
+    ui.label(text,x+36,y,w-42,h,color,1.15)
+end
+
 -- Animated activity indicator, deliberately without a click target or fake percentage.
 function ui.loading(x,y,w,h)
     surface(materials.bar,x,y,w,h,materials.bar and tocolor(255,255,255) or ui.gold)

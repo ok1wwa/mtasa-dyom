@@ -7,6 +7,7 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 ## What Makes MTA:SA DYOM Different
 
 - **DYOM Legacy** – Play original DYOM `.dat` missions solo or with a friend, or let the server pick a random mission online.
+- **Snow Mode** – Switch the map to winter in DYOM Legacy, or choose a season for your mission in the editor. Your whole co-op team shares the same setting.
 - **Vehicle routes and actor actions** – Drive a route yourself or draw it with the free camera. Preview it with a ghost car, then have the driver get out at the last stop and continue on foot.
 - **First person** – Toggle `/fpp` to play missions on foot or from a car seat. Each co-op player can choose their own view.
 - **Cutscenes** – Move the camera through a series of points, adjust the zoom along the way and preview the shot in the editor.

@@ -114,7 +114,11 @@ function L.draw()
     ui.title(title,x,y,w)
     if b.legacy then
         local partner=isElement(b.player) and playerName(b.player)
-        ui.button("player",partner or tr("Co-op partner","Partner do gry"),x,y+51,w,34,partner and "value" or "row")
+        local partnerWidth=b.picking and w or w-162
+        ui.button("player",partner or tr("Co-op partner","Partner do gry"),x,y+51,partnerWidth,34,partner and "value" or "row")
+        if not b.picking then
+            ui.checkbox("snow",tr("Snow Mode","Tryb śniegu"),x+w-154,y+51,154,34,DyomCoop.snowMode(),not lobby or lobby.host==localPlayer)
+        end
     else
         ui.label(tr("Search","Szukaj"),x,y+51,94,34,ui.white,1.14)
     end
@@ -195,6 +199,7 @@ function L.choose(id)
         local pages=math.max(1,math.ceil(#(b.picking or b.rows)/perPage))
         b.page=(b.page-1+(id=="next" and 1 or -1))%pages+1
         if not b.picking then b.selected=nil end
+    elseif id=="snow" and b.legacy then DyomCoop.toggleSnow()
     elseif id=="player" then
         if L.back() then return end
         b.previous,b.page,b.picking=b.page,1,{}

@@ -5,6 +5,7 @@ local missions,players,members={},{},{}
 local lobby,mission,player,randomSkins
 local picker,page,message,confirm,guestStatus
 local perPage=6
+local snowDefault=false
 
 local function name(p)
     return isElement(p) and getPlayerName(p):gsub("#%x%x%x%x%x%x","") or "?"
@@ -32,6 +33,7 @@ function C.open()
 end
 
 function C.reset()
+    snowDefault=false
     missions,players,members={},{},{}
     lobby,mission,player,randomSkins,guestStatus=nil,nil,nil,false,nil
     picker,message,confirm=nil,nil,nil
@@ -54,7 +56,8 @@ addEventHandler("dyom:coopList",resourceRoot,function(rows)
 end)
 
 addEvent("dyom:lobby",true)
-addEventHandler("dyom:lobby",resourceRoot,function(rows,info)
+addEventHandler("dyom:lobby",resourceRoot,function(rows,info,personalSnow)
+    if personalSnow~=nil then snowDefault=personalSnow==true end
     local wasGuest=guest()
     if not info or not lobby or lobby.host~=info.host then guestStatus=nil end
     members,lobby=rows or {},info
@@ -100,10 +103,14 @@ local function list()
     return picker=="mission" and missions or players
 end
 
+local function legacyLobby()
+    return lobby and (lobby.key=="legacy-random:online" or lobby.key:match("^legacy:"))
+end
+
 function C.height()
     if picker then return 146+49*math.max(1,math.min(perPage,#list())) end
     if not lobby then return 372 end
-    return (guest() and 268 or 406)+24*#members
+    return (guest() and 268 or 406)+24*#members+(legacyLobby() and 44 or 0)
 end
 
 local function drawPicker(ui,x,y)
@@ -149,6 +156,15 @@ end
 
 function C.roster()
     return lobby,members
+end
+
+function C.snowMode()
+    if lobby then return lobby.snowMode==true end
+    return snowDefault
+end
+
+function C.toggleSnow()
+    if not guest() then triggerServerEvent("dyom:snowMode",resourceRoot,not C.snowMode()) end
 end
 
 function C.inLobby(p)
@@ -204,6 +220,10 @@ function C.draw(ui,x,y)
         option(tr("Random skins","Losowe skiny"),"skins",randomSkins and tr("On","Wł.") or tr("Off","Wył."),134,true)
     end
     local top=y+(hosting and 183 or 94)
+    if legacyLobby() then
+        ui.checkbox("snow",tr("Snow Mode","Tryb śniegu"),x,top-4,w,34,C.snowMode(),hosting)
+        top=top+44
+    end
     C.drawRoster(ui,x,top)
     local errorText=errors[message]
     local hint=errorText and tr(unpack(errorText)) or guest() and tr("Waiting for the host","Oczekiwanie na gospodarza")
@@ -249,6 +269,7 @@ function C.choose(id)
         for i,row in ipairs(list()) do
             if row==mission or row==player then page=math.ceil(i/perPage); break end
         end
+    elseif id=="snow" and legacyLobby() then C.toggleSnow()
     elseif id=="skins" then
         randomSkins=not randomSkins
         if lobby then triggerServerEvent("dyom:randomGuestSkins",resourceRoot,randomSkins) end

@@ -47,6 +47,14 @@ Menu główne, kooperacja i powtórki
 - W zakładkach Graj w misje i Moje misje wyszukasz misje po nazwie
   lub autorze. Strony zmienisz strzałkami. Wybierz wiersz i kliknij
   akcję. Usunięcie misji wymaga potwierdzenia.
+- Tryb śniegu znajdziesz w DYOM Legacy, w /dyomlegacy oraz w lobby
+  kooperacji Legacy. Wybór gospodarza obowiązuje całą drużynę, również
+  w losowych misjach online. Po wyjściu z sesji gość odzyskuje własne
+  ustawienie. Wylogowanie wyłącza tryb śniegu.
+- W obu widokach edytora otwórz Settings → Snow Mode. Default (Legacy)
+  dziedziczy wybór gospodarza, Enabled włącza zimowe tekstury, a Disabled
+  przywraca standardową mapę. Efekt widać w edytorze. Wybór zapisuje się
+  w misji. Śnieg nie zmienia pogody ani przyczepności pojazdów.
 - W DYOM Legacy wybierz partnera. Jeśli nie zaznaczysz misji, zaprosisz
   go do losowej misji online. Grę rozpoczniesz w zakładce Kooperacja.
 - Po kliknięciu Losuj online w DYOM Legacy zobaczysz status pobierania

@@ -122,7 +122,7 @@ local GROUP_COLORS = { enemy = {255,90,90}, enemy1 = {255,90,90}, enemy2 = {255,
     follow = { 110, 220, 255 }, neutral = { 200, 200, 200 } }
 
 local function newMission()
-    return { name = "My mission", reward = 0, weather = 0, hour = 12,
+    return { name = "My mission", reward = 0, weather = 0, snowMode = "default", hour = 12,
              player = { skin = 0, weapon = 0, ammo = 100, health = 100 },
              start = nil, peds = {}, vehicles = {}, pickups = {}, objectives = {} }
 end
@@ -1541,6 +1541,7 @@ end
 
 function editor.previewEnvironment()
     if not editor.active or editor.testing then return end
+    DyomSnow.preview(M.snowMode or "default")
     -- Leave the current preview intact while a time field is being replaced.
     local hour,minute=clockSettings()
     if not hour then return end
@@ -1701,6 +1702,7 @@ local function applyMissionToGui()
     guiCheckBoxSetSelected(gui.rewardEnabled,(tonumber(M.reward) or 0) ~= 0)
     guiSetEnabled(gui.reward,guiCheckBoxGetSelected(gui.rewardEnabled))
     selectNumber(gui.weather,M.weather or 0)
+    gui.snowMode.set(M.snowMode or "default")
     guiSetText(gui.hour, tostring(M.hour or 12))
     guiSetText(gui.minute, tostring(pl.minute or 0))
     if gui.timerMode then
@@ -1752,7 +1754,7 @@ local function describeHistoryChange(before,after)
     if not sameValue(before.start,after.start) then changes[#changes+1] = "Player start changed" end
     if not sameValue(before.player,after.player) then changes[#changes+1] = "Player settings changed" end
     for _, field in ipairs({{"name","Mission name"},{"description","Mission description"},{"weather","Weather"},
-        {"hour","Hour"},{"reward","Reward"}}) do
+        {"snowMode","Snow Mode"},{"hour","Hour"},{"reward","Reward"}}) do
         if before[field[1]] ~= after[field[1]] then changes[#changes+1] = field[2] .. " changed" end
     end
     return #changes > 0 and table.concat(changes,", ") or "Mission changed"
@@ -2180,20 +2182,19 @@ local function button(parent, text, x, y, w, fn)
 end
 
 -- A button that cycles through a fixed list of values when clicked.
-local function cycleButton(parent, prefix, options, x, y, w, labels)
+local function cycleButton(parent, prefix, options, x, y, w, labels, changed)
     local state = { i = 1 }
     local function caption(value)
         return prefix .. ((labels and labels[value]) or value)
     end
     local b
-    b = button(parent, caption(options[1]), x, y, w, function()
-        state.i = state.i % #options + 1
+    local function cycle(step)
+        state.i = (state.i - 1 + step) % #options + 1
         guiSetText(b, caption(options[state.i]))
-    end)
-    reverseClicks[b] = function()
-        state.i = (state.i - 2) % #options + 1
-        guiSetText(b, caption(options[state.i]))
+        if changed then changed(options[state.i]) end
     end
+    b = button(parent, caption(options[1]), x, y, w, function() cycle(1) end)
+    reverseClicks[b] = function() cycle(-1) end
     state.button = b
     function state.get() return options[state.i] end
     function state.set(v)
@@ -2668,6 +2669,12 @@ local function buildGui()
         DyomEditorApi.guides(guiCheckBoxGetSelected(waypointGuides))
     end
     addEventHandler("onClientGUIClick",waypointGuides,updateWaypointGuides,false)
+    gui.snowMode = cycleButton(shell.settings,"Snow Mode: ",D.snowModes,settingsPosition.right,settingsPosition.waypointsY,
+        settingsPosition.menuWidth,D.snowLabels,function(value)
+            M.snowMode=value
+            editor.previewEnvironment()
+            record()
+        end)
     gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsPosition.right,settingsPosition.first,settingsPosition.menuWidth,
         {off="Off",countdown="Countdown (fail at 0)",stopwatch="Stopwatch (counts up)"})
     rowLabel(shell.settings,"Countdown seconds",settingsPosition.right,settingsPosition.second,188)
@@ -3318,6 +3325,7 @@ function editor.toggle(confirmed)
         showCursor(isElement(listGui.window) and guiGetVisible(listGui.window) or false)
         clearPreview()
         DyomMissionModels.release()
+        DyomSnow.preview(nil)
         DyomEnvironment.restore()
         say("Editor OFF.")
     end

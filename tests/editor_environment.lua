@@ -14,6 +14,8 @@ guiGetScreenSize = function() return 1920,1080 end
 getValidPedModels = function() return {} end
 addEvent,addCommandHandler,bindKey,setTimer,guiSetInputMode=noop,noop,noop,noop,noop
 fileExists,isElement = function() return false end,function() return false end
+local preview
+DyomSnow={preview=function(mode) preview=mode end}
 local handlers = {}
 function addEventHandler(name,target,fn,_,priority)
     if target and target.control then target[name]=fn
@@ -44,9 +46,11 @@ editor.active=true
 gui.weather.row=1
 gui.weather.onClientGUIComboBoxAccepted()
 assert(weather==8 and hour==12 and minute==0 and duration==1000000)
+assert(preview=="default")
+DyomEditorApi.mission().snowMode="disabled"
 gui.hour.text=""
 gui.hour.onClientGUIChanged()
-assert(hour==12)
+assert(hour==12 and preview=="disabled")
 gui.hour.text="0"
 gui.hour.onClientGUIChanged()
 assert(hour==0)
@@ -61,12 +65,14 @@ gui.hour.text,gui.minute.text="0","59"
 gui.hour.onClientGUIChanged()
 
 editor.testing=true
+preview=nil
 handlers["dyom:env"](2,9,15)
 assert(duration==1000) -- a running mission keeps the clock moving
 gui.hour.onClientGUIChanged()
-assert(weather==2 and hour==9 and minute==15)
+assert(weather==2 and hour==9 and minute==15 and not preview)
 handlers["dyom:ended"]()
 handlers.resume()
+assert(preview=="disabled")
 assert(weather==8 and hour==0 and minute==59)
 editor.active=false
 DyomEnvironment.restore()
