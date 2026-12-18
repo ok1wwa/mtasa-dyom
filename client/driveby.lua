@@ -31,6 +31,7 @@ local function toggle()
     if active then return stop() end
     local vehicle = getPedOccupiedVehicle(localPlayer)
     if not vehicle or isCursorShowing() or isMTAWindowActive() or dyomCutsceneActive then return end
+    if dyomReleaseFirstPerson then dyomReleaseFirstPerson() end
     if getCameraTarget() ~= localPlayer and getCameraTarget() ~= vehicle then return end   -- free camera, cutscene
     local driver = getVehicleOccupant(vehicle, 0) == localPlayer
     local kind = getVehicleType(vehicle)

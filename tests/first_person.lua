@@ -46,12 +46,27 @@ function addCommandHandler(name,fn) assert(name=="fpp"); command=fn end
 function outputChatBox() end
 function dyomCameraBusy() return busy end
 function dyomVehicleWorkshopOpen() return false end
-function isPedInVehicle() return false end
-function getPedOccupiedVehicle() return false end
+local car,seat,task,driveby,toggle
+function getPedTask() return task end
+function isPedInVehicle() return car~=nil end
+function getPedOccupiedVehicle() return car or false end
+function getPedOccupiedVehicleSeat() return seat end
+function getVehicleType(v) return v.kind end
+function getElementMatrix(v) return v.m end
+function getElementBoundingBox() return -1,-2,-1,1,2,1 end
+function isPedDoingGangDriveby() return driveby end
+function setPedDoingGangDriveby(_,on) driveby=on; return true end
+function getVehicleOccupant() return localPlayer end
+function getPedWeaponSlot() return 4 end
+function getPedTotalAmmo() return 80 end
+function setPedWeaponSlot() end
+function bindKey(_,_,fn) toggle=fn end
+function setTimer() end
+dofile("vehicles/vehicle_doors.lua")
 function getPedWeapon() return weapon end
 function getPedControlState(_,key) return controls[key] end
 function processLineOfSight(x,y,z,tx,ty,tz,_,_,_,_,_,_,_,_,ignored)
-    assert(ignored==localPlayer)
+    assert(ignored==(car or localPlayer))
     if wall and y<wall and ty>=wall then return true,x,wall,z end
     return false
 end
@@ -169,4 +184,67 @@ render(16)
 assert(headless)
 handlers.onClientResourceStop()
 assert(not headless and target==localPlayer)
+-- A seat is measured from live bones, including after a 90 degree turn.
+dofile("client/driveby.lua")
+handlers["dyom:started"]()
+task="TASK_COMPLEX_ENTER_CAR_AS_DRIVER"
+render(16)
+assert(not headless)
+task=nil
+car,seat = {kind="Automobile",m={{1,0,0},{0,1,0},{0,0,1},{1.4,2,3}}},0
+target=car
+skin(10,0.8,0.20)
+render(16)
+near(matrix[1],1)
+near(matrix[2],2.14)
+near(matrix[3],3.84)
+near(matrix[5]-matrix[2],10)
+car.m={{0,-1,0},{1,0,0},{0,0,1},{20,10,3}}
+position={20,10.4,3}
+bones[8],bones[4]={20,10.4,3.8},{20,10.4,3.6}
+render(16)
+near(matrix[1],20.14)
+near(matrix[2],10.4)
+near(matrix[4]-matrix[1],10)
+controls.vehicle_look_left=true
+render(16)
+near(matrix[5]-matrix[2],10)
+controls.vehicle_look_left=false
+mouse(nil,nil,1000,450)
+mouse(nil,nil,1200,450)
+render(16)
+assert(matrix[5]<matrix[2]-5)
+render(4000)
+near(matrix[5],matrix[2])
+weapon=29
+toggle()
+assert(driveby and target==localPlayer and not headless)
+render(16)
+assert(not headless)
+toggle()
+render(16)
+assert(headless)
+seat=1
+render(16)
+assert(target==localPlayer and not headless)
+bones[8],bones[4]={20,9.6,3.98},{20,9.6,3.78}
+render(16)
+near(matrix[2],9.6)
+near(matrix[3],3.91) -- roof clearance
+mouse(nil,nil,800,450)
+mouse(nil,nil,1200,450)
+render(4000)
+assert(matrix[5]<matrix[2]-5) -- passenger keeps looking to the side
+car.m[3][3]=-1
+render(16)
+assert(not headless)
+car.m[3][3],car.kind=1,"Bike"
+render(16)
+assert(not headless)
+car,seat,weapon=nil,nil,0
+position={1,2,3}
+skin(13,0.65,0.18)
+render(16)
+assert(headless)
+handlers["dyom:ended"]()
 print("First-person camera passed.")
