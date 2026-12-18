@@ -22,6 +22,7 @@ function V.start(read,write,message)
     if saved and saved>=V.min and saved<=V.max then
         apply(math.floor(saved+0.5))
     end
+    V.first = read("firstPerson")=="true"
     V.compact = read("compactHud")=="true"
     if V.compact then V.compact = V.enableHud(true) end
 end
@@ -39,6 +40,14 @@ function V.commit()
     if not current or current==saved then return end
     if save("fov",tostring(current)) then saved=current
     else warn("Could not save field of view.") end
+end
+
+function V.firstPerson(enabled)
+    if enabled~=nil and enabled~=V.first then
+        V.first = enabled
+        if not save("firstPerson",tostring(enabled)) then warn("Could not save first-person view.") end
+    end
+    return V.first
 end
 
 function V.compactHud(enabled)

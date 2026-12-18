@@ -202,6 +202,7 @@
  <script src="client/replay/player.lua" type="client" />
  <script src="client/replay/gui.lua" type="client" />
  <script src="client/replay/recorder.lua" type="client" />
+ <script src="client/first_person.lua" type="client" />
  <script src="gamemode/panoramas.lua" type="client" />
  <script src="gamemode/theme.lua" type="client" />
  <script src="gamemode/coop.lua" type="client" />
