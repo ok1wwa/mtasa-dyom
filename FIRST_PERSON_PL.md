@@ -19,13 +19,15 @@ Bliższa płaszczyzna odcinania pozwala widzieć dłonie i deskę rozdzielczą. 
 ## 2. Przekazywanie kamery
 
 - `dyom:started` rozpoczyna sesję także przy ponownym dołączeniu. `dyom:banner`, `dyom:ended` i zatrzymanie zasobu kończą obsługę.
-- Kontroler przejmuje tylko zwykły widok własnej postaci lub zajmowanego samochodu. Przed kolejnym zapisem sprawdza cel i ostatnią macierz. Jeśli widok przejął inny moduł lub serwer wskazał partnera, FPP zwalnia swoje ustawienia.
+- Kontroler przejmuje tylko zwykły widok własnej postaci lub zajmowanego pojazdu. Przed kolejnym zapisem sprawdza cel i ostatnią macierz. Jeśli widok przejął inny moduł lub serwer wskazał partnera, FPP zwalnia swoje ustawienia.
 - Przerywniki, swobodna kamera, powtórki, warsztat, wymuszone trasy, interfejs z kursorem i strzelec pokładowy mają pierwszeństwo. Nagrywanie powtórki może działać dalej.
 - [Bagażnik](client/vehicle_trunk.lua) przejmuje kamerę już przy żądaniu otwarcia. Po odrzuceniu żądania albo zakończeniu animacji powrotu FPP może się wznowić. Powalenie w trakcie zamykania pozostawia widok partnera.
 
-## 3. Kabina
+## 3. Wsiadanie, jazda i wysiadanie
 
-Samochody typu `Automobile` korzystają z pozycji głowy na faktycznie zajmowanym siedzeniu. Wygładzanie odbywa się względem auta. Przy obrocie samochodu zmienia się kierunek patrzenia. Mysz pozwala rozglądać się w zakresie ±115°, działają też przyciski patrzenia na boki i do tyłu. Po 1,5 s bez ruchu myszy wzrok kierowcy wraca na drogę. Pasażer zachowuje wybrany kierunek.
+Kamera działa w samochodach typu `Automobile`, na motocyklach (`Bike`), rowerach (`BMX`) i quadach (`Quad`). Przy wsiadaniu i wysiadaniu śledzi ruch głowy w animacji GTA. Kierunek spojrzenia zależy od strony pojazdu i odległości od siedzenia. Po zakończeniu lub przerwaniu animacji kamera w ciągu 0,28 s dopasowuje się do aktualnej pozycji postaci. Samo naciśnięcie klawisza przy zamkniętym pojeździe nie przełącza perspektywy.
+
+Podczas jazdy kamera korzysta z pozycji głowy na zajmowanym siedzeniu. Wygładzanie odbywa się względem pojazdu. Przy skręcie zmienia się kierunek patrzenia. Mysz pozwala rozglądać się w zakresie ±115°, działają też przyciski patrzenia na boki i do tyłu. Po 1,5 s bez ruchu myszy wzrok kierowcy wraca na drogę. Pasażer zachowuje wybrany kierunek.
 
 Zmiana miejsca, przewrócenie auta, [drive-by](client/driveby.lua) i pozostałe typy pojazdów korzystają z kamery GTA. Ograniczenie wysokości według bryły pojazdu jest przybliżeniem. Niestandardowy dach lub nakrycie głowy mogą wymagać dodatkowego dostrojenia.
 
@@ -55,6 +57,7 @@ W katalogu głównym projektu uruchom z Lua 5.1 polecenie `for t in tests/*.lua;
 | 30 i 60 FPS, FOV 70 i 120°, ruch WASD po obrocie o 90°, sprint, kucanie, schody, cienka ściana i zmiana wnętrza | Ruch odpowiada spojrzeniu. Kamera pozostaje po stronie gracza i nie ciągnie się za nim po teleportacji. |
 | Intro, dwa kolejne ujęcia, bagażnik, powalenie podczas zamykania, ratunek i ponowne dołączenie | Ujęcia zachowują własny kadr. Widok partnera trwa do zwrócenia kontroli. |
 | Sedan i SUV, kierowca i tylna kanapa, zakręt, drive-by i wysiadanie | Kamera podąża za siedzeniem. Rozglądanie nie wpływa na skręt. |
+| Wsiadanie na Freewaya w Doherty, odjazd, zejście i przerwanie kolejnego wejścia | Widok pozostaje przy głowie postaci. Kamera nie przeskakuje za motocykl ani pod siedzenie. |
 | Spacer bez obrażeń, spojrzenie w dół, obrót o 180° i kilka przełączeń `/fpp` | Brak rozprysków przy głowie i plam krwi na trasie. Po wyłączeniu FPP głowa jest widoczna. |
 | M4, kilkukrotne wciśnięcie PPM, seria z PPM i bez, przeładowanie, wyjście zza osłony | Kamera pozostaje w FPP. Celownik wraca po odsłonięciu lufy bez puszczania PPM. |
 | PPM na nieruchomym celu, FOV 70 i 120°, HUD zwykły i kompaktowy | Cel pozostaje w środku przy przybliżeniu i po puszczeniu PPM. Radar zostaje na miejscu, a paski zdrowia podążają za postaciami. |

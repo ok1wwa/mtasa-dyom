@@ -79,9 +79,10 @@ function addCommandHandler(name,fn) assert(name=="fpp"); command=fn end
 function outputChatBox() end
 function dyomCameraBusy() return busy end
 function dyomVehicleWorkshopOpen() return false end
-local car,seat,task,driveby,toggle
-function getPedTask() return task end
-function isPedInVehicle() return car~=nil end
+local car,seat,task,driveby,toggle,physicalSeat,subtask
+function getPedTask() return task,subtask end
+function isPedInVehicle() if physicalSeat~=nil then return physicalSeat end; return car~=nil end
+function isElement(v) return v and not v.deleted end
 function getPedOccupiedVehicle() return car or false end
 function getPedOccupiedVehicleSeat() return seat end
 function getVehicleType(v) return v.kind end
@@ -100,7 +101,7 @@ function getPedWeapon() return weapon end
 function getPedControlState(_,key) return controls[key] end
 local cover
 function processLineOfSight(x,y,z,tx,ty,tz,_,_,_,_,_,_,_,_,ignored)
-    assert(ignored==(car or localPlayer))
+    assert(ignored==(car or localPlayer) or ignored==source)
     if cover and z==3.35 and ty>3 then return true,x,3,z end
     if wall and y<wall and ty>=wall then
         local t=(wall-y)/(ty-y)
@@ -327,7 +328,7 @@ assert(matrix[5]<matrix[2]-5) -- passenger keeps looking to the side
 car.m[3][3]=-1
 render(16)
 assert(not masked)
-car.m[3][3],car.kind=1,"Bike"
+car.m[3][3],car.kind=1,"Boat"
 render(16)
 assert(not masked)
 car,seat,weapon=nil,nil,0
@@ -336,6 +337,104 @@ skin(13,0.65,0.18)
 render(16)
 assert(masked)
 handlers["dyom:ended"]()
+-- A real GTA task moves the skeleton between a standing and a seated pose.
+-- Network occupancy changes a frame later. Never release the camera in between.
+do
+    local function moveHead(x,z)
+        position={x,2,3}
+        bones[8],bones[5]={x,2,z},{x,2,z-0.2}
+    end
+    local function transfer(kind,id,side)
+        local vehicle={kind=kind,m={{1,0,0},{0,1,0},{0,0,1},{1,2,3}}}
+        source=vehicle
+        local outside=1+side*1.35
+        local inside=kind=="Automobile" and 1+side*.4 or 1
+        local height=kind=="Automobile" and 3.55 or 4.35
+        moveHead(outside,3.8)
+        matrix={1,-2,4,1,2,4}
+        handlers["dyom:started"]()
+        local count=restores
+        local function step(ms)
+            render(ms)
+            assert(masked and not target and clip==0.1 and restores==count,kind)
+        end
+        step(16)
+        controls.enter_exit=true
+        step(16)
+        handlers.onClientVehicleStartEnter(partner,id)
+        handlers.onClientVehicleStartEnter(localPlayer,id)
+        step(100)
+        near(matrix[1],outside) -- no turn while waiting for the server
+        controls.enter_exit=false
+        task=id==0 and "TASK_COMPLEX_ENTER_CAR_AS_DRIVER" or "TASK_COMPLEX_ENTER_CAR_AS_PASSENGER"
+        step(16)
+        local firstTurn=(matrix[4]-matrix[1])*side
+        assert(firstTurn<0 and firstTurn>-1)
+        moveHead(1+side*.95,3.51)
+        step(110)
+        assert((matrix[4]-matrix[1])*side<firstTurn and matrix[3]<3.6)
+        moveHead(inside,height)
+        physicalSeat=true
+        step(16)
+        subtask="TASK_SIMPLE_CAR_DRIVE_TIMED"
+        step(16)
+        car,seat=vehicle,id
+        step(16)
+        assert(math.abs(matrix[4]-matrix[1])>0.01)
+        task,subtask,physicalSeat=nil,nil,nil
+        step(300)
+        near(matrix[1],inside)
+        near(matrix[3],height+.04)
+        near(matrix[5]-matrix[2],10)
+        handlers.onClientVehicleStartExit(localPlayer,id)
+        task="TASK_COMPLEX_LEAVE_CAR"
+        step(50)
+        moveHead(outside,3.8)
+        physicalSeat=false
+        step(90)
+        assert((matrix[4]-matrix[1])*side>0)
+        task=nil
+        step(16)
+        car,seat,physicalSeat=nil,nil,nil
+        step(16)
+        step(350)
+        near(matrix[3],3.844)
+        near(matrix[6]-matrix[3],0)
+        handlers["dyom:ended"]()
+        assert(not masked and target==localPlayer and clip==0.5)
+    end
+    transfer("Automobile",0,-1)
+    transfer("Automobile",3,1)
+    transfer("Bike",0,-1)
+    transfer("BMX",0,-1)
+    transfer("Quad",0,-1)
+    moveHead(1,3.65)
+    matrix={1,-2,4,1,2,4}
+    handlers["dyom:started"]()
+    render(16)
+    local count=restores
+    handlers.onClientVehicleStartEnter(localPlayer,0)
+    render(2100) -- denied
+    assert(masked and restores==count)
+    handlers.onClientVehicleStartEnter(localPlayer,0)
+    task="TASK_COMPLEX_ENTER_CAR_AS_DRIVER"
+    render(80)
+    task=nil -- cancelled
+    render(16)
+    render(300)
+    near(matrix[5]-matrix[2],10)
+    assert(masked and restores==count)
+    handlers.onClientVehicleStartEnter(localPlayer,0)
+    task="TASK_COMPLEX_ENTER_CAR_AS_DRIVER"
+    render(16)
+    source.deleted=true
+    render(16)
+    assert(not masked and target==localPlayer and clip==0.5)
+    task,source=nil,nil
+    handlers["dyom:ended"]()
+    skin(13,0.65,0.18)
+end
+print("First-person vehicle transitions, riders, passengers and cancellations passed.")
 -- Firearms use the native aim ray, not a second damage or shooting system.
 local function releaseKeys()
     controls.aim_weapon,controls.fire=false,false

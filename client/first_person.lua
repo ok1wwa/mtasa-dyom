@@ -124,11 +124,10 @@ local function blocked()
         or isPlayerMapVisible() or dyomCameraBusy() or dyomGunnerActive or dyomVehicleWorkshopOpen()
         or dyomTrunkCameraBusy() or dyomPlayerRouteActive() or dyomLegacyWalkActive()
         or isPedWearingJetpack(localPlayer) or getPedAnimation(localPlayer)
-        or getPedControlState(localPlayer,"enter_exit")
 end
 
 addEventHandler("onClientCursorMove",root,function(_,_,x,y)
-    if not view or isCursorShowing() or isMTAWindowActive() then return end
+    if not view or (view.transfer and view.transfer.active) or isCursorShowing() or isMTAWindowActive() then return end
     if view.skipMouse then view.skipMouse = false; return end
     view.yaw = view.yaw + (x-sw/2)*0.0018
     if view.vehicle then
@@ -188,6 +187,12 @@ local function project(axis,x,y,z)
     return axis[1]*x+axis[2]*y+axis[3]*z
 end
 
+local openSeat = {Bike=true,BMX=true,Quad=true}
+local function supported(car)
+    local kind = getVehicleType(car)
+    return kind=="Automobile" or openSeat[kind]
+end
+
 local function cabinCamera(v,ms)
     local car = v.vehicle
     local m = getElementMatrix(car)
@@ -206,7 +211,8 @@ local function cabinCamera(v,ms)
     v.model,v.right,v.forward,v.up = model,right,forward,up
     forward,up = forward+size*0.7,up+size*0.2
     local x0,y0,z0,x1,y1,z1 = getElementBoundingBox(car)
-    if x0 then
+    -- A rider's head normally sits above the bike's bounding box.
+    if x0 and not openSeat[getVehicleType(car)] then
         if right<x0 or right>x1 or forward<y0 or forward>y1 or up<z0 or up>z1+0.25 then return end
         right = clamp(right,x0+0.10,x1-0.10)
         up = math.min(up,z1-0.09)
@@ -350,9 +356,112 @@ addEventHandler("onClientRender",root,function()
     if ix then sightBar(ix-r,iy-r,2*r,2*r,tocolor(75,225,255,245)) end
 end)
 
+-- The enter request can precede the actual GTA task by a round trip. Keep
+-- normal controls until that task starts, including for a rejected request.
+local function requestTransfer(player,seat)
+    if player~=localPlayer or not view or not supported(source) then return end
+    if view.vehicle and view.vehicle~=source then return end
+    view.transfer={car=source,seat=seat,age=0}
+end
+addEventHandler("onClientVehicleStartEnter",root,requestTransfer)
+addEventHandler("onClientVehicleStartExit",root,requestTransfer)
+
 local function changingSeat()
-    local task = getPedTask(localPlayer,"primary",3)
+    local task,sub = getPedTask(localPlayer,"primary",3)
+    if sub=="TASK_SIMPLE_CAR_DRIVE_TIMED" then return false end
     return task and (task:find("ENTER_CAR") or task:find("LEAVE_CAR") or task:find("CAR_JACK"))
+end
+
+local function angleDelta(from,to)
+    return math.atan2(math.sin(to-from),math.cos(to-from))
+end
+
+local function cameraAngles(v)
+    local x,y,z=v.lx-v.x,v.ly-v.y,v.lz-v.z
+    return math.atan2(x,y),math.atan2(z,math.sqrt(x*x+y*y))
+end
+
+local function transferring(v,car,seat,seated,changing,ms)
+    local t=v.transfer
+    if not t then return false end
+    t.age=t.age+ms
+    if not isElement(t.car) or (car and car~=t.car) or t.age>8000 then
+        v.transfer=nil
+        return false
+    end
+    if not t.active then
+        if not changing and car==v.vehicle and seated==(car~=nil) then
+            if t.age>2000 then v.transfer=nil end
+            return false
+        end
+        clearSight()
+        releaseSource(v)
+        v.aimSource,v.settle=nil,nil
+        t.active=true
+        t.yaw,t.pitch=cameraAngles(v)
+    end
+    -- The network seat and the physical ped can change on different frames.
+    if changing or seated~=(car~=nil) or (car and not seat) then return true end
+
+    -- Use the actual destination, also when the player cancelled the task.
+    -- Clear the old filter: foot offsets and seat offsets use different axes.
+    if car~=v.vehicle then
+        v.yaw,v.pitch,v.idle=car and 0 or t.yaw,0,0
+    end
+    v.vehicle,v.seat,v.model,v.transfer=car,seat,nil,nil
+    v.settle={age=0}
+    return false
+end
+
+local function transferCamera(v,ms)
+    local t=v.transfer
+    local m=getElementMatrix(t.car)
+    if not m or m[3][3]<0.25 then return end
+    local hx,hy,hz,size=DyomView.head(localPlayer)
+    if not hx then return end
+    -- Use the live skeleton for the step, duck and rise. Turn towards the
+    -- opening as the head crosses the side of the vehicle, on either side.
+    local kind=getVehicleType(t.car)
+    local right=project(m[1],hx-m[4][1],hy-m[4][2],hz-m[4][3])
+    local width=DyomDoors.halfWidth(kind)
+    local side=DyomDoors.side(t.seat,kind)
+    if math.abs(right)>width*0.55 then side=right<0 and -1 or 1 end
+    local outside=clamp((math.abs(right)/width-0.45)*1.6,0,1)
+    local turn=openSeat[kind] and 28 or 52
+    local lean=v.vehicle and side or -side*outside
+    local yaw=math.atan2(m[2][1],m[2][2])+math.rad(turn)*lean
+    local pitch=math.rad(-12)*(v.vehicle and 1-outside or outside)
+    local k=1-math.exp(-ms/145)
+    t.yaw=t.yaw+angleDelta(t.yaw,yaw)*k
+    t.pitch=t.pitch+(pitch-t.pitch)*k
+    local dx,dy,cp=math.sin(t.yaw),math.cos(t.yaw),math.cos(t.pitch)
+    local x,y,z=hx+dx*size*0.7,hy+dy*size*0.7,hz+size*0.2
+    if processLineOfSight(hx,hy,hz,x,y,z,true,true,false,true,true,false,false,false,t.car) then return end
+    return x,y,z,dx*cp,dy*cp,math.sin(t.pitch)
+end
+
+-- Blend out only the difference to the new pose, so moving away or driving
+-- off immediately never leaves the camera behind in world space.
+local function settleCamera(v,ms,x,y,z,dx,dy,dz)
+    local b=v.settle
+    b.age=b.age+ms
+    local yaw,pitch=math.atan2(dx,dy),math.atan2(dz,math.sqrt(dx*dx+dy*dy))
+    if not b.x then
+        b.x,b.y,b.z=v.x-x,v.y-y,v.z-z
+        local oldYaw,oldPitch=cameraAngles(v)
+        b.yaw,b.pitch=angleDelta(yaw,oldYaw),oldPitch-pitch
+    end
+    if b.age>=280 or b.x^2+b.y^2+b.z^2>1 then
+        v.settle=nil
+        return x,y,z,dx,dy,dz
+    end
+    local k=(1-b.age/280)^2
+    local tx,ty,tz=x+b.x*k,y+b.y*k,z+b.z*k
+    if not processLineOfSight(x,y,z,tx,ty,tz,true,true,false,true,true,false,false,false,v.vehicle or localPlayer) then
+        x,y,z=tx,ty,tz
+    end
+    yaw,pitch=yaw+b.yaw*k,pitch+b.pitch*k
+    return x,y,z,math.sin(yaw)*math.cos(pitch),math.cos(yaw)*math.cos(pitch),math.sin(pitch)
 end
 
 addEventHandler("onClientPreRender",root,function(ms)
@@ -365,24 +474,26 @@ addEventHandler("onClientPreRender",root,function(ms)
     end
     local car = getPedOccupiedVehicle(localPlayer) or nil
     local seat = car and getPedOccupiedVehicleSeat(localPlayer)
-    if changingSeat() or (view and (view.vehicle~=car or view.seat~=seat)) then
+    local seated,changing = isPedInVehicle(localPlayer),changingSeat()
+    local moving = view and transferring(view,car,seat,seated,changing,ms)
+    local aimedWeapon
+    if car and isPedDoingGangDriveby(localPlayer) then return dyomReleaseFirstPerson() end
+    if not moving and (changing or seated~=(car~=nil) or (car and (not seat or not supported(car)))
+        or (view and (view.vehicle~=car or view.seat~=seat))) then
         return dyomReleaseFirstPerson()
     end
-    local aimedWeapon
-    if car then
-        if not seat or not isPedInVehicle(localPlayer) or getVehicleType(car)~="Automobile"
-            or isPedDoingGangDriveby(localPlayer) then return dyomReleaseFirstPerson() end
-    elseif isPedInVehicle(localPlayer) then return dyomReleaseFirstPerson()
-    else
+    if not moving and not car then
         local keepView
         keepView,aimedWeapon=footCombat()
         if not keepView then return end
     end
     local v = view or begin(car,seat)
     if not v then return end
-    local pose = car and cabinCamera or footCamera
+    local pose = moving and transferCamera or car and cabinCamera or footCamera
     local x,y,z,dx,dy,dz = pose(v,ms)
     if not x then return dyomReleaseFirstPerson() end
+    if aimedWeapon then v.settle=nil end
+    if v.settle then x,y,z,dx,dy,dz=settleCamera(v,ms,x,y,z,dx,dy,dz) end
     local fov = DyomView.firstPersonFov()
     v.centered = false
     if aimedWeapon then

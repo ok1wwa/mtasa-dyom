@@ -83,7 +83,9 @@ Ustawienia i skróty
 - Widok z oczu (First person) włączysz też komendą /fpp w misji.
   Po włączeniu tej opcji suwak Pole widzenia (FPP) domyślnie pokazuje 120°.
   Gra zapamiętuje osobne ustawienia dla pierwszej i trzeciej osoby.
-  Rozglądaj się myszą pieszo i w samochodzie. Wzrok kierowcy wraca na drogę
+  Podczas wsiadania i wysiadania kamera podąża za głową postaci. Widok działa
+  pieszo, w samochodzie, na motocyklu, rowerze i quadzie. Rozglądaj się myszą.
+  Wzrok kierowcy wraca na drogę
   po 1,5 s bez ruchu myszy. Pasażer zachowuje wybrany kierunek.
   Przytrzymaj PPM, żeby celować, i strzelaj LPM. Przy zwykłej broni palnej widok
   z oczu działa także podczas strzelania z biodra i zza osłony. PPM przybliża obraz
