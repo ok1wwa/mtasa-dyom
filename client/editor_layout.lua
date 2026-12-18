@@ -44,7 +44,7 @@ L.formTop = formTop
 function L.registerFormScrollPane(page,pane)
     formScrollPanes[page]=pane
 end
-local settingsGeometry = {x=20,right=417,menuWidth=350,first=56,second=100,third=144,waypointsY=204,fppY=248,versionY=432}
+local settingsGeometry = {x=20,right=417,menuWidth=350,first=56,second=100,third=144,waypointsY=204,versionY=432}
 L.settingsGeometry = settingsGeometry
 L.window = guiCreateStaticImage(left+frame.x*scale,top+frame.y*scale,frame.w*scale,frame.h*scale,clearImage,false)
 guiSetVisible(L.window,false)
@@ -600,10 +600,9 @@ local function icon(kind,x,y)
     end
 end
 
-function L.registerSettingsControls(waypoints,versionLabel,forceFirstPerson)
-    settings = {waypoints=waypoints,versionLabel=versionLabel,forceFirstPerson=forceFirstPerson}
+function L.registerSettingsControls(waypoints,versionLabel)
+    settings = {waypoints=waypoints,versionLabel=versionLabel}
     guiSetAlpha(waypoints,0)
-    guiSetAlpha(forceFirstPerson,0)
     guiSetAlpha(versionLabel,0)
     L.updateWaypointGuidesCaption()
 end
@@ -863,15 +862,6 @@ local function drawSettings()
     local x,wy=pageX+g.x,pageY+g.waypointsY
     drawToggle(x,wy,guiGetText(settings.waypoints),guiCheckBoxGetSelected(settings.waypoints))
     rect(x,wy-17,g.menuWidth,1,colors.line)
-    local fx,fy=pageX+g.right,pageY+g.fppY
-    local checked=guiCheckBoxGetSelected(settings.forceFirstPerson)
-    local box=fx+g.menuWidth-22
-    textAt(guiGetText(settings.forceFirstPerson),fx,fy,g.menuWidth-30,26,colors.ink,1,headingFont,"left")
-    rounded(box,fy+3,20,20,4,checked and colors.blue or colors.line)
-    if checked then
-        stroke(box+4,fy+13,box+9,fy+18,white,2)
-        stroke(box+9,fy+18,box+16,fy+8,white,2)
-    end
     textAt(guiGetText(settings.versionLabel),475,pageY+settingsGeometry.versionY,356,24,colors.muted,0.95,"default","right")
 end
 

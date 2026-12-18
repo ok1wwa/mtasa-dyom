@@ -63,7 +63,7 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     assert(L.scrollStep(98,1000,1000,false)<99.5)
     assert(L.scrollStep(80,500,400,false)==80)
     assert(L.scrollStep(2,300,300,true)==0)
-    L.registerSettingsControls({},{text="Version 1"},{text="Force FPP for all players"})
+    L.registerSettingsControls({},{text="Version 1"})
     L.registerMissionSummary({text="Test mission"})
     L.registerStats({count=40})
     local draft
@@ -91,7 +91,6 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     local g=L.settingsGeometry
     assert(g.second-g.first==g.third-g.second and g.right+g.menuWidth<=785)
     assert(not labels["Text size"] and labels["Waypoint guides: On"])
-    assert(labels["Force FPP for all players"] and g.fppY>=g.waypointsY+30 and g.fppY+26<g.versionY)
     assert(not labels["Field of view (FOV)"] and not labels["Compact HUD"])
     clicks = 0
     L.selectPage(L.player)

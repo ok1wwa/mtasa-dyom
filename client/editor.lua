@@ -1702,8 +1702,8 @@ local function applyMissionToGui()
     guiCheckBoxSetSelected(gui.rewardEnabled,(tonumber(M.reward) or 0) ~= 0)
     guiSetEnabled(gui.reward,guiCheckBoxGetSelected(gui.rewardEnabled))
     selectNumber(gui.weather,M.weather or 0)
-    gui.snowMode.set(M.snowMode or "default")
-    guiCheckBoxSetSelected(gui.forceFirstPerson,M.forceFirstPerson==true)
+    selectNumber(gui.snowMode,M.snowMode or "default")
+    selectNumber(gui.forceFirstPerson,M.forceFirstPerson==true)
     guiSetText(gui.hour, tostring(M.hour or 12))
     guiSetText(gui.minute, tostring(pl.minute or 0))
     if gui.timerMode then
@@ -1755,7 +1755,7 @@ local function describeHistoryChange(before,after)
     if not sameValue(before.start,after.start) then changes[#changes+1] = "Player start changed" end
     if not sameValue(before.player,after.player) then changes[#changes+1] = "Player settings changed" end
     for _, field in ipairs({{"name","Mission name"},{"description","Mission description"},{"weather","Weather"},
-        {"snowMode","Snow Mode"},{"forceFirstPerson","Force FPP"},{"hour","Hour"},{"reward","Reward"}}) do
+        {"snowMode","Snow Mode"},{"forceFirstPerson","FPP Mode"},{"hour","Hour"},{"reward","Reward"}}) do
         if before[field[1]] ~= after[field[1]] then changes[#changes+1] = field[2] .. " changed" end
     end
     return #changes > 0 and table.concat(changes,", ") or "Mission changed"
@@ -2551,6 +2551,29 @@ function editor.bindEnvironmentFields()
     end
 end
 
+function editor.buildMissionModes(page)
+    local function dropdown(x,title,key,values,labels)
+        local caption=label(page,title,x+1,309,180)
+        guiSetFont(caption,"default-normal")
+        guiLabelSetVerticalAlign(caption,"center")
+        local box=guiCreateComboBox(x,332,181,125,"",false,page)
+        gui[key],combos[box]=box,{}
+        for _,value in ipairs(values) do
+            combos[box][guiComboBoxAddItem(box,labels[value])]=value
+        end
+        selectNumber(box,M[key])
+        addEventHandler("onClientGUIComboBoxAccepted",box,function()
+            local value=combos[box][guiComboBoxGetSelected(box)]
+            if value==nil or M[key]==value then return end
+            M[key]=value
+            if key=="snowMode" then editor.previewEnvironment() end
+            record()
+        end,false)
+    end
+    dropdown(10,"Snow Mode","snowMode",D.snowModes,D.snowLabels)
+    dropdown(199,"FPP Mode","forceFirstPerson",D.fppModes,D.fppLabels)
+end
+
 local function buildGui()
     local shell = DyomLayout
     gui.window = shell.window
@@ -2609,6 +2632,7 @@ local function buildGui()
     button(tMission,"Undo",132,265,64,function() DyomEditorApi.undo() end)
     button(tMission,"Redo",202,265,64,function() DyomEditorApi.redo() end)
     button(tMission,"Dev tools",272,265,108,function() DyomTools.toggle() end)
+    editor.buildMissionModes(tMission)
     gui.playerPanel=dyomBuildPlayerPanel({
         label=label,edit=edit,button=button,combo=guiCreateComboBox,
         player=function() return M.player end,
@@ -2670,19 +2694,6 @@ local function buildGui()
         DyomEditorApi.guides(guiCheckBoxGetSelected(waypointGuides))
     end
     addEventHandler("onClientGUIClick",waypointGuides,updateWaypointGuides,false)
-    gui.forceFirstPerson = guiCreateCheckBox(settingsPosition.right*scale,settingsPosition.fppY*scale,
-        settingsPosition.menuWidth*scale,26*scale,"Force FPP for all players",M.forceFirstPerson==true,false,shell.settings)
-    addEventHandler("onClientGUIClick",gui.forceFirstPerson,function(button,state)
-        if button~="left" or (state and state~="up") then return end
-        M.forceFirstPerson=guiCheckBoxGetSelected(gui.forceFirstPerson)
-        record()
-    end,false)
-    gui.snowMode = cycleButton(shell.settings,"Snow Mode: ",D.snowModes,settingsPosition.right,settingsPosition.waypointsY,
-        settingsPosition.menuWidth,D.snowLabels,function(value)
-            M.snowMode=value
-            editor.previewEnvironment()
-            record()
-        end)
     gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsPosition.right,settingsPosition.first,settingsPosition.menuWidth,
         {off="Off",countdown="Countdown (fail at 0)",stopwatch="Stopwatch (counts up)"})
     rowLabel(shell.settings,"Countdown seconds",settingsPosition.right,settingsPosition.second,188)
@@ -2723,7 +2734,7 @@ local function buildGui()
     local function openMissions()
         triggerServerEvent("dyom:requestList",resourceRoot)
     end
-    layout.registerSettingsControls(waypointGuides,versionLabel,gui.forceFirstPerson)
+    layout.registerSettingsControls(waypointGuides,versionLabel)
 
     buildActorPanel(tActors,scale)
 
@@ -3919,17 +3930,6 @@ DyomEditorApi = {
     setShortcut = editor.setShortcut,
     toolsKey = function() return keys.toolsKey end,
     setToolsKey = function(key) return editor.setShortcut("toolsKey",key) end,
-    addCamera = function(frame)
-        if not editor.active or editor.testing or #M.objectives>=100 then return say("Cannot add another objective.") end
-        local o={type="cutscene"}
-        local ok,reason=D.apply(D.objective("cutscene"),o,o)
-        if not ok then return say(reason) end
-        o.mode,o.cameraInterior,o.fov="static",frame.interior,frame.fov
-        o.cx,o.cy,o.cz,o.lx,o.ly,o.lz=unpack(frame)
-        layout.setVisible(true)
-        showCursor(true)
-        insertObjective(o,M.objectives[selectedIndex(gui.objectives)])
-    end,
     -- editor preferences
     view = DyomView,
     guides = function(value)

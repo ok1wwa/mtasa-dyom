@@ -1,7 +1,8 @@
 # Widok z oczu w misjach MTA:SA DYOM
 
-Włącz **Ustawienia → Widok z oczu** lub wpisz `/fpp`. Ponowne użycie komendy wyłącza opcję. Wybór zapisuje się lokalnie i domyślnie jest wyłączony. Domyślnie każdy gracz wybiera perspektywę niezależnie. Kamera działa podczas misji, w tym testów z edytora.
-W Mission Editorze otwórz **Settings** i zaznacz **Force FPP for all players** pod opcją **Snow Mode**. W menu Classic ten sam przełącznik ma wartości On i Off. Wymuszenie dotyczy testów, rozgrywki solo, co-opu i ponownego dołączenia. Komenda `/fpp` informuje wtedy o wymaganiu misji. Zakończenie misji przywraca osobisty wybór gracza. Starsze misje i DYOM Legacy pozostawiają graczom wybór.
+Włącz **Ustawienia → Widok z oczu** lub wpisz `/fpp`. Ponowne użycie komendy wyłącza opcję. Gra zapisuje wybór lokalnie. Domyślnie widok z oczu jest wyłączony. Kamera działa podczas misji, w tym testów z edytora.
+
+W Mission Editorze otwórz **Mission → FPP Mode**. W menu Classic znajdziesz tę opcję w **Mission Menu**. **Player choice** pozostawia wybór graczom. **Force FPP** wymusza widok z oczu podczas testów, rozgrywki solo, co-opu i ponownego dołączenia. Komenda `/fpp` informuje wtedy o wymaganiu misji. Zakończenie misji przywraca osobisty wybór gracza. Starsze misje i DYOM Legacy pozostawiają graczom wybór.
 
 ## 1. Kamera piesza i skiny
 

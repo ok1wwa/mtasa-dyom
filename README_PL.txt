@@ -51,7 +51,7 @@ Menu główne, kooperacja i powtórki
   kooperacji Legacy. Wybór gospodarza obowiązuje całą drużynę, również
   w losowych misjach online. Po wyjściu z sesji gość odzyskuje własne
   ustawienie. Wylogowanie wyłącza tryb śniegu.
-- W obu widokach edytora otwórz Settings → Snow Mode. Default
+- W edytorze otwórz Mission → Snow Mode (w Classic wybierz Mission Menu). Default
   przejmuje wybór z DYOM Legacy. Always on zawsze włącza śnieg, a Always off
   zawsze go wyłącza, niezależnie od ustawienia gospodarza. Wybór zapisuje się
   w misji. Śnieg nie zmienia pogody ani przyczepności pojazdów.
@@ -78,9 +78,9 @@ Ustawienia i skróty
   Kompaktowy HUD (Compact HUD) zmniejsza interfejs GTA i koryguje proporcje radaru.
   Domyślnie jest wyłączony i może obniżyć liczbę klatek na sekundę.
   Obie opcje znajdziesz wyłącznie w ustawieniach menu głównego.
-- W edytorze wybierz Settings → Force FPP for all players, żeby wymusić widok
-  z oczu na czas misji u wszystkich graczy. Puste pole pozostawia wybór graczom.
-  Widok z oczu (First person) włączysz też komendą /fpp w misji.
+- W edytorze wybierz Mission → FPP Mode → Force FPP, żeby wymusić widok
+  z oczu na czas misji u wszystkich graczy. Player choice zostawia wybór graczom.
+- Widok z oczu (First person) włączysz też komendą /fpp w misji.
   Po włączeniu tej opcji suwak Pole widzenia (FPP) domyślnie pokazuje 120°.
   Gra zapamiętuje osobne ustawienia dla pierwszej i trzeciej osoby.
   Rozglądaj się myszą pieszo i w samochodzie. Wzrok kierowcy wraca na drogę
@@ -157,7 +157,7 @@ Narzędzia twórcy
   LPM do teleportu, Enter do przechwycenia kadru, Backspace do anulowania.
   H w kamerze Developer Tools ukrywa lub pokazuje HUD, czat i podpowiedzi.
   Po wyjściu z kamery wraca poprzednia widoczność.
-  F2 → Kamera pozwala zapisać kadr lub dodać go do misji jako cutscenkę.
+  F2 → Kamera pozwala zapisać kadr i wrócić do niego we Freecam.
   Osiem miejsc i osiem kadrów zapisuje się lokalnie dla danego konta i serwera.
 - Podgląd świata obejmuje pogodę, czas, chmury, mgłę i ruch uliczny.
   Narzędzia gracza pozwalają m.in. zmienić skin, włączyć nieśmiertelność
@@ -176,8 +176,8 @@ Latanie i lądowanie
 - Kiedy jesteś pieszo, R przełącza lot w edytorze i podczas testu szkicu.
   Skrót działa po ukryciu okna edytora oraz na obu stronach F2
   z przyciskiem „Latanie [R]”. Cele wymagające wpisania R mają pierwszeństwo.
-- W F2 → Poruszanie możesz osobno wyłączyć obrót w kierunku lotu
-  i animację swobodnego spadania. Obie opcje domyślnie działają w locie pod R.
+- W trybie Fly postać automatycznie obraca się w kierunku lotu
+  i podczas ruchu przyjmuje pozycję swobodnego spadania.
 - W trybach Fly i No clip przytrzymaj W i skieruj kamerę w górę lub w dół,
   żeby zmienić wysokość lotu. S działa w przeciwnym kierunku. A i D
   przesuwają postać w poziomie. Spacja i lewy Ctrl zmieniają wysokość.

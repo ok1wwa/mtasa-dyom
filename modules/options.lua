@@ -96,6 +96,8 @@ D.statSkills = {69,70,71,72,73,74,75,76,77,78,79}
 D.statDriving = {160,223,229,230}
 D.snowModes = {"default","enabled","disabled"}
 D.snowLabels = {default="Default",enabled="Always on",disabled="Always off"}
+D.fppModes = {false,true}
+D.fppLabels = {[false]="Player choice",[true]="Force FPP"}
 function D.snowEnabled(mode,default)
     if mode=="enabled" then return true end
     if mode=="disabled" then return false end

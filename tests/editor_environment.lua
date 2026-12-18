@@ -24,6 +24,25 @@ function addEventHandler(name,target,fn,_,priority)
 end
 function guiGetText(control) return control.text end
 function guiComboBoxGetSelected(control) return control.row end
+guiSetFont,guiLabelSetVerticalAlign,DyomLayout.styleLabel=noop,noop,noop
+DyomLayout.scale,DyomLayout.isPanel=1,function() return true end
+local page,captions={},{}
+function guiCreateLabel(x,y,w,h,title,_,parent)
+    assert(parent==page and y>291 and y+h<=332)
+    captions[title]=x
+    return {}
+end
+function guiCreateComboBox(x,y,w,h,_,_,parent)
+    assert(parent==page and y+25<392 and y+h<=462)
+    return {control=true,x=x,w=w,items={}}
+end
+function guiComboBoxAddItem(box,name)
+    table.insert(box.items,name)
+    return #box.items-1
+end
+function guiComboBoxSetSelected(box,row) box.row=row end
+local saves=0
+function toJSON(m) saves=saves+1; return m.snowMode..tostring(m.forceFirstPerson) end
 
 local weather,hour,minute,duration = 4,16,30,1000
 function getTime() return hour,minute end
@@ -47,7 +66,19 @@ gui.weather.row=1
 gui.weather.onClientGUIComboBoxAccepted()
 assert(weather==8 and hour==12 and minute==0 and duration==1000000)
 assert(preview=="default")
-DyomEditorApi.mission().snowMode="disabled"
+editor.buildMissionModes(page)
+local snow,fpp=gui.snowMode,gui.forceFirstPerson
+assert(captions["Snow Mode"] and captions["FPP Mode"] and snow.x+snow.w<fpp.x)
+assert(snow.row==0 and table.concat(snow.items,",")=="Default,Always on,Always off")
+assert(fpp.row==0 and table.concat(fpp.items,",")=="Player choice,Force FPP")
+for _,row in ipairs({1,0}) do
+    fpp.row=row
+    fpp.onClientGUIComboBoxAccepted()
+    assert(DyomEditorApi.mission().forceFirstPerson==(row==1) and preview=="default")
+end
+snow.row=2
+snow.onClientGUIComboBoxAccepted()
+assert(DyomEditorApi.mission().snowMode=="disabled" and preview=="disabled" and saves==3)
 gui.hour.text=""
 gui.hour.onClientGUIChanged()
 assert(hour==12 and preview=="disabled")

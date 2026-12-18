@@ -221,8 +221,6 @@ function pages.main()
 end
 function pages.movement()
     fly("fly",tr("Fly mode","Latanie"))
-    switch(tr("Face flight direction","Obrót w kierunku lotu"),"faceFlight",true)
-    switch(tr("Skydive animation","Animacja lotu"),"flightAnim",true)
     fly("noclip","No clip")
     row(tr("Flight speed","Prędkość lotu"),"speed")
     row("Freecam",freecam)
@@ -334,15 +332,8 @@ function pages.debug()
 end
 function pages.camera()
     row("Freecam",freecam)
-    row(tr("Cinematic camera","Kamera filmowa"),function() T.freecam(nil,true) end)
     switch(tr("Hide HUD","Ukryj HUD"),"hidden",false,T.hideHUD)
-    if T.frame then
-        saveSlot("cameras")
-        if not T.testing() then row(tr("Add cutscene","Dodaj przerywnik"),function()
-            T.close(false)
-            A.addCamera(T.frame)
-        end) end
-    end
+    if T.frame then saveSlot("cameras") end
     slots("cameras")
 end
 local sliderExtra=24

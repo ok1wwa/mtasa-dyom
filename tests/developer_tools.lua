@@ -106,12 +106,12 @@ local function exercise(w,h,pl)
     DyomReplay={}
     DyomLayout={blocked=no,setVisible=function(v) visible=v end}
     local m={peds={},objectives={{type="checkpoint",x=5,y=6,z=7,size=3}}}
-    local imported,done
+    local done
     function dyomStartFreeCam(_,_,cb) done=cb; return true end
     function dyomFreeCamFinish(ok) local cb=done; done=nil; cb(ok and {1,2,3,4,5,6,fov=75}) end
     function dyomCameraBusy() return done~=nil end
     DyomEditorApi={active=yes,testing=function() return testing end,placing=no,guides=yes,say=noop,
-        mission=function() return m end,addCamera=function(frame) imported=frame end}
+        mission=function() return m end}
     dofile("gamemode/theme.lua")
     DyomMenuUI.tr=function(en,polish) return pl and polish or en end
     dofile("gamemode/tools.lua")
@@ -218,6 +218,12 @@ local function exercise(w,h,pl)
     click("Movement","Poruszanie")
     draw()
     assert(buttons[flyLabel] and buttons["18 m/s"])
+    local function adjacent(a,b)
+        assert(math.abs(buttons[b][2]-buttons[a][2]-41*scale)<0.01,a.." / "..b)
+    end
+    adjacent(flyLabel,"No clip")
+    assert(not buttons["Face flight direction"] and not buttons["Obrót w kierunku lotu"])
+    assert(not buttons["Skydive animation"] and not buttons["Animacja lotu"])
     local center=buttons[pl and "PORUSZANIE" or "MOVEMENT"][1]
     local trackY=buttons["18 m/s"][2]+27.5*scale
     local start={center,trackY}
@@ -247,18 +253,15 @@ local function exercise(w,h,pl)
     T.toggleFly()
     T.toggle()
     click("Movement","Poruszanie")
-    click("Face flight direction","Obrót w kierunku lotu")
-    click("Skydive animation","Animacja lotu")
     click("Fly mode [R]","Latanie [R]")
     keys.d=true
     emit("onClientPreRender",50)
     keys.d=nil
-    assert(not heading and not anim)
+    assert(heading and block=="PARACHUTE" and anim=="FALL_skyDive")
     T.toggleFly()
+    assert(not anim)
     T.toggle()
     click("Movement","Poruszanie")
-    click("Face flight direction","Obrót w kierunku lotu")
-    click("Skydive animation","Animacja lotu")
     click("No clip")
     assert(not cursor and not collisions and T.state.god and not clouds and fog)
     -- Compare both movement paths in units of the configured flight speed.
@@ -394,9 +397,13 @@ local function exercise(w,h,pl)
     click("Camera tools","Kamera")
     click("Save frame","Zapisz kadr")
     submit("View")
-    click("Add cutscene","Dodaj przerywnik")
-    assert(imported.fov==75 and imported[6]==6 and #m.objectives==1)
-    T.toggle()
+    draw()
+    assert(not buttons["Cinematic camera"] and not buttons["Kamera filmowa"])
+    assert(not buttons["Add cutscene"] and not buttons["Dodaj przerywnik"])
+    adjacent("Freecam",pl and "Ukryj HUD" or "Hide HUD")
+    adjacent(pl and "Zapisz kadr" or "Save frame","View")
+    assert(T.cameras[1].fov==75 and T.cameras[1].values[6]==6 and #m.objectives==1)
+    click("Back","Wróć")
     click("Player & vehicles","Gracz i pojazdy")
     click("Jetpack")
     assert(sent[1]=="jetpack")
