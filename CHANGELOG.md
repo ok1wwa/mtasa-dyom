@@ -7,6 +7,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Editor and developer tools
 
+- The default editor spawn is now on Grove Street.
 - The Mission tab now has drop-down lists for Snow Mode and FPP Mode. Classic places both choices in Mission Menu.
 - Fly automatically faces the direction of travel and plays the skydive animation. Camera tools retains Freecam, HUD visibility and saved frames. Use Objectives to add cutscenes.
 

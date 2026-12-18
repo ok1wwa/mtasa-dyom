@@ -120,6 +120,7 @@ deny=nil
 emit(guest,"account","register","Eddie","test-pass")
 emit(host,"editor",true)
 assert(host.dim==100 and not host.frozen and host.collisions and host.alpha==255)
+assert(host.x==2488.550 and host.y==-1668.836 and host.z==13.344)
 emit(host,"account","logout")
 assert(host.account,"logout must not abandon an editor")
 local m={start={x=0,y=0,z=0,rot=0,int=0},player={skin=7,health=100,weapon=0,weapons=""},
