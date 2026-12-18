@@ -30,7 +30,7 @@ local function drawTag(player,cx,cy,cz)
     if not hx then return end
     local distance = getDistanceBetweenPoints3D(cx,cy,cz,hx,hy,hz)
     if distance>=70 then return end
-    local x,y = getScreenFromWorldPosition(hx,hy,hz+0.3)
+    local x,y = DyomView.project(hx,hy,hz+0.3)
     if not x or not isLineOfSightClear(cx,cy,cz,hx,hy,hz,true,false,false) then return end
 
     local name = getPlayerName(player)

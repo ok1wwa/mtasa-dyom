@@ -29,7 +29,9 @@ Zmiana miejsca, przewrócenie auta, [drive-by](client/driveby.lua) i pozostałe 
 
 Przytrzymaj prawy przycisk myszy, żeby celować, i strzelaj lewym. Działają też własne przypisania sterowania w MTA. Przy zwykłej broni palnej kamera pozostaje w FPP podczas celowania, strzelania z biodra, przeładowania i strzelania zza osłony. Karabin snajperski, wyrzutnie rakiet i aparat zachowują własne widoki GTA. Po zmianie z takiej broni na zwykłą możesz dalej trzymać przycisk celowania.
 
-Przy celowaniu z broni o ID 22–33 lub 38 kontroler przekazuje do GTA zarówno obrót w poziomie, jak i pochylenie widoku. Gra uwzględnia własne przesunięcie linii celowania, więc celownik może wypaść nieco powyżej i na prawo od środka ekranu.
+Przy celowaniu z broni o ID 22–33 lub 38 celownik znajduje się na środku ekranu. GTA kieruje linię celowania do punktu położonego na 53% szerokości i 40% wysokości obrazu. Kontroler kompensuje to przesunięcie przy obrocie i pochyleniu kamery. Przed narysowaniem HUD kadruje obraz wokół tej linii, co daje przybliżenie 1,25×. [Etykiety i paski zdrowia](client/view_settings.lua) uwzględniają ten sam kadr.
+
+Przy patrzeniu prawie pionowo w dół kamera ogranicza pochylenie, żeby uniknąć odwrócenia obrazu. Jeśli karta graficzna nie pozwala utworzyć lub odświeżyć kopii obrazu, widok pozostaje bez przybliżenia, a celownik wraca do pozycji wskazanej przez GTA.
 
 - Cztery białe kreski otaczają przewidywany punkt trafienia. Pusty środek ułatwia celowanie z daleka.
 - Dwie bursztynowe kreski ostrzegają o przeszkodzie przy lufie lub braku wiarygodnego punktu na ekranie.
@@ -51,6 +53,7 @@ W katalogu głównym projektu uruchom z Lua 5.1 polecenie `for t in tests/*.lua;
 | Sedan i SUV, kierowca i tylna kanapa, zakręt, drive-by i wysiadanie | Kamera podąża za siedzeniem. Rozglądanie nie wpływa na skręt. |
 | Spacer bez obrażeń, spojrzenie w dół, obrót o 180° i kilka przełączeń `/fpp` | Brak rozprysków przy głowie i plam krwi na trasie. Po wyłączeniu FPP głowa jest widoczna. |
 | M4, kilkukrotne wciśnięcie PPM, seria z PPM i bez, przeładowanie, wyjście zza osłony | Kamera pozostaje w FPP. Celownik wraca po odsłonięciu lufy bez puszczania PPM. |
+| PPM na nieruchomym celu, FOV 70 i 120°, HUD zwykły i kompaktowy | Cel pozostaje w środku przy przybliżeniu i po puszczeniu PPM. Radar zostaje na miejscu, a paski zdrowia podążają za postaciami. |
 | AK-47 na dachu, pojedyncze strzały w dół w ulicę i w górę w ścianę, także w 2560×1080 | Porównać położenie celownika, ślady po pociskach i błękitną kropkę. Pochylenie broni podąża za widokiem. Przy obrocie kropka zostaje w miejscu strzału w świecie gry. |
 | Pistolet i karabin na 3 i 30 m, następnie zza osłony, w solo i jako gość | Porównać punkt, ślady trafień i obrażenia u gospodarza. Sprawdzić brak trafień przez nieprzebijalną przeszkodę i brak podwójnych obrażeń. |
 | Wyłączenie FPP, porażka, ponowienie, powtórka i zatrzymanie zasobu w trakcie celowania | Głowa, celownik i odległość odcinania wracają do poprzednich ustawień. |

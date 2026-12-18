@@ -204,7 +204,7 @@ local function drawPrompt(sw,sh)
         local bootX,_,bootZ = getVehicleComponentPosition(c.vehicle,"boot_dummy","root")
         local height = math.min(bootZ or c.spec.height,c.spec.height)-0.24
         local bx,by,bz = T.world(c.matrix,bootX or 0,(rear or -c.spec.rear)-0.08,height)
-        local x,y = getScreenFromWorldPosition(bx,by,bz)
+        local x,y = DyomView.project(bx,by,bz)
         if x then
             textAt("▼",x-18,y-12,36,24,yellow,1.3,"center")
             textAt(prompt,x-125,y+11,250,24,white,1,"center")

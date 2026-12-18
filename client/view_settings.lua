@@ -3,6 +3,19 @@ DyomView = {min=70,max=120}
 local V = DyomView
 local original, current, saved, save, warn
 
+-- Labels drawn after the world pass must follow the same viewport as the
+-- player sees. Other cameras and the normal HUD use unmodified coordinates.
+function V.project(x,y,z)
+    local sx,sy,depth = getScreenFromWorldPosition(x,y,z)
+    local crop = V.aimCrop
+    if sx and crop then
+        sx,sy = sx-crop.left,sy-crop.top
+        if sx<0 or sy<0 or sx>crop.width or sy>crop.height then return false end
+        sx,sy = sx/crop.scale,sy/crop.scale
+    end
+    return sx,sy,depth
+end
+
 -- Read the live skeleton, including custom DFFs, instead of assuming a skin
 -- height or keeping a calibration by model ID (mission IDs can be reused).
 function V.head(subject)

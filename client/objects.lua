@@ -406,7 +406,7 @@ addEventHandler("onClientRender", root, function()
         if type(data) == "table" and getElementInterior(obj) == interior and getElementDimension(obj) == dim then
             local x, y, topZ = getObjectTopZ(obj)
             if getDistanceBetweenPoints3D(x, y, topZ, px, py, pz) <= 45 then
-                local sx, sy = getScreenFromWorldPosition(x, y, topZ)
+                local sx, sy = DyomView.project(x, y, topZ)
                 if sx then
                     local hp, maxHp = tonumber(data[2]) or 0, math.max(1, tonumber(data[3]) or 100)
                     local frac = clamp(hp / maxHp, 0, 1)

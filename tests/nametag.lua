@@ -27,6 +27,7 @@ function isElement() return true end
 local external
 function getResourceFromName() return external end
 dofile("modules/options.lua")
+dofile("client/view_settings.lua")
 dofile("client/nametag.lua")
 local function render()
     text,rects={},{}

@@ -178,7 +178,7 @@ addEventHandler("onClientRender",root,function()
     if dialogue and isElement(dialogue.actor) and getTickCount() < dialogue.untilTick
         and getElementDimension(dialogue.actor) == dim and getElementInterior(dialogue.actor) == interior then
         local x,y,z = getElementPosition(dialogue.actor)
-        local sx,sy = getScreenFromWorldPosition(x,y,z+1.05)
+        local sx,sy = DyomView.project(x,y,z+1.05)
         if sx then
             local bottom = sy - 26
             dxDrawRectangle(sx-125,bottom-39,250,42,tocolor(15,13,22,220))
@@ -200,7 +200,7 @@ addEventHandler("onClientRender",root,function()
             if getDistanceBetweenPoints3D(x,y,z,px,py,pz) <= 45 then
                 local _,_,_,_,_,maxZ = getElementBoundingBox(vehicle)
                 local offset = math.max(0.5,math.min(4.5,(maxZ or 0.8)+0.25))
-                local sx,sy = getScreenFromWorldPosition(x,y,z+offset)
+                local sx,sy = DyomView.project(x,y,z+offset)
                 if sx then
                     dxDrawText(data[1],sx-65,sy-19,sx+65,sy,tocolor(245,243,210),DyomTextScale or 1,
                         "default-bold","center","bottom",true)
@@ -216,7 +216,7 @@ addEventHandler("onClientRender",root,function()
             local x,y,z = getElementPosition(ped)
             if getDistanceBetweenPoints3D(x,y,z,px,py,pz) <= 35 then
                 local hx,hy,hz = getPedBonePosition(ped,8)
-                local sx,sy = getScreenFromWorldPosition(hx or x,hy or y,(hz or (z+0.75))+0.32)
+                local sx,sy = DyomView.project(hx or x,hy or y,(hz or (z+0.75))+0.32)
                 if sx then
                     dxDrawText(data[1],sx-65,sy-19,sx+65,sy,tocolor(245,243,210),DyomTextScale or 1,
                         "default-bold","center","bottom",true)

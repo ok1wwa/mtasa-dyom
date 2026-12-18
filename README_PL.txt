@@ -82,8 +82,10 @@ Ustawienia i skróty
   Rozglądaj się myszą pieszo i w samochodzie. Wzrok kierowcy wraca na drogę
   po 1,5 s bez ruchu myszy. Pasażer zachowuje wybrany kierunek.
   Przytrzymaj PPM, żeby celować, i strzelaj LPM. Przy zwykłej broni palnej widok
-  z oczu działa także podczas strzelania z biodra i zza osłony. Biały celownik
-  wskazuje przewidywane miejsce trafienia. Błękitna kropka przez chwilę pokazuje,
+  z oczu działa także podczas strzelania z biodra i zza osłony. PPM przybliża obraz
+  1,25× i ustawia celownik na środku ekranu. Rozrzut broni pozostaje bez zmian.
+  Jeśli przybliżenie jest niedostępne, celownik pozostaje w pozycji wyznaczonej
+  przez GTA. Błękitna kropka przez chwilę pokazuje,
   gdzie według MTA zakończył się ostatni strzał. Dwie bursztynowe kreski ostrzegają
   o przeszkodzie przy lufie lub braku danych o celu. Snajperka, wyrzutnie rakiet,
   aparat i drive-by zachowują swoje widoki GTA.

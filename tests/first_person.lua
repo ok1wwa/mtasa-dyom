@@ -321,6 +321,9 @@ end
 local hud,draws,projected,ex=true,{},nil,1
 local offscreen,noRay,noMuzzle,rotation
 local shotTime,impactX=1000,764
+-- Low-memory fallback retains the native aim point without a screen copy.
+function dxCreateScreenSource() return false end
+function dxGetStatus() return {SettingAspectRatio="auto"} end
 function getTickCount() return shotTime end
 function getPedWeaponMuzzlePosition() if not noMuzzle then return 1,2.6,3.35 end end
 function getPedTargetStart() if not noRay then return 1,2.6,3.65 end end
@@ -549,3 +552,98 @@ handlers.onClientRender()
 render(16)
 assert(target==partner and not masked,"trunk close replaced spectate target")
 fp["dyom:ended"]()
+
+-- Simulate GTA's offset gun ray independently of the camera controller.
+-- Verify both the world-space direction and the pixel after the HUD pass.
+function dyomTrunkCameraBusy() return false end
+local function checkCenteredAim(width,height,fov,aspect)
+    local ratio=aspect and 16/9 or width/height
+    local slope=math.tan(math.rad(fov)*0.5)
+    local surface,failed,section
+    function guiGetScreenSize() return width,height end
+    function DyomView.fov() return fov end
+    function dxGetStatus() return {SettingAspectRatio=aspect or "auto"} end
+    function dxCreateScreenSource(w,h)
+        assert(not surface and w==width and h==height)
+        surface={}
+        return surface
+    end
+    function dxUpdateScreenSource(s,now) assert(s==surface and now); return not failed end
+    function dxDrawImageSection(x,y,w,h,u,v,cw,ch,s)
+        assert(s==surface and x==0 and y==0 and w==width and h==height)
+        assert(u>=0 and v>=0 and u+cw<=width and v+ch<=height)
+        section={u,v,cw,ch}
+        return true
+    end
+    function destroyElement(s) assert(s==surface); surface=nil end
+    local front,right,up
+    local function ray(range)
+        local result={}
+        for i=1,3 do
+            result[i]=matrix[i]+range*(front[i]+slope*(.06*right[i]+.20*up[i]/ratio))
+        end
+        return unpack(result)
+    end
+    function getPedTargetStart() return ray(.4) end
+    function getPedTargetEnd() return ray(75) end
+    function getScreenFromWorldPosition(x,y,z)
+        local function dot(axis)
+            return (x-matrix[1])*axis[1]+(y-matrix[2])*axis[2]+(z-matrix[3])*axis[3]
+        end
+        local depth=dot(front)
+        return width*.5*(1+dot(right)/(slope*depth)),height*.5*(1-dot(up)*ratio/(slope*depth)),depth
+    end
+    handlers,controls,weapon,target,matrix={}, {},30,localPlayer,{1,-2,4,1,2,4}
+    dofile("client/first_person.lua")
+    handlers["dyom:started"]()
+    handlers.onClientPreRender(16)
+    local move=handlers.onClientCursorMove
+    move(nil,nil,width/2,height/2)
+    local prevYaw,prevPitch=0,0
+    for _,angle in ipairs({-45,-24,0,20,60}) do
+        local yaw,pitch=math.rad(angle+40),math.rad(angle)
+        move(nil,nil,width/2+(yaw-prevYaw)/.0018,height/2-(pitch-prevPitch)/.0018)
+        prevYaw,prevPitch=yaw,pitch
+        controls.aim_weapon=false
+        handlers.onClientPreRender(16)
+        handlers.onClientHUDRender()
+        assert(not DyomView.aimCrop and hud)
+        local centre={matrix[4],matrix[5],matrix[6]}
+        controls.aim_weapon,controls.fire=true,true
+        handlers.onClientPreRender(16)
+        near(rotation,-math.deg(orbitYaw))
+        local sy,cy,sp,cp=math.sin(orbitYaw),math.cos(orbitYaw),math.sin(orbitPitch),math.cos(orbitPitch)
+        front,right,up={sy*cp,cy*cp,sp},{cy,-sy,0},{-sy*sp,-cy*sp,cp}
+        local endPoint={ray(10)}
+        local len=math.sqrt(1+slope^2*(.06^2+(.20/ratio)^2))
+        for i=1,3 do
+            near(front[i],(matrix[i+3]-matrix[i])/10)
+            near(centre[i],matrix[i]+(endPoint[i]-matrix[i])/len)
+        end
+        draws,section={},nil
+        handlers.onClientHUDRender()
+        local x,y=getScreenFromWorldPosition(unpack(endPoint))
+        near((x-section[1])/section[3],.5)
+        near((y-section[2])/section[4],.5)
+        handlers.onClientPlayerWeaponFire(30,60,30,unpack(endPoint))
+        handlers.onClientRender()
+        assert(not target and not hud and #draws==10 and draws[2].color==255)
+        near((draws[2].x+draws[4].x)/2,width/2)
+        near((draws[6].y+draws[8].y)/2,height/2)
+        near(draws[10].x,width/2)
+        near(draws[10].y,height/2)
+    end
+    failed=true
+    handlers.onClientPreRender(16)
+    handlers.onClientHUDRender()
+    assert(not DyomView.aimCrop and not surface)
+    handlers.onClientResourceStop()
+    assert(hud and target==localPlayer)
+end
+for _,fov in ipairs({70,96,120}) do
+    checkCenteredAim(2560,1080,fov)
+    checkCenteredAim(1920,1080,fov)
+    checkCenteredAim(1024,768,fov)
+    checkCenteredAim(2560,1080,fov,"16:9")
+end
+print("Centred FPP aiming at different pitches, aspect ratios and FOVs passed.")
