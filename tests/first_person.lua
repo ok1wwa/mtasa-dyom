@@ -5,6 +5,7 @@ local model,bones,position = 7,{}, {1,2,3}
 local controls,weapon = {},0
 local target,matrix = localPlayer,{1,-2,4,1,2,4}
 local restores,frames = 0,0
+local orbitYaw,orbitPitch
 local dead,frozen,down,cursor,busy,wall = false,false,false,false,false,nil
 
 function addEventHandler(name,_,fn) handlers[name]=fn end
@@ -19,7 +20,14 @@ function setCameraMatrix(...)
     return true
 end
 function setCameraTarget(p,y,z)
-    if type(p)=="number" then assert(target==localPlayer and y and z); return true end
+    if type(p)=="number" then
+        -- MTA's coordinate overload turns around the player pivot. Unlike
+        -- the element overload it must not take ownership of the camera.
+        local dx,dy,dz=p-position[1],y-position[2],z-position[3]-0.6
+        orbitYaw=math.atan2(dx,dy)
+        orbitPitch=math.atan2(dz,math.sqrt(dx*dx+dy*dy))
+        return true
+    end
     assert(p==localPlayer)
     restores,target = restores+1,p
     return true
@@ -312,6 +320,8 @@ local function releaseKeys()
 end
 local hud,draws,projected,ex=true,{},nil,1
 local offscreen,noRay,noMuzzle,rotation
+local shotTime,impactX=1000,764
+function getTickCount() return shotTime end
 function getPedWeaponMuzzlePosition() if not noMuzzle then return 1,2.6,3.35 end end
 function getPedTargetStart() if not noRay then return 1,2.6,3.65 end end
 function getPedTargetEnd() return ex,52,3.65 end
@@ -320,19 +330,27 @@ function isPlayerHudComponentVisible(key) assert(key=="crosshair"); return hud e
 function setPlayerHudComponentVisible(key,on) assert(key=="crosshair"); hud=on; return true end
 function getScreenFromWorldPosition(x,y,z)
     projected={x,y,z}
+    if x==7 and y==18 and z==1 then return impactX,460 end
     if not offscreen then return 842,412 end
 end
 function tocolor(_,g) return g end
 function dxDrawRectangle(x,y,w,h,color)
     draws[#draws+1]={x=x+w/2,y=y+h/2,color=color}
 end
-local function checkSight(x,y,warning)
+local function checkSight(x,y,warning,shotX)
     draws,projected={},nil
     hudPass()
     handlers.onClientRender()
-    assert(not target and not hud and #draws==2)
-    assert((draws[1].x+draws[2].x)/2==x and draws[2].y==y)
+    assert(not target and not hud and #draws==(warning and 4 or 8)+(shotX and 2 or 0))
+    assert((draws[2].x+draws[4].x)/2==x and draws[2].y==y)
     assert(draws[2].color==(warning and 185 or 255))
+    if not warning then
+        assert(draws[6].x==x and (draws[6].y+draws[8].y)/2==y)
+    end
+    if shotX then
+        local dot=draws[#draws]
+        assert(dot.color==225 and dot.x==shotX and dot.y==460)
+    end
 end
 matrix={1,-2,4,1,2,4}
 handlers["dyom:started"]()
@@ -377,7 +395,35 @@ mouse(nil,nil,800+math.pi/2/0.0018,450)
 render(16)
 near(rotation,-90)
 checkSight(842,412)
-assert(not handlers.onClientPlayerWeaponFire)
+-- The rooftop shot: look down, then up. GTA must get the same pitch
+-- and yaw as the view even with a nonzero offset from the head bone.
+near(orbitYaw,math.pi/2)
+near(orbitPitch,0)
+mouse(nil,nil,800,450+math.rad(24)/0.0018)
+render(16)
+near(orbitPitch,math.rad(-24))
+near(matrix[6]-matrix[3],10*math.sin(orbitPitch))
+near(orbitYaw,math.pi/2)
+controls.fire=true
+local shot=handlers.onClientPlayerWeaponFire
+shot(30,60,30,7,18,1) -- different weapon
+checkSight(842,412)
+shot(31,60,30,7,18,1)
+checkSight(842,412,false,764)
+shotTime,impactX=1149,700
+mouse(nil,nil,800,450-math.rad(40)/0.0018)
+render(16)
+near(orbitPitch,math.rad(16))
+checkSight(842,412,false,700)
+shotTime=1150
+checkSight(842,412)
+shot(31,59,29,7,18,1)
+weapon=30
+render(16)
+checkSight(842,412)
+weapon=31
+render(16)
+shot(31,58,28,7,18,1)
 controls.aim_weapon,controls.fire=false,true
 render(16)
 assert(not target and masked and hud and restores==beforeBurst)

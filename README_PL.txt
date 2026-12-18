@@ -82,10 +82,11 @@ Ustawienia i skróty
   Rozglądaj się myszą pieszo i w samochodzie. Wzrok kierowcy wraca na drogę
   po 1,5 s bez ruchu myszy. Pasażer zachowuje wybrany kierunek.
   Przytrzymaj PPM, żeby celować, i strzelaj LPM. Przy zwykłej broni palnej widok
-  z oczu działa także podczas strzelania z biodra i zza osłony. Biały punkt wskazuje
-  przewidywane miejsce trafienia. Dwie bursztynowe kreski ostrzegają o przeszkodzie
-  przy lufie lub braku danych o celu. Snajperka, wyrzutnie rakiet, aparat i drive-by
-  zachowują swoje widoki GTA.
+  z oczu działa także podczas strzelania z biodra i zza osłony. Biały celownik
+  wskazuje przewidywane miejsce trafienia. Błękitna kropka przez chwilę pokazuje,
+  gdzie według MTA zakończył się ostatni strzał. Dwie bursztynowe kreski ostrzegają
+  o przeszkodzie przy lufie lub braku danych o celu. Snajperka, wyrzutnie rakiet,
+  aparat i drive-by zachowują swoje widoki GTA.
   Styl menu (Menu style) przełącza edytor między Modern i Classic.
 - W menu głównym wybierz Ustawienia → Dźwięki. Każdy efekt ma własny suwak
   głośności (0–100%, domyślnie 50%) i przełącznik wyciszenia. Możesz osobno

@@ -51,9 +51,9 @@ end,true,"low")
 addEventHandler("onClientHUDRender",root,restoreHead,true,"high")
 
 local function clearSight()
-    if view and view.hidSight then
+    if view and view.sightWeapon then
         setPlayerHudComponentVisible("crosshair",true)
-        view.hidSight=nil
+        view.sightWeapon,view.lastShot=nil,nil
     end
 end
 
@@ -238,25 +238,62 @@ local function footCombat()
     end
     local aiming=aim and ((weapon>=22 and weapon<=33) or weapon==38)
     if not aiming then clearSight() end
-    return true,aiming
+    return true,aiming and weapon
+end
+
+local function syncAim(v,weapon,dx,dy,dz)
+    -- A fixed matrix sets GTA's front vector but not the angles used by
+    -- weapon aiming. The coordinate overload updates both orbit angles
+    -- around the player pivot without switching back to the chase camera.
+    -- GTA adds its crosshair offset itself, so use the unmodified view axis.
+    setCameraTarget(v.px+dx*100,v.py+dy*100,v.pz+0.6+dz*100)
+    -- Keep yaw in sync on clients without an active orbit target.
+    setPedCameraRotation(localPlayer,-math.deg(v.yaw))
+    if not v.sightWeapon then
+        if not isPlayerHudComponentVisible("crosshair") or not setPlayerHudComponentVisible("crosshair",false) then return end
+    end
+    if weapon~=v.sightWeapon then v.lastShot=nil end
+    v.sightWeapon=weapon
+end
+
+-- This is MTA's reported endpoint, which may differ from the predicted
+-- sight due to cover or spread. Never feed an impact back into the camera.
+addEventHandler("onClientPlayerWeaponFire",localPlayer,function(weapon,_,_,x,y,z)
+    if not view or view.sightWeapon~=weapon or not x or not y or not z then return end
+    view.lastShot={x=x,y=y,z=z,time=getTickCount()}
+end)
+
+local r = math.max(2,math.floor(sh/450+0.5))
+local function sightBar(x,y,w,h,color)
+    dxDrawRectangle(x-1,y-1,w+2,h+2,tocolor(0,0,0,205))
+    dxDrawRectangle(x,y,w,h,color)
+end
+
+local function drawSight(x,y,warning)
+    local color=warning and tocolor(255,185,65,245) or tocolor(255,255,255,245)
+    -- Leave the centre clear so the sight doesn't hide a distant target.
+    sightBar(x-5*r,y-r/2,3*r,r,color)
+    sightBar(x+2*r,y-r/2,3*r,r,color)
+    if not warning then
+        sightBar(x-r/2,y-5*r,r,3*r,color)
+        sightBar(x-r/2,y+2*r,r,3*r,color)
+    end
 end
 
 addEventHandler("onClientRender",root,function()
-    if not view or not view.hidSight then return end
+    if not view or not view.sightWeapon or not ownsCamera() then return end
     local wx,wy,wz,covered=aimPoint(view)
     local x,y
     if wx then x,y=getScreenFromWorldPosition(wx,wy,wz) end
-    local r = math.max(2,math.floor(sh/360))
-    if not x or covered then
-        -- A hollow marker means the ray is unavailable or the muzzle is blocked.
-        x,y=x or sw/2,y or sh/2
-        local color=tocolor(255,185,65,240)
-        dxDrawRectangle(x-2*r,y-1,r,2,color)
-        dxDrawRectangle(x+r,y-1,r,2,color)
-        return
-    end
-    dxDrawRectangle(x-r-1,y-r-1,r*2+2,r*2+2,tocolor(0,0,0,200))
-    dxDrawRectangle(x-r,y-r,r*2,r*2,tocolor(255,255,255,230))
+    drawSight(x or sw/2,y or sh/2,not x or covered)
+
+    local shot=view.lastShot
+    if not shot then return end
+    local age=getTickCount()-shot.time
+    if age<0 or age>=150 then view.lastShot=nil; return end
+    -- Reproject the world point as the player turns between shots.
+    local ix,iy=getScreenFromWorldPosition(shot.x,shot.y,shot.z)
+    if ix then sightBar(ix-r,iy-r,2*r,2*r,tocolor(75,225,255,245)) end
 end)
 
 local function changingSeat()
@@ -276,14 +313,14 @@ addEventHandler("onClientPreRender",root,function(ms)
     if changingSeat() or (view and (view.vehicle~=car or view.seat~=seat)) then
         return dyomReleaseFirstPerson()
     end
-    local aiming
+    local aimedWeapon
     if car then
         if not seat or not isPedInVehicle(localPlayer) or getVehicleType(car)~="Automobile"
             or isPedDoingGangDriveby(localPlayer) then return dyomReleaseFirstPerson() end
     elseif isPedInVehicle(localPlayer) then return dyomReleaseFirstPerson()
     else
         local keepView
-        keepView,aiming=footCombat()
+        keepView,aimedWeapon=footCombat()
         if not keepView then return end
     end
     local v = view or begin(car,seat)
@@ -300,11 +337,5 @@ addEventHandler("onClientPreRender",root,function(ms)
     end
     view = v
     v.x,v.y,v.z,v.lx,v.ly,v.lz = x,y,z,lx,ly,lz
-    if aiming then
-        -- Keep the native horizontal aim in sync with the fixed camera.
-        setPedCameraRotation(localPlayer,-math.deg(v.yaw))
-        if not v.hidSight and isPlayerHudComponentVisible("crosshair") then
-            v.hidSight=setPlayerHudComponentVisible("crosshair",false)
-        end
-    end
+    if aimedWeapon then syncAim(v,aimedWeapon,dx,dy,dz) end
 end,true,"low")

@@ -29,7 +29,11 @@ Zmiana miejsca, przewrócenie auta, [drive-by](client/driveby.lua) i pozostałe 
 
 Przytrzymaj prawy przycisk myszy, żeby celować, i strzelaj lewym. Działają też własne przypisania sterowania w MTA. Przy zwykłej broni palnej kamera pozostaje w FPP podczas celowania, strzelania z biodra, przeładowania i strzelania zza osłony. Karabin snajperski, wyrzutnie rakiet i aparat zachowują własne widoki GTA. Po zmianie z takiej broni na zwykłą możesz dalej trzymać przycisk celowania.
 
-Przy celowaniu z broni o ID 22–33 lub 38 biały punkt wskazuje przewidywane przecięcie linii celowania ze światem. Dwie bursztynowe kreski ostrzegają o przeszkodzie przy lufie lub braku wiarygodnego punktu na ekranie. Po odzyskaniu danych biały punkt wraca automatycznie.
+Przy celowaniu z broni o ID 22–33 lub 38 kontroler przekazuje do GTA zarówno obrót w poziomie, jak i pochylenie widoku. Gra uwzględnia własne przesunięcie linii celowania, więc celownik może wypaść nieco powyżej i na prawo od środka ekranu.
+
+- Cztery białe kreski otaczają przewidywany punkt trafienia. Pusty środek ułatwia celowanie z daleka.
+- Dwie bursztynowe kreski ostrzegają o przeszkodzie przy lufie lub braku wiarygodnego punktu na ekranie.
+- Błękitna kropka przez 0,15 s pokazuje koniec ostatniego strzału zgłoszony przez MTA w `onClientPlayerWeaponFire`. Może pojawić się na przeszkodzie lub w miejscu, do którego doleciał pocisk. Samo jej pojawienie się nie potwierdza obrażeń.
 
 Kontroler odczytuje linię celowania przez `getPedTargetStart` i `getPedTargetEnd`. Gdy dostępna jest pozycja lufy z `getPedWeaponMuzzlePosition`, sprawdza również przeszkody na jej wysokości. GTA nadal obsługuje strzały i rozrzut. Kontroler nie tworzy pocisków i nie wysyła obrażeń. Obowiązują reguły [walki w co-opie](client/coop_combat.lua).
 
@@ -47,5 +51,6 @@ W katalogu głównym projektu uruchom z Lua 5.1 polecenie `for t in tests/*.lua;
 | Sedan i SUV, kierowca i tylna kanapa, zakręt, drive-by i wysiadanie | Kamera podąża za siedzeniem. Rozglądanie nie wpływa na skręt. |
 | Spacer bez obrażeń, spojrzenie w dół, obrót o 180° i kilka przełączeń `/fpp` | Brak rozprysków przy głowie i plam krwi na trasie. Po wyłączeniu FPP głowa jest widoczna. |
 | M4, kilkukrotne wciśnięcie PPM, seria z PPM i bez, przeładowanie, wyjście zza osłony | Kamera pozostaje w FPP. Celownik wraca po odsłonięciu lufy bez puszczania PPM. |
+| AK-47 na dachu, pojedyncze strzały w dół w ulicę i w górę w ścianę, także w 2560×1080 | Porównać położenie celownika, ślady po pociskach i błękitną kropkę. Pochylenie broni podąża za widokiem. Przy obrocie kropka zostaje w miejscu strzału w świecie gry. |
 | Pistolet i karabin na 3 i 30 m, następnie zza osłony, w solo i jako gość | Porównać punkt, ślady trafień i obrażenia u gospodarza. Sprawdzić brak trafień przez nieprzebijalną przeszkodę i brak podwójnych obrażeń. |
 | Wyłączenie FPP, porażka, ponowienie, powtórka i zatrzymanie zasobu w trakcie celowania | Głowa, celownik i odległość odcinania wracają do poprzednich ustawień. |
