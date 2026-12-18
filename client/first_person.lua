@@ -140,8 +140,9 @@ end)
 
 -- Integrate all mouse events once per frame. Keep the unconsumed angle,
 -- not a filtered speed, so the final turn is independent of frame rate.
-local function smoothLook(v,ms)
-    local decay=math.exp(-ms/20)
+local function smoothLook(v,ms,aiming)
+    -- Keep fine corrections during aimed fire close to the current mouse input.
+    local decay=math.exp(-ms/(aiming and 10 or 20))
     local function step(angle,delta,limit)
         if not delta then return angle end
         local goal=angle+delta
@@ -170,13 +171,17 @@ local function footEyes(v,ms)
     local x,y,z = getElementPosition(localPlayer)
     local model = getElementModel(localPlayer)
     local height = hz-z+size*0.22
+    local ox,oy=hx-x,hy-y
     -- Smooth only the animated offset. World motion and sudden changes of
     -- model or location must not drag the camera behind the player.
     if v.model==model and (x-v.px)^2+(y-v.py)^2+(z-v.pz)^2<4 then
-        height = height+(v.height-height)*math.exp(-ms/45)
+        local k=math.exp(-ms/45)
+        height = height+(v.height-height)*k
+        ox,oy=ox+(v.ox-ox)*k,oy+(v.oy-oy)*k
     end
     v.px,v.py,v.pz,v.model,v.height = x,y,z,model,height
-    return hx,hy,z+height,size
+    v.ox,v.oy=ox,oy
+    return x+ox,y+oy,z+height,size
 end
 
 local function obstructed(x,y,z,tx,ty,tz)
@@ -190,7 +195,11 @@ local function footCamera(v,ms)
     -- Check the player's lean as well as the eye offset. A head bone can
     -- already have passed a thin wall during a run or a crouch.
     if obstructed(v.px,v.py,v.pz,x,y,z) then return end
-    local offset = size*0.85
+    -- GTA pulls the wrist back to the face during a reload. Ease back to
+    -- the head, never behind it or through a nearby wall.
+    local reload=v.reloading and 1 or 0
+    v.pullback=reload+((v.pullback or 0)-reload)*math.exp(-ms/55)
+    local offset = math.max(0.03,size*(0.85-0.8*v.pullback))
     local hit,hx,hy,hz = obstructed(x,y,z,x+dx*(offset+0.10),y+dy*(offset+0.10),z)
     if hit then
         offset = math.sqrt((hx-x)^2+(hy-y)^2+(hz-z)^2)-0.10
@@ -287,9 +296,10 @@ local function footCombat()
         if v and getCameraTarget()==localPlayer then setCameraTarget(v.lx,v.ly,v.lz) end
         return false
     end
-    local aiming=aim and ((weapon>=22 and weapon<=33) or weapon==38)
+    local firearm=(weapon>=22 and weapon<=33) or weapon==38
+    local aiming=aim and firearm
     if not aiming then clearSight() end
-    return true,aiming and weapon
+    return true,aiming and weapon,firearm
 end
 
 local function aimDirection(v,fov)
@@ -315,22 +325,54 @@ local function aimDirection(v,fov)
     -- world point under the centre in place when pressing or releasing aim.
     local tangent = math.tan(math.rad(fov)*0.5)/scale
     local u,w = (2*aimX-1)*tangent,(1-2*aimY)*tangent/v.aspect
-    local elevation = math.asin(clamp(math.sin(v.pitch)*math.sqrt(1+u*u/(1+w*w)),-1,1))
-    -- Keep the camera upright when looking almost straight down.
-    local pitch = math.max(math.rad(-89.9),elevation-math.atan(w))
+    -- Limit the requested sight itself when the offset would pitch the
+    -- camera past vertical. Keep the muzzle and displayed ray in agreement.
+    local factor=math.sqrt(1+u*u/(1+w*w))
+    local bias=math.atan(w)
+    v.pitch=math.max(v.pitch,math.asin(math.sin(math.rad(-89.9)+bias)/factor))
+    local pitch=math.asin(clamp(math.sin(v.pitch)*factor,-1,1))-bias
     local cp,sp = math.cos(pitch),math.sin(pitch)
     local yaw = v.yaw-math.atan2(u,cp-w*sp)
     return math.sin(yaw)*cp,math.cos(yaw)*cp,sp,math.deg(2*math.atan(tangent))
 end
 
-local function syncAim(v,weapon,dx,dy,dz)
-    -- A fixed matrix sets GTA's front vector but not the angles used by
-    -- weapon aiming. The coordinate overload updates both orbit angles
-    -- around the player pivot without switching back to the chase camera.
-    -- Pass the same axis as the rendered camera. GTA adds its offset once.
+-- In fixed camera mode the displayed camera axis is deliberately off
+-- centre. Never rotate the player towards that axis. Use the sight ray,
+-- then converge the muzzle on the first surface along it at close range.
+local function aimAngles(v)
+    local yaw,pitch=v.yaw,v.pitch
+    if v.reloading or not getPedWeaponMuzzlePosition then return yaw,pitch end
+    local mx,my,mz=getPedWeaponMuzzlePosition(localPlayer)
+    if not mx or (mx-v.x)^2+(my-v.y)^2+(mz-v.z)^2>4 then return yaw,pitch end
+    local cp=math.cos(pitch)
+    local dx,dy,dz=math.sin(yaw)*cp,math.cos(yaw)*cp,math.sin(pitch)
+    local hit,x,y,z=processLineOfSight(v.x,v.y,v.z,v.x+dx*60,v.y+dy*60,v.z+dz*60,
+        true,true,true,true,true,false,false,false,localPlayer)
+    if not hit then return yaw,pitch end
+    local a,b,c=x-mx,y-my,z-mz
+    -- A wall touching the barrel or an animation crossing the eye must
+    -- not turn the character around. GTA retains full collision handling.
+    if a*dx+b*dy+c*dz<1 or a*dx+b*dy<=0 then return yaw,pitch end
+    local delta=math.atan2(a*dy-b*dx,a*dx+b*dy)
+    local elevation=math.atan2(c,math.sqrt(a*a+b*b))
+    local limit=math.rad(6)
+    return yaw+clamp(delta,-limit,limit),pitch+clamp(elevation-pitch,-limit,limit)
+end
+
+local function syncAim(v,weapon,dx,dy,dz,fov)
+    if v.centered then
+        local yaw,pitch=aimAngles(v)
+        -- GTA's quick aim adds the vertical crosshair offset to the
+        -- orbit pitch. Its horizontal heading is the ped's own rotation.
+        pitch=pitch-math.atan((1-2*aimY)*math.tan(math.rad(fov)*0.5)/v.aspect)
+        pitch=clamp(pitch,math.rad(-89.9),math.rad(89.9))
+        local cp=math.cos(pitch)
+        dx,dy,dz=math.sin(yaw)*cp,math.cos(yaw)*cp,math.sin(pitch)
+    end
+    local heading=-math.deg(math.atan2(dx,dy))
+    if not v.reloading then setPedRotation(localPlayer,heading%360) end
     setCameraTarget(v.px+dx*100,v.py+dy*100,v.pz+0.6+dz*100)
-    -- Keep yaw in sync on clients without an active orbit target.
-    setPedCameraRotation(localPlayer,-math.deg(math.atan2(dx,dy)))
+    setPedCameraRotation(localPlayer,heading)
     if not v.sightWeapon then
         if not isPlayerHudComponentVisible("crosshair") or not setPlayerHudComponentVisible("crosshair",false) then return end
     end
@@ -375,6 +417,10 @@ addEventHandler("onClientRender",root,function()
     if not ownsCamera() then return end
     DyomView.drawHeading(view.vehicle)
     if not view.sightWeapon then return end
+    if view.reloading then
+        view.lastShot=nil
+        return
+    end
     local wx,wy,wz,covered=aimPoint(view)
     local x,y
     if wx then x,y=DyomView.project(wx,wy,wz) end
@@ -434,12 +480,13 @@ local function transferring(v,car,seat,seated,changing,ms)
             if t.age>2000 then v.transfer=nil end
             return false
         end
+        if v.centered then t.yaw,t.pitch=v.yaw,v.pitch
+        else t.yaw,t.pitch=cameraAngles(v) end
         clearSight()
         releaseSource(v)
         v.aimSource,v.settle=nil,nil
         v.pendingYaw,v.pendingPitch=nil,nil
         t.active=true
-        t.yaw,t.pitch=cameraAngles(v)
     end
     -- The network seat and the physical ped can change on different frames.
     if changing or seated~=(car~=nil) or (car and not seat) then return true end
@@ -517,7 +564,7 @@ addEventHandler("onClientPreRender",root,function(ms)
     local seat = car and getPedOccupiedVehicleSeat(localPlayer)
     local seated,changing = isPedInVehicle(localPlayer),changingSeat()
     local moving = view and transferring(view,car,seat,seated,changing,ms)
-    local aimedWeapon
+    local aimedWeapon,firearm
     if car and isPedDoingGangDriveby(localPlayer) then return dyomReleaseFirstPerson() end
     if not moving and (changing or seated~=(car~=nil) or (car and (not seat or not supported(car)))
         or (view and (view.vehicle~=car or view.seat~=seat))) then
@@ -525,12 +572,14 @@ addEventHandler("onClientPreRender",root,function(ms)
     end
     if not moving and not car then
         local keepView
-        keepView,aimedWeapon=footCombat()
+        keepView,aimedWeapon,firearm=footCombat()
         if not keepView then return end
     end
     local v = view or begin(car,seat)
     if not v then return end
-    if not moving then smoothLook(v,ms) end
+    v.reloading=firearm and isPedReloadingWeapon and isPedReloadingWeapon(localPlayer)
+    if not firearm then v.pullback=nil end
+    if not moving then smoothLook(v,ms,aimedWeapon) end
     local pose = moving and transferCamera or car and cabinCamera or footCamera
     local x,y,z,dx,dy,dz = pose(v,ms)
     if not x then return dyomReleaseFirstPerson() end
@@ -538,7 +587,9 @@ addEventHandler("onClientPreRender",root,function(ms)
     if v.settle then x,y,z,dx,dy,dz=settleCamera(v,ms,x,y,z,dx,dy,dz) end
     local fov = DyomView.firstPersonFov()
     v.centered = false
-    if aimedWeapon then
+    -- Keep the projection identical while holding a gun, including the
+    -- frame before RMB, reloads and the frame after releasing RMB.
+    if firearm and not v.settle then
         local ax,ay,az,lens = aimDirection(v,fov)
         if ax then
             dx,dy,dz,fov = ax,ay,az,lens
@@ -557,5 +608,5 @@ addEventHandler("onClientPreRender",root,function(ms)
     end
     view = v
     v.x,v.y,v.z,v.lx,v.ly,v.lz = x,y,z,lx,ly,lz
-    if aimedWeapon then syncAim(v,aimedWeapon,dx,dy,dz) end
+    if aimedWeapon then syncAim(v,aimedWeapon,dx,dy,dz,fov) end
 end,true,"low")

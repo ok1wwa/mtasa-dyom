@@ -166,6 +166,15 @@ render(16)
 assert(matrix[3]<3.975 and matrix[3]>3.355)
 render(500)
 near(matrix[3],3.355)
+-- Smooth side-to-side head animation, but keep up with player movement.
+bones[8][1],bones[5][1]=1.1,1.1
+render(16)
+near(matrix[1],1+.1*(1-math.exp(-16/45)))
+position[1],bones[8][1],bones[5][1]=2,2.1,2.1
+render(16)
+near(matrix[1],2+.1*(1-math.exp(-32/45)))
+position[1],bones[8][1],bones[5][1]=1,1,1
+render(500)
 wall=2.18
 render(16)
 near(matrix[2],2.08)
@@ -454,7 +463,9 @@ local function releaseKeys()
     assert(masked and not target)
 end
 local hud,draws,projected,ex=true,{},nil,1
-local offscreen,noRay,noMuzzle,rotation
+local offscreen,noRay,noMuzzle,rotation,heading,reloading
+function isPedReloadingWeapon(p) assert(p==localPlayer); return reloading end
+function setPedRotation(p,value) assert(p==localPlayer); heading=value end
 local shotTime,impactX=1000,764
 -- Low-memory fallback retains the native aim point without a screen copy.
 function dxCreateScreenSource() return false end
@@ -765,21 +776,30 @@ local function checkCenteredAim(width,height,fov,aspect)
         prevYaw,prevPitch=yaw,pitch
         controls.aim_weapon=false
         handlers.onClientPreRender(240)
-        near(matrix[8],fov)
+        local resting=matrix
         handlers.onClientHUDRender()
-        assert(not DyomView.aimCrop and hud)
-        local centre={matrix[4],matrix[5],matrix[6]}
+        assert(DyomView.aimCrop and hud)
+        local centre={math.sin(yaw)*math.cos(pitch),math.cos(yaw)*math.cos(pitch),math.sin(pitch)}
         controls.aim_weapon,controls.fire=true,true
         handlers.onClientPreRender(16)
         slope=math.tan(math.rad(matrix[8])*0.5)
         near(rotation,-math.deg(orbitYaw))
-        local sy,cy,sp,cp=math.sin(orbitYaw),math.cos(orbitYaw),math.sin(orbitPitch),math.cos(orbitPitch)
+        -- Quick aim pitch and player heading are distinct from the
+        -- off-axis GPU projection. Neither should jump on a button press.
+        for i=1,8 do near(matrix[i],resting[i]) end
+        near(orbitYaw,yaw)
+        near(heading,(-math.deg(yaw))%360)
+        near(orbitPitch+math.atan(.20*slope/ratio),pitch)
+        local cameraYaw=math.atan2(matrix[4]-matrix[1],matrix[5]-matrix[2])
+        local cameraPitch=math.asin((matrix[6]-matrix[3])/10)
+        local sy,cy=math.sin(cameraYaw),math.cos(cameraYaw)
+        local sp,cp=math.sin(cameraPitch),math.cos(cameraPitch)
         front,right,up={sy*cp,cy*cp,sp},{cy,-sy,0},{-sy*sp,-cy*sp,cp}
         local endPoint={ray(10)}
         local len=math.sqrt(1+slope^2*(.06^2+(.20/ratio)^2))
         for i=1,3 do
             near(front[i],(matrix[i+3]-matrix[i])/10)
-            near(centre[i],matrix[i]+(endPoint[i]-matrix[i])/len)
+            near(centre[i],(endPoint[i]-matrix[i])/(10*len))
         end
         draws,section={},nil
         handlers.onClientHUDRender()
@@ -795,6 +815,52 @@ local function checkCenteredAim(width,height,fov,aspect)
         near(draws[10].x,width/2)
         near(draws[10].y,height/2)
     end
+    move(nil,nil,width/2-prevYaw/.0018,height/2+prevPitch/.0018)
+    handlers.onClientPreRender(240)
+    local forward=matrix[2]
+    -- The right hand sits right of and below the eye. Converge on a
+    -- surface 5 m away, without deflecting the rendered view.
+    local previousMuzzle=getPedWeaponMuzzlePosition
+    function getPedWeaponMuzzlePosition() return 1.24,2.6,3.35 end
+    wall=7.6
+    handlers.onClientPreRender(16)
+    near(orbitYaw,math.atan2(-.24,5))
+    near(orbitPitch+math.atan(.20*slope/ratio),math.atan2(matrix[3]-3.35,math.sqrt(25+.24^2)))
+    near(heading,-math.deg(orbitYaw))
+    wall=3.7
+    handlers.onClientPreRender(16)
+    near(orbitYaw,-math.rad(6))
+    near(orbitPitch+math.atan(.20*slope/ratio),math.rad(6))
+    wall=2.8
+    handlers.onClientPreRender(16)
+    near(orbitYaw,0)
+    wall=nil
+    getPedWeaponMuzzlePosition=previousMuzzle
+    -- During reload the camera pulls back smoothly and the crosshair
+    -- and old impact disappear until the weapon is ready.
+    reloading,draws,heading=true,{},nil
+    handlers.onClientPreRender(16)
+    local start=matrix[2]
+    assert(start<forward and start>position[2] and not heading)
+    handlers.onClientHUDRender()
+    handlers.onClientRender()
+    assert(#draws==0 and not target)
+    handlers.onClientPreRender(250)
+    assert(matrix[2]<start and matrix[2]>=position[2])
+    reloading=false
+    handlers.onClientPreRender(550)
+    near(matrix[2],forward)
+    move(nil,nil,width/2+100,height/2)
+    handlers.onClientPreRender(10)
+    near(orbitYaw,.18*(1-math.exp(-1)))
+    -- At maximum downward input never invert the camera or aim below
+    -- the lowest possible visible ray, even on a narrow monitor.
+    move(nil,nil,width/2,height/2+1000)
+    handlers.onClientPreRender(240)
+    local downPitch=math.asin((matrix[6]-matrix[3])/10)
+    local rayZ=(math.sin(downPitch)+.20*slope/ratio*math.cos(downPitch))
+        /math.sqrt(1+slope^2*(.06^2+(.20/ratio)^2))
+    near(math.asin(rayZ),orbitPitch+math.atan(.20*slope/ratio))
     failed=true
     handlers.onClientPreRender(16)
     handlers.onClientHUDRender()
