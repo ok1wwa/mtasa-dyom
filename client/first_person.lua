@@ -1,6 +1,6 @@
 -- Local gameplay camera. The mission, GTA controls and other players keep their
 -- normal state. Only the owner of our last matrix may return the view to GTA.
-local running, view, nativeAim
+local running, view
 local sw, sh = guiGetScreenSize()
 local maxPitch = math.rad(80)
 
@@ -15,10 +15,46 @@ local function ownsCamera()
         and math.abs(lx-view.lx)<0.001 and math.abs(ly-view.ly)<0.001 and math.abs(lz-view.lz)<0.001
 end
 
+-- GTA's headless flag removes a body part and spawns blood. Instead collapse
+-- the four skinning matrices locally, after animation and replay sampling.
+-- Leave their world positions intact for the camera and hit detection.
+local savedBones={}
+local maskedModel
+local function restoreHead()
+    if not maskedModel then return end
+    local sameSkin=getElementModel(localPlayer)==maskedModel
+    for bone=5,8 do
+        local m=savedBones[bone]
+        if m and sameSkin then
+            -- The numeric form also works on 1.6 builds predating matrix table input.
+            local a,b,c,p=m[1],m[2],m[3],m[4]
+            setElementBoneMatrix(localPlayer,bone,a[1],a[2],a[3],b[1],b[2],b[3],c[1],c[2],c[3],p[1],p[2],p[3])
+        end
+        savedBones[bone]=nil
+    end
+    maskedModel=nil
+end
+
+addEventHandler("onClientPedsProcessed",root,function()
+    if maskedModel or not ownsCamera() or isPedHeadless(localPlayer) then return end
+    maskedModel=getElementModel(localPlayer)
+    for bone=5,8 do
+        local m=getElementBoneMatrix(localPlayer,bone)
+        if m then
+            local p=m[4]
+            if setElementBoneMatrix(localPlayer,bone,0,0,0,0,0,0,0,0,0,p[1],p[2],p[3]) then
+                savedBones[bone]=m
+            end
+        end
+    end
+end,true,"low")
+addEventHandler("onClientHUDRender",root,restoreHead,true,"high")
+
 local function clearSight()
-    if not view or not view.aimX then return end
-    if view.hidSight then setPlayerHudComponentVisible("crosshair",true) end
-    view.aimX,view.hidSight = nil,nil
+    if view and view.hidSight then
+        setPlayerHudComponentVisible("crosshair",true)
+        view.hidSight=nil
+    end
 end
 
 function dyomReleaseFirstPerson()
@@ -28,7 +64,7 @@ function dyomReleaseFirstPerson()
     if view.nearClip and math.abs(getNearClipDistance()-0.1)<0.0001 then
         setNearClipDistance(view.nearClip)
     end
-    if view.hidHead then setPedHeadless(localPlayer,false) end
+    restoreHead()
     view = nil
     if restore then setCameraTarget(localPlayer) end
 end
@@ -40,7 +76,7 @@ end
 
 addEventHandler("dyom:started",resourceRoot,function()
     dyomReleaseFirstPerson()
-    running,nativeAim = true,false
+    running = true
 end)
 addEventHandler("dyom:ended",resourceRoot,stop,false,"high")
 addEventHandler("dyom:banner",resourceRoot,stop,false,"high")
@@ -164,82 +200,63 @@ local function cabinCamera(v,ms)
     return x,y,z,dx-m[4][1],dy-m[4][2],dz-m[4][3]
 end
 
--- Observe GTA's shot ray. Never aim a scripted ped on behalf of the player,
--- spawn extra bullets or send an additional damage report to the co-op host.
+-- Read GTA's actual aiming ray, including its off-centre crosshair. This is
+-- visual feedback only. GTA and coop_combat.lua still own every shot and hit.
 local function aimPoint(v)
     local sx,sy,sz = getPedTargetStart(localPlayer)
     local ex,ey,ez = getPedTargetEnd(localPlayer)
-    local mx,my,mz = getPedWeaponMuzzlePosition(localPlayer)
-    if not sx or not ex or not mx then return end
+    if not sx or not ex or not ((sx-v.x)^2+(sy-v.y)^2+(sz-v.z)^2<9) then return end
     local dx,dy,dz = ex-sx,ey-sy,ez-sz
-    local length = math.sqrt(dx*dx+dy*dy+dz*dz)
-    -- Compare with the previous frame actually processed by GTA, before
-    -- applying this frame's mouse delta. Crosshairs can be off centre.
-    local dot = dx*(v.lx-v.x)+dy*(v.ly-v.y)+dz*(v.lz-v.z)
-    if not (length>1 and length<1000 and dot>10*length*math.cos(math.rad(15))) then return end
-    if not ((sx-v.x)^2+(sy-v.y)^2+(sz-v.z)^2<9) then return end
-    if not ((mx-v.x)^2+(my-v.y)^2+(mz-v.z)^2<4) then return end
-    if obstructed(v.px,v.py,v.pz,mx,my,mz) then return end
-
+    local length2 = dx*dx+dy*dy+dz*dz
+    if not (length2>1 and length2<1000000) then return end
     local hit,hx,hy,hz = processLineOfSight(sx,sy,sz,ex,ey,ez,true,true,true,true,true,false,false,false,localPlayer)
     if hit then ex,ey,ez = hx,hy,hz end
-    -- A camera ray can clear a sill with the muzzle still below it.
-    local blocked,bx,by,bz = obstructed(mx,my,mz,ex,ey,ez)
-    if blocked and (bx-ex)^2+(by-ey)^2+(bz-ez)^2>0.15^2 then return end
+
+    -- Check low cover separately. Report an obstructed shot without ever
+    -- changing the camera, bypassing cover or modifying the fire control.
+    if getPedWeaponMuzzlePosition then
+        local mx,my,mz = getPedWeaponMuzzlePosition(localPlayer)
+        if mx and (mx-v.x)^2+(my-v.y)^2+(mz-v.z)^2<4 then
+            if obstructed(v.px,v.py,v.pz,mx,my,mz) then return ex,ey,ez,true end
+            local blocked,bx,by,bz = obstructed(mx,my,mz,ex,ey,ez)
+            if blocked and (bx-ex)^2+(by-ey)^2+(bz-ez)^2>0.15^2 then return ex,ey,ez,true end
+        end
+    end
     return ex,ey,ez
 end
 
-local function nativeCombat()
-    -- Stay in GTA for this entire trigger hold, including reloads and
-    -- weapon switches. Otherwise a wall can cause alternating views.
-    nativeAim = true
-    local v = view
-    dyomReleaseFirstPerson()
-    if v and getCameraTarget()==localPlayer then
-        setCameraTarget(v.lx,v.ly,v.lz)
-    end
-end
-
-local function combat()
+-- Only weapons that use their own full-screen view need the native camera.
+local nativeView = {[34]=true,[35]=true,[36]=true,[43]=true}
+local function footCombat()
     local aim = getPedControlState(localPlayer,"aim_weapon")
-    local fire = getPedControlState(localPlayer,"fire")
-    if not aim and not fire then
-        nativeAim = false
-        clearSight()
-        return true
+    local weapon = getPedWeapon(localPlayer) or 0
+    if nativeView[weapon] and (aim or getPedControlState(localPlayer,"fire")) then
+        local v = view
+        dyomReleaseFirstPerson()
+        if v and getCameraTarget()==localPlayer then setCameraTarget(v.lx,v.ly,v.lz) end
+        return false
     end
-    if nativeAim or not view then return false end
-    local weapon = getPedWeapon(localPlayer)
-    -- Keep GTA's scopes, launchers, melee, throws and unaimed fire.
-    if not aim or weapon<22 or weapon>33 then return false end
-    local x,y,z = aimPoint(view)
-    if not x then return false end
-    view.aimX,view.aimY,view.aimZ = x,y,z
-    if not view.hidSight and isPlayerHudComponentVisible("crosshair") then
-        view.hidSight = setPlayerHudComponentVisible("crosshair",false)
-    end
-    return true
+    local aiming=aim and ((weapon>=22 and weapon<=33) or weapon==38)
+    if not aiming then clearSight() end
+    return true,aiming
 end
 
 addEventHandler("onClientRender",root,function()
-    if not view or not view.aimX or not view.hidSight then return end
-    local x,y = getScreenFromWorldPosition(view.aimX,view.aimY,view.aimZ)
-    if not x then return nativeCombat() end
+    if not view or not view.hidSight then return end
+    local wx,wy,wz,covered=aimPoint(view)
+    local x,y
+    if wx then x,y=getScreenFromWorldPosition(wx,wy,wz) end
     local r = math.max(2,math.floor(sh/360))
+    if not x or covered then
+        -- A hollow marker means the ray is unavailable or the muzzle is blocked.
+        x,y=x or sw/2,y or sh/2
+        local color=tocolor(255,185,65,240)
+        dxDrawRectangle(x-2*r,y-1,r,2,color)
+        dxDrawRectangle(x+r,y-1,r,2,color)
+        return
+    end
     dxDrawRectangle(x-r-1,y-r-1,r*2+2,r*2+2,tocolor(0,0,0,200))
     dxDrawRectangle(x-r,y-r,r*2,r*2,tocolor(255,255,255,230))
-end)
-
--- If a weapon or client reports a markedly different trajectory, let GTA
--- finish this burst. Ignore close parallax and ordinary weapon spread.
-addEventHandler("onClientPlayerWeaponFire",localPlayer,function(_,_,_,x,y,z,_,sx,sy,sz)
-    if not view or not view.aimX or not sx or not x then return end
-    local ax,ay,az = view.aimX-sx,view.aimY-sy,view.aimZ-sz
-    local dx,dy,dz = x-sx,y-sy,z-sz
-    local a,b = ax*ax+ay*ay+az*az,dx*dx+dy*dy+dz*dz
-    if a>25 and b>25 and ax*dx+ay*dy+az*dz<math.sqrt(a*b)*math.cos(math.rad(12)) then
-        nativeCombat()
-    end
 end)
 
 local function changingSeat()
@@ -248,6 +265,8 @@ local function changingSeat()
 end
 
 addEventHandler("onClientPreRender",root,function(ms)
+    -- A minimized window may skip the HUD pass.
+    restoreHead()
     if not running or not DyomView.firstPerson() or blocked() or (view and not ownsCamera()) then
         dyomReleaseFirstPerson()
         return
@@ -257,11 +276,16 @@ addEventHandler("onClientPreRender",root,function(ms)
     if changingSeat() or (view and (view.vehicle~=car or view.seat~=seat)) then
         return dyomReleaseFirstPerson()
     end
+    local aiming
     if car then
         if not seat or not isPedInVehicle(localPlayer) or getVehicleType(car)~="Automobile"
             or isPedDoingGangDriveby(localPlayer) then return dyomReleaseFirstPerson() end
     elseif isPedInVehicle(localPlayer) then return dyomReleaseFirstPerson()
-    elseif not combat() then return nativeCombat() end
+    else
+        local keepView
+        keepView,aiming=footCombat()
+        if not keepView then return end
+    end
     local v = view or begin(car,seat)
     if not v then return end
     local pose = car and cabinCamera or footCamera
@@ -276,8 +300,11 @@ addEventHandler("onClientPreRender",root,function(ms)
     end
     view = v
     v.x,v.y,v.z,v.lx,v.ly,v.lz = x,y,z,lx,ly,lz
-    if not isPedHeadless(localPlayer) then
-        if not setPedHeadless(localPlayer,true) then return dyomReleaseFirstPerson() end
-        v.hidHead = true
+    if aiming then
+        -- Keep the native horizontal aim in sync with the fixed camera.
+        setPedCameraRotation(localPlayer,-math.deg(v.yaw))
+        if not v.hidSight and isPlayerHudComponentVisible("crosshair") then
+            v.hidSight=setPlayerHudComponentVisible("crosshair",false)
+        end
     end
 end,true,"low")

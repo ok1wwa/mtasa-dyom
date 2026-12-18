@@ -13,7 +13,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### First-person mission camera
 
-- Enable **Settings → First person** or type `/fpp` for a local on-foot and car view. The camera follows the current skin and seat. Aimed guns 22–33 use the native shot ray. Scopes, hip fire, drive-by and obstructed aim return to GTA.
+- Enable **Settings → First person** or type `/fpp` for a local on-foot and car view. The camera follows the current skin and seat. The local head is hidden during rendering without triggering blood effects.
+- Aiming and firing regular guns stays in first person, including hip fire and shots from cover. The sight uses GTA's aim ray and warns when the muzzle is blocked or the aim point is unavailable. The sniper rifle, rocket launchers, camera and drive-by keep their GTA views.
 - Actor and player first-person shots now account for head and neck spacing. Closing a trunk while downed preserves the teammate camera.
 - See [the implementation and in-game test checklist in Polish](FIRST_PERSON_PL.md).
 

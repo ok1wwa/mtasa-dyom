@@ -8,7 +8,9 @@ Włącz **Ustawienia → Widok z oczu** lub wpisz `/fpp`. Ponowne użycie komend
 
 Mysz obraca widok, a pochylenie jest ograniczone do ±80°. Wygładzanie obejmuje wysokość względem postaci i resetuje się po zmianie modelu lub dużym skoku pozycji. Kontroler sprawdza drogę od postaci do głowy oraz przestrzeń przed oczami. Przy przeszkodzie skraca odsunięcie lub wraca do GTA. Pole widzenia pochodzi z istniejącego ustawienia 70–120°.
 
-Głowa znika tylko lokalnie na czas aktywnego widoku. Bliższa płaszczyzna odcinania pozwala widzieć dłonie i deskę rozdzielczą. Po wyjściu kontroler przywraca zmienione ustawienia. [Ujęcia aktora i gracza](client/cutscene.lua) oraz podgląd w edytorze korzystają z tego samego pomiaru, ale zachowują filmowy kierunek, własny FOV i widoczną postać.
+Kontroler ukrywa głowę tylko podczas rysowania własnej postaci. Po przetworzeniu animacji w `onClientPedsProcessed` zeruje skalę kości 5–8, zachowując ich pozycje. Przywraca zapisane macierze w `onClientHUDRender` lub przy zwolnieniu kamery. Dzięki temu FPP nie wywołuje krwawienia przez `setPedHeadless` i nie zmienia efektów rzeczywistych obrażeń.
+
+Bliższa płaszczyzna odcinania pozwala widzieć dłonie i deskę rozdzielczą. Po wyjściu kontroler przywraca zmienione ustawienia. [Ujęcia aktora i gracza](client/cutscene.lua) oraz podgląd w edytorze korzystają z tego samego pomiaru, ale zachowują filmowy kierunek, własny FOV i widoczną postać.
 
 ## 2. Przekazywanie kamery
 
@@ -25,9 +27,11 @@ Zmiana miejsca, przewrócenie auta, [drive-by](client/driveby.lua) i pozostałe 
 
 ## 4. Walka
 
-Dla broni 22–33 podczas celowania kontroler odczytuje `getPedTargetStart`, `getPedTargetEnd` i `getPedWeaponMuzzlePosition`. Punkt na ekranie pokazuje przewidywane przecięcie linii celowania ze światem. Rozrzut broni pozostaje po stronie gry. Kontroler nie tworzy pocisków i nie wysyła obrażeń. Nadal obowiązują reguły [walki w co-opie](client/coop_combat.lua).
+Przytrzymaj prawy przycisk myszy, żeby celować, i strzelaj lewym. Działają też własne przypisania sterowania w MTA. Przy zwykłej broni palnej kamera pozostaje w FPP podczas celowania, strzelania z biodra, przeładowania i strzelania zza osłony. Karabin snajperski, wyrzutnie rakiet i aparat zachowują własne widoki GTA. Po zmianie z takiej broni na zwykłą możesz dalej trzymać przycisk celowania.
 
-Przeszkoda przy lufie, nieprawidłowa linia celowania, duże odchylenie rzeczywistego strzału lub cel poza ekranem przywracają widok GTA do puszczenia obu przycisków. Strzały bez celowania, walka wręcz, rzuty, lunety, wyrzutnie i aparat korzystają z widoku GTA podczas użycia.
+Przy celowaniu z broni o ID 22–33 lub 38 biały punkt wskazuje przewidywane przecięcie linii celowania ze światem. Dwie bursztynowe kreski ostrzegają o przeszkodzie przy lufie lub braku wiarygodnego punktu na ekranie. Po odzyskaniu danych biały punkt wraca automatycznie.
+
+Kontroler odczytuje linię celowania przez `getPedTargetStart` i `getPedTargetEnd`. Gdy dostępna jest pozycja lufy z `getPedWeaponMuzzlePosition`, sprawdza również przeszkody na jej wysokości. GTA nadal obsługuje strzały i rozrzut. Kontroler nie tworzy pocisków i nie wysyła obrażeń. Obowiązują reguły [walki w co-opie](client/coop_combat.lua).
 
 ## Weryfikacja
 
@@ -41,5 +45,7 @@ W katalogu głównym projektu uruchom z Lua 5.1 polecenie `for t in tests/*.lua;
 | 30 i 60 FPS, FOV 70 i 120°, ruch WASD po obrocie o 90°, sprint, kucanie, schody, cienka ściana i zmiana wnętrza | Ruch odpowiada spojrzeniu. Kamera pozostaje po stronie gracza i nie ciągnie się za nim po teleportacji. |
 | Intro, dwa kolejne ujęcia, bagażnik, powalenie podczas zamykania, ratunek i ponowne dołączenie | Ujęcia zachowują własny kadr. Widok partnera trwa do zwrócenia kontroli. |
 | Sedan i SUV, kierowca i tylna kanapa, zakręt, drive-by i wysiadanie | Kamera podąża za siedzeniem. Rozglądanie nie wpływa na skręt. |
+| Spacer bez obrażeń, spojrzenie w dół, obrót o 180° i kilka przełączeń `/fpp` | Brak rozprysków przy głowie i plam krwi na trasie. Po wyłączeniu FPP głowa jest widoczna. |
+| M4, kilkukrotne wciśnięcie PPM, seria z PPM i bez, przeładowanie, wyjście zza osłony | Kamera pozostaje w FPP. Celownik wraca po odsłonięciu lufy bez puszczania PPM. |
 | Pistolet i karabin na 3 i 30 m, następnie zza osłony, w solo i jako gość | Porównać punkt, ślady trafień i obrażenia u gospodarza. Sprawdzić brak trafień przez nieprzebijalną przeszkodę i brak podwójnych obrażeń. |
 | Wyłączenie FPP, porażka, ponowienie, powtórka i zatrzymanie zasobu w trakcie celowania | Głowa, celownik i odległość odcinania wracają do poprzednich ustawień. |

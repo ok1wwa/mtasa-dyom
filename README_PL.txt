@@ -81,9 +81,11 @@ Ustawienia i skróty
   Widok z oczu (First person) włączysz też komendą /fpp w misji.
   Rozglądaj się myszą pieszo i w samochodzie. Wzrok kierowcy wraca na drogę
   po 1,5 s bez ruchu myszy. Pasażer zachowuje wybrany kierunek.
-  Przy celowaniu zwykłą bronią palną punkt wskazuje przewidywane miejsce trafienia.
-  Przy przeszkodzie przed lufą, strzale bez celowania, użyciu lunety i drive-by
-  wraca kamera GTA. Puść celowanie i strzał, by wznowić widok z oczu.
+  Przytrzymaj PPM, żeby celować, i strzelaj LPM. Przy zwykłej broni palnej widok
+  z oczu działa także podczas strzelania z biodra i zza osłony. Biały punkt wskazuje
+  przewidywane miejsce trafienia. Dwie bursztynowe kreski ostrzegają o przeszkodzie
+  przy lufie lub braku danych o celu. Snajperka, wyrzutnie rakiet, aparat i drive-by
+  zachowują swoje widoki GTA.
   Styl menu (Menu style) przełącza edytor między Modern i Classic.
 - W menu głównym wybierz Ustawienia → Dźwięki. Każdy efekt ma własny suwak
   głośności (0–100%, domyślnie 50%) i przełącznik wyciszenia. Możesz osobno
