@@ -81,23 +81,8 @@ local function begin(vehicle,seat)
         skipMouse=true}
 end
 
--- Read the live skeleton, including custom DFFs, instead of assuming a skin
--- height or keeping a calibration by model ID (mission IDs can be reused).
-local function eyes()
-    local x,y,z = getElementPosition(localPlayer)
-    local hx,hy,hz = getPedBonePosition(localPlayer,8)
-    if not hx or not ((hx-x)^2+(hy-y)^2+(hz-z)^2<4) or (hx==0 and hy==0 and hz==0) then return end
-    local nx,ny,nz = getPedBonePosition(localPlayer,4)
-    local size = 0.18
-    if nx then
-        local length = math.sqrt((hx-nx)^2+(hy-ny)^2+(hz-nz)^2)
-        if length>0.05 and length<0.5 then size = clamp(length,0.12,0.26) end
-    end
-    return hx,hy,hz,size
-end
-
 local function footEyes(v,ms)
-    local hx,hy,hz,size = eyes()
+    local hx,hy,hz,size = DyomView.head(localPlayer)
     if not hx then return end
     local x,y,z = getElementPosition(localPlayer)
     local model = getElementModel(localPlayer)
@@ -140,7 +125,7 @@ local function cabinCamera(v,ms)
     local car = v.vehicle
     local m = getElementMatrix(car)
     if not m or m[3][3]<0.25 then return end -- overturned
-    local hx,hy,hz,size = eyes()
+    local hx,hy,hz,size = DyomView.head(localPlayer)
     if not hx then return end
     -- Follow the occupant's actual seat. Filter the head in local axes so
     -- driving fast or turning cannot leave the camera behind the car.

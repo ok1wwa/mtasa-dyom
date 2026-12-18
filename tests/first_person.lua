@@ -76,13 +76,15 @@ function processLineOfSight(x,y,z,tx,ty,tz,_,_,_,_,_,_,_,_,ignored)
     end
     return false
 end
-DyomView = {firstPerson=function(on) if on~=nil then enabled=on end; return enabled end,fov=function() return 96 end}
+dofile("client/view_settings.lua")
+function DyomView.firstPerson(on) if on~=nil then enabled=on end; return enabled end
+function DyomView.fov() return 96 end
 dofile("client/first_person.lua")
 local render,mouse = handlers.onClientPreRender,handlers.onClientCursorMove
 local function near(a,b) assert(math.abs(a-b)<0.0001,a.." ~= "..b) end
 local function skin(id,height,size)
     model = id
-    bones[8],bones[4] = {1,2,3+height},{1,2,3+height-size}
+    bones[8],bones[5] = {1,2,3+height},{1,2,3+height-size}
 end
 
 render(16)
@@ -90,6 +92,10 @@ assert(frames==0 and not headless)
 handlers["dyom:started"]()
 render(16)
 assert(frames==0) -- waiting for a skeleton
+bones[8]={1,2,3} -- MTA's invalid bone fallback
+render(16)
+assert(frames==0)
+bones[4]={1,2,3.2} -- upper torso must not be mistaken for the neck
 skin(7,0.65,0.20)
 render(16)
 assert(frames==1 and headless and matrix[8]==96)
@@ -207,7 +213,7 @@ near(matrix[3],3.84)
 near(matrix[5]-matrix[2],10)
 car.m={{0,-1,0},{1,0,0},{0,0,1},{20,10,3}}
 position={20,10.4,3}
-bones[8],bones[4]={20,10.4,3.8},{20,10.4,3.6}
+bones[8],bones[5]={20,10.4,3.8},{20,10.4,3.6}
 render(16)
 near(matrix[1],20.14)
 near(matrix[2],10.4)
@@ -233,7 +239,7 @@ assert(headless)
 seat=1
 render(16)
 assert(target==localPlayer and not headless)
-bones[8],bones[4]={20,9.6,3.98},{20,9.6,3.78}
+bones[8],bones[5]={20,9.6,3.98},{20,9.6,3.78}
 render(16)
 near(matrix[2],9.6)
 near(matrix[3],3.91) -- roof clearance

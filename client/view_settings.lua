@@ -3,6 +3,24 @@ DyomView = {min=70,max=120}
 local V = DyomView
 local original, current, saved, save, warn
 
+-- Read the live skeleton, including custom DFFs, instead of assuming a skin
+-- height or keeping a calibration by model ID (mission IDs can be reused).
+function V.head(subject)
+    local x,y,z = getElementPosition(subject)
+    local hx,hy,hz = getPedBonePosition(subject,8)
+    if not hx or (hx==0 and hy==0 and hz==0) then return end
+    -- MTA can substitute the element origin for a corrupt bone transform.
+    local d2 = (hx-x)^2+(hy-y)^2+(hz-z)^2
+    if not (d2>0.0001 and d2<4) then return end
+    local nx,ny,nz = getPedBonePosition(subject,5)
+    local size = 0.18
+    if nx then
+        local length = math.sqrt((hx-nx)^2+(hy-ny)^2+(hz-nz)^2)
+        if length>0.05 and length<0.5 then size = math.max(0.12,math.min(0.26,length)) end
+    end
+    return hx,hy,hz,size
+end
+
 local function apply(value)
     setCameraFieldOfView("player",value)
     setCameraFieldOfView("vehicle",value)
