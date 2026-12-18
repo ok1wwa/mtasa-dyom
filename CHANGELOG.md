@@ -5,6 +5,12 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### First-person mission camera
+
+- Enable **Settings → First person** or type `/fpp` for a local on-foot and car view. The camera follows the current skin and seat. Aimed guns 22–33 use the native shot ray. Scopes, hip fire, drive-by and obstructed aim return to GTA.
+- Actor and player first-person shots now account for head and neck spacing. Closing a trunk while downed preserves the teammate camera.
+- See [the implementation and in-game test checklist in Polish](FIRST_PERSON_PL.md).
+
 ### Legacy driving, chases and traffic speed
 - Legacy route cars follow DYOM's driving styles properly: safe (72 km/h), normal (108 km/h) and fast (144 km/h) now also pull away harder (3.5 / 4.8 / 6 m/s²), and the cars take corners harder (7.5 m/s² sideways).
 - Route corners are rounded into curves (about 12 m radius, less on short legs), so a car no longer slows to a crawl at every route point; the end point and a loop's first point stay exact.

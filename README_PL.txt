@@ -70,6 +70,12 @@ Ustawienia i skróty
   Kompaktowy HUD (Compact HUD) zmniejsza interfejs GTA i koryguje proporcje radaru.
   Domyślnie jest wyłączony i może obniżyć liczbę klatek na sekundę.
   Obie opcje znajdziesz wyłącznie w ustawieniach menu głównego.
+  Widok z oczu (First person) włączysz też komendą /fpp w misji.
+  Rozglądaj się myszą pieszo i w samochodzie. Wzrok kierowcy wraca na drogę
+  po 1,5 s bez ruchu myszy. Pasażer zachowuje wybrany kierunek.
+  Przy celowaniu zwykłą bronią palną punkt wskazuje przewidywane miejsce trafienia.
+  Przy przeszkodzie przed lufą, strzale bez celowania, użyciu lunety i drive-by
+  wraca kamera GTA. Puść celowanie i strzał, by wznowić widok z oczu.
   Styl menu (Menu style) przełącza edytor między Modern i Classic.
 - W menu głównym wybierz Ustawienia → Dźwięki. Każdy efekt ma własny suwak
   głośności (0–100%, domyślnie 50%) i przełącznik wyciszenia. Możesz osobno
