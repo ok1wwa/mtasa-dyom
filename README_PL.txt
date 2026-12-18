@@ -51,7 +51,7 @@ Menu główne, kooperacja i powtórki
   kooperacji Legacy. Wybór gospodarza obowiązuje całą drużynę, również
   w losowych misjach online. Po wyjściu z sesji gość odzyskuje własne
   ustawienie. Wylogowanie wyłącza tryb śniegu.
-- W obu widokach edytora otwórz Settings → Snow Mode. Default (Legacy)
+- W obu widokach edytora otwórz Settings → Snow Mode. Default
   dziedziczy wybór gospodarza, Enabled włącza zimowe tekstury, a Disabled
   przywraca standardową mapę. Efekt widać w edytorze. Wybór zapisuje się
   w misji. Śnieg nie zmienia pogody ani przyczepności pojazdów.

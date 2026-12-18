@@ -188,7 +188,7 @@ key("arrow_d"); key("arrow_d"); key("arrow_d") -- Timed Mission
 key("arrow_r"); assert(M.timerMode == "countdown")
 key("arrow_d"); key("arrow_r"); assert(M.hour == 13)
 key("arrow_d"); key("arrow_d")
-assert(has("Snow Mode: Default (Legacy)"))
+assert(has("Snow Mode: Default") and not has("Default (Legacy)"))
 key("arrow_r"); assert(M.snowMode=="enabled")
 key("arrow_r"); assert(M.snowMode=="disabled")
 key("arrow_r"); assert(M.snowMode=="default")
