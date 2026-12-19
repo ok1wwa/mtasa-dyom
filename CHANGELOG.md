@@ -5,6 +5,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Cone of vision
+- Cone-of-vision enemies no longer see through walls or behind themselves. The server hands each enemy a target, and a player within 22 m always became one, walls or not; the enemy's game then skipped the cone check for that target, so the enemy turned and fired at once. Now an enemy that has not noticed anyone only learns of a player by seeing them (inside its cone, with a clear line), and the server's pick needs the cone too until the enemy is alerted. Once alerted (it saw someone, was shot at or was called by a friend) it reacts in every direction, still only with a clear line of sight, as before.
+- Test: host_sync (an unaware cone enemy is not given a close player as its target).
+
 ### Glued actors and co-op driving
 - Actors glued to a vehicle no longer jump between their editor position and the vehicle: the server kept "guard" / "hold" actors within reach of their editor position and put a glued one back there several times a second. Glued actors are left out of that, and of restoring positions at a retry point.
 - A glued actor is created at its spot on the vehicle instead of its editor position, so streaming in or a hand-over shows it on the vehicle.

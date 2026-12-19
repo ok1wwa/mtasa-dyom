@@ -146,11 +146,15 @@ local function updateTarget(s, ped, players, load, eligible)
     local enemy = DyomOptions.enemy(getElementData(ped, "dyom:group")) or getElementData(ped, "dyom:police")
     local candidates = {}
     local currentOk = false
+    -- a cone-of-vision enemy that has not noticed anyone yet only learns of a player by seeing them (its game
+    -- reports sightings, see client/actors.lua), not by the player being close: through a wall, or behind it, it
+    -- was handed the player as its target and turned and fired at once
+    local unaware = type(ai) == "table" and ai.sightMode == "cone" and not (s.alerted and s.alerted[ped])
     for _, p in ipairs(players) do
         local d = distance(ped, p)
         local value = list[p] or 0
         -- close players cannot be ignored (they still have to be seen to be shot at)
-        if enemy and d <= math.min(radius, 22) then value = value + 3 end
+        if enemy and not unaware and d <= math.min(radius, 22) then value = value + 3 end
         list[p] = value > 0 and value or nil
         if value >= 4 and d <= math.max(radius * 1.5, 80) then
             candidates[#candidates + 1] = {p = p, threat = value, load = (load and load[p] or 0) - (p == current and 1 or 0)}

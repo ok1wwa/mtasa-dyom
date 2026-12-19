@@ -110,4 +110,17 @@ missionCar.driver=guest; missionCar.owner=guest
 source=missionCar
 events.onElementStartSync(guest)
 assert(missionCar.owner==guest)
+-- a cone-of-vision enemy that has not noticed anyone is not handed a close player as its target (through a wall or
+-- behind it); once it has noticed someone (the server's "alerted"), closeness counts again
+do
+    local watcher={x=0,kind="ped",["dyom:group"]="enemy",["dyom:ai"]={sightMode="cone",attackRadius=40}}
+    guest.x,host.x=5,200
+    mission.alerted={}
+    getElementsByType=function() return {watcher} end
+    for _=1,4 do timers[500]() end
+    assert(not watcher["dyom:target"],"unaware: a player close by is not its target")
+    mission.alerted[watcher]=true
+    for _=1,4 do timers[500]() end
+    assert(watcher["dyom:target"]==guest,"alerted: the close player is")
+end
 print("Host ownership, guest threat, police priority, wake and car boarding passed.")

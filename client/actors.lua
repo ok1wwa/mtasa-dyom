@@ -738,11 +738,10 @@ setTimer(function()
                 local tx,ty,tz = getElementPosition(other)
                 local visible = true
                 local chosen = other == serverTarget(ped)   -- the server's pick: it knows about this player
-                if ai.sightMode == "cone" and chosen then
-                    visible = C.lineOfFire(ped,other,x,y,z+0.7,tx,ty,tz+0.7)
-                elseif ai.sightMode == "cone" then
+                if ai.sightMode == "cone" then
                     -- unnoticed: must be inside the cone; alerted: attacks in all directions while it has a clear view,
-                    -- and the alert timer counts down while the view is broken
+                    -- and the alert timer counts down while the view is broken. The server's pick is no exception: it
+                    -- used to skip the cone, so an enemy saw a player right behind it.
                     local now = getTickCount()
                     local alert = alertUntil[ped] and now < alertUntil[ped]
                     local _,_,rz = getElementRotation(ped)
