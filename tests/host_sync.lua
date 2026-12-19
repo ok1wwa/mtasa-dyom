@@ -20,6 +20,7 @@ function isElement(e) return type(e)=="table" end
 function getElementsByType() return {enemy,cop,friend,walker,driver} end
 function getPedOccupiedVehicle(e) return e.car end
 function getVehicleController(v) return v.driver end
+function getVehicleOccupant(v,seat) if seat == 0 then return v.driver end end
 local relayed
 function triggerClientEvent(_,name,_,owner,tick,list) relayed={name=name,list=list} end
 function getElementType(e) return e.kind or "player" end
@@ -32,7 +33,7 @@ function getElementData(e,k) return e[k] or false end
 function setElementData(e,k,v) e[k]=v end
 function removeElementData(e,k) e[k]=nil end
 function getElementSyncer(e) return e.owner end
-function setElementSyncer(e,p,persistent) assert(persistent); e.owner=p end
+function setElementSyncer(e,p,persistent) e.owner,e.persistent=p,persistent end
 function isPedDead() return false end
 isPedInVehicle,isElementAttached=isPedDead,isPedDead
 function isElementFrozen(e) return e.frozen end
@@ -96,4 +97,17 @@ enemy.owner,walker.owner=host,host
 events["dyom:pedActs"](1,{enemy,{1,0,0,0,0,false,false,false,0,0,2,0,0,90},walker,{1,0,0,0,0,false,false,false,0,0,80,0,0,0}})
 assert(relayed and relayed.name=="dyom:pedActs" and #relayed.list==4)
 assert(relayed.list[2][11]==2 and relayed.list[4][11]==nil)
+-- a mission car the host's game kept (an actor drove it): a partner at the wheel gets it, and it is no longer kept
+local missionCar={kind="vehicle",owner=host,persistent=true}
+source=missionCar
+events.onVehicleEnter(guest,0)
+assert(missionCar.owner==guest and missionCar.persistent==false)
+missionCar.owner,missionCar.persistent=host,true
+events.onVehicleEnter(guest,1)
+assert(missionCar.owner==host,"a passenger does not take the car")
+-- and the host's claim on new syncs leaves a car with a player at the wheel alone
+missionCar.driver=guest; missionCar.owner=guest
+source=missionCar
+events.onElementStartSync(guest)
+assert(missionCar.owner==guest)
 print("Host ownership, guest threat, police priority, wake and car boarding passed.")

@@ -344,10 +344,12 @@ local function crouch(ped, enabled)
 end
 
 local function clearPath(ped,x,y,z,tx,ty,tz)
+    if C and C.clearPath then return C.clearPath(ped,x,y,z,tx,ty,tz) end
     return isLineOfSightClear(x,y,z,tx,ty,tz,true,true,false,true,false,false,false,ped)
 end
 
 local function safeShot(ped,target,x,y,z,tx,ty,tz)
+    if C and C.safeShot then return C.safeShot(ped,target,x,y,z,tx,ty,tz) end
     local hit,_,_,_,element = processLineOfSight(x,y,z,tx,ty,tz,
         true,true,true,true,false,false,false,false,ped)
     return not hit or element == target or (isPedInVehicle(target) and element == getPedOccupiedVehicle(target))
@@ -473,9 +475,12 @@ dyomFriendOptions = friendOptions -- tests
 local function updateTactical(ped,ai,target,task)
     local state = tactical[ped]
     local mode,now = ai.behaviour,getTickCount()
-    local hold = mode == "GUARD" or mode == "ALLY_HOLD"
-    local home = hold and ai.home
     local x,y,z = getElementPosition(ped)
+    -- an actor glued to a vehicle is a gunner where it stands: its post is wherever the vehicle has taken it
+    -- (it used to try to walk back to its editor position, and never fought while away from it)
+    local glued = isElementAttached(ped)
+    local hold = glued or mode == "GUARD" or mode == "ALLY_HOLD"
+    local home = glued and {x,y} or (hold and ai.home)
     local range = home and getDistanceBetweenPoints2D(x,y,home[1],home[2])
     idle(ped)
     local function move(tx,ty,walk,sprint)
@@ -505,6 +510,7 @@ local function updateTactical(ped,ai,target,task)
                 approach=canAdvance and distance>16,sprintFrom=22,
                 actorSpread=true,range=FIRE_RANGE,accuracy=accuracy,
                 coverChance=hold and 0.45 or 0.3,rush=D.enemy(group) and true or false}
+            if glued then o.noCover,o.rush,o.approach = true,false,false end
             if (group == "friend" or group == "follow") and not hold
                 and friendOptions(ped,x,y,z,tx,ty,tz,o,mode == "ALLY_FOLLOW" or group == "follow") then
                 state.cover = nil
@@ -516,7 +522,7 @@ local function updateTactical(ped,ai,target,task)
         else
             idle(ped)
             -- hold units may step out to hit someone close by, but never leave their post
-            local chase = canAdvance or (hold and distance<=12 and range<D.holdRadius-2)
+            local chase = not glued and (canAdvance or (hold and distance<=12 and range<D.holdRadius-2))
             if chase or distance<=C.MELEE_REACH then
                 C.melee(ped,state,x,y,z,tx,ty,tz)
             else
@@ -816,7 +822,10 @@ setTimer(function()
                     local o = {home=st.anchor,radius=8,hold=false,approach=far,sprintFrom=40,
                         actorSpread=true,range=FIRE_RANGE,accuracy=accuracy,
                         coverChance=0.3,rush=D.enemy(group) and true or false}
-                    if (group == "friend" or group == "follow") and friendOptions(ped,x,y,z,tx,ty,tz,o,group == "follow") then
+                    -- glued to a vehicle: fight from where the vehicle has it, never walk off
+                    if isElementAttached(ped) then o.home,o.hold,o.approach,o.noCover,o.rush = {x,y},true,false,true,false end
+                    if (group == "friend" or group == "follow") and not isElementAttached(ped)
+                        and friendOptions(ped,x,y,z,tx,ty,tz,o,group == "follow") then
                         st.cover = nil
                         C.release(ped)
                         followOnFoot(ped,x,y,z,4,math.huge)

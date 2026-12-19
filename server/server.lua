@@ -822,9 +822,11 @@ setTimer(function()
                         alertActor(mission,actor)
                     end
                 end
+                -- (not an actor glued to a vehicle: it goes where the vehicle goes, and putting it back by its
+                -- editor position made it jump between there and the vehicle several times a second)
                 if (data.behaviour == "GUARD" or data.behaviour == "ALLY_HOLD")
                     and isElement(actor) and not isPedDead(actor) and not isPedInVehicle(actor)
-                    and not mission.actorActions[actor] then
+                    and not isElementAttached(actor) and not mission.actorActions[actor] then
                     local x,y,z = getElementPosition(actor)
                     local dx,dy = x-data.x,y-data.y
                     local distance = math.sqrt(dx*dx+dy*dy)
@@ -1240,7 +1242,22 @@ local function startActor(s, data)
             data.ammo = math.max(data.ammo or 0,100)
         end
     end
-    local ped = track(s,s.all,createPed(data.model,data.x,data.y,data.z,data.rot),data.interior)
+    -- a glued actor is created at its spot on the vehicle, not where it was placed in the editor: anything that
+    -- falls back to the ped's own position (streaming in, a hand-over) then shows it on the vehicle
+    local px,py,pz,prot = data.x,data.y,data.z,data.rot
+    local carrier = (data.glue or 0) > 0 and s.vehs[data.glue]
+    if isElement(carrier) then
+        local m = getElementMatrix(carrier)
+        local gx,gy,gz = tonumber(data.glueX) or 0,tonumber(data.glueY) or 0,tonumber(data.glueZ) or 0
+        if m then
+            px = m[4][1]+gx*m[1][1]+gy*m[2][1]+gz*m[3][1]
+            py = m[4][2]+gx*m[1][2]+gy*m[2][2]+gz*m[3][2]
+            pz = m[4][3]+gx*m[1][3]+gy*m[2][3]+gz*m[3][3]
+            local _,_,vrz = getElementRotation(carrier)
+            prot = ((vrz or 0)+(tonumber(data.glueRz) or 0))%360
+        end
+    end
+    local ped = track(s,s.all,createPed(data.model,px,py,pz,prot),data.interior)
     if not ped then return nil end
     if data.model==0 and data.clothes and data.clothes~="" then
         for _,item in ipairs(D.clothing(data.clothes)) do
@@ -3351,9 +3368,11 @@ local function entityState(element)
 end
 
 local function restoreEntity(element,state)
-    setElementInterior(element,state.interior,state.x,state.y,state.z)
-    setElementPosition(element,state.x,state.y,state.z)
-    setElementRotation(element,unpack(state.rotation))
+    if not isElementAttached(element) then   -- a glued actor stays where its vehicle has it
+        setElementInterior(element,state.interior,state.x,state.y,state.z)
+        setElementPosition(element,state.x,state.y,state.z)
+        setElementRotation(element,unpack(state.rotation))
+    end
     if state.health > 0 then setElementHealth(element,state.health) end
     setElementFrozen(element,state.frozen)
 end

@@ -149,4 +149,28 @@ for _,fn in ipairs(handlers.onClientRender) do fn() end
 assert(drawn and drawn:find("TAB",1,true) and drawn:find("M4",1,true),"hint on screen")
 binds.tab()
 assert(sent and sent[1] == "dyom:takeWeapon" and sent[2] == pickup,"TAB takes the weapon")
+-- an actor glued to a boat sees and shoots past its own boat (it stands inside the boat's collision)
+do
+    local boat = {kind="vehicle"}
+    local gunner = {kind="ped",x=0,y=0,z=2,carrier=boat}
+    local target = {kind="player",x=20,y=0,z=1}
+    local saved = {isLineOfSightClear,processLineOfSight,getElementAttachedTo}
+    getElementAttachedTo = function(e) return e.carrier end
+    isLineOfSightClear = function(...) return select(14,...) == boat end    -- blocked unless the boat is left out
+    assert(C.lineOfFire(gunner,target,0,0,2.7,20,0,1.7),"sees past its own boat")
+    assert(C.clearPath(gunner,0,0,2.7,20,0,1.7))
+    local calls = 0
+    processLineOfSight = function(x,...)
+        calls = calls + 1
+        if select(15,x,...) ~= boat then return true,0,0,2,boat end
+        if calls == 1 then return true,0.1,0,2.6,gunner end              -- its own body first
+        return false
+    end
+    assert(C.safeShot(gunner,target,0,0,2.7,20,0,1.7) and calls == 2,"a shot past its own body and boat is safe")
+    local walker = {kind="ped",x=0,y=0,z=1}
+    isLineOfSightClear = function(...) return select(14,...) == walker end
+    assert(C.lineOfFire(walker,target,0,0,1.7,20,0,1.7),"an actor on foot still leaves itself out")
+    isLineOfSightClear,processLineOfSight,getElementAttachedTo = saved[1],saved[2],saved[3]
+end
+
 print("Enemy AI: crouching, unreachable targets, cover trips, Legacy headshots / sight and TAB pick-ups passed.")

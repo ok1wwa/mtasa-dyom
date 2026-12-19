@@ -5,6 +5,14 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Glued actors and co-op driving
+- Actors glued to a vehicle no longer jump between their editor position and the vehicle: the server kept "guard" / "hold" actors within reach of their editor position and put a glued one back there several times a second. Glued actors are left out of that, and of restoring positions at a retry point.
+- A glued actor is created at its spot on the vehicle instead of its editor position, so streaming in or a hand-over shows it on the vehicle.
+- Glued actors fight: their sight and shot checks left out the actor but not its own vehicle, so on a boat (where the actor stands inside the hull's collision) every line hit the boat and they never saw or shot anyone. Their own vehicle is now left out instead, and a shot past their own body is checked on from just beyond it.
+- A glued actor fights from where the vehicle has it: no walking back to its post, no cover, charging or chasing (it pressed "forwards" on the deck instead of fighting).
+- Co-op: a player who takes the wheel of a mission car gets the car's sync. A car an actor had driven was kept on the host's game ("persistent" syncer, which MTA never changes, not even for the car's driver), so both games reported the car and the other players saw it fly off somewhere else. The host's claim on new syncs also leaves alone a car with a player in the driver's seat.
+- Tests: enemy_ai (sight and shots past a glued actor's boat), host_sync (the driver takes the car's sync).
+
 ### Server setup messages
 - meta.xml now requests function.setServerConfigSetting too, so `aclrequest allow mtasa-dyom function.setServerConfigSetting` works and the resource sets ped_sync_interval to 150 ms itself.
 - The start-up log lines give the full command (with the resource name) and say to restart the resource afterwards.

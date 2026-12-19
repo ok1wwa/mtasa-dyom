@@ -258,6 +258,8 @@ local function hostOwned(element)
     if kind ~= "vehicle" then return false end
     local driver = getVehicleController(element)
     if isElement(driver) and getElementType(driver) == "player" then return false end
+    local seated = getVehicleOccupant(element, 0)
+    if isElement(seated) and getElementType(seated) == "player" then return false end
     if getElementData(element, "dyom:traffic") then return true end
     return isElement(driver) and (isMissionPed(driver) or isTrafficPed(driver))
 end
@@ -271,6 +273,20 @@ addEventHandler("onElementStartSync", root, function(syncer)
     if getElementDimension(s.player) ~= s.dim or not hostOwned(source) then return end
     setElementSyncer(source, s.player, true)
 end)
+
+-- A player at the wheel of a mission car: the car is theirs. A kept ("persistent") syncer is never changed by MTA,
+-- not even for the car's own driver, so a car an actor had driven (kept for the host) stayed with the host's game
+-- when a partner drove it: both games sent where they thought the car was, and the other players saw it fly off
+-- somewhere else. The driver gets the car, and MTA's usual choice (the last driver) resumes when they get out.
+local function giveToDriver(vehicle, player)
+    if not isElement(vehicle) or not isElement(player) or getElementType(player) ~= "player" then return end
+    if not sessionOf(vehicle) then return end
+    setElementSyncer(vehicle, player, false)
+end
+addEventHandler("onVehicleEnter", root, function(player, seat)
+    if seat == 0 then giveToDriver(source, player) end
+end)
+S.giveToDriver = giveToDriver
 
 local function updateOwner(s, ped, awake)
     if getElementSyncer(ped) ~= s.player then S.initial(ped, s) end

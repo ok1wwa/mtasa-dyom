@@ -114,8 +114,19 @@ function C.reachable(z, tz)
     return tz - z <= 2.0 and z - tz <= 4.0
 end
 
+-- An actor glued to a vehicle (a gunner on a boat deck or a pickup bed) stands inside that vehicle's collision, so
+-- every sight line from it hit its own vehicle first: it never saw anyone and never fired. Its own vehicle is the
+-- element left out of the check instead (these checks do not test peds, so the actor itself is not in the way).
+function C.ignoredFor(shooter)
+    if isElement(shooter) and getElementType(shooter) == "ped" and getElementAttachedTo then
+        local carrier = getElementAttachedTo(shooter)
+        if carrier and isElement(carrier) and getElementType(carrier) == "vehicle" then return carrier end
+    end
+    return shooter
+end
+
 function C.clearPath(ped, x, y, z, tx, ty, tz)
-    return isLineOfSightClear(x, y, z, tx, ty, tz, true, true, false, true, false, false, false, ped)
+    return isLineOfSightClear(x, y, z, tx, ty, tz, true, true, false, true, false, false, false, C.ignoredFor(ped))
 end
 
 -- will a shot reach the target (and not a friend standing in between)?
@@ -123,17 +134,28 @@ end
 -- is shot through it (the car takes the bullets, as in single player).
 function C.lineOfFire(shooter, target, x, y, z, tx, ty, tz)
     local car = isElement(target) and getElementType(target) ~= "vehicle" and getPedOccupiedVehicle(target)
+    local ignored = C.ignoredFor(shooter)
     if not car then
-        return isLineOfSightClear(x, y, z, tx, ty, tz, true, true, false, true, false, false, false, shooter)
+        return isLineOfSightClear(x, y, z, tx, ty, tz, true, true, false, true, false, false, false, ignored)
     end
     local hit, _, _, _, element = processLineOfSight(x, y, z, tx, ty, tz, true, true, false, true, false, false,
-        false, false, shooter)
+        false, false, ignored)
     return not hit or element == car or element == target
 end
 
 function C.safeShot(ped, target, x, y, z, tx, ty, tz)
-    local hit, _, _, _, element = processLineOfSight(x, y, z, tx, ty, tz,
-        true, true, true, true, false, false, false, false, ped)
+    local ignored = C.ignoredFor(ped)
+    local hit, hx, hy, hz, element = processLineOfSight(x, y, z, tx, ty, tz,
+        true, true, true, true, false, false, false, false, ignored)
+    if hit and element == ped and ignored ~= ped then
+        -- a glued actor's own body (the vehicle is the ignored element): look on from just past it
+        local dx, dy, dz = tx - x, ty - y, tz - z
+        local len = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if len > 0 then
+            hit, hx, hy, hz, element = processLineOfSight(hx + dx / len * 0.1, hy + dy / len * 0.1, hz + dz / len * 0.1,
+                tx, ty, tz, true, true, true, true, false, false, false, false, ignored)
+        end
+    end
     return not hit or element == target or (isPedInVehicle(target) and element == getPedOccupiedVehicle(target))
 end
 
