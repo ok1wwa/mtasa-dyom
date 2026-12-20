@@ -45,7 +45,8 @@ play(nil, {}, "Rap Invasion", false, " ~g~#FF0000Mission~n~Maker ")
 local credit=render(7200)
 local gold=draws[10]
 assert(#draws==20 and credit.text=="Mission Maker" and gold.text=="Rap Invasion")
-local baseline=480-480*0.035
+local blockHeight=dxGetFontHeight(gold.scale)*1.08+dxGetFontHeight(credit.scale)*0.73
+local baseline=480-480*0.035-blockHeight*0.15
 assert(credit.right==gold.right and credit.bottom<480)
 assert(math.abs(credit.bottom-baseline-dxGetFontHeight(gold.scale)*0.08)<0.001)
 assert(math.abs(gold.bottom-baseline+dxGetFontHeight(credit.scale)*0.73)<0.001)
@@ -136,6 +137,9 @@ for _,height in ipairs({720,1080,1440,2160}) do
     handlers["dyom:playStarted"](nil, {}, "Ay where is my gun?", false, "Blaze shady")
     local author=render(now+500)
     local name=draws[10]
+    local h=dxGetFontHeight(name.scale)
+    local expected=height-20+math.min(h*0.08,12)-(h*1.08+dxGetFontHeight(author.scale)*0.73)*0.15
+    assert(math.abs(author.bottom-expected)<0.001)
     local gap=author.bottom-name.bottom-dxGetFontHeight(author.scale)*0.73
     assert(math.abs(gap-dxGetFontHeight(name.scale)*0.08)<0.001)
 end

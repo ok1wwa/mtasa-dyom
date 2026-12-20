@@ -201,6 +201,7 @@ local function drawMissionTitle(now, captionTop)
         and bottom - title.height < sh - 60 then
         bottom = math.min(bottom, captionTop)
     end
+    bottom = bottom - title.height * 0.15
     drawGoldTitle(title, alpha, title.scale, right, bottom - (title.authorOffset or 0), "right", "bottom")
     if title.author then
         drawLabel(title.author,right,bottom,title.authorScale,"pricedown",tocolor(210,210,210,alpha),alpha,"right","bottom")
