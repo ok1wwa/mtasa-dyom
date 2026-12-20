@@ -14,15 +14,17 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Changed
 
+- Mission intro titles stay at 85% of their previous default size through cutscenes and gameplay. Text size settings no longer resize them.
+
 - **Play missions** now includes a **My missions** filter next to search. **New** and **Edit** sit above **Play** and **Refresh**. The main menu is one row shorter.
 - Right-click a mission in **Play missions** or **DYOM Legacy** and choose **Delete**, then **Confirm**. Escape or clicking outside cancels. Legacy also recognises administrators in groups with the **Admin** ACL.
 
-- CJ starts in a white tank top in the editor. New skin 0 outfits and Reset appearance use the white top, jeans and sneakers. Explicit outfits and random Legacy clothing are preserved.
+- CJ wears a white tank top in the editor and both skin catalogues. New skin 0 outfits and Reset appearance use the white top, jeans and sneakers. Explicit outfits and random Legacy clothing are preserved.
 - Mission objectives, counters, subtitles and cutscene dialogue are 50% larger at the same text setting. Long captions still wrap and shrink to fit.
 - DYOM Legacy gives each CJ player and actor a random top, trousers and shoes on each new run. Checkpoint retries and co-op reconnects keep the outfit.
 - The editor starts on Grove Street at (2488.550, -1668.836, 13.344). The Player tab calls the starting weapon **Main weapon**.
 - Interior arrows move 8 cm up and down every 2.4 seconds. The interaction point stays fixed.
-- Fly mode automatically faces the direction of travel and plays the skydive animation during normal flight.
+- Fly mode automatically faces the direction of travel and plays `PARACHUTE / FALL_SkyDive_Accel` during normal flight.
 
 ### Fixed
 

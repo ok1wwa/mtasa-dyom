@@ -178,15 +178,16 @@ local function updateLanding(ms)
 end
 addEventHandler("onClientPlayerSpawn",localPlayer,function() landing=nil end)
 
+local flightClip="FALL_SkyDive_Accel"
 local function flightAnimation(enabled)
     if not flight or flight.animated==enabled then return end
     local block,name=getPedAnimation(localPlayer)
     if enabled then
         if not block then
-            flight.animated=setPedAnimation(localPlayer,"PARACHUTE","FALL_skyDive",-1,true,false,false,false)
+            flight.animated=setPedAnimation(localPlayer,"PARACHUTE",flightClip,-1,true,false,false,false)
         end
     else
-        if block and block:lower()=="parachute" and name:lower()=="fall_skydive" then
+        if block and block:lower()=="parachute" and name:lower()==flightClip:lower() then
             setPedAnimation(localPlayer)
         end
         flight.animated=false

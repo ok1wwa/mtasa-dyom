@@ -262,7 +262,7 @@ local function exercise(w,h,pl)
     keys.d=true
     emit("onClientPreRender",50)
     keys.d=nil
-    assert(heading and block=="PARACHUTE" and anim=="FALL_skyDive")
+    assert(heading and block=="PARACHUTE" and anim=="FALL_SkyDive_Accel")
     T.toggleFly()
     assert(not anim)
     T.toggle()
@@ -287,7 +287,7 @@ local function exercise(w,h,pl)
         step("w",0,3,4,0,0.6,0.8)
         step("w",3,0,-4,0.6,0,-0.8)
         if mode=="fly" then
-            assert(heading==270 and block=="PARACHUTE" and anim=="FALL_skyDive")
+            assert(heading==270 and block=="PARACHUTE" and anim=="FALL_SkyDive_Accel")
         else assert(not heading and not anim) end
         step("s",3,0,-4,-0.6,0,0.8)
         step("w",0,0,1,0,0,1)

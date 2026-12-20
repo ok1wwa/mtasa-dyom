@@ -118,6 +118,31 @@ click("Use skin")
 P.browsePlayerSkins(player,setSkin)
 assert(#grid.rows==2 and preview==7 and not player.customModel)
 P.close()
+-- Dress only native CJ once the selected preview has streamed in.
+dofile("modules/options.lua")
+local streamed,styled=false,0
+function isElementStreamedIn() return streamed end
+DyomPlayerPreview={style=function(ped,outfit)
+    assert(isElement(ped) and preview==0 and outfit:match("^0,vest,vest;"))
+    styled=styled+1
+end}
+P.drawStage=noop
+local frame=root.events.onClientPreRender
+P.browseActorSkins(0,pick)
+frame()
+assert(styled==0)
+streamed=true
+frame()
+frame()
+assert(styled==1)
+select(1)
+frame()
+assert(styled==1)
+P.close()
+P.browsePlayerSkins({skin=0},pick)
+frame()
+assert(styled==2)
+P.close()
 print("GTA and mission catalogues, stale preview, manual base and skin selection passed.")
 
 local shaders,targets=0,{}

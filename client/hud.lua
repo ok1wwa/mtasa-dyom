@@ -51,6 +51,11 @@ addEvent("dyom:playStarted", true)
 addEventHandler("dyom:playStarted", resourceRoot, function(_, _, name)
     local text = DyomText.strip(name):gsub("#%x%x%x%x%x%x", ""):gsub("%s+", " "):match("^%s*(.-)%s*$")
     hud.title = newTitle(text)
+    if hud.title then
+        -- Fit once at the default text size, independent of caption preferences.
+        local full = math.min(sh * 0.065 * 1.5 / dxGetFontHeight(1, "pricedown"), sw * 0.77 / hud.title.width)
+        hud.title.scale = full * 0.85
+    end
 end)
 
 addEvent("dyom:checkpointSet", true)
@@ -148,12 +153,11 @@ local function drawLabel(text,right,bottom,scale,font,color,alpha,ax,ay)
     dxDrawText(text,0,0,right,bottom,color,scale,font,ax,ay)
 end
 
-local function drawGoldTitle(title, alpha, height, right, bottom, ax, ay)
-    local scale = math.min(height * 1.5 / dxGetFontHeight(1, "pricedown"), sw * 0.77 / title.width)
+local function drawGoldTitle(title, alpha, scale, right, bottom, ax, ay)
     drawLabel(title.text,right,bottom,scale,"pricedown",tocolor(190,135,47,alpha),alpha,ax,ay)
 end
 
-local function drawMissionTitle(now)
+local function drawMissionTitle(now, captionTop)
     local title = hud.title
     local inset = dyomCutsceneTitleInset()
     if not inset then
@@ -172,10 +176,12 @@ local function drawMissionTitle(now)
     local alpha = 255 * math.min(1, age / 400, (6000 - age) / 800)
     local right = sw * 0.97
     local bottom = sh - inset - math.min(sh * 0.035, 20)
-    -- Fit below any subtitles during gameplay.
-    local height = sh * 0.065 * (DyomTextScale or 1)
-    if hud.sub or hud.waiting or (hud.objective and hud.objective ~= "") then height = math.min(height, 34) end
-    drawGoldTitle(title, alpha, height, right, bottom, "right", "bottom")
+    -- Move above the caption stack only when the two regions intersect.
+    if captionTop < sh - 60 and right - title.width * title.scale < sw * 0.85
+        and bottom - dxGetFontHeight(title.scale, "pricedown") < sh - 60 then
+        bottom = math.min(bottom, captionTop)
+    end
+    drawGoldTitle(title, alpha, title.scale, right, bottom, "right", "bottom")
 end
 
 local unit = math.min(sw/720,sh/405)
@@ -256,7 +262,7 @@ addEventHandler("onClientRender", root, function()
         end
         if hud.objective and hud.objective ~= "" then
             hud.objectiveLayout = captionLayout(hud.objective, hud.objectiveLayout)
-            drawCaption(hud.objectiveLayout, bottom)
+            bottom = drawCaption(hud.objectiveLayout, bottom)
         end
     end
 
@@ -322,14 +328,16 @@ addEventHandler("onClientRender", root, function()
         end
     end
 
-    if hud.title then drawMissionTitle(now) end
+    if hud.title then drawMissionTitle(now, bottom) end
     if hud.checkpoint then
         local age = now - hud.checkpoint.t0
         if age >= 2000 then
             hud.checkpoint = nil
         else
             local alpha = 255 * math.min(1, age / 100, (2000 - age) / 100)
-            drawGoldTitle(hud.checkpoint, alpha, sh * 0.065 * (DyomTextScale or 1), sw, sh, "center", "center")
+            local height = sh * 0.065 * 1.5 * (DyomTextScale or 1)
+            local scale = math.min(height / dxGetFontHeight(1, "pricedown"), sw * 0.77 / hud.checkpoint.width)
+            drawGoldTitle(hud.checkpoint, alpha, scale, sw, sh, "center", "center")
         end
     end
     if hud.banner then

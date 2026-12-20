@@ -32,7 +32,7 @@ end
 
 function P.destroy(asset)
     if isElement(asset.element) then destroyElement(asset.element) end
-    asset.element,asset.kind = nil,nil
+    asset.element,asset.kind,asset.pendingCJ = nil,nil,nil
 end
 
 -- Frozen, non-colliding preview peds can miss GTA's ground lighting.
@@ -280,7 +280,9 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
         if not item.model then return status("Choose a compatible GTA base vehicle.") end
         local function preview(id)
             if session~=state or selected~=item then return end
-            if id and P.model(state,kind,id) then status("",true)
+            if id and P.model(state,kind,id) then
+                state.pendingCJ=kind=="ped" and id==0 and not custom
+                status("",true)
             else status("This model could not be loaded.") end
         end
         if custom then
@@ -465,6 +467,11 @@ addEventHandler("onClientPreRender",root,function(ms)
     -- count complete frames that started after the restore request.
     if restoring then restoring.inFrame=true end
     if not session then return end
+    -- The catalogue stage can be outside streaming range until the camera moves.
+    if session.pendingCJ and isElement(session.element) and isElementStreamedIn(session.element) then
+        DyomPlayerPreview.style(session.element,DyomOptions.defaultCJ)
+        session.pendingCJ=nil
+    end
     if session.stage then P.drawStage(session,ms)
     else P.draw(session,-0.43,0.27,false) end
 end)

@@ -1,6 +1,6 @@
 -- Simulate the mission overlay with deterministic font widths.
 local events,now,area,zone,captions = {},0,nil,"Jefferson",{}
-local notice
+local notice,title,inset
 localPlayer={}
 DyomView={}
 local nativeArea=false
@@ -19,11 +19,12 @@ function getElementInterior() return 0 end
 function getElementPosition() return 0,0,0 end
 function getZoneName() return zone end
 function isPlayerHudComponentVisible(id) return id=="radar" or (id=="area_name" and nativeArea) end
-function dyomCutsceneTitleInset() return 0 end
+function dyomCutsceneTitleInset() return inset or 0 end
 function dxGetTextWidth(text,scale) return #text*6*scale end
 function dxGetFontHeight(scale) return 14*scale end
 function dxDrawRectangle() error("Unexpected objective panel") end
-function dxDrawText(text,left,top,x,y,color,_,font,ax,ay)
+function dxDrawText(text,left,top,x,y,color,scale,font,ax,ay)
+    if font=="pricedown" and ax=="right" and color[1]>0 then title={scale=scale,bottom=y} end
     if font=="diploma" then area={text=text,x=x,y=y,alpha=color[4]} end
     if text=="Checkpoint set!" and color[1]>0 then
         assert(ax=="center" and ay=="center" and font=="pricedown")
@@ -39,7 +40,7 @@ function DyomText.draw(text,left,top,right,bottom,color,scale,font,ax,ay)
     captions[#captions+1]={text=text,left=left,top=top,right=right,bottom=bottom,scale=scale}
 end
 local function render(tick)
-    now,area,captions,notice=tick,nil,{},nil
+    now,area,captions,notice,title=tick,nil,{},nil,nil
     events.onClientHUDRender()
     events.onClientRender()
     return captions[1]
@@ -50,9 +51,15 @@ for _,size in ipairs({{720,405},{1920,1080},{2048,864},{2560,1080},{640,480}}) d
     dofile("client/hud.lua")
     local unit=math.min(w/720,h/405)
     now,zone,DyomTextScale=0,"Jefferson",1
-    events["dyom:playStarted"](localPlayer,{},"Intro")
+    inset,DyomTextScale=h*0.11,1.4
+    events["dyom:playStarted"](localPlayer,{},"Operation [0]")
+    render(400)
+    local introScale=title.scale
+    assert(math.abs(introScale-h*0.065*1.5*0.85/14)<0.0001)
+    inset,DyomTextScale=0,1
     events["dyom:objective"]("Use UP, DOWN, LEFT~n~and RIGHT to move~n~Carl.",0,1,1)
     local objective=render(500)
+    assert(title.scale==introScale)
     assert(math.abs(objective.scale-1.95)<0.001)
     assert(not area and objective.text=="Use UP, DOWN, LEFT\nand RIGHT to move\nCarl.")
     assert(objective.left==w*0.2 and objective.right==w*0.8 and objective.bottom==h-60)
@@ -66,6 +73,8 @@ for _,size in ipairs({{720,405},{1920,1080},{2048,864},{2560,1080},{640,480}}) d
     events["dyom:objective"]("",0,2,2)
     events["dyom:subtitle"]("Timeout",1000)
     local timeout=render(550)
+    assert(title.scale==introScale)
+    if h==1080 then assert(title.bottom<timeout.top) end
     assert(timeout.bottom==objective.bottom and timeout.scale==objective.scale)
     render(6100)
     render(6500)
