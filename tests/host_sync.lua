@@ -70,11 +70,17 @@ local car={}
 assert(not DyomPedSync.readyToBoard(friend,car,1))
 assert(car[3]>0 and friend["dyom:anim"].a=="CAR_getin_RHS")
 now=now+650
-timers[650]()
-assert(car[3]==0 and not DyomPedSync.readyToBoard(friend,car,1))
+assert(car[3]>0 and not DyomPedSync.readyToBoard(friend,car,1))
 now=now+250
 timers[900]()
 assert(DyomPedSync.readyToBoard(friend,car,1) and not friend["dyom:anim"])
+function warpPedIntoVehicle(p,v,seat) p.car=v; return true end
+assert(DyomPedSync.boardActor(friend,car,1))
+assert(friend["dyom:anim"].a=="CAR_closedoor_RHS" and car[3]>0)
+timers[180]()
+assert(car[3]==0)
+timers[550]()
+friend.car=nil
 assert(not DyomPedSync.readyToBoard(friend,car,0))
 setPedAnimation(friend,"ped","wave")
 timers[900]()

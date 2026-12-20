@@ -1,5 +1,6 @@
 -- Lua 5.1. Simulate a syncing client receiving one route point per server update.
 resourceRoot,root,localPlayer = {},{},{}
+DyomPedSync={isExiting=function() return false end}
 local ped = {["dyom:group"]="neutral"}
 local events,timers = {},{}
 function addEvent() end

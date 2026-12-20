@@ -17,9 +17,12 @@ function getDistanceBetweenPoints3D(x,y,z,a,b,c) return math.sqrt((x-a)^2+(y-b)^
 function getElementMatrix() return {{1,0,0},{0,1,0},{0,0,1},{0,0,0}} end
 function getElementVelocity() return car.speed or 0,0,0 end
 function getVehicleType() return "Automobile" end
-function getVehicleDoorState() return 0 end
-function getVehicleDoorOpenRatio() return 0 end
-function setVehicleDoorOpenRatio() end
+local states={[3]=3}
+function getVehicleDoorState(_,door) return states[door] or 0 end
+function setVehicleDoorState(_,door,v) states[door]=v end
+local ratios={[3]=1}
+function getVehicleDoorOpenRatio(_,door) return ratios[door] or 0 end
+function setVehicleDoorOpenRatio(_,door,value) ratios[door]=value end
 function getElementSyncer() return host end
 function triggerClientEvent() end
 for i=1,3 do
@@ -60,13 +63,19 @@ removePedFromVehicle(guest)
 poll()
 now=now+1050
 poll()
-assert(car[1]==seats[1])
+assert(car[1]==seats[1] and seats[1]["dyom:anim"].a=="CAR_closedoor_RHS")
+timers[180]()
+timers[300]()
+assert(ratios[3]==0 and states[3]==2)
 removePedFromVehicle(host)
 poll()
 client=host
 warpPedIntoVehicle(host,car,0)
 events["dyom:doorSpot"](seats[1],1.55,0.25,0,0)
-assert(car[1]==seats[1])
+assert(car[1]==seats[1] and seats[1]["dyom:anim"].a=="CAR_closedoor_RHS")
+timers[180]()
+timers[300]()
+assert(ratios[3]==0 and states[3]==2)
 removePedFromVehicle(host)
 poll()
 for seat,ped in ipairs(seats) do
@@ -74,6 +83,13 @@ for seat,ped in ipairs(seats) do
     events["dyom:doorSpot"](ped,dx,dy,0,0)
     assert(not ped.car and ped.x==dx and ped.y==dy)
     assert(ped["dyom:anim"].a==(seat==2 and "CAR_getout_LHS" or "CAR_getout_RHS"))
+    timers[850]()
+    assert(ped["dyom:anim"].a==(seat==2 and "CAR_close_LHS" or "CAR_close_RHS"))
+    assert(DyomPedSync.isExiting(ped) and ratios[seat+2]>0)
+    timers[180]()
+    assert(ratios[seat+2]==0)
+    timers[550]()
+    assert(not DyomPedSync.isExiting(ped))
 end
 print("Follower vehicle seats, approach, interruption and exit passed.")
 
@@ -96,5 +112,5 @@ timers[250]()
 assert(actor["dyom:anim"].a=="CAR_getin_LHS" and not actor.car)
 now=now+750
 timers[250]()
-assert(actor.car==car and actor.seat==2 and not actor["dyom:board"] and not actor["dyom:anim"])
+assert(actor.car==car and actor.seat==2 and not actor["dyom:board"] and actor["dyom:anim"].a=="CAR_closedoor_LHS")
 print("Legacy dynamic door and reserved seat passed.")

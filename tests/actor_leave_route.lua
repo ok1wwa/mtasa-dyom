@@ -5,6 +5,8 @@ dofile("server/server_data.lua")
 dofile("server/server_carrec.lua")
 dofile("vehicles/vehicle_doors.lua")
 dofile("server/server_vehicle_exit.lua")
+local exits={}
+DyomPedSync={animateExit=function(p,v,seat) exits[p]=seat end}
 local car,other = {},{}
 local host = {name="host"}
 local driver,passenger,stay,dead,away = {},{},{},{dead=true},{}
@@ -43,6 +45,8 @@ local function settle()
 end
 local function checkExit()
     assert(not driver.car and not passenger.car and not s.vehicleRoutes[car])
+    assert(exits[driver]==0 and exits[passenger]==1 and not exits[stay])
+    exits={}
     assert(stay.car==car and dead.car==car and away.car==other)
 end
 
@@ -87,3 +91,10 @@ settle()   -- late timeouts change nothing
 assert(placed[driver][1]==98.4)
 checkExit()
 print("Actor exits on waypoint and recorded routes passed.")
+
+dofile("server/server_legacy.lua")
+board()
+s.legacy,s.vehs,s.m.legacyInfo=true,{car},{leave={1,1}}
+DyomCore.finishVehicleRoute(s,car)
+settle()
+checkExit()

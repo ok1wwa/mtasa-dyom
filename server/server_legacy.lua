@@ -1766,7 +1766,7 @@ setTimer(function()
                     table.remove(list,i)
                     if isElement(entry.ped) then
                         DyomData.remove(entry.ped,"dyom:board")
-                        DyomPedSync.cancelBoard(entry.ped)
+                        if not valid or aboard then DyomPedSync.cancelBoard(entry.ped) end
                     end
                     if valid and not aboard then
                         -- its seat taken meanwhile (a player, a follower): another free passenger seat
@@ -1778,7 +1778,7 @@ setTimer(function()
                             end
                         end
                         if isPedInVehicle(entry.ped) then removePedFromVehicle(entry.ped) end
-                        if seat and not getVehicleOccupant(vehicle,seat) and warpPedIntoVehicle(entry.ped,vehicle,seat)
+                        if seat and not getVehicleOccupant(vehicle,seat) and DyomPedSync.boardActor(entry.ped,vehicle,seat)
                             and seat == 0 then
                             s.legacyMoving = s.legacyMoving or {}
                             s.legacyMoving[entry.veh] = entry.ped

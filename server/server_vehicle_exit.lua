@@ -24,8 +24,8 @@ local function place(ped,x,y,z,rotation)
     setElementRotation(ped,0,0,rotation or 0,"default",true)
     if entry.lead then
         entry.s.followPassengers[ped] = nil
-        DyomPedSync.followerExit(ped,vehicle,entry.seat)
     end
+    DyomPedSync.animateExit(ped,vehicle,entry.seat)
     return true
 end
 

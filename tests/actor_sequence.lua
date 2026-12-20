@@ -25,6 +25,8 @@ dofile("server/server_data.lua")
 dofile("server/server_retry.lua")
 local R = DyomRetry
 
+local leaving={}
+DyomPedSync={isExiting=function(p) return leaving[p] end,animateExit=function(p,v,seat) leaving[p]=seat end}
 local actor = {}
 local function mission(steps, startAt, idle)
     local s = {idx = 1, peds = {actor}, m = {peds = {{group = "neutral"}}}, groupNow = {}, alerted = {}, actorActions = {}}
@@ -108,6 +110,8 @@ assert(ok and ok[1].group == "enemy3" and ok[1].objective == 2, "a group step re
 assert(not DyomOptions.readActorActions({{kind = "group", group = "aliens"}}), "unknown groups are refused")
 assert(DyomOptions.actorActionFields.group[1].optionLabel("enemy1") == "Enemy1", "readable group names")
 -- Three passengers share a car. A checkpoint keeps the remaining delay.
+dofile("vehicles/vehicle_doors.lua")
+function setElementRotation() end
 local car = {}
 function isPedInVehicle(p) return p.car ~= nil end
 function getPedOccupiedVehicle(p) return p.car end
@@ -144,7 +148,11 @@ for _,p in ipairs(s.peds) do
     update(s,p,s.actorActions[p],5999)
     assert(p.car and p.driveby)
     update(s,p,s.actorActions[p],6000)
-    assert(not p.car and not p.driveby and data[p]["dyom:actionStep"].kind == "jump")
+    update(s,p,s.actorActions[p],6500)
+    assert(not p.car and not p.driveby and leaving[p]==p.seat and s.actorActions[p].index==1)
+    leaving[p]=nil
+    update(s,p,s.actorActions[p],7400)
+    assert(data[p]["dyom:actionStep"].kind == "jump")
 end
 assert(s.peds[1].x < s.peds[3].x and s.peds[2].y < s.peds[3].y)
 s = mission({{kind="exitVehicle",seconds=5}})

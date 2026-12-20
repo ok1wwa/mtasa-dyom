@@ -143,7 +143,7 @@ print("Co-op numbering, individual seats, team priority, separate vehicles and r
 -- the Telecar objective and the nearest-car player action with the real boarding timer.
 dofile("server/server_legacy.lua")
 DyomLegacy.playRandom=noop
-DyomPedSync={atDoor=function() return true end,readyToBoard=function() return true end,cancelBoard=noop}
+DyomPedSync={boardActor=warpPedIntoVehicle,atDoor=function() return true end,readyToBoard=function() return true end,cancelBoard=noop}
 local routed
 DyomCore.setVehicleRoute=function(_,vehicle) routed=vehicle end
 local owner,partner={name="Owner"},{name="Partner"}

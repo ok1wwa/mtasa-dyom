@@ -675,7 +675,8 @@ setTimer(function()
         local clip = getElementData(ped,"dyom:anim")
         if not vehicle and isElementSyncer(ped) and (isElementFrozen(ped)
             or (clip and clip.b=="ped" and (clip.a=="CAR_getin_LHS" or clip.a=="CAR_getin_RHS"
-                or clip.a=="CAR_getout_LHS" or clip.a=="CAR_getout_RHS"))) then
+                or clip.a=="CAR_getout_LHS" or clip.a=="CAR_getout_RHS"
+                or clip.a=="CAR_close_LHS" or clip.a=="CAR_close_RHS"))) then
             idle(ped)
         elseif type(action)=="table" and not vehicle and not isPedDead(ped) and isElementSyncer(ped) then
             if action.kind=="jump" then

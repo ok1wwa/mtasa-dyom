@@ -199,19 +199,79 @@ end
 -- Polled by the board objective, ally followers and Legacy. The caller still
 -- validates the seat and commits the warp. No delayed callback can seat a stale actor.
 local boarding = setmetatable({}, {__mode="k"})
-local function swingDoor(car,seat)
+-- Each new use of a door supersedes any delayed close for that same door.
+local doors = setmetatable({}, {__mode="k"})
+local exiting = setmetatable({}, {__mode="k"})
+
+local function openDoor(car,seat)
     local door = seat+2
-    if getVehicleDoorState(car,door) == 0 and (getVehicleDoorOpenRatio(car,door) or 0) < 0.05 then
+    if getVehicleDoorState(car,door) == 4 then return end
+    doors[car] = doors[car] or {}
+    local token = {}
+    doors[car][door] = token
+    if (getVehicleDoorOpenRatio(car,door) or 0) < 0.8 then
         setVehicleDoorOpenRatio(car,door,0.8,220)
-        setTimer(function()
-            if isElement(car) then setVehicleDoorOpenRatio(car,door,0,250) end
-        end,650,1)
     end
+    return token
+end
+
+local function shutDoor(car,seat,token)
+    local door = seat+2
+    if not token or not isElement(car) or doors[car][door] ~= token then return end
+    if getVehicleDoorState(car,door) == 4 then doors[car][door] = nil; return end
+    setVehicleDoorOpenRatio(car,door,0,260)
+    -- GTA can leave a swung door unlatched. Preserve any panel damage.
+    setTimer(function()
+        if not isElement(car) or doors[car][door] ~= token then return end
+        doors[car][door] = nil
+        local state = getVehicleDoorState(car,door)
+        if state == 1 or state == 3 then setVehicleDoorState(car,door,state-1) end
+    end,300,1)
+end
+
+local function ownsClip(ped,serial)
+    local anim = isElement(ped) and getElementData(ped,"dyom:anim")
+    return anim and anim.n == serial
+end
+
+function S.isExiting(ped)
+    return exiting[ped] and ownsClip(ped,exiting[ped])
+end
+
+local function closeDoor(ped,car,seat,token,inside)
+    if not token or not isElement(car) or doors[car][seat+2] ~= token then return end
+    local clip = (inside and "CAR_closedoor_" or "CAR_close_") .. (seat%2==0 and "LHS" or "RHS")
+    -- Some seated tasks reject animations. Always close the physical door.
+    if setPedAnimation(ped,"ped",clip,550,false,false,false,false) then
+        local serial = animSerial
+        if not inside then exiting[ped] = serial end
+        setTimer(function()
+            if ownsClip(ped,serial) then setPedAnimation(ped) end
+            if exiting[ped] == serial then exiting[ped] = nil end
+        end,550,1)
+    end
+    setTimer(function() shutDoor(car,seat,token) end,180,1)
+end
+
+function S.boardActor(ped,car,seat)
+    local state = boarding[ped]
+    boarding[ped] = nil
+    if state and ownsClip(ped,state.serial) then setPedAnimation(ped) end
+    local ok = warpPedIntoVehicle(ped,car,seat)
+    if state then
+        if ok and state.car == car and state.seat == seat then
+            closeDoor(ped,car,seat,state.token,true)
+        else
+            shutDoor(state.car,state.seat,state.token)
+        end
+    end
+    return ok
 end
 
 function S.cancelBoard(ped)
     local state = boarding[ped]
     boarding[ped] = nil
+    if state then shutDoor(state.car,state.seat,state.token) end
     local anim = state and isElement(ped) and getElementData(ped,"dyom:anim")
     if anim and anim.n == state.serial then setPedAnimation(ped) end
 end
@@ -240,14 +300,25 @@ function S.atDoor(ped,car,seat)
     return true
 end
 
-function S.followerExit(ped,car,seat)
+function S.animateExit(ped,car,seat)
     if getVehicleType(car) ~= "Automobile" or seat > 3 then return end
-    swingDoor(car,seat)
-    if not setPedAnimation(ped,"ped",seat%2==0 and "CAR_getout_LHS" or "CAR_getout_RHS",850,false,false,false,false) then return end
+    local token = openDoor(car,seat)
+    local clip = seat%2==0 and "CAR_getout_LHS" or "CAR_getout_RHS"
+    if not setPedAnimation(ped,"ped",clip,850,false,false,false,false) then
+        shutDoor(car,seat,token)
+        return
+    end
     local serial = animSerial
+    exiting[ped] = serial
     setTimer(function()
-        local anim = isElement(ped) and getElementData(ped,"dyom:anim")
-        if anim and anim.n == serial then setPedAnimation(ped) end
+        if exiting[ped] == serial then exiting[ped] = nil end
+        if not ownsClip(ped,serial) then return shutDoor(car,seat,token) end
+        setPedAnimation(ped)
+        if isPedDead(ped) or getPedOccupiedVehicle(ped) or not isElement(car) or distance(ped,car)>4 then
+            shutDoor(car,seat,token)
+        else
+            closeDoor(ped,car,seat,token,false)
+        end
     end,850,1)
 end
 
@@ -257,11 +328,11 @@ function S.readyToBoard(ped, car, seat)
     local state = boarding[ped]
     if state and state.car == car and state.seat == seat and now-state.start < 2000 then
         if now-state.start < 700 then return false end
-        boarding[ped] = nil
         local anim = getElementData(ped,"dyom:anim")
         if anim and anim.n == state.serial then setPedAnimation(ped) end
         return true
     end
+    if state then S.cancelBoard(ped) end
     local left = seat%2 == 0
     local _,_,heading = getElementRotation(car)
     -- The left/right clips already turn the torso towards the door.
@@ -276,7 +347,8 @@ function S.readyToBoard(ped, car, seat)
         local anim = isElement(ped) and getElementData(ped,"dyom:anim")
         if anim and anim.n == entry.serial then setPedAnimation(ped) end
     end,900,1)
-    swingDoor(car,seat)
+    entry.token = openDoor(car,seat)
+    setTimer(function() if boarding[ped] == entry then S.cancelBoard(ped) end end,2000,1)
     return false
 end
 

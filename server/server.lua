@@ -695,6 +695,7 @@ end
 
 local function updateActorActions(mission,actor,state,now)
     if not isElement(actor) or isPedDead(actor) then return stopActorActions(mission,actor) end
+    if DyomPedSync.isExiting(actor) then return end
     -- "Start at objective": the sequence (or the actor's animation) waits for that objective
     if state.startAt then
         if (mission.idx or 0) < state.startAt then return end
@@ -726,7 +727,10 @@ local function updateActorActions(mission,actor,state,now)
                 local row = 0.6 - math.floor(seat/2)*1.3
                 setElementPosition(actor,m[4][1]+side*m[1][1]+row*m[2][1],
                     m[4][2]+side*m[1][2]+row*m[2][2],m[4][3]+0.5)
+                setElementRotation(actor,0,0,DyomDoors.heading(m),"default",true)
             end
+            DyomPedSync.animateExit(actor,car,seat)
+            if DyomPedSync.isExiting(actor) then return end
         end
         state.current,state.deadline = nil,nil
     end
@@ -792,7 +796,7 @@ local function alertActor(mission,actor)
     -- A sight report during a drive-by must not cancel a scheduled exit.
     local state = mission.actorActions[actor]
     local step = state and (state.current or state.steps[state.index+1])
-    if step and step.kind == "exitVehicle" and isPedInVehicle(actor) then return end
+    if DyomPedSync.isExiting(actor) or (step and step.kind == "exitVehicle" and isPedInVehicle(actor)) then return end
     if mission.alerted[actor] then return end
     mission.alerted[actor] = true
     stopActorActions(mission,actor)
@@ -1852,7 +1856,7 @@ local function updateFollowerVehicles(s)
                     s.followPassengers[ped] = nil
                 end
             end
-            if vehicle and not occupied and not scripted[ped] and s.boardActor ~= ped and s.animationActor ~= ped
+            if vehicle and not occupied and not DyomPedSync.isExiting(ped) and not scripted[ped] and s.boardActor ~= ped and s.animationActor ~= ped
                 and not s.actorActions[ped] and not getElementData(ped,"dyom:task")
                 and getElementInterior(ped) == getElementInterior(vehicle) and distanceTo(ped,vehicle) <= 24 then
                 targets[ped] = vehicle
@@ -1886,7 +1890,7 @@ local function updateFollowerVehicles(s)
         end
         if board and DyomPedSync.atDoor(ped,car,board.seat)
             and DyomPedSync.readyToBoard(ped,car,board.seat)
-            and warpPedIntoVehicle(ped,car,board.seat) then
+            and DyomPedSync.boardActor(ped,car,board.seat) then
             s.followPassengers[ped],s.followBoard[ped] = car,nil
             DyomData.remove(ped,"dyom:followBoard")
         end
@@ -2954,7 +2958,7 @@ function beginObjective(s)
                 if getVehicleOccupant(car,o.seat) then failMission(s,"The selected seat is occupied."); return end
                 if isPedInVehicle(subject) then removePedFromVehicle(subject) end
                 setElementInterior(subject,getElementInterior(car))
-                if not warpPedIntoVehicle(subject,car,o.seat) then failMission(s,"Cannot enter this vehicle."); return end
+                if not DyomPedSync.boardActor(subject,car,o.seat) then failMission(s,"Cannot enter this vehicle."); return end
             end
             advance(p)
         end
