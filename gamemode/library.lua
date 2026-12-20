@@ -7,7 +7,7 @@ local perPage,height=5,486
 local function filter()
     local b=state
     local q=utf8.lower(guiGetText(b.search))
-    b.rows,b.selected,b.confirm,b.message={},nil,nil,nil
+    b.rows,b.selected,b.confirm,b.message,b.popup={},nil,nil,nil,nil
     for _,row in ipairs(b.all or {}) do
         if (not b.owner or b.owner==row.author) and
             utf8.lower((row.name or "").." "..(row.author or "")):find(q,1,true) then
@@ -57,11 +57,11 @@ end
 function L.context(id,x,y)
     local b=state
     dismiss()
-    if not b or not b.legacy or not b.manage or b.picking or type(id)~="table" then return end
+    if not b or not (b.owner or b.legacy and b.manage) or b.picking or type(id)~="table" then return end
     for i=(b.page-1)*perPage+1,b.page*perPage do
         local row=b.rows[i]
-        if row and row==id.item and row.filename then
-            DyomRandom.dismissError()
+        if row and row==id.item and (b.owner or row.filename) then
+            if b.legacy then DyomRandom.dismissError() end
             b.selected,b.message=row,nil
             b.popup={x=math.min(x/ui.scale,ui.screenWidth-menuWidth-6),
                      y=math.min(y/ui.scale,ui.screenHeight-menuHeight-6)}
@@ -191,7 +191,7 @@ function L.draw()
         local color=loading and ui.gold or status and tocolor(255,169,137) or ui.soft
         ui.label(status or b.message or hint,x,y+331,w,26,color,1,"center")
         local function action(id,text,col,line)
-            local columns=(not b.legacy and line==0) and 3 or 2
+            local columns=b.legacy and 2 or line==0 and 3 or b.owner and 1 or 2
             local step=(w+10)/columns
             local left,top=x+col*step,y+361+line*37
             if loading and id=="random" then return ui.loading(left,top,step-10,32) end
@@ -205,7 +205,9 @@ function L.draw()
         else
             action("edit",tr("Edit","Edytuj"),1,0)
             action("new",tr("New","Nowa"),2,0)
-            action("delete",b.confirm and tr("Confirm","Potwierdź") or tr("Delete","Usuń"),1,1)
+            if not b.owner then
+                action("delete",b.confirm and tr("Confirm","Potwierdź") or tr("Delete","Usuń"),1,1)
+            end
         end
         action("refresh",tr("Refresh","Odśwież"),b.legacy and 1 or 0,1)
     end
@@ -272,6 +274,7 @@ function L.choose(id)
         if not DyomEditorApi.loadMission(row.key) then b.message=tr("Check unsaved changes","Sprawdź niezapisane zmiany") end
     elseif id=="delete" then
         if confirm~=row.key then b.confirm=row.key; b.message=tr("Delete ","Usunąć ")..row.name.."?"; return end
+        b.popup=nil
         triggerServerEvent("dyom:delete",resourceRoot,row.key,"home")
     end
 end
