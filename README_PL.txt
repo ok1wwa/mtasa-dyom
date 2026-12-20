@@ -88,8 +88,7 @@ Ustawienia i skróty
   Pole widzenia (FOV) zmienia kąt widzenia pieszo i w pojazdach (70–120°).
   Przesuń suwak w prawo, żeby zobaczyć więcej otoczenia. Przerywniki zachowują własne kadry.
   Kompaktowy HUD (Compact HUD) zmniejsza interfejs GTA i przesuwa okrągły radar
-  bliżej lewej krawędzi. Zawiera cyfry zegara i ikonę pięści w HD oraz
-  obramowanie radaru HD na kartach z Shader Model 3.
+  bliżej lewej krawędzi. Zawiera cyfry zegara i ikonę pięści w HD.
   Domyślnie jest wyłączony i może obniżyć liczbę klatek na sekundę.
   Ten sam suwak FOV znajdziesz też w F2 → Kamera. Nowe ujęcia Freecam
   wykorzystują wybrany kąt, a zapisane kadry zachowują własne ustawienia.

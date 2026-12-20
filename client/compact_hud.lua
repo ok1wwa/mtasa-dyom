@@ -2,7 +2,8 @@
 -- Compare the two frames only in the HUD corners, before DYOM draws its UI.
 local sw,sh = guiGetScreenSize()
 local scene,hud,effect,ready,verticalStretch
-local clock,fist,disc,unit
+local clock,fist,unit
+local scaleX,scaleY,radarX
 local hiddenClock,hiddenFist
 local corners = {
     {0,0,0.40,0.31}, -- help
@@ -78,7 +79,7 @@ local function captureScene()
     restoreComponents()
     ready = false
     -- Native camera fades change the whole image between captures.
-    if DyomView.doorFading then return end
+    if DyomView.doorFading or (DyomHome and (DyomHome.inMenu() or not DyomHome.loggedIn())) then return end
     -- Chat input counts as an MTA window, but GTA still draws its normal HUD.
     if isPlayerMapVisible() or (isMTAWindowActive() and not isChatBoxInputActive()) then return end
     if getPedControlState(localPlayer,"aim_weapon") and fullScreenViews[getPedWeapon(localPlayer)] then return end
@@ -98,8 +99,10 @@ local function drawHud()
             local x,y=box[1],box[2]
             local w=math.ceil(box[3]*sw)
             local h=math.ceil(math.min(0.5,box[4]*verticalStretch)*sh)
-            dxSetShaderValue(effect,"corner",x,y,w/sw,h/sh)
-            dxDrawImage(x*(sw-w),y*(sh-h),w,h,effect)
+            if dxSetShaderValue(effect,"corner",x,y,w/sw,h/sh)
+                and dxSetShaderValue(effect,"hudScale",y==1 and radarX or scaleX,scaleY) then
+                dxDrawImage(x*(sw-w),y*(sh-h),w,h,effect)
+            end
         end
     end
     if showClock then drawClock() end
@@ -118,8 +121,8 @@ local function updateScale()
     unit=height*sh/480
     -- The GTA disc spans 102 by 84 units on a 640 by 448 canvas.
     -- Apply one circular transform to the map, ring and every live blip.
-    dxSetShaderValue(effect,"hudScale",height*sh/sw*4/3,height/sy,height*sh/sw*84/448*640/102)
-    dxSetShaderValue(effect,"radar",87/640,1-66/448*sy,640/51,448/(42*sy))
+    scaleX,scaleY=height*sh/sw*4/3,height/sy
+    radarX=height*sh/sw*84/448*640/102
 end
 
 local function release()
@@ -128,8 +131,7 @@ local function release()
     if effect then destroyElement(effect) end
     if clock then destroyElement(clock) end
     if fist then destroyElement(fist) end
-    if disc then destroyElement(disc) end
-    clock,fist,disc=nil,nil,nil
+    clock,fist=nil,nil
     if scene then destroyElement(scene) end
     if hud then destroyElement(hud) end
     effect,scene,hud,ready = nil,nil,nil,false
@@ -147,6 +149,7 @@ function DyomView.enableHud(enabled)
     scene = dxCreateScreenSource(sw,sh)
     hud = dxCreateScreenSource(sw,sh)
     if not (effect and scene and hud and dxSetShaderValue(effect,"sceneTexture",scene)
+        and dxSetShaderValue(effect,"pivotOffset",0,0)
         and dxSetShaderValue(effect,"screenSize",sw,sh,1/sw,1/sh)
         and dxSetShaderValue(effect,"hudTexture",hud)) then
         release()
@@ -155,10 +158,6 @@ function DyomView.enableHud(enabled)
     end
     clock=dxCreateTexture("client/ui/hud-clock.png","argb",false,"clamp")
     fist=dxCreateTexture("client/ui/hud-fist.png","argb",true,"clamp")
-    disc=dxCreateTexture("client/ui/hud-disc.png","argb",true,"clamp")
-    if disc and dxSetShaderValue(effect,"discTexture",disc) then
-        dxSetShaderValue(effect,"hasDisc",true)
-    end
     updateScale()
     addEventHandler("onClientRestore",root,updateScale)
     addEventHandler("onClientHUDRender",root,captureScene,true,"low-10")

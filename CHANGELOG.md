@@ -14,6 +14,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Changed
 
+- Mission objectives, counters, subtitles and cutscene dialogue are 50% larger at the same text setting. Long captions still wrap and shrink to fit.
 - DYOM Legacy gives each CJ player and actor a random top, trousers and shoes on each new run. Checkpoint retries and co-op reconnects keep the outfit.
 - The editor starts on Grove Street at (2488.550, -1668.836, 13.344). The Player tab calls the starting weapon **Main weapon**.
 - Interior arrows move 8 cm up and down every 2.4 seconds. The interaction point stays fixed.
@@ -21,7 +22,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixed
 
-- Compact HUD moves the circular radar closer to the left edge, aligns capture regions to whole pixels and uses HD clock digits and fist artwork. Shader Model 3 also corrects dark edges and uses the HD radar border.
+- Compact HUD moves the circular radar closer to the left edge, aligns capture regions to whole pixels and uses HD clock digits and fist artwork. The two-texture shader avoids solid blocks in the corners and is skipped in the main menu.
 - Compact HUD keeps district names in one piece on wide screens. During missions, names fit in the lower right and wait for titles and subtitles to clear.
 - Compact HUD pauses scaling during doorway fades so the whole screen fades evenly. Streamed arrows keep moving beyond 30 metres.
 - Closing a trunk preserves the spectator camera in co-op. Scripted actor and player camera shots account for the character’s head and neck spacing.

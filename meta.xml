@@ -59,7 +59,6 @@
  <script src="client/view_settings.lua" type="client" />
  <script src="client/compact_hud.lua" type="client" />
  <file src="client/ui/compact_hud.fx" />
- <file src="client/ui/hud-disc.png" />
  <file src="client/ui/hud-clock.png" />
  <file src="client/ui/hud-fist.png" />
  <script src="client/editor_layout.lua" type="client" />

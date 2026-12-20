@@ -291,7 +291,7 @@ end
 local function dialogueLayout()
     local text = DyomText.clean(DyomMissionAssets.translate(cut.o.text, cut.o.translations))
     if not text or text == "" then return end
-    cut.dialogue = DyomText.captionLayout(text, cut.dialogue, sw * 0.7, sh * 0.42, 1.35)
+    cut.dialogue = DyomText.captionLayout(text, cut.dialogue, sw * 0.7, sh * 0.42, 1.35*1.5)
     return cut.dialogue
 end
 

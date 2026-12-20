@@ -424,7 +424,7 @@ local function drawSettings()
     button("sounds",tr("Sounds","Dźwięki"),left,top+50+(#shortcutRows+4)*44,width,37,"row")
     label(settingsMessage or (choosingKey and tr("Esc to cancel","Esc anuluje wybór") or tr("Text preview","Podgląd tekstu")),
         left,top+height-130,width,26,settingsMessage and tocolor(255,168,146) or gold,1,"center")
-    label(tr("Reach the checkpoint.","Dotrzyj do punktu."),left,top+height-104,width,41,white,size/100,"center")
+    label(tr("Reach the checkpoint.","Dotrzyj do punktu."),left,top+height-104,width,41,white,size/100*1.5,"center")
     backButton(top+height)
 end
 

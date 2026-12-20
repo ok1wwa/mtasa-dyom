@@ -181,7 +181,7 @@ end
 local unit = math.min(sw/720,sh/405)
 
 local function captionLayout(text, box)
-    return DyomText.captionLayout(text, box, sw*0.6, sh*0.42, 1.3)
+    return DyomText.captionLayout(text, box, sw*0.6, sh*0.42, 1.3*1.5)
 end
 
 local function drawCaption(box, bottom)
@@ -249,8 +249,10 @@ addEventHandler("onClientRender", root, function()
     if playing then
         drawArea(now,replacedArea)
         if hud.waiting and hud.waiting ~= "" then
-            outlined(hud.waiting,sw*0.15,bottom-30,sw*0.85,bottom,white,1.15,"default-bold","center","bottom")
-            bottom = bottom - 30
+            local wait=DyomText.captionLayout(hud.waiting,hud.waitLayout,sw*0.7,sh*0.18,1.15*1.5)
+            hud.waitLayout=wait
+            outlined(wait.body,sw*0.15,bottom-wait.h,sw*0.85,bottom,white,wait.scale,wait.font,"center","bottom")
+            bottom = bottom - wait.h - 6
         end
         if hud.objective and hud.objective ~= "" then
             hud.objectiveLayout = captionLayout(hud.objective, hud.objectiveLayout)
@@ -265,7 +267,7 @@ addEventHandler("onClientRender", root, function()
         local rx = sw - 23*unit        -- right edge of the GTA HUD
         local scaleFont = math.max(1,DyomTextScale or 1)
         local function line(text,color,scale,bar)
-            scale = scale or 1
+            scale = (scale or 1)*1.5
             local h = 19*scale*scaleFont
             if text ~= "" then
                 outlined(text,sw*0.5,y,rx,y+h,color or white,scale,"default-bold","right","top")

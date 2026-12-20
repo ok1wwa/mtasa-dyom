@@ -33,7 +33,7 @@ end
 DyomMissionAssets={translate=function(text) return text end}
 dofile("client/textcolors.lua")
 function DyomText.draw(text,left,top,right,bottom,color,scale,font,ax,ay)
-    if ax=="right" then return end -- objective counter
+    if ax=="right" then assert(math.abs(scale-1.35)<0.001); return end -- objective counter
     assert(ax=="center" and ay=="bottom" and font=="default-bold")
     assert(color[1]==255 and color[2]==255 and color[3]==255) -- objectives and subtitles are white
     captions[#captions+1]={text=text,left=left,top=top,right=right,bottom=bottom,scale=scale}
@@ -53,6 +53,7 @@ for _,size in ipairs({{720,405},{1920,1080},{2048,864},{2560,1080},{640,480}}) d
     events["dyom:playStarted"](localPlayer,{},"Intro")
     events["dyom:objective"]("Use UP, DOWN, LEFT~n~and RIGHT to move~n~Carl.",0,1,1)
     local objective=render(500)
+    assert(math.abs(objective.scale-1.95)<0.001)
     assert(not area and objective.text=="Use UP, DOWN, LEFT\nand RIGHT to move\nCarl.")
     assert(objective.left==w*0.2 and objective.right==w*0.8 and objective.bottom==h-60)
     -- DYOM's "_": a lone one is no text, others are spaces

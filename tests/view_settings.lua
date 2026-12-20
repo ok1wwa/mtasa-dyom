@@ -34,10 +34,12 @@ function dxDrawImage(x,y,w,h,tex)
     draws=draws+1
     if values.corner[2]==1 then
         local stretch = matchAspect and (3440/1440)*0.75 or 1
-        local sx,sy=3440*values.hudScale[3]/640,1440*values.hudScale[2]*stretch/448
+        local sx,sy=3440*values.hudScale[1]/640,1440*values.hudScale[2]*stretch/448
         assert(x==0 and y+h==1440 and math.abs(102*sx-84*sy)<1e-6)
         assert(36*sx<1440*0.07 and 36*sx>1440*0.05)
-        assert(values.radar[1]==87/640 and values.discTexture[1]=="client/ui/hud-disc.png")
+        assert(values.pivotOffset[1]==0 and values.pivotOffset[2]==0)
+    else
+        assert(math.abs(values.hudScale[1]*3440/1440*0.75-0.94)<1e-6)
     end
     frame[#frame+1]=table.concat({x,y,w,h,unpack(values.hudScale)},",")
 end
@@ -84,19 +86,23 @@ assert(v.fov()==120 and camera.vehicle_max==150 and writes==0)
 v.commit()
 v.commit()
 assert(writes==1 and prefs.fov=="120")
-assert(v.compactHud(true) and resources==6)
+assert(v.compactHud(true) and resources==5)
 v.stop()
 assert(resources==0 and not next(handlers) and camera.player==70)
 v=start()
 assert(v.fov()==120 and camera.vehicle==120 and v.compactHud() and writes==2)
+DyomHome={inMenu=function() return true end}
+handlers.onClientHUDRender()
+handlers.onClientRender()
+assert(captures==0 and draws==0 and components.clock and components.weapon)
+DyomHome=nil
 weapon=0
 handlers.onClientHUDRender()
 assert(not components.clock and not components.weapon)
 handlers.onClientRender()
 assert(components.clock and components.weapon and digits=="12:13" and icons==1)
 digits=""
-assert(draws==3 and math.abs(values.hudScale[1]-values.hudScale[2])<1e-6)
-assert(math.abs(values.hudScale[1]*3440/1440*0.75-0.94)<1e-6)
+assert(draws==3 and #values.hudScale==2)
 assert(values.screenSize[1]==3440 and values.screenSize[2]==1440)
 assert(values.screenSize[3]==1/3440 and values.screenSize[4]==1/1440)
 aiming=true
@@ -186,7 +192,7 @@ local function fadingFrame(dt)
     local previous=captures
     door.onClientPreRender(dt)
     assert(renderFrame()=="" and captures==previous)
-    assert(v.compactHud() and writes==previousWrites and resources==6)
+    assert(v.compactHud() and writes==previousWrites and resources==5)
 end
 for i=1,2 do -- enter and leave, including a delayed server response
     door["dyom:doorFade"](false,450)
