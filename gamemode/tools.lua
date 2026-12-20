@@ -290,7 +290,7 @@ function T.freecam(frame,cinematic)
             T.frame=result
             A.say(tr("Frame captured. Open Camera tools to save or use it.","Kadr przechwycony. Zapisz lub użyj go w narzędziach kamery."))
         end
-    end,frame and frame.fov or 70)
+    end,frame and frame.fov or A.view.fov())
     if not camera then
         T.hideHUD(T.state.hidden)
         if T.state.fly then T.fly(T.state.fly) end

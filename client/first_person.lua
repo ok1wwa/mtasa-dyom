@@ -1,6 +1,6 @@
 -- Local gameplay camera. The mission, GTA controls and other players keep their
 -- normal state. Only the owner of our last matrix may return the view to GTA.
-local running, forced, view
+local running, view
 local sw, sh = guiGetScreenSize()
 local maxPitch = math.rad(80)
 
@@ -96,13 +96,13 @@ function dyomReleaseFirstPerson()
 end
 
 local function stop()
-    running,forced = false,false
+    running,DyomView.forced = false,false
     dyomReleaseFirstPerson()
 end
 
 addEventHandler("dyom:started",resourceRoot,function(_,_,_,_,forceFirstPerson)
     dyomReleaseFirstPerson()
-    running,forced = true,forceFirstPerson==true
+    running,DyomView.forced = true,forceFirstPerson==true
 end)
 addEventHandler("dyom:ended",resourceRoot,stop,false,"high")
 addEventHandler("dyom:banner",resourceRoot,stop,false,"high")
@@ -111,7 +111,7 @@ addEventHandler("onClientPlayerWasted",localPlayer,dyomReleaseFirstPerson)
 
 -- Also allow a per-player change mid-mission, including while suspended.
 addCommandHandler("fpp",function()
-    if forced then
+    if DyomView.forced then
         outputChatBox("[DYOM] This mission requires first-person view.",255,220,120)
         return
     end
@@ -407,7 +407,7 @@ end
 addEventHandler("onClientRender",root,function()
     if not running then return end
     if not view then
-        if (forced or DyomView.firstPerson()) and isPedDoingGangDriveby(localPlayer) then
+        if DyomView.usesFirstFov() and isPedDoingGangDriveby(localPlayer) then
             local car=getPedOccupiedVehicle(localPlayer)
             local target=getCameraTarget()
             if car and (target==localPlayer or target==car) then DyomView.drawHeading(car) end
@@ -556,7 +556,7 @@ addEventHandler("onClientPreRender",root,function(ms)
     DyomView.aimCrop = nil
     -- A minimized window may skip the HUD pass.
     restoreHead()
-    if not running or not (forced or DyomView.firstPerson()) or blocked() or (view and not ownsCamera()) then
+    if not running or not DyomView.usesFirstFov() or blocked() or (view and not ownsCamera()) then
         dyomReleaseFirstPerson()
         return
     end

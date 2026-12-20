@@ -85,6 +85,20 @@ function ui.title(text,x,y,w)
     ui.rule(x+8,y+40,w-16)
 end
 
+local sliderTrack=tocolor(255,245,219,75)
+function ui.slider(id,x,y,w,fraction,caption,enabled)
+    local color=enabled and ui.gold or ui.soft
+    buttons[#buttons+1]={id,(x-5)*scale,y*scale,(w+10)*scale,37*scale,slider=true}
+    dxDrawRectangle(x*scale,(y+17)*scale,w*scale,3*scale,sliderTrack)
+    dxDrawRectangle(x*scale,(y+17)*scale,w*fraction*scale,3*scale,color)
+    dxDrawRectangle((x+w*fraction-4)*scale,(y+10)*scale,8*scale,17*scale,color)
+    ui.label(caption,x+w+4,y,52,37,enabled and ui.white or ui.soft,1.14,"center")
+end
+
+function ui.fovLabel(view)
+    return ui.tr("Field of view","Pole widzenia")..(view.usesFirstFov() and " (FPP)" or " (FOV)")
+end
+
 function ui.button(id,text,x,y,w,h,style)
     local over=ui.over(x,y,w,h)
     if over then dyomHover("menu:"..x..":"..y) end

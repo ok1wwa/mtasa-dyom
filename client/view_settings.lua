@@ -69,16 +69,20 @@ function V.firstPersonFov()
     return firstFov
 end
 
+function V.usesFirstFov()
+    return V.forced or V.firstPerson()
+end
+
 function V.fov(value,preview)
     if value then
         value = math.max(V.min,math.min(V.max,math.floor(value+0.5)))
         -- FPP sets its own lens in setCameraMatrix. Leave GTA's player and
         -- vehicle lenses alone when adjusting the first-person slider.
-        if V.first then firstFov=value
+        if V.usesFirstFov() then firstFov=value
         elseif current~=value then apply(value) end
         if not preview then V.commit() end
     end
-    if V.first then return firstFov end
+    if V.usesFirstFov() then return firstFov end
     return current or math.floor(original.player+0.5)
 end
 
