@@ -24,27 +24,39 @@ finish()
 assert(messages[#messages]:find("5 s: 0") and resets==2 and DyomAudio.globalMuted)
 print("GTA sound diagnostics, cleanup and explicit reset passed.")
 
--- A door fade affects current and newly opened mission sounds, without
--- changing the stored mix, previews, replay volume or independent mutes.
+-- Door fades follow spatial sound objects, including new ones at black.
 DyomAudio.globalMuted=false
 DyomOptions={audioFileId=function() end,youtubeId=function() end}
 function playSound() return {} end
+local sounds={}
+function playSound3D(url) sounds[url]={}; return sounds[url] end
+function getElementDimension() return 1 end
+function getElementInterior() return 0 end
+function addEvent() end
+function noop() end
+setElementDimension,setElementInterior,setSoundMaxDistance,setSoundMinDistance=noop,noop,noop,noop
 function isElement(e) return type(e)=="table" end
 function setSoundVolume(sound,value) sound.volume=value end
 DyomReplay={missionSoundChanged=function(h,v) h.replayVolume=v end}
 local a=DyomAudio
-local music=a.open{url="music.ogg",volume=80}
+dofile("client/object_sound.lua")
+local music=a.open{url="music.ogg",volume=80,loop=true}
 local preview=a.open{url="preview.ogg",volume=50,preview=true}
+events["dyom:soundSet"](1,"street",60,0,0,0,30,true,0)
 a.setDoorGain(0.5)
-assert(music.sound.volume==0.4 and music.replayVolume==0.8 and preview.sound.volume==0.5)
+assert(sounds.street.volume==0.3 and music.sound.volume==0.8 and preview.sound.volume==0.5)
 a.setDoorGain(0)
-local effect=a.open{url="effect.ogg",volume=60}
-assert(effect.sound.volume==0 and music.sound.volume==0)
-a.setSilenced(effect,true)
-a.setVolume(music,30)
+local voice=a.open{url="dialogue.ogg",volume=70}
+events["dyom:soundSet"](2,"shop",40,0,0,0,30,true,1)
+events["dyom:doorLanding"](0,0,0,1)
+assert(sounds.street.volume==0 and sounds.shop.volume==0)
+assert(voice.sound.volume==0.7 and music.sound.volume==0.8)
+a.setDoorGain(0.5)
+assert(sounds.street.volume==0 and sounds.shop.volume==0.2)
 a.setDoorGain(1)
-assert(music.sound.volume==0.3 and effect.sound.volume==0)
+assert(sounds.shop.volume==0.4 and music.sound.volume==0.8 and voice.sound.volume==0.7)
 a.globalMuted=true
+a.refreshAll()
 a.setDoorGain(0)
 a.setDoorGain(1)
-assert(music.sound.volume==0 and preview.sound.volume==0.5)
+assert(music.sound.volume==0 and sounds.shop.volume==0 and preview.sound.volume==0.5)

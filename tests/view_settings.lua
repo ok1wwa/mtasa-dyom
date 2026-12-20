@@ -310,17 +310,35 @@ assert(fadingFrame(225)==128)
 door.onClientResourceStop()
 assert(gain==1 and not v.compactDoorFade and fade[1] and fade[2]==0)
 v.compactHud(false)
--- The standard HUD still uses GTA's camera fade.
+opacity=nil
+-- Standard HUD uses the same gain curve and no DX overlay.
+for i=1,2 do
+    door["dyom:doorFade"](false,450)
+    assert(fade[1]==false and fade[2]==0.45 and v.doorFading)
+    for j=1,9 do
+        door.onClientPreRender(50)
+        assert(gain==1-j/9)
+        door.onClientRender()
+        assert(not opacity)
+    end
+    door.onClientPreRender(300)
+    assert(gain==0)
+    door["dyom:doorFade"](true,450)
+    assert(fade[1] and fade[2]==0.45)
+    door.onClientPreRender(800)
+    assert(gain==0)
+    for j=1,9 do
+        door.onClientPreRender(50)
+        assert(gain==j/9)
+    end
+    assert(not v.doorFading)
+end
 door["dyom:doorFade"](false,450)
-assert(fade[1]==false and fade[2]==0.45)
-door["dyom:doorFade"](true,450)
-assert(fade[1] and fade[2]==0.45)
-for j=1,10 do door.onClientPreRender(50) end
-assert(not v.doorFading)
-door["dyom:doorFade"](false,450)
+door.onClientPreRender(225)
+assert(gain==0.5)
 door["dyom:ended"]()
 door["dyom:doorFade"](true,450)
-assert(fade[1] and fade[2]==0)
+assert(fade[1] and fade[2]==0 and gain==1)
 -- A failed HD texture allocation must leave native sprites enabled.
 function dxCreateTexture() return false end
 assert(v.compactHud(true) and resources==4)

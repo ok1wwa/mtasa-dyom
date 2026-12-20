@@ -38,7 +38,7 @@ end
 
 -- Keep transient doorway attenuation out of stored volumes and replay cues.
 local function outputVolume(h,volume)
-    return h.preview and volume or volume*doorGain
+    return h.pos and not h.preview and volume*doorGain or volume
 end
 
 local function apply(h)
@@ -58,7 +58,7 @@ function A.setDoorGain(gain)
     if gain==doorGain then return end
     doorGain=gain
     for h in pairs(handles) do
-        if not h.preview then apply(h) end
+        if h.pos and not h.preview then apply(h) end
     end
 end
 

@@ -8,33 +8,30 @@ local function resetArrow(m,base)
     arrows[m]=nil
 end
 
--- A native fade changes the scene between Compact HUD's two captures.
--- Keep the same fade method until the server confirms or cancels the warp.
-local overlay, fadeInRemaining
+-- Both HUDs share the same camera and spatial audio fade. Keep the HUD
+-- selected at departure until the server confirms or cancels the warp.
+local transition
 addEvent("dyom:doorFade",true)
 addEventHandler("dyom:doorFade",resourceRoot,function(visible,ms)
-    if overlay or (not visible and DyomView.compact and not DyomView.doorFading) then
-        overlay={elapsed=0,duration=math.max(ms,1),revealing=visible}
-        DyomView.compactDoorFade=true
-        overlay.gain=visible and 0 or 1
-        DyomAudio.setDoorGain(overlay.gain)
-        -- GTA's world mixer follows the native camera, independently of DYOM.
-        fadeCamera(visible,ms/1000)
-        return
+    if visible and not transition then return end -- mission already ended
+    if not transition then
+        DyomView.compactDoorFade=DyomView.compact
+        DyomView.doorFading=not DyomView.compact
     end
-    if visible and not DyomView.doorFading then return end -- mission already ended
-    DyomView.doorFading=true
-    fadeInRemaining=visible and ms or nil
+    transition={elapsed=0,duration=math.max(ms,1),revealing=visible,holdFrame=visible,gain=visible and 0 or 1}
+    DyomAudio.setDoorGain(transition.gain)
     fadeCamera(visible,ms/1000)
 end,false)
 
+local function finishFade()
+    transition=nil
+    DyomView.compactDoorFade,DyomView.doorFading=false,false
+    DyomAudio.setDoorGain(1)
+end
+
 local function clearFade()
-    if not overlay and not DyomView.doorFading then return end
-    if overlay then
-        overlay,DyomView.compactDoorFade=nil,false
-        DyomAudio.setDoorGain(1)
-    end
-    fadeInRemaining,DyomView.doorFading=nil,false
+    if not transition then return end
+    finishFade()
     fadeCamera(true,0)
 end
 addEventHandler("onClientResourceStop",resourceRoot,clearFade)
@@ -42,25 +39,21 @@ addEventHandler("onClientResourceStop",resourceRoot,clearFade)
 -- Animate every streamed doorway from its resting height. Only ground
 -- alignment and interaction need the player to be nearby.
 addEventHandler("onClientPreRender",root,function(dt)
-    if overlay then
-        -- Draw one fully black frame at the destination, even after a stall.
-        if not overlay.revealing or overlay.drawn then
-            local step=overlay.revealing and math.min(dt*getGameSpeed(),60) or dt
-            overlay.elapsed=math.min(overlay.duration,overlay.elapsed+step)
-            local progress=overlay.elapsed/overlay.duration
-            overlay.gain=overlay.revealing and progress or 1-progress
-            DyomAudio.setDoorGain(overlay.gain)
-            if overlay.revealing and overlay.elapsed>=overlay.duration then
-                overlay,DyomView.compactDoorFade=nil,false
-            end
-        end
-    elseif fadeInRemaining then
-        -- GTA caps its simulation step. A streaming stall must not end the
-        -- guard early. Let the last fade frame finish before capturing again.
-        if fadeInRemaining<=0 then
-            fadeInRemaining,DyomView.doorFading=nil,false
+    if transition then
+        -- Ignore the first frame's streaming delay at the destination.
+        local t=transition
+        if t.holdFrame then
+            t.holdFrame=false
         else
-            fadeInRemaining=fadeInRemaining-math.min(60,dt*getGameSpeed())
+            local step=t.revealing and math.min(dt*getGameSpeed(),60) or dt
+            t.elapsed=math.min(t.duration,t.elapsed+step)
+            local progress=t.elapsed/t.duration
+            t.gain=t.revealing and progress or 1-progress
+            if t.revealing and t.elapsed>=t.duration then
+                finishFade()
+            else
+                DyomAudio.setDoorGain(t.gain)
+            end
         end
     end
     if not next(arrows) then return end
@@ -179,8 +172,7 @@ end)
 
 -- Composite after the scaled radar, status panel and doorway prompt.
 addEventHandler("onClientRender",root,function()
-    if not overlay then return end
-    local opacity=1-overlay.gain
+    if not DyomView.compactDoorFade then return end
+    local opacity=1-transition.gain
     dxDrawRectangle(0,0,sw,sh,tocolor(0,0,0,math.floor(255*opacity+0.5)))
-    overlay.drawn=true
 end,true,"low-100")

@@ -29,10 +29,14 @@ end)
 addEventHandler("dyom:soundClear",resourceRoot,remove)
 
 -- a sound in another interior is not heard
-setTimer(function()
-    local interior = getElementInterior(localPlayer)
+local function updateInterior(interior)
     for _,entry in pairs(active) do A.setSilenced(entry.handle,entry.interior ~= interior) end
-end,500,0)
+end
+-- Switch sources at black instead of waiting up to 500 ms for the poll.
+addEventHandler("dyom:doorLanding",resourceRoot,function(_,_,_,interior)
+    updateInterior(interior)
+end)
+setTimer(function() updateInterior(getElementInterior(localPlayer)) end,500,0)
 
 addEventHandler("dyom:started",resourceRoot,clearAll)
 addEventHandler("dyom:ended",resourceRoot,clearAll)
