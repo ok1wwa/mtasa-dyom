@@ -153,7 +153,8 @@ local function useMission(p,id,data)
         say(p,"Finish your current mission first.")
         return true
     end
-    say(p,("Random DYOM mission #%s: %s by %s"):format(id,mission.name,tostring(entry.author or "?")),120,255,120)
+    say(p,("%s DYOM mission #%s: %s by %s"):format(busy[p] == "chosen" and "Online" or "Random",id,mission.name,
+        tostring(entry.author or "?")),120,255,120)
     if #entry.skipped > 0 then
         say(p,("%d feature(s) of this mission are not supported yet (/dyomlegacycheck lists them)."):format(#entry.skipped))
     end
@@ -183,6 +184,7 @@ end
 
 local function tryMission(p,tries)
     if not isElement(p) then return finish(p) end
+    if busy[p] == "chosen" then return end
     if tries > RANDOM.ATTEMPTS then
         finish(p)
         return playLocal(p,"Could not get a playable mission from the DYOM website.")
@@ -284,6 +286,20 @@ DyomGame.on("dyom:legacyRandomData",resourceRoot,function(id,encoded)
     if not id or id < 1 or id % 1 ~= 0 or type(encoded) ~= "string" or #encoded > RANDOM.MAX_BYTES*4/3+8 then return end
     local data = decodeString("base64",encoded)
     local p = client
+    local job = clientJobs[p]
+    if job.id then
+        -- a mission chosen in the online browser: that one or nothing
+        if id ~= job.id then return end
+        clientJobs[p] = nil
+        triggerClientEvent(p,"dyom:legacyRandomDone",resourceRoot)
+        local ok = DyomSite.isMissionFile(data) and useMission(p,tostring(id),data)
+        if ok == false or ok == nil and busy[p] then
+            finish(p)
+            notify(p,"unplayable")
+            say(p,"That mission could not be loaded (deleted, or not a DYOM mission).")
+        end
+        return
+    end
     if not data or #data < 64 or data:sub(1,1) == "<" then return triggerClientEvent(p,"dyom:legacyRandomRetry",resourceRoot) end
     local ok = useMission(p,tostring(id),data)
     if ok == false then return triggerClientEvent(p,"dyom:legacyRandomRetry",resourceRoot) end
@@ -295,9 +311,16 @@ addEvent("dyom:legacyRandomFailed",true)
 DyomGame.on("dyom:legacyRandomFailed",resourceRoot,function(reason)
     if source ~= resourceRoot or not client or not clientJobs[client] then return end
     local p = client
+    local job = clientJobs[p]
     clientJobs[p] = nil
     finish(p)
-    playLocal(p,type(reason) == "string" and reason:sub(1,160) or "The download failed.")
+    reason = type(reason) == "string" and reason:sub(1,160) or "The download failed."
+    if job.id then
+        -- a chosen mission: no random local one instead
+        notify(p,"unplayable")
+        return say(p,reason)
+    end
+    playLocal(p,reason)
 end)
 
 addEventHandler("onPlayerQuit",root,function() busy[source] = nil; clientJobs[source] = nil end)
@@ -307,3 +330,137 @@ for _,name in ipairs(pathListDir("legacy") or {}) do
     local key = name:match("^(random_%d+)%.dat$")
     if key then downloaded[#downloaded+1] = {key=key,at=getTickCount()} end
 end
+
+-------------------------------------------------------------------------------
+-- Online browser: the mission names of the website's list pages (modules/dyom_site.lua reads them); choosing one
+-- downloads that mission and plays it like a random one (a co-op lobby plays it together).
+-------------------------------------------------------------------------------
+local LIST_TTL = 10*60000       -- a list page is read again after this long
+local LIST_TIMEOUT = 25000      -- the list pages are large and slow
+local listCache = {}            -- [page] = {rows=, at=}
+local listTemplate, listPages   -- learned from the first page
+local listWaiting = {}          -- [page] = {players waiting for it}
+
+local function sendList(p,page,rows,err)
+    if isElement(p) then
+        triggerClientEvent(p,"dyom:legacyOnlineRows",resourceRoot,page,rows or {},listPages,err,listTemplate)
+    end
+end
+
+local function readList(page,html,from)
+    local rows = DyomSite.missions(html)
+    if page == 1 then
+        local template,pages = DyomSite.pages(html)
+        if template then listTemplate,listPages = template,pages end
+    end
+    if #rows > 0 then listCache[page] = {rows=rows,at=getTickCount()} end
+    return rows
+end
+DyomLegacy._readList = readList
+
+local function fetchList(page)
+    local path = DyomSite.pagePath(listTemplate,page)
+    local started = fetchRemote(RANDOM.SITES[1] .. path,{queueName="dyomOnlineList",connectionAttempts=1,
+        connectTimeout=LIST_TIMEOUT,maxRedirects=4,
+        headers={["User-Agent"]="Mozilla/5.0 (Windows NT 10.0; Win64; x64) MTA-DYOM",Accept="text/html"}},function(data,info)
+        local waiting = listWaiting[page] or {}
+        listWaiting[page] = nil
+        local ok = type(info) == "table" and info.success and type(data) == "string"
+        local status = type(info) == "table" and tonumber(info.statusCode) or 0
+        if not ok and status < 100 then serverOffline = true end
+        local rows = ok and readList(page,data) or {}
+        for _,p in ipairs(waiting) do
+            if not ok and status < 100 then
+                -- the server has no internet: the player's game reads the page (same parser)
+                triggerClientEvent(p,"dyom:legacyOnlineFetch",resourceRoot,page,path)
+            else
+                sendList(p,page,rows,(not ok or #rows == 0) and "empty" or nil)
+            end
+        end
+    end)
+    if not started then
+        local waiting = listWaiting[page] or {}
+        listWaiting[page] = nil
+        for _,p in ipairs(waiting) do triggerClientEvent(p,"dyom:legacyOnlineFetch",resourceRoot,page,path) end
+    end
+end
+
+addEvent("dyom:legacyOnlineList",true)
+DyomGame.on("dyom:legacyOnlineList",resourceRoot,function(page)
+    if source ~= resourceRoot or not client then return end
+    page = math.floor(tonumber(page) or 1)
+    if page < 1 or page > 100000 or (page > 1 and not listTemplate) then page = 1 end
+    local cached = listCache[page]
+    if cached and getTickCount()-cached.at < LIST_TTL then return sendList(client,page,cached.rows) end
+    if serverOffline or not hasObjectPermissionTo(getThisResource(),"function.fetchRemote",false) then
+        return triggerClientEvent(client,"dyom:legacyOnlineFetch",resourceRoot,page,DyomSite.pagePath(listTemplate,page))
+    end
+    local waiting = listWaiting[page]
+    if waiting then waiting[#waiting+1] = client; return end
+    listWaiting[page] = {client}
+    fetchList(page)
+end)
+
+-- a list page read by a player's game (the server has no internet): learn the page links from it too
+addEvent("dyom:legacyOnlinePage",true)
+DyomGame.on("dyom:legacyOnlinePage",resourceRoot,function(page,template,pages)
+    if source ~= resourceRoot or not client then return end
+    page,pages = tonumber(page),tonumber(pages)
+    if page == 1 and type(template) == "string" and #template < 120 and template:find("%d",1,true)
+        and not template:find("%%[^d%%]") and pages and pages >= 1 and pages < 100000 then
+        listTemplate,listPages = template,math.floor(pages)
+    end
+end)
+
+-- play a mission chosen in the browser
+addEvent("dyom:legacyOnlinePlay",true)
+DyomGame.on("dyom:legacyOnlinePlay",resourceRoot,function(id)
+    if source ~= resourceRoot or not client then return end
+    local p = client
+    id = tonumber(id)
+    if not id or id < 1 or id > 10000000 or id % 1 ~= 0 or busy[p] then return end
+    if DyomCore.running[p] then
+        notify(p,"unavailable")
+        return say(p,"Finish your current mission first.")
+    end
+    if isPedInVehicle(p) then
+        notify(p,"vehicle")
+        return say(p,"Exit your vehicle before starting a mission.")
+    end
+    local waiting = DyomCore.lobbyPending(p)
+    if waiting then
+        notify(p,"waiting")
+        return say(p,"Waiting for " .. waiting .. " to accept the invitation (/dyomjoin) - or cancel with /dyomdecline.")
+    end
+    busy[p] = "chosen"
+    notify(p,"fetching")
+    if serverOffline or not hasObjectPermissionTo(getThisResource(),"function.fetchRemote",false) then
+        local token = {id=id}
+        clientJobs[p] = token
+        triggerClientEvent(p,"dyom:legacyOnlineClient",resourceRoot,id)
+        setTimer(function()
+            if clientJobs[p] == token then
+                clientJobs[p] = nil
+                finish(p)
+                triggerClientEvent(p,"dyom:legacyRandomDone",resourceRoot)
+                notify(p,"timeout")
+            end
+        end,120000,1)
+        return
+    end
+    fetch("download/" .. id .. "?slot=1",function(data,status)
+        if not isElement(p) then return finish(p) end
+        if not data and (status or 0) < 100 then
+            serverOffline = true
+            local token = {id=id}
+            clientJobs[p] = token
+            return triggerClientEvent(p,"dyom:legacyOnlineClient",resourceRoot,id)
+        end
+        local ok = DyomSite.isMissionFile(data) and useMission(p,tostring(id),data)
+        if ok == false or (ok == nil and busy[p]) then
+            finish(p)
+            notify(p,"unplayable")
+            say(p,"That mission could not be loaded (deleted, or not a DYOM mission).")
+        end
+    end)
+end)

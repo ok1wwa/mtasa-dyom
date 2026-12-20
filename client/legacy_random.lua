@@ -20,11 +20,14 @@ local messages={
     save={"Server could not save the mission.","Serwer nie mógł zapisać misji."},
     vehicle={"Exit your vehicle first.","Najpierw wysiądź z pojazdu."},
     waiting={"Wait for guests to accept the invite.","Poczekaj na przyjęcie zaproszeń."},
-    unavailable={"Cannot start the mission right now.","Nie można teraz rozpocząć misji."}
+    unavailable={"Cannot start the mission right now.","Nie można teraz rozpocząć misji."},
+    fetching={"Downloading mission...","Pobieranie misji..."},
+    unplayable={"That mission could not be loaded.","Nie udało się wczytać tej misji."}
 }
 
 local function update(code,attempt,total)
     R.loading=code=="loading" or code=="download" or code=="permission" or code=="sending" or code=="fallback"
+        or code=="fetching"
     R.message=code and R.translate(code,attempt,total)
 end
 
@@ -69,6 +72,7 @@ end
 
 local function nextMission()
     if not job then return end
+    if job.chosen then return giveUp("That mission could not be loaded.") end
     job.tries = job.tries+1
     if job.tries > TRIES then return giveUp("Could not get a playable mission from the DYOM website.") end
     local current=job
@@ -114,3 +118,57 @@ addEventHandler("dyom:legacyRandomRetry",resourceRoot,function() nextMission() e
 
 addEvent("dyom:legacyRandomDone",true)
 addEventHandler("dyom:legacyRandomDone",resourceRoot,function() job = nil end)
+
+-------------------------------------------------------------------------------
+-- Online browser (gamemode/library.lua): when the server has no internet, this game reads the website's list pages
+-- and downloads the chosen mission. The page is parsed here with the same code as on the server.
+-------------------------------------------------------------------------------
+addEvent("dyom:legacyOnlineRows",true)
+
+addEvent("dyom:legacyOnlineFetch",true)
+addEventHandler("dyom:legacyOnlineFetch",resourceRoot,function(page,path)
+    if type(path)~="string" or path:find("^%a+://") or path:find("%.%.") then return end
+    local function fail()
+        triggerEvent("dyom:legacyOnlineRows",resourceRoot,page,{},nil,"offline")
+    end
+    allowed(function(ok)
+        if not ok then return fail() end
+        local started=fetchRemote(("https://%s/%s"):format(DOMAIN,path),{queueName="dyomOnlineListClient",
+            connectionAttempts=1,connectTimeout=25000},function(data,info)
+            if not (type(info)=="table" and info.success and type(data)=="string") then return fail() end
+            local rows=DyomSite.missions(data)
+            local template,pages
+            if page==1 then
+                template,pages=DyomSite.pages(data)
+                if template then triggerServerEvent("dyom:legacyOnlinePage",resourceRoot,1,template,pages) end
+            end
+            triggerEvent("dyom:legacyOnlineRows",resourceRoot,page,rows,pages,#rows==0 and "empty" or nil,template)
+        end)
+        if not started then fail() end
+    end)
+end)
+
+addEvent("dyom:legacyOnlineClient",true)
+addEventHandler("dyom:legacyOnlineClient",resourceRoot,function(id)
+    id=tonumber(id)
+    if not id or job then return end
+    job={tries=0,newest=0,chosen=id}
+    local current=job
+    allowed(function(ok)
+        if job~=current then return end
+        if not ok then return giveUp("Downloading from "..DOMAIN.." was not allowed.") end
+        update("fetching")
+        local started=fetchRemote(("https://%s/download/%d?slot=1"):format(DOMAIN,id),{queueName="dyomRandomClient",
+            connectionAttempts=1,connectTimeout=15000},function(data,info)
+            if job~=current then return end
+            if not (type(info)=="table" and info.success) or not DyomSite.isMissionFile(data) then
+                return giveUp("That mission could not be downloaded (deleted, or the website is unreachable).")
+            end
+            update("sending")
+            if not triggerLatentServerEvent("dyom:legacyRandomData",50000,false,resourceRoot,id,encodeString("base64",data)) then
+                giveUp("Could not send the downloaded mission to the server.")
+            end
+        end)
+        if not started then giveUp("Your game refused the download (is "..DOMAIN.." allowed?).") end
+    end)
+end)

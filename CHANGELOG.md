@@ -7,6 +7,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Added
 
+- **DYOM Legacy online browser:** **Browse online** on the DYOM Legacy page lists the missions of the DYOM website by name, page by page. Choosing a name and pressing **Download & play** (or choosing it again) downloads that mission and plays it. A co-op lobby plays it together, as with **Random online**. If a mission is deleted or cannot be converted, a message says so; no random mission is played instead. The server reads the website. A server without internet access lets the player's game read the pages and download the mission (one browser prompt to allow dyom.gtagames.nl). The page links are learned from the first list page, so the browser does not depend on one URL format. This is untested against the live website.
 - **Classic DYOM look for the main menu and developer tools:** the sign-in screen, every main menu page (missions, co-op, DYOM Legacy, replays, settings) and the developer tools follow **Menu style** too. Classic shows DYOM's translucent black box at the left of the screen, the gothic "Dyom" title, blue items that turn light blue under the cursor, outlined bold text and a help box at the top left. The layout, buttons and clicks are the same in both looks.
 - **Style switch:** a button in the bottom left corner of the sign-in screen and main menu switches between the modern and classic looks. It changes the same setting as **Settings → Menu style**, so the editor's menu changes too.
 - **Lobby skin:** co-op partners who have joined a lobby can pick the skin they play in. Use **<** and **>** to step through the skins, or the middle button to go back to the mission's choice. The roster shows each pick to everyone. A pick wins over **Random skins**. A mission's own skin changes (teleport or objective skins) still apply.
@@ -25,7 +26,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Tests
 
-- New: traffic_spawn (hill spawns, road routes), traffic_state (traffic settings from the current objective), lobby_skin, classic_home. Updated: gamemode_menu (style switch). Updated: pursuit_drive, actor_queue, actor_sequence.
+- New: traffic_spawn (hill spawns, road routes), traffic_state (traffic settings from the current objective), lobby_skin, classic_home, legacy_online. Updated: gamemode_menu (style switch, online browser). Updated: pursuit_drive, actor_queue, actor_sequence.
 - tests/view_settings.lua already fails on main (Compact HUD, line 150); not changed here.
 
 ## 0.9.6 - Snow Mode and mission improvements
