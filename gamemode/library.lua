@@ -197,14 +197,14 @@ function L.draw()
             if loading and id=="random" then return ui.loading(left,top,step-10,32) end
             ui.button(id,text,left,top,step-10,32,id=="play" and "main" or "row")
         end
-        action("play",tr("Play","Graj"),0,0)
+        action("play",tr("Play","Graj"),b.owner and 2 or 0,0)
         if b.legacy then
             DyomCoop.drawRoster(ui,x,y+441)
             action("random",tr("Random online","Losuj online"),1,0)
             action("invite",tr("Invite","Zaproś"),0,1)
         else
             action("edit",tr("Edit","Edytuj"),1,0)
-            action("new",tr("New","Nowa"),2,0)
+            action("new",tr("New","Nowa"),b.owner and 0 or 2,0)
             if not b.owner then
                 action("delete",b.confirm and tr("Confirm","Potwierdź") or tr("Delete","Usuń"),1,1)
             end

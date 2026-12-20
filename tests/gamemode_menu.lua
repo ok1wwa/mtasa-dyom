@@ -600,6 +600,8 @@ local function exercise(width,height,lang)
     click("My missions","Moje misje")
     draw()
     assert(text["Mission 2"] and not text["Mission 1"])
+    local newButton,editButton,playButton=entry("New","Nowa"),entry("Edit","Edytuj"),entry("Play","Graj")
+    assert(newButton.x<editButton.x and editButton.x<playButton.x and newButton.y==playButton.y)
     click("Mission 2","Mission 2")
     local edited
     function DyomEditorApi.loadMission(key) edited=key; return true end
