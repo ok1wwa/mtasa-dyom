@@ -325,6 +325,90 @@ function P.carExits(n)
     return carOut[n]
 end
 
+-- the car node nearest to (x,y) within `radius` m (nil if none)
+function P.nearestCarNode(x, y, radius)
+    local best, bd = nil, math.huge
+    for _, n in ipairs(P.nodesInRing("cars", x, y, 0, radius or 60)) do
+        local d = (nx[n] - x) ^ 2 + (ny[n] - y) ^ 2
+        if d < bd then best, bd = n, d end
+    end
+    return best
+end
+
+-- A road route for a car from (x,y) to (tx,ty): A* over the car path graph. Returns a list of {x,y,z} from the
+-- node nearest the start to the node nearest the goal, or nil (no road near either end, or no way within
+-- `budget` node expansions). Used by mission drivers chasing a player they cannot see.
+function P.carRoute(x, y, tx, ty, budget)
+    if not P.isReady then return nil end
+    local from, to = P.nearestCarNode(x, y, 60), P.nearestCarNode(tx, ty, 60)
+    if not from or not to then return nil end
+    local gx, gy = nx[to], ny[to]
+    local function h(n) return sqrt((nx[n] - gx) ^ 2 + (ny[n] - gy) ^ 2) end
+    -- binary heap of {f, node}
+    local heap, size = {}, 0
+    local function push(f, n)
+        size = size + 1
+        local i = size
+        heap[i] = {f, n}
+        while i > 1 do
+            local parent = floor(i / 2)
+            if heap[parent][1] <= heap[i][1] then break end
+            heap[parent], heap[i] = heap[i], heap[parent]
+            i = parent
+        end
+    end
+    local function pop()
+        local top = heap[1]
+        heap[1] = heap[size]
+        heap[size] = nil
+        size = size - 1
+        local i = 1
+        while true do
+            local l, r, m = i * 2, i * 2 + 1, i
+            if l <= size and heap[l][1] < heap[m][1] then m = l end
+            if r <= size and heap[r][1] < heap[m][1] then m = r end
+            if m == i then break end
+            heap[m], heap[i] = heap[i], heap[m]
+            i = m
+        end
+        return top[2]
+    end
+    local g, came, closed = {[from] = 0}, {}, {}
+    push(h(from), from)
+    local expanded = 0
+    budget = budget or 4000
+    while size > 0 do
+        local n = pop()
+        if n == to then
+            local out = {}
+            while n do
+                table.insert(out, 1, {nx[n], ny[n], nz[n]})
+                n = came[n]
+            end
+            return out
+        end
+        if not closed[n] then
+            closed[n] = true
+            expanded = expanded + 1
+            if expanded > budget then return nil end
+            local out = carOut[n]
+            if out then
+                local gn = g[n]
+                for m in pairs(out) do
+                    if not closed[m] then
+                        local cost = gn + sqrt((nx[m] - nx[n]) ^ 2 + (ny[m] - ny[n]) ^ 2)
+                        if not g[m] or cost < g[m] then
+                            g[m], came[m] = cost, n
+                            push(cost + h(m), m)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
 function P.connSpeed(c) return cspeed[c] end
 
 -- number of lanes usable when travelling a -> b on connection c

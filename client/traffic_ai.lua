@@ -72,6 +72,30 @@ local function spotIsFree(x, y, z, radius)
     return true
 end
 
+-- The car is created level (the server cannot know the slope). On a steep San Fierro street a level car put at
+-- the path's height had its nose or tail in the road, and the collision shoved it up on end. The road is measured
+-- under the car's middle, nose and tail: the car is dropped onto it from just above its highest point, and a spot
+-- steeper than about 25 degrees is not used. Returns the height to send (the server adds 0.65), or nil.
+local SPAWN_HALF_LENGTH = 2.6
+local function spawnHeight(x, y, z, dx, dy)
+    local len = sqrt(dx * dx + dy * dy)
+    if len < 1e-3 then return z end
+    dx, dy = dx / len, dy / len
+    local top, low
+    for _, along in ipairs({0, SPAWN_HALF_LENGTH, -SPAWN_HALF_LENGTH}) do
+        local gx, gy = x + dx * along, y + dy * along
+        local hit, _, _, gz = processLineOfSight(gx, gy, z + 3, gx, gy, z - 6, true, false, false, true, false,
+            false, false, false)
+        if hit and gz then
+            top = top and max(top, gz) or gz
+            low = low and min(low, gz) or gz
+        end
+    end
+    if not top then return z end
+    if top - low > 2 * SPAWN_HALF_LENGTH * 0.47 then return nil end
+    return top + 0.35
+end
+
 addEventHandler("dyom:trafficFindSpawn", resourceRoot, function(reqId, kind)
     if not missionActive or not P.isReady or getElementInterior(localPlayer) ~= 0 then return end
     local px, py, pz = getElementPosition(localPlayer)
@@ -93,7 +117,8 @@ addEventHandler("dyom:trafficFindSpawn", resourceRoot, function(reqId, kind)
                         local sx, sy, sz, dx, dy = P.segPoint(seg, min(seg.len * 0.35, 6))
                         local onScreen = getScreenFromWorldPosition(sx, sy, sz + 1.0)
                         local dist = sqrt((px - sx) ^ 2 + (py - sy) ^ 2)
-                        if (not onScreen or dist >= 85) and spotIsFree(sx, sy, sz, 7) then
+                        sz = spawnHeight(sx, sy, sz, dx, dy)
+                        if sz and (not onScreen or dist >= 85) and spotIsFree(sx, sy, sz, 7) then
                             triggerServerEvent("dyom:trafficSpawnPoint", resourceRoot, reqId, sx, sy, sz,
                                 headingOf(dx, dy), a, b, lane)
                             return

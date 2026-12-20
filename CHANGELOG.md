@@ -3,6 +3,24 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## Unreleased
+
+### Fixed
+
+- **Traffic on hills:** a new traffic car is dropped onto the road from just above its highest point under the nose, middle or tail. It used to be created level at the path's height, so on steep San Fierro streets its nose or tail was in the road and it was pushed up on end. Lanes steeper than about 25 degrees are no longer used for spawning.
+- **Attack / follow player drivers:**
+  - They stop driving while on their side, upside down or standing on end.
+  - Several cars after the same player keep a line, each following the car just ahead, instead of fighting for the spot behind the player.
+  - After hitting something that does not give way (a post, a wall) they take the car's real speed at once, back off for a moment and drive round. They used to keep pushing, so the car climbed the obstacle on end and flipped.
+  - Three feelers (middle and both front corners, posts included) look ahead, and once a car swerves to one side it keeps to it instead of weaving left and right.
+  - With a building between them and the player they drive the road route there (A* over GTA's road map) instead of steering straight at the block.
+- **Actor routes:** the actor's game gets the whole route at once, so actors walk through the points without stopping. They used to get one point at a time and stood at each until the server noticed and sent the next.
+
+### Tests
+
+- New: traffic_spawn (hill spawns, road routes). Updated: pursuit_drive, actor_queue, actor_sequence.
+- tests/view_settings.lua already fails on main (Compact HUD, line 150); not changed here.
+
 ## 0.9.6 - Snow Mode and mission improvements
 
 ### Added

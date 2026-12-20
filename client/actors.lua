@@ -372,6 +372,7 @@ local function seekCover(ped,home,x,y,z,tx,ty,tz)
 end
 
 local walkWatch = setmetatable({},{__mode="k"})   -- [ped] = progress watch (D.waypointStuck)
+local routeWalk = setmetatable({},{__mode="k"})   -- [ped] = {id = the server's walk, passed = points passed}
 local function followWaypoints(ped,path,index,loop,speed,x,y,z,continues,serverTight)
     if not path or not path[index] then return index end
     local watch = walkWatch[ped] or {}
@@ -381,6 +382,7 @@ local function followWaypoints(ped,path,index,loop,speed,x,y,z,continues,serverT
         local horizontal = getDistanceBetweenPoints2D(x,y,point[1],point[2])
         -- Queued steps only send one point. Patrols have the whole path here.
         local tight = serverTight
+        if type(tight) == "table" then tight = tight[index] end   -- one per point of a whole route
         if tight == nil then tight = D.tightActorPoint(path,index,loop,getElementInterior(ped)) end
         if not D.actorPointReached(x,y,z,point,speed,tight)
             and not D.waypointStuck(watch,point,horizontal,getTickCount(),6000) then
@@ -699,7 +701,24 @@ setTimer(function()
             end
             if action.kind=="move" and type(action.path)=="table" and action.path[1] then
                 local x,y,z = getElementPosition(ped)
-                followWaypoints(ped,action.path,1,false,action.speed,x,y,z,action.continues,action.tight)
+                if action.passed == nil then
+                    -- one point at a time (an older server)
+                    followWaypoints(ped,action.path,1,false,action.speed,x,y,z,action.continues,action.tight)
+                else
+                    -- the whole route: walk through its points without stopping (the server's count of passed
+                    -- points only moves us on, e.g. when this game takes over an actor another game was walking)
+                    local n,loop = #action.path,action.loop
+                    local walk = routeWalk[ped]
+                    if not walk or walk.id ~= action.id then walk = {id=action.id,passed=0}; routeWalk[ped] = walk end
+                    walk.passed = math.max(walk.passed,tonumber(action.passed) or 0)
+                    if loop or walk.passed < n then
+                        local index = loop and (walk.passed%n)+1 or walk.passed+1
+                        local reached = followWaypoints(ped,action.path,index,loop,action.speed,x,y,z,false,action.tights)
+                        local moved = reached-index
+                        if loop and moved < 0 then moved = moved+n end
+                        walk.passed = walk.passed+moved
+                    end
+                end
             end
         elseif getElementData(ped,"dyom:scriptedAnim") and not vehicle and isElementSyncer(ped) then
             idle(ped)

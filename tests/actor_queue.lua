@@ -136,3 +136,34 @@ local loop={{0,0,0},{10,0,0},{0,1,0}}
 assert(DyomOptions.tightActorPoint(loop,1,true,0) and DyomOptions.tightActorPoint(loop,3,true,0))
 assert(not DyomOptions.tightActorPoint(loop,2,true,0))
 print("Short turns, indoor stops, floor separation and open routes passed.")
+
+-- The actor's game has the whole route: at an intermediate point it walks straight on to the next one, without
+-- waiting for the server (which sees the actor only a few times a second) to notice and send the next point.
+interior=0
+startRoute("5,0,0;10,0,0;15,0,0")
+assert(ped.forwards and ped.sprint)
+position=5
+timers[200]()   -- the actor's game only: no server tick in between
+assert(ped.forwards and ped.sprint,"stopped at an intermediate point")
+timers[150]()   -- the server sees it pass the point later
+position=10
+timers[200]()
+assert(ped.forwards,"stopped at the second point")
+timers[150]()
+position=15
+timers[200]()
+assert(not ped.forwards,"stops at the end")
+timers[150]()
+assert(queue.current.kind=="animation")
+-- a looping route goes round without stopping
+position,y,z=0,0,0
+queue={index=0,steps={{kind="move",path="5,0,0;5,5,0;0,5,0",speed="walk",timeout=0,loop=true}}}
+server.DyomCore.running[localPlayer].actorActions[ped]=queue
+timers[150]()
+timers[200]()
+for _,p in ipairs({{5,0},{5,5},{0,5},{5,0},{5,5}}) do
+    position,y=p[1],p[2]
+    timers[200]()
+    assert(ped.forwards,"a loop stopped at a point")
+end
+print("Whole routes: no stop at intermediate points, loops go round.")

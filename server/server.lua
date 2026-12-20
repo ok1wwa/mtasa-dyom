@@ -685,12 +685,17 @@ local function stopActorActions(mission,actor)
     mission.actorActions[actor] = nil
 end
 
+-- The whole route goes to the actor's game at once, with how many points the server has seen it pass. It used to
+-- get one point at a time: the actor stopped at each point until the server (which sees the actor's position only
+-- a few times a second) noticed and sent the next one. Now it walks through the points without stopping; the
+-- count only matters when another game takes the actor over (it carries on from there).
 local function publishActorPoint(actor,state)
-    local point = state.points[state.point]
-    local continues = state.point < #state.points or (state.current.loop and #state.points>1)
-    DyomData.set(actor,"dyom:actionStep",{kind="move",path={point},speed=state.current.speed,
-        continues=continues,tight=D.tightActorPoint(state.points,state.point,state.current.loop,getElementInterior(actor))})
-    state.sentPoint = point
+    local loop = state.current.loop and #state.points>1 and true or false
+    local tights,interior = {},getElementInterior(actor)
+    for i=1,#state.points do tights[i] = D.tightActorPoint(state.points,i,loop,interior) end
+    DyomData.set(actor,"dyom:actionStep",{kind="move",path=state.points,passed=state.passed or 0,loop=loop,
+        speed=state.current.speed,continues=loop,tights=tights,id=state.stepId})
+    state.sentPoint = state.points[state.point]
 end
 
 local function updateActorActions(mission,actor,state,now)
@@ -748,10 +753,11 @@ local function updateActorActions(mission,actor,state,now)
             D.tightActorPoint(state.points,state.point,state.current.loop,interior))
             or D.waypointStuck(state.watch,point,getDistanceBetweenPoints2D(x,y,point[1],point[2]),now,8000)) do
             state.point = state.point+1
+            state.passed = (state.passed or 0)+1
             point = state.points[state.point]
         end
         if not point and state.current.loop and #state.points>1 then
-            state.point,state.sentPoint = 1,nil
+            state.point = 1
             point = state.points[1]
         end
         if not point then
@@ -786,7 +792,9 @@ local function updateActorActions(mission,actor,state,now)
             clearActorStep(actor,state)
         end
     else
-        state.points,state.point = D.waypoints(step.path),1
+        state.points,state.point,state.passed = D.waypoints(step.path),1,0
+        mission.walkSerial = (mission.walkSerial or 0)+1
+        state.stepId = now*1000+mission.walkSerial%1000   -- a new walk (a retry starts new ones too)
         if step.timeout>0 then state.deadline = now+step.timeout*1000 end
         publishActorPoint(actor,state)
     end

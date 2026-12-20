@@ -370,15 +370,21 @@ local function drivePoliceVehicle(ped, veh, target, dist, follow)
 end
 
 -- Mission driver AI ("attack player" / "follow player"): the vehicle is moved by script, like a moving object.
--- It always moves forward at a smoothly changing speed while its heading turns toward the target, so it rotates
--- while moving instead of stopping to turn. Called every frame from client/actors.lua.
--- DYOM's drivers (GTA's own car AI, max speed 60 = about 180 km/h) chase hard; ours used to cap at 65 km/h,
--- turn at the same rate at any speed, and drive straight off embankments and bridges toward the player, flying
--- through the air with the heading still forced. Now:
---  * the speed depends on the distance (far behind: flat out, close: ram speed) and slows for a sharp turn;
---  * at speed it turns no faster than a car can grip (CHASE_GRIP), so it sweeps round instead of pivoting;
---  * it looks ahead for walls, drops and water and takes the nearest clear direction (or brakes);
---  * off the ground it is left to physics (it lands, then carries on).
+-- It always moves forward at a smoothly changing speed while its heading turns toward its aim, so it rotates
+-- while moving instead of stopping to turn. Called every frame from client/actors.lua (also for police cars).
+--  * Speed: by distance (far behind: flat out, close: ram speed), slower for a sharp turn; at speed it turns no
+--    faster than the tyres would grip (CHASE_GRIP), so it sweeps round instead of pivoting.
+--  * In line: several cars after the same player keep a line behind them instead of fighting for the spot right
+--    behind: each one follows the car just ahead of it (the first one follows / rams the player).
+--  * Out of sight (a building between): it drives the road route to the player (A* over GTA's road map) instead
+--    of steering straight at them through the block.
+--  * Obstacles: three feelers (middle and both front corners) look ahead for walls, posts, cars, drops and water,
+--    and it takes the nearest clear direction, keeping to the side it chose (it used to swap sides every frame and
+--    slide left and right).
+--  * Hit something solid (a post that does not break, a wall): the speed the script wants drops to what the car
+--    really does at once (it used to keep pushing, so the car climbed the post on end and flipped), then it backs
+--    off for a moment and drives round.
+--  * Off the ground, on its side, upside down or standing on end: left to physics, no driving.
 local CHASE_TURN_RATE = 150     -- degrees per second at low speed
 local CHASE_GRIP = 9.0          -- m/s^2 sideways: the turn rate at speed v is at most grip / v
 local CHASE_RAM_SPEED = 85      -- km/h when close (ramming)
@@ -386,17 +392,30 @@ local CHASE_FAR_SPEED = 125     -- km/h when far behind
 local CHASE_ACCEL = 30          -- km/h per second
 local CHASE_BRAKE = 90          -- km/h per second
 local CHASE_DROP = 3.5          -- a fall this deep (m) ahead is a ledge, not a slope
-local chaseSpeed = {}           -- [vehicle] = the speed this script wants (not read back, so GTA's brakes cannot stall it)
+local CHASE_GAP = {follow = 11, ram = 8}   -- m behind the car ahead in the line
+local CHASE_REVERSE = 14        -- km/h backing off an obstacle
+local chaseState = {}           -- [vehicle] = what this script wants of it (speed, side, route, recovery...)
+local lineup = {}               -- [target] = { [vehicle] = {d = distance to the target, t = when} }
 
 local function finite(v) return v == v and v ~= math.huge and v ~= -math.huge end
 
--- is the way ahead along this heading drivable: no wall, no ledge, no deep water
+local function lineClear(veh, targetRef, x1, y1, z1, x2, y2, z2)
+    local hit, _, _, _, element = processLineOfSight(x1, y1, z1, x2, y2, z2, true, true, false, true, true,
+        false, false, false, veh)
+    return not hit or element == targetRef
+end
+
+-- is the way ahead along this heading drivable: no wall, post or car (middle and both front corners), no ledge,
+-- no deep water
 local function clearAhead(veh, targetRef, x, y, z, heading, reach)
     local rad = math.rad(heading)
-    local ax, ay = x - math.sin(rad) * reach, y + math.cos(rad) * reach
-    local hit, _, _, _, element = processLineOfSight(x, y, z + 0.6, ax, ay, z + 0.6, true, true, false, true, false,
-        false, false, false, veh)
-    if hit and element ~= targetRef then return false end
+    local fx, fy = -math.sin(rad), math.cos(rad)
+    local rxx, ryy = fy, -fx                      -- to the right
+    for _, side in ipairs({0, 1.0, -1.0}) do
+        local sx, sy = x + rxx * side, y + ryy * side
+        if not lineClear(veh, targetRef, sx, sy, z + 0.5, sx + fx * reach, sy + fy * reach, z + 0.5) then return false end
+    end
+    local ax, ay = x + fx * reach, y + fy * reach
     local ground = getGroundPosition(ax, ay, z + 3)
     if not ground or ground == 0 or z - ground > CHASE_DROP then return false end
     local water = getWaterLevel and getWaterLevel(ax, ay, z)
@@ -404,52 +423,173 @@ local function clearAhead(veh, targetRef, x, y, z, heading, reach)
     return true
 end
 
--- the nearest clear heading to the wanted one (nil: nowhere to go)
-local function chaseHeading(veh, targetRef, x, y, z, wanted, reach)
-    for _, offset in ipairs({0, 18, -18, 36, -36, 60, -60, 90, -90}) do
-        local h = (wanted + offset) % 360
-        if clearAhead(veh, targetRef, x, y, z, h, reach) then return h end
+-- the nearest clear heading to the wanted one (nil: nowhere to go). Once it has swerved to one side it keeps to
+-- that side for a while, so two equal choices do not make it weave.
+local OFFSETS = {18, 36, 60, 90}
+local function chaseHeading(st, veh, targetRef, x, y, z, wanted, reach, now)
+    if clearAhead(veh, targetRef, x, y, z, wanted, reach) then
+        if now > (st.sideUntil or 0) then st.side = nil end
+        return wanted
     end
+    local first = st.side or 1
+    for _, offset in ipairs(OFFSETS) do
+        for _, sign in ipairs({first, -first}) do
+            local h = (wanted + offset * sign) % 360
+            if clearAhead(veh, targetRef, x, y, z, h, reach) then
+                st.side, st.sideUntil = sign, now + 900
+                return h
+            end
+        end
+    end
+end
+
+-- the car just ahead in the line after this target (nil: this one leads)
+local function carAhead(veh, targetRef, dist, now)
+    local cars = lineup[targetRef]
+    if not cars then cars = {}; lineup[targetRef] = cars end
+    local me = cars[veh] or {}
+    cars[veh] = me
+    me.d, me.t = dist, now
+    local best, bestD
+    for other, info in pairs(cars) do
+        if other ~= veh then
+            if not isElement(other) or now - info.t > 400 then
+                cars[other] = nil
+            elseif (info.d < dist - 1 or (other == me.ahead and info.d < dist + 3 and info.ahead ~= veh))
+                and (not bestD or info.d > bestD) then
+                best, bestD = other, info.d
+            end
+        end
+    end
+    me.ahead = best
+    return best
+end
+
+-- the road route to (tx,ty) when it cannot be seen: the next route point to drive at (nil: drive straight)
+local function routeAim(st, veh, targetRef, x, y, z, tx, ty, tz, now)
+    if not DyomPaths or not DyomPaths.isReady or not DyomPaths.carRoute then return nil end
+    local flat = math.sqrt((tx - x) ^ 2 + (ty - y) ^ 2)
+    if flat < 30 or lineClear(veh, targetRef, x, y, z + 1.2, tx, ty, tz + 1.0) then
+        st.route = nil
+        return nil
+    end
+    local route = st.route
+    local stale = not route or now - st.routeAt > 2500
+        or (route.tx - tx) ^ 2 + (route.ty - ty) ^ 2 > 30 * 30
+    if stale and now - (st.routeTried or 0) > 1500 then
+        st.routeTried = now
+        local points = DyomPaths.carRoute(x, y, tx, ty, 3000)
+        if points and #points > 1 then
+            route = {points = points, i = 1, tx = tx, ty = ty}
+            st.route, st.routeAt = route, now
+        else
+            st.route, route = nil, nil
+        end
+    end
+    if not route then return nil end
+    local pts = route.points
+    -- passed points (or close ones) drop off; it aims at the first one at least 10 m away
+    while route.i < #pts do
+        local p, q = pts[route.i], pts[route.i + 1]
+        local dp = (p[1] - x) ^ 2 + (p[2] - y) ^ 2
+        local dq = (q[1] - x) ^ 2 + (q[2] - y) ^ 2
+        if dp < 10 * 10 or dq < dp then route.i = route.i + 1 else break end
+    end
+    local aim = pts[route.i]
+    return aim[1], aim[2]
 end
 
 function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
     dt = clamp(dt or 16, 1, 100)
+    local now = getTickCount()
+    local st = chaseState[veh]
+    if not st then st = {}; chaseState[veh] = st end
     local vx, vy, vz = getElementPosition(veh)
     local targetRef = getPedOccupiedVehicle(target) or target
-    local tx, ty = getElementPosition(targetRef)
+    local tx, ty, tz = getElementPosition(targetRef)
     local tsx, tsy, tsz = getElementVelocity(targetRef)
     local theirs = math.sqrt(tsx * tsx + tsy * tsy + tsz * tsz) * 180
     local rx, ry, heading = getElementRotation(veh)
     local cvx, cvy, cvz = getElementVelocity(veh)
     local actual = math.sqrt(cvx * cvx + cvy * cvy) * 180
 
-    -- in the air (off a ramp, a kerb at speed, a ledge): physics until it lands
-    if isVehicleOnGround and not isVehicleOnGround(veh) then
-        chaseSpeed[veh] = actual
+    -- on its side, upside down or standing on end: no driving (it used to carry on chasing while flipped)
+    local m = getElementMatrix and getElementMatrix(veh)
+    if m and (m[3][3] < 0.55 or math.abs(m[2][3]) > 0.6) then
+        st.speed, st.recoverUntil = 0, nil
         return
     end
-    local speed = chaseSpeed[veh] or actual
+    -- in the air (off a ramp, a kerb at speed, a ledge): physics until it lands
+    if isVehicleOnGround and not isVehicleOnGround(veh) then
+        st.speed = actual
+        return
+    end
+    local speed = st.speed or actual
 
-    if mode ~= "follow" and getElementType(targetRef) == "vehicle" then
-        -- ram: aim a little ahead of a moving target
-        local lead = clamp(dist * 0.04, 0, 1.2)
-        tx, ty = tx + tsx * 50 * lead, ty + tsy * 50 * lead
+    -- hit something that did not give way: take the real speed, back off for a moment, then go round
+    if speed > 20 and actual < speed * 0.35 then
+        st.stuckSince = st.stuckSince or now
+        if now - st.stuckSince > 200 then
+            speed, st.stuckSince = actual, nil
+            st.recoverUntil = now + 900
+            st.side, st.sideUntil = (st.side or (math.random(0, 1) * 2 - 1)) * -1, now + 2500
+        end
+    else
+        st.stuckSince = nil
     end
     local wanted = findRotation(vx, vy, tx, ty)
+    if st.recoverUntil and now < st.recoverUntil then
+        local diff = ((wanted - heading + 180) % 360) - 180
+        local turn = clamp(-diff, -60 * dt / 1000, 60 * dt / 1000)   -- backing up swings the nose toward the aim
+        local newHeading = (heading + turn) % 360
+        local rad = math.rad(newHeading)
+        st.speed = 0
+        if finite(newHeading) and finite(cvz) then
+            setElementRotation(veh, rx, ry, newHeading)
+            setElementVelocity(veh, math.sin(rad) * CHASE_REVERSE / 180, -math.cos(rad) * CHASE_REVERSE / 180, cvz)
+            local ax, ay = getElementAngularVelocity(veh)
+            setElementAngularVelocity(veh, ax, ay, 0)
+        end
+        return
+    end
+    st.recoverUntil = nil
 
-    local desired, holding
-    if mode == "follow" then
-        holding = dist < 7 and theirs < 3
-        desired = holding and 0 or clamp(theirs + (dist - 12) * 3, 15, CHASE_FAR_SPEED)
+    -- in line: follow the car just ahead instead of the player
+    local gapMode = mode == "follow" and "follow" or "ram"
+    local ahead = carAhead(veh, targetRef, dist, now)
+    local desired
+    local aimX, aimY, aimZ, aimRef = tx, ty, tz, targetRef
+    if ahead then
+        local ax, ay, az = getElementPosition(ahead)
+        local asx, asy = getElementVelocity(ahead)
+        local aheadSpeed = math.sqrt(asx * asx + asy * asy) * 180
+        local _, _, ah = getElementRotation(ahead)
+        local ar = math.rad(ah)
+        local gap = CHASE_GAP[gapMode]
+        aimX, aimY, aimZ, aimRef = ax + math.sin(ar) * gap, ay - math.cos(ar) * gap, az, ahead   -- just behind it
+        local dAhead = math.sqrt((ax - vx) ^ 2 + (ay - vy) ^ 2)
+        desired = clamp(aheadSpeed + (dAhead - gap) * 2.5, 0, CHASE_FAR_SPEED)
+    elseif mode == "follow" then
+        desired = (dist < 7 and theirs < 3) and 0 or clamp(theirs + (dist - 12) * 3, 15, CHASE_FAR_SPEED)
     else
         desired = dist > 60 and CHASE_FAR_SPEED or (dist > 25 and (CHASE_RAM_SPEED + CHASE_FAR_SPEED) / 2 or CHASE_RAM_SPEED)
         desired = math.max(desired, math.min(CHASE_FAR_SPEED, theirs + 15))
+        if getElementType(targetRef) == "vehicle" then
+            -- ram: aim a little ahead of a moving target
+            local lead = clamp(dist * 0.04, 0, 1.2)
+            aimX, aimY = tx + tsx * 50 * lead, ty + tsy * 50 * lead
+        end
     end
+
+    -- out of sight behind buildings: the road route there
+    local rx2, ry2 = routeAim(st, veh, aimRef, vx, vy, vz, aimX, aimY, aimZ, now)
+    if rx2 then aimX, aimY = rx2, ry2 end
+    wanted = findRotation(vx, vy, aimX, aimY)
 
     -- the way ahead: about a second of driving, at least 7 m
     local reach = clamp(speed / 3.6, 7, 22)
-    local free = desired > 0 and chaseHeading(veh, targetRef, vx, vy, vz, wanted, reach)
-    if free then wanted = free elseif desired > 0 then desired = math.min(desired, 12) end
+    local free = desired > 0 and chaseHeading(st, veh, targetRef, vx, vy, vz, wanted, reach, now)
+    if free then wanted = free elseif desired > 0 then desired = math.min(desired, 10) end
     local diff = ((wanted - heading + 180) % 360) - 180
     -- a sharp turn ahead: slow down for it
     if math.abs(diff) > 45 then desired = math.min(desired, 45) end
@@ -457,9 +597,9 @@ function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
     local change = desired - speed
     local step = (change >= 0 and CHASE_ACCEL or CHASE_BRAKE) * dt / 1000
     speed = math.max(0, speed + clamp(change, -step, step))
-    chaseSpeed[veh] = speed
+    st.speed = speed
 
-    -- turn toward the target while moving, never faster than the tyres allow at this speed
+    -- turn toward the aim while moving, never faster than the tyres allow at this speed
     local ms = speed / 3.6
     local rate = ms > 1 and math.min(CHASE_TURN_RATE, math.deg(CHASE_GRIP / ms)) or CHASE_TURN_RATE
     local maxTurn = rate * dt / 1000
@@ -467,7 +607,7 @@ function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
     local rad = math.rad(newHeading)
     local nvx, nvy = -math.sin(rad) * speed / 180, math.cos(rad) * speed / 180
     if not (finite(newHeading) and finite(nvx) and finite(nvy) and finite(cvz) and finite(rx) and finite(ry)) then
-        chaseSpeed[veh] = nil   -- never feed NaN / infinity into the physics
+        chaseState[veh] = nil   -- never feed NaN / infinity into the physics
         return
     end
     setElementRotation(veh, rx, ry, newHeading)

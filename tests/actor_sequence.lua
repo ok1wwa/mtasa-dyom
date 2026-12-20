@@ -158,4 +158,25 @@ assert(s.peds[1].x < s.peds[3].x and s.peds[2].y < s.peds[3].y)
 s = mission({{kind="exitVehicle",seconds=5}})
 tick(s,0)
 assert(not s.actorActions[actor], "already on foot: finish the step")
+-- a walk sends the whole route with a count of passed points (the actor no longer stops at each point waiting for
+-- the next one); the count goes up as the server sees it pass them
+do
+    local at = {0,0,0}
+    local savedPos = getElementPosition
+    getElementPosition = function() return at[1],at[2],at[3] end
+    s = mission({{kind="move",path="10,0,0;20,0,0;30,0,0",speed="run",timeout=0,loop=false}})
+    tick(s,0)
+    local step = data[actor]["dyom:actionStep"]
+    assert(step.kind=="move" and #step.path==3 and step.passed==0 and step.loop==false and step.id,"the whole route")
+    assert(type(step.tights)=="table" and #step.tights==3)
+    local id = step.id
+    at = {10.5,0,0}; tick(s,100)
+    step = data[actor]["dyom:actionStep"]
+    assert(step.passed==1 and step.id==id and #step.path==3,"one passed, same walk")
+    at = {20,0,0}; tick(s,200)
+    assert(data[actor]["dyom:actionStep"].passed==2)
+    at = {30,0,0}; tick(s,300)
+    assert(not s.actorActions[actor] or not s.actorActions[actor].points,"the walk is over at the last point")
+    getElementPosition = savedPos
+end
 print("Actor sequence and vehicle exits passed.")
