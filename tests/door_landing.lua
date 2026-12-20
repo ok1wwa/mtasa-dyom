@@ -1,5 +1,6 @@
 local events,timer,now,loaded,used={},nil,0,false,false
 root,resourceRoot,localPlayer={},{},{x=1554.5,y=-1675.55,z=15.328}
+DyomView={}
 local arrow={x=localPlayer.x,y=localPlayer.y,z=16.2+1.25}
 function getElementPosition(p) return p.x,p.y,p.z end
 function setElementPosition(p,x,y,z) p.x,p.y,p.z=x,y,z; return true end

@@ -39,14 +39,14 @@ local function warp(mission, player, to, entrance)
     local session = sessions[mission]
     local origin = getElementInterior(player)
     local ox,oy,oz = getElementPosition(player)
-    fadeCamera(player, false, FADE_MS/1000)
+    triggerClientEvent(player,"dyom:doorFade",resourceRoot,false,FADE_MS)
     setTimer(function()
         if not isElement(player) then return end
         local px,py,pz = getElementPosition(player)
         if sessions[mission] ~= session or mission.failed or mission.done or isPedDead(player)
             or isPedInVehicle(player) or getElementDimension(player) ~= mission.dim
             or getElementInterior(player) ~= origin or getDistanceBetweenPoints3D(px,py,pz,ox,oy,oz) > 4 then
-            fadeCamera(player,true,FADE_MS/1000)
+            triggerClientEvent(player,"dyom:doorFade",resourceRoot,true,FADE_MS)
             return
         end
         session.came[player] = entrance
@@ -58,7 +58,7 @@ local function warp(mission, player, to, entrance)
         setElementVelocity(player,0,0,0)
         setCameraTarget(player, player)
         triggerClientEvent(player,"dyom:doorLanding",resourceRoot,x,y,to.z,to.int,mission.dim)
-        fadeCamera(player, true, FADE_MS/1000)
+        triggerClientEvent(player,"dyom:doorFade",resourceRoot,true,FADE_MS)
         cooldown[player] = getTickCount() + COOLDOWN_MS
     end, FADE_MS, 1)
 end

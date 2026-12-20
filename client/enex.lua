@@ -8,9 +8,36 @@ local function resetArrow(m,base)
     arrows[m]=nil
 end
 
+-- Start the native fade and suspend HUD capture in the same frame. Stay
+-- suspended through black until the server confirms the warp or cancels it.
+local fadeInRemaining
+addEvent("dyom:doorFade",true)
+addEventHandler("dyom:doorFade",resourceRoot,function(visible,ms)
+    if visible and not DyomView.doorFading then return end -- mission already ended
+    DyomView.doorFading=true
+    fadeInRemaining=visible and ms or nil
+    fadeCamera(visible,ms/1000)
+end,false)
+
+local function clearFade()
+    if not DyomView.doorFading then return end
+    fadeInRemaining,DyomView.doorFading=nil,false
+    fadeCamera(true,0)
+end
+addEventHandler("onClientResourceStop",resourceRoot,clearFade)
+
 -- Animate every streamed doorway from its resting height. Only ground
 -- alignment and interaction need the player to be nearby.
-addEventHandler("onClientPreRender",root,function()
+addEventHandler("onClientPreRender",root,function(dt)
+    if fadeInRemaining then
+        -- GTA caps its simulation step. A streaming stall must not end the
+        -- guard early. Let the last fade frame finish before capturing again.
+        if fadeInRemaining<=0 then
+            fadeInRemaining,DyomView.doorFading=nil,false
+        else
+            fadeInRemaining=fadeInRemaining-math.min(60,dt*getGameSpeed())
+        end
+    end
     if not next(arrows) then return end
     local offset=0.08*math.sin(getTickCount()*2*math.pi/2400)
     for m,base in pairs(arrows) do
@@ -27,6 +54,7 @@ addEventHandler("dyom:doorLanding",resourceRoot,function(x,y,z,int,dim)
     landing={x=x,y=y,z=z,int=int,dim=dim,tick=getTickCount()}
 end)
 addEventHandler("dyom:ended",resourceRoot,function()
+    clearFade()
     landing,current=nil,nil
     for m,base in pairs(arrows) do resetArrow(m,base) end
 end)

@@ -54,6 +54,8 @@ local fullScreenViews = {[34]=true,[35]=true,[36]=true,[43]=true}
 local function captureScene()
     restoreName()
     ready,compactFrame = false,false
+    -- GTA applies fadeCamera between our captures, changing the entire scene.
+    if DyomView.doorFading then return end
     -- Chat input counts as an MTA window, but GTA still draws its normal HUD.
     if isPlayerMapVisible() or (isMTAWindowActive() and not isChatBoxInputActive()) then return end
     if getPedControlState(localPlayer,"aim_weapon") and fullScreenViews[getPedWeapon(localPlayer)] then return end
@@ -66,7 +68,7 @@ local function drawHud()
     ready = false
     local showName = hiddenName
     restoreName()
-    if not dxUpdateScreenSource(hud,true) then return end
+    if DyomView.doorFading or not dxUpdateScreenSource(hud,true) then return end
     compactFrame=true
     for _,box in ipairs(corners) do
         local x,y,w,h = box[1],box[2],box[3],math.min(0.5,box[4]*verticalStretch)
@@ -105,7 +107,7 @@ end
 -- Cover only GTA's centre sprite. Its centre is (87,382) on the
 -- 640x448 HUD canvas. Use the same pivot as the compact HUD pass.
 function DyomView.drawHeading(car)
-    if isPlayerMapVisible() or not isPlayerHudComponentVisible("radar") then return end
+    if DyomView.doorFading or isPlayerMapVisible() or not isPlayerHudComponentVisible("radar") then return end
     local sx,sy=sw/640,sh/448*(verticalStretch or normalHudStretch())
     local kx,ky=1,1
     if compactFrame then kx,ky=scaleX,scaleY end

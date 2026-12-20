@@ -90,7 +90,6 @@ function getElementPosition(e) return e.x,e.y,e.z end
 function setElementPosition(e,x,y,z) e.x,e.y,e.z=x,y,z end
 function setElementRotation() end
 function setCameraTarget() end
-function fadeCamera(e,on) visible=on end
 function getDistanceBetweenPoints3D(x,y,z,a,b,c) return math.sqrt((x-a)^2+(y-b)^2+(z-c)^2) end
 DyomEnexData={{"a",1,2,3,0,0,10,20,30,90,4},{"b",4,5,6,0,0,10,20,30,90,4}}
 function setElementData() end
@@ -98,8 +97,15 @@ function addEvent() end
 dofile("tests/support/session.lua")
 local landing
 function setElementVelocity() end
-function triggerClientEvent(p,event,_,...)
-    assert(p==localPlayer and event=="dyom:doorLanding")
+function triggerClientEvent(p,event,element,...)
+    assert(p==localPlayer and element==resourceRoot)
+    if event=="dyom:doorFade" then
+        local on,ms=...
+        assert(ms==450 and on==not visible)
+        visible=on
+        return
+    end
+    assert(event=="dyom:doorLanding" and not visible)
     landing={...}
 end
 dofile("server/server_enex.lua")
