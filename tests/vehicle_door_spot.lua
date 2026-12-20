@@ -80,8 +80,8 @@ end
 -- The front passenger's clip carries the pelvis toward the bonnet. Both
 -- viewers should see the same correction without moving the network root.
 local bones={}
-function getElementBonePosition(_,id)
-    if bones[id] then return unpack(bones[id]) end
+function getElementBonePosition(ped,id)
+    if ped==source and bones[id] then return unpack(bones[id]) end
 end
 function setElementBonePosition(_,id,x,y,z) bones[id]={x,y,z} end
 local pose=handlers.onClientPedsProcessed
@@ -101,4 +101,28 @@ for _,owner in ipairs({true,false}) do
     pose()
     render()
     assert(bones[1][1]==-0.9 and source.collision)
+end
+
+-- Exit has no boarding task. The network root remains at the safe spot.
+for _,sign in ipairs({-1,1}) do
+    local side=sign<0 and "LHS" or "RHS"
+    source={x=0,y=sign*1.55,z=10,["dyom:anim"]={b="ped",a="CAR_getout_"..side,
+        n=4,t=850,exitOffset={0,-sign*1.07}}}
+    handlers.onClientElementDataChange("dyom:anim")
+    for step=0,2 do
+        bones={[1]={0.3,sign*1.55,9.8}}
+        pose()
+        assert(math.abs(bones[1][2]*sign-(0.48+step*0.535))<0.061)
+        assert(source.y==sign*1.55 and bones[1][3]==9.8)
+        now=now+425
+    end
+    source["dyom:anim"]={b="ped",a="CAR_close_"..side,n=5,t=550,exitOffset={0,0}}
+    handlers.onClientElementDataChange("dyom:anim")
+    bones[1][1]=0.5
+    pose()
+    assert(math.abs(bones[1][1]-0.06)<0.001)
+    source["dyom:anim"]={b="ped",a="wave",n=6}
+    bones[1][1]=0.5
+    pose()
+    assert(bones[1][1]==0.5)
 end

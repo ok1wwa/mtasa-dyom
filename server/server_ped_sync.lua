@@ -20,7 +20,7 @@ local WAKE_AT = 125
 local rawSetPedAnimation = setPedAnimation
 local animSerial = 0
 
-function setPedAnimation(ped, ...)
+local function playAnimation(ped, exitOffset, ...)
     local ok = rawSetPedAnimation(ped, ...)
     if ok and isElement(ped) then
         local block, anim, time, loop, updatePosition, interruptable, freezeLast = ...
@@ -29,13 +29,17 @@ function setPedAnimation(ped, ...)
             DyomData.set(ped, "dyom:anim", {
                 b = block, a = anim, t = tonumber(time) or -1,
                 l = loop ~= false, u = updatePosition ~= false, i = interruptable ~= false, f = freezeLast ~= false,
-                s = getTickCount(), n = animSerial,
+                s = getTickCount(), n = animSerial, exitOffset = exitOffset,
             })
         elseif getElementData(ped, "dyom:anim") then
             DyomData.remove(ped, "dyom:anim")
         end
     end
     return ok
+end
+
+function setPedAnimation(ped, ...)
+    return playAnimation(ped,nil,...)
 end
 
 -- a spawn or a death ends whatever animation was stored
@@ -242,7 +246,7 @@ local function closeDoor(ped,car,seat,token,inside)
     if not token or not isElement(car) or doors[car][seat+2] ~= token then return end
     local clip = (inside and "CAR_closedoor_" or "CAR_close_") .. (seat%2==0 and "LHS" or "RHS")
     -- Some seated tasks reject animations. Always close the physical door.
-    if setPedAnimation(ped,"ped",clip,550,false,false,false,false) then
+    if playAnimation(ped,not inside and {0,0} or nil,"ped",clip,550,false,false,false,false) then
         local serial = animSerial
         if not inside then exiting[ped] = serial end
         setTimer(function()
@@ -316,7 +320,17 @@ function S.animateExit(ped,car,seat)
     if getVehicleType(car) ~= "Automobile" or seat > 3 then return end
     local token = openDoor(car,seat)
     local clip = seat%2==0 and "CAR_getout_LHS" or "CAR_getout_RHS"
-    if not setPedAnimation(ped,"ped",clip,850,false,false,false,false) then
+    -- The actor already stands at the safe exit spot. Start its visual
+    -- pose inside the car, using the actual exit side if a wall blocked it.
+    local offset = {0,0}
+    local m = getElementMatrix(car)
+    if m then
+        local x,y = getElementPosition(ped)
+        local across = (x-m[4][1])*m[1][1]+(y-m[4][2])*m[1][2]
+        local inward = math.min(1.4,math.max(0,math.abs(across)-0.48)) * (across<0 and 1 or -1)
+        offset = {inward*m[1][1],inward*m[1][2]}
+    end
+    if not playAnimation(ped,offset,"ped",clip,850,false,false,false,false) then
         shutDoor(car,seat,token)
         return
     end

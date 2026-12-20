@@ -81,16 +81,21 @@ local function moving(car)
     return vx*vx+vy*vy+vz*vz > 0.045^2
 end
 
-local function trackEntry(ped,poseOnly)
+local function trackDoorAnimation(ped,poseOnly)
     local board = getElementData(ped,"dyom:board") or getElementData(ped,"dyom:followBoard")
     local clip = getElementData(ped,"dyom:anim")
-    if type(board)~="table" or type(board.seat)~="number" or not clip or clip.b~="ped" or not isElement(board.vehicle)
-        or not isElementStreamedIn(ped) then return end
+    if not clip or clip.b~="ped" or not isElementStreamedIn(ped) then return end
+    if clip.exitOffset then
+        -- A late viewer sees the current exit spot without restarting the slide.
+        poses[ped] = {serial=clip.n,start=not poseOnly and getTickCount() or nil}
+        return
+    end
+    if type(board)~="table" or type(board.seat)~="number" or not isElement(board.vehicle) then return end
     local side = board.seat%2==0 and "LHS" or "RHS"
     local entering = clip.a=="CAR_getin_"..side
     if not entering and clip.a~="CAR_open_"..side then return end
     -- Each viewer evaluates GTA's skeleton locally, including co-op guests.
-    poses[ped] = clip.n
+    poses[ped] = {serial=clip.n}
     if poseOnly or not isElementSyncer(ped) then return end
     local car = board.vehicle
     local previous = entries[ped]
@@ -112,27 +117,37 @@ end
 addEventHandler("onClientElementDataChange",resourceRoot,function(key)
     if key=="dyom:anim" then
         poses[source] = nil
-        trackEntry(source)
+        trackDoorAnimation(source)
     end
 end)
 
 addEventHandler("onClientElementStreamIn",resourceRoot,function()
-    if getElementType(source)=="ped" then trackEntry(source,true) end
+    if getElementType(source)=="ped" then trackDoorAnimation(source,true) end
 end)
+
+local function smooth(t)
+    t = math.max(0,math.min(1,t))
+    return t*t*(3-2*t)
+end
 
 -- CAR_getin can carry the skeleton forward through the windscreen even
 -- with animation position updates disabled. Remove horizontal travel after
 -- GTA evaluates the pose. Translate every joint equally to keep the bend,
 -- hand reach and vertical motion, without changing the network position.
 local joints={0,1,2,3,4,5,6,7,8,21,22,23,24,25,26,31,32,33,34,35,36,41,42,43,44,51,52,53,54,201,301,302}
-local function alignPose(ped)
+local function alignPose(ped,pose,clip)
     local hx,hy,hz = getElementBonePosition(ped,1)
     if not hx then return end
     local x,y,z = getElementPosition(ped)
+    if (x-hx)^2+(y-hy)^2>4 or math.abs(z-hz)>1.5 then return end
+    if pose.start then
+        local remaining = 1-smooth((getTickCount()-pose.start)/clip.t)
+        x,y = x+clip.exitOffset[1]*remaining,y+clip.exitOffset[2]*remaining
+    end
     local dx,dy = x-hx,y-hy
     local distance = math.sqrt(dx*dx+dy*dy)
     -- Leave a little natural sway. Reject stale poses after streaming.
-    if distance<=0.06 or distance>2 or math.abs(z-hz)>1.5 then return end
+    if distance<=0.06 then return end
     local scale = 1-0.06/distance
     for _,bone in ipairs(joints) do
         local bx,by,bz = getElementBonePosition(ped,bone)
@@ -141,20 +156,15 @@ local function alignPose(ped)
 end
 
 addEventHandler("onClientPedsProcessed",root,function()
-    for ped,serial in pairs(poses) do
+    for ped,pose in pairs(poses) do
         local clip = isElement(ped) and getElementData(ped,"dyom:anim")
-        if not clip or clip.n~=serial or not isElementStreamedIn(ped) or isPedDead(ped) or getPedOccupiedVehicle(ped) then
+        if not clip or clip.n~=pose.serial or not isElementStreamedIn(ped) or isPedDead(ped) or getPedOccupiedVehicle(ped) then
             poses[ped] = nil
         elseif getElementBonePosition and setElementBonePosition then
-            alignPose(ped)
+            alignPose(ped,pose,clip)
         end
     end
 end)
-
-local function smooth(t)
-    t = math.max(0,math.min(1,t))
-    return t*t*(3-2*t)
-end
 
 addEventHandler("onClientPreRender",root,function()
     local now = getTickCount()
