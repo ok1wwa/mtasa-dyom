@@ -76,3 +76,29 @@ for seat=2,3 do
     speed=0
     assert(p.collision and (seat==2 and p.y < -1.6 or seat==3 and p.y==last))
 end
+
+-- The front passenger's clip carries the pelvis toward the bonnet. Both
+-- viewers should see the same correction without moving the network root.
+local bones={}
+function getElementBonePosition(_,id)
+    if bones[id] then return unpack(bones[id]) end
+end
+function setElementBonePosition(_,id,x,y,z) bones[id]={x,y,z} end
+local pose=handlers.onClientPedsProcessed
+for _,owner in ipairs({true,false}) do
+    function isElementSyncer() return owner end
+    source={x=0,y=0.5,z=10,collision=true,["dyom:board"]={vehicle={},seat=1},
+        ["dyom:anim"]={b="ped",a="CAR_getin_RHS",t=850,n=3}}
+    handlers.onClientElementDataChange("dyom:anim")
+    bones={[1]={-0.9,0.5,9.8},[5]={-1.1,0.6,10.3}}
+    pose()
+    assert(math.abs(bones[1][1]+0.06)<0.001 and math.abs(bones[5][1]+0.26)<0.001)
+    assert(bones[5][3]==10.3 and source.x==0 and source.collision~=owner)
+    pose()
+    assert(math.abs(bones[1][1]+0.06)<0.001)
+    source.car={}
+    bones[1][1]=-0.9
+    pose()
+    render()
+    assert(bones[1][1]==-0.9 and source.collision)
+end
