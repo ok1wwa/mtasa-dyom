@@ -289,7 +289,10 @@ function S.atDoor(ped,car,seat)
         local lateral = ((x-tx)*m[1][1]+(y-ty)*m[1][2])*side
         local along = (x-tx)*m[2][1]+(y-ty)*m[2][2]
         -- Allow wider bodywork, but never start from the adjacent row.
-        near = lateral >= -0.65 and lateral <= 1.25 and math.abs(along) <= 0.55 and math.abs(z-tz) < 1.5
+        local state = boarding[ped]
+        -- Only a passenger already entering this seat can move inside the sill.
+        local entering = state and state.car == car and state.seat == seat and not state.opening
+        near = lateral >= (entering and -1.30 or -0.65) and lateral <= 1.25 and math.abs(along) <= 0.55 and math.abs(z-tz) < 1.5
     else
         near = distance(ped,car) <= 3
     end

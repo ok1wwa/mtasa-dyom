@@ -63,6 +63,10 @@ assert(seats[2]["dyom:anim"].a=="CAR_open_LHS")
 now=now+350
 poll()
 assert(seats[2]["dyom:anim"].a=="CAR_getin_LHS" and not car[2])
+-- Only the active entry may cross the sill, on its own side.
+seats[2].x=-0.48
+assert(DyomPedSync.atDoor(seats[2],car,2))
+assert(not DyomPedSync.atDoor({x=-0.48,y=seats[2].y},car,2))
 now=now+700
 poll()
 assert(not car[2] and not car[3])

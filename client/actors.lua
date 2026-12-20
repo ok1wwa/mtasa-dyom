@@ -880,6 +880,9 @@ setTimer(function()
 end, 200, 0)
 
 addEventHandler("onClientElementDataChange",resourceRoot,function(key,old)
+    -- Stop the approach immediately, before the next 200 ms AI tick.
+    if key=="dyom:anim" and (getElementData(source,"dyom:board") or getElementData(source,"dyom:followBoard"))
+        and isElementSyncer(source) then idle(source) end
     -- The server can finish a route between AI ticks. Release movement before the next clip.
     if key == "dyom:actionStep" and type(old)=="table" and old.kind=="move" then
         local step = getElementData(source,key)
