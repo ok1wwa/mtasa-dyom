@@ -68,8 +68,8 @@ addEventHandler("dyom:playStarted", resourceRoot, function(_, _, name, _, author
             title.author = credit
             title.authorScale = math.min(title.scale * 0.60, sw * 0.77 * 0.85 / width)
             -- Pricedown includes generous vertical padding in its line height.
-            -- Leave room for descending letters like M without moving the title.
-            title.authorDrop = title.height * 0.03
+            -- Leave room for descending letters like M and y without moving the title.
+            title.authorDrop = title.height * 0.08
             title.authorOffset = dxGetFontHeight(title.authorScale, "pricedown") * 0.73 + title.authorDrop
             title.lineWidth = math.max(title.lineWidth, width * title.authorScale)
             title.height = title.height + title.authorOffset
@@ -195,7 +195,7 @@ local function drawMissionTitle(now, captionTop)
     end
     local alpha = 255 * math.min(1, age / 400, (6000 - age) / 800)
     local right = sw * 0.97
-    local bottom = sh - inset - math.min(sh * 0.035, 20) + (title.authorDrop or 0)
+    local bottom = sh - inset - math.min(sh * 0.035, 20) + math.min(title.authorDrop or 0, 12)
     -- Move above the caption stack only when the two regions intersect.
     if captionTop < sh - 60 and right - title.lineWidth < sw * 0.85
         and bottom - title.height < sh - 60 then

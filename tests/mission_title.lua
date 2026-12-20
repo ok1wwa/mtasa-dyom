@@ -47,7 +47,7 @@ local gold=draws[10]
 assert(#draws==20 and credit.text=="Mission Maker" and gold.text=="Rap Invasion")
 local baseline=480-480*0.035
 assert(credit.right==gold.right and credit.bottom<480)
-assert(math.abs(credit.bottom-baseline-dxGetFontHeight(gold.scale)*0.03)<0.001)
+assert(math.abs(credit.bottom-baseline-dxGetFontHeight(gold.scale)*0.08)<0.001)
 assert(math.abs(gold.bottom-baseline+dxGetFontHeight(credit.scale)*0.73)<0.001)
 assert(credit.scale==gold.scale*0.6 and credit.color[4]==gold.color[4])
 for i=1,3 do assert(credit.color[i]==210) end
@@ -122,4 +122,20 @@ for _,height in ipairs({1080,1440,2160}) do
     assert(#layers==10 and shadow[1]=="settop\ntext" and shadow[6][4]==140)
     for i=2,5 do assert(shadow[i]==layers[10][i]+offset) end
     assert(layers[9][6][4]==200 and layers[10][6][4]==200)
+end
+
+-- Keep the credit and its shadow on screen even at 4K.
+function dyomCutsceneTitleInset() return 0 end
+for _,height in ipairs({720,1080,1440,2160}) do
+    function guiGetScreenSize() return height*16/9,height end
+    function dxDrawText(_,_,_,_,bottom,_,scale)
+        assert(bottom <= height)
+        draws[#draws+1]={bottom=bottom,scale=scale}
+    end
+    dofile("client/hud.lua")
+    handlers["dyom:playStarted"](nil, {}, "Ay where is my gun?", false, "Blaze shady")
+    local author=render(now+500)
+    local name=draws[10]
+    local gap=author.bottom-name.bottom-dxGetFontHeight(author.scale)*0.73
+    assert(math.abs(gap-dxGetFontHeight(name.scale)*0.08)<0.001)
 end
