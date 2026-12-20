@@ -100,3 +100,21 @@ assert(#copies==3 and copies[1].setting==800 and copies[2].setting==400 and copi
 dyomPreviewTake(nil)
 for _,copy in ipairs(copies) do assert(copy.gone) end
 print("Draft and other Carrec vehicles share a start time and retain individual speeds.")
+
+copies={}
+local clock=200
+function dyomCarrecRecordingClock()
+    if clock then return owner,clock end
+end
+events.onClientPreRender()
+assert(#copies==2 and copies[1].setting==400 and copies[2].setting==1200)
+now=now+1000
+events.onClientPreRender()
+assert(copies[1].setting==400)
+clock=6000
+events.onClientPreRender()
+assert(copies[1].setting==4000 and copies[2].setting==4000)
+clock=nil
+events.onClientPreRender()
+assert(copies[1].gone and copies[2].gone)
+print("Live recording shows only other vehicles, respects pause and holds non-looping endpoints.")

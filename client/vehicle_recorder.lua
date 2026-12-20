@@ -251,6 +251,19 @@ local function finishSession(resultString, notifyServer)
     end
 end
 
+-- Use the take clock even if the ghost handler runs before frame capture.
+function dyomCarrecRecordingClock(now)
+    local s = session
+    if not s or s.preview or s.finishKey then return end
+    local elapsed = s.elapsedMs
+    if s.state == "recording" then
+        elapsed = elapsed + now - s.lastFrameTick
+    elseif s.state ~= "paused" then
+        return
+    end
+    return s.owner, elapsed * 100 / (tonumber(s.scale) or 100)
+end
+
 function dyomCarrecBusy()
     return session ~= nil
 end

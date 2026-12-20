@@ -117,19 +117,9 @@ local function vehicleSource(row, vehicleRow, interior, recordedOnly)
     end
 end
 
--- A paused take can be inspected before saving it to the mission.
-local draft = false
-function dyomPreviewTake(row,decoded,loop,owner,scale)
-    destroyGhosts()
-    signature = ""
-    draft = false
-    if not row then return false end
-    ghostVehicle(row,row.interior,decoded,nil,loop,0,(tonumber(scale) or 100)/100)
-    if #ghosts == 0 then return false end
-    draft = true
+local function addOtherVehicles(current)
     local mission = dyomEditorMission and dyomEditorMission()
     if mission then
-        local current = owner or row
         for _,car in ipairs(mission.vehicles or {}) do
             if car ~= current then vehicleSource(car,car,car.interior,true) end
         end
@@ -140,6 +130,20 @@ function dyomPreviewTake(row,decoded,loop,owner,scale)
             end
         end
     end
+end
+
+local liveOwner
+-- A paused take can be inspected before saving it to the mission.
+local draft = false
+function dyomPreviewTake(row,decoded,loop,owner,scale)
+    destroyGhosts()
+    signature = ""
+    draft, liveOwner = false, nil
+    if not row then return false end
+    ghostVehicle(row,row.interior,decoded,nil,loop,0,(tonumber(scale) or 100)/100)
+    if #ghosts == 0 then return false end
+    draft = true
+    addOtherVehicles(owner or row)
     -- Start every track on the same tick, after loading all the models.
     local now = getTickCount()
     for _,g in ipairs(ghosts) do g.t0 = now end
@@ -228,7 +232,7 @@ function dyomGhostIsOn() return enabled end
 function dyomGhostToggle(state)
     if state == nil then state = not enabled end
     enabled = state == true
-    if not enabled then destroyGhosts(); signature = "" end
+    if not enabled and not liveOwner and not draft then destroyGhosts(); signature = "" end
     updateButton()
     outputChatBox("[Route Ghost] " .. (enabled and "ON - translucent copies replay vehicle and actor routes." or "OFF."), 120, 220, 255)
     return enabled
@@ -266,13 +270,20 @@ local function moveAlong(g, now)
 end
 
 addEventHandler("onClientPreRender", root, function()
-    if not enabled and not draft then return end
     local now = getTickCount()
-    if not draft and (not (dyomEditorPreviewing and dyomEditorPreviewing()) or (dyomCarrecBusy and dyomCarrecBusy())) then
+    local owner, clock
+    if dyomCarrecRecordingClock then owner, clock = dyomCarrecRecordingClock(now) end
+    if liveOwner ~= owner then
+        destroyGhosts()
+        signature, liveOwner = "", owner
+        if owner then addOtherVehicles(owner) end
+    end
+    if not owner and not enabled and not draft then return end
+    if not owner and not draft and (not (dyomEditorPreviewing and dyomEditorPreviewing()) or (dyomCarrecBusy and dyomCarrecBusy())) then
         if #ghosts > 0 then destroyGhosts(); signature = "" end
         return
     end
-    if not draft and now - lastCheck > 500 then
+    if not owner and not draft and now - lastCheck > 500 then
         lastCheck = now
         local current = currentSignature()
         if current ~= signature then signature = current; build() end
@@ -281,8 +292,8 @@ addEventHandler("onClientPreRender", root, function()
         if isElement(g.element) then
             if g.decoded then
                 local dur = g.decoded.duration
-                local elapsed = (now - g.t0) * (g.scale or 1)
-                local t = g.loop and (elapsed % dur) or math.min(elapsed % (dur + PAUSE_MS), dur)
+                local elapsed = (clock or (now - g.t0)) * (g.scale or 1)
+                local t = g.loop and (elapsed % dur) or math.min(clock and elapsed or elapsed % (dur + PAUSE_MS), dur)
                 local x, y, z, rx, ry, rz, _, _, _, _, _, _, yaw, pitch = C.sample(g.decoded, t, nil)
                 setElementPosition(g.element, x, y, z, false)
                 setElementRotation(g.element, rx, ry, rz)
