@@ -38,7 +38,11 @@ end
 function dxDrawImage(x,y,w,h,tex)
     if tex=="client/ui/hud-sniper.svg" then rifles=rifles+1; return true end
     if tex.path=="client/ui/hud_scope.fx" then
-        assert(x==0 and y==0 and w==3440 and h==1440)
+        if w==1 then
+        assert(x==0 and y==0 and h==1 and color[1]==255 and v.compactDoorFade)
+        return true
+    end
+    assert(x==0 and y==0 and w==3440 and h==1440)
         scopes=scopes+1
         return true
     end
@@ -263,8 +267,13 @@ dofile("client/enex.lua")
 addEventHandler=hudHandler
 local before=renderFrame()
 local previousWrites=writes
-local opacity
+local opacity,gain
+DyomAudio={setDoorGain=function(value) gain=value end}
 function dxDrawRectangle(x,y,w,h,color)
+    if w==1 then
+        assert(x==0 and y==0 and h==1 and color[1]==255 and v.compactDoorFade)
+        return true
+    end
     assert(x==0 and y==0 and w==3440 and h==1440 and #frame==3)
     assert(color[1]==0 and color[2]==0 and color[3]==0)
     opacity=color[4]
@@ -276,13 +285,17 @@ local function fadingFrame(dt)
     assert(v.compactHud() and writes==previousWrites and resources==9)
     opacity=nil
     door.onClientRender()
+    assert(values.measureFade[1]==(opacity and 1 or 0))
+    assert(math.floor(255*(1-gain)+0.5)==(opacity or 0))
     return opacity
 end
 for i=1,2 do -- enter and leave, including a delayed server response
     door["dyom:doorFade"](false,450)
+    assert(fade[1]==false and fade[2]==0.45)
     for j=1,9 do assert(fadingFrame(50)==math.floor(255*j/9+0.5)) end
     assert(fadingFrame(300)==255)
     door["dyom:doorFade"](true,450)
+    assert(fade[1] and fade[2]==0.45 and gain==0)
     assert(fadingFrame(800)==255) -- streaming stall at the destination
     for j=1,8 do assert(fadingFrame(50)==math.floor(255*(9-j)/9+0.5)) end
     assert(fadingFrame(50)==nil)
@@ -291,7 +304,11 @@ door["dyom:doorFade"](false,450)
 assert(fadingFrame(450)==255)
 door["dyom:ended"]()
 door["dyom:doorFade"](true,450)
-assert(fadingFrame(50)==nil and fade[1]==nil)
+assert(fadingFrame(50)==nil and fade[1] and fade[2]==0 and gain==1)
+door["dyom:doorFade"](false,450)
+assert(fadingFrame(225)==128)
+door.onClientResourceStop()
+assert(gain==1 and not v.compactDoorFade and fade[1] and fade[2]==0)
 v.compactHud(false)
 -- The standard HUD still uses GTA's camera fade.
 door["dyom:doorFade"](false,450)

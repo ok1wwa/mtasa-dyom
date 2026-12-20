@@ -15,6 +15,11 @@ addEvent("dyom:doorFade",true)
 addEventHandler("dyom:doorFade",resourceRoot,function(visible,ms)
     if overlay or (not visible and DyomView.compact and not DyomView.doorFading) then
         overlay={elapsed=0,duration=math.max(ms,1),revealing=visible}
+        DyomView.compactDoorFade=true
+        overlay.gain=visible and 0 or 1
+        DyomAudio.setDoorGain(overlay.gain)
+        -- GTA's world mixer follows the native camera, independently of DYOM.
+        fadeCamera(visible,ms/1000)
         return
     end
     if visible and not DyomView.doorFading then return end -- mission already ended
@@ -24,8 +29,11 @@ addEventHandler("dyom:doorFade",resourceRoot,function(visible,ms)
 end,false)
 
 local function clearFade()
-    overlay=nil
-    if not DyomView.doorFading then return end
+    if not overlay and not DyomView.doorFading then return end
+    if overlay then
+        overlay,DyomView.compactDoorFade=nil,false
+        DyomAudio.setDoorGain(1)
+    end
     fadeInRemaining,DyomView.doorFading=nil,false
     fadeCamera(true,0)
 end
@@ -37,9 +45,14 @@ addEventHandler("onClientPreRender",root,function(dt)
     if overlay then
         -- Draw one fully black frame at the destination, even after a stall.
         if not overlay.revealing or overlay.drawn then
-            local step=overlay.revealing and math.min(dt,60) or dt
+            local step=overlay.revealing and math.min(dt*getGameSpeed(),60) or dt
             overlay.elapsed=math.min(overlay.duration,overlay.elapsed+step)
-            if overlay.revealing and overlay.elapsed>=overlay.duration then overlay=nil end
+            local progress=overlay.elapsed/overlay.duration
+            overlay.gain=overlay.revealing and progress or 1-progress
+            DyomAudio.setDoorGain(overlay.gain)
+            if overlay.revealing and overlay.elapsed>=overlay.duration then
+                overlay,DyomView.compactDoorFade=nil,false
+            end
         end
     elseif fadeInRemaining then
         -- GTA caps its simulation step. A streaming stall must not end the
@@ -167,8 +180,7 @@ end)
 -- Composite after the scaled radar, status panel and doorway prompt.
 addEventHandler("onClientRender",root,function()
     if not overlay then return end
-    local progress=overlay.elapsed/overlay.duration
-    local opacity=overlay.revealing and 1-progress or progress
+    local opacity=1-overlay.gain
     dxDrawRectangle(0,0,sw,sh,tocolor(0,0,0,math.floor(255*opacity+0.5)))
     overlay.drawn=true
 end,true,"low-100")

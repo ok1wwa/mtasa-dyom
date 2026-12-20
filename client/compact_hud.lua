@@ -2,6 +2,7 @@
 -- Compare the two frames only in the HUD corners, before DYOM draws its UI.
 local sw,sh = guiGetScreenSize()
 local scene,hud,effect,ready,verticalStretch
+local measuringFade
 local clock,fist,sniper,unit
 local disc,ring,scope,ringSize,ringLeft,ringTop
 local scaleX,scaleY,radarX
@@ -118,7 +119,12 @@ local function captureScene()
         return
     end
     ready = dxUpdateScreenSource(scene,true)
-    if ready then captureComponents() end
+    if ready then
+        captureComponents()
+        -- GTA darkens the scene between captures. Sample its actual gain
+        -- from a white corner pixel, overwritten by the help panel pass.
+        measuringFade=DyomView.compactDoorFade and dxDrawRectangle(0,0,1,1,tocolor(255,255,255)) or false
+    end
 end
 
 local function drawHud()
@@ -128,6 +134,7 @@ local function drawHud()
     restoreComponents()
     if DyomView.doorFading then return end
     if dxUpdateScreenSource(hud,true) then
+        dxSetShaderValue(effect,"measureFade",measuringFade and 1 or 0)
         for _,box in ipairs(corners) do
             -- Match the shader bounds to whole destination pixels.
             local x,y=box[1],box[2]

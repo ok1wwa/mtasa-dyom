@@ -11,6 +11,7 @@ local YOUTUBE_DOMAINS = {"www.youtube.com","youtube.com","www.youtube-nocookie.c
     "i.ytimg.com","ytimg.com","googlevideo.com","www.google.com","google.com","www.gstatic.com","gstatic.com"}
 local MAX_BROWSERS = 3
 local handles = {}
+local doorGain = 1
 
 local function clamp01(value) return math.max(0,math.min(1,value)) end
 
@@ -35,15 +36,29 @@ local function effective(h)
     return volume
 end
 
+-- Keep transient doorway attenuation out of stored volumes and replay cues.
+local function outputVolume(h,volume)
+    return h.preview and volume or volume*doorGain
+end
+
 local function apply(h)
     if isElement(h.sound) then
         local volume=effective(h)
-        setSoundVolume(h.sound,volume)
+        setSoundVolume(h.sound,outputVolume(h,volume))
         if DyomReplay and DyomReplay.missionSoundChanged then
             DyomReplay.missionSoundChanged(h,volume)
         end
     elseif isElement(h.browser) and setBrowserVolume then
-        setBrowserVolume(h.browser,effective(h))
+        setBrowserVolume(h.browser,outputVolume(h,effective(h)))
+    end
+end
+
+function A.setDoorGain(gain)
+    gain=clamp01(gain)
+    if gain==doorGain then return end
+    doorGain=gain
+    for h in pairs(handles) do
+        if not h.preview then apply(h) end
     end
 end
 

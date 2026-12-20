@@ -23,3 +23,28 @@ commands.dyomsfx(nil,"reset")
 finish()
 assert(messages[#messages]:find("5 s: 0") and resets==2 and DyomAudio.globalMuted)
 print("GTA sound diagnostics, cleanup and explicit reset passed.")
+
+-- A door fade affects current and newly opened mission sounds, without
+-- changing the stored mix, previews, replay volume or independent mutes.
+DyomAudio.globalMuted=false
+DyomOptions={audioFileId=function() end,youtubeId=function() end}
+function playSound() return {} end
+function isElement(e) return type(e)=="table" end
+function setSoundVolume(sound,value) sound.volume=value end
+DyomReplay={missionSoundChanged=function(h,v) h.replayVolume=v end}
+local a=DyomAudio
+local music=a.open{url="music.ogg",volume=80}
+local preview=a.open{url="preview.ogg",volume=50,preview=true}
+a.setDoorGain(0.5)
+assert(music.sound.volume==0.4 and music.replayVolume==0.8 and preview.sound.volume==0.5)
+a.setDoorGain(0)
+local effect=a.open{url="effect.ogg",volume=60}
+assert(effect.sound.volume==0 and music.sound.volume==0)
+a.setSilenced(effect,true)
+a.setVolume(music,30)
+a.setDoorGain(1)
+assert(music.sound.volume==0.3 and effect.sound.volume==0)
+a.globalMuted=true
+a.setDoorGain(0)
+a.setDoorGain(1)
+assert(music.sound.volume==0 and preview.sound.volume==0.5)
