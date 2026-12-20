@@ -56,6 +56,9 @@ Menu główne, kooperacja i powtórki
 - W zakładkach Graj w misje i Moje misje wyszukasz misje po nazwie
   lub autorze. Strony zmienisz strzałkami. Wybierz wiersz i kliknij
   akcję. Usunięcie misji wymaga potwierdzenia.
+- W DYOM Legacy gracze i aktorzy ze skinem 0 (CJ) dostają losową górę,
+  spodnie i buty przy każdym nowym podejściu. Po powrocie do sesji lub
+  wznowieniu od punktu kontrolnego zachowują swój strój.
 - Tryb śniegu znajdziesz w DYOM Legacy, w /dyomlegacy oraz w lobby
   kooperacji Legacy. Wybór gospodarza obowiązuje całą drużynę, również
   w losowych misjach online. Po wyjściu z sesji gość odzyskuje własne

@@ -1228,8 +1228,41 @@ local function removeRouteDriver(s, vehicle)
     if isElement(driver) then destroyElement(driver) end
 end
 
+-- Legacy .dat files have no CJ wardrobe. Pick only wearable pieces, excluding
+-- bare body textures and underwear. Player numbers survive co-op reconnects.
+local function cjOutfit(s,key,clothes)
+    if not s.legacy or (clothes and clothes~="") then return D.clothing(clothes or "") end
+    s.cjOutfits=s.cjOutfits or {}
+    if not s.cjOutfits[key] then
+        local function pick(slot,choices)
+            local piece=choices[math.random(#choices)]
+            return {slot,piece[1],piece[2]}
+        end
+        s.cjOutfits[key]={
+            pick(0,{{"vest","vest"},{"vestblack","vest"},{"tshirtwhite","tshirt"},
+                {"tshirtblunts","tshirt"},{"tshirtprored","tshirt"},{"shirtbplaid","shirtb"},
+                {"shirtablue","shirta"},{"hoodyarockstar","hoodya"},{"denimfade","denim"},
+                {"bballjackrstar","bbjack"},{"sweatrstar","sweat"},{"shirtbgang","shirtb"}}),
+            pick(2,{{"jeansdenim","jeans"},{"denimsgang","jeans"},{"worktrgrey","worktr"},
+                {"worktrkhaki","worktr"},{"chinosblack","chinosb"},{"chinosblue","chinosb"},
+                {"tracktr","tracktr"},{"tracktrwhstr","tracktr"}}),
+            pick(3,{{"sneakerbincblk","sneaker"},{"sneakerprowht","sneaker"},
+                {"sneakerbincblu","sneaker"},{"convproblk","conv"},{"hitop","bask1"},{"bask1eris","bask1"}})
+        }
+    end
+    return s.cjOutfits[key]
+end
+
+local function dressPlayer(s,p)
+    for slot=0,17 do if getPedClothes(p,slot) then removePedClothes(p,slot) end end
+    for _,item in ipairs(cjOutfit(s,s.playerNumbers[p],s.m.player.clothes)) do
+        if not addPedClothes(p,item[2],item[3],item[1]) then return false end
+    end
+    return true
+end
+
 local randomActorWeapons = {22,24,25,29,30,31,32,33}
-local function startActor(s, data)
+local function startActor(s, data, id)
     if data.randomSkin or data.randomWeapon then
         local copy = {}
         for key,value in pairs(data) do copy[key] = value end
@@ -1262,8 +1295,8 @@ local function startActor(s, data)
     end
     local ped = track(s,s.all,createPed(data.model,px,py,pz,prot),data.interior)
     if not ped then return nil end
-    if data.model==0 and data.clothes and data.clothes~="" then
-        for _,item in ipairs(D.clothing(data.clothes)) do
+    if data.model==0 then
+        for _,item in ipairs(cjOutfit(s,s.m.peds[id],data.clothes)) do
             addPedClothes(ped,item[2],item[3],item[1])
         end
     end
@@ -2993,6 +3026,7 @@ function beginObjective(s)
                 if (o.skin or -1) >= 0 and s.m.player.customModel then DyomData.remove(player,"dyom:missionModel") end
                 if (o.skin or -1) >= 0 and getElementModel(player) ~= o.skin then
                     setElementModel(player,o.skin)
+                    if s.legacy and o.skin==0 then dressPlayer(s,player) end
                 end
                 if (o.teleportWeapon or 0) > 0 then giveWeapon(player,o.teleportWeapon,o.teleportAmmo or 100,true) end
                 if (o.teleportHealth or 0) > 0 then setElementHealth(player,o.teleportHealth) end
@@ -3722,13 +3756,8 @@ local function spawnParticipant(s,p,offset)
     for _, id in ipairs(D.statDriving) do setPedStat(p,id,D.skillPresets[pl.drivePreset] or pl.drive) end
     for _, id in ipairs(D.statSkills) do setPedStat(p,id,D.skillPresets[pl.shootPreset] or pl.shoot) end
     setPedWalkingStyle(p,pl.walk)
-    if skin == 0 then
-        for slot=0,17 do if getPedClothes(p,slot) then removePedClothes(p,slot) end end
-        for _, item in ipairs(D.clothing(pl.clothes)) do
-            if not addPedClothes(p,item[2],item[3],item[1]) then
-                return false,"Unknown CJ clothing texture or model."
-            end
-        end
+    if skin==0 and not dressPlayer(s,p) then
+        return false,"Unknown CJ clothing texture or model."
     end
     if pl.weapon > 0 and pl.ammo > 0 then giveWeapon(p,pl.weapon,pl.ammo,true) end
     for _,weapon in ipairs(D.equipmentWeapons(pl.weapons)) do giveWeapon(p,weapon[1],weapon[2],false) end
@@ -3801,9 +3830,10 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
     for i,guest in ipairs(participants) do
         playerNumbers[guest] = running[p] and running[p].playerNumbers[guest] or i+1
     end
-    local prev,guestPrevious,guestSkins,dropped
+    local prev,guestPrevious,guestSkins,dropped,cjOutfits
     if running[p] then
         local old = running[p]
+        if point then cjOutfits=old.cjOutfits end
         prev,guestPrevious,guestSkins,dropped = old.prev,old.guestPrevious,old.guestSkins,old.dropped
         revealGuests(old)
         for _,guest in ipairs(old.members) do
@@ -3834,6 +3864,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
         end
     end
     s.draftTest=draftTest==true and not pays and #participants==0
+    s.cjOutfits=cjOutfits
     s.teleportSkin=point and point.teleportSkin
     running[p] = s
     local skinPool = {}

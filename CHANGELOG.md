@@ -14,6 +14,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Changed
 
+- DYOM Legacy gives each CJ player and actor a random top, trousers and shoes on each new run. Checkpoint retries and co-op reconnects keep the outfit.
 - The editor starts on Grove Street at (2488.550, -1668.836, 13.344). The Player tab calls the starting weapon **Main weapon**.
 - Interior arrows move 8 cm up and down every 2.4 seconds. The interaction point stays fixed.
 - Fly mode automatically faces the direction of travel and plays the skydive animation during normal flight.
