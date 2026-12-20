@@ -29,14 +29,17 @@ local function chunks(data, first, last)
 end
 
 -- frame index -> name (FrameName extensions, one extension per frame after the frame list's struct)
-local function frameNames(data, frameList)
+local function frameNames(data, frameList, visit)
     local names, inner = {}, chunks(data, frameList[5], frameList[6])
     if not inner then return names end
     local index = 0
     for _, c in ipairs(inner) do
         if c[1] == EXTENSION then
             for _, e in ipairs(chunks(data, c[5], c[6]) or {}) do
-                if e[1] == FRAMENAME then names[index] = data:sub(e[5], e[6]):lower() end
+                if e[1] == FRAMENAME then
+                    names[index] = data:sub(e[5], e[6]):lower()
+                    if visit then visit(names[index], e[5]) end
+                end
             end
             index = index + 1
         end
@@ -77,12 +80,41 @@ function DyomDff.withoutFlash(data)
     return data:sub(1, 4) .. pack32(#body) .. data:sub(9, 12) .. body .. data:sub(13 + size), removed
 end
 
--- a weapon .dff file ready for an object model: the data without the flash, or the path itself
-function DyomDff.weaponData(path)
+local function modelData(path, transform)
     local file = fileOpen(path, true)
     if not file then return path end
     local data = fileRead(file, fileGetSize(file))
     fileClose(file)
-    local stripped = DyomDff.withoutFlash(data)
-    return stripped or path
+    return transform(data) or path
+end
+
+function DyomDff.weaponData(path)
+    return modelData(path, DyomDff.withoutFlash)
+end
+
+-- GTA clones the road wheel onto wheel_lm_dummy and wheel_rm_dummy, then
+-- hides both only on ID 432. A dynamic skin must not request those clones.
+-- Rename just the two frame tags, preserving all offsets and track meshes.
+function DyomDff.withoutRhinoMiddleWheels(data)
+    if type(data) ~= "string" or #data < 12 or u32(data, 1) ~= CLUMP then return end
+    local last = 12 + u32(data, 5)
+    if last > #data then return end
+    local result, first = {}, 1
+    for _, part in ipairs(chunks(data, 13, last) or {}) do
+        if part[1] == FRAMELIST then
+            frameNames(data, part, function(name, at)
+                if name:match("^wheel_[lr]m_dummy%z*$") then
+                    result[#result+1] = data:sub(first, at-1) .. "spare"
+                    first = at+5
+                end
+            end)
+        end
+    end
+    if first == 1 then return end
+    result[#result+1] = data:sub(first)
+    return table.concat(result)
+end
+
+function DyomDff.rhinoData(path)
+    return modelData(path, DyomDff.withoutRhinoMiddleWheels)
 end

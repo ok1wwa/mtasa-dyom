@@ -78,6 +78,8 @@ local function sample(only,t)
     clip.duration = t
     local dim = getElementDimension(localPlayer)
     local function capture(e,kind, options)
+        if kind=="object" and DyomWeaponVariants and DyomWeaponVariants.isHandProp(e) then return end
+        if kind=="vehicle" and DyomRhino and DyomRhino.isVisual(e) then return end
         if kind~="rocket" and getElementDimension(e) ~= dim then return end
         local x,y,z = getElementPosition(e)
         if not x then return end
@@ -92,7 +94,11 @@ local function sample(only,t)
         local model=kind=="rocket" and 345 or DyomMissionModels and DyomMissionModels.base(e) or getElementModel(e)
         local f = {t=t,x=x,y=y,z=z,rx=rx or 0,ry=ry or 0,rz=rz or 0,model=model,
             interior=kind=="rocket" and s.rockets[e] or getElementInterior(e),
-            alpha=kind=="rocket" and 255 or getElementAlpha(e),shot=s.shot or false}
+            alpha=kind=="rocket" and 255 or DyomRhino and DyomRhino.originalAlpha(e) or getElementAlpha(e),shot=s.shot or false}
+        if kind~="rocket" and DyomMissionModels then
+            local variant,base=DyomMissionModels.captureModel(clip,e,nil,kind)
+            f.variant,f.model=variant,base or model
+        end
         if kind == "rocket" then
             -- Object 345 follows the sampled tangent, even before GTA updates projectile rotation.
             local track=clip.tracks[id]
@@ -105,6 +111,7 @@ local function sample(only,t)
                 if prev and #track==1 then prev.rx,prev.ry,prev.rz=f.rx,f.ry,f.rz end
             elseif prev then f.rx,f.ry,f.rz=prev.rx,prev.ry,prev.rz end
         elseif kind == "vehicle" then
+            if model==432 then f.yaw,f.pitch=getVehicleTurretPosition(e) end
             f.engine,f.lights = getVehicleEngineState(e),getVehicleOverrideLights(e)
             f.broken = s.wrecks[e] or isVehicleBlown(e) or false
             local track=clip.tracks[id]
@@ -131,6 +138,11 @@ local function sample(only,t)
         elseif kind~="rocket" and kind~="pickup" then
             if f.model==0 then f.look=appearance(e,clip.tracks[id]) end
             f.item = getPedWeapon(e) or 0
+            if f.item>0 and DyomMissionModels then
+                f.weaponVariant=DyomMissionModels.captureModel(clip,e,f.item)
+                local stat=DyomOptions.dualStats[f.item]
+                if stat then f.skill=getPedStat(e,stat) end
+            end
             local action = s.actions[e]
             f.action = action and action.untilTime>=t and action.name or false
             if not f.action and getPedControlState(e,"fire") then

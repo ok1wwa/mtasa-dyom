@@ -40,6 +40,11 @@ local function lookup(token,ext,digest)
     fileDelete(path)
 end
 
+function A.cached(token,expected)
+    local ext,digest=tokenParts(token)
+    if ext and ext==expected then return lookup(token,ext,digest) end
+end
+
 local pump
 local function finish(token,path,reason)
     if not active or active.token ~= token then return end

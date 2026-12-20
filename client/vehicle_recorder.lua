@@ -221,15 +221,26 @@ local function captureFrame(vehicle, elapsedMs)
     end
 
     local frame = { elapsedMs, x, y, z, rx, ry, rz, vx, vy, vz, steer, flags }
-    if session.rhino then
+    if session.aircraft == C.HYDRA then
+        frame[13] = getVehicleAdjustableProperty(vehicle) or 0
+    elseif session.rhino then
         frame[13], frame[14] = getVehicleTurretPosition(vehicle)
     end
     return frame
 end
 
+local function stopPreview(s)
+    if s.preview then
+        dyomPreviewTake(nil)
+        s.preview = false
+    end
+end
+
 local function finishSession(resultString, notifyServer)
     local s = session
     if not s then return end
+    stopPreview(s)
+    if s.vehicle and s.spec.customModel then DyomMissionModels.unbindVehicle(s.vehicle) end
     session = nil
 
     toggleControl("enter_exit", s.enterExitEnabled)
@@ -239,6 +250,19 @@ local function finishSession(resultString, notifyServer)
     if s.onDone then
         s.onDone(resultString)
     end
+end
+
+-- Use the take clock even if the ghost handler runs before frame capture.
+function dyomCarrecRecordingClock(now)
+    local s = session
+    if not s or s.preview or s.finishKey then return end
+    local elapsed = s.elapsedMs
+    if s.state == "recording" then
+        elapsed = elapsed + now - s.lastFrameTick
+    elseif s.state ~= "paused" then
+        return
+    end
+    return s.owner, elapsed * 100 / (tonumber(s.scale) or 100)
 end
 
 function dyomCarrecBusy()
@@ -262,6 +286,8 @@ function dyomStartVehicleRecord(vehicleSpec, opts, onDone)
         state = "pending", -- "pending" -> "ready" -> "recording" -> "paused"
         vehicle = nil,
         spec = vehicleSpec,
+        owner = opts.owner or vehicleSpec,
+        scale = opts.scale or vehicleSpec.routeScale,
         label = opts.label or "Vehicle route",
         loop = opts.loop == true,
         onDone = onDone,
@@ -280,7 +306,11 @@ addEvent("dyom:recReady", true)
 addEventHandler("dyom:recReady", resourceRoot, function(vehicle)
     if not session then return end
     session.vehicle = vehicle
+    if session.spec.customModel then DyomMissionModels.carrecVehicle(vehicle,session.spec) end
     session.rhino = tonumber(session.spec.model) == C.RHINO
+    local model = tonumber(session.spec.model)
+    session.aircraft = C.isArmedAircraft(model) and model or nil
+    session.events, session.rockets = {}, {}
     session.shotCount = 0
     session.state = "ready"
     session.frames = {}
@@ -336,9 +366,11 @@ local function toggleRecording()
         if #s.frames < C.MAX_FRAMES then
             s.frames[#s.frames + 1] = captureFrame(s.vehicle, s.elapsedMs)
         end
+        s.rockets = {}
         s.state = "paused"
         say("Recording paused. Press [R] to resume or [Enter] to save.")
     elseif s.state == "paused" then
+        stopPreview(s)
         s.state = "recording"
         s.lastFrameTick = now
         s.lastSampleTick = now
@@ -361,7 +393,7 @@ local function saveRecording(key)
         say("Drive for a moment first (press [R] to start recording) or press [" .. dyomEditorMenuKey():upper() .. "] to cancel.")
         return
     end
-    local encoded, err = C.encode(s.frames)
+    local encoded, err = C.encode(s.frames,s.aircraft,s.events)
     if not encoded then
         say(err or "Could not encode route.")
         return
@@ -379,8 +411,10 @@ end
 local function resetRecording()
     local s = session
     if not s or s.state == "pending" then return end
+    stopPreview(s)
     s.state = "ready"
-    s.shotCount, s.lastShot = 0, nil
+    s.events, s.rockets = {}, {}
+    s.shotCount, s.lastShot, s.lastBullet = 0, nil, nil
     s.frames = {}
     s.elapsedMs = 0
     triggerServerEvent("dyom:recReset", resourceRoot)
@@ -396,6 +430,15 @@ addEventHandler("onClientKey", root, function(key, down)
     if key == "r" then
         cancelEvent()
         toggleRecording()
+    elseif key == "g" and (session.state == "recording" or session.state == "paused") then
+        cancelEvent()
+        local s = session
+        if s.preview then return stopPreview(s) end
+        if s.state == "recording" then toggleRecording() end
+        local raw,err = C.encode(s.frames,s.aircraft,s.events)
+        local decoded = raw and C.decode(raw)
+        if not decoded then return say(err or "Record a longer route first.") end
+        s.preview = dyomPreviewTake(s.spec,decoded,s.loop,s.owner,s.scale)
     elseif key == "enter" or key == "num_enter" then
         cancelEvent()
         saveRecording(key)
@@ -409,10 +452,84 @@ addEventHandler("onClientKey", root, function(key, down)
     end
 end)
 
+local function activeFlight(s)
+    return s and s.aircraft and s.state=="recording" and getPedOccupiedVehicle(localPlayer)==s.vehicle
+end
+
+local function flightTime(s)
+    return math.min(C.MAX_DURATION_MS,s.elapsedMs+getTickCount()-s.lastFrameTick)
+end
+
+addEventHandler("onClientProjectileCreation",root,function(creator)
+    local s=session
+    if not activeFlight(s) or s.aircraft==C.SEA_SPARROW or (creator~=localPlayer and creator~=s.vehicle) then return end
+    local weapon=getProjectileType(source)
+    if weapon~=19 and weapon~=20 then return end
+    local x,y,z=getElementPosition(source)
+    s.rockets[source]={launch=flightTime(s),sx=x,sy=y,sz=z,x=x,y=y,z=z}
+end)
+
+local function rocketImpact(s,x,y,z,kind)
+    if kind~=2 and kind~=3 then return end
+    local best,dist=nil,120^2
+    for projectile,r in pairs(s.rockets) do
+        if isElement(projectile) then r.x,r.y,r.z=getElementPosition(projectile) end
+        local d=(x-r.x)^2+(y-r.y)^2+(z-r.z)^2
+        if d<dist then best,dist=projectile,d end
+    end
+    if not best then return end
+    local r=s.rockets[best]
+    s.rockets[best]=nil
+    r.time,r.kind,r.x,r.y,r.z=flightTime(s),kind,x,y,z
+    s.events[#s.events+1]=r
+    s.shotCount=#s.events
+end
+
+local function gunShot(s,t,x,y,z,estimated)
+    -- Replace a fallback ray if the native hit arrives on the next frame.
+    if s.lastShot and t-s.lastShot < C.gunInterval[s.aircraft]*0.75 then
+        local prev=s.lastBullet
+        if prev and prev.estimated and not estimated then
+            prev.x,prev.y,prev.z,prev.estimated=x,y,z,false
+        end
+        return
+    end
+    s.lastBullet={time=t,kind=0,x=x,y=y,z=z,estimated=estimated}
+    s.events[#s.events+1]=s.lastBullet
+    s.lastShot,s.shotCount=t,#s.events
+end
+
+-- Prefer native hits, including auto-aim. The control sample also covers
+-- firing into empty space and clients without the vehicle hit event.
+addEventHandler("onClientVehicleWeaponHit",root,function(weapon,_,x,y,z)
+    local s=session
+    if activeFlight(s) and source==s.vehicle and C.gunInterval[s.aircraft] and (weapon==31 or weapon==38) then
+        gunShot(s,flightTime(s),x,y,z)
+    end
+end)
+
+local function sampleFlight(s)
+    for projectile,r in pairs(s.rockets) do
+        if s.elapsedMs-r.launch>15000 then s.rockets[projectile]=nil
+        elseif isElement(projectile) then r.x,r.y,r.z=getElementPosition(projectile) end
+    end
+    local interval=C.gunInterval[s.aircraft]
+    if not interval or (s.lastShot and s.elapsedMs-s.lastShot<interval)
+        or not getPedControlState(localPlayer,"vehicle_secondary_fire") then return end
+    local m=getElementMatrix(s.vehicle)
+    local x,y,z=C.gunOrigin(s.vehicle)
+    local tx,ty,tz=x+200*m[2][1],y+200*m[2][2],z+200*m[2][3]
+    local hit,hx,hy,hz=processLineOfSight(x,y,z,tx,ty,tz,true,true,true,true,true,false,false,false,s.vehicle)
+    gunShot(s,s.elapsedMs,hit and hx or tx,hit and hy or ty,hit and hz or tz,true)
+end
+
 -- GTA resolves the Rhino cannon immediately. Record the confirmed explosion
 -- (including auto-aim and collisions), not a held button during reload.
 addEventHandler("onClientExplosion", root, function(x, y, z, kind)
     local s = session
+    if activeFlight(s) and (source==localPlayer or source==s.vehicle) then
+        return rocketImpact(s,x,y,z,kind)
+    end
     if not s or not s.rhino or s.state ~= "recording" or kind ~= C.TANK_EXPLOSION then return end
     if C.playingShot or (source ~= localPlayer and source ~= s.vehicle)
         or getPedOccupiedVehicle(localPlayer) ~= s.vehicle then return end
@@ -454,11 +571,13 @@ addEventHandler("onClientPreRender", root, function()
         return
     end
 
+    if s.aircraft then sampleFlight(s) end
     if now - s.lastSampleTick >= C.SAMPLE_MS then
         local frame = captureFrame(s.vehicle, s.elapsedMs)
         local prev = s.frames[#s.frames]
         local speedSq = frame[8] * frame[8] + frame[9] * frame[9] + frame[10] * frame[10]
         local sameInputs = prev and math.abs(frame[11] - prev[11]) < 0.05 and frame[12] == prev[12]
+        if s.aircraft == C.HYDRA and sameInputs then sameInputs = frame[13]==prev[13] end
         if s.rhino and sameInputs then
             sameInputs = math.abs(frame[13]-prev[13]) < 0.001 and math.abs(frame[14]-prev[14]) < 0.001
         end
@@ -524,7 +643,8 @@ addEventHandler("onClientRender", root, function()
             statusColor = tocolor(255, 210, 80, 255)
         end
 
-        if s.rhino then statusText = statusText .. ("  |  Shots: %d"):format(s.shotCount) end
+        if s.preview then statusText = "GHOST PREVIEW  |  " .. statusText end
+        if s.rhino or s.aircraft then statusText = statusText .. ("  |  Shots: %d"):format(s.shotCount) end
         outlined(statusText, 0, 24, sw, 58, statusColor, 1.4, "default-bold", "center", "top")
 
         local extra = ""
@@ -534,7 +654,7 @@ addEventHandler("onClientRender", root, function()
             extra = (" | Distance to loop start: %.1fm"):format(d)
         end
         outlined(
-            "[R] Start / Pause   |   [Enter] Save & Finish   |   [Backspace] Reset to Start   |   [" .. dyomEditorMenuKey():upper() .. "] Cancel" .. extra,
+            "[R] Start / Pause   |   [G] Ghost Preview   |   [Enter] Save & Finish   |   [Backspace] Reset to Start   |   [" .. dyomEditorMenuKey():upper() .. "] Cancel" .. extra,
             0, sh - 66, sw, sh - 22, tocolor(255, 255, 255, 255), 1.1, "default-bold", "center", "bottom"
         )
         return

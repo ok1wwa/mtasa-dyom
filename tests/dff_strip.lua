@@ -39,3 +39,11 @@ assert(DyomDff.withoutFlash(weapon("Muzzle_01")), "a frame named muzzle... is a 
 assert(DyomDff.withoutFlash(weapon("sight")) == nil, "nothing to take out: the file is used as it is")
 assert(DyomDff.withoutFlash("not a dff") == nil and DyomDff.withoutFlash(original:sub(1,60)) == nil, "damaged data is left alone")
 print("DFF strip: weapon muzzle flashes taken out, the gun kept, other files untouched passed.")
+
+local rhino = weapon("wheel_lm_dummy\0") .. "wheel_rm_dummy"
+local fixed = assert(DyomDff.withoutRhinoMiddleWheels(rhino))
+assert(#fixed == #rhino and fixed == rhino:gsub("wheel_lm_dummy","spare_lm_dummy"))
+assert(DyomDff.withoutRhinoMiddleWheels(weapon("wheel_rm_dummy")))
+assert(not DyomDff.withoutRhinoMiddleWheels(weapon("wheel_rf_dummy")))
+assert(not DyomDff.withoutRhinoMiddleWheels(rhino:sub(1,80)))
+print("Rhino middle wheel frame names changed without touching other data.")

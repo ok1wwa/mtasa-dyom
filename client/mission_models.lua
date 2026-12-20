@@ -4,9 +4,13 @@ DyomMissionModels = {}
 local M,A=DyomMissionModels,DyomMissionAssets
 local key,catalog,run,loading,lastScan
 local slots,requests,assigned={},{},setmetatable({},{__mode="k"})
+local localVehicles={}
+-- Reverse lookup for a live local model even if the element binding is absent.
+local visualModels={}
 local slotKey=DyomOptions.modelKey
 
 local function free(slot)
+    if slot.rhino then DyomRhino.unregister(slot.id) end
     if slot.id then engineRestoreModel(slot.id) end
     if isElement(slot.dff) then destroyElement(slot.dff) end
     if isElement(slot.txd) then destroyElement(slot.txd) end
@@ -18,6 +22,7 @@ end
 -- A new load always gets a different ID while the previous one is retiring.
 local retiring={}
 local function retire(slot)
+    visualModels[slot.id]=nil
     if slot.weapon then DyomWeaponVariants.clear(slot) end
     retiring[slot.id]=slot
     slot.frames=2
@@ -51,18 +56,24 @@ end)
 local function restore(e)
     local slot=assigned[e]
     assigned[e]=nil
+    if slot and slot.rhino then DyomRhino.remove(e) end
     if slot and isElement(e) and getElementModel(e)==slot.id then setElementModel(e,slot.base) end
 end
 
-function M.release()
+function M.release(refresh)
     requests={}
+    for e,binding in pairs(localVehicles) do
+        if binding.key then
+            M.unbindVehicle(e,refresh)
+        end
+    end
     DyomWeaponVariants.clear()
     for e in pairs(assigned) do restore(e) end
     for _,slot in pairs(slots) do retire(slot) end
     slots={}
 end
 
-local function install(dir,base,txd,dff)
+local function install(dir,base,txd,dff,variant)
     local slot={base=base,weapon=dir=="weapons"}
     if slot.weapon then
         if not DyomWeaponVariants.prepare(slot) then return end
@@ -75,10 +86,133 @@ local function install(dir,base,txd,dff)
     if not slot.id then return end
     slot.txd=engineLoadTXD(txd)
     if slot.txd and engineImportTXD(slot.txd,slot.id) then
+        if dir=="vehicles" and base==432 then
+            slot.rhino=true
+            DyomRhino.register(slot.id,variant)
+            dff=DyomDff.rhinoData(dff)
+        end
         slot.dff=engineLoadDFF(dff)
         if slot.dff and engineReplaceModel(slot.dff,slot.id) then return slot end
     end
     free(slot)
+end
+
+-- Carrec and replay vehicles have no server mission tag. Keep their bindings
+-- separate from the run, including across MTA stream-out/stream-in.
+local function applyLocal(e,binding)
+    if not isElement(e) then return end
+    local slot=binding.slot or slots[binding.key]
+    if not slot or getElementModel(e)~=slot.base then return end
+    if slot.rhino then DyomRhino.apply(e,slot.id)
+    else setElementModel(e,slot.id) end
+end
+
+function M.unbindVehicle(e,keepBinding)
+    local binding=localVehicles[e]
+    if not binding then return end
+    if not keepBinding then localVehicles[e]=nil end
+    local slot=binding.slot or slots[binding.key]
+    if not slot then return end
+    if slot.rhino then DyomRhino.remove(e)
+    elseif isElement(e) and getElementModel(e)==slot.id then setElementModel(e,slot.base) end
+end
+
+function M.carrecVehicle(e,row)
+    if not row.customModel or not isElement(e) then return end
+    local k=slotKey("vehicles",row.customModel,row.model)
+    localVehicles[e]={key=k}
+    if slots[k] then
+        slots[k].keep=true
+        applyLocal(e,localVehicles[e])
+    elseif requests[k] then
+        requests[k].keep=true
+    elseif catalog then
+        for _,item in ipairs(catalog.vehicles) do
+            if item.id==row.customModel and not item.error then
+                M.load("vehicles",item,row.model,function() end)
+                break
+            end
+        end
+    end
+end
+
+addEventHandler("onClientElementDestroy",root,function() localVehicles[source]=nil end)
+
+-- A remote player can already have synced data when the local ped or
+-- inventory binding is still pending. Resolve only this run's own tags.
+local function taggedAppearance(e,weapon)
+    if not run or not run.ready then return end
+    local tag=getElementData(e,weapon and "dyom:weaponVariant" or "dyom:missionModel",false)
+    if type(tag)~="table" or tag[1]~=run.dim then return end
+    local k
+    if weapon then
+        for i=2,#tag do
+            local name,id=DyomOptions.weaponVariant(tag[i])
+            if id==weapon then k=slotKey("weapons",name,DyomOptions.weaponModel(id)) end
+        end
+    elseif type(tag[2])=="string" and tag[3]==7 then
+        k=slotKey("actors",tag[2],7)
+    end
+    if k and not run.failed[k] and not run.disabled[k] then return slots[k] end
+end
+
+-- Store content-addressed asset tokens once per clip. Never serialize a
+-- temporary skin ID, including when a remote player is streaming back in.
+function M.captureModel(clip,e,weapon,kind)
+    local slot
+    if weapon then
+        slot=DyomWeaponVariants.heldSlot(e,weapon) or taggedAppearance(e,weapon)
+    else
+        slot=assigned[e] or visualModels[getElementModel(e)]
+        if not slot and (kind=="player" or kind=="ped") then slot=taggedAppearance(e) end
+    end
+    if not slot or not slot.visual then return end
+    clip.models=clip.models or {}
+    clip.models[slot.key]=slot.visual
+    return slot.key,slot.base
+end
+
+-- Resolve only verified cache entries of the right kind. Older recordings
+-- stored the vehicle subset under vehicleModels.
+function M.replayModel(p,clip,dir,k,base)
+    local rows=clip.models or clip.vehicleModels
+    local row=type(rows)=="table" and rows[k]
+    if type(row)~="table" or type(row.id)~="string" or type(base)~="number"
+        or k~=slotKey(dir,row.id,base) then return end
+    if dir=="vehicles" then
+        if base<400 or base>611 or base%1~=0 then return end
+    elseif dir=="actors" then
+        if base~=7 then return end
+    elseif dir=="weapons" then
+        local _,weapon=DyomOptions.weaponVariant(row.id)
+        if not weapon or DyomOptions.weaponModel(weapon)~=base then return end
+    else return end
+    p.modelSlots=p.modelSlots or {}
+    if p.modelSlots[k]==nil then
+        local txd=A.cached(row.txd,"txd")
+        local dff=A.cached(row.dff,"dff")
+        local slot=txd and dff and install(dir,base,txd,dff,row.id)
+        if slot then
+            slot.replay=true
+        elseif outputDebugString then
+            local reason=txd and dff and "model installation failed" or "missing or invalid cache entry"
+            outputDebugString("[DYOM Replay] "..k.." - "..reason,2)
+        end
+        p.modelSlots[k]=slot or false
+    end
+    return p.modelSlots[k]
+end
+
+function M.replayTank(e,slot)
+    localVehicles[e]={slot=slot}
+    applyLocal(e,localVehicles[e])
+end
+
+function M.releaseReplay(p)
+    for _,slot in pairs(p.modelSlots or {}) do
+        if slot then retire(slot) end
+    end
+    p.modelSlots=nil
 end
 
 -- Only browser previews are temporary. A placement or an editor/run load
@@ -102,6 +236,15 @@ function M.load(dir,row,base,done,preview)
     local function finish(slot)
         if requests[k]~=request then return end
         requests[k],slots[k],request.slot=nil,slot,slot
+        if slot then
+            slot.key,slot.visual=k,{id=row.id,txd=row.txd,dff=row.dff}
+            visualModels[slot.id]=slot
+        end
+        if slot and dir=="vehicles" then
+            for e,binding in pairs(localVehicles) do
+                if binding.key==k then slot.keep=true; applyLocal(e,binding) end
+            end
+        end
         for _,fn in ipairs(request) do fn(slot and slot.id) end
     end
     A.fetch(row.txd,function(txd)
@@ -109,7 +252,7 @@ function M.load(dir,row,base,done,preview)
         if not txd then return finish() end
         A.fetch(row.dff,function(dff)
             if requests[k]~=request then return end
-            finish(dff and install(dir,base,txd,dff))
+            finish(dff and install(dir,base,txd,dff,row.id))
         end)
     end)
     if preview then
@@ -189,7 +332,9 @@ local function applyWeapon(ped)
 end
 
 function M.base(e)
-    return assigned[e] and assigned[e].base or getElementModel(e)
+    local id=getElementModel(e)
+    local slot=assigned[e] or visualModels[id]
+    return slot and slot.base or id
 end
 
 -- Keep the editor catalogue across a test run, but never share its model
@@ -254,7 +399,7 @@ addEventHandler("dyom:visualCatalog",resourceRoot,function(id,rows,reason)
                     or previous.error~=row.error then changed=true end
             end
         end
-        if changed then M.release() end
+        if changed then M.release(true) end
         catalog=rows
         for _,row in ipairs(rows.vehicles) do
             if not row.model then row.model=vehicleBases[row.id] end
@@ -317,7 +462,10 @@ local function apply(e)
     local slot=slots[k]
     if assigned[e] and assigned[e]~=slot then restore(e) end
     if not slot or run.failed[k] or getElementModel(e)~=slot.base then return end
-    if setElementModel(e,slot.id) then
+    local ok
+    if slot.rhino then ok=DyomRhino.apply(e,slot.id)
+    else ok=setElementModel(e,slot.id) end
+    if ok then
         assigned[e]=slot
     else
         run.failed[k]=true
@@ -326,7 +474,10 @@ local function apply(e)
     end
 end
 
-addEventHandler("onClientElementStreamIn",root,function() if run then apply(source) end end)
+addEventHandler("onClientElementStreamIn",root,function()
+    if localVehicles[source] then applyLocal(source,localVehicles[source])
+    elseif run then apply(source) end
+end)
 addEventHandler("onClientElementDataChange",root,function(field)
     if field=="dyom:missionModel" or field=="dyom:weaponVariant" then apply(source) end
 end)

@@ -163,3 +163,27 @@ files["missions/demo/vehicles/411_blue.txd"]=files["missions/demo/vehicles/411_b
 restart()
 assert(a.downloads==8 and c.downloads==2)
 print("One modified asset caused just one new request per client.")
+
+-- Replay uses content from the recorded run, even in a new VM, without
+-- borrowing a same-named editor slot or downloading a missing file.
+local clip={}
+local red=a.DyomMissionModels.captureModel(clip,a.red)
+local blue=a.DyomMissionModels.captureModel(clip,a.blue)
+assert(red and blue and red~=blue)
+local replay=attach(back,30000,nil,c.cache)
+local M,p=replay.DyomMissionModels,{}
+local first=M.replayModel(p,clip,"vehicles",red,411)
+local second=M.replayModel(p,clip,"vehicles",blue,411)
+assert(M.replayModel(p,{vehicleModels=clip.models},"vehicles",red,411)==first)
+assert(first.id~=second.id and first.id~=a.red.model)
+assert(M.replayModel(p,clip,"vehicles",red,411)==first)
+assert(not M.replayModel(p,clip,"vehicles",red,432))
+M.releaseReplay(p)
+assert(not p.modelSlots)
+replay.cache[largePath]=nil
+assert(not M.replayModel(p,clip,"vehicles",red,411))
+assert(M.replayModel(p,clip,"vehicles",blue,411))
+assert(not replay.DyomMissionAssets.cached(clip.models[blue].txd,"dff"))
+assert(replay.downloads==0)
+M.releaseReplay(p)
+print("Replay restores distinct local vehicle variants from cache with isolated fallback.")

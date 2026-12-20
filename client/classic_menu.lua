@@ -759,6 +759,7 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
             local values = collect()
             if values then dyomInspectorRecordRoute(title,row,values,isRouteObj,onApply,toast) end
         end)
+        items[#items+1] = link("Ghost Preview",function() dyomGhostToggle() end)
         items[#items+1] = link("Clear Recorded Route",function()
             dyomInspectorClearRoute(row)
             toast("Recorded route cleared.")

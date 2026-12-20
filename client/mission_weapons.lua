@@ -3,6 +3,19 @@
 DyomWeaponVariants={}
 local W,D=DyomWeaponVariants,DyomOptions
 local targets,shader={},nil
+-- The recorder needs the selected inventory entry even before the next
+-- bone update. Hand props are transient, never independent replay tracks.
+local handProps=setmetatable({},{__mode="k"})
+function W.isHandProp(e)
+    return handProps[e]
+end
+
+function W.heldSlot(ped,weapon)
+    local target=targets[ped]
+    local item=target and target.variants and target.variants[weapon]
+    return item and item.slot
+end
+
 local hide=[[
 technique Hide {
     pass P0 {
@@ -45,9 +58,11 @@ function W.clear(slot)
             end
             if t.slot==slot then detach(ped,t); t.slot=nil end
             if not next(t.variants) then targets[ped]=nil end
-        elseif not slot or slot==t.slot then W.bind(ped,nil) end
+        elseif (slot and slot==t.slot) or (not slot and not (t.slot and t.slot.replay)) then
+            W.bind(ped,nil)
+        end
     end
-    if not slot and isElement(shader) then destroyElement(shader); shader=nil end
+    if not next(targets) and isElement(shader) then destroyElement(shader); shader=nil end
 end
 
 function W.prepare(slot)
@@ -59,6 +74,7 @@ end
 local function createVisual(ped,slot)
     local obj=createObject(slot.id,getElementPosition(ped))
     if not obj then return end
+    handProps[obj]=true
     setElementCollisionsEnabled(obj,false)
     setElementFrozen(obj,true)
     setElementAlpha(obj,0)
@@ -98,6 +114,7 @@ local function position(ped,obj,matrix)
 end
 
 local function attach(ped,t)
+    if not isElement(shader) and not W.prepare(t.slot) then return false end
     t.object,t.hidden=createVisual(ped,t.slot),{}
     if not t.object then return false end
     for _,name in ipairs(t.slot.textures) do
@@ -159,6 +176,7 @@ addEventHandler("onClientPedsProcessed",root,function()
 end)
 
 addEventHandler("onClientElementDestroy",root,function()
+    handProps[source]=nil
     if targets[source] then W.bind(source,nil) end
 end)
 

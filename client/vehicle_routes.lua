@@ -64,7 +64,7 @@ addEvent("dyom:carrecStart", true)
 addEventHandler("dyom:carrecStart", resourceRoot, function(vehicle, rawRec, opts)
     if not isElement(vehicle) then return end
     local decoded = C.decode(rawRec)
-    if not decoded or (decoded.rhino and getElementModel(vehicle) ~= C.RHINO) then return end
+    if not decoded or (decoded.aircraft and decoded.aircraft ~= getElementModel(vehicle)) or (decoded.rhino and getElementModel(vehicle) ~= C.RHINO) then return end
     opts = opts or {}
     local scale = clamp(tonumber(opts.scale) or 1, 0.25, 2.0)
     local startElapsed = tonumber(opts.elapsed) or 0
@@ -101,17 +101,34 @@ end)
 -- Only the server advances the shot cursor. Each viewer creates one local
 -- blast, even if the Rhino itself is just outside streaming range.
 addEvent("dyom:carrecShot", true)
-addEventHandler("dyom:carrecShot", resourceRoot, function(vehicle, x, y, z)
-    if not isElement(vehicle) or getElementModel(vehicle) ~= C.RHINO
-        or getElementDimension(vehicle) ~= getElementDimension(localPlayer)
+addEventHandler("dyom:carrecShot", resourceRoot, function(vehicle, x, y, z, kind)
+    if not isElement(vehicle) or getElementDimension(vehicle) ~= getElementDimension(localPlayer)
         or getElementInterior(vehicle) ~= getElementInterior(localPlayer) then return end
-    if isElementStreamedIn(vehicle) then
+    local model = getElementModel(vehicle)
+    if kind == 0 then
+        if not C.gunInterval[model] or not isElementStreamedIn(vehicle) then return end
+        local mx,my,mz = C.gunOrigin(vehicle)
+        local weapon = createWeapon(model == C.HUNTER and "minigun" or "m4", mx,my,mz)
+        if weapon then
+            setElementDimension(weapon,getElementDimension(vehicle))
+            setElementInterior(weapon,getElementInterior(vehicle))
+            setElementAlpha(weapon,0)
+            setWeaponFlags(weapon,"shoot_if_target_out_of_range",true)
+            setWeaponTarget(weapon,x,y,z)
+            fireWeapon(weapon)
+            destroyElement(weapon)
+        end
+        return
+    elseif kind then
+        if (model ~= C.HYDRA and model ~= C.HUNTER) or (kind ~= 2 and kind ~= 3) then return end
+    elseif model ~= C.RHINO then return
+    elseif isElementStreamedIn(vehicle) then
         local mx, my, mz = getVehicleComponentPosition(vehicle, "misc_c", "world")
         if mx then fxAddTankFire(mx, my, mz, x-mx, y-my, z-mz) end
     end
     -- Some MTA versions report scripted blasts as local player explosions.
     C.playingShot = true
-    createExplosion(x, y, z, C.TANK_EXPLOSION)
+    createExplosion(x, y, z, kind or C.TANK_EXPLOSION)
     C.playingShot = nil
 end)
 
@@ -363,7 +380,8 @@ addEventHandler("onClientPreRender", root, function(ms)
                         local f = pb.decoded.frames[#pb.decoded.frames]
                         setElementPosition(vehicle, f[2], f[3], routeHeight(vehicle,pb,f[2],f[3],f[4]), false)
                         setElementRotation(vehicle, f[5], f[6], f[7])
-                        if f[13] then setVehicleTurretPosition(vehicle, f[13], f[14]) end
+                        if pb.decoded.aircraft == C.HYDRA and f[13] then setVehicleAdjustableProperty(vehicle,f[13])
+                        elseif pb.decoded.rhino then setVehicleTurretPosition(vehicle, f[13], f[14]) end
                     end
                     -- The server clock finishes the route and runs actor exit actions.
                     stopCarrecLocal(vehicle, true, false)
@@ -406,7 +424,10 @@ addEventHandler("onClientPreRender", root, function(ms)
                     end
                     setElementPosition(vehicle, x, y, routeHeight(vehicle,pb,x,y,z), false)
                     setElementRotation(vehicle, rx, ry, rz)
-                    if yaw then setVehicleTurretPosition(vehicle, yaw, pitch) end
+                    if pb.decoded.aircraft then
+                        if pb.decoded.aircraft == C.HYDRA then setVehicleAdjustableProperty(vehicle,yaw) end
+                        C.drawAircraftFire(vehicle,pb.decoded,sampleT)
+                    elseif yaw then setVehicleTurretPosition(vehicle, yaw, pitch) end
                     setElementVelocity(vehicle, vx * pb.scale, vy * pb.scale, vz * pb.scale)
                     setElementAngularVelocity(vehicle, 0, 0, 0)
                     applyDriverControls(driver, steer, flags)

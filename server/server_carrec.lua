@@ -413,14 +413,14 @@ local function playShots(vehicle, pb, elapsed)
             pb.shotOffset = pb.shotOffset + duration
         end
         -- A loop can have a shot at both ends of the same seam.
-        if not pb.lastShot or due - pb.lastShot >= C.MIN_SHOT_MS then
+        if pb.decoded.aircraft or not pb.lastShot or due - pb.lastShot >= C.MIN_SHOT_MS then
             pb.lastShot = due
             local aud = dimensionPlayers(getElementDimension(vehicle))
             if #aud > 0 then
-                triggerClientEvent(aud, "dyom:carrecShot", resourceRoot, vehicle, shot.x, shot.y, shot.z)
+                triggerClientEvent(aud, "dyom:carrecShot", resourceRoot, vehicle, shot.x, shot.y, shot.z, shot.kind)
             end
             if DyomObjects and DyomObjects.tankImpact then
-                DyomObjects.tankImpact(vehicle, shot.x, shot.y, shot.z)
+                DyomObjects.tankImpact(vehicle, shot.x, shot.y, shot.z, shot.kind)
             end
         end
     end
@@ -432,7 +432,7 @@ setTimer(function()
         local elapsed = (now - pb.startedAt) * pb.scale
         if pb.shotIndex and elapsed >= pb.shotOffset + pb.decoded.shots[pb.shotIndex].time
             and isElement(vehicle) and not isVehicleBlown(vehicle)
-            and getElementModel(vehicle) == C.RHINO then
+            and getElementModel(vehicle) == (pb.decoded.aircraft or C.RHINO) then
             local driver = getVehicleOccupant(vehicle, 0)
             if driver and getElementType(driver) == "ped" and not isPedDead(driver) then
                 playShots(vehicle, pb, elapsed)
@@ -454,7 +454,7 @@ setTimer(function()
             else
                 local elapsed = (now - pb.startedAt) * pb.scale
                 local dur = pb.decoded.duration
-                if not pb.loop and elapsed >= dur and pb.shotIndex and getElementModel(vehicle) == C.RHINO then
+                if not pb.loop and elapsed >= dur and pb.shotIndex and getElementModel(vehicle) == (pb.decoded.aircraft or C.RHINO) then
                     playShots(vehicle, pb, dur)
                 end
                 if activePlaybacks[vehicle] ~= pb then

@@ -2,6 +2,8 @@
 
 Zakładka Replay pokazuje lokalną bibliotekę powtórek. Każda nagrana próba jest zapisywana po zakończeniu, przy rozpoczęciu kolejnej próby lub przy normalnym zatrzymaniu zasobu. Odtwarzanie korzysta z wybranego zapisu i nie uruchamia serwera misji, AI ani nagranych akcji.
 
+Nowe powtórki zapisują warianty pojazdów, skinów graczy i aktorów oraz broni wraz z identyfikatorami ich plików DFF i TXD. Broń w dłoni zmienia się razem z wyposażeniem postaci. Broń leżąca na ziemi lub w bagażniku zachowuje własny wygląd. Odtwarzacz korzysta z lokalnej pamięci podręcznej misji. Jeśli brakuje pliku lub nagranie powstało przed dodaniem obsługi wariantów, zobaczysz bazowy model GTA. Pliki modeli nie są dołączane do powtórki.
+
 ## Format v1 i przepływ danych
 
 * `client/replay/recorder.lua` obsługuje zdarzenia rozpoczęcia i zakończenia misji. Odczytuje stan co 50 ms. Mapa uchwytów MTA na ID istnieje tylko podczas nagrywania. Limit to 15 minut, 60 tys. wpisów stanu lub 1000 ścieżek, sprawdzany po pełnej próbce. Po osiągnięciu limitu pozostaje początek nagrania.

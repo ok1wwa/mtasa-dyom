@@ -29,6 +29,14 @@ Start with a short walk to a checkpoint. This example uses the Modern menu and d
 
 To extend the route, add another checkpoint and use **Up** or **Down** to reorder objectives. Use **Play from selected objective** to test a later step. Earlier actions and inventory changes are skipped.
 
+### Preview a recorded route
+
+Choose **Ghost Preview** in the vehicle or Drive objective form to toggle translucent copies of saved routes. When recording starts, other recorded vehicles automatically follow their routes as collision-free ghosts. They pause and resume with **R**. During recording, press **G** to pause and preview the current take alongside other recorded vehicle routes, including Drive objectives. All tracks start together at their configured speeds. Press **G** again to stop the preview or **R** to resume recording. Ghosts do no damage.
+
+### Record aircraft weapons
+
+Use **Record route** with a Hydra, Hunter or Sea Sparrow. Fire normally. The Hydra records nozzle position and missiles, the Hunter records rockets and gunfire, and the Sea Sparrow records its fixed gun. Wait for missiles to explode before pausing or saving. The shot counter counts confirmed rocket impacts and gun rounds. Playback draws a straight trail between launch and impact, including for guided missiles. Rockets explode at the recorded location. Bullets are aimed at the recorded point and can hit intervening targets.
+
 ### Record a Rhino route
 
 Select a Rhino (model 432) and choose **Record route**. Press **R** to start, aim and fire with the normal vehicle controls. The **Shots** counter increases when the game confirms each explosion. Wait for the counter before pressing **R** to pause or **Enter** to save. **Backspace** clears the recording, including the shots.

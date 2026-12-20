@@ -95,3 +95,76 @@ assert(saved.frames[2][13]==0.25 and saved.frames[2][14]==0.12)
 local a,b=select(13,DyomCarrec.sample(saved,173))
 assert(math.abs(a-0.37)<0.0001 and b==0.15)
 print("Rhino turret, shot timing, source, reset and pause passed.")
+
+local preview
+function dyomPreviewTake(row,decoded)
+    preview=decoded
+    return row~=nil
+end
+function getVehicleAdjustableProperty() return 2300 end
+function getProjectileType(e) return e.kind end
+local function start(model)
+    saved=nil
+    assert(dyomStartVehicleRecord({model=model},{},function(route)
+        saved=assert(DyomCarrec.decode(route))
+    end))
+    events["dyom:recReady"](vehicle)
+    events.onClientKey("r",true)
+end
+local function finish()
+    now=now+300
+    events.onClientKey("g",true)
+    assert(preview and not saved)
+    now=now+500
+    events.onClientKey("enter",true)
+    events.onClientPreRender()
+    assert(saved and not preview)
+end
+for _,model in ipairs({520,425}) do
+    start(model)
+    now=now+100
+    for _,kind in ipairs({19,20}) do
+        source={kind=kind}
+        events.onClientProjectileCreation(vehicle)
+    end
+    now=now+400
+    source=localPlayer
+    events.onClientExplosion(1,30,3,2)
+    events.onClientExplosion(1,32,3,3)
+    events.onClientExplosion(1,35,3,2)
+    finish()
+    assert(saved.aircraft==model and #saved.shots==2 and saved.duration==800)
+    assert(saved.shots[1].launch==100 and saved.shots[2].time==500)
+    if model==520 then assert(saved.frames[1][13]==2300) end
+end
+for _,model in ipairs({425,447}) do
+    start(model)
+    source=vehicle
+    now=now+200
+    events.onClientVehicleWeaponHit(model==425 and 38 or 31,nil,1,50,3)
+    events.onClientKey("g",true)
+    assert(preview and #preview.shots==1)
+    events.onClientKey("backspace",true)
+    assert(not preview)
+    events.onClientKey("r",true)
+    now=now+200
+    events.onClientKey("g",true)
+    events.onClientKey("r",true)
+    assert(not preview)
+    events.onClientVehicleWeaponHit(31,nil,1,60,3)
+    finish()
+    assert(saved.aircraft==model and #saved.shots==1 and saved.shots[1].y==60)
+end
+print("Aircraft recording, paired rockets and draft ghost preview passed.")
+
+local bound
+DyomMissionModels={
+    carrecVehicle=function(e,spec) assert(e==vehicle); bound=spec.customModel end,
+    unbindVehicle=function(e) assert(e==vehicle); bound=nil end,
+}
+assert(dyomStartVehicleRecord({model=411,customModel="411_blue"}))
+events["dyom:recReady"](vehicle)
+assert(bound=="411_blue")
+dyomStopVehicleRecord()
+assert(not bound)
+print("Carrec applies the selected variant to the recording car and releases it on cancel.")

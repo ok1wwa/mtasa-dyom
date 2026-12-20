@@ -2,19 +2,24 @@ local R = DyomReplay
 local function remove(p,id)
     local e = p.elements[id]
     if isElement(e) then destroyElement(e) end
+    p.skins[id]=nil
     p.doors[id]=nil
     p.elements[id],p.last[id],p.poses[id] = nil,nil,nil
 end
 
-local function spawn(kind,f)
+local modelDirs={vehicle="vehicles",player="actors",ped="actors",object="weapons",pickup="weapons"}
+local function spawn(p,kind,f)
     local create = kind=="vehicle" and createVehicle or (kind=="object" or kind=="rocket" or kind=="pickup") and createObject or createPed
-    local e = create(f.model,f.x,f.y,f.z)
+    local slot = f.variant and modelDirs[kind] and DyomMissionModels.replayModel(p,R.clip,modelDirs[kind],f.variant,f.model)
+    local model = slot and not slot.rhino and slot.id or f.model
+    local e = create(model,f.x,f.y,f.z)
+    if not e and model~=f.model then e=create(f.model,f.x,f.y,f.z) end
     if not e then return end
     setElementDimension(e,getElementDimension(localPlayer))
     setElementCollisionsEnabled(e,false)
     setElementFrozen(e,true)
     if kind=="vehicle" then setVehicleDamageProof(e,true) end
-    return e
+    return e,slot
 end
 
 local function dress(e,look)
@@ -49,9 +54,18 @@ end
 
 local lengths = {strike=450,shot=220,hit=300}
 local function pose(e,f,old,p,b,k)
+    if f.skill and (not old or old.item~=f.item or old.skill~=f.skill) then
+        local stat=DyomOptions.dualStats[f.item]
+        if stat then setPedStat(e,stat,f.skill) end
+    end
     if not old or old.item~=f.item then
         if f.item>0 then givePedWeapon(e,f.item,1,true)
         elseif old then setPedWeaponSlot(e,0) end
+    end
+    if (f.weaponVariant or old and old.weaponVariant) and
+        (not old or old.weaponVariant~=f.weaponVariant or old.item~=f.item) then
+        local slot=f.weaponVariant and DyomMissionModels.replayModel(p,R.clip,"weapons",f.weaponVariant,DyomOptions.weaponModel(f.item))
+        DyomWeaponVariants.bind(e,slot)
     end
     local car = p.elements[f.vehicle]
     local current = getPedOccupiedVehicle(e)
@@ -103,15 +117,34 @@ local function update(p,id,track)
     local a,b,k = R.at(track,p.time)
     if not a then return remove(p,id) end
     local e,old = p.elements[id],p.last[id]
-    if not isElement(e) or old.model ~= a.model or (old.broken and not a.broken) then
+    local slot
+    if not isElement(e) or old.model ~= a.model or old.variant ~= a.variant or (old.broken and not a.broken) then
         remove(p,id)
-        e,old = spawn(track.kind,a),nil
+        e,slot = spawn(p,track.kind,a)
+        old = nil
         if not e then return end
         p.elements[id] = e
+        if slot and modelDirs[track.kind]=="actors" then p.skins[id]={model=slot.id} end
         if (track.kind=="player" or track.kind=="ped") and isElement(p.light) then
             engineApplyShaderToWorldTexture(p.light,"*",e)
             engineRemoveShaderFromWorldTexture(p.light,"*flash*",e)
             engineRemoveShaderFromWorldTexture(p.light,"*muzzle*",e)
+        end
+    end
+    -- A successful spawn can still be the GTA fallback. Keep the requested
+    -- skin across stream changes and repair the same ped, even while paused.
+    local skin=p.skins[id]
+    if skin and getElementModel(e)~=skin.model and (not skin.retry or (getTickCount()-skin.retry)%4294967296>=500) then
+        setElementModel(e,skin.model)
+        if getElementModel(e)==skin.model then
+            skin.retry=nil
+            -- Changing a skin can reset weapons, animation and seat state.
+            old=nil
+        else
+            if not skin.retry and outputDebugString then
+                outputDebugString("[DYOM Replay] Retrying skin "..a.variant,2)
+            end
+            skin.retry=getTickCount()
         end
     end
     if a.pose then
@@ -149,7 +182,7 @@ local function update(p,id,track)
     if old ~= a then
         if a.look and (not old or old.look~=a.look) then dress(e,a.look) end
         setElementInterior(e,a.interior)
-        setElementAlpha(e,a.alpha)
+        if not old or old.alpha~=a.alpha then setElementAlpha(e,a.alpha) end
         if track.kind=="object" and a.sx then
             setObjectScale(e,a.sx,a.sy,a.sz)
         elseif track.kind=="vehicle" then
@@ -162,6 +195,8 @@ local function update(p,id,track)
             setVehicleEngineState(e,a.engine and not a.broken)
             setVehicleOverrideLights(e,a.lights)
             if not a.broken then setVehicleColor(e,a.c1,a.c2,a.c3,a.c4) end
+            if slot and slot.rhino and not a.broken then DyomMissionModels.replayTank(e,slot) end
+            if a.model==432 and a.yaw and a.pitch then setVehicleTurretPosition(e,a.yaw,a.pitch) end
         end
         p.last[id] = a
     end
@@ -268,6 +303,7 @@ function R.stop(interrupted)
     removeEventHandler("onClientPreRender",root,render)
     removeEventHandler("onClientKey",root,R.key)
     for id in pairs(p.elements) do remove(p,id) end
+    if p.modelSlots then DyomMissionModels.releaseReplay(p) end
     setCameraInterior(p.interior)
     if isElement(p.subject) then setCameraTarget(p.subject) else setCameraMatrix(unpack(p.matrix)) end
     setElementAlpha(localPlayer,p.alpha)
@@ -283,7 +319,7 @@ end
 function R.play()
     if R.playing or R.inMission or dyomCameraBusy() or not R.clip then return end
     local matrix = {getCameraMatrix()}
-    R.playing = {doors={},poses={},effects={},sounds={},engines={},missionAudio={},elements={},last={},time=0,rate=1,target=1,alpha=getElementAlpha(localPlayer),
+    R.playing = {skins={},doors={},poses={},effects={},sounds={},engines={},missionAudio={},elements={},last={},time=0,rate=1,target=1,alpha=getElementAlpha(localPlayer),
         cursor=getCursorAlpha(),matrix=matrix,subject=getCameraTarget(),interior=getCameraInterior(),
         x=matrix[1],y=matrix[2],z=matrix[3],yaw=0,pitch=0}
     local p = R.playing
@@ -295,7 +331,8 @@ function R.play()
     setElementAlpha(localPlayer,0)
     -- Keep the menu cursor's control lock while hiding the pointer.
     setCursorAlpha(0)
-    addEventHandler("onClientPedsProcessed",root,R.applySkeleton)
+    -- Restore the hand bones before the weapon attachment handler runs.
+    addEventHandler("onClientPedsProcessed",root,R.applySkeleton,true,"high")
     addEventHandler("onClientRender",root,R.overlay)
     addEventHandler("onClientPreRender",root,render)
     addEventHandler("onClientKey",root,R.key,true,"high+10")

@@ -398,7 +398,7 @@ function dyomInspectorRecordRoute(title,row,result,isRouteObj,onApply,fail)
   local car = dyomGetTrackedVehicle and dyomGetTrackedVehicle(result.target)
   if not car then return fail("Place Vehicle ID " .. tostring(result.target) .. " first.") end
   spec = {
-   model=car.model, x=car.x, y=car.y, z=car.z, rot=car.rot,
+   model=car.model, customModel=car.customModel, x=car.x, y=car.y, z=car.z, rot=car.rot,
    interior=car.interior, paintPrimary=car.paintPrimary,
    paintSecondary=car.paintSecondary, paintjob=car.paintjob, rims=car.rims,
    paintPrimaryHex=car.paintPrimaryHex,paintSecondaryHex=car.paintSecondaryHex,
@@ -419,6 +419,8 @@ function dyomInspectorRecordRoute(title,row,result,isRouteObj,onApply,fail)
    paintPrimaryHex=row.paintPrimaryHex,paintSecondaryHex=row.paintSecondaryHex,
    headlightHex=row.headlightHex,upgrades=row.upgrades,plateText=row.plateText,
   }
+  spec.customModel=result.customModel
+  if spec.customModel==nil and spec.model==row.model then spec.customModel=row.customModel end
  end
  if not C.canRecordModel(spec.model) then return fail("This vehicle model does not support route recording.") end
  cancelActive = nil
@@ -426,7 +428,8 @@ function dyomInspectorRecordRoute(title,row,result,isRouteObj,onApply,fail)
  dyomCloseInspector()
  if DyomLayout then DyomLayout.setVisible(false) end
  showCursor(false)
- dyomStartVehicleRecord(spec,{label=title,loop=result.routeLoop},function(encoded)
+ dyomStartVehicleRecord(spec,{label=title,loop=result.routeLoop,scale=result.routeScale,
+  owner=isRouteObj and dyomGetTrackedVehicle(result.target) or row},function(encoded)
   if encoded then
    row.routeRec = encoded
    row.routePoints = ""
@@ -1104,6 +1107,13 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    if extraAction.second then actionButton(extraAction.second,13,h-105,w-26) end
   end
  elseif hasCarrec and C and dyomStartVehicleRecord then
+ guiSetSize(status,w-160,26,false)
+ local ghost = guiCreateButton(w-140,h-68,126,25,dyomGhostIsOn() and "Stop Ghost Preview" or "Ghost Preview",false,frame)
+ addEventHandler("onClientGUIClick",ghost,function(button,state)
+  if leftClick(button,state) then
+   guiSetText(ghost,dyomGhostToggle() and "Stop Ghost Preview" or "Ghost Preview")
+  end
+ end,false)
  local midW = w-270
  local recW,clrW,colBtn
  if isVehicleRow and dyomOpenVehicleWorkshop then
