@@ -28,8 +28,9 @@ function guiComboBoxGetSelected(control) return control.row end
 guiSetFont,guiLabelSetVerticalAlign,DyomLayout.styleLabel=noop,noop,noop
 DyomLayout.scale,DyomLayout.isPanel=1,function() return true end
 local page={}
+DyomLayout.settingsGeometry={x=20,snowY=248,menuWidth=350}
 function guiCreateCheckBox(x,y,w,h,title,checked,relative,parent)
-    assert(parent==page and y>291 and y+h<392 and x+w<=380)
+    assert(parent==page and y==248 and x==20 and w==350 and h==26)
     assert(title=="Snow Mode" and not checked and not relative)
     return {control=true,checked=checked}
 end

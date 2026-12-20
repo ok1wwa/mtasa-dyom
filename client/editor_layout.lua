@@ -44,7 +44,7 @@ L.formTop = formTop
 function L.registerFormScrollPane(page,pane)
     formScrollPanes[page]=pane
 end
-local settingsGeometry = {x=20,right=417,menuWidth=350,first=56,second=100,third=144,waypointsY=204,versionY=432}
+local settingsGeometry = {x=20,right=417,menuWidth=350,first=56,second=100,third=144,waypointsY=204,snowY=248,versionY=432}
 L.settingsGeometry = settingsGeometry
 L.window = guiCreateStaticImage(left+frame.x*scale,top+frame.y*scale,frame.w*scale,frame.h*scale,clearImage,false)
 guiSetVisible(L.window,false)
@@ -600,8 +600,9 @@ local function icon(kind,x,y)
     end
 end
 
-function L.registerSettingsControls(waypoints,versionLabel)
-    settings = {waypoints=waypoints,versionLabel=versionLabel}
+function L.registerSettingsControls(waypoints,versionLabel,snow)
+    settings = {waypoints=waypoints,versionLabel=versionLabel,snow=snow}
+    guiSetAlpha(snow,0)
     guiSetAlpha(waypoints,0)
     guiSetAlpha(versionLabel,0)
     L.updateWaypointGuidesCaption()
@@ -861,6 +862,8 @@ local function drawSettings()
     local g=settingsGeometry
     local x,wy=pageX+g.x,pageY+g.waypointsY
     drawToggle(x,wy,guiGetText(settings.waypoints),guiCheckBoxGetSelected(settings.waypoints))
+    local snow=guiCheckBoxGetSelected(settings.snow)
+    drawToggle(x,pageY+g.snowY,snow and "Snow Mode: On" or "Snow Mode: Off",snow)
     rect(x,wy-17,g.menuWidth,1,colors.line)
     textAt(guiGetText(settings.versionLabel),475,pageY+settingsGeometry.versionY,356,24,colors.muted,0.95,"default","right")
 end

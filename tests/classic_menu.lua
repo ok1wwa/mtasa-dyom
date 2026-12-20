@@ -177,10 +177,7 @@ key("arrow_d"); key("arrow_d"); key("arrow_d") -- Publish Mission
 key("space"); assert(lastCall() == "publish")
 key("arrow_d"); key("space"); assert(lastCall() ~= "newMission","new mission asks for a second SPACE")
 key("space"); assert(lastCall() == "newMission")
-key("arrow_d"); key("arrow_d")
-assert(has("Snow Mode: Off"))
-key("arrow_r"); assert(M.snowMode=="enabled" and has("Snow Mode: On"))
-key("space"); assert(M.snowMode=="default" and has("Snow Mode: Off"))
+assert(not has("Snow Mode"))
 key("f") -- back to the main menu
 
 -- Settings: the classic list, values with LEFT / RIGHT
@@ -191,7 +188,11 @@ assert(not has("Riot Mode"),"riot mode is not in MTA DYOM")
 key("arrow_d"); key("arrow_d"); key("arrow_d") -- Timed Mission
 key("arrow_r"); assert(M.timerMode == "countdown")
 key("arrow_d"); key("arrow_r"); assert(M.hour == 13)
-assert(not has("Snow Mode"))
+key("end")
+key("arrow_u")
+assert(has("Snow Mode: Off"))
+key("arrow_r"); assert(M.snowMode=="enabled" and has("Snow Mode: On"))
+key("space"); assert(M.snowMode=="default" and has("Snow Mode: Off"))
 key("end")
 assert(has("Waypoint Guides") and not has("Menu Style") and not has("Text Size"))
 assert(not has("Compact HUD") and not has("Field of view"))

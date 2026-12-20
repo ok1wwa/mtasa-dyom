@@ -989,8 +989,6 @@ function pages.mission()
         end),
         separator(""),
         link("Mission Files",function() a.missionFiles() end),
-        toggleItem("Snow Mode",function() return D.snowEnabled(mission().snowMode) end,
-            function(on) a.setMission({snowMode=on and "enabled" or "default"}) end),
         link("Close Editor",function() a.closeEditor() end),
     },info={"Publish Mission exports the saved mission as a ZIP."}}
 end
@@ -1067,6 +1065,8 @@ function pages.settings()
         numberItem("Reward",function() return mission().reward or 0 end,
             function(value) set("reward")(math.floor(value)) end,0,1000000,100,function(value) return "$"..value end),
         link("Mission Audio",function() a.missionAudio() end),
+        toggleItem("Snow Mode",function() return D.snowEnabled(mission().snowMode) end,
+            function(on) a.setMission({snowMode=on and "enabled" or "default"}) end),
         separator("Editor"),
         toggleItem("Waypoint Guides",function() return a.guides() end,function(value) a.guides(value) end),
     }

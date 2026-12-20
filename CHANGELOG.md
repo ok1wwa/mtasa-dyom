@@ -8,7 +8,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 ### Added
 
 - **Snow Mode** replaces map textures without changing the weather or vehicle handling. The Legacy host can enable it for the team, including random missions. Players who rejoin receive the current setting. Textures and mappings come from Iron’s SnowMod 1.0.0.
-- **Mission → Snow Mode** is now a checkbox, off by default. Classic uses an On/Off toggle. Existing missions retain their snow settings. The Legacy checkbox only applies during Legacy gameplay.
+- **Settings → Snow Mode** uses an On/Off switch in both editors and defaults to Off. Existing missions retain their snow settings. The Legacy checkbox only applies during Legacy gameplay.
 - **Air traffic** adds background planes without collisions in outdoor missions with traffic enabled and positive car density. Co-op players share the same flight path.
 - **F2 → Camera tools** shares the main menu’s FOV slider. New Freecam shots use that angle and saved frames retain their own.
 

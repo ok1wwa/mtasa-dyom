@@ -2557,7 +2557,8 @@ end
 
 function editor.buildMissionModes(page)
     local scale=layout.scale
-    local box=guiCreateCheckBox(10*scale,328*scale,150*scale,26*scale,"Snow Mode",false,false,page)
+    local g=layout.settingsGeometry
+    local box=guiCreateCheckBox(g.x*scale,g.snowY*scale,g.menuWidth*scale,26*scale,"Snow Mode",false,false,page)
     gui.snowMode=box
     addEventHandler("onClientGUIClick",box,function()
         local checked=guiCheckBoxGetSelected(box)
@@ -2602,7 +2603,7 @@ local function buildGui()
     local missionDescriptionLabel=label(tMission,"Description",11,90,369)
     guiSetFont(missionDescriptionLabel,"default-normal")
     guiLabelSetVerticalAlign(missionDescriptionLabel,"center")
-    gui.description = guiCreateMemo(10,113,370,139,M.description or "",false,tMission)
+    gui.description = guiCreateMemo(10,113,370,224,M.description or "",false,tMission)
     addEventHandler("onClientGUIChanged",gui.description,function()
         local value = guiGetText(gui.description):gsub("[\r\n]+$","")
         local length = utf8.len(value)
@@ -2618,16 +2619,15 @@ local function buildGui()
         end
         M.description = description
     end,false)
-    button(tMission,"Mission files",10,265,116,function()
+    button(tMission,"Mission files",10,350,116,function()
         PackageEditor.open(function()
             syncMeta()
             return M
         end)
     end)
-    button(tMission,"Undo",132,265,64,function() DyomEditorApi.undo() end)
-    button(tMission,"Redo",202,265,64,function() DyomEditorApi.redo() end)
-    button(tMission,"Dev tools",272,265,108,function() DyomTools.toggle() end)
-    editor.buildMissionModes(tMission)
+    button(tMission,"Undo",132,350,64,function() DyomEditorApi.undo() end)
+    button(tMission,"Redo",202,350,64,function() DyomEditorApi.redo() end)
+    button(tMission,"Dev tools",272,350,108,function() DyomTools.toggle() end)
     gui.playerPanel=dyomBuildPlayerPanel({
         label=label,edit=edit,button=button,combo=guiCreateComboBox,
         player=function() return M.player end,
@@ -2729,7 +2729,8 @@ local function buildGui()
     local function openMissions()
         triggerServerEvent("dyom:requestList",resourceRoot)
     end
-    layout.registerSettingsControls(waypointGuides,versionLabel)
+    editor.buildMissionModes(shell.settings)
+    layout.registerSettingsControls(waypointGuides,versionLabel,gui.snowMode)
 
     buildActorPanel(tActors,scale)
 
@@ -2978,10 +2979,7 @@ local function buildGui()
     guiGridListAddColumn(gui.statsPaper,"Mission statistics",0.9)
     guiGridListSetSortingEnabled(gui.statsPaper,false)
     layout.registerStats(gui.statsPaper)
-    layout.onTabSelected(tMission,function()
-        editor.syncMissionModes()
-        refreshStats()
-    end)
+    layout.onTabSelected(tMission,refreshStats)
     button(tMission,"Play mission",10,bottom,181,testMission)
     button(tMission,"Save mission (Ctrl+S)",199,bottom,181,saveMission)
     button(tMission,"Saved missions",10,bottom+34,181,openMissions)
