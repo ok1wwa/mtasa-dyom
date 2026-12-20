@@ -157,6 +157,7 @@
  <script src="client/wanted_ai.lua" type="client" />
  <file src="client/paths/san_andreas" />
  <script src="client/traffic_paths.lua" type="client" />
+ <script src="client/air_traffic.lua" type="client" />
  <script src="client/traffic_ai.lua" type="client" />
  <script src="client/vehicle_routes.lua" type="client" />
  <script src="client/vehicle_exit.lua" type="client" />

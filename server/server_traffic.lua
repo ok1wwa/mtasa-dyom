@@ -120,7 +120,36 @@ local function clearUnits(units)
     end
 end
 
+-- Send one shared flyover per mission. Clients interpolate it without
+-- streaming a distant empty vehicle or assigning a physics syncer.
+local aircraft = {511,519,553,577}
+local function clearFlight(s)
+    if not s.flight then return end
+    s.flight,s.nextFlight=nil,nil
+    local audience={}
+    if isElement(s.host) then audience[1]=s.host end
+    for _,p in ipairs(s.members) do
+        if isElement(p) then audience[#audience+1]=p end
+    end
+    if #audience>0 then rawTriggerClient(audience,"dyom:flight",resourceRoot,false) end
+end
+
+local function flyover(s,players,now)
+    if s.preview or s.carDensity<=0 or (s.nextFlight and now<s.nextFlight) then return end
+    local x,y,z=getElementPosition(s.host)
+    local heading=math.random(0,359)
+    local offset=math.random(-70,70)
+    local angle=math.rad(heading)
+    s.flight={model=randomChoice(aircraft),dim=s.dim,heading=heading,
+        x=x+math.cos(angle)*offset,y=y+math.sin(angle)*offset,z=math.max(190,z+145),
+        duration=math.random(19,26)*1000}
+    s.departure=now
+    s.nextFlight=now+s.flight.duration+math.random(20,45)*1000
+    rawTriggerClient(players,"dyom:flight",resourceRoot,s.flight,0)
+end
+
 local function clearSessionTraffic(s)
+    clearFlight(s)
     clearUnits(s.vehicles)
     clearUnits(s.peds)
 end
@@ -246,6 +275,7 @@ setTimer(function()
         elseif s.enabled and not s.testDisabled and s.dim then
             local players = trafficPlayers(s)
             if #players > 0 then
+                flyover(s,players,now)
                 -- Prune traffic that is far from every player, or destroyed
                 for i = #s.vehicles, 1, -1 do
                     local u = s.vehicles[i]
@@ -424,7 +454,10 @@ T._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
             s.enabled = (o.trafficEnabled ~= false)
             s.carDensity = clamp(tonumber(o.carDensity) or 1.0, 0.0, 2.0)
             s.pedDensity = clamp(tonumber(o.pedDensity) or 0.5, 0.0, 2.0)
-            if not s.enabled or s.carDensity == 0 then clearUnits(s.vehicles) end
+            if not s.enabled or s.carDensity == 0 then
+                clearUnits(s.vehicles)
+                clearFlight(s)
+            end
             if not s.enabled or s.pedDensity == 0 then clearUnits(s.peds) end
             syncExternalTrafficResource()
         end
@@ -435,6 +468,17 @@ T._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
             end
         end, 150, 1)
 
+    elseif eventName == "dyom:partnerJoined" then
+        local s=sessions[extractHost(sendTo)]
+        if s and s.flight and isElement(a1) then
+            local elapsed=getTickCount()-s.departure
+            if elapsed>=0 and elapsed<s.flight.duration then
+                rawTriggerClient(a1,"dyom:flight",resourceRoot,s.flight,elapsed)
+            end
+        end
+    elseif eventName == "dyom:banner" then
+        local s=sessions[extractHost(sendTo)]
+        if s then s.testDisabled=true; clearFlight(s) end
     elseif eventName == "dyom:ended" then
         local host = extractHost(sendTo)
         if host then cleanupSession(host) end
