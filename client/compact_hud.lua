@@ -7,7 +7,7 @@ local corners = {
     {1,0,0.29,0.32}, -- status and wanted level
     -- Keep the radar disc's left and bottom edges fixed in GTA's 640x448 HUD.
     {0,1,0.24,0.33,36/640,-24/448},
-    {1,1,0.43,0.24}, -- area
+    -- Area names can cross the centre. The mission HUD fits the whole label.
 }
 
 -- Native vehicle names can extend past the capture rectangle on wide

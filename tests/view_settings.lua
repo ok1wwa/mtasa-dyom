@@ -21,6 +21,7 @@ function getPedWeapon() return weapon end
 function dxUpdateScreenSource() captures=captures+1; return true end
 local frame = {}
 function dxDrawImage(x,y,w,h)
+    assert(values.corner[1]~=1 or values.corner[2]~=1,"do not split area names")
     draws=draws+1
     local pivot = values.pivotOffset
     if values.corner[1]==0 and values.corner[2]==1 then
@@ -74,7 +75,7 @@ v=start()
 assert(v.fov()==120 and camera.vehicle==120 and v.compactHud() and writes==2)
 handlers.onClientHUDRender()
 handlers.onClientRender()
-assert(draws==4 and math.abs(values.hudScale[1]-values.hudScale[2])<1e-6)
+assert(draws==3 and math.abs(values.hudScale[1]-values.hudScale[2])<1e-6)
 assert(math.abs(values.hudScale[1]*3440/1440*0.75-0.94)<1e-6)
 assert(values.screenSize[1]==3440 and values.screenSize[2]==1440)
 assert(values.screenSize[3]==1/3440 and values.screenSize[4]==1/1440)
@@ -83,24 +84,24 @@ for _,id in ipairs({34,35,36,43}) do
     weapon=id
     handlers.onClientHUDRender()
     handlers.onClientRender()
-    assert(captures==2 and draws==4 and v.compactHud() and writes==2)
+    assert(captures==2 and draws==3 and v.compactHud() and writes==2)
 end
 weapon=34
 aiming=false
 handlers.onClientHUDRender()
 handlers.onClientRender()
-assert(captures==4 and draws==8)
+assert(captures==4 and draws==6)
 weapon=24
 aiming=true
 handlers.onClientHUDRender()
 handlers.onClientRender()
-assert(captures==6 and draws==12)
+assert(captures==6 and draws==9)
 function isPlayerMapVisible() return true end
 handlers.onClientHUDRender()
 handlers.onClientRender()
-assert(captures==6 and draws==12)
+assert(captures==6 and draws==9)
 function isPlayerMapVisible() return false end
--- Opening, typing in and closing chat must preserve all four transforms.
+-- Opening, typing in and closing chat must preserve all three transforms.
 local function renderFrame()
     frame={}
     handlers.onClientHUDRender()
@@ -111,7 +112,7 @@ for _,match in ipairs({true,false}) do
     matchAspect=match
     handlers.onClientRestore()
     local normal=renderFrame()
-    assert(#frame==4)
+    assert(#frame==3)
     chat=true
     assert(renderFrame()==normal and renderFrame()==normal)
     chat=false

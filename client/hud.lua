@@ -190,10 +190,29 @@ local function drawCaption(box, bottom)
     return bottom-box.h-6
 end
 
--- Leave native area labels alone when the server already enables them.
-local function drawArea(now)
+-- Long native zone names extend into the objective text on wide screens.
+-- Hide only during GTA's HUD pass and use the same fitted label as servers
+-- with native zone names disabled. Leave the editor and other modes alone.
+local hiddenArea
+local function restoreArea()
+    if not hiddenArea then return false end
+    hiddenArea=nil
+    setPlayerHudComponentVisible("area_name",true)
+    return true
+end
+addEventHandler("onClientResourceStop",resourceRoot,restoreArea)
+addEventHandler("onClientHUDRender",root,function()
+    restoreArea()
+    if (hud.total>0 or hud.title) and DyomView.compact and not DyomView.doorFading
+        and not isPlayerMapVisible() and isPlayerHudComponentVisible("area_name") then
+        hiddenArea=setPlayerHudComponentVisible("area_name",false)
+    end
+end)
+
+local function drawArea(now,replaced)
     if hud.title or hud.sub or getElementInterior(localPlayer)~=0
-        or isPlayerHudComponentVisible("area_name") or not isPlayerHudComponentVisible("radar") then return end
+        or (not replaced and isPlayerHudComponentVisible("area_name"))
+        or not isPlayerHudComponentVisible("radar") then return end
     if not hud.zoneCheck or now>=hud.zoneCheck then
         hud.zoneCheck=now+400
         local name=getZoneName(getElementPosition(localPlayer))
@@ -214,6 +233,7 @@ local function drawArea(now)
 end
 
 addEventHandler("onClientRender", root, function()
+    local replacedArea=restoreArea()
     if DyomTools and DyomTools.cleanView() then return end
     local now = getTickCount()
     local white = tocolor(255, 255, 255, 255)
@@ -227,7 +247,7 @@ addEventHandler("onClientRender", root, function()
         bottom = drawCaption(hud.sub.layout, bottom)
     end
     if playing then
-        drawArea(now)
+        drawArea(now,replacedArea)
         if hud.waiting and hud.waiting ~= "" then
             outlined(hud.waiting,sw*0.15,bottom-30,sw*0.85,bottom,white,1.15,"default-bold","center","bottom")
             bottom = bottom - 30

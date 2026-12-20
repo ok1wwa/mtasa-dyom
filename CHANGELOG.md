@@ -20,6 +20,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixed
 
+- Compact HUD keeps district names in one piece on wide screens. During missions, names fit in the lower right and wait for titles and subtitles to clear.
 - Compact HUD pauses scaling during doorway fades so the whole screen fades evenly. Streamed arrows keep moving beyond 30 metres.
 - Closing a trunk preserves the spectator camera in co-op. Scripted actor and player camera shots account for the character’s head and neck spacing.
 

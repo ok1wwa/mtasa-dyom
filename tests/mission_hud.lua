@@ -2,6 +2,14 @@
 local events,now,area,zone,captions = {},0,nil,"Jefferson",{}
 local notice
 localPlayer={}
+DyomView={}
+local nativeArea=false
+function isPlayerMapVisible() return false end
+function setPlayerHudComponentVisible(id,on)
+    assert(id=="area_name")
+    nativeArea=on
+    return true
+end
 function addEvent() end
 function addEventHandler(name,_,fn) events[name]=fn end
 function getTickCount() return now end
@@ -10,7 +18,7 @@ function showChat() error("Objectives must leave chat alone") end
 function getElementInterior() return 0 end
 function getElementPosition() return 0,0,0 end
 function getZoneName() return zone end
-function isPlayerHudComponentVisible(id) return id=="radar" end
+function isPlayerHudComponentVisible(id) return id=="radar" or (id=="area_name" and nativeArea) end
 function dyomCutsceneTitleInset() return 0 end
 function dxGetTextWidth(text,scale) return #text*6*scale end
 function dxGetFontHeight(scale) return 14*scale end
@@ -32,10 +40,11 @@ function DyomText.draw(text,left,top,right,bottom,color,scale,font,ax,ay)
 end
 local function render(tick)
     now,area,captions,notice=tick,nil,{},nil
+    events.onClientHUDRender()
     events.onClientRender()
     return captions[1]
 end
-for _,size in ipairs({{720,405},{1920,1080},{2048,864},{640,480}}) do
+for _,size in ipairs({{720,405},{1920,1080},{2048,864},{2560,1080},{640,480}}) do
     local w,h=unpack(size)
     function guiGetScreenSize() return w,h end
     dofile("client/hud.lua")
@@ -66,10 +75,26 @@ for _,size in ipairs({{720,405},{1920,1080},{2048,864},{640,480}}) do
     zone="Ganton"
     render(11500)
     assert(area.text==zone)
+    nativeArea=true
+    render(11900)
+    assert(not area and nativeArea)
+    DyomView.compact=true
+    zone="Idlewood"
+    events.onClientHUDRender()
+    assert(not nativeArea)
+    events.onClientRender()
+    assert(nativeArea and area.text=="Idlewood")
+    events["dyom:subtitle"]("Dialogue",1000)
+    assert(render(11920).text=="Dialogue" and not area and nativeArea)
+    events["dyom:subtitle"]("_",0)
+    events.onClientHUDRender()
+    events.onClientResourceStop()
+    assert(nativeArea)
+    DyomView.compact,nativeArea=false,false
     DyomTextScale=1.4
     local long="Idź do ~r~celu~s~ "..string.rep("Łódź",60)
     events["dyom:objective"](long,0,1,1)
-    local wrapped=render(11800)
+    local wrapped=render(11950)
     assert(wrapped.text:gsub("\n",""):gsub(" ","")==long:gsub(" ","") and wrapped.bottom-wrapped.top<=h*0.42)
     events["dyom:ended"]()
     assert(not render(12001) and not area)
