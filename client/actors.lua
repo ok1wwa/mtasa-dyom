@@ -674,7 +674,8 @@ setTimer(function()
         local action = getElementData(ped,"dyom:actionStep")
         local clip = getElementData(ped,"dyom:anim")
         if not vehicle and isElementSyncer(ped) and (isElementFrozen(ped)
-            or (clip and clip.b=="ped" and (clip.a=="CAR_getin_LHS" or clip.a=="CAR_getin_RHS"))) then
+            or (clip and clip.b=="ped" and (clip.a=="CAR_getin_LHS" or clip.a=="CAR_getin_RHS"
+                or clip.a=="CAR_getout_LHS" or clip.a=="CAR_getout_RHS"))) then
             idle(ped)
         elseif type(action)=="table" and not vehicle and not isPedDead(ped) and isElementSyncer(ped) then
             if action.kind=="jump" then
@@ -708,14 +709,18 @@ setTimer(function()
             if board.seat and board.seat<=3 and getVehicleType(board.vehicle)=="Automobile" then
                 local matrix = getElementMatrix(board.vehicle)
                 if matrix then
-                    local side = board.seat%2==0 and -1.3 or 1.3
-                    vx,vy = vx+side*matrix[1][1],vy+side*matrix[1][2]
+                    local minX,rear,_,maxX,front = getElementBoundingBox(board.vehicle)
+                    local width = minX and (maxX-minX)/2 or 1
+                    vx,vy = DyomDoors.approach(matrix,board.seat,x,y,rear or -2.5,front or 2.5,width)
                 end
             end
-            setPedRotation(ped,findRotation(x,y,vx,vy))
-            setPedControlState(ped,"forwards",true)
-            setPedControlState(ped,"walk",board.speed == "walk")
-            setPedControlState(ped,"sprint",board.speed == "sprint")
+            local d2 = (vx-x)^2+(vy-y)^2
+            if d2 > 0.35^2 then
+                setPedRotation(ped,findRotation(x,y,vx,vy))
+                setPedControlState(ped,"forwards",true)
+                setPedControlState(ped,"walk",board.speed == "walk" or d2 < 1)
+                setPedControlState(ped,"sprint",board.speed == "sprint" and d2 >= 1)
+            end
         elseif type(route) == "table" and isElementSyncer(ped) and not isPedDead(ped) and not chasing
             and (vehicle or (ai.behaviour~="GUARD" and ai.behaviour~="ALLY_HOLD")) then
             followRoute(ped,route)

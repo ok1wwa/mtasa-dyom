@@ -199,12 +199,64 @@ end
 -- Polled by the board objective, ally followers and Legacy. The caller still
 -- validates the seat and commits the warp. No delayed callback can seat a stale actor.
 local boarding = setmetatable({}, {__mode="k"})
+local function swingDoor(car,seat)
+    local door = seat+2
+    if getVehicleDoorState(car,door) == 0 and (getVehicleDoorOpenRatio(car,door) or 0) < 0.05 then
+        setVehicleDoorOpenRatio(car,door,0.8,220)
+        setTimer(function()
+            if isElement(car) then setVehicleDoorOpenRatio(car,door,0,250) end
+        end,650,1)
+    end
+end
+
+function S.cancelBoard(ped)
+    local state = boarding[ped]
+    boarding[ped] = nil
+    local anim = state and isElement(ped) and getElementData(ped,"dyom:anim")
+    if anim and anim.n == state.serial then setPedAnimation(ped) end
+end
+
+function S.atDoor(ped,car,seat)
+    local vx,vy,vz = getElementVelocity(car)
+    local near
+    if getVehicleType(car) == "Automobile" and seat <= 3 then
+        local m = getElementMatrix(car)
+        if not m then S.cancelBoard(ped); return false end
+        local x,y,z = getElementPosition(ped)
+        local ox,oy = DyomDoors.offset(seat,"Automobile")
+        local tx,ty,tz = DyomDoors.toWorld(m,ox,oy)
+        local side = DyomDoors.side(seat,"Automobile")
+        local lateral = ((x-tx)*m[1][1]+(y-ty)*m[1][2])*side
+        local along = (x-tx)*m[2][1]+(y-ty)*m[2][2]
+        -- Allow wider bodywork, but never start from the adjacent row.
+        near = lateral >= -0.65 and lateral <= 1.25 and math.abs(along) <= 0.55 and math.abs(z-tz) < 1.5
+    else
+        near = distance(ped,car) <= 3
+    end
+    if not near or vx*vx+vy*vy+vz*vz > 0.045^2 then
+        S.cancelBoard(ped)
+        return false
+    end
+    return true
+end
+
+function S.followerExit(ped,car,seat)
+    if getVehicleType(car) ~= "Automobile" or seat > 3 then return end
+    swingDoor(car,seat)
+    if not setPedAnimation(ped,"ped",seat%2==0 and "CAR_getout_LHS" or "CAR_getout_RHS",850,false,false,false,false) then return end
+    local serial = animSerial
+    setTimer(function()
+        local anim = isElement(ped) and getElementData(ped,"dyom:anim")
+        if anim and anim.n == serial then setPedAnimation(ped) end
+    end,850,1)
+end
+
 function S.readyToBoard(ped, car, seat)
     if getVehicleType(car) ~= "Automobile" or seat > 3 then return true end
     local now = getTickCount()
     local state = boarding[ped]
     if state and state.car == car and state.seat == seat and now-state.start < 2000 then
-        if now-state.start < 850 then return false end
+        if now-state.start < 700 then return false end
         boarding[ped] = nil
         local anim = getElementData(ped,"dyom:anim")
         if anim and anim.n == state.serial then setPedAnimation(ped) end
@@ -212,7 +264,8 @@ function S.readyToBoard(ped, car, seat)
     end
     local left = seat%2 == 0
     local _,_,heading = getElementRotation(car)
-    setElementRotation(ped,0,0,(heading+(left and -90 or 90))%360,"default",true)
+    -- The left/right clips already turn the torso towards the door.
+    setElementRotation(ped,0,0,heading,"default",true)
     if not setPedAnimation(ped,"ped",left and "CAR_getin_LHS" or "CAR_getin_RHS",850,false,false,false,false) then
         return true
     end
@@ -223,13 +276,7 @@ function S.readyToBoard(ped, car, seat)
         local anim = isElement(ped) and getElementData(ped,"dyom:anim")
         if anim and anim.n == entry.serial then setPedAnimation(ped) end
     end,900,1)
-    local door = seat+2
-    if getVehicleDoorState(car,door) == 0 and (getVehicleDoorOpenRatio(car,door) or 0) < 0.05 then
-        setVehicleDoorOpenRatio(car,door,0.8,220)
-        setTimer(function()
-            if isElement(car) then setVehicleDoorOpenRatio(car,door,0,250) end
-        end,650,1)
-    end
+    swingDoor(car,seat)
     return false
 end
 

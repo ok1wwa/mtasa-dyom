@@ -46,3 +46,21 @@ end
 function Doors.heading(matrix)
     return (-math.deg((math.atan2 or math.atan)(matrix[2][1],matrix[2][2])))%360
 end
+
+-- Approach the passenger door from outside. Cross to the far side beyond
+-- the nearest bumper, then turn back along the bodywork.
+function Doors.approach(matrix,seat,x,y,rear,front,width)
+    local dx,dy = x-matrix[4][1],y-matrix[4][2]
+    local across = dx*matrix[1][1]+dy*matrix[1][2]
+    local along = dx*matrix[2][1]+dy*matrix[2][2]
+    local side = Doors.side(seat,"Automobile")
+    local doorX,doorY = Doors.offset(seat,"Automobile",width)
+    if across*side < width+0.12 then
+        local endY = along > (front+rear)/2 and front+0.8 or rear-0.8
+        if along > rear-0.45 and along < front+0.45 and across*side < -width*0.5 then
+            doorX = -doorX
+        end
+        doorY = endY
+    end
+    return Doors.toWorld(matrix,doorX,doorY)
+end

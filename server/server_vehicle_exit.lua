@@ -17,9 +17,15 @@ local function place(ped,x,y,z,rotation)
     if not entry or not isElement(ped) or isPedDead(ped) or entry.s.failed or entry.s.done then return false end
     local vehicle = entry.vehicle
     if getPedOccupiedVehicle(ped) ~= vehicle then return false end
-    removePedFromVehicle(ped)
+    if entry.lead and isElement(entry.lead) and getPedOccupiedVehicle(entry.lead) == vehicle
+        and not isVehicleBlown(vehicle) then return false end
+    if removePedFromVehicle(ped) == false then return false end
     setElementPosition(ped,x,y,z)
     setElementRotation(ped,0,0,rotation or 0,"default",true)
+    if entry.lead then
+        entry.s.followPassengers[ped] = nil
+        DyomPedSync.followerExit(ped,vehicle,entry.seat)
+    end
     return true
 end
 
@@ -44,14 +50,17 @@ local function syncerOf(s,vehicle,ped)
     return isElement(s.player) and s.player or nil
 end
 
-function DyomCore.exitActor(s,ped,vehicle)
+function DyomCore.exitActor(s,ped,vehicle,lead)
     if not isElement(ped) or isPedDead(ped) or getPedOccupiedVehicle(ped) ~= vehicle or pending[ped] then return false end
     local seat = getPedOccupiedVehicleSeat(ped) or 0
     local asked = syncerOf(s,vehicle,ped)
-    pending[ped] = {s=s,vehicle=vehicle,seat=seat,asked=asked}
+    pending[ped] = {s=s,vehicle=vehicle,seat=seat,asked=asked,lead=lead}
     if asked then
         triggerClientEvent(asked,"dyom:doorSpot",resourceRoot,ped,vehicle,seat)
-        setTimer(estimate,REPLY_MS,1,ped)
+        local request = pending[ped]
+        setTimer(function()
+            if pending[ped] == request then estimate(ped) end
+        end,REPLY_MS,1)
     else
         estimate(ped)
     end

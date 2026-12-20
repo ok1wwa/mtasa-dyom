@@ -780,7 +780,7 @@ function DyomLegacy.translate(m,fileKey)
             if an == -4 and a.gang ~= 24 and a.gang ~= 26 then
                 -- "enter car": the actor runs to the car and gets in (done by stageBuilt)
                 local c = actorCar[i].car
-                if c then enterCar = {veh=veh,seat=seat,x=c.x,y=c.y,z=c.z}; veh,seat = 0,0 end
+                if c then enterCar = {veh=veh,seat=seat}; veh,seat = 0,0 end
             end
         elseif an < -1 and not WALK_SPEED[an] and not ACTOR_POSE[an] and an ~= -11 and an ~= -5 and an ~= -4 and an ~= -6 and an ~= -8 then
             skip(("Actor %d: special animation %d is not mapped"):format(i-1,an))
@@ -811,9 +811,6 @@ function DyomLegacy.translate(m,fileKey)
                 if enemy then extra.behaviour,extra.patrolPath,extra.patrolLoop,extra.patrolSpeed = "PATROL",path,loop,speed
                 else extra.actions = {{kind="move",speed=speed,timeout=0,loop=loop,path=path}} end
             end
-        end
-        if enterCar then
-            extra.actions = {{kind="move",speed="run",timeout=0,loop=false,path=("%.2f,%.2f,%.2f"):format(enterCar.x,enterCar.y,enterCar.z+LEGACY.Z_CAR)}}
         end
         local row = pedRow({survive=0,mustSurvive=a.mustLive ~= 0,x=round(a.x),y=round(a.y),
             z=round(a.z+LEGACY.Z_PED),rot=round(a.a),interior=a.interior,name="Actor " .. (i-1),model=toSkin(a.model,"Actor " .. (i-1)),
@@ -1753,17 +1750,25 @@ setTimer(function()
             for i=#list,1,-1 do
                 local entry = list[i]
                 local vehicle = s.vehs[entry.veh]
-                if not isElement(entry.ped) or isPedDead(entry.ped) or not isElement(vehicle) or isVehicleBlown(vehicle) then
+                local valid = isElement(entry.ped) and not isPedDead(entry.ped)
+                    and isElement(vehicle) and not isVehicleBlown(vehicle)
+                local aboard = valid and getPedOccupiedVehicle(entry.ped) == vehicle
+                local finish = not valid or aboard or now >= entry.deadline
+                if not finish then
+                    if not entry.approaching then
+                        entry.approaching = true
+                        DyomData.set(entry.ped,"dyom:board",{vehicle=vehicle,seat=entry.seat,speed="run"})
+                    end
+                    finish = DyomPedSync.atDoor(entry.ped,vehicle,entry.seat)
+                        and (getVehicleOccupant(vehicle,entry.seat) or DyomPedSync.readyToBoard(entry.ped,vehicle,entry.seat))
+                end
+                if finish then
                     table.remove(list,i)
-                else
-                    local px,py = getElementPosition(entry.ped)
-                    local vx,vy = getElementPosition(vehicle)
-                    local close = (px-vx)^2+(py-vy)^2 <= 9
-                    if getPedOccupiedVehicle(entry.ped) == vehicle then
-                        table.remove(list,i)
-                    elseif now >= entry.deadline or (close and (getVehicleOccupant(vehicle,entry.seat)
-                        or DyomPedSync.readyToBoard(entry.ped,vehicle,entry.seat))) then
-                        table.remove(list,i)
+                    if isElement(entry.ped) then
+                        DyomData.remove(entry.ped,"dyom:board")
+                        DyomPedSync.cancelBoard(entry.ped)
+                    end
+                    if valid and not aboard then
                         -- its seat taken meanwhile (a player, a follower): another free passenger seat
                         local seat = entry.seat
                         if getVehicleOccupant(vehicle,seat) and seat > 0 then

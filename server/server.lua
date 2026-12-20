@@ -1827,44 +1827,68 @@ end
 
 local function updateFollowerVehicles(s)
     if s.members and #s.members > 0 and not s.failed and not s.done then assignFollowers(s) end
+    local targets, reserved, scripted = {}, {}, {}
+    for _,entry in ipairs(s.legacyPending or {}) do
+        scripted[entry.ped] = true
+        local car = s.vehs[entry.veh]
+        if car then
+            reserved[car] = reserved[car] or {}
+            reserved[car][entry.seat] = true
+        end
+    end
     for id,ped in pairs(s.peds) do
         local row = s.m.peds[id]
-        local lead = followedPlayer(s,ped)
-        local vehicle = not s.failed and not s.done and getPedOccupiedVehicle(lead)
-        if vehicle and (isVehicleBlown(vehicle) or getElementDimension(vehicle) ~= s.dim) then vehicle = nil end
         if isElement(ped) and not isPedDead(ped) and actorGroup(s,id) == "friend"
             and row.behaviour == "ALLY_FOLLOW" and row.followVehicle ~= false then
+            local lead = followedPlayer(s,ped)
+            local vehicle = not s.failed and not s.done and getPedOccupiedVehicle(lead)
+            if vehicle and (isVehicleBlown(vehicle) or getElementDimension(vehicle) ~= s.dim) then vehicle = nil end
             local occupied = getPedOccupiedVehicle(ped)
             local carried = s.followPassengers[ped]
-            local target
             if carried and (carried ~= occupied or carried ~= vehicle) then
-                s.followPassengers[ped] = nil
-                if carried == occupied and not s.failed and not s.done then removePedFromVehicle(ped) end
-            end
-            if vehicle and not occupied and s.boardActor ~= ped and s.animationActor ~= ped
-                and not s.actorActions[ped] and not getElementData(ped,"dyom:task")
-                and getElementInterior(ped) == getElementInterior(vehicle) then
-                local distance = distanceTo(ped,vehicle)
-                if distance <= 24 then
-                    for seat=1,(getVehicleMaxPassengers(vehicle) or 0) do
-                        if not getVehicleOccupant(vehicle,seat) then
-                            target = vehicle
-                            local vx,vy,vz = getElementVelocity(vehicle)
-                            if distance <= 3 and vx*vx+vy*vy+vz*vz <= 0.045^2
-                                and DyomPedSync.readyToBoard(ped,vehicle,seat)
-                                and warpPedIntoVehicle(ped,vehicle,seat) then
-                                s.followPassengers[ped],target = vehicle,nil
-                            end
-                            break
-                        end
-                    end
+                if carried == occupied and not s.failed and not s.done then
+                    DyomCore.exitActor(s,ped,carried,lead)
+                else
+                    s.followPassengers[ped] = nil
                 end
             end
-            if target ~= s.followBoard[ped] then
-                s.followBoard[ped] = target
-                if target then DyomData.set(ped,"dyom:followBoard",{vehicle=target,speed="run"})
-                else DyomData.remove(ped,"dyom:followBoard") end
+            if vehicle and not occupied and not scripted[ped] and s.boardActor ~= ped and s.animationActor ~= ped
+                and not s.actorActions[ped] and not getElementData(ped,"dyom:task")
+                and getElementInterior(ped) == getElementInterior(vehicle) and distanceTo(ped,vehicle) <= 24 then
+                targets[ped] = vehicle
+                reserved[vehicle] = reserved[vehicle] or {}
             end
+        end
+    end
+    -- Honour existing reservations first, even if the order of peds changes.
+    for ped,board in pairs(s.followBoard) do
+        local car = targets[ped]
+        if car == board.vehicle and not reserved[car][board.seat] and not getVehicleOccupant(car,board.seat) then
+            reserved[car][board.seat] = true
+        else
+            s.followBoard[ped] = nil
+            DyomPedSync.cancelBoard(ped)
+            if isElement(ped) then DyomData.remove(ped,"dyom:followBoard") end
+        end
+    end
+    for ped,car in pairs(targets) do
+        local board = s.followBoard[ped]
+        if not board then
+            for seat=1,(getVehicleMaxPassengers(car) or 0) do
+                if not reserved[car][seat] and not getVehicleOccupant(car,seat) then
+                    board = {vehicle=car,seat=seat,speed="run"}
+                    reserved[car][seat] = true
+                    s.followBoard[ped] = board
+                    DyomData.set(ped,"dyom:followBoard",board)
+                    break
+                end
+            end
+        end
+        if board and DyomPedSync.atDoor(ped,car,board.seat)
+            and DyomPedSync.readyToBoard(ped,car,board.seat)
+            and warpPedIntoVehicle(ped,car,board.seat) then
+            s.followPassengers[ped],s.followBoard[ped] = car,nil
+            DyomData.remove(ped,"dyom:followBoard")
         end
     end
 end
@@ -2943,10 +2967,8 @@ function beginObjective(s)
             monitor(s,o,function()
                 if not liveVehicle() then return false end
                 if subjectUnavailable() then return false end
-                local x,y,z = getElementPosition(subject)
-                local vx,vy,vz = getElementPosition(car)
                 if getVehicleOccupant(car,o.seat) then return failMission(s,"The selected seat is occupied.") end
-                if getDistanceBetweenPoints3D(x,y,z,vx,vy,vz) <= 3
+                if DyomPedSync.atDoor(subject,car,o.seat)
                     and DyomPedSync.readyToBoard(subject,car,o.seat) then enterVehicle() end
                 return false
             end)
