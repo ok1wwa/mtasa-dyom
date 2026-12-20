@@ -1232,7 +1232,7 @@ end
 
 -- Legacy .dat files have no CJ wardrobe. Pick only wearable pieces, excluding
 -- bare body textures and underwear. Player numbers survive co-op reconnects.
-local function cjOutfit(s,key,clothes)
+local function cjOutfit(s,key,clothes,ped)
     if not s.legacy or (clothes and clothes~="") then return D.clothing(clothes or "") end
     s.cjOutfits=s.cjOutfits or {}
     if not s.cjOutfits[key] then
@@ -1240,7 +1240,7 @@ local function cjOutfit(s,key,clothes)
             local piece=choices[math.random(#choices)]
             return {slot,piece[1],piece[2]}
         end
-        s.cjOutfits[key]={
+        local outfit={
             pick(0,{{"vest","vest"},{"vestblack","vest"},{"tshirtwhite","tshirt"},
                 {"tshirtblunts","tshirt"},{"tshirtprored","tshirt"},{"shirtbplaid","shirtb"},
                 {"shirtablue","shirta"},{"hoodyarockstar","hoodya"},{"denimfade","denim"},
@@ -1251,13 +1251,35 @@ local function cjOutfit(s,key,clothes)
             pick(3,{{"sneakerbincblk","sneaker"},{"sneakerprowht","sneaker"},
                 {"sneakerbincblu","sneaker"},{"convproblk","conv"},{"hitop","bask1"},{"bask1eris","bask1"}})
         }
+        -- Use MTA's matching texture/model pairs. Skip full costumes (17)
+        -- and use the default hair under hats to avoid clipping.
+        local function accessory(slot)
+            local choices={}
+            for index=0,255 do
+                local texture,model=getClothesByTypeIndex(slot,index)
+                if not texture or not model then break end
+                choices[#choices+1]={slot,texture,model}
+            end
+            if #choices>0 then outfit[#outfit+1]=choices[math.random(#choices)] end
+        end
+        accessory(math.random(3)==1 and 16 or 1)
+        for slot=13,15 do
+            if math.random(2)==1 then accessory(slot) end
+        end
+        local build=math.random(4)
+        outfit.fat=(build==2 or build==4) and 700+math.random(300) or math.random(180)-1
+        outfit.muscle=(build==3 or build==4) and 700+math.random(300) or math.random(180)-1
+        s.cjOutfits[key]=outfit
     end
-    return s.cjOutfits[key]
+    local outfit=s.cjOutfits[key]
+    setPedStat(ped,21,outfit.fat)
+    setPedStat(ped,23,outfit.muscle)
+    return outfit
 end
 
 local function dressPlayer(s,p)
     for slot=0,17 do if getPedClothes(p,slot) then removePedClothes(p,slot) end end
-    for _,item in ipairs(cjOutfit(s,s.playerNumbers[p],s.m.player.clothes)) do
+    for _,item in ipairs(cjOutfit(s,s.playerNumbers[p],s.m.player.clothes,p)) do
         if not addPedClothes(p,item[2],item[3],item[1]) then return false end
     end
     return true
@@ -1298,7 +1320,7 @@ local function startActor(s, data, id)
     local ped = track(s,s.all,createPed(data.model,px,py,pz,prot),data.interior)
     if not ped then return nil end
     if data.model==0 then
-        for _,item in ipairs(cjOutfit(s,s.m.peds[id],data.clothes)) do
+        for _,item in ipairs(cjOutfit(s,s.m.peds[id],data.clothes,ped)) do
             addPedClothes(ped,item[2],item[3],item[1])
         end
     end

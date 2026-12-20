@@ -22,7 +22,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 - CJ wears a white tank top in the editor and both skin catalogues. New skin 0 outfits and Reset appearance use the white top, jeans and sneakers. Explicit outfits and random Legacy clothing are preserved.
 - Mission objectives, counters, subtitles and cutscene dialogue are 50% larger at the same text setting. Long captions still wrap and shrink to fit.
-- DYOM Legacy gives each CJ player and actor a random top, trousers and shoes on each new run. Checkpoint retries and co-op reconnects keep the outfit.
+- DYOM Legacy gives each CJ player and actor a random build, outfit, hairstyle or hat and optional accessories. Checkpoint retries and co-op reconnects keep the same look.
 - The editor starts on Grove Street at (2488.550, -1668.836, 13.344). The Player tab calls the starting weapon **Main weapon**.
 - Interior arrows move 8 cm up and down every 2.4 seconds. The interaction point stays fixed.
 - Fly mode automatically faces the direction of travel and plays `PARACHUTE / FALL_SkyDive_Accel` during normal flight.
