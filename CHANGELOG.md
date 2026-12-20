@@ -14,7 +14,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Changed
 
-- Mission text has a black drop shadow with 70% opacity. Compact HUD keeps radio names centred and reduces background bleed along status outlines on Shader Model 3 hardware.
+- Mission text has a black drop shadow with 70% opacity. Compact HUD keeps radio names centred and uses the original Shader Model 2 compositor to prevent solid rectangles over the game.
 - Mission intros show the author in smaller light grey text below the title when available.
 - Mission intro titles stay at 85% of their previous default size through cutscenes and gameplay. Text size settings no longer resize them.
 

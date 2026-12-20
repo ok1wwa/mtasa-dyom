@@ -1,3 +1,14 @@
+-- MTA chooses the first supported technique. The SM3 path has twice
+-- turned all three captured HUD regions into solid blocks on live clients.
+do
+    local file=assert(io.open("client/ui/compact_hud.fx","r"))
+    local shader=file:read("*a"):gsub("//[^\n]*","")
+    file:close()
+    local _,passes=shader:gsub("PixelShader%s*=","")
+    assert(passes==1 and shader:find("PixelShader%s*=%s*compile%s+ps_2_0%s+compact%s*%("),
+        "Keep the single SM2 compositor until an alternative has been verified in MTA")
+end
+
 -- Simulate two resource starts, HUD captures and unavailable shader support.
 root = {}
 local camera = {player=70,vehicle=70,vehicle_max=100}
