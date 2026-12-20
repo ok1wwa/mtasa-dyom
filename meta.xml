@@ -10,6 +10,7 @@
 
  <script src="gamemode/config.lua" type="shared" />
  <script src="gamemode/server.lua" type="server" />
+ <script src="modules/fpp.lua" type="shared" />
  <script src="modules/options.lua" type="shared" />
  <script src="vehicles/vehicle_trunk.lua" type="shared" />
  <script src="vehicles/vehicle_colors.lua" type="shared" />
@@ -56,7 +57,7 @@
  <script src="client/view_settings.lua" type="client" />
  <script src="client/compact_hud.lua" type="client" />
  <file src="client/ui/compact_hud.fx" />
- <file src="client/ui/fpp_aim.fx" />
+ <script src="client/fpp_shots.lua" type="client" />
  <script src="client/editor_layout.lua" type="client" />
  <script src="client/editor_asset_preview.lua" type="client" />
  <script src="client/editor_player_preview.lua" type="client" />
@@ -204,7 +205,6 @@
  <script src="client/replay/player.lua" type="client" />
  <script src="client/replay/gui.lua" type="client" />
  <script src="client/replay/recorder.lua" type="client" />
- <script src="client/fpp_shots.lua" type="client" />
  <script src="client/first_person.lua" type="client" />
  <script src="gamemode/panoramas.lua" type="client" />
  <script src="gamemode/theme.lua" type="client" />

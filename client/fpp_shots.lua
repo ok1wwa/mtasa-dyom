@@ -1,6 +1,5 @@
--- GTA can fire horizontally in MODE_FIXED even though getPedTargetEnd
--- follows the camera. Resolve the visible line and the barrel obstruction
--- for the same discharge. Never generate another weapon fire event.
+-- A fixed GTA camera can send a native bullet straight ahead regardless
+-- of pitch. Own the trigger before a discharge, never correct a fired bullet.
 local V=DyomView
 local function trace(sx,sy,sz,ex,ey,ez)
     local hit,x,y,z,element,nx,ny,nz,_,_,piece=processLineOfSight(sx,sy,sz,ex,ey,ez,
@@ -15,16 +14,8 @@ local function shotRay(v,weapon)
     if not range or range<=0 or not getPedWeaponMuzzlePosition then return end
     local mx,my,mz=getPedWeaponMuzzlePosition(localPlayer)
     if not mx or (mx-v.x)^2+(my-v.y)^2+(mz-v.z)^2>4 then return end
-    local cp=math.cos(v.pitch)
-    local dx,dy,dz=math.sin(v.yaw)*cp,math.cos(v.yaw)*cp,math.sin(v.pitch)
-    if not v.centered and v.sightWeapon then
-        -- Low memory fallback draws the original GTA crosshair.
-        local x,y,z=getPedTargetEnd(localPlayer)
-        if not x then return end
-        local len=math.sqrt((x-v.x)^2+(y-v.y)^2+(z-v.z)^2)
-        if len<1 then return end
-        dx,dy,dz=(x-v.x)/len,(y-v.y)/len,(z-v.z)/len
-    end
+    -- Use the actual matrix, including the blend after leaving a car.
+    local dx,dy,dz=(v.lx-v.x)/10,(v.ly-v.y)/10,(v.lz-v.z)/10
     -- Intersect the eye ray with the weapon's range sphere at the
     -- muzzle. Even an empty-sky endpoint stays on the crosshair.
     local a,b,c=mx-v.x,my-v.y,mz-v.z
@@ -47,45 +38,99 @@ local function shotRay(v,weapon)
         end
     end
     hit=hit or {x=x,y=y,z=z}
+    hit.covered=(hit.x-x)^2+(hit.y-y)^2+(hit.z-z)^2>0.15^2
     hit.mx,hit.my,hit.mz=mx,my,mz
     return hit
 end
 
--- Damage events can precede onClientPlayerWeaponFire. Reuse the same
--- trace in both callbacks and leave a matching native hit alone.
-local function current(weapon)
-    local v=V.gunView
-    if not v or v.gun~=weapon or v.reloading or math.abs(v.pitch)<0.01 then return end
-    if not v.trace then v.trace=shotRay(v,weapon) end
+function V.shotRay(v)
+    if not v.trace then v.trace=shotRay(v,v.gun) end
     return v.trace
 end
 
-local function checkDamage(attacker,weapon)
-    if attacker~=localPlayer then return end
-    -- A late callback for an impact already relayed in this frame must
-    -- not also apply native damage.
-    if V.correctedShot and V.correctedShot.element==source and V.gunView and V.gunView.gun==weapon then
-        return cancelEvent()
+local function effects(player,weapon,mx,my,mz,x,y,z)
+    local dx,dy,dz=x-mx,y-my,z-mz
+    local len=math.sqrt(dx*dx+dy*dy+dz*dz)
+    if len>0.001 then fxAddGunshot(mx,my,mz,dx/len,dy/len,dz/len,true) end
+    local sound=DyomReplay.gunSound(weapon,mx,my,mz)
+    if sound then
+        setElementDimension(sound,getElementDimension(player))
+        setElementInterior(sound,getElementInterior(player))
+        setSoundMaxDistance(sound,weapon==23 and 18 or 100)
     end
-    local hit=current(weapon)
-    if not hit then return end
-    if source==hit.element then hit.native=true
-    else cancelEvent() end
 end
-addEventHandler("onClientPedDamage",resourceRoot,checkDamage,true,"high+10")
-addEventHandler("onClientVehicleDamage",resourceRoot,checkDamage,true,"high+10")
 
-function V.resolveShot(weapon,x,y,z,element)
-    local hit=current(weapon)
-    if not hit then return end
-    V.gunView.trace=nil
-    if hit.native then return end
-    -- The reported point can also be a predicted collision without a
-    -- damage callback. Do not lose that hit on a mission actor.
-    local ped=isElement(hit.element) and getElementType(hit.element)=="ped"
-    if not ped and (element or nil)==hit.element and (x-hit.x)^2+(y-hit.y)^2+(z-hit.z)^2<0.05^2 then return end
-    if hit.nx and not ped then
-        fxAddBulletImpact(hit.x,hit.y,hit.z,hit.nx,hit.ny,hit.nz,1,1,0.7)
+-- Accepted shots use a separate event with the same leading arguments as
+-- onClientPlayerWeaponFire. Do not synthesise GTA events for other resources.
+addEvent("dyom:fppShot",true)
+addEventHandler("dyom:fppShot",root,function(weapon,_,_,x,y,z,element)
+    if source==localPlayer then
+        if isElement(element) and getElementType(element)=="ped" and isElementSyncer(element) then
+            dyomProvokePed(element,source)
+        end
+        return -- already played locally at input time
     end
-    return hit
+    if not isElementStreamedIn(source) or getElementDimension(source)~=getElementDimension(localPlayer)
+        or getElementInterior(source)~=getElementInterior(localPlayer) then return end
+    local mx,my,mz=getPedWeaponMuzzlePosition(source)
+    if mx then effects(source,weapon,mx,my,mz,x,y,z) end
+end)
+
+local owned,pressed,last,delay
+function V.releaseFire()
+    if not owned then return end
+    owned,pressed=nil,nil
+    -- A cutscene/route may have locked all controls while we held fire.
+    if isControlEnabled("aim_weapon") then toggleControl("fire",true) end
+end
+
+-- If the player switched from native fire with the key already held,
+-- let the last GTA round finish its cycle before accepting a new one.
+addEventHandler("onClientPlayerWeaponFire",localPlayer,function(weapon)
+    if DyomFireInterval[weapon] then last,delay=getTickCount(),DyomFireInterval[weapon] end
+end)
+
+-- Preserve clicks shorter than one frame, including remapped fire keys.
+addEventHandler("onClientKey",root,function(key,down)
+    if not down or not owned or isCursorShowing() or isMTAWindowActive() then return end
+    local keys=getBoundKeys("fire")
+    if keys and keys[key] then pressed=true end
+end)
+
+local function held()
+    for key in pairs(getBoundKeys("fire") or {}) do
+        if getKeyState(key) then return true end
+    end
+end
+
+function V.updateFire(v)
+    local weapon=v.gun
+    if not weapon then return V.releaseFire() end
+    if isControlEnabled("fire") and isControlEnabled("aim_weapon") then
+        if not toggleControl("fire",false) then return end
+        owned=true
+    end
+    if not owned then return end
+    local tap=pressed
+    pressed=nil
+    if v.reloading or not isControlEnabled("aim_weapon") or not (tap or held()) then return end
+    local now=getTickCount()
+    if last and (now-last)%4294967296<delay then return end
+    local clip=getPedAmmoInClip(localPlayer)
+    if not clip or clip<1 or getPedTotalAmmo(localPlayer)<1 then return end
+    local h=V.shotRay(v)
+    if not h then return end
+    local target,part=h.element,h.part
+    if not isElement(target) or getElementType(target)=="vehicle" then
+        local rider,piece,x,y,z=dyomRiderHit(h.mx,h.my,h.mz,h.x,h.y,h.z,getElementsByType("ped",resourceRoot,true))
+        if rider then target,part,h.x,h.y,h.z=rider,piece,x,y,z end
+    end
+    if not triggerServerEvent("dyom:fppFire",resourceRoot,weapon,h.x,h.y,h.z,target or false,part or 3) then return end
+    last,delay=now,DyomFireInterval[weapon]
+    if clip==1 and getPedTotalAmmo(localPlayer)>1 then delay=math.max(delay,750) end
+    effects(localPlayer,weapon,h.mx,h.my,h.mz,h.x,h.y,h.z)
+    if h.nx and (not isElement(target) or getElementType(target)~="ped") then
+        fxAddBulletImpact(h.x,h.y,h.z,h.nx,h.ny,h.nz,1,1,0.7)
+    end
+    if v.sightWeapon==weapon then v.lastShot={x=h.x,y=h.y,z=h.z,time=now} end
 end

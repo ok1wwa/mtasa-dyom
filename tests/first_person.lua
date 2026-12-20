@@ -8,6 +8,18 @@ local restores,frames = 0,0
 local orbitYaw,orbitPitch
 local dead,frozen,down,cursor,busy,wall = false,false,false,false,false,nil
 
+function addEvent() end
+local blur,haze=25,40
+function getBlurLevel() return blur end
+function setBlurLevel(v) blur=v; return true end
+function getHeatHaze() return haze,3,5,8,2,2,8,8,false end
+function setHeatHaze(v,shift) assert(v==0 or shift==3); haze=v; return true end
+function getBoundKeys() return {mouse1=true} end
+function getKeyState() return false end
+local fireEnabled=true
+function isControlEnabled(k) return k~="fire" or fireEnabled end
+function toggleControl(k,value) assert(k=="fire"); fireEnabled=value; return true end
+dofile("modules/fpp.lua")
 function addEventHandler(name,_,fn) handlers[name]=fn end
 function guiGetScreenSize() return 1600,900 end
 local clip=0.9
@@ -62,6 +74,8 @@ function setElementBoneMatrix(p,bone,ax,ay,az,bx,by,bz,cx,cy,cz,x,y,z)
     masked=collapsed[8] or false
     return true
 end
+local ducked=false
+function isPedDucked() return ducked end
 function isPedDead() return dead end
 function isElementFrozen() return frozen end
 function isElementAttached() return false end
@@ -144,6 +158,7 @@ assert(frames==0)
 bones[4]={1,2,3.2} -- upper torso must not be mistaken for the neck
 skin(7,0.65,0.20)
 render(16)
+assert(blur==0 and haze==0)
 assert(frames==1 and masked and matrix[8]==96 and clip==0.1)
 near(matrix[2],2.17)
 near(matrix[3],3.694)
@@ -163,26 +178,31 @@ assert(not collapsed[6] and masked)
 missingBone=nil
 near(matrix[3],3.975)
 near(matrix[2],2.2125)
+ducked=true
 skin(20007,0.30,0.25)
 render(16)
 assert(matrix[3]<3.975 and matrix[3]>3.355)
 render(500)
 near(matrix[3],3.355)
--- Smooth side-to-side head animation, but keep up with player movement.
+-- Remove lateral head sway but follow player movement and smooth forward lean.
 bones[8][1],bones[5][1]=1.1,1.1
 render(16)
-near(matrix[1],1+.1*(1-math.exp(-16/45)))
+near(matrix[1],1)
+bones[8][2],bones[5][2]=2.1,2.1
 position[1],bones[8][1],bones[5][1]=2,2.1,2.1
 render(16)
-near(matrix[1],2+.1*(1-math.exp(-32/45)))
+near(matrix[1],2)
+near(matrix[2],2.2125+.1*(1-math.exp(-16/45)))
+bones[8][2],bones[5][2]=2,2
 position[1],bones[8][1],bones[5][1]=1,1,1
 render(500)
+ducked=false
 wall=2.18
 render(16)
 near(matrix[2],2.08)
 wall=2.02
 render(16)
-assert(target==localPlayer and not masked)
+assert(target==localPlayer and not masked and blur==25 and haze==40)
 wall=nil
 render(16)
 mouse(nil,nil,1350,450) -- discard first delta
@@ -192,19 +212,19 @@ near(matrix[1],1)
 for i=1,2 do
     mouse(nil,nil,820,450)
     mouse(nil,nil,860,450)
-    mouse(nil,nil,800+math.pi/4/0.0018,450)
+    mouse(nil,nil,800+math.pi/4/0.003,450)
     mouse(nil,nil,800,450)
 end
 render(16)
-near(matrix[4]-matrix[1],10*math.sin(math.pi/2*(1-math.exp(-16/20))))
+near(matrix[4]-matrix[1],10*math.sin(math.pi/2*(1-math.exp(-16/14))))
 render(16)
-near(matrix[4]-matrix[1],10*math.sin(math.pi/2*(1-math.exp(-32/20))))
+near(matrix[4]-matrix[1],10*math.sin(math.pi/2*(1-math.exp(-32/14))))
 render(220)
 near(matrix[4]-matrix[1],10)
-mouse(nil,nil,800-math.pi/2/0.0018,450)
+mouse(nil,nil,800-math.pi/2/0.003,450)
 render(32)
-near(matrix[4]-matrix[1],10*math.sin(math.pi/2*math.exp(-32/20)))
-mouse(nil,nil,800+math.pi/2/0.0018,450)
+near(matrix[4]-matrix[1],10*math.sin(math.pi/2*math.exp(-32/14)))
+mouse(nil,nil,800+math.pi/2/0.003,450)
 local beforeReverse=matrix[4]-matrix[1]
 render(8)
 assert(matrix[4]-matrix[1]>beforeReverse)
@@ -464,31 +484,27 @@ do
     skin(13,0.65,0.18)
 end
 print("First-person vehicle transitions, riders, passengers and cancellations passed.")
--- Firearms use the native aim ray, not a second damage or shooting system.
+-- The sight uses the full viewport even without a GPU screen source.
 local function releaseKeys()
     controls.aim_weapon,controls.fire=false,false
     render(16)
     assert(masked and not target)
 end
-local hud,draws,projected,ex=true,{},nil,1
-local offscreen,noRay,noMuzzle,rotation,heading,reloading
+local hud,draws,projected=true,{}
+local noMuzzle,rotation,heading,reloading
 function isPedReloadingWeapon(p) assert(p==localPlayer); return reloading end
 function setPedRotation(p,value) assert(p==localPlayer); heading=value end
 local shotTime,impactX=1000,764
--- Low-memory fallback retains the native aim point without a screen copy.
-function dxCreateScreenSource() return false end
-function dxGetStatus() return {SettingAspectRatio="auto"} end
+function dxCreateScreenSource() error("FPP must not rescale the world") end
 function getTickCount() return shotTime end
 function getPedWeaponMuzzlePosition() if not noMuzzle then return 1,2.6,3.35 end end
-function getPedTargetStart() if not noRay then return 1,2.6,3.65 end end
-function getPedTargetEnd() return ex,52,3.65 end
 function setPedCameraRotation(p,angle) assert(p==localPlayer); rotation=angle; return true end
 function isPlayerHudComponentVisible(key) assert(key=="crosshair"); return hud end
 function setPlayerHudComponentVisible(key,on) assert(key=="crosshair"); hud=on; return true end
 function getScreenFromWorldPosition(x,y,z)
     projected={x,y,z}
     if x==7 and y==18 and z==1 then return impactX,460 end
-    if not offscreen then return 842,412 end
+    return 842,412
 end
 function tocolor(_,g) return g end
 function dxDrawRectangle(x,y,w,h,color)
@@ -513,76 +529,84 @@ matrix={1,-2,4,1,2,4}
 handlers["dyom:started"]()
 -- Start with both buttons held. Missing shot data must never latch third person.
 local beforeBurst=restores
-weapon,controls.aim_weapon,controls.fire,noRay=31,true,true,true
+weapon,controls.aim_weapon,controls.fire,noMuzzle=31,true,true,true
 render(16)
 assert(masked and not hud)
 checkSight(800,450,true)
 assert(not projected)
-noRay,noMuzzle=false,true
-render(16)
-checkSight(842,412)
-assert(projected[2]==52)
+assert(not fireEnabled)
 noMuzzle=false
 for _,id in ipairs({22,23,24,25,26,27,28,29,30,31,32,33,38}) do
     weapon=id
     render(16)
     assert(masked and not hud and not target)
-    checkSight(842,412)
+    checkSight(800,450)
 end
 weapon=31
 wall=4
 render(16)
-checkSight(842,412)
-assert(projected[2]==4)
+checkSight(800,450)
+assert(not projected)
 wall=nil
 -- The eye clears the wall but the muzzle does not.
 cover=true
 render(16)
-checkSight(842,412,true)
+checkSight(800,450,true)
 cover=false
 render(16)
-checkSight(842,412)
--- A sharp turn, a lost projection and a reload, all within the same burst.
-ex,offscreen=100,true
+checkSight(800,450)
+-- A sharp turn and reload during a burst.
+reloading=true
+local forward=matrix[2]
 render(16)
-checkSight(800,450,true)
-ex,offscreen,controls.fire=1,false,false
+assert(matrix[2]<forward and matrix[2]>2)
+draws={}
+handlers.onClientRender()
+assert(#draws==0)
+reloading=false
+render(550)
+near(matrix[2],forward)
+controls.fire=false
 mouse(nil,nil,800,450)
-mouse(nil,nil,800+math.pi/2/0.0018,450)
+mouse(nil,nil,800+math.pi/2/0.003,450)
 render(240)
 near(rotation,-90)
-checkSight(842,412)
+checkSight(800,450)
 -- The rooftop shot: look down, then up. GTA must get the same pitch
 -- and yaw as the view even with a nonzero offset from the head bone.
 near(orbitYaw,math.pi/2)
 near(orbitPitch,0)
-mouse(nil,nil,800,450+math.rad(24)/0.0018)
+mouse(nil,nil,800,450+math.rad(24)/0.003)
 render(240)
 near(orbitPitch,math.rad(-24))
 near(matrix[6]-matrix[3],10*math.sin(orbitPitch))
 near(orbitYaw,math.pi/2)
 controls.fire=true
-local shot=handlers.onClientPlayerWeaponFire
-shot(30,60,30,7,18,1) -- different weapon
-checkSight(842,412)
-noMuzzle=true -- preserve reported impact when barrel data is unavailable
-shot(31,60,30,7,18,1)
-noMuzzle=false
-checkSight(842,412,false,764)
+local update=DyomView.updateFire
+local function shot()
+    DyomView.updateFire=function(v)
+        update(v)
+        v.lastShot={x=7,y=18,z=1,time=shotTime}
+    end
+    render(16)
+    DyomView.updateFire=update
+end
+shot()
+checkSight(800,450,false,764)
 shotTime,impactX=1149,700
-mouse(nil,nil,800,450-math.rad(40)/0.0018)
+mouse(nil,nil,800,450-math.rad(40)/0.003)
 render(240)
 near(orbitPitch,math.rad(16))
-checkSight(842,412,false,700)
+checkSight(800,450,false,700)
 shotTime=1150
-checkSight(842,412)
-shot(31,59,29,7,18,1)
+checkSight(800,450)
+shot()
 weapon=30
 render(16)
-checkSight(842,412)
+checkSight(800,450)
 weapon=31
 render(16)
-shot(31,58,28,7,18,1)
+shot()
 controls.aim_weapon,controls.fire=false,true
 render(16)
 assert(not target and masked and hud and restores==beforeBurst)
@@ -590,7 +614,7 @@ assert(not target and masked and hud and restores==beforeBurst)
 for i=1,3 do
     controls.aim_weapon=true
     render(16)
-    checkSight(842,412)
+    checkSight(800,450)
     controls.aim_weapon=false
     render(16)
     assert(not target and masked and hud and restores==beforeBurst)
@@ -605,7 +629,14 @@ end
 for _,id in ipairs({34,35,36,43}) do
     weapon,controls.aim_weapon=id,true
     render(16)
-    assert(target==localPlayer and hud and not masked)
+    assert(target==localPlayer and hud and not masked and fireEnabled)
+    if id==35 or id==36 then
+        local before=orbitYaw
+        mouse(nil,nil,800,450)
+        mouse(nil,nil,900,450)
+        render(240)
+        near(orbitYaw,before+0.3)
+    end
     weapon=31 -- resume FPP even if aim is still held
     render(16)
     assert(not target and not hud and masked)
@@ -709,188 +740,60 @@ render(16)
 assert(target==partner and not masked,"trunk close replaced spectate target")
 fp["dyom:ended"]()
 
--- Simulate GTA's offset gun ray independently of the camera controller.
--- Verify both the world-space direction and the pixel after the HUD pass.
+-- No screen copy, projection skew or zoom, including the ultrawide FOV
+-- from the report. Compare the ray with an independently computed direction.
 function dyomTrunkCameraBusy() return false end
-local function checkCenteredAim(width,height,fov,aspect)
-    local ratio=aspect and 16/9 or width/height
-    local slope
-    local surface,failed,section
+local function checkCenteredAim(width,height,fov)
     function guiGetScreenSize() return width,height end
     function DyomView.firstPersonFov() return fov end
-    function dxGetStatus() return {SettingAspectRatio=aspect or "auto"} end
-    local shader,viewport
-    function dxCreateShader(path)
-        assert(path=="client/ui/fpp_aim.fx")
-        if width~=2560 then return false end
-        shader={}
-        return shader
-    end
-    function dxSetShaderValue(fx,key,a,b,c)
-        assert(fx==shader)
-        if key=="scene" then assert(a==surface)
-        elseif key=="pixel" then assert(a==1/width and b==1/height)
-        else
-            assert(key=="viewport")
-            viewport={a*width,b*height,c*width,c*height}
-        end
-        return true
-    end
-    function dxDrawImage(x,y,w,h,fx)
-        assert(fx==shader and x==0 and y==0 and w==width and h==height)
-        section=viewport
-        return true
-    end
-    function dxCreateScreenSource(w,h)
-        assert(not surface and w==width and h==height)
-        surface={}
-        return surface
-    end
-    function dxUpdateScreenSource(s,now) assert(s==surface and now); return not failed end
-    function dxDrawImageSection(x,y,w,h,u,v,cw,ch,s)
-        assert(s==surface and x==0 and y==0 and w==width and h==height)
-        assert(u>=0 and v>=0 and u+cw<=width and v+ch<=height)
-        section={u,v,cw,ch}
-        return true
-    end
-    function destroyElement(s)
-        if s==shader then shader=nil else assert(s==surface); surface=nil end
-    end
-    local front,right,up
-    local function ray(range)
-        local result={}
-        for i=1,3 do
-            result[i]=matrix[i]+range*(front[i]+slope*(.06*right[i]+.20*up[i]/ratio))
-        end
-        return unpack(result)
-    end
-    function getPedTargetStart() return ray(.4) end
-    function getPedTargetEnd() return ray(75) end
-    function getScreenFromWorldPosition(x,y,z)
-        local function dot(axis)
-            return (x-matrix[1])*axis[1]+(y-matrix[2])*axis[2]+(z-matrix[3])*axis[3]
-        end
-        local depth=dot(front)
-        return width*.5*(1+dot(right)/(slope*depth)),height*.5*(1-dot(up)*ratio/(slope*depth)),depth
-    end
-    handlers,controls,weapon,target,matrix={}, {},30,localPlayer,{1,-2,4,1,2,4}
+    handlers={}
     dofile("client/first_person.lua")
-    handlers["dyom:started"]()
-    handlers.onClientPreRender(16)
-    local move=handlers.onClientCursorMove
-    move(nil,nil,width/2,height/2)
-    local prevYaw,prevPitch=0,0
-    for _,angle in ipairs({-45,-24,0,20,60}) do
-        local yaw,pitch=math.rad(angle+40),math.rad(angle)
-        move(nil,nil,width/2+(yaw-prevYaw)/.0018,height/2-(pitch-prevPitch)/.0018)
-        prevYaw,prevPitch=yaw,pitch
-        controls.aim_weapon=false
-        handlers.onClientPreRender(240)
-        local resting=matrix
-        handlers.onClientHUDRender()
-        assert(DyomView.aimCrop and hud)
-        local centre={math.sin(yaw)*math.cos(pitch),math.cos(yaw)*math.cos(pitch),math.sin(pitch)}
-        controls.aim_weapon,controls.fire=true,true
-        handlers.onClientPreRender(16)
-        slope=math.tan(math.rad(matrix[8])*0.5)
-        near(rotation,-math.deg(orbitYaw))
-        -- Quick aim pitch and player heading are distinct from the
-        -- off-axis GPU projection. Neither should jump on a button press.
-        for i=1,8 do near(matrix[i],resting[i]) end
-        near(orbitYaw,yaw)
-        near(heading,(-math.deg(yaw))%360)
-        near(orbitPitch+math.atan(.20*slope/ratio),pitch)
-        local cameraYaw=math.atan2(matrix[4]-matrix[1],matrix[5]-matrix[2])
-        local cameraPitch=math.asin((matrix[6]-matrix[3])/10)
-        local sy,cy=math.sin(cameraYaw),math.cos(cameraYaw)
-        local sp,cp=math.sin(cameraPitch),math.cos(cameraPitch)
-        front,right,up={sy*cp,cy*cp,sp},{cy,-sy,0},{-sy*sp,-cy*sp,cp}
-        local endPoint={ray(10)}
-        local len=math.sqrt(1+slope^2*(.06^2+(.20/ratio)^2))
-        for i=1,3 do
-            near(front[i],(matrix[i+3]-matrix[i])/10)
-            near(centre[i],(endPoint[i]-matrix[i])/(10*len))
+    local yaw=math.rad(37)
+    for _,angle in ipairs({-80,-45,0,45,80}) do
+        local pitch=math.rad(angle)
+        local dx,dy,dz=math.sin(yaw)*math.cos(pitch),math.cos(yaw)*math.cos(pitch),math.sin(pitch)
+        matrix={1,2,4,1+dx,2+dy,4+dz}
+        target=localPlayer
+        skin(7,.65,.2)
+        bones[8][1],bones[5][1]=1.12,1.12
+        handlers["dyom:started"]()
+        local baseline
+        for _,id in ipairs({0,25,0,31,31,0}) do
+            weapon=id
+            controls.aim_weapon=id==31 and not controls.aim_weapon
+            -- Equipping a long gun also changes the animated stance.
+            local shift=id~=0 and 1 or 0
+            bones[8]={1+.12*shift,2+.08*shift,3.65-.03*shift}
+            bones[5]={bones[8][1],bones[8][2],bones[8][3]-.2}
+            handlers.onClientPreRender(16)
+            handlers.onClientHUDRender()
+            baseline=baseline or matrix
+            for i=1,8 do near(matrix[i],baseline[i]) end
+            near(matrix[7],0)
+            near(matrix[8],fov)
+            -- Fixed landmarks near the edges must stay put too.
+            local scale=width/2/math.tan(math.rad(matrix[8])/2)
+            for _,u in ipairs({-.92,0,.92}) do
+                local lateral=u*10*math.tan(math.rad(fov)/2)
+                local a=baseline[4]+lateral*math.cos(yaw)-matrix[1]
+                local b=baseline[5]-lateral*math.sin(yaw)-matrix[2]
+                local c=baseline[6]-matrix[3]
+                local depth=(a*(matrix[4]-matrix[1])+b*(matrix[5]-matrix[2])+c*(matrix[6]-matrix[3]))/10
+                near(width/2+scale*(a*math.cos(yaw)-b*math.sin(yaw))/depth,width*(1+u)/2)
+            end
+            near(matrix[4]-matrix[1],dx*10)
+            near(matrix[5]-matrix[2],dy*10)
+            near(matrix[6]-matrix[3],dz*10)
+            near((matrix[1]-1)*math.cos(yaw)-(matrix[2]-2)*math.sin(yaw),0)
+            if id==31 and controls.aim_weapon then checkSight(width/2,height/2) end
         end
-        draws,section={},nil
-        handlers.onClientHUDRender()
-        local x,y=getScreenFromWorldPosition(unpack(endPoint))
-        near(slope*section[3]/width,math.tan(math.rad(fov)*0.5))
-        near((x-section[1])/section[3],.5)
-        near((y-section[2])/section[4],.5)
-        if angle~=0 then
-            -- A horizontal discharge in fixed camera mode must resolve
-            -- against the actual centre even at ultrawide FOV.
-            handlers.onClientPlayerWeaponFire(30,60,30,1+50*math.sin(yaw),2+50*math.cos(yaw),3.35)
-            local hit=assert(DyomView.correctedShot)
-            assert((hit.z-matrix[3])*pitch>0)
-        else
-            handlers.onClientPlayerWeaponFire(30,60,30,unpack(endPoint))
-            assert(not DyomView.correctedShot)
-        end
-        handlers.onClientRender()
-        assert(not target and not hud and #draws==10 and draws[2].color==255)
-        near((draws[2].x+draws[4].x)/2,width/2)
-        near((draws[6].y+draws[8].y)/2,height/2)
-        near(draws[10].x,width/2)
-        near(draws[10].y,height/2)
+        handlers.onClientResourceStop()
+        assert(hud and target==localPlayer)
     end
-    move(nil,nil,width/2-prevYaw/.0018,height/2+prevPitch/.0018)
-    handlers.onClientPreRender(240)
-    local forward=matrix[2]
-    -- The right hand sits right of and below the eye. Converge on a
-    -- surface 5 m away, without deflecting the rendered view.
-    local previousMuzzle=getPedWeaponMuzzlePosition
-    function getPedWeaponMuzzlePosition() return 1.24,2.6,3.35 end
-    wall=7.6
-    handlers.onClientPreRender(16)
-    near(orbitYaw,math.atan2(-.24,5))
-    near(orbitPitch+math.atan(.20*slope/ratio),math.atan2(matrix[3]-3.35,math.sqrt(25+.24^2)))
-    near(heading,-math.deg(orbitYaw))
-    wall=3.7
-    handlers.onClientPreRender(16)
-    near(orbitYaw,-math.rad(6))
-    near(orbitPitch+math.atan(.20*slope/ratio),math.rad(6))
-    wall=2.8
-    handlers.onClientPreRender(16)
-    near(orbitYaw,0)
-    wall=nil
-    getPedWeaponMuzzlePosition=previousMuzzle
-    -- During reload the camera pulls back smoothly and the crosshair
-    -- and old impact disappear until the weapon is ready.
-    reloading,draws,heading=true,{},nil
-    handlers.onClientPreRender(16)
-    local start=matrix[2]
-    assert(start<forward and start>position[2] and not heading)
-    handlers.onClientHUDRender()
-    handlers.onClientRender()
-    assert(#draws==0 and not target)
-    handlers.onClientPreRender(250)
-    assert(matrix[2]<start and matrix[2]>=position[2])
-    reloading=false
-    handlers.onClientPreRender(550)
-    near(matrix[2],forward)
-    move(nil,nil,width/2+100,height/2)
-    handlers.onClientPreRender(10)
-    near(orbitYaw,.18*(1-math.exp(-10/18)))
-    -- At maximum downward input never invert the camera or aim below
-    -- the lowest possible visible ray, even on a narrow monitor.
-    move(nil,nil,width/2,height/2+1000)
-    handlers.onClientPreRender(240)
-    local downPitch=math.asin((matrix[6]-matrix[3])/10)
-    local rayZ=(math.sin(downPitch)+.20*slope/ratio*math.cos(downPitch))
-        /math.sqrt(1+slope^2*(.06^2+(.20/ratio)^2))
-    near(math.asin(rayZ),orbitPitch+math.atan(.20*slope/ratio))
-    failed=true
-    handlers.onClientPreRender(16)
-    handlers.onClientHUDRender()
-    assert(not DyomView.aimCrop and not surface and not shader)
-    handlers.onClientResourceStop()
-    assert(hud and target==localPlayer)
 end
 for _,fov in ipairs({70,96,120}) do
     checkCenteredAim(2560,1080,fov)
     checkCenteredAim(1920,1080,fov)
     checkCenteredAim(1024,768,fov)
-    checkCenteredAim(2560,1080,fov,"16:9")
 end
 print("Centred FPP aiming at different pitches, aspect ratios and FOVs passed.")

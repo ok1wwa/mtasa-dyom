@@ -115,11 +115,12 @@ function dyomRiderHit(ax, ay, az, bx, by, bz, peds)
             end
         end
     end
-    return best, part
+    if not best then return end
+    local t=math.max(0,math.min(1,bestAlong/(len*len)))
+    return best,part,ax+t*dx,ay+t*dy,az+t*dz
 end
 
--- Both fixed-camera corrections and missed bike riders go through one
--- damage path. Native damage callbacks win if GTA already hit this actor.
+-- Native damage callbacks win if GTA already hit this rider.
 local function relay(ped,weapon,bodypart)
     if not isMissionPed(ped) or isPedDead(ped) then return end
     if isElementSyncer(ped) and dyomProvokePed then dyomProvokePed(ped,localPlayer) end
@@ -134,25 +135,10 @@ end
 
 addEventHandler("onClientPlayerWeaponFire",localPlayer,function(weapon,_,_,hitX,hitY,hitZ,_,startX,startY,startZ)
     if weapon<22 or (weapon>34 and weapon~=38) or not hitX then return end
-    local hit=DyomView and DyomView.correctedShot
-    if hit then
-        hitX,hitY,hitZ=hit.x,hit.y,hit.z
-        startX,startY,startZ=hit.mx,hit.my,hit.mz
-        if isMissionPed(hit.element) then
-            local part=hit.part
-            if not part or part<3 or part>9 then part=3 end
-            return relay(hit.element,weapon,part)
-        end
-    end
     if not startX then startX,startY,startZ=getPedWeaponMuzzlePosition(localPlayer) end
     if not startX then return end
     local ped,bodypart=dyomRiderHit(startX,startY,startZ,hitX,hitY,hitZ,getElementsByType("ped",resourceRoot,true))
-    if not ped then
-        if hit and isElement(hit.element) and getElementType(hit.element)=="vehicle" then
-            triggerServerEvent("dyom:fppVehicleHit",resourceRoot,hit.element,weapon)
-        end
-        return
-    end
+    if not ped then return end
     local firedAt=getTickCount()
     setTimer(function()
         if (nativeHitAt[ped] or 0)>=firedAt-20 then return end

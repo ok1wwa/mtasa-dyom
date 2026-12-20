@@ -28,8 +28,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Authors can select **Force FPP** for everyone. The rule applies to tests, co-op and rejoins, and preserves local preferences.
 - First person defaults to 120° field of view. The settings slider remembers a separate angle for each perspective.
 - Enable **Settings → First person** or type `/fpp` for a local first-person view. The camera follows the character through entry and exit animations for cars, motorcycles, bicycles and quads. The local head is hidden during rendering without triggering blood effects.
-- Mouse movement counts each change of position once between recentres. The FPP shader now samples the screen once per pixel.
-- Regular guns stay in first person during aiming, hip fire and shots from cover. DYOM checks vertical aim and muzzle obstructions for mission hits when GTA fires level in fixed camera mode. A blue dot briefly marks the resolved endpoint. Native GTA tracers may still appear horizontal. The sniper rifle, rocket launchers, camera and drive-by keep their GTA views.
+- Equipping a gun and aiming keep the same full-resolution view as fists. The camera stays on the player’s centreline. Mouse response is faster and the launcher orbit uses the same input filter.
+- Regular guns use one FPP shot from the muzzle towards the centre of the view. The server checks cadence, ammunition and range and shares shots with teammates. The sniper rifle, rocket launchers, camera and drive-by keep their GTA views.
 - Actor and player first-person shots now account for head and neck spacing. Closing a trunk while downed preserves the teammate camera.
 - See [the implementation and in-game test checklist in Polish](FIRST_PERSON_PL.md).
 

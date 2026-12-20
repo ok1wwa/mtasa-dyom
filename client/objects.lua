@@ -218,7 +218,7 @@ setTimer(function()
     end
 end, 200, 0)
 
-addEventHandler("onClientPlayerWeaponFire", localPlayer, function(weapon, _, _, hitX, hitY, hitZ, hitEl)
+local function hitObject(weapon, _, _, hitX, hitY, hitZ, hitEl)
     if not missionActive then return end
 
     -- Photograph object (weapon 43 = Camera)
@@ -230,9 +230,6 @@ addEventHandler("onClientPlayerWeaponFire", localPlayer, function(weapon, _, _, 
         end
         return
     end
-
-    local corrected=DyomView and DyomView.correctedShot
-    if corrected then hitX,hitY,hitZ,hitEl=corrected.x,corrected.y,corrected.z,corrected.element end
 
     -- Bullets fly through objects without collision (plants such as the weed of DYOM missions): a shot whose path
     -- passes through the object counts as a hit on it
@@ -260,7 +257,9 @@ addEventHandler("onClientPlayerWeaponFire", localPlayer, function(weapon, _, _, 
             triggerServerEvent("dyom:objHit", resourceRoot, hitEl, dmg, weapon)
         end
     end
-end)
+end
+addEventHandler("onClientPlayerWeaponFire",localPlayer,hitObject)
+addEventHandler("dyom:fppShot",localPlayer,hitObject)
 
 -- Catch melee, vehicle rams, and native dynamic object damage; prevent premature 1-hit shatter
 addEventHandler("onClientObjectDamage", resourceRoot, function(loss, attacker)
@@ -278,9 +277,6 @@ addEventHandler("onClientObjectDamage", resourceRoot, function(loss, attacker)
         cancelEvent()
     end
 
-    -- The weapon-fire handler resolves the object on the FPP ray.
-    local v=DyomView and DyomView.gunView
-    if isMyHit and v and v.gun==getPedWeapon(localPlayer) and math.abs(v.pitch)>=0.01 then return end
     if isMyHit and (getTickCount() - lastFireHit) > 40 then
         local isShootTarget = activeObjective and activeObjective.kind == "shootObject" and activeObjective.el == source
         if info.breakable or isShootTarget then

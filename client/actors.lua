@@ -90,7 +90,7 @@ local function missionPlayer(player)
     return false
 end
 local heardAt = setmetatable({},{__mode="k"})
-addEventHandler("onClientPlayerWeaponFire",root,function(weapon)
+local function hearShot(weapon)
     local player,now = source,getTickCount()
     if not missionPlayer(player) or now-(heardAt[player] or 0) < 400 then return end
     heardAt[player] = now
@@ -104,7 +104,9 @@ addEventHandler("onClientPlayerWeaponFire",root,function(weapon)
             if getDistanceBetweenPoints3D(x,y,z,px,py,pz) <= radius then dyomProvokePed(ped,player) end
         end
     end
-end)
+end
+addEventHandler("onClientPlayerWeaponFire",root,hearShot)
+addEventHandler("dyom:fppShot",root,hearShot)
 -- An enemy that starts fighting a player calls the others of its group close by (15 m) into the fight.
 local calledAt = setmetatable({},{__mode="k"})
 local function callFriends(ped,group,x,y,z,player,peds)

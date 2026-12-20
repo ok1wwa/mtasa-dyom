@@ -136,11 +136,10 @@ end)
 -------------------------------------------------------------------------------
 -- Crime Reporter (shooting / hitting cops / explosions during mission)
 -------------------------------------------------------------------------------
-addEventHandler("onClientPlayerWeaponFire", localPlayer, function(weapon, _, _, _, _, _, hitEl)
+local function reportShot(weapon, _, _, _, _, _, hitEl)
     if not missionActive or wantedState.disabled then return end
     if weapon == 43 or weapon == 41 or weapon == 42 then return end
     local now = getTickCount()
-    if DyomView and DyomView.correctedShot then hitEl=DyomView.correctedShot.element end
     if isElement(hitEl) and getElementType(hitEl) == "ped" and getElementData(hitEl, "dyom:police") then
         if (now - lastShootReport) > 350 then
             lastShootReport = now
@@ -152,7 +151,9 @@ addEventHandler("onClientPlayerWeaponFire", localPlayer, function(weapon, _, _, 
         lastShootReport = now
         triggerServerEvent("dyom:wantedCrime", resourceRoot, "shoot")
     end
-end)
+end
+addEventHandler("onClientPlayerWeaponFire",localPlayer,reportShot)
+addEventHandler("dyom:fppShot",localPlayer,reportShot)
 
 addEventHandler("onClientExplosion", root, function()
     if not missionActive or wantedState.disabled or source ~= localPlayer then return end

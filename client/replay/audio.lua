@@ -8,11 +8,16 @@ local shots = {[22]=0,[23]=24,[24]=6,[25]=21,[26]=21,[27]=21,[28]=17,[29]=17,
 local samples = {step={"feet",0,0},impact={"genrl",136,36},wreck={"genrl",45,3},
     engine_start={"genrl",131,37},reload={"genrl",136,55},shot={"genrl",136,0}}
 
+function R.gunSound(weapon,x,y,z)
+    return (playSFX3D and playSFX3D("genrl",136,shots[weapon] or 0,x,y,z,false))
+        or playSound3D("client/replay/shot.wav",x,y,z)
+end
+
 local function nativeCue(cue)
     local sample=samples[cue.name]
     if not sample or not playSFX3D then return end
     local index=sample[3]
-    if cue.name=="shot" then index=shots[cue.item] or index
+    if cue.name=="shot" then return R.gunSound(cue.item,cue.x,cue.y,cue.z)
     elseif cue.name=="step" then index=math.floor(cue.t/100)%2
     elseif cue.name=="reload" and (cue.item==30 or cue.item==31) then index=31 end
     return playSFX3D(sample[1],sample[2],index,cue.x,cue.y,cue.z,false)
