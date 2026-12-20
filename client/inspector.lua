@@ -974,7 +974,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   local info = C.info(row.routeRec)
   if info then
    guiLabelSetColor(status,110,240,180)
-   guiSetText(status,("Recorded route: %.1fs (%d frames, %.0fm)"):format(info.duration,info.frames,info.distance))
+   local shots = info.shots > 0 and (" | Shots: %d"):format(info.shots) or ""
+   guiSetText(status,("Recorded route: %.1fs (%d frames, %.0fm)%s"):format(info.duration,info.frames,info.distance,shots))
   else
    guiSetText(status,"No recorded route. Click Record route to drive & capture a path.")
   end

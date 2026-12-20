@@ -64,7 +64,7 @@ addEvent("dyom:carrecStart", true)
 addEventHandler("dyom:carrecStart", resourceRoot, function(vehicle, rawRec, opts)
     if not isElement(vehicle) then return end
     local decoded = C.decode(rawRec)
-    if not decoded then return end
+    if not decoded or (decoded.rhino and getElementModel(vehicle) ~= C.RHINO) then return end
     opts = opts or {}
     local scale = clamp(tonumber(opts.scale) or 1, 0.25, 2.0)
     local startElapsed = tonumber(opts.elapsed) or 0
@@ -96,6 +96,23 @@ addEventHandler("dyom:carrecStart", resourceRoot, function(vehicle, rawRec, opts
         cursor = 1,
         blend = blend,
     }
+end)
+
+-- Only the server advances the shot cursor. Each viewer creates one local
+-- blast, even if the Rhino itself is just outside streaming range.
+addEvent("dyom:carrecShot", true)
+addEventHandler("dyom:carrecShot", resourceRoot, function(vehicle, x, y, z)
+    if not isElement(vehicle) or getElementModel(vehicle) ~= C.RHINO
+        or getElementDimension(vehicle) ~= getElementDimension(localPlayer)
+        or getElementInterior(vehicle) ~= getElementInterior(localPlayer) then return end
+    if isElementStreamedIn(vehicle) then
+        local mx, my, mz = getVehicleComponentPosition(vehicle, "misc_c", "world")
+        if mx then fxAddTankFire(mx, my, mz, x-mx, y-my, z-mz) end
+    end
+    -- Some MTA versions report scripted blasts as local player explosions.
+    C.playingShot = true
+    createExplosion(x, y, z, C.TANK_EXPLOSION)
+    C.playingShot = nil
 end)
 
 addEvent("dyom:carrecStop", true)
@@ -346,12 +363,13 @@ addEventHandler("onClientPreRender", root, function(ms)
                         local f = pb.decoded.frames[#pb.decoded.frames]
                         setElementPosition(vehicle, f[2], f[3], routeHeight(vehicle,pb,f[2],f[3],f[4]), false)
                         setElementRotation(vehicle, f[5], f[6], f[7])
+                        if f[13] then setVehicleTurretPosition(vehicle, f[13], f[14]) end
                     end
                     -- The server clock finishes the route and runs actor exit actions.
                     stopCarrecLocal(vehicle, true, false)
                 elseif isElementStreamedIn(vehicle) then
                     local sampleT = pb.loop and (rawElapsed % dur) or rawElapsed
-                    local x, y, z, rx, ry, rz, vx, vy, vz, steer, flags, nextCursor =
+                    local x, y, z, rx, ry, rz, vx, vy, vz, steer, flags, nextCursor, yaw, pitch =
                         C.sample(pb.decoded, sampleT, pb.cursor)
                     pb.cursor = nextCursor
 
@@ -388,6 +406,7 @@ addEventHandler("onClientPreRender", root, function(ms)
                     end
                     setElementPosition(vehicle, x, y, routeHeight(vehicle,pb,x,y,z), false)
                     setElementRotation(vehicle, rx, ry, rz)
+                    if yaw then setVehicleTurretPosition(vehicle, yaw, pitch) end
                     setElementVelocity(vehicle, vx * pb.scale, vy * pb.scale, vz * pb.scale)
                     setElementAngularVelocity(vehicle, 0, 0, 0)
                     applyDriverControls(driver, steer, flags)

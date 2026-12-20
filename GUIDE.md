@@ -29,6 +29,12 @@ Start with a short walk to a checkpoint. This example uses the Modern menu and d
 
 To extend the route, add another checkpoint and use **Up** or **Down** to reorder objectives. Use **Play from selected objective** to test a later step. Earlier actions and inventory changes are skipped.
 
+### Record a Rhino route
+
+Select a Rhino (model 432) and choose **Record route**. Press **R** to start, aim and fire with the normal vehicle controls. The **Shots** counter increases when the game confirms each explosion. Wait for the counter before pressing **R** to pause or **Enter** to save. **Backspace** clears the recording, including the shots.
+
+The ghost preview shows turret movement without explosions. During a mission, each shot explodes at the recorded world position, even if the original target has moved. Playback speed and looping apply to the shots too. Older recordings retain their driving path. Record a new route to include turret movement and shots.
+
 ### Add files and share your mission
 
 After the first save, the server creates a folder under `missions/` containing `mission.json` and folders for optional assets. If you have server file access, follow the [mission assets guide](#mission-assets) to add your files.

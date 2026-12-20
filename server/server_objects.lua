@@ -592,6 +592,34 @@ end
 -------------------------------------------------------------------------------
 -- Client -> Server interaction events (damage, photo, shoot, touch)
 -------------------------------------------------------------------------------
+local function damageBreakable(s, entry, damage, attacker)
+    if not entry.spec.breakable or entry.broken then return end
+    entry.hp = math.max(0, entry.hp - clamp(tonumber(damage) or 15, 1, 500))
+    if entry.hp <= 0 then
+        breakMissionObject(s, entry, attacker)
+    elseif entry.spec.bar or (s.curObj and s.curObj.type == "destroyObject" and s.curTargetId == entry.id) then
+        DyomData.set(entry.el, "dyom:objHealthbar", { entry.spec.name, entry.hp, entry.maxHp })
+    end
+end
+
+-- Apply scripted blast damage once per mission, without crediting a viewer
+-- with a player-only shoot objective.
+function O.tankImpact(vehicle, x, y, z)
+    local dim, interior = getElementDimension(vehicle), getElementInterior(vehicle)
+    for _, s in pairs(sessions) do
+        if s.dim == dim then
+            for _, entry in pairs(s.objects) do
+                if isElement(entry.el) and entry.spec.breakable and getElementInterior(entry.el) == interior then
+                    local d = getDistanceBetweenPoints3D(x, y, z, getElementPosition(entry.el))
+                    if d <= 10.5 then
+                        damageBreakable(s, entry, math.max(25, math.floor((1 - d / 11) * 160)), vehicle)
+                    end
+                end
+            end
+        end
+    end
+end
+
 addEvent("dyom:objHit", true)
 DyomGame.on("dyom:objHit", resourceRoot, function(el, damage, weapon)
     if source ~= resourceRoot or not client or not isElement(el) then return end
@@ -622,16 +650,7 @@ DyomGame.on("dyom:objHit", resourceRoot, function(el, damage, weapon)
         end
     end
 
-    -- Apply breakable HP loss if object has Breakable flag
-    if foundEntry.spec.breakable then
-        local dmg = clamp(tonumber(damage) or 15, 1, 500)
-        foundEntry.hp = math.max(0, foundEntry.hp - dmg)
-        if foundEntry.hp <= 0 then
-            breakMissionObject(s, foundEntry, client)
-        elseif foundEntry.spec.bar or (s.curObj and s.curObj.type == "destroyObject" and s.curTargetId == foundEntry.id) then
-            DyomData.set(el, "dyom:objHealthbar", { foundEntry.spec.name, foundEntry.hp, foundEntry.maxHp })
-        end
-    end
+    damageBreakable(s, foundEntry, damage, client)
 end)
 
 addEvent("dyom:objPhotoTaken", true)

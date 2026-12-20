@@ -33,3 +33,21 @@ O._onMissionValidated(old,old.objs)
 O._onServerBroadcast(host,"dyom:started",nil,host,{})
 assert(O._session(host).m == old)
 print("Object sessions use the mission being started.")
+
+-- A recorded shot damages mission props once, independently of co-op size.
+local s=O._session(host)
+s.dim=7
+s.members={{},{}}
+function getElementDimension(e) return e.dim end
+function getElementInterior(e) return e.int or 0 end
+function getElementPosition(e) return e.x or 0,0,0 end
+function getDistanceBetweenPoints3D(x,y,z,a,b,c) return math.sqrt((x-a)^2+(y-b)^2+(z-c)^2) end
+local function prop(x,int)
+    return {el={x=x,int=int},spec={breakable=true},hp=200}
+end
+s.objects={prop(0),prop(12),prop(0,1)}
+O.tankImpact({dim=8},0,0,0)
+assert(s.objects[1].hp==200)
+O.tankImpact({dim=7},0,0,0)
+assert(s.objects[1].hp==40 and s.objects[2].hp==200 and s.objects[3].hp==200)
+print("Rhino blast damage is scoped to the mission, interior and blast radius.")

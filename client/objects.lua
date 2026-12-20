@@ -286,6 +286,7 @@ end)
 
 -- Explosions (grenades, satchels, RPGs, exploding cars) damage nearby breakable mission objects
 addEventHandler("onClientExplosion", root, function(ex, ey, ez)
+    if DyomCarrec and DyomCarrec.playingShot then return end
     if not missionActive or source ~= localPlayer then return end
     local dim, intId = getElementDimension(localPlayer), getElementInterior(localPlayer)
     for _, obj in ipairs(getElementsByType("object", resourceRoot, true)) do

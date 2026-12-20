@@ -783,7 +783,10 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     local info
     if hasCarrec and DyomCarrec and type(row.routeRec) == "string" and row.routeRec ~= "" then
         local recorded = DyomCarrec.info(row.routeRec)
-        if recorded then info = {("Recorded route: %.1fs, %.0fm"):format(recorded.duration,recorded.distance)} end
+        if recorded then
+            local shots = recorded.shots > 0 and (" | Shots: %d"):format(recorded.shots) or ""
+            info = {("Recorded route: %.1fs, %.0fm%s"):format(recorded.duration,recorded.distance,shots)}
+        end
     end
     entry = push(function()
         for index,key in pairs(keys) do

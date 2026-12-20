@@ -220,7 +220,11 @@ local function captureFrame(vehicle, elapsedMs)
         flags = flags + C.FLAG_GEAR_UP
     end
 
-    return { elapsedMs, x, y, z, rx, ry, rz, vx, vy, vz, steer, flags }
+    local frame = { elapsedMs, x, y, z, rx, ry, rz, vx, vy, vz, steer, flags }
+    if session.rhino then
+        frame[13], frame[14] = getVehicleTurretPosition(vehicle)
+    end
+    return frame
 end
 
 local function finishSession(resultString, notifyServer)
@@ -276,6 +280,8 @@ addEvent("dyom:recReady", true)
 addEventHandler("dyom:recReady", resourceRoot, function(vehicle)
     if not session then return end
     session.vehicle = vehicle
+    session.rhino = tonumber(session.spec.model) == C.RHINO
+    session.shotCount = 0
     session.state = "ready"
     session.frames = {}
     session.elapsedMs = 0
@@ -326,7 +332,7 @@ local function toggleRecording()
         say("Recording started. Drive your route, then press [Enter] to save.")
     elseif s.state == "recording" then
         local dt = now - s.lastFrameTick
-        s.elapsedMs = s.elapsedMs + dt
+        s.elapsedMs = math.min(C.MAX_DURATION_MS, s.elapsedMs + dt)
         if #s.frames < C.MAX_FRAMES then
             s.frames[#s.frames + 1] = captureFrame(s.vehicle, s.elapsedMs)
         end
@@ -345,7 +351,7 @@ local function saveRecording(key)
     if not s or s.state == "pending" then return end
     if s.state == "recording" and isElement(s.vehicle) then
         local now = getTickCount()
-        s.elapsedMs = s.elapsedMs + (now - s.lastFrameTick)
+        s.elapsedMs = math.min(C.MAX_DURATION_MS, s.elapsedMs + (now - s.lastFrameTick))
         s.lastFrameTick = now
         if #s.frames < C.MAX_FRAMES then
             s.frames[#s.frames + 1] = captureFrame(s.vehicle, s.elapsedMs)
@@ -374,6 +380,7 @@ local function resetRecording()
     local s = session
     if not s or s.state == "pending" then return end
     s.state = "ready"
+    s.shotCount, s.lastShot = 0, nil
     s.frames = {}
     s.elapsedMs = 0
     triggerServerEvent("dyom:recReset", resourceRoot)
@@ -400,6 +407,26 @@ addEventHandler("onClientKey", root, function(key, down)
         say("Recording cancelled.")
         finishSession(nil, true)
     end
+end)
+
+-- GTA resolves the Rhino cannon immediately. Record the confirmed explosion
+-- (including auto-aim and collisions), not a held button during reload.
+addEventHandler("onClientExplosion", root, function(x, y, z, kind)
+    local s = session
+    if not s or not s.rhino or s.state ~= "recording" or kind ~= C.TANK_EXPLOSION then return end
+    if C.playingShot or (source ~= localPlayer and source ~= s.vehicle)
+        or getPedOccupiedVehicle(localPlayer) ~= s.vehicle then return end
+    local now = getTickCount()
+    local t = s.elapsedMs + now - s.lastFrameTick
+    if #s.frames >= C.MAX_FRAMES or t > C.MAX_DURATION_MS then return end
+    if s.lastShot and t - s.lastShot < C.MIN_SHOT_MS then return end
+    local frame = captureFrame(s.vehicle, t)
+    if (frame[2]-x)^2 + (frame[3]-y)^2 + (frame[4]-z)^2 > 100^2 then return end
+    s.lastShot = t
+    frame[15], frame[16], frame[17] = x, y, z
+    s.frames[#s.frames+1] = frame
+    s.shotCount = s.shotCount + 1
+    s.lastSampleTick, s.lastIdleSaved = now, now
 end)
 
 -- 10 Hz frame sampling during active recording
@@ -432,6 +459,9 @@ addEventHandler("onClientPreRender", root, function()
         local prev = s.frames[#s.frames]
         local speedSq = frame[8] * frame[8] + frame[9] * frame[9] + frame[10] * frame[10]
         local sameInputs = prev and math.abs(frame[11] - prev[11]) < 0.05 and frame[12] == prev[12]
+        if s.rhino and sameInputs then
+            sameInputs = math.abs(frame[13]-prev[13]) < 0.001 and math.abs(frame[14]-prev[14]) < 0.001
+        end
         local movedSq = prev and ((frame[2] - prev[2]) ^ 2 + (frame[3] - prev[3]) ^ 2 + (frame[4] - prev[4]) ^ 2) or 99
         if speedSq > 0.000004 or movedSq > 0.01 or not sameInputs or (now - s.lastIdleSaved >= 500) then
             s.frames[#s.frames + 1] = frame
@@ -494,6 +524,7 @@ addEventHandler("onClientRender", root, function()
             statusColor = tocolor(255, 210, 80, 255)
         end
 
+        if s.rhino then statusText = statusText .. ("  |  Shots: %d"):format(s.shotCount) end
         outlined(statusText, 0, 24, sw, 58, statusColor, 1.4, "default-bold", "center", "top")
 
         local extra = ""

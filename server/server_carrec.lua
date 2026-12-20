@@ -317,7 +317,7 @@ end
 
 function C.startPlayback(vehicle, entry)
     if not isElement(vehicle) or isVehicleBlown(vehicle) then return false end
-    local ok, decoded = C.validate(entry.routeRec)
+    local ok, decoded = C.validate(entry.routeRec, getElementModel(vehicle))
     if not ok then return false end
 
     C.stopPlayback(vehicle, false, false)
@@ -335,6 +335,9 @@ function C.startPlayback(vehicle, entry)
         cursor = 1,
         sentTo = {},
     }
+    if decoded.shots and #decoded.shots > 0 then
+        pb.shotIndex, pb.shotOffset = 1, 0
+    end
     activePlaybacks[vehicle] = pb
 
     setVehicleEngineState(vehicle, true)
@@ -391,6 +394,53 @@ DyomGame.on("dyom:carrecClientStop", resourceRoot, function(vehicle, brake)
     C.stopPlayback(vehicle, brake == true, true)
 end)
 
+-- Shots are discrete events on the unwrapped playback clock. Neither
+-- rendering a frame twice nor adding a co-op viewer can replay an impact.
+local function playShots(vehicle, pb, elapsed)
+    local shots, duration = pb.decoded.shots, pb.decoded.duration
+    if pb.loop and elapsed > pb.shotOffset + 2 * duration then
+        -- After a long stall discard complete missed laps.
+        pb.shotOffset = math.floor(elapsed / duration) * duration
+        pb.shotIndex = 1
+    end
+    while pb.shotIndex and activePlaybacks[vehicle] == pb do
+        local shot = shots[pb.shotIndex]
+        local due = pb.shotOffset + shot.time
+        if due > elapsed then return end
+        pb.shotIndex = pb.shotIndex + 1
+        if pb.shotIndex > #shots then
+            pb.shotIndex = pb.loop and 1 or nil
+            pb.shotOffset = pb.shotOffset + duration
+        end
+        -- A loop can have a shot at both ends of the same seam.
+        if not pb.lastShot or due - pb.lastShot >= C.MIN_SHOT_MS then
+            pb.lastShot = due
+            local aud = dimensionPlayers(getElementDimension(vehicle))
+            if #aud > 0 then
+                triggerClientEvent(aud, "dyom:carrecShot", resourceRoot, vehicle, shot.x, shot.y, shot.z)
+            end
+            if DyomObjects and DyomObjects.tankImpact then
+                DyomObjects.tankImpact(vehicle, shot.x, shot.y, shot.z)
+            end
+        end
+    end
+end
+
+setTimer(function()
+    local now = getTickCount()
+    for vehicle, pb in pairs(activePlaybacks) do
+        local elapsed = (now - pb.startedAt) * pb.scale
+        if pb.shotIndex and elapsed >= pb.shotOffset + pb.decoded.shots[pb.shotIndex].time
+            and isElement(vehicle) and not isVehicleBlown(vehicle)
+            and getElementModel(vehicle) == C.RHINO then
+            local driver = getVehicleOccupant(vehicle, 0)
+            if driver and getElementType(driver) == "ped" and not isPedDead(driver) then
+                playShots(vehicle, pb, elapsed)
+            end
+        end
+    end
+end, 50, 0)
+
 -- Server watchdog: late-joiner co-op sync + streamed-out progression + completion (4 Hz)
 setTimer(function()
     local now = getTickCount()
@@ -404,7 +454,12 @@ setTimer(function()
             else
                 local elapsed = (now - pb.startedAt) * pb.scale
                 local dur = pb.decoded.duration
-                if not pb.loop and elapsed >= dur then
+                if not pb.loop and elapsed >= dur and pb.shotIndex and getElementModel(vehicle) == C.RHINO then
+                    playShots(vehicle, pb, dur)
+                end
+                if activePlaybacks[vehicle] ~= pb then
+                    -- An impact completed an objective and replaced or removed this route.
+                elseif not pb.loop and elapsed >= dur then
                     local f = pb.decoded.frames[#pb.decoded.frames]
                     setElementPosition(vehicle, f[2], f[3], f[4])
                     setElementRotation(vehicle, f[5], f[6], f[7])

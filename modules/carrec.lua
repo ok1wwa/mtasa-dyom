@@ -13,6 +13,14 @@ DyomCarrec = {}
 local C = DyomCarrec
 
 C.HEADER = "cr1|"
+C.RHINO = 432
+C.TANK_EXPLOSION = 10
+C.MIN_SHOT_MS = 250
+-- cr2 keeps the 12 driving fields and adds turret yaw/pitch (radians),
+-- followed only on shot frames by the world-space impact XYZ. Fixed-point
+-- integers leave room for the extra fields within the existing route limit.
+local RHINO_HEADER = "cr2|"
+local scales = {1,100,100,100,10,10,10,1000,1000,1000,100,1,10000,10000,100,100,100}
 C.SAMPLE_MS = 100
 C.MAX_FRAMES = 1200       -- up to 2 minutes at 10 Hz
 C.MAX_DURATION_MS = 180000
@@ -78,10 +86,11 @@ local function hashString(str)
 end
 
 -- Encode an array of frame tables into a compact carrec string.
--- Frame fields: {t, x, y, z, rx, ry, rz, vx, vy, vz, steer, flags}
+-- Frame fields: {t, x, y, z, rx, ry, rz, vx, vy, vz, steer, flags [, yaw, pitch [, hitX, hitY, hitZ]]}
 function C.encode(frames)
     if type(frames) ~= "table" or #frames < 2 then return nil, "Record at least two frames." end
     if #frames > C.MAX_FRAMES then return nil, "Recording exceeds frame limit." end
+    local rhino = frames[1][13] ~= nil
     local parts = {}
     local prevT = -1
     for i = 1, #frames do
@@ -89,24 +98,38 @@ function C.encode(frames)
         local t = math.max(0, math.floor((tonumber(f[1]) or 0) + 0.5))
         if t < prevT then t = prevT end
         prevT = t
-        parts[i] = ("%.0f,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%.3f,%.3f,%.3f,%.2f,%.0f"):format(
-            t,
-            clamp(tonumber(f[2]) or 0, -8000, 8000),
-            clamp(tonumber(f[3]) or 0, -8000, 8000),
-            clamp(tonumber(f[4]) or 0, -1000, 8000),
-            (tonumber(f[5]) or 0) % 360,
-            (tonumber(f[6]) or 0) % 360,
-            (tonumber(f[7]) or 0) % 360,
-            clamp(tonumber(f[8]) or 0, -10, 10),
-            clamp(tonumber(f[9]) or 0, -10, 10),
-            clamp(tonumber(f[10]) or 0, -10, 10),
-            clamp(tonumber(f[11]) or 0, -1, 1),
-            clamp(math.floor(tonumber(f[12]) or 0), 0, 63)
-        )
+        if rhino then
+            local fields = {}
+            for j = 1, f[15] and 17 or 14 do
+                if not isFinite(f[j]) then return nil, "Invalid Rhino frame." end
+                fields[j] = math.floor(f[j] * scales[j] + 0.5)
+            end
+            fields[1] = t
+            parts[i] = table.concat(fields, ",")
+        else
+            parts[i] = ("%.0f,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%.3f,%.3f,%.3f,%.2f,%.0f"):format(
+                t,
+                clamp(tonumber(f[2]) or 0, -8000, 8000),
+                clamp(tonumber(f[3]) or 0, -8000, 8000),
+                clamp(tonumber(f[4]) or 0, -1000, 8000),
+                (tonumber(f[5]) or 0) % 360,
+                (tonumber(f[6]) or 0) % 360,
+                (tonumber(f[7]) or 0) % 360,
+                clamp(tonumber(f[8]) or 0, -10, 10),
+                clamp(tonumber(f[9]) or 0, -10, 10),
+                clamp(tonumber(f[10]) or 0, -10, 10),
+                clamp(tonumber(f[11]) or 0, -1, 1),
+                clamp(math.floor(tonumber(f[12]) or 0), 0, 63)
+            )
+        end
     end
-    local encoded = C.HEADER .. table.concat(parts, ";")
+    local encoded = (rhino and RHINO_HEADER or C.HEADER) .. table.concat(parts, ";")
     if #encoded > C.MAX_STRING_LEN then
         return nil, "Recording is too large to save."
+    end
+    if rhino then
+        local decoded, err = C.decode(encoded)
+        if not decoded then return nil, err end
     end
     return encoded
 end
@@ -117,14 +140,15 @@ function C.decode(data)
     if data == nil or data == "" then return nil, nil end
     if type(data) ~= "string" then return nil, "Invalid recorded route format." end
     if #data > C.MAX_STRING_LEN then return nil, "Recorded route exceeds maximum size." end
-    if data:sub(1, #C.HEADER) ~= C.HEADER then
+    local rhino = data:sub(1, #RHINO_HEADER) == RHINO_HEADER
+    if not rhino and data:sub(1, #C.HEADER) ~= C.HEADER then
         return nil, "Unsupported recorded route header."
     end
 
     local body = data:sub(#C.HEADER + 1)
     if body == "" then return nil, "Recorded route has no frames." end
 
-    local frames = {}
+    local frames, shots = {}, {}
     local prevT = -1
     local count = 0
     for token in (body .. ";"):gmatch("(.-);") do
@@ -133,19 +157,19 @@ function C.decode(data)
             if count > C.MAX_FRAMES then
                 return nil, "Recorded route has too many frames."
             end
-            local t, x, y, z, rx, ry, rz, vx, vy, vz, s, fl = token:match(
-                "^([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^,]+)$"
-            )
-            t, x, y, z = tonumber(t), tonumber(x), tonumber(y), tonumber(z)
-            rx, ry, rz = tonumber(rx), tonumber(ry), tonumber(rz)
-            vx, vy, vz = tonumber(vx), tonumber(vy), tonumber(vz)
-            s, fl = tonumber(s), tonumber(fl)
-            if not (isFinite(t) and isFinite(x) and isFinite(y) and isFinite(z)
-                and isFinite(rx) and isFinite(ry) and isFinite(rz)
-                and isFinite(vx) and isFinite(vy) and isFinite(vz)
-                and isFinite(s) and isFinite(fl)) then
-                return nil, "Recorded route contains invalid numbers."
+            local f = {}
+            for value in (token .. ","):gmatch("([^,]*),") do
+                local j = #f + 1
+                local v = tonumber(value)
+                if j > 17 or not isFinite(v) or (rhino and v % 1 ~= 0) then
+                    return nil, "Recorded route contains invalid numbers."
+                end
+                f[j] = rhino and v / scales[j] or v
             end
+            if (rhino and #f ~= 14 and #f ~= 17) or (not rhino and #f ~= 12) then
+                return nil, "Recorded route has an invalid frame."
+            end
+            local t, x, y, z = unpack(f, 1, 4)
             if t < 0 or t < prevT or t > C.MAX_DURATION_MS then
                 return nil, "Recorded route timestamps are invalid."
             end
@@ -153,12 +177,24 @@ function C.decode(data)
                 return nil, "Recorded route coordinates are out of bounds."
             end
             prevT = t
-            frames[count] = {
-                t, x, y, z,
-                rx % 360, ry % 360, rz % 360,
-                clamp(vx, -10, 10), clamp(vy, -10, 10), clamp(vz, -10, 10),
-                clamp(s, -1, 1), clamp(math.floor(fl), 0, 63)
-            }
+            for j = 5, 7 do f[j] = f[j] % 360 end
+            for j = 8, 10 do f[j] = clamp(f[j], -10, 10) end
+            f[11], f[12] = clamp(f[11], -1, 1), clamp(math.floor(f[12]), 0, 63)
+            frames[count] = f
+            if rhino and (math.abs(f[13]) > 6.284 or math.abs(f[14]) > 1.571) then
+                return nil, "Invalid Rhino turret angles."
+            end
+            if f[15] then
+                -- Allow some movement while the native explosion sync arrives.
+                if (f[15]-x)^2 + (f[16]-y)^2 + (f[17]-z)^2 > 100^2 then
+                    return nil, "Rhino impact is too far from the vehicle."
+                end
+                local shotTime = t - frames[1][1]
+                if #shots > 0 and shotTime - shots[#shots].time < C.MIN_SHOT_MS then
+                    return nil, "Rhino shots are too close together."
+                end
+                shots[#shots+1] = {time=shotTime, x=f[15], y=f[16], z=f[17]}
+            end
         end
     end
 
@@ -169,12 +205,15 @@ function C.decode(data)
     if duration < 100 then
         return nil, "Recorded route is too short."
     end
-    return { frames = frames, duration = duration }
+    return { frames = frames, duration = duration, rhino = rhino, shots = shots }
 end
 
-function C.validate(data)
+function C.validate(data, model)
     local decoded, err = C.decode(data)
     if not decoded then return false, err or "Empty recorded route." end
+    if decoded.rhino and model and tonumber(model) ~= C.RHINO then
+        return false, "Rhino recordings require vehicle model 432."
+    end
     return true, decoded
 end
 
@@ -190,6 +229,7 @@ function C.info(data)
         dist = dist + math.sqrt(dx * dx + dy * dy + dz * dz)
     end
     return {
+        shots = decoded.shots and #decoded.shots or 0,
         frames = #frames,
         duration = decoded.duration / 1000,
         distance = dist,
@@ -245,7 +285,7 @@ local function hermite(p0, p1, v0, v1, dtSec, u)
 end
 
 -- Sample the recording at elapsed milliseconds `timeMs`.
--- Returns: x, y, z, rx, ry, rz, vx, vy, vz, steer, flags, nextCursor
+-- Returns: x, y, z, rx, ry, rz, vx, vy, vz, steer, flags, nextCursor, optional turret yaw and pitch
 function C.sample(decoded, timeMs, cursor)
     local frames = decoded.frames
     local n = #frames
@@ -254,11 +294,11 @@ function C.sample(decoded, timeMs, cursor)
 
     if target <= frames[1][1] then
         local f = frames[1]
-        return f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], 1
+        return f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], 1, f[13], f[14]
     end
     if target >= frames[n][1] then
         local f = frames[n]
-        return f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], n - 1
+        return f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], n - 1, f[13], f[14]
     end
 
     local idx = cursor
@@ -301,7 +341,14 @@ function C.sample(decoded, timeMs, cursor)
     local steer = C.lerp(a[11], b[11], u)
     local flags = u < 0.5 and a[12] or b[12]
 
-    return x, y, z, rx, ry, rz, vx, vy, vz, steer, flags, idx
+    local yaw, pitch
+    if decoded.rhino then
+        local pi = math.pi
+        local delta = (b[13] - a[13] + pi) % (2 * pi) - pi
+        yaw = (a[13] + u * delta + pi) % (2 * pi) - pi
+        pitch = C.lerp(a[14], b[14], u)
+    end
+    return x, y, z, rx, ry, rz, vx, vy, vz, steer, flags, idx, yaw, pitch
 end
 
 -------------------------------------------------------------------------------
@@ -386,7 +433,7 @@ if D then
                         if not C.canRecordModel(vehicle.model) then
                             return false, ("Vehicle ID %d does not support recorded routes."):format(index)
                         end
-                        local ok, err = C.validate(vehicle.routeRec)
+                        local ok, err = C.validate(vehicle.routeRec, vehicle.model)
                         if not ok then
                             return false, ("Vehicle ID %d has an invalid recorded route (%s)."):format(index, err or "invalid")
                         end
@@ -402,7 +449,7 @@ if D then
                         if car and not C.canRecordModel(car.model) then
                             return false, ("Objective #%d. Vehicle does not support recorded routes."):format(index)
                         end
-                        local ok, err = C.validate(o.routeRec)
+                        local ok, err = C.validate(o.routeRec, car and car.model)
                         if not ok then
                             return false, ("Objective #%d. Invalid recorded route (%s)."):format(index, err or "invalid")
                         end

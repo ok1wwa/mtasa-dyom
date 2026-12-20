@@ -154,6 +154,7 @@ addEventHandler("onClientPlayerWeaponFire", localPlayer, function(weapon, _, _, 
 end)
 
 addEventHandler("onClientExplosion", root, function()
+    if DyomCarrec and DyomCarrec.playingShot then return end
     if not missionActive or wantedState.disabled or source ~= localPlayer then return end
     local now = getTickCount()
     if (now - lastShootReport) > 900 then

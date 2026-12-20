@@ -223,9 +223,12 @@ addEventHandler("onClientPreRender", root, function()
                 local dur = g.decoded.duration
                 local elapsed = (now - g.t0) * (g.scale or 1)
                 local t = g.loop and (elapsed % dur) or math.min(elapsed % (dur + PAUSE_MS), dur)
-                local x, y, z, rx, ry, rz = C.sample(g.decoded, t, nil)
+                local x, y, z, rx, ry, rz, _, _, _, _, _, _, yaw, pitch = C.sample(g.decoded, t, nil)
                 setElementPosition(g.element, x, y, z, false)
                 setElementRotation(g.element, rx, ry, rz)
+                if yaw and getElementModel(g.element) == C.RHINO then
+                    setVehicleTurretPosition(g.element, yaw, pitch)
+                end
             elseif g.poly then
                 moveAlong(g, now)
             end
