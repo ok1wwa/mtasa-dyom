@@ -119,6 +119,12 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - **The host runs every actor and traffic pedestrian.** Mission actors, police, traffic pedestrians and traffic drivers, and the cars actors and traffic drive, always stay with the host's game. If MTA hands one to another player (it does when the host is over 100 m away on servers without the newer `setElementSyncer` option), it goes straight back to the host. Chase drivers no longer stay with the partner who happened to run them.
 - **Partners can still hurt everyone.** A partner's hits on actors, police and now also traffic pedestrians go through the server, so the damage counts once whichever game runs the ped.
 
+### Actor car entry and exit animations (experimental)
+
+- In MTA:SA DYOM and DYOM Legacy missions, followers and scripted actors can open car doors, get in or out and close the doors behind them.
+- Animations use the car model’s seat and door positions when available. Actors look for space to step out around nearby players.
+- **Known limitations** include sudden shifts between the seat and the ground and occasional clipping through the car or nearby players.
+
 ### Actors leaving vehicles
 
 - **Leave the car when the route ends.** Actor setting "Leave car after route finishes" (Vehicle settings): when the actor's vehicle reaches the end of its waypoint route or recorded (carrec) route, the actor gets out. Looping routes, cancelled routes and dead actors are left alone. Legacy "leave car" actors use the same exit.
