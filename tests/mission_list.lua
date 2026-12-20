@@ -14,12 +14,17 @@ function fromJSON(data)
     return {ghost={name="Deleted",author="A"},actual={name="Actual",author="B"},
         saved={name="Saved",author="C"},package={name="Package",author="D",folder="package",managed=true}}
 end
+function aclGetGroup() return false end
+function getPlayerAccount() return "B" end
+function isGuestAccount() return false end
+function getAccountName(account) return account end
 local received
 function triggerClientEvent(_,event,_,rows)
     if event~="dyom:lobby" then received=rows end
 end
 events["dyom:requestList"]("home")
 assert(#received==3 and received[1].key=="actual" and received[2].key=="package" and received[3].key=="saved")
+assert(received[1].canDelete and not received[2].canDelete and not received[3].canDelete)
 files["mission_library_v2.json"]="current"
 files["mission_library_v2.json.recovery"]="current"
 events["dyom:requestList"]("coop")

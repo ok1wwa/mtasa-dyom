@@ -33,7 +33,7 @@ local function exercise(width,height,lang)
     function getLocalization() return {code=lang} end
     function guiCreateEdit(x,y,w,h,t)
         assert(x>=0 and y>=0 and x+w<=width and y+h<=height)
-        if math.abs(w-312*menuScale)<0.01 then
+        if math.abs(w-150*menuScale)<0.01 then
             search={text=t,visible=true}
             return search
         end
@@ -556,10 +556,11 @@ local function exercise(width,height,lang)
     emit("dyom:screen","menu","Karo","Local",22003)
     centered(lang=="pl" and "Graj w misje" or "Play missions",lang=="pl" and "Wyloguj się" or "Log out")
     assert(not chat and blocked)
+    assert(not text["My missions"] and not text["Moje misje"])
     local initial=camera
-    assert(math.abs(panel.width-364*menuScale)<0.01 and math.abs(panel.bottom-panel.top-440*menuScale)<0.01)
+    assert(math.abs(panel.width-364*menuScale)<0.01 and math.abs(panel.bottom-panel.top-400*menuScale)<0.01)
     assert(bar and arrow and math.abs(arrow[2]-entry("Play missions","Graj w misje").y)<0.01)
-    for _,pair in ipairs({{"Co-op","Kooperacja"},{"Mission editor","Edytor misji"},{"My missions","Moje misje"},
+    for _,pair in ipairs({{"Co-op","Kooperacja"},{"Mission editor","Edytor misji"},
         {"DYOM Legacy","DYOM Legacy"},{"Replays","Powtórki"},{"Settings","Ustawienia"},{"Log out","Wyloguj się"}}) do
         local pos=entry(unpack(pair))
         local before=hovers
@@ -576,6 +577,7 @@ local function exercise(width,height,lang)
     click("Play missions","Graj w misje")
     assert(search and sent["dyom:requestList"][1]=="home")
     missions[2].author="Karo"
+    missions[2].canDelete=true
     missions[3].name=string.rep("Long mission name",6)
     emit("dyom:homeList",missions)
     draw()
@@ -584,6 +586,18 @@ local function exercise(width,height,lang)
         if name:match("^Long mission.*%.%.%.$") then shortened=true end
     end
     assert(shortened)
+    local function checkLibraryActions()
+        local new,edit,play=entry("New","Nowa"),entry("Edit","Edytuj"),entry("Play","Graj")
+        local refresh=entry("Refresh","Odśwież")
+        assert(new.x<edit.x and new.y==edit.y and play.y==refresh.y and play.y>new.y)
+        assert(math.abs(play.x-new.x)<1 and math.abs(refresh.x-edit.x)<1)
+        assert(not text.Delete and not text["Usuń"])
+    end
+    checkLibraryActions()
+    local locked=text["Mission 1"]
+    emit("onClientClick","right","down",locked.x,locked.y)
+    draw()
+    checkLibraryActions()
     click(">",">")
     click("Mission 7","Mission 7")
     click("Play","Graj")
@@ -592,16 +606,29 @@ local function exercise(width,height,lang)
     search.onClientGUIChanged()
     draw()
     assert(text["Mission 2"] and not text["Mission 7"])
+    local filtered=text["Mission 2"]
+    emit("onClientClick","right","down",filtered.x,filtered.y)
+    click("Delete","Usuń")
+    assert(not sent["dyom:delete"])
+    click("Confirm","Potwierdź")
+    assert(sent["dyom:delete"][1]=="m2" and sent["dyom:delete"][2]=="home")
+    sent["dyom:delete"]=nil
     assert(DyomHome.offerCoop(17,"Alice","Mission 7",60000) and not search.visible)
     DyomHome.closeOffer(17)
     assert(search.visible)
     click("Back","Wróć")
     assert(search.destroyed)
+    click("Play missions","Graj w misje")
     click("My missions","Moje misje")
     draw()
     assert(text["Mission 2"] and not text["Mission 1"])
-    local newButton,editButton,playButton=entry("New","Nowa"),entry("Edit","Edytuj"),entry("Play","Graj")
-    assert(newButton.x<editButton.x and editButton.x<playButton.x and newButton.y==playButton.y)
+    click("My missions","Moje misje")
+    draw()
+    assert(text["Mission 2"] and text["Mission 1"])
+    click("My missions","Moje misje")
+    draw()
+    assert(text["Mission 2"] and not text["Mission 1"])
+    checkLibraryActions()
     click("Mission 2","Mission 2")
     local edited
     function DyomEditorApi.loadMission(key) edited=key; return true end
@@ -683,6 +710,10 @@ local function exercise(width,height,lang)
     click("Play","Graj")
     assert(sent["dyom:legacyPlay"][1]=="legacy:1")
     draw()
+    assert(not text.Delete and not text["Usuń"])
+    emit("onClientClick","right","down",text["Legacy 1"].x,text["Legacy 1"].y)
+    draw()
+    entry("Admin access required.","Wymagane uprawnienia administratora.")
     assert(not text.Delete and not text["Usuń"])
     emit("dyom:legacyList",{{key="legacy:1",name="Legacy 1",filename="One.dat",digest="v1"}},true)
     draw()
@@ -776,4 +807,4 @@ exercise(1920,1080,"en")
 exercise(2048,864,"en")
 exercise(2560,1080,"en")
 exercise(3840,2160,"pl")
-print("Menu layout, all eight highlights, login, cameras, libraries, settings, co-op, replays, F1 and logout passed.")
+print("Menu layout, all seven highlights, login, cameras, libraries, settings, co-op, replays, F1 and logout passed.")

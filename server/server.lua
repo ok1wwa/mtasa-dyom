@@ -4597,7 +4597,9 @@ local function sendList(p,index,eventName)
             -- Older indexes can retain names after the standalone JSON files are gone.
             local path = libraryMissionPath(info,key)
             if fileExists(path) or fileExists(path .. ".bak") then
-                out[#out + 1] = { key = key, name = info.name, author = info.author, count = info.objectives, folder=info.folder }
+                local row = { key = key, name = info.name, author = info.author, count = info.objectives, folder=info.folder }
+                if eventName=="dyom:homeList" then row.canDelete=editablePackage(p,info) end
+                out[#out + 1] = row
             end
         end
     end

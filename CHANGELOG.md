@@ -14,7 +14,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Changed
 
-- In **My missions** and in **DYOM Legacy** (admins only), right-click a mission and choose **Delete**, then **Confirm**. Escape or clicking outside cancels. **My missions** places **New**, **Edit** and **Play** above a full-width **Refresh** button.
+- **Play missions** now includes a **My missions** filter next to search. **New** and **Edit** sit above **Play** and **Refresh**. The main menu is one row shorter.
+- Right-click a mission in **Play missions** or **DYOM Legacy** and choose **Delete**, then **Confirm**. Escape or clicking outside cancels. Legacy also recognises administrators in groups with the **Admin** ACL.
 
 - CJ starts in a white tank top in the editor. New skin 0 outfits and Reset appearance use the white top, jeans and sneakers. Explicit outfits and random Legacy clothing are preserved.
 - Mission objectives, counters, subtitles and cutscene dialogue are 50% larger at the same text setting. Long captions still wrap and shrink to fit.

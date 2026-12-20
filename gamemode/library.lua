@@ -3,13 +3,14 @@ DyomMenuLibrary={}
 local L,ui=DyomMenuLibrary,DyomMenuUI
 local state,cache
 local perPage,height=5,486
+local filterWidth=154
 
 local function filter()
     local b=state
     local q=utf8.lower(guiGetText(b.search))
     b.rows,b.selected,b.confirm,b.message,b.popup={},nil,nil,nil,nil
     for _,row in ipairs(b.all or {}) do
-        if (not b.owner or b.owner==row.author) and
+        if (not b.mine or b.account==row.author) and
             utf8.lower((row.name or "").." "..(row.author or "")):find(q,1,true) then
             b.rows[#b.rows+1]=row
         end
@@ -23,13 +24,13 @@ end
 
 function L.open(id,account)
     local legacy=id=="legacy"
-    local b={legacy=legacy,owner=id=="mine" and account or nil,page=1,rows={}}
+    local b={legacy=legacy,account=account,mine=false,page=1,rows={}}
     state=b
     if legacy then DyomRandom.dismissError() end
     if not legacy then
         local unit=ui.scale
         local x,y=(ui.screenWidth-ui.width)/2,ui.top(height,162)
-        b.search=guiCreateEdit((x+98)*unit,(y+51)*unit,(ui.width-98)*unit,34*unit,"",false)
+        b.search=guiCreateEdit((x+98)*unit,(y+51)*unit,(ui.width-98-filterWidth-8)*unit,34*unit,"",false)
         guiEditSetMaxLength(b.search,64)
         addEventHandler("onClientGUIChanged",b.search,function()
             b.page=1
@@ -57,11 +58,20 @@ end
 function L.context(id,x,y)
     local b=state
     dismiss()
-    if not b or not (b.owner or b.legacy and b.manage) or b.picking or type(id)~="table" then return end
+    if not b or b.picking or type(id)~="table" then return end
     for i=(b.page-1)*perPage+1,b.page*perPage do
         local row=b.rows[i]
-        if row and row==id.item and (b.owner or row.filename) then
-            if b.legacy then DyomRandom.dismissError() end
+        if row and row==id.item then
+            if b.legacy then
+                DyomRandom.dismissError()
+                if not b.manage or not row.filename then
+                    b.message=DyomHome.legacyDeleteText("denied")
+                    return true
+                end
+            elseif not row.canDelete then
+                b.message=ui.tr("You cannot delete this mission.","Nie możesz usunąć tej misji.")
+                return true
+            end
             b.selected,b.message=row,nil
             b.popup={x=math.min(x/ui.scale,ui.screenWidth-menuWidth-6),
                      y=math.min(y/ui.scale,ui.screenHeight-menuHeight-6)}
@@ -146,7 +156,7 @@ function L.draw()
     local pages=math.max(1,math.ceil(#rows/perPage))
     b.page=math.min(b.page,pages)
     local title=b.picking and tr("Choose a player","Wybierz gracza") or b.legacy and "DYOM Legacy"
-        or b.owner and tr("My missions","Moje misje") or tr("Play missions","Graj w misje")
+        or tr("Play missions","Graj w misje")
     ui.title(title,x,y,w)
     if b.legacy then
         local partner=isElement(b.player) and playerName(b.player)
@@ -157,6 +167,7 @@ function L.draw()
         end
     else
         ui.label(tr("Search","Szukaj"),x,y+51,94,34,ui.white,1.14)
+        ui.checkbox("mine",tr("My missions","Moje misje"),x+w-filterWidth,y+51,filterWidth,34,b.mine,true)
     end
     if pages>1 then
         ui.button("prev","<",x,y+94,44,30,"row")
@@ -191,25 +202,21 @@ function L.draw()
         local color=loading and ui.gold or status and tocolor(255,169,137) or ui.soft
         ui.label(status or b.message or hint,x,y+331,w,26,color,1,"center")
         local function action(id,text,col,line)
-            local columns=b.legacy and 2 or line==0 and 3 or b.owner and 1 or 2
-            local step=(w+10)/columns
+            local step=(w+10)/2
             local left,top=x+col*step,y+361+line*37
             if loading and id=="random" then return ui.loading(left,top,step-10,32) end
             ui.button(id,text,left,top,step-10,32,id=="play" and "main" or "row")
         end
-        action("play",tr("Play","Graj"),b.owner and 2 or 0,0)
+        action("play",tr("Play","Graj"),0,b.legacy and 0 or 1)
         if b.legacy then
             DyomCoop.drawRoster(ui,x,y+441)
             action("random",tr("Random online","Losuj online"),1,0)
             action("invite",tr("Invite","Zaproś"),0,1)
         else
             action("edit",tr("Edit","Edytuj"),1,0)
-            action("new",tr("New","Nowa"),b.owner and 0 or 2,0)
-            if not b.owner then
-                action("delete",b.confirm and tr("Confirm","Potwierdź") or tr("Delete","Usuń"),1,1)
-            end
+            action("new",tr("New","Nowa"),0,0)
         end
-        action("refresh",tr("Refresh","Odśwież"),b.legacy and 1 or 0,1)
+        action("refresh",tr("Refresh","Odśwież"),1,1)
     end
     ui.back(y+panelHeight)
     if b.popup then
@@ -240,6 +247,9 @@ function L.choose(id)
         local pages=math.max(1,math.ceil(#(b.picking or b.rows)/perPage))
         b.page=(b.page-1+(id=="next" and 1 or -1))%pages+1
         if not b.picking then b.selected=nil end
+    elseif id=="mine" and not b.legacy then
+        b.mine,b.page=not b.mine,1
+        filter()
     elseif id=="snow" and b.legacy then DyomCoop.toggleSnow()
     elseif id=="player" then
         if L.back() then return end
@@ -272,7 +282,7 @@ function L.choose(id)
         triggerServerEvent(b.legacy and "dyom:legacyPlay" or "dyom:playSaved",resourceRoot,row.key)
     elseif id=="edit" then
         if not DyomEditorApi.loadMission(row.key) then b.message=tr("Check unsaved changes","Sprawdź niezapisane zmiany") end
-    elseif id=="delete" then
+    elseif id=="delete" and b.popup and row.canDelete then
         if confirm~=row.key then b.confirm=row.key; b.message=tr("Delete ","Usunąć ")..row.name.."?"; return end
         b.popup=nil
         triggerServerEvent("dyom:delete",resourceRoot,row.key,"home")

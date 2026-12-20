@@ -1369,8 +1369,25 @@ function DyomLegacy.load(key)
     return clean,nil,entry
 end
 
+-- A server can attach the Admin ACL to another group (e.g. Console).
+-- Check the authenticated account both when listing and when archiving.
+local function canManageLegacy(p)
+    if DyomCore.canManageLibrary(p) then return true end
+    local account=getPlayerAccount(p)
+    if not account or isGuestAccount(account) then return false end
+    local user="user."..getAccountName(account)
+    for _,group in ipairs(aclGroupList() or {}) do
+        if isObjectInACLGroup(user,group) then
+            for _,acl in ipairs(aclGroupListACL(group) or {}) do
+                if aclGetName(acl)=="Admin" then return true end
+            end
+        end
+    end
+    return false
+end
+
 local function sendLegacyList(p)
-    local manage = DyomCore.canManageLibrary(p)
+    local manage = canManageLegacy(p)
     local out = {}
     for _,file in ipairs(datFiles()) do
         local mission,reason,entry = DyomLegacy.load(file.key)
@@ -1395,7 +1412,7 @@ DyomGame.on("dyom:legacyDelete",resourceRoot,function(filename,digest)
     local function result(code)
         triggerClientEvent(p,"dyom:legacyDeleteResult",resourceRoot,code)
     end
-    if not DyomCore.canManageLibrary(p) then return result("denied") end
+    if not canManageLegacy(p) then return result("denied") end
     if DyomCore.occupied(p) then return result("busy") end
     for _,file in ipairs(datFiles()) do
         if file.path:match("[^/]+$")==filename and pathIsFile(file.path) then

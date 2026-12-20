@@ -129,7 +129,7 @@ local function showPage(id)
     L.close()
     page=id
     buttons,choosingKey,settingsMessage,capturedHome={},false,nil,nil
-    if id=="missions" or id=="mine" or id=="legacy" then L.open(id,sessionName)
+    if id=="missions" or id=="legacy" then L.open(id,sessionName)
     elseif id=="replay" then R.openBrowser()
     elseif id=="coop" then DyomCoop.open() end
 end
@@ -274,7 +274,6 @@ local entries={
     {"missions",tr("Play missions","Graj w misje")},
     {"coop",tr("Co-op","Kooperacja")},
     {"mission",tr("Mission editor","Edytor misji")},
-    {"mine",tr("My missions","Moje misje")},
     {"legacy","DYOM Legacy"},
     {"replay",tr("Replays","Powtórki")},
     {"settings",tr("Settings","Ustawienia")},
@@ -464,7 +463,7 @@ local function drawMenu()
     local secs=slot and math.ceil((slot.remaining-(getTickCount()-slot.at)%4294967296)/1000)
     if secs and secs<=0 then slot=nil; selected=math.max(1,selected) end
     local width,row,step=320,36,40
-    local height=428+(slot and step or 0)
+    local height=108+#entries*step+(slot and step or 0)
     local left,top=drawPanel(332,height)
     left=left+6
     local version=getElementData(resourceRoot,"dyom:version")
@@ -473,8 +472,9 @@ local function drawMenu()
     ui.rule(left+8,top+48,width-16)
     top=top+66
     if slot then top=top+step end
-    ui.rule(left+8,top+6*step+6,width-16)
-    local function rowTop(i) return top+(i-1)*step+(i>=7 and 16 or 0) end
+    local divider=#entries-2
+    ui.rule(left+8,top+divider*step+6,width-16)
+    local function rowTop(i) return top+(i-1)*step+(i>divider and 16 or 0) end
     for i=slot and 0 or 1,#entries do
         if ui.over(left,rowTop(i),width,row) then selected=i end
     end
@@ -551,7 +551,7 @@ local function choose(id)
     elseif id=="logout" then
         busy=triggerServerEvent("dyom:account",resourceRoot,"logout")
     elseif id=="resume" then triggerServerEvent("dyom:resume",resourceRoot)
-    elseif id=="missions" or id=="mine" or id=="legacy" then showPage(id)
+    elseif id=="missions" or id=="legacy" then showPage(id)
     else DyomEditorApi.openPage(id) end
 end
 
