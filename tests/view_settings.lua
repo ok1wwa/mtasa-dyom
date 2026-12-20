@@ -12,8 +12,14 @@ function guiGetScreenSize() return 3440,1440 end
 local matchAspect = true
 function dxGetStatus() return {SettingAspectRatio="auto",SettingHUDMatchAspectRatio=matchAspect} end
 function dxCreateScreenSource() resources=resources+1; return {} end
-dxCreateShader=dxCreateScreenSource
+local function shader(path)
+    local obj=dxCreateScreenSource()
+    obj.path=path
+    return obj
+end
+dxCreateShader=shader
 function dxCreateTexture(path) resources=resources+1; return path end
+function svgCreate(w,h,path) return dxCreateTexture(path) end
 function destroyElement() resources=resources-1 end
 function dxSetShaderValue(_,key,...) values[key]={...}; return true end
 local captures,aiming,weapon = 0,false,34
@@ -22,12 +28,26 @@ function getPedWeapon() return weapon end
 function dxUpdateScreenSource() captures=captures+1; return true end
 local frame = {}
 local icons,digits=0,""
+local rings,scopes,rifles=0,0,0
+local scoped=false
 function getTime() return 12,13 end
 function dxDrawImageSection(x,y,w,h,u,_,_,_,tex)
     assert(tex=="client/ui/hud-clock.png" and x+w<3440 and y>0)
     digits=(u==560 and ":" or tostring(u/56))..digits
 end
 function dxDrawImage(x,y,w,h,tex)
+    if tex=="client/ui/hud-sniper.svg" then rifles=rifles+1; return true end
+    if tex.path=="client/ui/hud_scope.fx" then
+        assert(x==0 and y==0 and w==3440 and h==1440)
+        scopes=scopes+1
+        return true
+    end
+    if tex.path=="client/ui/hud_disc.fx" then
+        assert(w==h and math.abs(x-w*36/102)<0.001 and math.abs(1440-y-h*108/84)<0.001)
+        assert(values.quadrant[1]=="client/ui/hud-disc.png")
+        rings=rings+1
+        return true
+    end
     if tex=="client/ui/hud-fist.png" then icons=icons+1; return end
     assert(values.corner[1]~=1 or values.corner[2]~=1,"do not split area names")
     assert(x%1==0 and y%1==0 and w%1==0 and h%1==0)
@@ -42,6 +62,7 @@ function dxDrawImage(x,y,w,h,tex)
         assert(math.abs(values.hudScale[1]*3440/1440*0.75-0.94)<1e-6)
     end
     frame[#frame+1]=table.concat({x,y,w,h,unpack(values.hudScale)},",")
+    return true
 end
 function addEventHandler(event,_,fn) handlers[event]=fn end
 function removeEventHandler(event,_,fn) assert(handlers[event]==fn); handlers[event]=nil end
@@ -61,7 +82,7 @@ function dxDrawText(text,_,_,x,y,color,scale)
     assert(text=="MANANA" and x<3440 and y<1440*0.70 and 500*scale<=3440*0.36)
     if color[4]>0 then labels=labels+1 end
 end
-local components={clock=true,weapon=true}
+local components={clock=true,weapon=true,crosshair=true,radar=true}
 function isPlayerHudComponentVisible(key)
     if key=="vehicle_name" then return visible end
     return components[key]
@@ -86,7 +107,7 @@ assert(v.fov()==120 and camera.vehicle_max==150 and writes==0)
 v.commit()
 v.commit()
 assert(writes==1 and prefs.fov=="120")
-assert(v.compactHud(true) and resources==5)
+assert(v.compactHud(true) and resources==9)
 v.stop()
 assert(resources==0 and not next(handlers) and camera.player==70)
 v=start()
@@ -151,6 +172,37 @@ for _,match in ipairs({true,false}) do
     otherWindow=false
 end
 assert(v.compactHud() and writes==2)
+assert(rifles==1 and rings==draws/3)
+function isPlayerCrosshairVisible() return scoped end
+weapon=34
+renderFrame()
+assert(#frame==3 and scopes==0 and rifles==2)
+scoped=true
+handlers.onClientHUDRender()
+assert(not components.crosshair and not components.weapon)
+handlers.onClientRender()
+assert(components.crosshair and components.weapon and scopes==1 and rifles==3)
+scoped,aiming=false,false
+local beforeRings=rings
+components.radar,components.weapon=false,false
+renderFrame()
+assert(rings==beforeRings and rifles==3 and not components.weapon)
+components.radar,components.weapon=true,true
+for id=0,46 do
+    weapon=id
+    handlers.onClientHUDRender()
+    assert(components.weapon==(id~=0 and id~=34))
+    handlers.onClientRender()
+    assert(components.weapon)
+end
+assert(rifles==4 and icons==2)
+weapon=0
+handlers.onClientHUDRender()
+assert(not components.weapon and not components.clock)
+v.beforeHudSnapshot()
+assert(components.weapon and components.clock and visible)
+handlers.onClientRender()
+weapon=24
 vehicle={}
 handlers.onClientHUDRender()
 assert(not visible)
@@ -173,7 +225,7 @@ assert(resources==0 and not next(handlers) and prefs.compactHud=="false")
 function dxCreateShader() return false end
 assert(not v.compactHud(true) and warnings==1 and resources==0 and prefs.compactHud=="false")
 v.stop()
-dxCreateShader=dxCreateScreenSource
+dxCreateShader=shader
 assert(v.compactHud(true))
 -- A door fade affects the entire GTA HUD pass, including the radar. Run
 -- the real doorway callbacks without replacing Compact HUD's render hook.
@@ -192,7 +244,7 @@ local function fadingFrame(dt)
     local previous=captures
     door.onClientPreRender(dt)
     assert(renderFrame()=="" and captures==previous)
-    assert(v.compactHud() and writes==previousWrites and resources==5)
+    assert(v.compactHud() and writes==previousWrites and resources==9)
 end
 for i=1,2 do -- enter and leave, including a delayed server response
     door["dyom:doorFade"](false,450)
@@ -213,7 +265,7 @@ assert(fade[1] and fade[2]==0 and renderFrame()==before)
 v.compactHud(false)
 -- A failed HD texture allocation must leave native sprites enabled.
 function dxCreateTexture() return false end
-assert(v.compactHud(true) and resources==3)
+assert(v.compactHud(true) and resources==4)
 handlers.onClientHUDRender()
 assert(components.clock and components.weapon)
 handlers.onClientRender()

@@ -125,6 +125,7 @@ end
 
 function T.hideHUD(enabled)
     if enabled and not hud then
+        if DyomView and DyomView.beforeHudSnapshot then DyomView.beforeHudSnapshot() end
         hud={chat=isChatVisible(),components={}}
         showChat(false)
         for _,id in ipairs({"ammo","armour","breath","clock","health","money","weapon","wanted",

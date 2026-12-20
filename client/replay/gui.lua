@@ -181,6 +181,7 @@ end
 
 local function toggleHud(p)
     if p.hidden then return R.restoreHud(p) end
+    if DyomView and DyomView.beforeHudSnapshot then DyomView.beforeHudSnapshot() end
     p.hidden,p.hud,p.chat=true,{},isChatVisible()
     if p.chat then showChat(false,false) end
     for _,name in ipairs(components) do

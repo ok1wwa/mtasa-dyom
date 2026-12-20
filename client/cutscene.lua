@@ -27,6 +27,7 @@ local function lerp(a, b, t) return a + (b - a) * t end
 local function engage()
     if engaged then return end
     engaged = true
+    if DyomView and DyomView.beforeHudSnapshot then DyomView.beforeHudSnapshot() end
     savedHud = {}
     for _, component in ipairs(HUD) do
         savedHud[component] = isPlayerHudComponentVisible(component)

@@ -52,6 +52,7 @@ end
 function P.open()
     if saved then return end
     local h,m=getTime()
+    if DyomView and DyomView.beforeHudSnapshot then DyomView.beforeHudSnapshot() end
     saved={weather=getWeather(),h=h,m=m,duration=getMinuteDuration(),hud={}}
     -- Login and home share one panorama session. Only restore chat on exit.
     saved.chat=isChatVisible()

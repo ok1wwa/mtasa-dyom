@@ -14,7 +14,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Changed
 
-- In **My missions** and in **DYOM Legacy** (admins only), right-click a mission and choose **Delete**, then **Confirm**. Escape or clicking outside cancels.
+- In **My missions** and in **DYOM Legacy** (admins only), right-click a mission and choose **Delete**, then **Confirm**. Escape or clicking outside cancels. **My missions** places **New**, **Edit** and **Play** above a full-width **Refresh** button.
 
 - CJ starts in a white tank top in the editor. New skin 0 outfits and Reset appearance use the white top, jeans and sneakers. Explicit outfits and random Legacy clothing are preserved.
 - Mission objectives, counters, subtitles and cutscene dialogue are 50% larger at the same text setting. Long captions still wrap and shrink to fit.
@@ -25,6 +25,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixed
 
+- Compact HUD draws the HD radar rim separately, adds a sniper icon and uses one continuous scope ring. Menu and cutscene transitions restore temporarily hidden icons before saving HUD visibility.
 - Compact HUD moves the circular radar closer to the left edge, aligns capture regions to whole pixels and uses HD clock digits and fist artwork. The two-texture shader avoids solid blocks in the corners and is skipped in the main menu.
 - Compact HUD keeps district names in one piece on wide screens. During missions, names fit in the lower right and wait for titles and subtitles to clear.
 - Compact HUD pauses scaling during doorway fades so the whole screen fades evenly. Streamed arrows keep moving beyond 30 metres.

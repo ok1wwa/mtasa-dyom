@@ -61,6 +61,10 @@
  <file src="client/ui/compact_hud.fx" />
  <file src="client/ui/hud-clock.png" />
  <file src="client/ui/hud-fist.png" />
+ <file src="client/ui/hud-disc.png" />
+ <file src="client/ui/hud-sniper.svg" />
+ <file src="client/ui/hud_disc.fx" />
+ <file src="client/ui/hud_scope.fx" />
  <script src="client/editor_layout.lua" type="client" />
  <script src="client/editor_asset_preview.lua" type="client" />
  <script src="client/editor_player_preview.lua" type="client" />

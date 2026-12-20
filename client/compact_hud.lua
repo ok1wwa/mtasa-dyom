@@ -2,9 +2,10 @@
 -- Compare the two frames only in the HUD corners, before DYOM draws its UI.
 local sw,sh = guiGetScreenSize()
 local scene,hud,effect,ready,verticalStretch
-local clock,fist,unit
+local clock,fist,sniper,unit
+local disc,ring,scope,ringSize,ringLeft,ringTop
 local scaleX,scaleY,radarX
-local hiddenClock,hiddenFist
+local hiddenClock,hiddenIcon,hiddenScope
 local corners = {
     {0,0,0.40,0.31}, -- help
     {1,0,0.29,0.32}, -- status and wanted level
@@ -17,12 +18,20 @@ local corners = {
 local hiddenName,vehicle,label
 local function restoreComponents()
     if hiddenClock then setPlayerHudComponentVisible("clock",true) end
-    if hiddenFist then setPlayerHudComponentVisible("weapon",true) end
-    hiddenClock,hiddenFist=false,false
+    if hiddenIcon then setPlayerHudComponentVisible("weapon",true) end
+    if hiddenScope then setPlayerHudComponentVisible("crosshair",true) end
+    hiddenClock,hiddenIcon,hiddenScope=false,nil,false
     if hiddenName then
         setPlayerHudComponentVisible("vehicle_name",true)
         hiddenName = false
     end
+end
+
+-- A menu or cutscene can start between the two render callbacks. Never
+-- save temporary sprite suppression as the player's HUD preference.
+function DyomView.beforeHudSnapshot()
+    ready=false
+    restoreComponents()
 end
 
 -- Render the supplied HD sprites at their final size, outside the capture.
@@ -43,8 +52,10 @@ local function captureComponents()
     if clock and isPlayerHudComponentVisible("clock") then
         hiddenClock=setPlayerHudComponentVisible("clock",false)
     end
-    if fist and getPedWeapon(localPlayer)==0 and isPlayerHudComponentVisible("weapon") then
-        hiddenFist=setPlayerHudComponentVisible("weapon",false)
+    local id=getPedWeapon(localPlayer)
+    local icon=id==0 and fist or id==34 and sniper
+    if icon and isPlayerHudComponentVisible("weapon") and setPlayerHudComponentVisible("weapon",false) then
+        hiddenIcon=icon
     end
     local current = getPedOccupiedVehicle(localPlayer)
     if current ~= vehicle then
@@ -82,15 +93,26 @@ local function captureScene()
     if DyomView.doorFading or (DyomHome and (DyomHome.inMenu() or not DyomHome.loggedIn())) then return end
     -- Chat input counts as an MTA window, but GTA still draws its normal HUD.
     if isPlayerMapVisible() or (isMTAWindowActive() and not isChatBoxInputActive()) then return end
-    if getPedControlState(localPlayer,"aim_weapon") and fullScreenViews[getPedWeapon(localPlayer)] then return end
+    local weapon=getPedWeapon(localPlayer)
+    if weapon==34 and isPlayerCrosshairVisible then
+        -- Holding aim does not mean the lens is active yet. Keep the HUD
+        -- compact through the transition and leave zoom to GTA.
+        if isPlayerCrosshairVisible() then
+            if not scope or not isPlayerHudComponentVisible("crosshair") or getPedOccupiedVehicle(localPlayer) then return end
+            hiddenScope=setPlayerHudComponentVisible("crosshair",false)
+            if not hiddenScope or not dxDrawImage(0,0,sw,sh,scope) then restoreComponents(); return end
+        end
+    elseif fullScreenViews[weapon] and getPedControlState(localPlayer,"aim_weapon") then
+        return
+    end
     ready = dxUpdateScreenSource(scene,true)
     if ready then captureComponents() end
 end
 
 local function drawHud()
-    if not ready then return end
+    if not ready then restoreComponents(); return end
     ready = false
-    local showName,showClock,showFist = hiddenName,hiddenClock,hiddenFist
+    local showName,showClock,icon = hiddenName,hiddenClock,hiddenIcon
     restoreComponents()
     if DyomView.doorFading then return end
     if dxUpdateScreenSource(hud,true) then
@@ -101,12 +123,15 @@ local function drawHud()
             local h=math.ceil(math.min(0.5,box[4]*verticalStretch)*sh)
             if dxSetShaderValue(effect,"corner",x,y,w/sw,h/sh)
                 and dxSetShaderValue(effect,"hudScale",y==1 and radarX or scaleX,scaleY) then
-                dxDrawImage(x*(sw-w),y*(sh-h),w,h,effect)
+                if dxDrawImage(x*(sw-w),y*(sh-h),w,h,effect) and y==1 and ring
+                    and isPlayerHudComponentVisible("radar") then
+                    dxDrawImage(ringLeft,ringTop,ringSize,ringSize,ring)
+                end
             end
         end
     end
     if showClock then drawClock() end
-    if showFist then dxDrawImage(sw-143*unit,20*unit,47*unit,58*unit,fist) end
+    if icon then dxDrawImage(sw-143*unit,20*unit,47*unit,58*unit,icon) end
     if showName then drawName() end
 end
 
@@ -123,6 +148,12 @@ local function updateScale()
     -- Apply one circular transform to the map, ring and every live blip.
     scaleX,scaleY=height*sh/sw*4/3,height/sy
     radarX=height*sh/sw*84/448*640/102
+    ringSize=sw*102/640*radarX
+    ringLeft,ringTop=sw*36/640*radarX,sh-sh*108/448*sy*scaleY
+    if ring and not dxSetShaderValue(ring,"bounds",36/640,1-108/448*sy,102/640,84/448*sy) then
+        destroyElement(ring)
+        ring=nil
+    end
 end
 
 local function release()
@@ -131,7 +162,11 @@ local function release()
     if effect then destroyElement(effect) end
     if clock then destroyElement(clock) end
     if fist then destroyElement(fist) end
-    clock,fist=nil,nil
+    if sniper then destroyElement(sniper) end
+    if scope then destroyElement(scope) end
+    if ring then destroyElement(ring) end
+    if disc then destroyElement(disc) end
+    clock,fist,sniper,scope,ring,disc=nil,nil,nil,nil,nil,nil
     if scene then destroyElement(scene) end
     if hud then destroyElement(hud) end
     effect,scene,hud,ready = nil,nil,nil,false
@@ -158,6 +193,18 @@ function DyomView.enableHud(enabled)
     end
     clock=dxCreateTexture("client/ui/hud-clock.png","argb",false,"clamp")
     fist=dxCreateTexture("client/ui/hud-fist.png","argb",true,"clamp")
+    sniper=svgCreate(256,256,"client/ui/hud-sniper.svg")
+    disc=dxCreateTexture("client/ui/hud-disc.png","argb",true,"clamp")
+    ring=disc and dxCreateShader("client/ui/hud_disc.fx")
+    if ring and not (dxSetShaderValue(ring,"quadrant",disc) and dxSetShaderValue(ring,"nativeHud",hud)) then
+        destroyElement(ring)
+        ring=nil
+    end
+    scope=dxCreateShader("client/ui/hud_scope.fx")
+    if scope and not dxSetShaderValue(scope,"resolution",sw,sh) then
+        destroyElement(scope)
+        scope=nil
+    end
     updateScale()
     addEventHandler("onClientRestore",root,updateScale)
     addEventHandler("onClientHUDRender",root,captureScene,true,"low-10")

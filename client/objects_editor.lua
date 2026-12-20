@@ -222,6 +222,7 @@ local HUD_HIDE = { "ammo", "armour", "clock", "health", "money", "weapon", "want
 
 local function setMapEdHudHidden(hidden)
     if hidden then
+        if DyomView and DyomView.beforeHudSnapshot then DyomView.beforeHudSnapshot() end
         savedHud = {}
         for _, comp in ipairs(HUD_HIDE) do
             savedHud[comp] = isPlayerHudComponentVisible(comp)
