@@ -5,8 +5,13 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## Unreleased
 
+### Added
+
+- **Lobby skin:** co-op partners who have joined a lobby can pick the skin they play in. Use **<** and **>** to step through the skins, or the middle button to go back to the mission's choice. The roster shows each pick to everyone. A pick wins over **Random skins**. A mission's own skin changes (teleport or objective skins) still apply.
+
 ### Fixed
 
+- **Traffic settings in Legacy missions:** traffic now follows the last **Set traffic** objective at or before the current objective. Legacy DYOM's "peds / cars behaviour" objectives become these. Before, traffic changed only when that objective was reached, so a run restarted from a later checkpoint kept normal traffic, and cars appeared in missions whose author had switched them off.
 - **Traffic on hills:** a new traffic car is dropped onto the road from just above its highest point under the nose, middle or tail. It used to be created level at the path's height, so on steep San Fierro streets its nose or tail was in the road and it was pushed up on end. Lanes steeper than about 25 degrees are no longer used for spawning.
 - **Attack / follow player drivers:**
   - They stop driving while on their side, upside down or standing on end.
@@ -18,7 +23,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Tests
 
-- New: traffic_spawn (hill spawns, road routes). Updated: pursuit_drive, actor_queue, actor_sequence.
+- New: traffic_spawn (hill spawns, road routes), traffic_state (traffic settings from the current objective), lobby_skin. Updated: pursuit_drive, actor_queue, actor_sequence.
 - tests/view_settings.lua already fails on main (Compact HUD, line 150); not changed here.
 
 ## 0.9.6 - Snow Mode and mission improvements

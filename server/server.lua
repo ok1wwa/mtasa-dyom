@@ -25,7 +25,8 @@ local function sendLobby(host,recipient)
     local lobby = lobbies[host]
     if lobby then
         for player,invite in pairs(lobby.members) do
-            rows[#rows+1] = {player=player,name=getPlayerName(player),joined=invite.accepted == true,id=invite.id}
+            rows[#rows+1] = {player=player,name=getPlayerName(player),joined=invite.accepted == true,id=invite.id,
+                skin=invite.skin}
         end
         table.sort(rows,function(a,b) return a.id < b.id end)
         local number = 1
@@ -3884,6 +3885,11 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
     if lobby and not running[p] then
         table.sort(participants,function(a,b) return lobby.members[a].id < lobby.members[b].id end)
     end
+    -- skins the partners picked in the lobby (the lobby is cleared below)
+    local chosenSkins = {}
+    if lobby then
+        for member,invite in pairs(lobby.members) do chosenSkins[member] = invite.skin end
+    end
     local playerNumbers = {[p]=1}
     for i,guest in ipairs(participants) do
         playerNumbers[guest] = running[p] and running[p].playerNumbers[guest] or i+1
@@ -3933,7 +3939,8 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
         end
     end
     for _,guest in ipairs(s.members) do
-        if #skinPool > 0 then s.guestSkins[guest] = table.remove(skinPool,math.random(#skinPool))
+        if chosenSkins[guest] then s.guestSkins[guest] = chosenSkins[guest]   -- picked in the lobby: always theirs
+        elseif #skinPool > 0 then s.guestSkins[guest] = table.remove(skinPool,math.random(#skinPool))
         elseif (tonumber(m.player.skin) or 0) == 0 then
             -- the mission's player is CJ: partners keep their own skin rather than a row of CJs
             local own = getElementModel(guest)
@@ -5038,6 +5045,25 @@ DyomGame.on("dyom:snowMode",resourceRoot,function(enabled)
         legacySnow[client]=enabled
         sendLobby(client)
     end
+end)
+
+-- A partner picks the skin they play in (false: the mission's choice, as before: random skins, their own skin
+-- when the mission's player is CJ, or the mission's skin). Only a partner who has joined the lobby.
+addEvent("dyom:lobbySkin",true)
+DyomGame.on("dyom:lobbySkin",resourceRoot,function(skin)
+    if source ~= resourceRoot or not client then return end
+    local invite = invitations[client]
+    if not invite or not invite.accepted or invite.host == client then return end
+    if skin ~= false then
+        local valid = false
+        if type(skin) == "number" then
+            for _,id in ipairs(getValidPedModels(false)) do if id == skin then valid = true; break end end
+        end
+        if not valid then return end
+    end
+    if invite.skin == (skin or nil) then return end
+    invite.skin = skin or nil
+    sendLobby(invite.host)
 end)
 
 addEvent("dyom:randomGuestSkins",true)

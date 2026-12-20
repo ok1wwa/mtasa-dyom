@@ -6,6 +6,33 @@ local lobby,mission,player,randomSkins
 local picker,page,message,confirm,guestStatus
 local perPage=6
 local snowDefault=false
+-- A partner's own pick of skin for the run (nil: the mission decides). The server keeps it per lobby member.
+local mySkin,skinList
+
+local function skins()
+    if not skinList then
+        skinList=getValidPedModels and getValidPedModels(false) or {}
+        table.sort(skinList)
+    end
+    return skinList
+end
+
+local function skinText(id)
+    if not id then return nil end
+    local n=DyomSkinNames and DyomSkinNames[id]
+    return n and (id.."  ·  "..n) or tostring(id)
+end
+
+local function stepSkin(dir)
+    local list=skins()
+    if #list==0 then return end
+    local at
+    for i,id in ipairs(list) do if id==mySkin then at=i; break end end
+    if not at then at=dir>0 and 0 or #list+1 end
+    at=(at-1+dir)%#list+1
+    mySkin=list[at]
+    triggerServerEvent("dyom:lobbySkin",resourceRoot,mySkin)
+end
 
 local function name(p)
     return isElement(p) and getPlayerName(p):gsub("#%x%x%x%x%x%x","") or "?"
@@ -36,7 +63,7 @@ function C.reset()
     snowDefault=false
     missions,players,members={},{},{}
     lobby,mission,player,randomSkins,guestStatus=nil,nil,nil,false,nil
-    picker,message,confirm=nil,nil,nil
+    picker,message,confirm,mySkin=nil,nil,nil,nil
 end
 
 function C.back()
@@ -62,6 +89,11 @@ addEventHandler("dyom:lobby",resourceRoot,function(rows,info,personalSnow)
     if not info or not lobby or lobby.host~=info.host then guestStatus=nil end
     members,lobby=rows or {},info
     if lobby then randomSkins=lobby.randomSkins end
+    -- the server's copy of this player's pick wins (a new lobby starts without one)
+    mySkin=nil
+    for _,row in ipairs(members) do
+        if row.player==localPlayer then mySkin=row.skin end
+    end
     message,confirm=nil,nil
     if guest() or (picker=="mission" and lobby) then picker=nil end
     if DyomHome.refreshLegacyLobby then DyomHome.refreshLegacyLobby() end
@@ -110,7 +142,7 @@ end
 function C.height()
     if picker then return 146+49*math.max(1,math.min(perPage,#list())) end
     if not lobby then return 372 end
-    return (guest() and 268 or 406)+24*#members+(legacyLobby() and 44 or 0)
+    return (guest() and 312 or 406)+24*#members+(legacyLobby() and 44 or 0)
 end
 
 local function drawPicker(ui,x,y)
@@ -195,7 +227,9 @@ function C.drawRoster(ui,x,top)
     end
     member(0,name(lobby and lobby.host or localPlayer),tr("Host","Gospodarz"),ui.gold)
     for i,row in ipairs(members) do
-        member(i,name(row.player),row.joined and (tr("Joined","Dołączył").." · "..row.number) or tr("Invited","Zaproszono"),row.joined and ui.gold or ui.soft)
+        local shown=name(row.player)
+        if row.skin then shown=shown.."  ("..skinText(row.skin)..")" end
+        member(i,shown,row.joined and (tr("Joined","Dołączył").." · "..row.number) or tr("Invited","Zaproszono"),row.joined and ui.gold or ui.soft)
     end
 end
 
@@ -218,8 +252,14 @@ function C.draw(ui,x,y)
         option(tr("Player","Gracz"),"player",#members>=3 and tr("Lobby full","Lobby pełne")
             or player and name(player) or tr("Select player","Wybierz gracza"),90,#members<3)
         option(tr("Random skins","Losowe skiny"),"skins",randomSkins and tr("On","Wł.") or tr("Off","Wył."),134,true)
+    else
+        -- a partner picks their skin: < and > step through the skins, the middle goes back to the mission's choice
+        label(tr("Skin","Skin"),x,y+90,150,37,ui.white,1.08)
+        button("skinPrev","<",x+154,y+90,40,37,"row")
+        button("skinDefault",skinText(mySkin) or tr("Mission default","Domyślny misji"),x+198,y+90,w-246,37,mySkin and "value" or "row")
+        button("skinNext",">",x+w-44,y+90,44,37,"row")
     end
-    local top=y+(hosting and 183 or 94)
+    local top=y+(hosting and 183 or 138)
     if legacyLobby() then
         ui.checkbox("snow",tr("Snow Mode","Tryb śniegu"),x,top-4,w,34,C.snowMode(),hosting)
         top=top+44
@@ -263,7 +303,14 @@ function C.choose(id)
     if id=="leave" and lobby then
         if not confirmed then confirm=true; return end
         triggerServerEvent("dyom:leaveLobby",resourceRoot)
-    elseif guest() then return
+    elseif guest() then
+        if id=="skinPrev" then stepSkin(-1)
+        elseif id=="skinNext" then stepSkin(1)
+        elseif id=="skinDefault" and mySkin then
+            mySkin=nil
+            triggerServerEvent("dyom:lobbySkin",resourceRoot,false)
+        end
+        return
     elseif (id=="mission" and not lobby) or (id=="player" and #members<3) then
         picker,page=id,1
         for i,row in ipairs(list()) do

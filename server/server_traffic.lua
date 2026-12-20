@@ -406,6 +406,39 @@ function T.testEnabled(host,enabled)
     if not enabled then clearSessionTraffic(s) end
 end
 
+-- The traffic a mission should have at objective `idx`: the last "Set traffic" objective at or before it (Legacy
+-- DYOM's "peds / cars behaviour" objectives become these), or normal traffic if there is none. Traffic used to
+-- change only when such an objective was reached, so a run restarted from a later checkpoint (or anything that
+-- jumped past it) kept the traffic on, and cars appeared in a mission whose author had switched them off.
+function T.trafficStateAt(m, idx)
+    local enabled, cars, peds = true, 1.0, 0.5
+    local list = m and m.objectives
+    if type(list) == "table" then
+        for i = 1, math.min(tonumber(idx) or 0, #list) do
+            local o = list[i]
+            if type(o) == "table" and o.type == "setTraffic" then
+                enabled = o.trafficEnabled ~= false
+                cars = clamp(tonumber(o.carDensity) or 1.0, 0.0, 2.0)
+                peds = clamp(tonumber(o.pedDensity) or 0.5, 0.0, 2.0)
+            end
+        end
+    end
+    return enabled, cars, peds
+end
+
+local function applyTrafficState(s, idx)
+    local enabled, cars, peds = T.trafficStateAt(s.m, idx)
+    if s.enabled == enabled and s.carDensity == cars and s.pedDensity == peds then return end
+    s.enabled, s.carDensity, s.pedDensity = enabled, cars, peds
+    if not enabled or cars == 0 then
+        clearUnits(s.vehicles)
+        clearFlight(s)
+    end
+    if not enabled or peds == 0 then clearUnits(s.peds) end
+    syncExternalTrafficResource()
+end
+T._applyTrafficState = applyTrafficState
+
 T._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
     if eventName == "dyom:started" then
         local host = isElement(a1) and a1 or extractHost(sendTo)
@@ -447,20 +480,10 @@ T._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
         restorePendingAdvance(host)
 
         local idx = tonumber(a3)
+        -- every objective (a retry from a checkpoint too): the traffic the mission has set by now
+        if idx then applyTrafficState(s, idx) end
         local o = idx and s.m and s.m.objectives and s.m.objectives[idx]
         if not o or not T.OBJECTIVE_TYPES[o.type] then return end
-
-        if o.type == "setTraffic" then
-            s.enabled = (o.trafficEnabled ~= false)
-            s.carDensity = clamp(tonumber(o.carDensity) or 1.0, 0.0, 2.0)
-            s.pedDensity = clamp(tonumber(o.pedDensity) or 0.5, 0.0, 2.0)
-            if not s.enabled or s.carDensity == 0 then
-                clearUnits(s.vehicles)
-                clearFlight(s)
-            end
-            if not s.enabled or s.pedDensity == 0 then clearUnits(s.peds) end
-            syncExternalTrafficResource()
-        end
 
         setTimer(function()
             if sessions[host] == s then
