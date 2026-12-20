@@ -14,6 +14,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Changed
 
+- Mission intros show the author in smaller light grey text below the title when available.
 - Mission intro titles stay at 85% of their previous default size through cutscenes and gameplay. Text size settings no longer resize them.
 
 - **Play missions** now includes a **My missions** filter next to search. **New** and **Edit** sit above **Play** and **Refresh**. The main menu is one row shorter.

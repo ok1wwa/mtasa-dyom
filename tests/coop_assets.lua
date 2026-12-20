@@ -96,6 +96,7 @@ local function attach(player,first,reject,cache)
         else assert(loadfile(path,"t",c))() end
     end
     c.events["dyom:started"]=function(_,_,_,snow) c.snow=snow end
+    c.events["dyom:playStarted"]=function(_,_,_,_,author) c.author=author end
     return c
 end
 
@@ -112,6 +113,7 @@ local function scan()
 end
 local package=scan()
 mission.snowMode="enabled"
+mission.name,mission.author="Race","Original Creator"
 DyomCore.start(host,mission,false,{guest},false,nil,nil,package)
 local session=DyomCore.running[host]
 assert(session.dim==100 and not host.dim)
@@ -122,6 +124,7 @@ flush()
 assert(a.downloads==7 and b.downloads==7 and a.snow and b.snow)
 local largePath="mission_asset_cache/"..hash("sha256",files[large])..".dff"
 assert(a.cache[largePath]==files[large] and b.cache[largePath]==files[large])
+assert(a.author==mission.author and b.author==mission.author)
 assert(a.red.model==411 and b.red.model==411)
 assert(session.fallbacks["weapons:348:24_custom"])
 assert(a.blue.model>20000 and b.blue.model>22000 and a.blue.model~=b.blue.model)
@@ -134,6 +137,7 @@ commands.dyomrejoin(back)
 assert(not back.dim and #session.members==0)
 flush()
 assert(back.dim==100 and session.members[1]==back and c.snow)
+assert(c.author==mission.author)
 assert(a.red.model==411 and a.blue.model==411 and c.red.model==411 and c.blue.model==411)
 print("Two-client transfer, different local IDs, shared model failures and Co-op rejoin passed.")
 

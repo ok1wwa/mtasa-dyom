@@ -17,7 +17,7 @@ function dxDrawText(text, left, top, right, bottom, color, scale, font, ax, ay)
     else
         assert(ax == "right" and ay == "bottom" and right <= 640 and bottom <= 480)
     end
-    draws[#draws + 1] = {text=text, right=right, bottom=bottom, color=color}
+    draws[#draws + 1] = {text=text, right=right, bottom=bottom, color=color, scale=scale}
 end
 DyomMissionAssets = {translate=function(text) return text end}
 dofile("client/textcolors.lua")
@@ -40,6 +40,18 @@ assert(#draws == 9 and draws[1].color[1] == 0 and draws[1].color[4] == 127.5)
 assert(title.color[1] > title.color[2] and title.color[4] == 127.5)
 assert(render(1400).color[4] == 255)
 assert(render(6600).color[4] == 127.5 and not render(7000))
+
+play(nil, {}, "Rap Invasion", false, " ~g~#FF0000Mission~n~Maker ")
+local credit=render(7200)
+local gold=draws[9]
+assert(#draws==18 and credit.text=="Mission Maker" and gold.text=="Rap Invasion")
+assert(credit.right==gold.right and credit.bottom-gold.bottom>dxGetFontHeight(credit.scale))
+assert(credit.scale==gold.scale*0.6 and credit.color[4]==gold.color[4])
+for i=1,3 do assert(credit.color[i]==210) end
+play(nil, {}, "Solo", false, "~g~  ")
+assert(render(7250).text=="Solo" and #draws==9)
+play(nil, {}, "Short", false, string.rep("W",40))
+assert(render(7300).scale<draws[9].scale*0.6)
 
 DyomTextScale = 1.4
 play(nil, {}, string.rep("W", 32))

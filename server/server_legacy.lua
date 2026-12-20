@@ -1332,6 +1332,7 @@ function DyomLegacy.convert(data,key)
     local valid,clean,err = pcall(DyomCore.clean,raw,true)
     if not valid then return nil,key .. ".dat: validation failed: " .. tostring(clean) end
     if not clean then return nil,key .. ".dat: " .. tostring(err) end
+    clean.author = parsed.author
     clean.legacy = true
     clean.legacyInfo = info
     clean.legacyKey=key

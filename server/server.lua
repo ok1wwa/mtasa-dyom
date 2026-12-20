@@ -3866,6 +3866,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
         end
     end
     s.draftTest=draftTest==true and not pays and #participants==0
+    s.introAuthor=str(m.author,40)
     s.cjOutfits=cjOutfits
     s.teleportSkin=point and point.teleportSkin
     running[p] = s
@@ -3906,7 +3907,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
             ok,reason = spawnParticipant(s,guest,offset)
         end
         if not ok then return failMission(s,reason) end
-        triggerClientEvent(audience(s),"dyom:playStarted",resourceRoot,p,s.members,m.name,s.draftTest)
+        triggerClientEvent(audience(s),"dyom:playStarted",resourceRoot,p,s.members,m.name,s.draftTest,s.introAuthor)
         if (m.music or "") ~= "" then
             triggerClientEvent(audience(s),"dyom:music",resourceRoot,Packages.source(s.package,m.music),m.musicVolume or 60)
         end
@@ -4178,7 +4179,7 @@ function Assets.admit(s,p,entry,serial)
     DyomTrunk.setVariants(p,entry.variants)
     setElementHealth(p,math.max(1,D.healthLimit(p)*0.5))
     setPedArmor(p,0)
-    triggerClientEvent(p,"dyom:playStarted",resourceRoot,s.player,s.members,s.m.name)
+    triggerClientEvent(p,"dyom:playStarted",resourceRoot,s.player,s.members,s.m.name,s.draftTest,s.introAuthor)
     if (s.m.music or "") ~= "" then
         triggerClientEvent(p,"dyom:music",resourceRoot,Packages.source(s.package,s.m.music),s.m.musicVolume or 60)
     end
@@ -4518,6 +4519,7 @@ DyomGame.on("dyom:test", resourceRoot, function(m,startAt)
     if startAt < 1 or startAt > #c.objectives then startAt = nil end
     local info = loadIndex()[packageEditorKeys[client] or ""]
     if type(info) == "table" and not info.missing and validLibraryKey(info.folder) then c.packageFolder = info.folder end
+    c.author=type(info)=="table" and info.author or accountOf(client)
     startMission(client,c,false,nil,nil,nil,startAt,nil,true)
 end)
 
@@ -4639,6 +4641,7 @@ local function loadMission(key)
     local mission,reason,raw = decodeMissionFile(path)
     if mission then
         mission.author = info.author
+        if info.author=="External" and str(raw.author,40)=="" then mission.author=nil end
         if validLibraryKey(info.folder) then mission.packageFolder = info.folder end
     end
     return mission,reason,mission and raw.rewardApproved == true and (info.managed == true or not info.file and not info.folder)

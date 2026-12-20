@@ -46,15 +46,31 @@ local function newTitle(text)
     return width > 0 and {text = text, t0 = getTickCount(), width = width} or nil
 end
 
+local function introText(value)
+    return DyomText.strip(value):gsub("#%x%x%x%x%x%x", ""):gsub("%s+", " "):match("^%s*(.-)%s*$")
+end
+
 -- Wait for the mission assets and the player's spawn before starting the intro.
 addEvent("dyom:playStarted", true)
-addEventHandler("dyom:playStarted", resourceRoot, function(_, _, name)
-    local text = DyomText.strip(name):gsub("#%x%x%x%x%x%x", ""):gsub("%s+", " "):match("^%s*(.-)%s*$")
-    hud.title = newTitle(text)
-    if hud.title then
-        -- Fit once at the default text size, independent of caption preferences.
-        local full = math.min(sh * 0.065 * 1.5 / dxGetFontHeight(1, "pricedown"), sw * 0.77 / hud.title.width)
-        hud.title.scale = full * 0.85
+addEventHandler("dyom:playStarted", resourceRoot, function(_, _, name, _, author)
+    local title = newTitle(introText(name))
+    hud.title = title
+    if not title then return end
+    -- Fit both lines once, independent of caption preferences.
+    local full = math.min(sh * 0.065 * 1.5 / dxGetFontHeight(1, "pricedown"), sw * 0.77 / title.width)
+    title.scale = full * 0.85
+    title.lineWidth = title.width * title.scale
+    title.height = dxGetFontHeight(title.scale, "pricedown")
+    local credit = introText(author)
+    if credit ~= "" then
+        local width = dxGetTextWidth(credit, 1, "pricedown")
+        if width > 0 then
+            title.author = credit
+            title.authorScale = math.min(title.scale * 0.60, sw * 0.77 * 0.85 / width)
+            title.authorHeight = dxGetFontHeight(title.authorScale, "pricedown") + math.max(2, sh * 0.004)
+            title.lineWidth = math.max(title.lineWidth, width * title.authorScale)
+            title.height = title.height + title.authorHeight
+        end
     end
 end)
 
@@ -177,11 +193,14 @@ local function drawMissionTitle(now, captionTop)
     local right = sw * 0.97
     local bottom = sh - inset - math.min(sh * 0.035, 20)
     -- Move above the caption stack only when the two regions intersect.
-    if captionTop < sh - 60 and right - title.width * title.scale < sw * 0.85
-        and bottom - dxGetFontHeight(title.scale, "pricedown") < sh - 60 then
+    if captionTop < sh - 60 and right - title.lineWidth < sw * 0.85
+        and bottom - title.height < sh - 60 then
         bottom = math.min(bottom, captionTop)
     end
-    drawGoldTitle(title, alpha, title.scale, right, bottom, "right", "bottom")
+    drawGoldTitle(title, alpha, title.scale, right, bottom - (title.authorHeight or 0), "right", "bottom")
+    if title.author then
+        drawLabel(title.author,right,bottom,title.authorScale,"pricedown",tocolor(210,210,210,alpha),alpha,"right","bottom")
+    end
 end
 
 local unit = math.min(sw/720,sh/405)
