@@ -556,14 +556,21 @@ local function choose(id)
 end
 
 addEventHandler("onClientClick",root,function(buttonName,state,cx,cy)
-    if buttonName~="left" then return end
-    if state=="up" and sliderDrag then
+    if buttonName~="left" and buttonName~="right" then return end
+    if buttonName=="left" and state=="up" and sliderDrag then
         if page==sliderDrag.page and not invitation then moveSlider(cx) end
         return finishSlider()
     end
     if state~="down" or not page or R.playing or blocked() or isMTAWindowActive() then return end
+    local right=buttonName=="right"
+    if right and (invitation or busy or not L.isOpen()) then return end
+    if not right and not invitation and L.popupClick(cx,cy) then buttons={}; return end
     for _,b in ipairs(buttons) do
         if cx>=b[2] and cx<b[2]+b[4] and cy>=b[3] and cy<b[3]+b[5] then
+            if right then
+                if L.context(b[1],cx,cy) then dyomInterfaceClick() end
+                return
+            end
             if b.slider then
                 choosingKey,settingsMessage=false,nil
                 sliderDrag={id=b[1],page=page,x=b[2]+5*scale,w=b[4]-10*scale}
@@ -573,4 +580,5 @@ addEventHandler("onClientClick",root,function(buttonName,state,cx,cy)
             return choose(b[1])
         end
     end
+    if right then L.context(nil) end
 end)

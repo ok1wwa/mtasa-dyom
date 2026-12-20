@@ -47,11 +47,47 @@ function L.close(reset)
     if reset then cache=nil end
 end
 
+local menuWidth,menuHeight=160,36
+local function dismiss()
+    if not state or not state.popup then return false end
+    state.popup,state.confirm,state.message=nil,nil,nil
+    return true
+end
+
+function L.context(id,x,y)
+    local b=state
+    dismiss()
+    if not b or not b.legacy or not b.manage or b.picking or type(id)~="table" then return end
+    for i=(b.page-1)*perPage+1,b.page*perPage do
+        local row=b.rows[i]
+        if row and row==id.item and row.filename then
+            DyomRandom.dismissError()
+            b.selected,b.message=row,nil
+            b.popup={x=math.min(x/ui.scale,ui.screenWidth-menuWidth-6),
+                     y=math.min(y/ui.scale,ui.screenHeight-menuHeight-6)}
+            return true
+        end
+    end
+end
+
+function L.popupClick(x,y)
+    local p=state and state.popup
+    if not p then return false end
+    x,y=x/ui.scale-p.x,y/ui.scale-p.y
+    if x>=0 and x<menuWidth and y>=0 and y<menuHeight then
+        dyomInterfaceClick()
+        L.choose("delete")
+    else dismiss() end
+    return true
+end
+
 function L.visible(visible)
+    if not visible then dismiss() end
     if state and state.search then guiSetVisible(state.search,visible) end
 end
 
 function L.back()
+    if dismiss() then return true end
     if not state or not state.picking then return false end
     state.picking,state.page=nil,state.previous
     return true
@@ -68,7 +104,7 @@ end)
 addEventHandler("dyom:legacyList",resourceRoot,function(rows,manage)
     if not state or not state.legacy then return end
     state.rows,state.selected,state.message=rows,nil,nil
-    state.manage,state.confirm=manage,nil
+    state.manage,state.confirm,state.popup=manage,nil,nil
 end)
 
 addEventHandler("dyom:legacyDeleteResult",resourceRoot,function(code)
@@ -155,7 +191,7 @@ function L.draw()
         local color=loading and ui.gold or status and tocolor(255,169,137) or ui.soft
         ui.label(status or b.message or hint,x,y+331,w,26,color,1,"center")
         local function action(id,text,col,line)
-            local columns=((not b.legacy and line==0) or (b.legacy and b.manage and line==1)) and 3 or 2
+            local columns=(not b.legacy and line==0) and 3 or 2
             local step=(w+10)/columns
             local left,top=x+col*step,y+361+line*37
             if loading and id=="random" then return ui.loading(left,top,step-10,32) end
@@ -166,9 +202,6 @@ function L.draw()
             DyomCoop.drawRoster(ui,x,y+441)
             action("random",tr("Random online","Losuj online"),1,0)
             action("invite",tr("Invite","Zaproś"),0,1)
-            if b.manage then
-                action("delete",b.confirm and tr("Confirm","Potwierdź") or tr("Delete","Usuń"),2,1)
-            end
         else
             action("edit",tr("Edit","Edytuj"),1,0)
             action("new",tr("New","Nowa"),2,0)
@@ -177,6 +210,12 @@ function L.draw()
         action("refresh",tr("Refresh","Odśwież"),b.legacy and 1 or 0,1)
     end
     ui.back(y+panelHeight)
+    if b.popup then
+        local px,py=b.popup.x,b.popup.y
+        dxDrawRectangle((px-4)*ui.scale,(py-4)*ui.scale,(menuWidth+8)*ui.scale,(menuHeight+8)*ui.scale,ui.ink)
+        ui.rule(px,py-2,menuWidth)
+        ui.button("delete",b.confirm and tr("Confirm","Potwierdź") or tr("Delete","Usuń"),px,py,menuWidth,menuHeight,"row")
+    end
 end
 
 function L.choose(id)
@@ -212,12 +251,13 @@ function L.choose(id)
     elseif id=="random" then DyomRandom.request()
     elseif id=="invite" and not isElement(b.player) then b.message=tr("Select a player","Wybierz gracza")
     elseif id=="delete" and b.legacy then
-        if not b.manage or not row or not row.filename then
+        if not b.popup or not b.manage or not row or not row.filename then
             b.message=tr("Select a mission","Wybierz misję")
         elseif confirm~=row then
             b.confirm=row
             b.message=tr("Delete for everyone? ","Usunąć dla wszystkich? ")..row.name
         else
+            b.popup=nil
             triggerServerEvent("dyom:legacyDelete",resourceRoot,row.filename,row.digest)
         end
     elseif row and row.error then b.message=row.error
