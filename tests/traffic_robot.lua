@@ -218,13 +218,17 @@ local _,_,height=P.segPoint(road,at)
 hit.z=height+0.6
 assert(not P.nearestCarLane(hit.x,hit.y,hit.rz,height+100),"acquired a lane far below the car")
 for _,fn in ipairs(handlers.onClientVehicleCollision) do source = hit; fn(queue[2][1],600) end
-hit.vx,hit.vy = 0.1,0.05            -- the push
+local pr=math.rad(hit.rz)
+local pushX,pushY=-math.sin(pr)*0.11,math.cos(pr)*0.11   -- the push: rear-ended, along its own lane
+hit.vx,hit.vy = pushX,pushY
 run(1)
-assert(hit.vx == 0.1 and hit.vy == 0.05,"while rammed the robot does not hold the car")
+assert(hit.vx == pushX and hit.vy == pushY,"while rammed the robot does not hold the car")
 hit.vx,hit.vy,hit.az = 0,0,0
 -- gravity and tyre friction, which this 2-D simulation lacks, keep the pushed car on the road (it may be on a
 -- slope) and stop it spinning on with the turn rate it had when it was hit
-from,to,side=P.nearestCarLane(hit.x,hit.y,hit.rz)
+-- (the lane at the car's own level: an elevated road may run right above or below)
+from,to,side=P.nearestCarLane(hit.x,hit.y,hit.rz,hit.z)
+if not from then from,to,side=P.nearestCarLane(hit.x,hit.y,hit.rz) end
 road=P.carSegment(from,to,side)
 _,_,height=P.segPoint(road,P.segProject(road,hit.x,hit.y))
 hit.z=height+0.6

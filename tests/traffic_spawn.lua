@@ -74,12 +74,18 @@ assert(P.isReady,"path map loaded")
 -- Traffic spawns on hills: the car is dropped onto the road from just above its highest point (nose, middle or
 -- tail) instead of being put level at the path's height with its nose or tail in the road; too steep: not used.
 local k = 0.1                -- rise per metre along the lane
-local probes,startZ
-function processLineOfSight(x,y,z1,_,_,z2)
+local probes,startZ,objectsChecked
+local overhead=false       -- a tree / lamp post / awning 2.6 m over the lane
+function processLineOfSight(x,y,z1,_,_,z2,buildings,vehicles,peds,objects)
     probes = probes+1
-    startZ = z1
     local along = ({0,2.6,-2.6})[(probes-1)%3+1]
-    return true,x,y,z1-3+k*along
+    local laneZ = z1-1.2-math.abs(along)*0.5
+    if probes%3 == 1 then startZ = z1 end
+    objectsChecked = objectsChecked or objects
+    if overhead and z1 >= laneZ+2.6 then return true,x,y,laneZ+2.6 end
+    local gz = laneZ+k*along
+    if gz <= z1 and gz >= z2 then return true,x,y,gz end
+    return false
 end
 local px,py = -2000,800     -- San Fierro
 localPlayer.x,localPlayer.y = px,py
@@ -98,15 +104,23 @@ for _=1,10 do
     if s then
         found = found+1
         local sz = s[5]
-        local pathZ = startZ-3
+        local pathZ = startZ-1.2
         assert(probes%3 == 0,"nose, middle and tail measured")
         assert(math.abs(sz-(pathZ+k*2.6+0.35)) < 1e-6,"dropped from just above the highest point")
+        assert(not objectsChecked,"the road, not objects")
     end
 end
 assert(found > 0,"spots on a gentle slope")
 k = 1.2                    -- about 50 degrees
 for _=1,10 do assert(not ask(),"too steep: not used") end
 k = 0.1
+-- something over the lane (a tree, a lamp post, an awning) is not the road: the car goes on the road under it
+overhead = true
+for _=1,10 do
+    local s = ask()
+    if s then assert(s[5] < startZ-1.2+0.35+k*2.6+0.01,"not on top of what hangs over the road") end
+end
+overhead = false
 
 -- road routes for drivers who cannot see their target: across a district in a few milliseconds
 local t0 = os.clock()

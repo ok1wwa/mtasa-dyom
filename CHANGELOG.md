@@ -15,6 +15,13 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixed
 
+- **Traffic hitting walls and spawning on pavements:**
+  - Turns and bends are taken at the speeds that kept cars on the road before. Raising those to 18 km/h at right angles, with harder cornering in bends, sent cars into walls.
+  - The steering's look-ahead point is limited to 10 m. Further ahead it cut the inside of every corner at the new cruise speeds.
+  - Cruise is now about 40-48 km/h in town and 75-95 km/h on highways, down from 47-58 and 85-105.
+  - The road under a new car is measured from just above the lane, on the map only. The previous check started 3 m up and also hit objects, so it found trees, lamp posts, traffic lights and awnings over the road. Cars were put on top of them and fell onto the pavement. A lane with no road under the nose or tail (too steep, or a drop) is not used.
+- tests/traffic_robot.lua: the rammed car is now pushed from behind, along its own lane, and is put back on the lane at its own level. A sideways push on a junction or an elevated road could leave it beyond any lane in the simulation.
+
 - **Traffic settings in Legacy missions:** traffic now follows the last **Set traffic** objective at or before the current objective. Legacy DYOM's "peds / cars behaviour" objectives become these. Before, traffic changed only when that objective was reached, so a run restarted from a later checkpoint kept normal traffic, and cars appeared in missions whose author had switched them off.
 - **Traffic on hills:** a new traffic car is dropped onto the road from just above its highest point under the nose, middle or tail. It used to be created level at the path's height, so on steep San Fierro streets its nose or tail was in the road and it was pushed up on end. Lanes steeper than about 25 degrees are no longer used for spawning.
 - **Attack / follow player drivers:**

@@ -84,9 +84,15 @@ local function spawnHeight(x, y, z, dx, dy)
     local top, low
     for _, along in ipairs({0, SPAWN_HALF_LENGTH, -SPAWN_HALF_LENGTH}) do
         local gx, gy = x + dx * along, y + dy * along
-        local hit, _, _, gz = processLineOfSight(gx, gy, z + 3, gx, gy, z - 6, true, false, false, true, false,
-            false, false, false)
-        if hit and gz then
+        -- the road surface only: the ray starts just above the lane (from 3 m up it found trees, lamp posts,
+        -- traffic lights and awnings over the road and put the car on them, to fall onto the pavement) and checks
+        -- the map, not objects. Nose and tail allow for the steepest slope used (about 25 degrees).
+        local slack = math.abs(along) * 0.5
+        local hit, _, _, gz = processLineOfSight(gx, gy, z + 1.2 + slack, gx, gy, z - 2.5 - slack, true, false, false,
+            false, false, false, false, false)
+        if not (hit and gz) then
+            if along ~= 0 then return nil end   -- no road under the nose or tail: steeper than that, or a drop
+        else
             top = top and max(top, gz) or gz
             low = low and min(low, gz) or gz
         end
@@ -184,10 +190,11 @@ local function acquire(st, x, y, heading, z)
     return true
 end
 
-local ACCEL = 3.2           -- m/s^2 when pulling away
--- Cruise speeds: the path map gives 40 for town roads and 110 for highways; GTA's own traffic drives town
--- roads at about 50-60 km/h, so 40 (and 90 % of it) made the traffic crawl.
-local CITY_KMH, HIGHWAY_KMH = 55, 100
+local ACCEL = 3.0           -- m/s^2 when pulling away
+-- Cruise speeds: the path map gives 40 for town roads and 110 for highways. 90 % of that made town traffic crawl
+-- (about 30 km/h); 55 / 100 km/h, with turns and bends taken faster too, sent cars into walls at corners. Now
+-- town roads about 40-48 km/h, highways about 75-95, and turns and bends at the speeds that kept cars on the road.
+local CITY_KMH, HIGHWAY_KMH = 46, 90
 local EMERGENCY = 8.0       -- m/s^2 when something appears in front
 local STEP = 2.0            -- look-ahead sample spacing along the route, metres
 
@@ -228,7 +235,7 @@ local function jointSpeed(seg, nxt)
     dot = clamp(dot, -1, 1)
     local ang = deg(math.acos(dot))
     if ang < 8 then return 99 end
-    return max(4.5, 15 - ang * 0.11)   -- a right-angle turn at about 18 km/h, a gentle one hardly slower
+    return max(2.6, 13 - ang * 0.14)   -- a right-angle turn at walking pace, a gentle one hardly slower
 end
 
 -- planned target speed (m/s) from the route: cruise, bends, junction turns, red lights
@@ -466,7 +473,8 @@ local function driveCar(ped, veh, st, obstacles, now, dt)
 
     -- steering: pure pursuit on a point ahead on the lane gives round, even turns; the turn rate
     -- itself changes gradually, so the car eases into and out of a bend
-    local look = clamp(3.5 + st.v * 0.7, 4.5, 14)
+    -- (at most 10 m: a point further ahead cuts the inside of every corner, into the kerb and the wall)
+    local look = clamp(3.5 + st.v * 0.7, 4.5, 10)
     local tx, ty = routePoint(st, st.d + look)
     local alpha = rad(angleDiff(headingOf(tx - x, ty - y), h))
     local curvature = 2 * sin(alpha) / look
