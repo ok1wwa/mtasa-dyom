@@ -161,6 +161,10 @@ end
 for _,match in ipairs({true,false}) do
     matchAspect=match
     handlers.onClientRestore()
+    local width,height,radius=unpack(values.lens)
+    local halfWidth=match and height*210/480 or width*210/640
+    assert(radius+6<math.min(halfWidth,height*210/448))
+    assert(radius>height*0.42)
     local normal=renderFrame()
     assert(#frame==3)
     chat=true
@@ -196,6 +200,25 @@ for id=0,46 do
     assert(components.weapon)
 end
 assert(rifles==4 and icons==2)
+-- Legacy capture with ammo and health present but both status sprites hidden.
+components.health,components.ammo=true,true
+components.clock,components.weapon=false,false
+digits=""
+for id=0,46 do
+    weapon=id
+    scoped=id==34
+    handlers.onClientHUDRender()
+    assert(components.weapon==(id~=0 and id~=34))
+    handlers.onClientRender()
+    assert(not components.weapon and not components.clock)
+end
+assert(digits==string.rep("12:13",47) and rifles==5 and icons==3 and scopes==2)
+components.health,components.ammo=false,false
+digits=""
+weapon=34
+renderFrame()
+assert(rifles==5 and digits=="")
+components.clock,components.weapon=true,true
 weapon=0
 handlers.onClientHUDRender()
 assert(not components.weapon and not components.clock)
@@ -266,6 +289,13 @@ v.compactHud(false)
 -- A failed HD texture allocation must leave native sprites enabled.
 function dxCreateTexture() return false end
 assert(v.compactHud(true) and resources==4)
+components.health,components.ammo=true,true
+components.clock,components.weapon=false,false
+handlers.onClientHUDRender()
+assert(components.clock and components.weapon)
+handlers.onClientRender()
+assert(not components.clock and not components.weapon)
+components.clock,components.weapon=true,true
 handlers.onClientHUDRender()
 assert(components.clock and components.weapon)
 handlers.onClientRender()

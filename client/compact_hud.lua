@@ -5,7 +5,8 @@ local scene,hud,effect,ready,verticalStretch
 local clock,fist,sniper,unit
 local disc,ring,scope,ringSize,ringLeft,ringTop
 local scaleX,scaleY,radarX
-local hiddenClock,hiddenIcon,hiddenScope
+local restoreClock,restoreWeapon,hiddenScope
+local frameClock,frameIcon
 local corners = {
     {0,0,0.40,0.31}, -- help
     {1,0,0.29,0.32}, -- status and wanted level
@@ -17,10 +18,10 @@ local corners = {
 -- screens. Hide them only during GTA's HUD pass and draw one fitted label.
 local hiddenName,vehicle,label
 local function restoreComponents()
-    if hiddenClock then setPlayerHudComponentVisible("clock",true) end
-    if hiddenIcon then setPlayerHudComponentVisible("weapon",true) end
+    if restoreClock~=nil then setPlayerHudComponentVisible("clock",restoreClock) end
+    if restoreWeapon~=nil then setPlayerHudComponentVisible("weapon",restoreWeapon) end
     if hiddenScope then setPlayerHudComponentVisible("crosshair",true) end
-    hiddenClock,hiddenIcon,hiddenScope=false,nil,false
+    restoreClock,restoreWeapon,hiddenScope=nil,nil,false
     if hiddenName then
         setPlayerHudComponentVisible("vehicle_name",true)
         hiddenName = false
@@ -48,15 +49,26 @@ local function drawClock()
     end
 end
 
+-- Use a replacement when available, otherwise let GTA supply the icon.
+-- nil means no visibility change. false means restore a hidden component.
+local function captureSprite(component,visible,sprite,recover)
+    if not visible and not recover then return end
+    local native=not sprite
+    if visible==native then return nil,sprite end
+    if setPlayerHudComponentVisible(component,native) then return visible,sprite end
+end
+
 local function captureComponents()
-    if clock and isPlayerHudComponentVisible("clock") then
-        hiddenClock=setPlayerHudComponentVisible("clock",false)
-    end
     local id=getPedWeapon(localPlayer)
     local icon=id==0 and fist or id==34 and sniper
-    if icon and isPlayerHudComponentVisible("weapon") and setPlayerHudComponentVisible("weapon",false) then
-        hiddenIcon=icon
-    end
+    local hasWeapon=isPlayerHudComponentVisible("weapon")
+    local hasClock=isPlayerHudComponentVisible("clock")
+    -- Some sessions keep the icon and clock disabled after leaving a hidden
+    -- HUD. Recover the status panel only while gameplay stats are visible.
+    local recover=not hasWeapon and isPlayerHudComponentVisible("ammo")
+        and isPlayerHudComponentVisible("health")
+    restoreClock,frameClock=captureSprite("clock",hasClock,clock,recover)
+    restoreWeapon,frameIcon=captureSprite("weapon",hasWeapon,icon,recover)
     local current = getPedOccupiedVehicle(localPlayer)
     if current ~= vehicle then
         vehicle,label = current,nil
@@ -112,7 +124,7 @@ end
 local function drawHud()
     if not ready then restoreComponents(); return end
     ready = false
-    local showName,showClock,icon = hiddenName,hiddenClock,hiddenIcon
+    local showName,showClock,icon = hiddenName,frameClock,frameIcon
     restoreComponents()
     if DyomView.doorFading then return end
     if dxUpdateScreenSource(hud,true) then
@@ -130,8 +142,8 @@ local function drawHud()
             end
         end
     end
-    if showClock then drawClock() end
     if icon then dxDrawImage(sw-143*unit,20*unit,47*unit,58*unit,icon) end
+    if showClock then drawClock() end
     if showName then drawName() end
 end
 
@@ -142,6 +154,13 @@ local function updateScale()
     -- GTA sizes X against a 4:3 canvas. HUD matching enlarges Y as well.
     local sy = status.SettingHUDMatchAspectRatio and ratio*0.75 or 1
     verticalStretch = sy
+    -- GTA still masks the sides separately from the crosshair. Fit inside
+    -- its 210-unit half-width and leave room for the rim and pixel rounding.
+    local aperture=math.min(sw*210/640/sy,sh*210/448)
+    if scope and not dxSetShaderValue(scope,"lens",sw,sh,aperture-8) then
+        destroyElement(scope)
+        scope=nil
+    end
     local height = math.min(0.94,sy,sw/sh*0.75)
     unit=height*sh/480
     -- The GTA disc spans 102 by 84 units on a 640 by 448 canvas.
@@ -201,10 +220,6 @@ function DyomView.enableHud(enabled)
         ring=nil
     end
     scope=dxCreateShader("client/ui/hud_scope.fx")
-    if scope and not dxSetShaderValue(scope,"resolution",sw,sh) then
-        destroyElement(scope)
-        scope=nil
-    end
     updateScale()
     addEventHandler("onClientRestore",root,updateScale)
     addEventHandler("onClientHUDRender",root,captureScene,true,"low-10")

@@ -1,9 +1,9 @@
 // One continuous circle in screen pixels, independent of aspect ratio or zoom.
-float2 resolution;
+float3 lens; // screen dimensions and clear radius in pixels
 float4 scope(float2 uv : TEXCOORD0) : COLOR0
 {
-    float2 p = abs((uv-0.5)*resolution);
-    float radius = min(resolution.x,resolution.y)*0.46;
+    float2 p = abs((uv-0.5)*lens.xy);
+    float radius = lens.z;
     float d = length(p);
     float edge = saturate(d-radius+0.5);
     float rim = saturate(1.6-abs(d-radius-4));
