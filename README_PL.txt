@@ -231,6 +231,9 @@ Zmiany w 0.9.4 – Mission Assets
   oryginalnego Rhino. Każdy widoczny model zajmuje dodatkowo jeden lokalny
   pojazd. Po eksplozji widać wrak Rhino. Modele powinny mieć taki sam punkt
   odniesienia i układ wieży jak Rhino, aby lufa pokrywała się z linią strzału.
+  W wariancie 432_t34 gra ukrywa standardowe koła samochodowe. Koła jezdne
+  powinny być częścią gąsienic w modelu. W podmienionych czołgach kierowca
+  jest ukryty po zajęciu miejsca, żeby nie wystawał poza kadłub.
 - Wstaw pliki PNG, JPG lub GIF (również animowane) do images/. W celu Show picture kliknij Files,
   wybierz zdjęcie i sprawdź je przyciskiem Preview picture. Linki nadal działają.
 - Łączny limit dla modeli i obrazów wynosi 128 plików i 64 MiB na misję.

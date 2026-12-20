@@ -64,7 +64,7 @@ function M.release()
     slots={}
 end
 
-local function install(dir,base,txd,dff)
+local function install(dir,base,txd,dff,variant)
     local slot={base=base,weapon=dir=="weapons"}
     if slot.weapon then
         if not DyomWeaponVariants.prepare(slot) then return end
@@ -79,7 +79,7 @@ local function install(dir,base,txd,dff)
     if slot.txd and engineImportTXD(slot.txd,slot.id) then
         if dir=="vehicles" and base==432 then
             slot.rhino=true
-            DyomRhino.register(slot.id)
+            DyomRhino.register(slot.id,variant)
             dff=DyomDff.rhinoData(dff)
         end
         slot.dff=engineLoadDFF(dff)
@@ -116,7 +116,7 @@ function M.load(dir,row,base,done,preview)
         if not txd then return finish() end
         A.fetch(row.dff,function(dff)
             if requests[k]~=request then return end
-            finish(dff and install(dir,base,txd,dff))
+            finish(dff and install(dir,base,txd,dff,row.id))
         end)
     end)
     if preview then

@@ -253,10 +253,18 @@ function setElementInterior() end
 function setElementDimension() end
 function getVehicleColor() return 0,0,0 end
 function setVehicleColor() end
-function getVehicleComponents() return {wheel_lf_dummy=true,wheel_rf_dummy=true,misc_a=true} end
+function getVehicleOccupant(e,seat) assert(seat==0); return e.driver end
+function isPedInVehicle(ped) return ped.seated end
+function getVehicleWheelStates(e) return unpack(e.wheels or {0,0,0,0}) end
+function setVehicleComponentVisible(e,name,value)
+    assert(e.model~=432 and not value)
+    e.mask=e.mask or {}
+    e.mask[name]=true
+end
+function getVehicleComponents() return {wheel_lf_dummy=true,wheel_rf_dummy=false,spare_lm_dummy=true,misc_a=true} end
 function getVehicleComponentPosition(e,name,base)
     assert(base=="root")
-    if e==skins[car] and name=="wheel_lf_dummy" then return -5,1,0 end
+    if e.offset and name=="wheel_lf_dummy" then return -5,1,0 end
     return 1,2,0
 end
 function setVehicleWheelStates(e,...) e.wheels={...} end
@@ -282,22 +290,59 @@ renderRhino()
 local t34,tiger=skins[car],skins[other]
 assert(car.model==432 and other.model==432 and not skins[traffic])
 assert(t34.model~=tiger.model and t34.proof and t34.locked and t34.collisions==false)
-assert(t34.wheels[1]==2 and t34.wheels[3]==0 and not tiger.wheels)
+-- The T-34 mesh can be displaced even if all its wheel pivots are in bounds.
+assert(table.concat(t34.wheels)=="2222" and not tiger.wheels and not car.wheels)
+assert(t34.mask.wheel_lf_dummy and t34.mask.wheel_rf_dummy and t34.mask.spare_lm_dummy)
+assert(not t34.mask.misc_a and not tiger.mask)
+-- Reusing an editor preview must restore wheel states before preparing the next variant.
+source,eventName=traffic,"onClientElementModelChange"
+traffic.model,traffic.wheels=t34.model,{0,1,0,0}
+events.onClientElementModelChange()
+renderRhino()
+assert(table.concat(traffic.wheels)=="2222")
+traffic.model=tiger.model
+events.onClientElementModelChange()
+renderRhino()
+assert(table.concat(traffic.wheels)=="0100")
+traffic.offset=true
+events.onClientElementModelChange()
+renderRhino()
+assert(table.concat(traffic.wheels)=="2100")
+traffic.model=432
+events.onClientElementModelChange()
+assert(table.concat(traffic.wheels)=="0100")
+eventName=nil
+local driver={alpha=185}
+car.driver=driver
+renderRhino()
+assert(driver.alpha==185)
+driver.seated=true
+renderRhino()
+assert(driver.alpha==0)
+car.driver,other.driver=nil,driver
+renderRhino()
+assert(driver.alpha==0)
+other.driver=nil
+renderRhino()
+assert(driver.alpha==185)
+car.driver=driver
+renderRhino()
+assert(driver.alpha==0)
 assert(car.alpha==0 and t34.alpha==210 and tiger.angle==35)
 car.blown=true
 renderRhino()
-assert(car.alpha==210 and t34.alpha==0)
+assert(car.alpha==210 and t34.alpha==0 and driver.alpha==185)
 car.blown=false
 renderRhino()
 assert(car.alpha==0 and t34.alpha==210)
 source=car
 events.onClientElementStreamOut()
-assert(t34.deleted and car.alpha==210)
+assert(t34.deleted and car.alpha==210 and driver.alpha==185)
 events.onClientElementStreamIn()
 renderRhino()
 assert(skins[car]~=t34 and skins[car].model==t34.model)
 events["dyom:modelFallbacks"](42,{["vehicles:432:432_t34"]=true})
-assert(skins[car].deleted and car.alpha==210 and not tiger.deleted)
+assert(skins[car].deleted and car.alpha==210 and not tiger.deleted and driver.alpha==185)
 source=other
 events.onClientElementStreamOut()
 other.reject=true

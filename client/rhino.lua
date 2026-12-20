@@ -6,51 +6,90 @@ local R = DyomRhino
 local models, skins, pending = {}, {}, {}
 local turretParts = {"misc_a", "misc_b", "misc_c"}
 
-function R.register(id)
-    models[id] = true
+function R.register(id, variant)
+    local name = variant:lower():gsub("^432[_%- ]*", ""):gsub("[_%- ]", "")
+    models[id] = {t34 = name == "t34"}
 end
 
 function R.unregister(id)
     models[id] = nil
 end
 
--- Some conversions park the normal car wheels outside the tracks. Only
--- suppress wheels outside a Rhino hull, keeping real road wheels intact.
-local function prepare(vehicle)
-    local parts = getVehicleComponents(vehicle)
-    if not parts then return end
-    local states = {0, 0, 0, 0}
-    local changed = false
-    for i, side in ipairs({"lf", "lb", "rf", "rb"}) do
-        local name = "wheel_" .. side .. "_dummy"
-        if parts[name] then
-            local x, y = getVehicleComponentPosition(vehicle, name, "root")
-            if x and (math.abs(x) > 2.3 or math.abs(y) > 4.5) then
-                states[i], changed = 2, true
+-- Wheel mesh offsets need not match their dummy positions. The T-34
+-- already has track geometry, so suppress the four car wheel copies even
+-- when the dummies are inside the hull. Never change the native 432.
+local wheelIndex = {lf=1, lb=2, rf=3, rb=4}
+local masked = {}
+local function prepare(vehicle, model)
+    local original = masked[vehicle] or {getVehicleWheelStates(vehicle)}
+    local states = model.t34 and {2, 2, 2, 2} or {unpack(original)}
+    local changed = model.t34
+    for name in pairs(getVehicleComponents(vehicle) or {}) do
+        local side = name:lower():match("^wheel_([lr][fbm])") or name:lower():match("^spare_([lr]m)_dummy$")
+        if side then
+            local index = wheelIndex[side]
+            local hide = model.t34
+            if not hide and index then
+                local x, y = getVehicleComponentPosition(vehicle, name, "root")
+                hide = x and (math.abs(x) > 2.3 or math.abs(y) > 4.5)
+            end
+            if hide then
+                setVehicleComponentVisible(vehicle, name, false)
+                if index then states[index], changed = 2, true end
             end
         end
     end
-    if changed then setVehicleWheelStates(vehicle, unpack(states)) end
+    if changed then
+        masked[vehicle] = original
+        setVehicleWheelStates(vehicle, unpack(states))
+    end
 end
 
 local function queue()
-    if getElementType(source) == "vehicle" and models[getElementModel(source)] then
-        pending[source] = true
+    if getElementType(source) ~= "vehicle" then return end
+    if eventName == "onClientElementModelChange" and masked[source] then
+        -- The editor can reuse one vehicle when switching variants.
+        setVehicleWheelStates(source, unpack(masked[source]))
+        masked[source] = nil
     end
+    if models[getElementModel(source)] then pending[source] = true end
 end
 addEventHandler("onClientElementStreamIn", root, queue)
 addEventHandler("onClientElementModelChange", root, queue)
+
+-- The stock front seat can extend beyond a shorter hull. Hide only the
+-- seated driver, preserving their previous alpha across changes of tank.
+local hidden = {}
+local function driverFor(skin, driver)
+    local old = skin.driver
+    if old and old ~= driver and hidden[old] and hidden[old].owner == skin then
+        if isElement(old) and getElementAlpha(old) == 0 then setElementAlpha(old, hidden[old].alpha) end
+        hidden[old] = nil
+    end
+    skin.driver = driver
+    if driver then
+        local alpha = getElementAlpha(driver)
+        hidden[driver] = hidden[driver] or {alpha=alpha}
+        hidden[driver].owner = skin
+        if alpha ~= 0 then
+            hidden[driver].alpha = alpha
+            setElementAlpha(driver, 0)
+        end
+    end
+end
 
 function R.remove(tank)
     local skin = skins[tank]
     if not skin then return end
     skins[tank] = nil
+    driverFor(skin, nil)
     if isElement(tank) then setElementAlpha(tank, skin.alpha) end
     if isElement(skin.vehicle) then destroyElement(skin.vehicle) end
 end
 
 local function leave()
     pending[source] = nil
+    if eventName == "onClientElementDestroy" then masked[source] = nil end
     R.remove(source)
 end
 addEventHandler("onClientElementStreamOut", root, leave)
@@ -80,8 +119,9 @@ end
 addEventHandler("onClientPreRender", root, function()
     for vehicle in pairs(pending) do
         pending[vehicle] = nil
-        if isElement(vehicle) and models[getElementModel(vehicle)] and isElementStreamedIn(vehicle) then
-            prepare(vehicle)
+        local model = isElement(vehicle) and models[getElementModel(vehicle)]
+        if model and isElementStreamedIn(vehicle) then
+            prepare(vehicle, model)
         end
     end
     for tank, skin in pairs(skins) do
@@ -95,6 +135,8 @@ addEventHandler("onClientPreRender", root, function()
             -- Never hide the playable tank while its skin is still streaming.
             -- Show the native wreck after an explosion, until repaired.
             local visible = isElementStreamedIn(vehicle) and not isVehicleBlown(tank)
+            local driver = visible and getVehicleOccupant(tank, 0)
+            driverFor(skin, driver and isPedInVehicle(driver) and driver or nil)
             local alpha = visible and 0 or skin.alpha
             if getElementAlpha(tank) ~= alpha then setElementAlpha(tank, alpha) end
             local skinAlpha = visible and skin.alpha or 0
