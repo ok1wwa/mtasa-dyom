@@ -28,7 +28,14 @@ local function beginDrag(rect,x,y)
     drag={origin=rect,id=rect.id,x=rect.x,y=rect.y,w=rect.w,h=rect.h,dx=x-rect.x,dy=y-rect.y}
 end
 local trackInset=14
+local function finishDrag(cancel)
+    if drag and drag.id=="fov" then
+        if cancel then A.view.fov(drag.initial,true) else A.view.commit() end
+    end
+    drag=nil
+end
 local function moveDrag(x,y)
+    if drag.id=="fov" then return A.view.slide((x-drag.x)/drag.w) end
     if drag.id=="speed" then
         local ratio=math.max(0,math.min(1,(x-drag.x)/drag.w))
         drag.value=1+math.floor(ratio*(T.maxSpeed-1)+0.5)
@@ -42,7 +49,10 @@ addEventHandler("onClientCursorMove",root,function(_,_,x,y)
     moveDrag(x,y)
 end)
 local function value(on) return on and tr("On","Wł.") or tr("Off","Wył.") end
-local function change(id) page,buttons,panel,drag=id,{},nil,nil end
+local function change(id)
+    finishDrag(true)
+    page,buttons,panel=id,{},nil
+end
 local function cancelForm()
     if not form then return end
     destroyElement(form.edit)
@@ -221,8 +231,6 @@ function pages.main()
 end
 function pages.movement()
     fly("fly",tr("Fly mode","Latanie"))
-    switch(tr("Face flight direction","Obrót w kierunku lotu"),"faceFlight",true)
-    switch(tr("Skydive animation","Animacja lotu"),"flightAnim",true)
     fly("noclip","No clip")
     row(tr("Flight speed","Prędkość lotu"),"speed")
     row("Freecam",freecam)
@@ -334,15 +342,9 @@ function pages.debug()
 end
 function pages.camera()
     row("Freecam",freecam)
-    row(tr("Cinematic camera","Kamera filmowa"),function() T.freecam(nil,true) end)
     switch(tr("Hide HUD","Ukryj HUD"),"hidden",false,T.hideHUD)
-    if T.frame then
-        saveSlot("cameras")
-        if not T.testing() then row(tr("Add cutscene","Dodaj przerywnik"),function()
-            T.close(false)
-            A.addCamera(T.frame)
-        end) end
-    end
+    row(ui.fovLabel(),"fov")
+    if T.frame then saveSlot("cameras") end
     slots("cameras")
 end
 local sliderExtra=24
@@ -390,6 +392,8 @@ local function renderPanel()
     elseif page=="places" then hint=tr("Private · Click a name to teleport","Prywatne · Kliknij nazwę, aby się przenieść") end
     if drag and drag.id=="speed" then
         hint="1–"..T.maxSpeed.." m/s   /   "..tr("Esc to cancel","Esc anuluje")
+    elseif drag and drag.id=="fov" then
+        hint=A.view.min.."°–"..A.view.max.."°   /   "..tr("Esc to cancel","Esc anuluje")
     elseif drag or ui.over(left,top,width,40) or page=="debug" and T.state.info then
         hint=tr("Drag the title or Debug HUD","Przeciągnij tytuł lub panel HUD")
     end
@@ -399,6 +403,9 @@ local function renderPanel()
         if item[2]=="speed" then
             drawSpeed(item[1],left,y)
             y=y+sliderExtra
+        elseif item[2]=="fov" then
+            ui.label(item[1],left+11,y,width-189,37,ui.white,1.14)
+            ui.slider("fov",left+width-168,y,112,A.view.fraction(),A.view.fov().."°",true)
         else
             local w=item.remove and width-45 or width
             local active=ui.button(item[2],"",left,y,w,37,"row")
@@ -416,7 +423,7 @@ end
 addEventHandler("onClientRender",root,function()
     if not T.isOpen() then return end
     if not T.available() then return T.close(false) end
-    if drag and (isMTAWindowActive() or not isCursorShowing() or not getKeyState("mouse1")) then drag=nil end
+    if drag and (isMTAWindowActive() or not isCursorShowing() or not getKeyState("mouse1")) then finishDrag(true) end
     if picking then
         if DyomPicker.isOpen() then return end
         picking=nil
@@ -428,6 +435,7 @@ addEventHandler("onClientClick",root,function(button,state,x,y)
     if drag and button=="left" and state=="up" then
         if not isMTAWindowActive() and isCursorShowing() then
             moveDrag(x,y)
+            if drag.id=="fov" then return finishDrag(false) end
             if drag.id=="speed" then
                 if drag.value~=T.speed then
                     T.speed=drag.value
@@ -438,7 +446,7 @@ addEventHandler("onClientClick",root,function(button,state,x,y)
                 T.savePreferences()
             end
         end
-        drag=nil
+        finishDrag(true)
         return
     end
     if state~="down" or drag or not T.isOpen() or picking or (not map and isMTAWindowActive()) then return end
@@ -456,6 +464,10 @@ addEventHandler("onClientClick",root,function(button,state,x,y)
         if x>=hit[2] and x<hit[2]+hit[4] and y>=hit[3] and y<hit[3]+hit[5] then
             dyomInterfaceClick()
             buttons={}
+            if hit[1]=="fov" then
+                drag={id="fov",x=hit[2]+5*scale,w=hit[4]-10*scale,initial=A.view.fov()}
+                return moveDrag(x,y)
+            end
             if hit[1]=="speed" then
                 drag={id="speed",x=hit[2]+trackInset*scale,w=hit[4]-2*trackInset*scale}
                 return moveDrag(x,y)
@@ -475,7 +487,7 @@ addEventHandler("onClientKey",root,function(key,down)
     end
     if not map and isMTAWindowActive() then return end
     if drag then
-        if key=="escape" then cancelEvent(); drag=nil end
+        if key=="escape" then cancelEvent(); finishDrag(true) end
         return
     end
     if picking then

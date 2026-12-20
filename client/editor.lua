@@ -122,7 +122,7 @@ local GROUP_COLORS = { enemy = {255,90,90}, enemy1 = {255,90,90}, enemy2 = {255,
     follow = { 110, 220, 255 }, neutral = { 200, 200, 200 } }
 
 local function newMission()
-    return { name = "My mission", reward = 0, weather = 0, hour = 12,
+    return { name = "My mission", reward = 0, weather = 0, snowMode = "default", hour = 12,
              player = { skin = 0, weapon = 0, ammo = 100, health = 100 },
              start = nil, peds = {}, vehicles = {}, pickups = {}, objectives = {} }
 end
@@ -1541,6 +1541,7 @@ end
 
 function editor.previewEnvironment()
     if not editor.active or editor.testing then return end
+    DyomSnow.preview(M.snowMode or "default")
     -- Leave the current preview intact while a time field is being replaced.
     local hour,minute=clockSettings()
     if not hour then return end
@@ -1692,6 +1693,16 @@ function refresh(skipHistory)
     rebuildPreview()
 end
 
+function editor.syncMissionModes()
+    local snow=M.snowMode
+    if not D.snowLabels[snow] then snow="default" end
+    selectNumber(gui.snowMode,snow)
+    -- The closed combo can still display the previous mission's caption.
+    if guiGetText(gui.snowMode)~=D.snowLabels[snow] then
+        guiSetText(gui.snowMode,D.snowLabels[snow])
+    end
+end
+
 local function applyMissionToGui()
     local pl = M.player or { skin = 0, weapon = 0, ammo = 100, health = 100 }
     M.player = pl
@@ -1701,6 +1712,7 @@ local function applyMissionToGui()
     guiCheckBoxSetSelected(gui.rewardEnabled,(tonumber(M.reward) or 0) ~= 0)
     guiSetEnabled(gui.reward,guiCheckBoxGetSelected(gui.rewardEnabled))
     selectNumber(gui.weather,M.weather or 0)
+    editor.syncMissionModes()
     guiSetText(gui.hour, tostring(M.hour or 12))
     guiSetText(gui.minute, tostring(pl.minute or 0))
     if gui.timerMode then
@@ -1752,7 +1764,7 @@ local function describeHistoryChange(before,after)
     if not sameValue(before.start,after.start) then changes[#changes+1] = "Player start changed" end
     if not sameValue(before.player,after.player) then changes[#changes+1] = "Player settings changed" end
     for _, field in ipairs({{"name","Mission name"},{"description","Mission description"},{"weather","Weather"},
-        {"hour","Hour"},{"reward","Reward"}}) do
+        {"snowMode","Snow Mode"},{"hour","Hour"},{"reward","Reward"}}) do
         if before[field[1]] ~= after[field[1]] then changes[#changes+1] = field[2] .. " changed" end
     end
     return #changes > 0 and table.concat(changes,", ") or "Mission changed"
@@ -2180,20 +2192,19 @@ local function button(parent, text, x, y, w, fn)
 end
 
 -- A button that cycles through a fixed list of values when clicked.
-local function cycleButton(parent, prefix, options, x, y, w, labels)
+local function cycleButton(parent, prefix, options, x, y, w, labels, changed)
     local state = { i = 1 }
     local function caption(value)
         return prefix .. ((labels and labels[value]) or value)
     end
     local b
-    b = button(parent, caption(options[1]), x, y, w, function()
-        state.i = state.i % #options + 1
+    local function cycle(step)
+        state.i = (state.i - 1 + step) % #options + 1
         guiSetText(b, caption(options[state.i]))
-    end)
-    reverseClicks[b] = function()
-        state.i = (state.i - 2) % #options + 1
-        guiSetText(b, caption(options[state.i]))
+        if changed then changed(options[state.i]) end
     end
+    b = button(parent, caption(options[1]), x, y, w, function() cycle(1) end)
+    reverseClicks[b] = function() cycle(-1) end
     state.button = b
     function state.get() return options[state.i] end
     function state.set(v)
@@ -2549,6 +2560,25 @@ function editor.bindEnvironmentFields()
     end
 end
 
+function editor.buildMissionModes(page)
+    local caption=label(page,"Snow Mode",11,309,369)
+    guiSetFont(caption,"default-normal")
+    guiLabelSetVerticalAlign(caption,"center")
+    local box=guiCreateComboBox(10,332,370,125,D.snowLabels.default,false,page)
+    gui.snowMode,combos[box]=box,{}
+    for _,value in ipairs(D.snowModes) do
+        combos[box][guiComboBoxAddItem(box,D.snowLabels[value])]=value
+    end
+    addEventHandler("onClientGUIComboBoxAccepted",box,function()
+        local value=combos[box][guiComboBoxGetSelected(box)]
+        if not value or M.snowMode==value then return end
+        M.snowMode=value
+        editor.previewEnvironment()
+        record()
+    end,false)
+    editor.syncMissionModes()
+end
+
 local function buildGui()
     local shell = DyomLayout
     gui.window = shell.window
@@ -2607,6 +2637,7 @@ local function buildGui()
     button(tMission,"Undo",132,265,64,function() DyomEditorApi.undo() end)
     button(tMission,"Redo",202,265,64,function() DyomEditorApi.redo() end)
     button(tMission,"Dev tools",272,265,108,function() DyomTools.toggle() end)
+    editor.buildMissionModes(tMission)
     gui.playerPanel=dyomBuildPlayerPanel({
         label=label,edit=edit,button=button,combo=guiCreateComboBox,
         player=function() return M.player end,
@@ -2957,7 +2988,10 @@ local function buildGui()
     guiGridListAddColumn(gui.statsPaper,"Mission statistics",0.9)
     guiGridListSetSortingEnabled(gui.statsPaper,false)
     layout.registerStats(gui.statsPaper)
-    layout.onTabSelected(tMission,refreshStats)
+    layout.onTabSelected(tMission,function()
+        editor.syncMissionModes()
+        refreshStats()
+    end)
     button(tMission,"Play mission",10,bottom,181,testMission)
     button(tMission,"Save mission (Ctrl+S)",199,bottom,181,saveMission)
     button(tMission,"Saved missions",10,bottom+34,181,openMissions)
@@ -3304,6 +3338,7 @@ function editor.toggle(confirmed)
     triggerServerEvent("dyom:editor", resourceRoot, editor.active)
     if editor.active then
         editor.testing = false
+        editor.syncMissionModes()
         editor.previewEnvironment()
         layout.setVisible(true)
         showCursor(true)
@@ -3318,6 +3353,7 @@ function editor.toggle(confirmed)
         showCursor(isElement(listGui.window) and guiGetVisible(listGui.window) or false)
         clearPreview()
         DyomMissionModels.release()
+        DyomSnow.preview(nil)
         DyomEnvironment.restore()
         say("Editor OFF.")
     end
@@ -3903,17 +3939,6 @@ DyomEditorApi = {
     setShortcut = editor.setShortcut,
     toolsKey = function() return keys.toolsKey end,
     setToolsKey = function(key) return editor.setShortcut("toolsKey",key) end,
-    addCamera = function(frame)
-        if not editor.active or editor.testing or #M.objectives>=100 then return say("Cannot add another objective.") end
-        local o={type="cutscene"}
-        local ok,reason=D.apply(D.objective("cutscene"),o,o)
-        if not ok then return say(reason) end
-        o.mode,o.cameraInterior,o.fov="static",frame.interior,frame.fov
-        o.cx,o.cy,o.cz,o.lx,o.ly,o.lz=unpack(frame)
-        layout.setVisible(true)
-        showCursor(true)
-        insertObjective(o,M.objectives[selectedIndex(gui.objectives)])
-    end,
     -- editor preferences
     view = DyomView,
     guides = function(value)

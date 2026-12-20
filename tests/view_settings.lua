@@ -141,4 +141,40 @@ assert(resources==0 and not next(handlers) and prefs.compactHud=="false")
 function dxCreateShader() return false end
 assert(not v.compactHud(true) and warnings==1 and resources==0 and prefs.compactHud=="false")
 v.stop()
+dxCreateShader=dxCreateScreenSource
+assert(v.compactHud(true))
+-- A door fade affects the entire GTA HUD pass, including the radar. Run
+-- the real doorway callbacks without replacing Compact HUD's render hook.
+local door,fade={},{}
+function addEvent() end
+function setTimer() end
+function addEventHandler(event,_,fn) door[event]=fn end
+function getGameSpeed() return 1 end
+function fadeCamera(on,seconds) fade={on,seconds} end
+dofile("client/enex.lua")
+local before=renderFrame()
+local previousWrites=writes
+local function fadingFrame(dt)
+    local previous=captures
+    door.onClientPreRender(dt)
+    assert(renderFrame()=="" and captures==previous)
+    assert(v.compactHud() and writes==previousWrites and resources==3)
+end
+for i=1,2 do -- enter and leave, including a delayed server response
+    door["dyom:doorFade"](false,450)
+    assert(fade[1]==false and fade[2]==0.45)
+    for j=1,15 do fadingFrame(50) end
+    door["dyom:doorFade"](true,450)
+    assert(fade[1] and fade[2]==0.45)
+    fadingFrame(800) -- one slow streaming frame cannot consume the whole fade
+    for j=1,8 do fadingFrame(50) end
+    door.onClientPreRender(16)
+    assert(renderFrame()==before)
+end
+-- A mission ending at black restores the camera and ignores the late reply.
+door["dyom:doorFade"](false,450)
+door["dyom:ended"]()
+door["dyom:doorFade"](true,450)
+assert(fade[1] and fade[2]==0 and renderFrame()==before)
+v.compactHud(false)
 print("Camera, local preferences and compact HUD lifecycle passed.")

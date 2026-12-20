@@ -53,6 +53,8 @@ local fullScreenViews = {[34]=true,[35]=true,[36]=true,[43]=true}
 local function captureScene()
     restoreName()
     ready = false
+    -- Native camera fades change the whole image between captures.
+    if DyomView.doorFading then return end
     -- Chat input counts as an MTA window, but GTA still draws its normal HUD.
     if isPlayerMapVisible() or (isMTAWindowActive() and not isChatBoxInputActive()) then return end
     if getPedControlState(localPlayer,"aim_weapon") and fullScreenViews[getPedWeapon(localPlayer)] then return end
@@ -65,7 +67,7 @@ local function drawHud()
     ready = false
     local showName = hiddenName
     restoreName()
-    if not dxUpdateScreenSource(hud,true) then return end
+    if DyomView.doorFading or not dxUpdateScreenSource(hud,true) then return end
     for _,box in ipairs(corners) do
         local x,y,w,h = box[1],box[2],box[3],math.min(0.5,box[4]*verticalStretch)
         dxSetShaderValue(effect,"corner",x,y,w,h)

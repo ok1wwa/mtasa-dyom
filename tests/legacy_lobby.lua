@@ -17,6 +17,14 @@ end
 function addCommandHandler(name,fn) commands[name]=fn end
 function triggerServerEvent(event,_,...) sent[event]={...} end
 function guiGetScreenSize() return 800,600 end
+local snow
+function guiCreateCheckBox(_,_,_,_,title)
+    assert(title=="Snow Mode")
+    snow={}
+    return snow
+end
+function guiCheckBoxSetSelected(e,on) e.checked=on end
+function guiSetEnabled(e,on) e.enabled=on end
 function guiCreateWindow() return {} end
 function guiCreateGridList()
     local grid={}
@@ -35,6 +43,19 @@ guiGridListSetSortingEnabled,guiGridListAddColumn,guiWindowSetSizable,addEvent,s
 dofile("client/legacy_ui.lua")
 dofile("gamemode/coop.lua")
 commands.dyomlegacy()
+assert(snow.enabled and not snow.checked)
+snow.onClientGUIClick("left")
+assert(sent["dyom:snowMode"][1]==true)
+events["dyom:lobby"]({},false,true)
+assert(snow.checked)
+DyomHome.joinedCoop=noop
+events["dyom:lobby"]({},{host=guest,key="legacy:1",name="Race",snowMode=false})
+assert(not snow.enabled and not snow.checked)
+sent["dyom:snowMode"]=nil
+snow.onClientGUIClick("left")
+assert(not sent["dyom:snowMode"])
+events["dyom:lobby"]({},false)
+assert(snow.enabled and snow.checked)
 events["dyom:legacyList"]({{key="legacy:1",name="Race",count=2}})
 grids[1].selected,grids[2].selected=0,0
 buttons.Invite.onClientGUIClick()

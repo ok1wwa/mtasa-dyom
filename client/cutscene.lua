@@ -122,13 +122,16 @@ local function computeShot(c, dt, now)
     local px, py, pz, lx, ly, lz
 
     if mode:find("first person") then
-        local hx, hy, hz
-        if isElementStreamedIn(subject) then hx, hy, hz = getPedBonePosition(subject, 8) end
+        local hx, hy, hz, size
+        if isElementStreamedIn(subject) then hx, hy, hz, size = DyomView.head(subject) end
         if not hx then
             hx, hy, hz = getElementPosition(subject)
             hz = hz + 0.7
         end
-        px, py, pz = hx + fx * 0.22, hy + fy * 0.22, hz + 0.05
+        -- Keep the usual framing at the default head size. Unlike gameplay
+        -- the subject stays fully visible, so allow room for the whole head.
+        local scale = (size or 0.18)/0.18
+        px, py, pz = hx + fx * 0.22*scale, hy + fy * 0.22*scale, hz + 0.05*scale
         lx, ly, lz = px + fx * 12, py + fy * 12, pz
     else
         local bx, by, bz = getElementPosition(ref)

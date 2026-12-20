@@ -243,3 +243,28 @@ checkFade(300,127)
 checkFade(300,nil)
 dyomStopCutscene()
 print("Cutscene fades, loading, consecutive shots and interruption preserve GTA audio.")
+
+-- Separate live skeletons for actor and player, including editor previews.
+dofile("client/view_settings.lua")
+local actor={head=0.95,neck=0.71}
+localPlayer.head,localPlayer.neck=0.65,0.50
+function isElement(p) return p==actor or p==localPlayer end
+function isElementStreamedIn(p) return not p.missing end
+function getPedOccupiedVehicle() return false end
+function getElementRotation() return 0,0,0 end
+function getElementPosition() return 1,2,3 end
+function getPedBonePosition(p,id)
+    assert(id==8 or id==5)
+    return 1,2,3+(id==8 and p.head or p.neck)
+end
+local shot={mode="actor first person",seconds=2}
+local function pose(height,scale)
+    local _,y,z=dyomCameraSubjectPose(shot,actor,localPlayer)
+    assert(math.abs(y-2-0.22*scale)<0.0001 and math.abs(z-3-height-0.05*scale)<0.0001)
+end
+pose(0.95,0.24/0.18)
+shot.mode="player first person"
+pose(0.65,0.15/0.18)
+localPlayer.missing=true
+pose(0.70,1)
+print("First-person shots respect individual actor and player skeletons.")

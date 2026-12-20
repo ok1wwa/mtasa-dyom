@@ -3,7 +3,29 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
-## Unreleased
+## 0.9.6 - Snow Mode and mission improvements
+
+### Added
+
+- **Snow Mode** replaces map textures without changing the weather or vehicle handling. The Legacy host can enable it for the team, including random missions. Players who rejoin receive the current setting. Textures and mappings come from Iron’s SnowMod 1.0.0.
+- **Mission → Snow Mode** previews and saves **Default**, **Always on** or **Always off**. Default and older missions follow the host’s setting. Classic uses **Mission Menu**.
+- **Air traffic** adds background planes without collisions in outdoor missions with traffic enabled and positive car density. Co-op players share the same flight path.
+- **F2 → Camera tools** shares the main menu’s FOV slider. New Freecam shots use that angle and saved frames retain their own.
+
+### Changed
+
+- The editor starts on Grove Street at (2488.550, -1668.836, 13.344). The Player tab calls the starting weapon **Main weapon**.
+- Interior arrows move 8 cm up and down every 2.4 seconds. The interaction point stays fixed.
+- Fly mode automatically faces the direction of travel and plays the skydive animation during normal flight.
+
+### Fixed
+
+- Compact HUD pauses scaling during doorway fades so the whole screen fades evenly. Streamed arrows keep moving beyond 30 metres.
+- Closing a trunk preserves the spectator camera in co-op. Scripted actor and player camera shots account for the character’s head and neck spacing.
+
+### Removed
+
+- Developer Tools no longer shows **Face flight direction**, **Skydive animation**, **Cinematic camera** or **Add cutscene**. Use **Freecam** to capture frames and **Objectives** to add cutscenes.
 
 ### Cone of vision
 - Cone-of-vision enemies no longer see through walls or behind themselves. The server hands each enemy a target, and a player within 22 m always became one, walls or not; the enemy's game then skipped the cone check for that target, so the enemy turned and fired at once. Now an enemy that has not noticed anyone only learns of a player by seeing them (inside its cone, with a clear line), and the server's pick needs the cone too until the enemy is alerted. Once alerted (it saw someone, was shot at or was called by a friend) it reacts in every direction, still only with a clear line of sight, as before.

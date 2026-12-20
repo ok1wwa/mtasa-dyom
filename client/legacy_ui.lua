@@ -1,6 +1,6 @@
 -- /dyomlegacy: list of original DYOM (.dat) missions. Play only, no editing.
 local sw, sh = guiGetScreenSize()
-local win, missions, players, info, roster
+local win, missions, players, info, roster, snow
 local partners = {}
 local deleteButton, pendingDelete, entries
 local function resetDelete()
@@ -43,6 +43,8 @@ function DyomHome.refreshLegacyLobby()
     if not isElement(win) then return end
     refreshPlayers()
     local lobby, members = DyomCoop.roster()
+    guiCheckBoxSetSelected(snow,DyomCoop.snowMode())
+    guiSetEnabled(snow,not lobby or lobby.host==localPlayer)
     local lines = {("Lobby   %d / 4"):format(DyomCoop.joinedCount())}
     local function add(p,status)
         if isElement(p) then
@@ -70,7 +72,11 @@ local function openWindow()
     players = guiCreateGridList(380, 28, 170, 202, false, win)
     guiGridListSetSortingEnabled(players, false)
     guiGridListSetSortingEnabled(missions, false)
-    roster = guiCreateLabel(10, 236, 540, 98, "", false, win)
+    roster = guiCreateLabel(10, 236, 360, 98, "", false, win)
+    snow = guiCreateCheckBox(380,236,170,26,DyomMenuUI.tr("Snow Mode","Tryb śniegu"),false,false,win)
+    addEventHandler("onClientGUIClick",snow,function(button)
+        if button=="left" then DyomCoop.toggleSnow() end
+    end,false)
     guiGridListAddColumn(players, "Co-op partner", 0.9)
     info = guiCreateLabel(10, 336, 540, 20, " ", false, win)
     local play = guiCreateButton(10, 364, 70, 40, "Play", false, win)

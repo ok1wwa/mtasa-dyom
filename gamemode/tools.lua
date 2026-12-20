@@ -245,11 +245,11 @@ addEventHandler("onClientPreRender",root,function(ms)
         setElementPosition(localPlayer,x+dx*dt,y+dy*dt,z+dz*dt,false)
         setElementVelocity(localPlayer,0,0,0)
     else
-        if T.state.faceFlight~=false and dx*dx+dy*dy>1e-8 then
+        if dx*dx+dy*dy>1e-8 then
             setElementRotation(localPlayer,0,0,math.deg(math.atan2(-dx,dy))%360,"default",true)
         end
         dz=softDescent(dx,dy,dz,ms)
-        flightAnimation(T.state.flightAnim~=false and dx*dx+dy*dy+dz*dz>1e-8)
+        flightAnimation(dx*dx+dy*dy+dz*dz>1e-8)
         setElementVelocity(localPlayer,dx/50,dy/50,dz/50)
     end
 end)
@@ -290,7 +290,7 @@ function T.freecam(frame,cinematic)
             T.frame=result
             A.say(tr("Frame captured. Open Camera tools to save or use it.","Kadr przechwycony. Zapisz lub użyj go w narzędziach kamery."))
         end
-    end,frame and frame.fov or 70)
+    end,frame and frame.fov or A.view.fov())
     if not camera then
         T.hideHUD(T.state.hidden)
         if T.state.fly then T.fly(T.state.fly) end

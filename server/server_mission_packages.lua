@@ -408,7 +408,7 @@ Random guest skins still come from GTA. The editor generates actors.xml.
 Place matching pairs in this folder, e.g. 24_Red.dff and 24_Red.txd,
 24_Blue.dff and 24_Blue.txd. Start each name with the weapon ID.
 Click Mission files > Check mission files. In Actors > Combat settings
-or Player > Primary weapon, choose a variant for each character.
+or Player > Main weapon, choose a variant for each character.
 The standard entry keeps the original appearance. All co-op players
 share the Player selection. Only the held model changes.
 ]],

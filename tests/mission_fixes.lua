@@ -6,7 +6,7 @@ function addCommandHandler() end
 function addEventHandler(name,element,fn) events[name]=fn end
 function setTimer(fn,ms) timers[ms]=fn end
 function getTickCount() return 5000 end
-function isElement(e) return type(e)=="table" and not e.destroyed end
+function isElement(e) return type(e)=="table" and not e[1] and not e.destroyed end
 function destroyElement(e) e.destroyed=true end
 function getElementType(e) return e.kind or "player" end
 function getElementDimension() return 101 end
@@ -17,8 +17,11 @@ function setElementData(e,k,v) e[k]=v end
 function removeElementData(e,k) e[k]=nil end
 function isPedDead() return false end
 function getResourceFromName() return false end
+function getElementPosition(e) return e.x,0,0 end
+local flight,elapsed,recipients
 local requests,vehicleRequest = {},nil
-function triggerClientEvent(_,event,_,id,kind)
+function triggerClientEvent(players,event,_,id,kind)
+    if event=="dyom:flight" then flight,elapsed,recipients=id,kind,players end
     if event=="dyom:trafficFindSpawn" and kind=="vehicle" then vehicleRequest=id end
     if event=="dyom:trafficFindSpawn" then requests[#requests+1]=kind end
 end
@@ -37,18 +40,25 @@ local function traffic(i,expected)
     assert(table.concat(requests,",")==expected)
 end
 traffic(1,"vehicle,ped")
+assert(flight.dim==101 and recipients[1]==host and recipients[2]==guest and elapsed==0)
+local first=flight
+function getTickCount() return 5500 end
+triggerClientEvent({host,guest},"dyom:partnerJoined",resourceRoot,guest)
+assert(recipients==guest and flight==first and elapsed==500)
 DyomTraffic.testEnabled(host,false)
+assert(flight==false)
 function getTickCount() return 6000 end
 traffic(1,"")
 DyomTraffic.testEnabled(host,true)
 traffic(1,"vehicle,ped")
+assert(flight and flight~=first)
 traffic(2,"")
+assert(flight==false)
 function getTickCount() return 7000 end
 traffic(3,"vehicle")
 local car,driver,occupants
 function createVehicle() car={kind="vehicle",x=0}; return car end
 function createPed() driver={kind="ped"}; return driver end
-function getElementPosition(e) return e.x,0,0 end
 function getDistanceBetweenPoints3D(x,_,_,y) return math.abs(x-y) end
 function getVehicleOccupants() return occupants or {} end
 function isVehicleBlown() return false end
@@ -76,6 +86,7 @@ DyomTraffic.editorPreview(host,true)
 requests={}
 timers[900]()
 assert(table.concat(requests,",")=="vehicle,ped" and host["dyom:trafficHost"])
+assert(flight==false)
 DyomTraffic.editorPreview(host,false)
 assert(not host["dyom:trafficHost"])
 localPlayer=host

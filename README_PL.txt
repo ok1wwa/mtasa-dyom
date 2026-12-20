@@ -1,10 +1,19 @@
-DYOM MTA 0.9.5 – Gamemode Foundation
+DYOM MTA 0.9.6 – Tryb śniegu i usprawnienia misji
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
 
-Zmiany w 0.9.5 – Gamemode Foundation
+Zmiany w 0.9.6
+- Dodano śnieżne tekstury mapy w Legacy i edytorze oraz przeloty samolotów
+  w misjach z ruchem ulicznym. Drużyna widzi ten sam wariant mapy i loty.
+- Edytor uruchamia się na Grove Street. W zakładce Player broń główna
+  ma teraz nazwę Main weapon. Strzałki przy wejściach lekko falują.
+- Naprawiono przejścia przy włączonym Compact HUD, synchronizację aktorów
+  i pojazdów w kooperacji oraz wykrywanie gracza przez przeciwników.
+- Usunięto przełączniki animacji i kierunku lotu. Obie funkcje działają
+  automatycznie. W narzędziach kamery użyj Freecam, a przerywniki dodawaj
+  w Objectives. Pełny wykaz zmian znajdziesz w CHANGELOG.md.
 
 Aktualizacja serwera
-- W wydaniu v0.9.5 na GitHubie wybierz Source code (zip).
+- Na GitHubie wybierz gałąź main, a następnie Code → Download ZIP.
   Zrób kopię missions/, legacy/, index.json i plików mission_library_v2.json*.
   Zachowaj też własne ustawienia gamemode/config.lua, jeśli masz taki plik.
 - Wyłącz konkurujące tryby gry oraz skrypty logowania, spawnu i kamery,
@@ -47,6 +56,14 @@ Menu główne, kooperacja i powtórki
 - W zakładkach Graj w misje i Moje misje wyszukasz misje po nazwie
   lub autorze. Strony zmienisz strzałkami. Wybierz wiersz i kliknij
   akcję. Usunięcie misji wymaga potwierdzenia.
+- Tryb śniegu znajdziesz w DYOM Legacy, w /dyomlegacy oraz w lobby
+  kooperacji Legacy. Wybór gospodarza obowiązuje całą drużynę, również
+  w losowych misjach online. Po wyjściu z sesji gość odzyskuje własne
+  ustawienie. Wylogowanie wyłącza tryb śniegu.
+- W edytorze otwórz Mission → Snow Mode (w Classic wybierz Mission Menu). Default
+  przejmuje wybór z DYOM Legacy. Always on zawsze włącza śnieg, a Always off
+  zawsze go wyłącza, niezależnie od ustawienia gospodarza. Wybór zapisuje się
+  w misji. Śnieg nie zmienia pogody ani przyczepności pojazdów.
 - W DYOM Legacy wybierz partnera. Jeśli nie zaznaczysz misji, zaprosisz
   go do losowej misji online. Grę rozpoczniesz w zakładce Kooperacja.
 - Po kliknięciu Losuj online w DYOM Legacy zobaczysz status pobierania
@@ -69,7 +86,8 @@ Ustawienia i skróty
   Przesuń suwak w prawo, żeby zobaczyć więcej otoczenia. Przerywniki zachowują własne kadry.
   Kompaktowy HUD (Compact HUD) zmniejsza interfejs GTA i koryguje proporcje radaru.
   Domyślnie jest wyłączony i może obniżyć liczbę klatek na sekundę.
-  Obie opcje znajdziesz wyłącznie w ustawieniach menu głównego.
+  Ten sam suwak FOV znajdziesz też w F2 → Kamera. Nowe ujęcia Freecam
+  wykorzystują wybrany kąt, a zapisane kadry zachowują własne ustawienia.
   Styl menu (Menu style) przełącza edytor między Modern i Classic.
 - W menu głównym wybierz Ustawienia → Dźwięki. Każdy efekt ma własny suwak
   głośności (0–100%, domyślnie 50%) i przełącznik wyciszenia. Możesz osobno
@@ -134,7 +152,7 @@ Narzędzia twórcy
   LPM do teleportu, Enter do przechwycenia kadru, Backspace do anulowania.
   H w kamerze Developer Tools ukrywa lub pokazuje HUD, czat i podpowiedzi.
   Po wyjściu z kamery wraca poprzednia widoczność.
-  F2 → Kamera pozwala zapisać kadr lub dodać go do misji jako cutscenkę.
+  F2 → Kamera pozwala zapisać kadr i wrócić do niego we Freecam.
   Osiem miejsc i osiem kadrów zapisuje się lokalnie dla danego konta i serwera.
 - Podgląd świata obejmuje pogodę, czas, chmury, mgłę i ruch uliczny.
   Narzędzia gracza pozwalają m.in. zmienić skin, włączyć nieśmiertelność
@@ -153,8 +171,8 @@ Latanie i lądowanie
 - Kiedy jesteś pieszo, R przełącza lot w edytorze i podczas testu szkicu.
   Skrót działa po ukryciu okna edytora oraz na obu stronach F2
   z przyciskiem „Latanie [R]”. Cele wymagające wpisania R mają pierwszeństwo.
-- W F2 → Poruszanie możesz osobno wyłączyć obrót w kierunku lotu
-  i animację swobodnego spadania. Obie opcje domyślnie działają w locie pod R.
+- W trybie Fly postać automatycznie obraca się w kierunku lotu
+  i podczas ruchu przyjmuje pozycję swobodnego spadania.
 - W trybach Fly i No clip przytrzymaj W i skieruj kamerę w górę lub w dół,
   żeby zmienić wysokość lotu. S działa w przeciwnym kierunku. A i D
   przesuwają postać w poziomie. Spacja i lewy Ctrl zmieniają wysokość.
@@ -187,7 +205,7 @@ Własne modele broni i listy ID
   wybierz wariant w polu Weapon i kliknij Apply changes. Drugiemu aktorowi
   możesz przypisać inny wariant tego samego ID. Zwykła pozycja przywraca
   wygląd GTA. W menu klasycznym otwórz listę Weapon spacją.
-- W Player > Primary weapon oraz Player > Select equipment ustawisz warianty
+- W Player > Main weapon oraz Player > Select equipment ustawisz warianty
   startowe dla graczy. W Pick-ups > Contents > Weapon wybierzesz model
   przedmiotu na ziemi. Po podniesieniu zachowa on wygląd, również gdy
   upuścił go aktor. Aktorzy z losową bronią używają standardowych modeli.

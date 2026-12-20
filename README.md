@@ -7,6 +7,7 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 ## What Makes MTA:SA DYOM Different
 
 - **DYOM Legacy** – Play original DYOM `.dat` missions solo or with a friend, or let the server pick a random mission online.
+- **Snow Mode** – Switch the map to winter in DYOM Legacy, or choose a season for your mission in the editor. Your whole co-op team shares the same setting.
 - **Vehicle routes and actor actions** – Drive a route yourself or draw it with the free camera. Preview it with a ghost car, then have the driver get out at the last stop and continue on foot.
 - **Cutscenes** – Move the camera through a series of points, adjust the zoom along the way and preview the shot in the editor.
 - **Free-camera replays** – Watch a chase again from any angle. Move the camera above an intersection to see exactly where things went wrong.
@@ -63,13 +64,15 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 
 ## Download and Documentation
 
-[Download v0.9.5 (ZIP)](https://github.com/ok1wwa/mtasa-dyom/archive/refs/tags/v0.9.5.zip) · [Server installation](GUIDE.md#install-or-update-a-server) · [Full changelog](CHANGELOG.md)
+[What changed in 0.9.6](CHANGELOG.md#096---snow-mode-and-mission-improvements)
+
+[Download 0.9.6 from main (ZIP)](https://github.com/ok1wwa/mtasa-dyom/archive/refs/heads/main.zip) · [Server installation](GUIDE.md#install-or-update-a-server) · [Full changelog](CHANGELOG.md)
 
 [English guide](GUIDE.md) · [Polska instrukcja](README_PL.txt) · [Poradnik powtórek (PL)](REPLAY_PL.md)
 
 ## Getting Started
 
-1. [Download the gamemode](https://github.com/ok1wwa/mtasa-dyom/archive/refs/tags/v0.9.5.zip) from GitHub, unzip it and put the folder containing `meta.xml` in your MTA server's `resources` folder. Rename it to `dyom_mta`.
+1. [Download the gamemode](https://github.com/ok1wwa/mtasa-dyom/archive/refs/heads/main.zip) from GitHub, unzip it and put the folder containing `meta.xml` in your MTA server's `resources` folder. Rename it to `dyom_mta`.
 2. Choose a mission from the server’s list or [open the editor](GUIDE.md#create-your-first-mission) and see what you can come up with.
 3. Go solo or grab a few friends and jump in together.
 

@@ -85,6 +85,20 @@ function ui.title(text,x,y,w)
     ui.rule(x+8,y+40,w-16)
 end
 
+local sliderTrack=tocolor(255,245,219,75)
+function ui.slider(id,x,y,w,fraction,caption,enabled)
+    local color=enabled and ui.gold or ui.soft
+    buttons[#buttons+1]={id,(x-5)*scale,y*scale,(w+10)*scale,37*scale,slider=true}
+    dxDrawRectangle(x*scale,(y+17)*scale,w*scale,3*scale,sliderTrack)
+    dxDrawRectangle(x*scale,(y+17)*scale,w*fraction*scale,3*scale,color)
+    dxDrawRectangle((x+w*fraction-4)*scale,(y+10)*scale,8*scale,17*scale,color)
+    ui.label(caption,x+w+4,y,52,37,enabled and ui.white or ui.soft,1.14,"center")
+end
+
+function ui.fovLabel()
+    return ui.tr("Field of view","Pole widzenia").." (FOV)"
+end
+
 function ui.button(id,text,x,y,w,h,style)
     local over=ui.over(x,y,w,h)
     if over then dyomHover("menu:"..x..":"..y) end
@@ -115,6 +129,21 @@ function ui.button(id,text,x,y,w,h,style)
         else headline(text,x,y,w,h,color,nav and 1 or style=="link" and 0.75 or 0.84) end
     end
     return active
+end
+
+function ui.checkbox(id,text,x,y,w,h,checked,enabled)
+    local active=enabled and ui.button(id,"",x,y,w,h,"row")
+    local color=active and ui.ink or enabled and ui.white or ui.soft
+    local top=y+(h-18)/2
+    surface(nil,x+10,top,18,18,checked and (active and ui.ink or ui.gold) or color)
+    if checked then
+        local tick=active and ui.gold or ui.ink
+        dxDrawLine((x+13)*scale,(top+9)*scale,(x+18)*scale,(top+14)*scale,tick,2*scale)
+        dxDrawLine((x+18)*scale,(top+14)*scale,(x+25)*scale,(top+4)*scale,tick,2*scale)
+    else
+        surface(nil,x+12,top+2,14,14,ui.ink)
+    end
+    ui.label(text,x+36,y,w-42,h,color,1.15)
 end
 
 -- Animated activity indicator, deliberately without a click target or fake percentage.

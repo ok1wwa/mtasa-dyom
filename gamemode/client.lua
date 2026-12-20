@@ -355,16 +355,6 @@ local function onOff(enabled)
 end
 
 local sliderDrag
-local sliderTrack=tocolor(255,245,219,75)
-local function drawSlider(id,x,y,w,fraction,caption,enabled)
-    local color=enabled and gold or soft
-    buttons[#buttons+1]={id,(x-5)*scale,y*scale,(w+10)*scale,37*scale,slider=true}
-    dxDrawRectangle(x*scale,(y+17)*scale,w*scale,3*scale,sliderTrack)
-    dxDrawRectangle(x*scale,(y+17)*scale,w*fraction*scale,3*scale,color)
-    dxDrawRectangle((x+w*fraction-4)*scale,(y+10)*scale,8*scale,17*scale,color)
-    label(caption,x+w+4,y,52,37,enabled and white or soft,1.14,"center")
-end
-
 local function moveSlider(cx)
     local fraction=(cx-sliderDrag.x)/sliderDrag.w
     if sliderDrag.id=="fov" then
@@ -394,7 +384,7 @@ local function drawSounds()
         local enabled=DyomSounds.enabled(id)
         local volume=sliderDrag and sliderDrag.id==id and sliderDrag.value or DyomSounds.volume(id)
         label(entry[2],left,y,180,37,white,1.14)
-        drawSlider(id,left+192,y,136,volume/100,volume.."%",enabled)
+        ui.slider(id,left+192,y,136,volume/100,volume.."%",enabled)
         button(id,onOff(enabled),left+width-84,y,84,37,"row")
     end
     if settingsMessage then
@@ -427,8 +417,8 @@ local function drawSettings()
         button(id,choosingKey==id and prompt or key:upper(),right,row(entry[2],i+2),168,37,"row")
     end
     local view=DyomEditorApi.view
-    y=row(tr("Field of view","Pole widzenia").." (FOV)",#shortcutRows+3)
-    drawSlider("fov",right,y,112,view.fraction(),view.fov().."°",true)
+    y=row(ui.fovLabel(),#shortcutRows+3)
+    ui.slider("fov",right,y,112,view.fraction(),view.fov().."°",true)
     button("compact",onOff(view.compactHud()),right,
         row(tr("Compact HUD","Kompaktowy HUD"),#shortcutRows+4),168,37,"row")
     button("sounds",tr("Sounds","Dźwięki"),left,top+50+(#shortcutRows+4)*44,width,37,"row")

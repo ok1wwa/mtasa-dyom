@@ -989,6 +989,8 @@ function pages.mission()
         end),
         separator(""),
         link("Mission Files",function() a.missionFiles() end),
+        cycleItem("Snow Mode",D.snowModes,function() return mission().snowMode or "default" end,
+            function(value) a.setMission({snowMode=value}) end,function(value) return D.snowLabels[value] end),
         link("Close Editor",function() a.closeEditor() end),
     },info={"Publish Mission exports the saved mission as a ZIP."}}
 end

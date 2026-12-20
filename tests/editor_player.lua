@@ -147,7 +147,7 @@ local panel=dyomBuildPlayerPanel({
     end,
 })
 local walk,category,item=menus[2],menus[3],menus[4]
-assert(not labels.Vitals and labels.Armour==labels["Health (1 - 200)"] and labels.Ammo==labels["Primary weapon"])
+assert(not labels.Vitals and labels.Armour==labels["Health (1 - 200)"] and labels.Ammo==labels["Main weapon"])
 local gap=labels.Armour-buttons["Starting point"].y-26
 assert(labels.Equipment-labels.Armour-46==gap and labels.Ammo-labels.Equipment-20==gap)
 assert(buttons["Select equipment"].y-labels.Ammo-46==gap)
