@@ -3403,7 +3403,7 @@ end
 
 local reservedMenuKeys = {
     escape=true, f7=true, f8=true, f11=true, enter=true, num_enter=true, tab=true,
-    backspace=true, space=true, x=true, delete=true,
+    backspace=true, space=true, x=true, delete=true, ["2"]=true,
     b=true, v=true, z=true, y=true, home=true, ["end"]=true, f=true, g=true, r=true, w=true, a=true, s=true, d=true, e=true, q=true, c=true,
     arrow_u=true, arrow_d=true, arrow_l=true, arrow_r=true, pgup=true, pgdn=true,
     ["["]=true, ["]"]=true, ["-"]=true, ["="]=true, num_sub=true, num_add=true,
@@ -3437,8 +3437,15 @@ do
         local saved,used={},{}
         for id,default in pairs(keys) do
             local key=getPreference(id) or default
-            if not allowed(key) or used[key] then return false end
-            saved[id],used[key]=key,true
+            -- Migrate an old shortcut on 2 without dropping the other bindings.
+            if (key~="2" and not allowed(key)) or used[key] then return false end
+            saved[id],used[key]=key,id
+        end
+        local displaced=used["2"]
+        if displaced then
+            local replacement=keys[displaced]
+            while used[replacement] do replacement=keys[used[replacement]] end
+            saved[displaced]=replacement
         end
         local bound={}
         for id,key in pairs(saved) do
@@ -3448,6 +3455,7 @@ do
             end
             bound[id]=key
         end
+        if displaced then savePreference(displaced,saved[displaced]) end
         keys=saved
         return true
     end
@@ -3471,7 +3479,7 @@ addCommandHandler("dyomexitkey",function(_,key)
     if not ok then return say("Usage: /dyomexitkey <key>. Choose an unused key.") end
     say("Mission exit key: "..keys.exitKey:upper()..(saved and "" or " (not saved)"))
 end)
-bindKey("r","down",function()
+bindKey("2","down",function()
     if DyomTools then DyomTools.toggleFly() end
 end)
 

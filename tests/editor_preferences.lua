@@ -63,7 +63,9 @@ for _,key in ipairs({"f1","f3","f4","f7","f8","mouse1","escape","invalid"}) do
 end
 local toggled=false
 DyomTools={toggleFly=function() toggled=true end}
-binds.r()
+assert(not binds.r and binds["2"])
+binds["2"]()
+assert(not api.setMenuKey("2") and not api.setToolsKey("2"))
 assert(toggled and not api.setMenuKey("r") and not api.setToolsKey("r"))
 assert(binds.f2 and not api.setMenuKey("f2"))
 assert(not api.setToolsKey("f3") and not api.setToolsKey("u"))
@@ -113,6 +115,10 @@ binds.f3("f3"); assert(action=="exitmission")
 binds.f4("f4"); assert(action=="exitmission")
 isChatBoxInputActive=function() return true end
 binds.f2("f2"); assert(action=="exitmission")
+file.toolsKey="2"
+api=loadEditor()
+assert(api.toolsKey()=="f1" and file.toolsKey=="f1" and api.shortcut("homeKey")=="f2")
+assert(api.shortcut("testKey")=="f4" and api.shortcut("exitKey")=="f3")
 file.homeKey="invalid"
 api=loadEditor()
 assert(binds.f1 and binds.f2 and binds.f3 and binds.f4 and binds.u and not binds.f5)

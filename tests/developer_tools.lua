@@ -148,7 +148,7 @@ local function exercise(w,h,pl)
         draw()
     end
     draw()
-    local flyLabel=pl and "Latanie [R]" or "Fly mode [R]"
+    local flyLabel=pl and "Latanie [2]" or "Fly mode [2]"
     assert(buttons[flyLabel])
     local title="DEVELOPER TOOLS"
     local initial=assert(buttons[title])
@@ -253,12 +253,12 @@ local function exercise(w,h,pl)
     dyomCarrecBusy=no
     assert(not T.state.fly)
     T.toggle()
-    click("Fly mode [R]","Latanie [R]")
+    click("Fly mode [2]","Latanie [2]")
     assert(T.state.fly=="fly" and not cursor)
     T.toggleFly()
     T.toggle()
     click("Movement","Poruszanie")
-    click("Fly mode [R]","Latanie [R]")
+    click("Fly mode [2]","Latanie [2]")
     keys.d=true
     emit("onClientPreRender",50)
     keys.d=nil
@@ -306,7 +306,7 @@ local function exercise(w,h,pl)
     emit("dyom:playStarted",localPlayer,{},"Test",true)
     assert(not protected(54) and not protected(51))
     emit("dyom:objective","Check",0,1)
-    dyomInputUses=function(k) return k=="r" end
+    dyomInputUses=function(k) return k=="2" end
     T.toggleFly()
     assert(not T.state.fly)
     dyomInputUses=no

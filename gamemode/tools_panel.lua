@@ -205,14 +205,14 @@ end
 function T.toggleFly()
     if form or drag or picking or map or landing or toolsBlocked() or dyomCameraBusy() or isPlayerMapVisible()
         or isPedInVehicle(localPlayer) or isPedWearingJetpack(localPlayer)
-        or (dyomInputUses and dyomInputUses("r")) then return end
+        or (dyomInputUses and dyomInputUses("2")) then return end
     if page then
         if page~="main" and page~="movement" then return end
     elseif isCursorShowing() or guiGetVisible(L.window) then return end
     toggleFlight("fly")
 end
 local function fly(mode,title)
-    if mode=="fly" then title=title.." [R]" end
+    if mode=="fly" then title=title.." [2]" end
     row(title,function() toggleFlight(mode) end,value(T.state.fly==mode))
 end
 local function freecam() if onFoot() then T.freecam() end end
