@@ -13,6 +13,7 @@ local matchAspect = true
 function dxGetStatus() return {SettingAspectRatio="auto",SettingHUDMatchAspectRatio=matchAspect} end
 function dxCreateScreenSource() resources=resources+1; return {} end
 dxCreateShader=dxCreateScreenSource
+function dxCreateTexture(path) resources=resources+1; return path end
 function destroyElement() resources=resources-1 end
 function dxSetShaderValue(_,key,...) values[key]={...}; return true end
 local captures,aiming,weapon = 0,false,34
@@ -20,17 +21,25 @@ function getPedControlState(_,control) return control=="aim_weapon" and aiming e
 function getPedWeapon() return weapon end
 function dxUpdateScreenSource() captures=captures+1; return true end
 local frame = {}
-function dxDrawImage(x,y,w,h)
+local icons,digits=0,""
+function getTime() return 12,13 end
+function dxDrawImageSection(x,y,w,h,u,_,_,_,tex)
+    assert(tex=="client/ui/hud-clock.png" and x+w<3440 and y>0)
+    digits=(u==560 and ":" or tostring(u/56))..digits
+end
+function dxDrawImage(x,y,w,h,tex)
+    if tex=="client/ui/hud-fist.png" then icons=icons+1; return end
     assert(values.corner[1]~=1 or values.corner[2]~=1,"do not split area names")
+    assert(x%1==0 and y%1==0 and w%1==0 and h%1==0)
     draws=draws+1
-    local pivot = values.pivotOffset
-    if values.corner[1]==0 and values.corner[2]==1 then
+    if values.corner[2]==1 then
         local stretch = matchAspect and (3440/1440)*0.75 or 1
-        assert(math.abs(pivot[1]-36/640)<1e-6 and math.abs(pivot[2]+24/448*stretch)<1e-6)
-    else
-        assert(pivot[1]==0 and pivot[2]==0)
+        local sx,sy=3440*values.hudScale[3]/640,1440*values.hudScale[2]*stretch/448
+        assert(x==0 and y+h==1440 and math.abs(102*sx-84*sy)<1e-6)
+        assert(36*sx<1440*0.07 and 36*sx>1440*0.05)
+        assert(values.radar[1]==87/640 and values.discTexture[1]=="client/ui/hud-disc.png")
     end
-    frame[#frame+1]=table.concat({x,y,w,h,pivot[1],pivot[2],unpack(values.hudScale)},",")
+    frame[#frame+1]=table.concat({x,y,w,h,unpack(values.hudScale)},",")
 end
 function addEventHandler(event,_,fn) handlers[event]=fn end
 function removeEventHandler(event,_,fn) assert(handlers[event]==fn); handlers[event]=nil end
@@ -50,8 +59,15 @@ function dxDrawText(text,_,_,x,y,color,scale)
     assert(text=="MANANA" and x<3440 and y<1440*0.70 and 500*scale<=3440*0.36)
     if color[4]>0 then labels=labels+1 end
 end
-function isPlayerHudComponentVisible(key) assert(key=="vehicle_name"); return visible end
-function setPlayerHudComponentVisible(key,on) assert(key=="vehicle_name"); visible=on; return true end
+local components={clock=true,weapon=true}
+function isPlayerHudComponentVisible(key)
+    if key=="vehicle_name" then return visible end
+    return components[key]
+end
+function setPlayerHudComponentVisible(key,on)
+    if key=="vehicle_name" then visible=on else components[key]=on end
+    return true
+end
 
 local function start()
     dofile("client/view_settings.lua")
@@ -68,13 +84,17 @@ assert(v.fov()==120 and camera.vehicle_max==150 and writes==0)
 v.commit()
 v.commit()
 assert(writes==1 and prefs.fov=="120")
-assert(v.compactHud(true) and resources==3)
+assert(v.compactHud(true) and resources==6)
 v.stop()
 assert(resources==0 and not next(handlers) and camera.player==70)
 v=start()
 assert(v.fov()==120 and camera.vehicle==120 and v.compactHud() and writes==2)
+weapon=0
 handlers.onClientHUDRender()
+assert(not components.clock and not components.weapon)
 handlers.onClientRender()
+assert(components.clock and components.weapon and digits=="12:13" and icons==1)
+digits=""
 assert(draws==3 and math.abs(values.hudScale[1]-values.hudScale[2])<1e-6)
 assert(math.abs(values.hudScale[1]*3440/1440*0.75-0.94)<1e-6)
 assert(values.screenSize[1]==3440 and values.screenSize[2]==1440)
@@ -86,11 +106,14 @@ for _,id in ipairs({34,35,36,43}) do
     handlers.onClientRender()
     assert(captures==2 and draws==3 and v.compactHud() and writes==2)
 end
+assert(digits=="" and icons==1)
+components.clock=false
 weapon=34
 aiming=false
 handlers.onClientHUDRender()
 handlers.onClientRender()
-assert(captures==4 and draws==6)
+assert(captures==4 and draws==6 and digits=="" and icons==1 and not components.clock)
+components.clock=true
 weapon=24
 aiming=true
 handlers.onClientHUDRender()
@@ -135,9 +158,11 @@ now=4100
 handlers.onClientHUDRender()
 handlers.onClientRender()
 assert(labels==2 and visible)
+weapon=0
 handlers.onClientHUDRender()
+assert(not components.weapon and not components.clock)
 v.compactHud(false)
-assert(visible)
+assert(visible and components.clock and components.weapon)
 assert(resources==0 and not next(handlers) and prefs.compactHud=="false")
 function dxCreateShader() return false end
 assert(not v.compactHud(true) and warnings==1 and resources==0 and prefs.compactHud=="false")
@@ -149,17 +174,19 @@ assert(v.compactHud(true))
 local door,fade={},{}
 function addEvent() end
 function setTimer() end
+local hudHandler=addEventHandler
 function addEventHandler(event,_,fn) door[event]=fn end
 function getGameSpeed() return 1 end
 function fadeCamera(on,seconds) fade={on,seconds} end
 dofile("client/enex.lua")
+addEventHandler=hudHandler
 local before=renderFrame()
 local previousWrites=writes
 local function fadingFrame(dt)
     local previous=captures
     door.onClientPreRender(dt)
     assert(renderFrame()=="" and captures==previous)
-    assert(v.compactHud() and writes==previousWrites and resources==3)
+    assert(v.compactHud() and writes==previousWrites and resources==6)
 end
 for i=1,2 do -- enter and leave, including a delayed server response
     door["dyom:doorFade"](false,450)
@@ -178,4 +205,12 @@ door["dyom:ended"]()
 door["dyom:doorFade"](true,450)
 assert(fade[1] and fade[2]==0 and renderFrame()==before)
 v.compactHud(false)
+-- A failed HD texture allocation must leave native sprites enabled.
+function dxCreateTexture() return false end
+assert(v.compactHud(true) and resources==3)
+handlers.onClientHUDRender()
+assert(components.clock and components.weapon)
+handlers.onClientRender()
+v.compactHud(false)
+assert(resources==0)
 print("Camera, local preferences and compact HUD lifecycle passed.")

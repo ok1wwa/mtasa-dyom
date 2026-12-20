@@ -2,25 +2,49 @@
 -- Compare the two frames only in the HUD corners, before DYOM draws its UI.
 local sw,sh = guiGetScreenSize()
 local scene,hud,effect,ready,verticalStretch
+local clock,fist,disc,unit
+local hiddenClock,hiddenFist
 local corners = {
     {0,0,0.40,0.31}, -- help
     {1,0,0.29,0.32}, -- status and wanted level
-    -- Keep the radar disc's left and bottom edges fixed in GTA's 640x448 HUD.
-    {0,1,0.24,0.33,36/640,-24/448},
+    {0,1,0.24,0.33}, -- radar, anchored to the bottom left
     -- Area names can cross the centre. The mission HUD fits the whole label.
 }
 
 -- Native vehicle names can extend past the capture rectangle on wide
 -- screens. Hide them only during GTA's HUD pass and draw one fitted label.
 local hiddenName,vehicle,label
-local function restoreName()
+local function restoreComponents()
+    if hiddenClock then setPlayerHudComponentVisible("clock",true) end
+    if hiddenFist then setPlayerHudComponentVisible("weapon",true) end
+    hiddenClock,hiddenFist=false,false
     if hiddenName then
         setPlayerHudComponentVisible("vehicle_name",true)
         hiddenName = false
     end
 end
 
-local function captureName()
+-- Render the supplied HD sprites at their final size, outside the capture.
+local function drawClock()
+    local hour,minute=getTime()
+    local value=("%02d:%02d"):format(hour,minute)
+    local right=sw-31*unit
+    for i=5,1,-1 do
+        local glyph=tonumber(value:sub(i,i)) or 10
+        local width=glyph==10 and 8 or 13.5
+        dxDrawImageSection(math.floor(right-(width/2+8)*unit),math.floor(21*unit),
+            16*unit,23*unit,glyph*56,0,56,72,clock)
+        right=right-width*unit
+    end
+end
+
+local function captureComponents()
+    if clock and isPlayerHudComponentVisible("clock") then
+        hiddenClock=setPlayerHudComponentVisible("clock",false)
+    end
+    if fist and getPedWeapon(localPlayer)==0 and isPlayerHudComponentVisible("weapon") then
+        hiddenFist=setPlayerHudComponentVisible("weapon",false)
+    end
     local current = getPedOccupiedVehicle(localPlayer)
     if current ~= vehicle then
         vehicle,label = current,nil
@@ -51,7 +75,7 @@ end
 -- their corners breaks the continuous image around the centre of the screen.
 local fullScreenViews = {[34]=true,[35]=true,[36]=true,[43]=true}
 local function captureScene()
-    restoreName()
+    restoreComponents()
     ready = false
     -- Native camera fades change the whole image between captures.
     if DyomView.doorFading then return end
@@ -59,21 +83,27 @@ local function captureScene()
     if isPlayerMapVisible() or (isMTAWindowActive() and not isChatBoxInputActive()) then return end
     if getPedControlState(localPlayer,"aim_weapon") and fullScreenViews[getPedWeapon(localPlayer)] then return end
     ready = dxUpdateScreenSource(scene,true)
-    if ready then captureName() end
+    if ready then captureComponents() end
 end
 
 local function drawHud()
     if not ready then return end
     ready = false
-    local showName = hiddenName
-    restoreName()
-    if DyomView.doorFading or not dxUpdateScreenSource(hud,true) then return end
-    for _,box in ipairs(corners) do
-        local x,y,w,h = box[1],box[2],box[3],math.min(0.5,box[4]*verticalStretch)
-        dxSetShaderValue(effect,"corner",x,y,w,h)
-        dxSetShaderValue(effect,"pivotOffset",box[5] or 0,(box[6] or 0)*verticalStretch)
-        dxDrawImage(x*sw*(1-w),y*sh*(1-h),w*sw,h*sh,effect)
+    local showName,showClock,showFist = hiddenName,hiddenClock,hiddenFist
+    restoreComponents()
+    if DyomView.doorFading then return end
+    if dxUpdateScreenSource(hud,true) then
+        for _,box in ipairs(corners) do
+            -- Match the shader bounds to whole destination pixels.
+            local x,y=box[1],box[2]
+            local w=math.ceil(box[3]*sw)
+            local h=math.ceil(math.min(0.5,box[4]*verticalStretch)*sh)
+            dxSetShaderValue(effect,"corner",x,y,w/sw,h/sh)
+            dxDrawImage(x*(sw-w),y*(sh-h),w,h,effect)
+        end
     end
+    if showClock then drawClock() end
+    if showFist then dxDrawImage(sw-143*unit,20*unit,47*unit,58*unit,fist) end
     if showName then drawName() end
 end
 
@@ -85,13 +115,21 @@ local function updateScale()
     local sy = status.SettingHUDMatchAspectRatio and ratio*0.75 or 1
     verticalStretch = sy
     local height = math.min(0.94,sy,sw/sh*0.75)
-    dxSetShaderValue(effect,"hudScale",height*sh/sw*4/3,height/sy)
+    unit=height*sh/480
+    -- The GTA disc spans 102 by 84 units on a 640 by 448 canvas.
+    -- Apply one circular transform to the map, ring and every live blip.
+    dxSetShaderValue(effect,"hudScale",height*sh/sw*4/3,height/sy,height*sh/sw*84/448*640/102)
+    dxSetShaderValue(effect,"radar",87/640,1-66/448*sy,640/51,448/(42*sy))
 end
 
 local function release()
-    restoreName()
+    restoreComponents()
     vehicle,label = nil,nil
     if effect then destroyElement(effect) end
+    if clock then destroyElement(clock) end
+    if fist then destroyElement(fist) end
+    if disc then destroyElement(disc) end
+    clock,fist,disc=nil,nil,nil
     if scene then destroyElement(scene) end
     if hud then destroyElement(hud) end
     effect,scene,hud,ready = nil,nil,nil,false
@@ -114,6 +152,12 @@ function DyomView.enableHud(enabled)
         release()
         outputChatBox("[Editor] Compact HUD unavailable. Using the standard HUD.",255,180,90)
         return false
+    end
+    clock=dxCreateTexture("client/ui/hud-clock.png","argb",false,"clamp")
+    fist=dxCreateTexture("client/ui/hud-fist.png","argb",true,"clamp")
+    disc=dxCreateTexture("client/ui/hud-disc.png","argb",true,"clamp")
+    if disc and dxSetShaderValue(effect,"discTexture",disc) then
+        dxSetShaderValue(effect,"hasDisc",true)
     end
     updateScale()
     addEventHandler("onClientRestore",root,updateScale)
