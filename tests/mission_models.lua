@@ -54,6 +54,8 @@ dofile("modules/options.lua")
 function fileOpen() return nil end -- the stubbed asset paths are not files: loaded as they are
 dofile("client/mission_weapons.lua")
 dofile("client/dff_strip.lua")
+dofile("client/rhino.lua")
+local renderRhino=events.onClientPreRender
 dofile("client/mission_models.lua")
 local function drain() while timers[1] do table.remove(timers,1)() end end
 local function frames(n) for _=1,n do events.onClientPreRender() end end
@@ -231,3 +233,77 @@ events["dyom:ended"]()
 frames(2)
 assert(not next(hidden) and not next(allocated) and held[guest].deleted)
 print("Concurrent held variants, switching, isolated fallback and cleanup passed.")
+
+-- Two playable tanks keep native physics, despite distinct visual IDs.
+local skins={}
+function isVehicleBlown(e) return e.blown end
+function createVehicle(id)
+    assert(allocated[id]==432)
+    return {model=id}
+end
+function setVehicleDamageProof(e,value) e.proof=value end
+function setVehicleLocked(e,value) e.locked=value end
+function setElementCollisionsEnabled(e,value) e.collisions=value; return true end
+function attachElements(e,tank)
+    if tank.reject then return false end
+    skins[tank]=e
+    return true
+end
+function setElementInterior() end
+function setElementDimension() end
+function getVehicleColor() return 0,0,0 end
+function setVehicleColor() end
+function getVehicleComponents() return {wheel_lf_dummy=true,wheel_rf_dummy=true,misc_a=true} end
+function getVehicleComponentPosition(e,name,base)
+    assert(base=="root")
+    if e==skins[car] and name=="wheel_lf_dummy" then return -5,1,0 end
+    return 1,2,0
+end
+function setVehicleWheelStates(e,...) e.wheels={...} end
+function getVehicleComponentRotation(tank,name,base)
+    assert(tank.model==432 and name=="misc_a" and base=="parent")
+    return 0,0,35
+end
+function setVehicleComponentRotation(e,name,x,y,z) e.angle=z end
+local tanks={vehicles={}}
+for i,name in ipairs({"432_t34","432_tiger"}) do
+    local row=model(name)
+    row.bases={["432"]=true}
+    tanks.vehicles[name]=row
+    local tank=elements.vehicle[i]
+    tank.model,tank.tag=432,{10,name,432}
+end
+traffic.model=432
+car.alpha=210
+events["dyom:runAssets"](10,{},tanks,42,53)
+drain()
+events["dyom:assetsReady"](42,{})
+renderRhino()
+local t34,tiger=skins[car],skins[other]
+assert(car.model==432 and other.model==432 and not skins[traffic])
+assert(t34.model~=tiger.model and t34.proof and t34.locked and t34.collisions==false)
+assert(t34.wheels[1]==2 and t34.wheels[3]==0 and not tiger.wheels)
+assert(car.alpha==0 and t34.alpha==210 and tiger.angle==35)
+car.blown=true
+renderRhino()
+assert(car.alpha==210 and t34.alpha==0)
+car.blown=false
+renderRhino()
+assert(car.alpha==0 and t34.alpha==210)
+source=car
+events.onClientElementStreamOut()
+assert(t34.deleted and car.alpha==210)
+events.onClientElementStreamIn()
+renderRhino()
+assert(skins[car]~=t34 and skins[car].model==t34.model)
+events["dyom:modelFallbacks"](42,{["vehicles:432:432_t34"]=true})
+assert(skins[car].deleted and car.alpha==210 and not tiger.deleted)
+source=other
+events.onClientElementStreamOut()
+other.reject=true
+events.onClientElementStreamIn()
+assert(tiger.deleted and other.alpha==255 and report[1]==42 and report[2]=="vehicles:432:432_tiger")
+events["dyom:ended"]()
+frames(2)
+assert(not next(allocated))
+print("Native Rhino physics ID, skin isolation, wheels, turret, streaming and fallback passed.")

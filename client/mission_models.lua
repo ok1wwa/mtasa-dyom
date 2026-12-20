@@ -7,6 +7,7 @@ local slots,requests,assigned={},{},setmetatable({},{__mode="k"})
 local slotKey=DyomOptions.modelKey
 
 local function free(slot)
+    if slot.rhino then DyomRhino.unregister(slot.id) end
     if slot.id then engineRestoreModel(slot.id) end
     if isElement(slot.dff) then destroyElement(slot.dff) end
     if isElement(slot.txd) then destroyElement(slot.txd) end
@@ -51,6 +52,7 @@ end)
 local function restore(e)
     local slot=assigned[e]
     assigned[e]=nil
+    if slot and slot.rhino then DyomRhino.remove(e) end
     if slot and isElement(e) and getElementModel(e)==slot.id then setElementModel(e,slot.base) end
 end
 
@@ -75,6 +77,11 @@ local function install(dir,base,txd,dff)
     if not slot.id then return end
     slot.txd=engineLoadTXD(txd)
     if slot.txd and engineImportTXD(slot.txd,slot.id) then
+        if dir=="vehicles" and base==432 then
+            slot.rhino=true
+            DyomRhino.register(slot.id)
+            dff=DyomDff.rhinoData(dff)
+        end
         slot.dff=engineLoadDFF(dff)
         if slot.dff and engineReplaceModel(slot.dff,slot.id) then return slot end
     end
@@ -317,7 +324,10 @@ local function apply(e)
     local slot=slots[k]
     if assigned[e] and assigned[e]~=slot then restore(e) end
     if not slot or run.failed[k] or getElementModel(e)~=slot.base then return end
-    if setElementModel(e,slot.id) then
+    local ok
+    if slot.rhino then ok=DyomRhino.apply(e,slot.id)
+    else ok=setElementModel(e,slot.id) end
+    if ok then
         assigned[e]=slot
     else
         run.failed[k]=true

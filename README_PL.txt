@@ -226,6 +226,11 @@ Zmiany w 0.9.4 – Mission Assets
   Bez prefiksu sprawdź lub wybierz bazę w katalogu. Zadbaj o zgodność
   typu pojazdu i liczby miejsc. Warsztat blokuje montaż części w takich
   pojazdach. Kolory, malowania, tablice i drzwi zależą od modelu.
+- Dla czołgów użyj np. par 432_t34.dff i 432_t34.txd oraz 432_tiger.dff
+  i 432_tiger.txd. Podczas gry oba korzystają z fizyki, kolizji i działa
+  oryginalnego Rhino. Każdy widoczny model zajmuje dodatkowo jeden lokalny
+  pojazd. Po eksplozji widać wrak Rhino. Modele powinny mieć taki sam punkt
+  odniesienia i układ wieży jak Rhino, aby lufa pokrywała się z linią strzału.
 - Wstaw pliki PNG, JPG lub GIF (również animowane) do images/. W celu Show picture kliknij Files,
   wybierz zdjęcie i sprawdź je przyciskiem Preview picture. Linki nadal działają.
 - Łączny limit dla modeli i obrazów wynosi 128 plików i 64 MiB na misję.
