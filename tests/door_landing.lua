@@ -28,8 +28,21 @@ assert(localPlayer.z==15.328)
 loaded=true
 timer()
 assert(localPlayer.z==15.24+1 and arrow.z==15.24+2.1)
+local rest=arrow.z
+for _,t in ipairs({600,1800,3000}) do
+    now=t
+    events.onClientPreRender()
+    assert(math.abs(arrow.z-rest-(t==1800 and -0.08 or 0.08))<0.00001)
+    timer()
+end
+localPlayer.z=15.24+1-1.48 -- still inside while the arrow is at its highest
 events.onClientKey("e",true)
 assert(used)
+localPlayer.x=1600
+timer()
+assert(arrow.z==rest)
+localPlayer.x=1554.5
+now=0
 localPlayer.z=16.2
 land()
 timer()

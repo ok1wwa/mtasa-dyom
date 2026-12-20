@@ -2,7 +2,22 @@
 -- both floor and player-origin Z values. Keep the server's warp coordinates.
 local sw, sh = guiGetScreenSize()
 local current, label, alpha, lastTick, retryAt = nil, nil, 0, 0, 0
-local aligned = setmetatable({}, {__mode="k"})
+local arrows = {}
+local function resetArrow(m,base)
+    if isElement(m) then setElementPosition(m,base.x,base.y,base.z) end
+    arrows[m]=nil
+end
+
+-- Only animate nearby entrances and exits. Always offset the resting height,
+-- even when collision data has not streamed in yet.
+addEventHandler("onClientPreRender",root,function()
+    if not next(arrows) then return end
+    local offset=0.08*math.sin(getTickCount()*2*math.pi/2400)
+    for m,base in pairs(arrows) do
+        if isElement(m) then setElementPosition(m,base.x,base.y,base.z+offset)
+        else arrows[m]=nil end
+    end
+end)
 
 -- Some doorways store the floor Z, others the player origin. Wait for the
 -- destination collision and lift only a player still sunk at the landing.
@@ -11,7 +26,10 @@ addEvent("dyom:doorLanding",true)
 addEventHandler("dyom:doorLanding",resourceRoot,function(x,y,z,int,dim)
     landing={x=x,y=y,z=z,int=int,dim=dim,tick=getTickCount()}
 end)
-addEventHandler("dyom:ended",resourceRoot,function() landing=nil end)
+addEventHandler("dyom:ended",resourceRoot,function()
+    landing,current=nil,nil
+    for m,base in pairs(arrows) do resetArrow(m,base) end
+end)
 
 local function settle(px,py,pz,dim,int)
     local target=landing
@@ -35,10 +53,10 @@ local function inside(marker)
     if not isElement(marker) or getElementDimension(marker)~=getElementDimension(localPlayer)
         or getElementInterior(marker)~=getElementInterior(localPlayer) then return false end
     -- Keep interaction at foot level independently of the visible arrow.
-    local x,y,z=getElementPosition(marker)
+    local base=arrows[marker]
+    if not base then return false end
     local px,py,pz=getElementPosition(localPlayer)
-    local floor=aligned[marker]
-    return (px-x)^2+(py-y)^2<=1.4^2 and math.abs(pz-(floor and floor+1 or z-1.25))<=1.5
+    return (px-base.x)^2+(py-base.y)^2<=1.4^2 and math.abs(pz-base.entryZ)<=1.5
 end
 
 -- MarkerHit can be missed when the dimension/interior changes around the player.
@@ -46,20 +64,31 @@ setTimer(function()
     local px,py,pz = getElementPosition(localPlayer)
     settle(px,py,pz,getElementDimension(localPlayer),getElementInterior(localPlayer))
     local best, range = nil, math.huge
+    for _,base in pairs(arrows) do base.near=false end
     for _,m in ipairs(getElementsByType("marker",resourceRoot,true)) do
         if getElementDimension(m)==getElementDimension(localPlayer) and getElementInterior(m)==getElementInterior(localPlayer)
             and getElementData(m,"dyom:enex") then
             local x,y,z = getElementPosition(m)
             local d = (x-px)^2+(y-py)^2
-            if d<30^2 and math.abs(pz-z)<5 then
-                if not aligned[m] then
+            local base=arrows[m]
+            if d<30^2 and math.abs(pz-(base and base.z or z))<5 then
+                if not base then
+                    base={x=x,y=y,z=z,entryZ=z-1.25}
+                    arrows[m]=base
+                end
+                base.near=true
+                if not base.aligned then
+                    z=base.z
                     local hit,_,_,floor = processLineOfSight(x,y,z+0.1,x,y,z-3,true,false,false,true,false)
-                    if hit and setElementPosition(m,x,y,floor+2.1) then aligned[m]=floor end
+                    if hit and setElementPosition(m,x,y,floor+2.1) then
+                        base.z,base.entryZ,base.aligned=floor+2.1,floor+1,true
+                    end
                 end
                 if d<range and inside(m) then best,range=m,d end
             end
         end
     end
+    for m,base in pairs(arrows) do if not base.near then resetArrow(m,base) end end
     current=best
 end,200,0)
 
