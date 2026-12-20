@@ -7,6 +7,10 @@ local handlers = {}
 function addEventHandler(name,_,fn) handlers[name]=fn end
 dofile("client/vehicle_exit.lua")
 local kind = "Automobile"
+local players={}
+function getElementsByType() return players end
+function getElementDimension() return 0 end
+function getElementInterior() return 0 end
 function getVehicleType() return kind end
 -- Car at (0,0,10) heading west: forward is -x, right is +y.
 function getElementMatrix() return {{0,1,0},{-1,0,0},{0,0,1},{0,0,10}} end
@@ -126,3 +130,33 @@ for _,sign in ipairs({-1,1}) do
     pose()
     assert(bones[1][1]==0.5)
 end
+
+-- Driver stands close to the rear door. Move the rear passenger back,
+-- keeping the same side and the original seat as the start of the exit.
+players={{x=0.1,y=-1.65,z=10.2}}
+x,y=DyomDoors.spot({},2)
+assert(x>1.1 and y<0)
+function getVehicleDummyPosition(_,name)
+    assert(name=="seat_rear")
+    return 0.43,-0.88,0
+end
+source={x=x,y=y,z=10.2,car={},["dyom:anim"]={b="ped",a="CAR_getout_LHS",t=850,n=7,
+    exitOffset={0,1.4,car={},seat=2,side=-1}}}
+handlers.onClientElementDataChange("dyom:anim")
+bones={[1]={x,y,10}}
+pose()
+now=now+50
+source.car=nil
+pose()
+assert(math.abs(bones[1][1]-0.88)<0.07 and math.abs(bones[1][2]+0.43)<0.07)
+now=now+850
+pose()
+assert(math.abs(bones[1][1]-x)<0.07 and math.abs(bones[1][2]-y)<0.07)
+
+function isElementSyncer() return true end
+source={x=0.85,y=-1.65,z=10.2,collision=true,["dyom:followBoard"]={vehicle={},seat=2},
+    ["dyom:anim"]={b="ped",a="CAR_getin_LHS",t=850,n=8}}
+handlers.onClientElementDataChange("dyom:anim")
+now=now+850
+render()
+assert(math.abs(source.x-0.88)<0.001 and math.abs(source.y+0.43)<0.001)

@@ -328,9 +328,9 @@ function S.animateExit(ped,car,seat)
         local x,y = getElementPosition(ped)
         local across = (x-m[4][1])*m[1][1]+(y-m[4][2])*m[1][2]
         local inward = math.min(1.4,math.max(0,math.abs(across)-0.48)) * (across<0 and 1 or -1)
-        offset = {inward*m[1][1],inward*m[1][2]}
+        offset = {inward*m[1][1],inward*m[1][2],car=car,seat=seat,side=across<0 and -1 or 1}
     end
-    if not playAnimation(ped,offset,"ped",clip,850,false,false,false,false) then
+    if not playAnimation(ped,offset,"ped",clip,850,false,false,false,true,60) then
         shutDoor(car,seat,token)
         return
     end

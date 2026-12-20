@@ -17,6 +17,28 @@ local function measure(vehicle,seat,kind)
     return halfWidth,along
 end
 
+-- GTA mirrors the passenger seat dummy for the left side.
+local function seatPosition(vehicle,seat,width,along)
+    if getVehicleDummyPosition then
+        local x,y = getVehicleDummyPosition(vehicle,seat<2 and "seat_front" or "seat_rear")
+        if x and math.abs(x)>0.15 and math.abs(x)<width and math.abs(y-along)<0.9 then
+            return math.abs(x),y
+        end
+    end
+    return width*0.48,along
+end
+
+local function clearOfPlayers(vehicle,x,y,z)
+    for _,player in ipairs(getElementsByType("player",root,true)) do
+        if not getPedOccupiedVehicle(player) and getElementDimension(player)==getElementDimension(vehicle)
+            and getElementInterior(player)==getElementInterior(vehicle) then
+            local px,py,pz = getElementPosition(player)
+            if math.abs(pz-z)<1.5 and (px-x)^2+(py-y)^2<1.05^2 then return false end
+        end
+    end
+    return true
+end
+
 -- Is the straight line from inside the vehicle to the spot clear of buildings, vehicles and objects?
 local function reachable(vehicle,fromX,fromY,fromZ,x,y,z)
     return not processLineOfSight(fromX,fromY,fromZ,x,y,z,true,true,false,true,false,false,false,false,vehicle)
@@ -38,15 +60,24 @@ function DyomDoors.spot(vehicle,seat)
     local rightX = side*(halfWidth+Doors.gap)
     along = along or Doors.along(seat,kind)
     local fromX,fromY,fromZ = Doors.toWorld(matrix,0,along,0.4)
-    local first
+    local first,clearPath
     for _,x in ipairs({rightX,-rightX}) do
         local wx,wy,wz = Doors.toWorld(matrix,x,along,0.4)
         first = first or {wx,wy,wz}
-        if reachable(vehicle,fromX,fromY,fromZ,wx,wy,wz) then
-            return wx,wy,grounded(wx,wy,wz),Doors.heading(matrix)
+        -- Step away from the adjacent row before trying the opposite side.
+        local direction = seat>=2 and -1 or 1
+        for _,shift in ipairs(kind=="Automobile" and {0,0.35,0.7} or {0}) do
+            local tx,ty,tz = Doors.toWorld(matrix,x,along+direction*shift,0.4)
+            if reachable(vehicle,fromX,fromY,fromZ,tx,ty,tz) then
+                clearPath = clearPath or {tx,ty,tz}
+                if kind~="Automobile" or clearOfPlayers(vehicle,tx,ty,tz) then
+                    return tx,ty,grounded(tx,ty,tz),Doors.heading(matrix)
+                end
+            end
         end
     end
     -- both doors blocked: still use the seat's own door, as GTA does when it squeezes an actor out
+    first = clearPath or first
     return first[1],first[2],grounded(first[1],first[2],first[3]),Doors.heading(matrix)
 end
 
@@ -87,7 +118,17 @@ local function trackDoorAnimation(ped,poseOnly)
     if not clip or clip.b~="ped" or not isElementStreamedIn(ped) then return end
     if clip.exitOffset then
         -- A late viewer sees the current exit spot without restarting the slide.
-        poses[ped] = {serial=clip.n,start=not poseOnly and getTickCount() or nil}
+        local pose = {serial=clip.n,start=not poseOnly and getTickCount() or nil}
+        poses[ped] = pose
+        local offset = clip.exitOffset
+        if pose.start and isElement(offset.car) then
+            local m = getElementMatrix(offset.car)
+            if m then
+                local width,along = measure(offset.car,offset.seat,"Automobile")
+                local sx,sy = seatPosition(offset.car,offset.seat,width,along or Doors.along(offset.seat,"Automobile"))
+                pose.sx,pose.sy = Doors.toWorld(m,sx*offset.side,sy)
+            end
+        end
         return
     end
     if type(board)~="table" or type(board.seat)~="number" or not isElement(board.vehicle) then return end
@@ -102,6 +143,7 @@ local function trackDoorAnimation(ped,poseOnly)
     if previous then release(ped,previous) end
     local width,along = measure(car,board.seat,"Automobile")
     local row = Doors.along(board.seat,"Automobile")
+    local sx,sy = seatPosition(car,board.seat,width,along or row)
     local x,y,z = getElementPosition(ped)
     local m = getElementMatrix(car)
     if not m then return end
@@ -110,6 +152,7 @@ local function trackDoorAnimation(ped,poseOnly)
     entries[ped] = {
         car=car, seat=board.seat, serial=clip.n, start=getTickCount(), duration=clip.t,
         entering=entering, restore=restore, x=x, y=y, z=z, height=z-m[4][3],
+        sx=sx, sy=math.max(row-0.5,math.min(row+0.5,sy)),
         width=math.max(0.7,math.min(1.55,width)), along=math.max(row-0.4,math.min(row+0.4,along or row))
     }
 end
@@ -142,7 +185,9 @@ local function alignPose(ped,pose,clip)
     if (x-hx)^2+(y-hy)^2>4 or math.abs(z-hz)>1.5 then return end
     if pose.start then
         local remaining = 1-smooth((getTickCount()-pose.start)/clip.t)
-        x,y = x+clip.exitOffset[1]*remaining,y+clip.exitOffset[2]*remaining
+        local sx = pose.sx or x+clip.exitOffset[1]
+        local sy = pose.sy or y+clip.exitOffset[2]
+        x,y = x+(sx-x)*remaining,y+(sy-y)*remaining
     end
     local dx,dy = x-hx,y-hy
     local distance = math.sqrt(dx*dx+dy*dy)
@@ -158,8 +203,11 @@ end
 addEventHandler("onClientPedsProcessed",root,function()
     for ped,pose in pairs(poses) do
         local clip = isElement(ped) and getElementData(ped,"dyom:anim")
-        if not clip or clip.n~=pose.serial or not isElementStreamedIn(ped) or isPedDead(ped) or getPedOccupiedVehicle(ped) then
+        if not clip or clip.n~=pose.serial or not isElementStreamedIn(ped) or isPedDead(ped) then
             poses[ped] = nil
+        elseif getPedOccupiedVehicle(ped) then
+            -- The animation packet can arrive before the vehicle removal.
+            if clip.exitOffset then pose.start=getTickCount() else poses[ped]=nil end
         elseif getElementBonePosition and setElementBonePosition then
             alignPose(ped,pose,clip)
         end
@@ -181,8 +229,9 @@ addEventHandler("onClientPreRender",root,function()
             if sit>0 and not e.outside then
                 e.outside = {Doors.toWorld(m,Doors.side(e.seat,"Automobile")*(e.width+Doors.gap),e.along,e.height)}
             end
-            local lateral = e.width + Doors.gap - (Doors.gap + e.width*0.52)*sit
-            local x,y,z = Doors.toWorld(m,Doors.side(e.seat,"Automobile")*lateral,e.along,e.height-0.22*sit)
+            local lateral = e.width + Doors.gap - (Doors.gap + e.width-e.sx)*sit
+            local along = e.along+(e.sy-e.along)*sit
+            local x,y,z = Doors.toWorld(m,Doors.side(e.seat,"Automobile")*lateral,along,e.height-0.22*sit)
             setElementRotation(ped,0,0,Doors.heading(m),"default",true)
             setElementPosition(ped,e.x+(x-e.x)*align,e.y+(y-e.y)*align,e.z+(z-e.z)*align,false)
         end
