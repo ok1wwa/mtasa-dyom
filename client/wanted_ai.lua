@@ -140,6 +140,7 @@ addEventHandler("onClientPlayerWeaponFire", localPlayer, function(weapon, _, _, 
     if not missionActive or wantedState.disabled then return end
     if weapon == 43 or weapon == 41 or weapon == 42 then return end
     local now = getTickCount()
+    if DyomView and DyomView.correctedShot then hitEl=DyomView.correctedShot.element end
     if isElement(hitEl) and getElementType(hitEl) == "ped" and getElementData(hitEl, "dyom:police") then
         if (now - lastShootReport) > 350 then
             lastShootReport = now

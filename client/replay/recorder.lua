@@ -236,6 +236,8 @@ local function shot(weapon,_,_,hx,hy,hz)
     if not session or not session.live[source] then return end
     local t=elapsed()
     noteAction(source,"shot",140,t)
+    local hit=source==localPlayer and DyomView and DyomView.correctedShot
+    if hit then hx,hy,hz=hit.x,hit.y,hit.z end
     R.shotFX(session,source,weapon,hx,hy,hz,t)
     sound(source,"shot",t,weapon or getPedWeapon(source))
     -- Insert only the actor's keyframe. Other tracks keep their own sample interval.

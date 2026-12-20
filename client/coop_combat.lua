@@ -26,6 +26,7 @@ local function attackingPlayerOf(attacker)
 end
 
 addEventHandler("onClientPedDamage", resourceRoot, function(attacker, weapon, bodypart, loss)
+    if wasEventCancelled and wasEventCancelled() then return end
     if not isMissionPed(source) or isPedDead(source) then return end
     local shooter = attackingPlayerOf(attacker)
     if not shooter then return end -- NPC vs NPC or environment damage: leave to native syncer
@@ -69,6 +70,7 @@ local SHOTGUNS = {[25] = 4, [26] = 4, [27] = 3}
 local nativeHitAt = setmetatable({}, {__mode = "k"})
 
 addEventHandler("onClientPedDamage", resourceRoot, function(attacker, weapon, bodypart, loss)
+    if wasEventCancelled and wasEventCancelled() then return end
     if attackingPlayerOf(attacker) ~= localPlayer then return end
     local headRule = bodypart == 9 and weapon and weapon >= 22 and weapon <= 34 and getElementData(source, "dyom:headshot")
     if (tonumber(loss) or 0) > 0 or headRule == "instant" or headRule == "immune" then
@@ -116,23 +118,44 @@ function dyomRiderHit(ax, ay, az, bx, by, bz, peds)
     return best, part
 end
 
-addEventHandler("onClientPlayerWeaponFire", localPlayer, function(weapon, _, _, hitX, hitY, hitZ, _, startX, startY, startZ)
-    if weapon < 22 or weapon > 34 or not hitX then return end
-    if not startX then startX, startY, startZ = getPedWeaponMuzzlePosition(localPlayer) end
-    if not startX then return end
-    local ped, bodypart = dyomRiderHit(startX, startY, startZ, hitX, hitY, hitZ, getElementsByType("ped", resourceRoot, true))
-    if not ped then return end
-    local firedAt = getTickCount()
-    -- give GTA's own damage event a few frames; only a bullet GTA ignored is sent
-    setTimer(function()
-        if not isElement(ped) or isPedDead(ped) or (nativeHitAt[ped] or 0) >= firedAt - 20 then return end
-        if isElementSyncer(ped) and dyomProvokePed then dyomProvokePed(ped, localPlayer) end
-        if bodypart == 9 and getElementData(ped, "dyom:headshot") == "instant" then
-            triggerServerEvent("dyom:headshotKill", resourceRoot, ped, weapon)
-            return
+-- Both fixed-camera corrections and missed bike riders go through one
+-- damage path. Native damage callbacks win if GTA already hit this actor.
+local function relay(ped,weapon,bodypart)
+    if not isMissionPed(ped) or isPedDead(ped) then return end
+    if isElementSyncer(ped) and dyomProvokePed then dyomProvokePed(ped,localPlayer) end
+    if bodypart==9 and getElementData(ped,"dyom:headshot")=="instant" and weapon<=34 then
+        triggerServerEvent("dyom:headshotKill",resourceRoot,ped,weapon)
+        return
+    end
+    local damage=tonumber(getWeaponProperty(weapon,"pro","damage")) or 20
+    damage=damage*(SHOTGUNS[weapon] or 1)*(bodypart==9 and 1.5 or 1)
+    triggerServerEvent("dyom:coopPedHit",resourceRoot,ped,weapon,bodypart,damage)
+end
+
+addEventHandler("onClientPlayerWeaponFire",localPlayer,function(weapon,_,_,hitX,hitY,hitZ,_,startX,startY,startZ)
+    if weapon<22 or (weapon>34 and weapon~=38) or not hitX then return end
+    local hit=DyomView and DyomView.correctedShot
+    if hit then
+        hitX,hitY,hitZ=hit.x,hit.y,hit.z
+        startX,startY,startZ=hit.mx,hit.my,hit.mz
+        if isMissionPed(hit.element) then
+            local part=hit.part
+            if not part or part<3 or part>9 then part=3 end
+            return relay(hit.element,weapon,part)
         end
-        local damage = tonumber(getWeaponProperty(weapon, "pro", "damage")) or 20
-        damage = damage * (SHOTGUNS[weapon] or 1) * (bodypart == 9 and 1.5 or 1)
-        triggerServerEvent("dyom:coopPedHit", resourceRoot, ped, weapon, bodypart, damage)
-    end, 80, 1)
+    end
+    if not startX then startX,startY,startZ=getPedWeaponMuzzlePosition(localPlayer) end
+    if not startX then return end
+    local ped,bodypart=dyomRiderHit(startX,startY,startZ,hitX,hitY,hitZ,getElementsByType("ped",resourceRoot,true))
+    if not ped then
+        if hit and isElement(hit.element) and getElementType(hit.element)=="vehicle" then
+            triggerServerEvent("dyom:fppVehicleHit",resourceRoot,hit.element,weapon)
+        end
+        return
+    end
+    local firedAt=getTickCount()
+    setTimer(function()
+        if (nativeHitAt[ped] or 0)>=firedAt-20 then return end
+        relay(ped,weapon,bodypart)
+    end,80,1)
 end)

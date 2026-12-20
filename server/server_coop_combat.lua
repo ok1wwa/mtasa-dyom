@@ -121,3 +121,33 @@ setTimer(function()
         end
     end
 end, 1000, 0)
+
+-- Only the shooter knows the FPP camera ray. Resolve vehicle damage here
+-- even when a different participant is the vehicle syncer.
+local lastVehicleShot=setmetatable({},{__mode="k"})
+addEvent("dyom:fppVehicleHit",true)
+DyomGame.on("dyom:fppVehicleHit",resourceRoot,function(vehicle,weapon)
+    if source~=resourceRoot or not client or not isLivingPlayer(client) or isPedInVehicle(client) then return end
+    if type(weapon)~="number" or not isElement(vehicle) or getElementType(vehicle)~="vehicle" or isVehicleDamageProof(vehicle)
+        or isVehicleBlown(vehicle) or getPedWeapon(client)~=weapon
+        or not ((weapon>=22 and weapon<=33) or weapon==38) then return end
+    local s=DyomCore.occupied(client)
+    if not s or not s.dim or s.failed or s.done or not DyomCore.active(s,client)
+        or getElementDimension(vehicle)~=s.dim or getElementInterior(vehicle)~=getElementInterior(client) then return end
+    local belongs=getElementData(vehicle,"dyom:traffic")==true
+    for _,car in pairs(s.vehs) do
+        if car==vehicle then belongs=true; break end
+    end
+    if not belongs then return end
+    local protection=getElementData(vehicle,"dyom:protection")
+    if protection and (protection[1] or protection[4]) then return end
+    local x,y,z=getElementPosition(client)
+    local vx,vy,vz=getElementPosition(vehicle)
+    local range=getWeaponProperty(weapon,"pro","weapon_range")
+    if not range or getDistanceBetweenPoints3D(x,y,z,vx,vy,vz)>range+6 then return end
+    local now=getTickCount()
+    if lastVehicleShot[client] and (now-lastVehicleShot[client])%4294967296<30 then return end
+    lastVehicleShot[client]=now
+    local damage=getWeaponProperty(weapon,"pro","damage")
+    if damage then setElementHealth(vehicle,math.max(0,getElementHealth(vehicle)-damage)) end
+end)

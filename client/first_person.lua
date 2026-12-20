@@ -83,6 +83,7 @@ local function clearSight()
 end
 
 function dyomReleaseFirstPerson()
+    DyomView.gunView,DyomView.correctedShot=nil,nil
     if not view then return end
     local restore = ownsCamera()
     clearSight()
@@ -128,31 +129,38 @@ local function blocked()
         or isPedWearingJetpack(localPlayer) or getPedAnimation(localPlayer)
 end
 
+local centerX,centerY=math.floor(sw/2),math.floor(sh/2)
 addEventHandler("onClientCursorMove",root,function(_,_,x,y)
     if not view or (view.transfer and view.transfer.active) or isCursorShowing() or isMTAWindowActive() then return end
     if view.skipMouse then view.skipMouse = false; return end
-    local dx,dy = (x-math.floor(sw/2))*0.0018,(math.floor(sh/2)-y)*0.0018
-    if dx==0 and dy==0 then return end
-    view.pendingYaw = (view.pendingYaw or 0)+dx
-    view.pendingPitch = (view.pendingPitch or 0)+dy
+    -- WM_MOUSEMOVE carries positions. Several reports may precede the
+    -- next GTA recenter. Adding each one's distance from centre overcounts
+    -- high polling rate mice, especially on slower frames.
+    local dx,dy=x-centerX,centerY-y
+    if dx==0 and dy==0 then
+        view.mouseX,view.mouseY=0,0
+        return
+    end
+    view.pendingYaw=(view.pendingYaw or 0)+(dx-(view.mouseX or 0))*0.0018
+    view.pendingPitch=(view.pendingPitch or 0)+(dy-(view.mouseY or 0))*0.0018
+    view.mouseX,view.mouseY=dx,dy
     if view.vehicle then view.idle=0 end
 end)
 
--- Integrate all mouse events once per frame. Keep the unconsumed angle,
--- not a filtered speed, so the final turn is independent of frame rate.
+local function stepAngle(angle,delta,limit,decay)
+    if not delta then return angle end
+    local goal=angle+delta
+    if limit then goal=clamp(goal,-limit,limit) end
+    local rest=(goal-angle)*decay
+    if math.abs(rest)<0.00005 then return goal end
+    return goal-rest,rest
+end
+
 local function smoothLook(v,ms,aiming)
-    -- Keep fine corrections during aimed fire close to the current mouse input.
-    local decay=math.exp(-ms/(aiming and 10 or 20))
-    local function step(angle,delta,limit)
-        if not delta then return angle end
-        local goal=angle+delta
-        if limit then goal=clamp(goal,-limit,limit) end
-        local rest=(goal-angle)*decay
-        if math.abs(rest)<0.00005 then return goal end
-        return goal-rest,rest
-    end
-    v.yaw,v.pendingYaw=step(v.yaw,v.pendingYaw,v.vehicle and math.rad(115))
-    v.pitch,v.pendingPitch=step(v.pitch,v.pendingPitch,maxPitch)
+    v.mouseX,v.mouseY=0,0
+    local decay=math.exp(-ms/(aiming and 18 or 20))
+    v.yaw,v.pendingYaw=stepAngle(v.yaw,v.pendingYaw,v.vehicle and math.rad(115),decay)
+    v.pitch,v.pendingPitch=stepAngle(v.pitch,v.pendingPitch,maxPitch,decay)
 end
 
 local function begin(vehicle,seat)
@@ -299,7 +307,7 @@ local function footCombat()
     local firearm=(weapon>=22 and weapon<=33) or weapon==38
     local aiming=aim and firearm
     if not aiming then clearSight() end
-    return true,aiming and weapon,firearm
+    return true,aiming and weapon,firearm and weapon
 end
 
 local function aimDirection(v,fov)
@@ -380,12 +388,16 @@ local function syncAim(v,weapon,dx,dy,dz,fov)
     v.sightWeapon=weapon
 end
 
--- This is MTA's reported endpoint, which may differ from the predicted
--- sight due to cover or spread. Never feed an impact back into the camera.
-addEventHandler("onClientPlayerWeaponFire",localPlayer,function(weapon,_,_,x,y,z)
-    if not view or view.sightWeapon~=weapon or not x or not y or not z then return end
+-- Resolve before the mission's object, actor, wanted and replay handlers.
+addEventHandler("onClientPlayerWeaponFire",localPlayer,function(weapon,_,_,x,y,z,element)
+    DyomView.correctedShot=nil
+    if not view or view.gun~=weapon or not x or not y or not z or not ownsCamera() then return end
+    local hit=DyomView.resolveShot(weapon,x,y,z,element)
+    DyomView.correctedShot=hit
+    if view.sightWeapon~=weapon then return end
+    if hit then x,y,z=hit.x,hit.y,hit.z end
     view.lastShot={x=x,y=y,z=z,time=getTickCount()}
-end)
+end,true,"high+10")
 
 local r = math.max(2,math.floor(sh/450+0.5))
 local function sightBar(x,y,w,h,color)
@@ -554,6 +566,7 @@ end
 
 addEventHandler("onClientPreRender",root,function(ms)
     DyomView.aimCrop = nil
+    DyomView.gunView,DyomView.correctedShot=nil,nil
     -- A minimized window may skip the HUD pass.
     restoreHead()
     if not running or not DyomView.usesFirstFov() or blocked() or (view and not ownsCamera()) then
@@ -608,5 +621,7 @@ addEventHandler("onClientPreRender",root,function(ms)
     end
     view = v
     v.x,v.y,v.z,v.lx,v.ly,v.lz = x,y,z,lx,ly,lz
+    v.gun,v.trace=firearm,nil
+    if firearm then DyomView.gunView=v end
     if aimedWeapon then syncAim(v,aimedWeapon,dx,dy,dz,fov) end
 end,true,"low")

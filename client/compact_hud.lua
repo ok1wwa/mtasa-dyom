@@ -85,6 +85,15 @@ local function hudStretch()
     return status.SettingHUDMatchAspectRatio and ratio*0.75 or 1
 end
 
+local normalStretch,lastCheck
+local function normalHudStretch()
+    local now=getTickCount()
+    if not lastCheck or (now-lastCheck)%4294967296>=1000 then
+        normalStretch,lastCheck=hudStretch(),now
+    end
+    return normalStretch
+end
+
 local function updateScale()
     local sy = hudStretch()
     verticalStretch = sy
@@ -97,7 +106,7 @@ end
 -- 640x448 HUD canvas. Use the same pivot as the compact HUD pass.
 function DyomView.drawHeading(car)
     if isPlayerMapVisible() or not isPlayerHudComponentVisible("radar") then return end
-    local sx,sy=sw/640,sh/448*(verticalStretch or hudStretch())
+    local sx,sy=sw/640,sh/448*(verticalStretch or normalHudStretch())
     local kx,ky=1,1
     if compactFrame then kx,ky=scaleX,scaleY end
     local x,y=(36+51*kx)*sx,sh-(24+42*ky)*sy

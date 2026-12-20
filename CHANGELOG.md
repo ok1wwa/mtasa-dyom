@@ -7,9 +7,15 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Editor and developer tools
 
+- Camera Tools shares the main menu field of view slider. New Freecam shots start at the selected angle. Saved frames keep their lens.
 - The default editor spawn is now on Grove Street.
 - The Mission tab now has drop-down lists for Snow Mode and FPP Mode. Classic places both choices in Mission Menu.
 - Fly automatically faces the direction of travel and plays the skydive animation. Camera tools retains Freecam, HUD visibility and saved frames. Use Objectives to add cutscenes.
+
+### Mission world
+
+- Interior arrows move 8 cm up and down on a 2.4 second cycle. Interaction stays at the door.
+- Outdoor missions with traffic enabled and positive car density schedule background aircraft. Co-op participants share each flight path, including players who rejoin. The planes have no collisions.
 
 ### Snow Mode
 
@@ -22,7 +28,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Authors can select **Force FPP** for everyone. The rule applies to tests, co-op and rejoins, and preserves local preferences.
 - First person defaults to 120° field of view. The settings slider remembers a separate angle for each perspective.
 - Enable **Settings → First person** or type `/fpp` for a local first-person view. The camera follows the character through entry and exit animations for cars, motorcycles, bicycles and quads. The local head is hidden during rendering without triggering blood effects.
-- Regular guns stay in first person during aiming, hip fire and shots from cover. Aiming centres GTA's shot ray on screen with 1.25× zoom while leaving the radar in place. The crosshair follows GTA's aim ray and warns when the muzzle is blocked or the aim point is unavailable. A blue dot briefly marks the shot endpoint reported by MTA. The sniper rifle, rocket launchers, camera and drive-by keep their GTA views.
+- Mouse movement counts each change of position once between recentres. The FPP shader now samples the screen once per pixel.
+- Regular guns stay in first person during aiming, hip fire and shots from cover. DYOM checks vertical aim and muzzle obstructions for mission hits when GTA fires level in fixed camera mode. A blue dot briefly marks the resolved endpoint. Native GTA tracers may still appear horizontal. The sniper rifle, rocket launchers, camera and drive-by keep their GTA views.
 - Actor and player first-person shots now account for head and neck spacing. Closing a trunk while downed preserves the teammate camera.
 - See [the implementation and in-game test checklist in Polish](FIRST_PERSON_PL.md).
 

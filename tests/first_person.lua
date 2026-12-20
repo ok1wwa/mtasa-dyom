@@ -110,6 +110,8 @@ function processLineOfSight(x,y,z,tx,ty,tz,_,_,_,_,_,_,_,_,ignored)
     return false
 end
 dofile("client/view_settings.lua")
+function getWeaponProperty() return 75 end
+dofile("client/fpp_shots.lua")
 function DyomView.drawHeading() end
 function DyomView.firstPerson(on) if on~=nil then enabled=on end; return enabled end
 function DyomView.firstPersonFov() return 96 end
@@ -186,7 +188,13 @@ render(16)
 mouse(nil,nil,1350,450) -- discard first delta
 render(16)
 near(matrix[1],1)
-for i=1,2 do mouse(nil,nil,800+math.pi/4/0.0018,450) end
+-- A cumulative burst followed by a recenter and a second burst.
+for i=1,2 do
+    mouse(nil,nil,820,450)
+    mouse(nil,nil,860,450)
+    mouse(nil,nil,800+math.pi/4/0.0018,450)
+    mouse(nil,nil,800,450)
+end
 render(16)
 near(matrix[4]-matrix[1],10*math.sin(math.pi/2*(1-math.exp(-16/20))))
 render(16)
@@ -557,7 +565,9 @@ controls.fire=true
 local shot=handlers.onClientPlayerWeaponFire
 shot(30,60,30,7,18,1) -- different weapon
 checkSight(842,412)
+noMuzzle=true -- preserve reported impact when barrel data is unavailable
 shot(31,60,30,7,18,1)
+noMuzzle=false
 checkSight(842,412,false,764)
 shotTime,impactX=1149,700
 mouse(nil,nil,800,450-math.rad(40)/0.0018)
@@ -807,7 +817,16 @@ local function checkCenteredAim(width,height,fov,aspect)
         near(slope*section[3]/width,math.tan(math.rad(fov)*0.5))
         near((x-section[1])/section[3],.5)
         near((y-section[2])/section[4],.5)
-        handlers.onClientPlayerWeaponFire(30,60,30,unpack(endPoint))
+        if angle~=0 then
+            -- A horizontal discharge in fixed camera mode must resolve
+            -- against the actual centre even at ultrawide FOV.
+            handlers.onClientPlayerWeaponFire(30,60,30,1+50*math.sin(yaw),2+50*math.cos(yaw),3.35)
+            local hit=assert(DyomView.correctedShot)
+            assert((hit.z-matrix[3])*pitch>0)
+        else
+            handlers.onClientPlayerWeaponFire(30,60,30,unpack(endPoint))
+            assert(not DyomView.correctedShot)
+        end
         handlers.onClientRender()
         assert(not target and not hud and #draws==10 and draws[2].color==255)
         near((draws[2].x+draws[4].x)/2,width/2)
@@ -852,7 +871,7 @@ local function checkCenteredAim(width,height,fov,aspect)
     near(matrix[2],forward)
     move(nil,nil,width/2+100,height/2)
     handlers.onClientPreRender(10)
-    near(orbitYaw,.18*(1-math.exp(-1)))
+    near(orbitYaw,.18*(1-math.exp(-10/18)))
     -- At maximum downward input never invert the camera or aim below
     -- the lowest possible visible ray, even on a narrow monitor.
     move(nil,nil,width/2,height/2+1000)

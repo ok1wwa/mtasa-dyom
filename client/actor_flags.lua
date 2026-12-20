@@ -5,6 +5,7 @@
 addEvent("dyom:headshotKill", true)
 
 addEventHandler("onClientPedDamage", resourceRoot, function(attacker, weapon, bodypart)
+    if wasEventCancelled and wasEventCancelled() then return end
     local mode = getElementData(source, "dyom:headshot")
     if not mode or bodypart ~= 9 or isPedDead(source) then return end
     weapon = tonumber(weapon) or 0
