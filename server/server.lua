@@ -13,7 +13,7 @@ local freeGlue = {}   -- [player] = vehicle the player glued themselves to (key 
 local INVITE_TIMEOUT_MS = 60000
 local invitations, lobbies = {}, {}
 local inviteId = 0
-local snowDefaults = {} -- per login, independent of the lobby a player joins
+local legacySnow = {} -- per login, independent of the lobby a player joins
 
 setElementData(resourceRoot,"dyom:version",getResourceInfo(getThisResource(),"version"))
 
@@ -37,8 +37,8 @@ local function sendLobby(host,recipient)
         end
     end
     local info=lobby and {host=host,key=lobby.key,name=lobby.name,randomSkins=lobby.randomSkins==true,
-        snowMode=snowDefaults[host]==true} or false
-    triggerClientEvent(recipient or host,"dyom:lobby",resourceRoot,rows,info,snowDefaults[recipient or host]==true)
+        snowMode=legacySnow[host]==true} or false
+    triggerClientEvent(recipient or host,"dyom:lobby",resourceRoot,rows,info,legacySnow[recipient or host]==true)
     if not recipient then
         for _,row in ipairs(rows) do
             if row.joined then triggerClientEvent(row.player,"dyom:lobby",resourceRoot,rows,info) end
@@ -3850,7 +3850,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
     end
     clearLobby(p)
     -- Keep the resolved value on the run. Legacy missions may be cached and played by multiple hosts.
-    local s = {snowMode=D.snowEnabled(m.snowMode,snowDefaults[p]),
+    local s = {snowMode=D.snowEnabled(m.snowMode,m.legacy,legacySnow[p]),
         legacy=m.legacy,player=p,m=m,package=package or m.packageFolder and Packages.prepare(m),dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
         members=participants,playerNumbers=playerNumbers,assignedCars={},guestPrevious=guestPrevious or {},guestSkins=guestSkins or {},
         hidden={},movementTick={},downed={},pickupDrops={},
@@ -4339,7 +4339,7 @@ DyomGame.on("dyom:playerRouteArrived",resourceRoot,function(objective)
 end)
 
 addEventHandler("onPlayerQuit", root, function(quitType)
-    snowDefaults[source]=nil
+    legacySnow[source]=nil
     clearLobby(source)
     Assets.cancel(source,false)
     if guests[source] then
@@ -4495,7 +4495,7 @@ end
 -- Only release grants on a committed account change. A cancelled logout
 -- (e.g. while editing) must leave the current mission and files intact.
 function DyomCore.accountChanged(p)
-    snowDefaults[p]=nil
+    legacySnow[p]=nil
     clearLobby(p)
     packageEditorKeys[p] = nil
     Packages.clear(p,"editor")
@@ -4975,8 +4975,8 @@ DyomGame.on("dyom:snowMode",resourceRoot,function(enabled)
     if source~=resourceRoot or not client or type(enabled)~="boolean" or occupied(client) then return end
     local invite=invitations[client]
     if invite and invite.accepted then return end
-    if (snowDefaults[client]==true)~=enabled then
-        snowDefaults[client]=enabled
+    if (legacySnow[client]==true)~=enabled then
+        legacySnow[client]=enabled
         sendLobby(client)
     end
 end)

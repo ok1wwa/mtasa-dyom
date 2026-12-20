@@ -242,7 +242,7 @@ m.objectives={{type="keyInput",inputMode="Press key",inputKey="e",timeLimit=0},
 DyomCore.startForLobby(host,m,false)
 timers[1200]()
 local coop=DyomCore.running[host]
-assert(coop.snowMode and m.snowMode==nil,"old missions inherit without modifying the shared definition")
+assert(not coop.snowMode and m.snowMode==nil,"a native mission must ignore the Legacy checkbox even in a random lobby")
 local ticket=coop.lastObjective.input.ticket
 emit(guest,"keyInputDone",ticket,"a")
 assert(coop.idx==1)

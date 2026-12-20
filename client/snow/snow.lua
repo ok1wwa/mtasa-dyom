@@ -231,16 +231,11 @@ local function install()
     return true
 end
 
--- A lobby is cleared immediately before a mission starts. Resolve both events
--- together before drawing so the same textures survive the handoff and retries.
+-- Only a running mission or an explicit editor preview can install snow.
+-- A false mission value must override a snowy preview until the test ends.
 local function update()
     local enabled=mission
-    if enabled==nil then
-        enabled=DyomCoop.snowMode()
-        if preview and not DyomCoop.roster() then
-            enabled=DyomOptions.snowEnabled(preview,enabled)
-        end
-    end
+    if enabled==nil then enabled=DyomOptions.snowEnabled(preview) end
     if enabled==requested then return end
     requested=enabled
     if not enabled then

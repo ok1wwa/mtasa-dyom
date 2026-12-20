@@ -69,9 +69,12 @@ end
 DyomHome={coopOpen=function() return false end,joinedCoop=function() end}
 dofile("modules/options.lua")
 for _,choice in ipairs({true,false}) do
-    assert(DyomOptions.snowEnabled("default",choice)==choice)
-    assert(DyomOptions.snowEnabled("enabled",choice))
-    assert(not DyomOptions.snowEnabled("disabled",choice))
+    assert(DyomOptions.snowEnabled("default",true,choice)==choice)
+    assert(DyomOptions.snowEnabled(nil,true,choice)==choice)
+    assert(not DyomOptions.snowEnabled(nil,nil,choice))
+    assert(not DyomOptions.snowEnabled("default",false,choice))
+    assert(DyomOptions.snowEnabled("enabled",nil,choice))
+    assert(not DyomOptions.snowEnabled("disabled",nil,choice))
 end
 dofile("gamemode/coop.lua")
 dofile("client/snow/snow.lua")
@@ -86,26 +89,33 @@ assert(bindings.sidewgrass3==first)
 DyomSnow.preview("default")
 frame(false)
 lobby({},false,true)
-frame(true)
+assert(DyomCoop.snowMode())
+frame(false)
 DyomSnow.preview("disabled")
 frame(false)
+DyomSnow.preview(nil)
 lobby({},{host=other,key="legacy:1",snowMode=true})
+frame(false)
+lobby({},false)
+start(other,{localPlayer},"Legacy",true)
 frame(true)
 first=bindings.sidewgrass3
-lobby({},false)
-start(other,{localPlayer},"Race",true)
+start(other,{localPlayer},"Legacy retry",true)
 frame(true)
 assert(bindings.sidewgrass3==first)
-start(other,{localPlayer},"Race",false)
-frame(false)
 stop()
 frame(false)
-DyomSnow.preview(nil)
-frame(true)
-lobby({},{host=other,key="legacy:1",snowMode=false})
+assert(DyomCoop.snowMode())
+DyomSnow.preview("default")
 frame(false)
-lobby({},false)
+DyomSnow.preview("enabled")
 frame(true)
+start(other,{localPlayer},"Native",false)
+frame(false)
+stop()
+frame(true)
+DyomSnow.preview(nil)
+frame(false)
 DyomCoop.reset()
 frame(false)
 
@@ -124,3 +134,28 @@ frame(true)
 events.onClientResourceStop()
 assert(not next(live) and not next(bindings))
 print("Snow preview, lobby, mission overrides, shader reuse, rollback and cleanup passed.")
+
+-- Two hosts can play the same cached Legacy mission with different settings.
+local received={}
+function triggerClientEvent(target,event,_,host,members,name,snow)
+    if event=="dyom:started" then received[target]=snow end
+end
+local server,commands,timers=dofile("tests/support/coop_server.lua")
+local host,guest={name="host"},{name="guest"}
+local mission={legacy=true,start={x=0,y=0,z=0,rot=0,int=0},
+    player={skin=7,health=100,weapon=0,weapons=""},
+    vehicles={},peds={},pickups={},objectives={{type="countdown",timeLimit=0,seconds=10}}}
+source,client=resourceRoot,host
+server["dyom:snowMode"](true)
+client=nil
+DyomCore.start(host,mission,false,{guest})
+assert(DyomCore.running[host].snowMode and mission.snowMode==nil)
+timers[1200]()
+source=guest
+server.onPlayerQuit("Timed out")
+local back={name=guest.name}
+commands.dyomrejoin(back)
+assert(received[back]==true)
+local otherHost={name="other"}
+DyomCore.start(otherHost,mission,false,{})
+assert(not DyomCore.running[otherHost].snowMode and DyomCore.running[host].snowMode)
