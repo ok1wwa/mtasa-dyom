@@ -8,8 +8,8 @@ local function resetArrow(m,base)
     arrows[m]=nil
 end
 
--- Only animate nearby entrances and exits. Always offset the resting height,
--- even when collision data has not streamed in yet.
+-- Animate every streamed doorway from its resting height. Only ground
+-- alignment and interaction need the player to be nearby.
 addEventHandler("onClientPreRender",root,function()
     if not next(arrows) then return end
     local offset=0.08*math.sin(getTickCount()*2*math.pi/2400)
@@ -64,21 +64,21 @@ setTimer(function()
     local px,py,pz = getElementPosition(localPlayer)
     settle(px,py,pz,getElementDimension(localPlayer),getElementInterior(localPlayer))
     local best, range = nil, math.huge
-    for _,base in pairs(arrows) do base.near=false end
+    for _,base in pairs(arrows) do base.streamed=false end
     for _,m in ipairs(getElementsByType("marker",resourceRoot,true)) do
         if getElementDimension(m)==getElementDimension(localPlayer) and getElementInterior(m)==getElementInterior(localPlayer)
             and getElementData(m,"dyom:enex") then
-            local x,y,z = getElementPosition(m)
-            local d = (x-px)^2+(y-py)^2
             local base=arrows[m]
-            if d<30^2 and math.abs(pz-(base and base.z or z))<5 then
-                if not base then
-                    base={x=x,y=y,z=z,entryZ=z-1.25}
-                    arrows[m]=base
-                end
-                base.near=true
+            if not base then
+                local x,y,z=getElementPosition(m)
+                base={x=x,y=y,z=z,entryZ=z-1.25}
+                arrows[m]=base
+            end
+            base.streamed=true
+            local x,y,z=base.x,base.y,base.z
+            local d=(x-px)^2+(y-py)^2
+            if d<30^2 and math.abs(pz-z)<5 then
                 if not base.aligned then
-                    z=base.z
                     local hit,_,_,floor = processLineOfSight(x,y,z+0.1,x,y,z-3,true,false,false,true,false)
                     if hit and setElementPosition(m,x,y,floor+2.1) then
                         base.z,base.entryZ,base.aligned=floor+2.1,floor+1,true
@@ -88,7 +88,7 @@ setTimer(function()
             end
         end
     end
-    for m,base in pairs(arrows) do if not base.near then resetArrow(m,base) end end
+    for m,base in pairs(arrows) do if not base.streamed then resetArrow(m,base) end end
     current=best
 end,200,0)
 
