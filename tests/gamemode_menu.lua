@@ -31,8 +31,17 @@ local function exercise(width,height,lang)
     end
     function guiGetScreenSize() return width,height end
     function getLocalization() return {code=lang} end
+    local onlineBox
+    function guiSetPosition(e,x,y) e.x,e.y=x,y end
+    function guiSetSize(e,w,h) e.w,e.h=w,h end
+    isTimer,killTimer=no,noop
     function guiCreateEdit(x,y,w,h,t)
         assert(x>=0 and y>=0 and x+w<=width and y+h<=height)
+        if w==10 and h==10 then
+            -- the online browser's search box, placed by the panel when drawn
+            onlineBox={text=t,visible=true}
+            return onlineBox
+        end
         if math.abs(w-150*menuScale)<0.01 then
             search={text=t,visible=true}
             return search
@@ -261,6 +270,7 @@ local function exercise(width,height,lang)
     function getElementsByType(t) assert(t=="player"); return {localPlayer,other} end
     dofile("gamemode/theme.lua")
     dofile("gamemode/coop.lua")
+    dofile("modules/dyom_site.lua")
     dofile("gamemode/library.lua")
     dofile("gamemode/client.lua")
     home=DyomHome.returnToMenu
@@ -753,8 +763,33 @@ local function exercise(width,height,lang)
     click("Web Two","Web Two")
     click("Download & play","Pobierz i graj")
     assert(sent["dyom:legacyOnlinePlay"][1]==6)
+    -- search by name: the box sits in the panel; Enter asks the server; results replace the page; empty: the page again
+    draw()
+    assert(onlineBox and onlineBox.x and onlineBox.x>0 and onlineBox.w>0,"the search box is placed in the panel")
+    onlineBox.text="  grove "
+    onlineBox.onClientGUIAccepted()
+    assert(sent["dyom:legacyOnlineSearch"][1]=="grove")
+    draw()
+    entry("Searching...","Szukanie...")
+    emit("dyom:legacyOnlineRows","s:grove",{{id=9,name="Grove Street"}})
+    draw()
+    assert(text["Grove Street"] and not text["Web One"])
+    entry("Results  1","Wyniki  1")
+    click("Grove Street","Grove Street")
+    click("Grove Street","Grove Street")
+    assert(sent["dyom:legacyOnlinePlay"][1]==9)
+    onlineBox.text="zzz"
+    onlineBox.onClientGUIAccepted()
+    emit("dyom:legacyOnlineRows","s:zzz",{},nil,"local")
+    draw()
+    entry("No match in the pages read so far.","Brak wyników na wczytanych stronach.")
+    onlineBox.text=""
+    onlineBox.onClientGUIAccepted()
+    draw()
+    assert(text["Web One"] or text["Web Two"],"an empty box: the website page again")
     click("Back","Wróć")
     draw()
+    assert(onlineBox.destroyed,"the box goes with the browser")
     assert(text["Legacy 1"] and not text["Web One"],"Back: the local missions again")
     draw()
     assert(not text.Delete and not text["Usuń"])

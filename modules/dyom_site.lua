@@ -93,6 +93,88 @@ function S.pages(html)
     return template, best and best.max
 end
 
+-- The website's mission search, learned from the search form on a list page (its address, method and the name of
+-- its text field), like the page links: { path=, field=, method="GET"/"POST", extra="a=b&..." } or nil.
+local SEARCHY = {q=true, s=true, search=true, query=true, name=true, title=true, keyword=true, keywords=true, term=true}
+local function attr(tag, name)
+    return tag:match(name .. "%s*=%s*\"([^\"]*)\"") or tag:match(name .. "%s*=%s*'([^']*)'")
+        or tag:match(name .. "%s*=%s*([^%s>]+)")
+end
+function S.searchForm(html)
+    if type(html) ~= "string" then return nil end
+    local best, bestScore
+    for open, body in html:gmatch("<[fF][oO][rR][mM]([^>]*)>(.-)</[fF][oO][rR][mM]>") do
+        local action = decode(attr(open, "action") or "")
+        local method = (attr(open, "method") or "get"):upper()
+        local field, extra, score = nil, {}, 0
+        for input in body:gmatch("<[iI][nN][pP][uU][tT]([^>]*)>") do
+            local kind = (attr(input, "type") or "text"):lower()
+            local name = attr(input, "name")
+            if name and (kind == "text" or kind == "search") and not field then
+                field = name
+                if SEARCHY[name:lower()] then score = score + 2 end
+            elseif name and kind == "hidden" then
+                extra[#extra + 1] = name .. "=" .. (attr(input, "value") or "")
+            elseif kind == "password" then
+                score = score - 10   -- a login form
+            end
+        end
+        if field then
+            local host = action:match("^%a+://([^/:]+)") or action:match("^//([^/:]+)")
+            local path = action:gsub("^https?://[^/]+/?", ""):gsub("^//[^/]+/?", ""):gsub("^/", "")
+            if path == "" then path = S.LIST end   -- no action: the list page itself
+            if host and host:lower() ~= S.DOMAIN and host:lower() ~= "www." .. S.DOMAIN then path = nil end   -- another website
+            if path and path:find("^%a+:") then path = nil end
+            if path then
+                if path:lower():find("search", 1, true) or open:lower():find("search", 1, true) then score = score + 3 end
+                if not bestScore or score > bestScore then
+                    best, bestScore = {path = path, field = field, method = method == "POST" and "POST" or "GET",
+                        extra = table.concat(extra, "&")}, score
+                end
+            end
+        end
+    end
+    if best and bestScore >= 0 then return best end
+end
+
+local function encode(text)
+    return (tostring(text):gsub("[^%w%-_%.~ ]", function(c) return ("%%%02X"):format(c:byte()) end):gsub(" ", "+"))
+end
+
+-- the request for a search: path (with the query for GET) and the body for POST
+function S.searchRequest(form, query)
+    local params = form.field .. "=" .. encode(query)
+    if form.extra and form.extra ~= "" then params = form.extra .. "&" .. params end
+    if form.method == "POST" then return form.path, params end
+    return form.path .. (form.path:find("?", 1, true) and "&" or "?") .. params, nil
+end
+
+-- the missions of loaded pages whose names contain every word of the query (when the website has no search)
+function S.filter(pages, query)
+    local words = {}
+    for word in tostring(query):lower():gmatch("%S+") do words[#words + 1] = word end
+    local out, seen = {}, {}
+    for _, rows in ipairs(pages) do
+        for _, row in ipairs(rows) do
+            local name = row.name:lower()
+            local ok = not seen[row.id]
+            for _, word in ipairs(words) do
+                if not name:find(word, 1, true) then ok = false; break end
+            end
+            if ok then seen[row.id] = true; out[#out + 1] = row end
+        end
+    end
+    return out
+end
+
+-- a search as sent: one line, trimmed, at most 40 bytes; and the key its results come back under
+function S.searchKey(query)
+    if type(query) ~= "string" then return nil end
+    query = query:gsub("%c", " "):match("^%s*(.-)%s*$"):sub(1, 40)
+    if query == "" then return nil end
+    return query, "s:" .. query:lower()
+end
+
 -- the path of list page n (1 = the first page, whatever the template)
 function S.pagePath(template, n)
     n = math.max(1, math.floor(tonumber(n) or 1))

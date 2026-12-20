@@ -340,6 +340,8 @@ local LIST_TIMEOUT = 25000      -- the list pages are large and slow
 local listCache = {}            -- [page] = {rows=, at=}
 local listTemplate, listPages   -- learned from the first page
 local listWaiting = {}          -- [page] = {players waiting for it}
+local searchForm                -- the website's search form, learned from the first page (modules/dyom_site.lua)
+local searchCache = {}          -- [key] = {rows=, at=}
 
 local function sendList(p,page,rows,err)
     if isElement(p) then
@@ -352,6 +354,7 @@ local function readList(page,html,from)
     if page == 1 then
         local template,pages = DyomSite.pages(html)
         if template then listTemplate,listPages = template,pages end
+        searchForm = DyomSite.searchForm(html) or searchForm
     end
     if #rows > 0 then listCache[page] = {rows=rows,at=getTickCount()} end
     return rows
@@ -403,8 +406,18 @@ end)
 
 -- a list page read by a player's game (the server has no internet): learn the page links from it too
 addEvent("dyom:legacyOnlinePage",true)
-DyomGame.on("dyom:legacyOnlinePage",resourceRoot,function(page,template,pages)
+local function validForm(form)
+    return type(form) == "table" and type(form.path) == "string" and #form.path < 120 and not form.path:find("%a+://")
+        and not form.path:find("..",1,true) and type(form.field) == "string" and form.field:match("^[%w_%-%[%]]+$")
+        and (form.method == "GET" or form.method == "POST") and (form.extra == nil or type(form.extra) == "string"
+        and #form.extra < 200 and not form.extra:find("[\r\n]"))
+end
+
+DyomGame.on("dyom:legacyOnlinePage",resourceRoot,function(page,template,pages,form)
     if source ~= resourceRoot or not client then return end
+    if tonumber(page) == 1 and validForm(form) then
+        searchForm = {path=form.path,field=form.field,method=form.method,extra=form.extra or ""}
+    end
     page,pages = tonumber(page),tonumber(pages)
     if page == 1 and type(template) == "string" and #template < 120 and template:find("%d",1,true)
         and not template:find("%%[^d%%]") and pages and pages >= 1 and pages < 100000 then
@@ -463,4 +476,36 @@ DyomGame.on("dyom:legacyOnlinePlay",resourceRoot,function(id)
             say(p,"That mission could not be loaded (deleted, or not a DYOM mission).")
         end
     end)
+end)
+
+-- Search by name: the website's own search (its form, learned from the first list page) when it has one; otherwise
+-- the names of the list pages read so far. Results come back like a list page, under the key "s:<query>".
+addEvent("dyom:legacyOnlineSearch",true)
+DyomGame.on("dyom:legacyOnlineSearch",resourceRoot,function(query)
+    if source ~= resourceRoot or not client then return end
+    local key
+    query,key = DyomSite.searchKey(query)
+    if not query then return end
+    local p = client
+    local cached = searchCache[key]
+    if cached and getTickCount()-cached.at < LIST_TTL then return sendList(p,key,cached.rows) end
+    if not searchForm then
+        local pages = {}
+        for _,entry in pairs(listCache) do pages[#pages+1] = entry.rows end
+        return sendList(p,key,DyomSite.filter(pages,query),"local")
+    end
+    local path,body = DyomSite.searchRequest(searchForm,query)
+    if serverOffline or not hasObjectPermissionTo(getThisResource(),"function.fetchRemote",false) then
+        return triggerClientEvent(p,"dyom:legacyOnlineFetch",resourceRoot,key,path,body)
+    end
+    local started = fetchRemote(RANDOM.SITES[1] .. path,{queueName="dyomOnlineSearch",connectionAttempts=1,
+        connectTimeout=LIST_TIMEOUT,maxRedirects=4,postData=body,
+        headers={["User-Agent"]="Mozilla/5.0 (Windows NT 10.0; Win64; x64) MTA-DYOM",Accept="text/html",
+            ["Content-Type"]=body and "application/x-www-form-urlencoded" or nil}},function(data,info)
+        local ok = type(info) == "table" and info.success and type(data) == "string"
+        local rows = ok and DyomSite.missions(data) or {}
+        if #rows > 0 then searchCache[key] = {rows=rows,at=getTickCount()} end
+        sendList(p,key,rows,not ok and "offline" or nil)
+    end)
+    if not started then triggerClientEvent(p,"dyom:legacyOnlineFetch",resourceRoot,key,path,body) end
 end)

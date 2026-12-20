@@ -126,21 +126,24 @@ addEventHandler("dyom:legacyRandomDone",resourceRoot,function() job = nil end)
 addEvent("dyom:legacyOnlineRows",true)
 
 addEvent("dyom:legacyOnlineFetch",true)
-addEventHandler("dyom:legacyOnlineFetch",resourceRoot,function(page,path)
+addEventHandler("dyom:legacyOnlineFetch",resourceRoot,function(page,path,body)
     if type(path)~="string" or path:find("^%a+://") or path:find("%.%.") then return end
+    if body~=nil and type(body)~="string" then return end
     local function fail()
         triggerEvent("dyom:legacyOnlineRows",resourceRoot,page,{},nil,"offline")
     end
     allowed(function(ok)
         if not ok then return fail() end
         local started=fetchRemote(("https://%s/%s"):format(DOMAIN,path),{queueName="dyomOnlineListClient",
-            connectionAttempts=1,connectTimeout=25000},function(data,info)
+            connectionAttempts=1,connectTimeout=25000,postData=body,
+            headers=body and {["Content-Type"]="application/x-www-form-urlencoded"} or nil},function(data,info)
             if not (type(info)=="table" and info.success and type(data)=="string") then return fail() end
             local rows=DyomSite.missions(data)
             local template,pages
             if page==1 then
                 template,pages=DyomSite.pages(data)
-                if template then triggerServerEvent("dyom:legacyOnlinePage",resourceRoot,1,template,pages) end
+                local form=DyomSite.searchForm(data)
+                if template or form then triggerServerEvent("dyom:legacyOnlinePage",resourceRoot,1,template,pages,form) end
             end
             triggerEvent("dyom:legacyOnlineRows",resourceRoot,page,rows,pages,#rows==0 and "empty" or nil,template)
         end)

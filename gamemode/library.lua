@@ -42,7 +42,17 @@ function L.open(id,account)
     refresh()
 end
 
+local function dropOnlineSearch(b)
+    local o=b and b.online
+    if o and o.box then
+        if isElement(o.box) then destroyElement(o.box) end
+        if o.timer and isTimer(o.timer) then killTimer(o.timer) end
+        o.box,o.timer=nil,nil
+    end
+end
+
 function L.close(reset)
+    dropOnlineSearch(state)
     if state and state.search then destroyElement(state.search) end
     state=nil
     if reset then cache=nil end
@@ -94,11 +104,13 @@ end
 function L.visible(visible)
     if not visible then dismiss() end
     if state and state.search then guiSetVisible(state.search,visible) end
+    if state and state.online and isElement(state.online.box) then guiSetVisible(state.online.box,visible) end
 end
 
 function L.back()
     if dismiss() then return true end
     if state and state.online and not state.picking then
+        dropOnlineSearch(state)
         state.online,state.selected,state.page=nil,nil,state.online.localPage or 1
         return true
     end
@@ -123,9 +135,57 @@ end)
 -------------------------------------------------------------------------------
 local function requestOnline(page,atEnd)
     local o=state and state.online
-    if not o then return end
+    if not o or o.search then return end
     o.want,o.loading,o.err,o.atEnd=page,true,nil,atEnd
     triggerServerEvent("dyom:legacyOnlineList",resourceRoot,page)
+end
+
+-- Search by name: typing waits a moment (or Enter) and asks the server, which uses the website's own search or,
+-- without one, the names of the pages read so far. An empty box shows the website's list again.
+local function search(query,again)
+    local b=state
+    local o=b and b.online
+    if not o then return end
+    local key
+    query,key=DyomSite.searchKey(query)
+    if not query then
+        if o.search then
+            o.search,o.note,o.err,o.loading,o.want=nil,nil,nil,false,o.site
+            o.rows,b.page,b.selected=o.siteRows or {},o.sitePage or 1,nil
+        end
+        return
+    end
+    if o.search==query and not again then return end
+    if not o.search then o.sitePage=b.page end
+    o.search,o.want,o.loading,o.err,o.note=query,key,true,nil,nil
+    o.rows,b.page,b.selected={},1,nil
+    triggerServerEvent("dyom:legacyOnlineSearch",resourceRoot,query)
+end
+
+local function createSearchBox(o)
+    local box=guiCreateEdit(0,0,10,10,"",false)
+    guiEditSetMaxLength(box,40)
+    o.box,o.boxAt=box,nil
+    addEventHandler("onClientGUIChanged",box,function()
+        if o.timer and isTimer(o.timer) then killTimer(o.timer) end
+        o.timer=setTimer(function() o.timer=nil; if isElement(box) then search(guiGetText(box)) end end,700,1)
+    end,false)
+    addEventHandler("onClientGUIAccepted",box,function()
+        if o.timer and isTimer(o.timer) then killTimer(o.timer) end
+        o.timer=nil
+        search(guiGetText(box))
+    end,false)
+end
+
+-- the box follows the panel (the classic look puts it at the left)
+local function placeSearchBox(o,x,y,w,h)
+    if not isElement(o.box) then return end
+    local at=x..":"..y..":"..w
+    if o.boxAt==at then return end
+    o.boxAt=at
+    local unit=ui.scale
+    guiSetPosition(o.box,x*unit,y*unit,false)
+    guiSetSize(o.box,w*unit,h*unit,false)
 end
 
 function L.openOnline()
@@ -133,18 +193,27 @@ function L.openOnline()
     if not b or not b.legacy then return end
     b.online={site=1,rows={},localPage=b.page}
     b.page,b.selected,b.popup=1,nil,nil
+    createSearchBox(b.online)
     requestOnline(1)
 end
+L._search=search
 
 addEventHandler("dyom:legacyOnlineRows",resourceRoot,function(page,rows,pages,err)
     local o=state and state.online
     if not o or o.want~=page then return end
     o.loading=false
+    if type(page)=="string" then
+        -- search results
+        o.rows,o.note=type(rows)=="table" and rows or {},err=="local" and "local" or nil
+        o.err=#o.rows==0 and (err=="offline" and "offline" or "nomatch") or nil
+        state.page,state.selected=1,nil
+        return
+    end
     if type(rows)~="table" or #rows==0 then
         o.err=err or "empty"
         return
     end
-    o.site,o.rows,o.pages=page,rows,tonumber(pages) or o.pages
+    o.site,o.rows,o.siteRows,o.pages=page,rows,rows,tonumber(pages) or o.pages
     state.selected=nil
     state.page=o.atEnd and math.max(1,math.ceil(#rows/perPage)) or 1
 end)
@@ -155,6 +224,7 @@ local function onlinePage(dir)
     local nextPage=b.page+dir
     if nextPage>=1 and nextPage<=pages then
         b.page,b.selected=nextPage,nil
+    elseif o.search then return
     elseif dir>0 and (not o.pages or o.site<o.pages) then requestOnline(o.site+1,false)
     elseif dir<0 and o.site>1 then requestOnline(o.site-1,true) end
 end
@@ -215,7 +285,10 @@ function L.draw()
     local title=b.picking and tr("Choose a player","Wybierz gracza") or online and tr("DYOM website","Strona DYOM")
         or b.legacy and "DYOM Legacy" or tr("Play missions","Graj w misje")
     ui.title(title,x,y,w)
-    if b.legacy then
+    if online then
+        ui.label(tr("Search","Szukaj"),x,y+51,94,34,ui.white,1.14)
+        placeSearchBox(online,x+98,y+51,w-98,34)
+    elseif b.legacy then
         local partner=isElement(b.player) and playerName(b.player)
         local partnerWidth=b.picking and w or w-162
         ui.button("player",partner or tr("Co-op partner","Partner do gry"),x,y+51,partnerWidth,34,partner and "value" or "row")
@@ -230,7 +303,12 @@ function L.draw()
         ui.button("prev","<",x,y+94,44,30,"row")
         ui.button("next",">",x+w-44,y+94,44,30,"row")
     end
-    if online then
+    if online and online.search then
+        local label=online.loading and tr("Searching...","Szukanie...")
+            or (online.note=="local" and tr("Read pages","Wczytane strony") or tr("Results","Wyniki")).."  "..#rows
+        if pages>1 then label=label.."  ·  "..b.page.."/"..pages end
+        ui.label(label,x+48,y+94,w-96,30,ui.gold,1.08,"center")
+    elseif online then
         -- the website page, and which part of it is shown
         local label=tr("Page","Strona").." "..online.site..(online.pages and (" / "..online.pages) or "")
         if pages>1 then label=label.."  ·  "..b.page.."/"..pages end
@@ -246,12 +324,16 @@ function L.draw()
     if #rows==0 then
         local empty=b.picking and tr("No other players","Brak innych graczy") or tr("No missions found","Nie znaleziono misji")
         if online then
-            empty=online.loading and tr("Reading the DYOM website...","Wczytywanie strony DYOM...")
+            empty=online.loading and (online.search and tr("Searching the DYOM website...","Szukanie na stronie DYOM...")
+                    or tr("Reading the DYOM website...","Wczytywanie strony DYOM..."))
                 or online.err=="offline" and tr("The DYOM website cannot be reached.","Brak połączenia ze stroną DYOM.")
+                or online.search and (online.note=="local"
+                    and tr("No match in the pages read so far.","Brak wyników na wczytanych stronach.")
+                    or tr("No mission with that name.","Brak misji o tej nazwie."))
                 or tr("No missions on this page.","Brak misji na tej stronie.")
         end
         ui.label(empty,x,y+130,w,36,ui.soft,1.15,"center")
-    elseif online and online.loading then
+    elseif online and online.loading and not online.search then
         ui.label(tr("Reading the DYOM website...","Wczytywanie strony DYOM..."),x,y+94,w,30,ui.gold,1.08,"center")
     end
     for i=1,perPage do
@@ -338,7 +420,9 @@ function L.choose(id)
     elseif online and (id=="prev" or id=="next") then
         onlinePage(id=="next" and 1 or -1)
     elseif id=="online" and b.legacy then L.openOnline()
-    elseif online and id=="onlineRefresh" then requestOnline(online.site,false)
+    elseif online and id=="onlineRefresh" then
+        if online.search then search(online.search,true)
+        else requestOnline(online.site,false) end
     elseif online and id=="onlinePlay" then
         if row then playOnline(row) else b.message=tr("Choose a mission","Wybierz misję") end
     elseif id=="prev" or id=="next" then

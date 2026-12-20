@@ -30,6 +30,21 @@ assert(not S.pages("<p>no links</p>"))
 assert(S.missions("<a href='show/5'></a>")[1].name=="Mission #5","a link without any text")
 assert(S.isMissionFile(string.rep("x",100)) and not S.isMissionFile("<html>"..string.rep("x",100)))
 
+-- search forms: the site's own search is learned from its form (not a login form)
+local form=S.searchForm([[<form action="/login" method="post"><input name="user"><input type="password" name="pw"></form>
+<form action="https://dyom.gtagames.nl/search" method="get"><input type="hidden" name="t" value="m"><input type="text" name="q"></form>]])
+assert(form and form.path=="search" and form.field=="q" and form.method=="GET" and form.extra=="t=m")
+assert(S.searchRequest(form,"Grove & co")=="search?t=m&q=Grove+%26+co")
+local post=S.searchForm('<form method="POST" action="list"><input name="name"></form>')
+local path,body=S.searchRequest(post,"heist")
+assert(path=="list" and body=="name=heist")
+assert(not S.searchForm('<form action="/login"><input name="u"><input type="password" name="p"></form>'),"no login forms")
+assert(not S.searchForm('<form action="https://google.com/search"><input name="q"></form>'),"no other websites")
+assert(S.searchForm('<form><input name="q"></form>').path=="list","no action: the list page")
+assert(S.searchForm('<form action="//dyom.gtagames.nl/search"><input name="q"></form>').path=="search")
+assert(#S.filter({{{id=1,name="Grove Street"},{id=2,name="Heist"}},{{id=1,name="Grove Street"},{id=3,name="grove park"}}},"grove")==2)
+assert(select(2,S.searchKey("  Grove\n  ")) =="s:grove" and not S.searchKey("   "))
+
 -- 2. the server reads the pages and plays the chosen mission
 local events,_,timers=dofile("tests/support/coop_server.lua")
 localPlayer,source={name="Host"},resourceRoot
@@ -123,4 +138,27 @@ convertible=false
 take("dyomRandomClient").cb(string.rep("z",100),ok)
 upload()
 assert(not DyomCore.running[client] and DyomRandom.message:find("could not be loaded"))
+-- 4. search by name. The website's page 1 had no search form: the names read so far are searched
+serverDownload=true
+got=nil
+events["dyom:legacyOnlineSearch"]("  second ")
+assert(got.page=="s:second" and #got.rows==1 and got.rows[1].name=="Second page" and got.err=="local")
+-- with a search form on the website, the website searches
+DyomLegacy._readList(1,html..'<form action="/search"><input name="q"></form>')
+events["dyom:legacyOnlineSearch"]("Grove")
+f=take("dyomOnlineSearch")
+assert(f and f.url=="https://dyom.gtagames.nl/search?q=Grove")
+f.cb('<a href="show/77">Grove Street Kings</a>',ok)
+assert(got.page=="s:grove" and got.rows[1].id==77 and not got.err)
+got=nil
+events["dyom:legacyOnlineSearch"]("grove")
+assert(got and got.rows[1].id==77 and #fetches==0,"cached")
+-- no internet on the server: the player's game searches (a POST form is posted)
+DyomLegacy._readList(1,html..'<form method="post" action="find"><input name="title"></form>')
+serverDownload=false
+events["dyom:legacyOnlineSearch"]("Heist")
+f=take("dyomOnlineListClient")
+assert(f and f.url=="https://dyom.gtagames.nl/find")
+f.cb('<a href="show/88">Big Heist</a>',ok)
+assert(got.page=="s:heist" and got.rows[1].name=="Big Heist")
 print("Online browser: names from the website pages, page links learned, chosen missions downloaded and played.")
