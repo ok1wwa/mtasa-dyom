@@ -31,7 +31,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Compact HUD draws the HD radar rim separately, adds a sniper icon and fits the full scope ring inside the native sniper mask. When health and ammo are visible, Compact HUD can recover missing weapon icons and clock digits. Menu and cutscene transitions restore temporarily hidden icons before saving HUD visibility.
 - Compact HUD moves the circular radar closer to the left edge, aligns capture regions to whole pixels and uses HD clock digits and fist artwork. The two-texture shader avoids solid blocks in the corners and is skipped in the main menu.
 - Compact HUD keeps district names in one piece on wide screens. During missions, names fit in the lower right and wait for titles and subtitles to clear.
-- Compact HUD pauses scaling during doorway fades so the whole screen fades evenly. Streamed arrows keep moving beyond 30 metres.
+- Compact HUD keeps the radar and status panel at their selected size while entering and leaving interiors. Streamed arrows keep moving beyond 30 metres.
 - Closing a trunk preserves the spectator camera in co-op. Scripted actor and player camera shots account for the character’s head and neck spacing.
 
 ### Removed

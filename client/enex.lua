@@ -8,11 +8,15 @@ local function resetArrow(m,base)
     arrows[m]=nil
 end
 
--- Start the native fade and suspend HUD capture in the same frame. Stay
--- suspended through black until the server confirms the warp or cancels it.
-local fadeInRemaining
+-- A native fade changes the scene between Compact HUD's two captures.
+-- Keep the same fade method until the server confirms or cancels the warp.
+local overlay, fadeInRemaining
 addEvent("dyom:doorFade",true)
 addEventHandler("dyom:doorFade",resourceRoot,function(visible,ms)
+    if overlay or (not visible and DyomView.compact and not DyomView.doorFading) then
+        overlay={elapsed=0,duration=math.max(ms,1),revealing=visible}
+        return
+    end
     if visible and not DyomView.doorFading then return end -- mission already ended
     DyomView.doorFading=true
     fadeInRemaining=visible and ms or nil
@@ -20,6 +24,7 @@ addEventHandler("dyom:doorFade",resourceRoot,function(visible,ms)
 end,false)
 
 local function clearFade()
+    overlay=nil
     if not DyomView.doorFading then return end
     fadeInRemaining,DyomView.doorFading=nil,false
     fadeCamera(true,0)
@@ -29,7 +34,14 @@ addEventHandler("onClientResourceStop",resourceRoot,clearFade)
 -- Animate every streamed doorway from its resting height. Only ground
 -- alignment and interaction need the player to be nearby.
 addEventHandler("onClientPreRender",root,function(dt)
-    if fadeInRemaining then
+    if overlay then
+        -- Draw one fully black frame at the destination, even after a stall.
+        if not overlay.revealing or overlay.drawn then
+            local step=overlay.revealing and math.min(dt,60) or dt
+            overlay.elapsed=math.min(overlay.duration,overlay.elapsed+step)
+            if overlay.revealing and overlay.elapsed>=overlay.duration then overlay=nil end
+        end
+    elseif fadeInRemaining then
         -- GTA caps its simulation step. A streaming stall must not end the
         -- guard early. Let the last fade frame finish before capturing again.
         if fadeInRemaining<=0 then
@@ -151,3 +163,12 @@ addEventHandler("onClientRender", root, function()
     dxDrawRectangle(x,y,3*scale,h,tocolor(255,215,65,255*alpha))
     dxDrawText(label,x,y,x+w,y+h,tocolor(255,236,163,255*alpha),scale,"default-bold","center","center")
 end)
+
+-- Composite after the scaled radar, status panel and doorway prompt.
+addEventHandler("onClientRender",root,function()
+    if not overlay then return end
+    local progress=overlay.elapsed/overlay.duration
+    local opacity=overlay.revealing and 1-progress or progress
+    dxDrawRectangle(0,0,sw,sh,tocolor(0,0,0,math.floor(255*opacity+0.5)))
+    overlay.drawn=true
+end,true,"low-100")

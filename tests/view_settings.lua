@@ -263,29 +263,47 @@ dofile("client/enex.lua")
 addEventHandler=hudHandler
 local before=renderFrame()
 local previousWrites=writes
+local opacity
+function dxDrawRectangle(x,y,w,h,color)
+    assert(x==0 and y==0 and w==3440 and h==1440 and #frame==3)
+    assert(color[1]==0 and color[2]==0 and color[3]==0)
+    opacity=color[4]
+end
 local function fadingFrame(dt)
     local previous=captures
     door.onClientPreRender(dt)
-    assert(renderFrame()=="" and captures==previous)
+    assert(renderFrame()==before and captures==previous+2)
     assert(v.compactHud() and writes==previousWrites and resources==9)
+    opacity=nil
+    door.onClientRender()
+    return opacity
 end
 for i=1,2 do -- enter and leave, including a delayed server response
     door["dyom:doorFade"](false,450)
-    assert(fade[1]==false and fade[2]==0.45)
-    for j=1,15 do fadingFrame(50) end
+    for j=1,9 do assert(fadingFrame(50)==math.floor(255*j/9+0.5)) end
+    assert(fadingFrame(300)==255)
     door["dyom:doorFade"](true,450)
-    assert(fade[1] and fade[2]==0.45)
-    fadingFrame(800) -- one slow streaming frame cannot consume the whole fade
-    for j=1,8 do fadingFrame(50) end
-    door.onClientPreRender(16)
-    assert(renderFrame()==before)
+    assert(fadingFrame(800)==255) -- streaming stall at the destination
+    for j=1,8 do assert(fadingFrame(50)==math.floor(255*(9-j)/9+0.5)) end
+    assert(fadingFrame(50)==nil)
 end
--- A mission ending at black restores the camera and ignores the late reply.
+door["dyom:doorFade"](false,450)
+assert(fadingFrame(450)==255)
+door["dyom:ended"]()
+door["dyom:doorFade"](true,450)
+assert(fadingFrame(50)==nil and fade[1]==nil)
+v.compactHud(false)
+-- The standard HUD still uses GTA's camera fade.
+door["dyom:doorFade"](false,450)
+assert(fade[1]==false and fade[2]==0.45)
+door["dyom:doorFade"](true,450)
+assert(fade[1] and fade[2]==0.45)
+for j=1,10 do door.onClientPreRender(50) end
+assert(not v.doorFading)
 door["dyom:doorFade"](false,450)
 door["dyom:ended"]()
 door["dyom:doorFade"](true,450)
-assert(fade[1] and fade[2]==0 and renderFrame()==before)
-v.compactHud(false)
+assert(fade[1] and fade[2]==0)
 -- A failed HD texture allocation must leave native sprites enabled.
 function dxCreateTexture() return false end
 assert(v.compactHud(true) and resources==4)
