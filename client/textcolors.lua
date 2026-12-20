@@ -81,7 +81,7 @@ local function unpack24(color)
     return { bitExtract(color, 16, 8), bitExtract(color, 8, 8), bitExtract(color, 0, 8) }
 end
 
--- MTA disables automatic wrapping for colour-coded text. Lay out both layers once.
+-- MTA disables automatic wrapping for colour-coded text. Lay out all layers once.
 function DyomText.captionLayout(text, box, width, maxHeight, baseScale)
     local zoom = DyomTextScale or 1
     if box and box.text==text and box.zoom==zoom and box.width==width
@@ -126,12 +126,22 @@ function DyomText.captionLayout(text, box, width, maxHeight, baseScale)
     return box
 end
 
+-- Draw behind the outline, keeping the offset visible even at low resolutions.
+function DyomText.shadow(plain,x1,y1,x2,y2,alpha,scale,font,ax,ay,stroke)
+    local _,height=guiGetScreenSize()
+    local offset=math.max(stroke+1,math.floor(height/540+0.5))
+    dxDrawText(plain,x1+offset,y1+offset,x2+offset,y2+offset,
+        tocolor(0,0,0,math.floor(alpha*0.7+0.5)),scale,font,ax,ay,false,false)
+end
+
 -- Drop-in outlined drawing with colour codes.
 function DyomText.draw(text, x1, y1, x2, y2, color, scale, font, ax, ay)
     scale = scale * (DyomTextScale or 1)
-    local black = tocolor(0, 0, 0, 255)
+    local alpha = bitExtract(color, 24, 8)
+    local black = tocolor(0, 0, 0, alpha)
     local coded = DyomText.convert(text, unpack24(color))
     local plain = coded:gsub("#%x%x%x%x%x%x", "")
+    DyomText.shadow(plain,x1,y1,x2,y2,alpha,scale,font,ax,ay,1)
     for ox = -1, 1 do
         for oy = -1, 1 do
             if ox ~= 0 or oy ~= 0 then
@@ -139,6 +149,5 @@ function DyomText.draw(text, x1, y1, x2, y2, color, scale, font, ax, ay)
             end
         end
     end
-    local alpha = bitExtract(color, 24, 8)
     dxDrawText(coded, x1, y1, x2, y2, tocolor(255, 255, 255, alpha), scale, font, ax, ay, false, false, false, true)
 end

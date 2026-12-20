@@ -36,23 +36,23 @@ assert(not render(1000))
 play(nil, {}, "  ~r~Los~n~Santos #FFFFFF ")
 local title = render(1200)
 assert(title.text == "Los Santos" and title.right > 610 and title.bottom > 450)
-assert(#draws == 9 and draws[1].color[1] == 0 and draws[1].color[4] == 127.5)
+assert(#draws == 10 and draws[1].color[1] == 0 and draws[1].color[4] == 89 and draws[2].color[4] == 127.5)
 assert(title.color[1] > title.color[2] and title.color[4] == 127.5)
 assert(render(1400).color[4] == 255)
 assert(render(6600).color[4] == 127.5 and not render(7000))
 
 play(nil, {}, "Rap Invasion", false, " ~g~#FF0000Mission~n~Maker ")
 local credit=render(7200)
-local gold=draws[9]
-assert(#draws==18 and credit.text=="Mission Maker" and gold.text=="Rap Invasion")
+local gold=draws[10]
+assert(#draws==20 and credit.text=="Mission Maker" and gold.text=="Rap Invasion")
 local spacing=(credit.bottom-gold.bottom)/dxGetFontHeight(credit.scale)
 assert(credit.right==gold.right and spacing>0.70 and spacing<0.76)
 assert(credit.scale==gold.scale*0.6 and credit.color[4]==gold.color[4])
 for i=1,3 do assert(credit.color[i]==210) end
 play(nil, {}, "Solo", false, "~g~  ")
-assert(render(7250).text=="Solo" and #draws==9)
+assert(render(7250).text=="Solo" and #draws==10)
 play(nil, {}, "Short", false, string.rep("W",40))
-assert(render(7300).scale<draws[9].scale*0.6)
+assert(render(7300).scale<draws[10].scale*0.6)
 
 DyomTextScale = 1.4
 play(nil, {}, string.rep("W", 32))
@@ -70,7 +70,7 @@ local checkpoint = handlers["dyom:checkpointSet"]
 checkpoint()
 local notice = render(8650)
 assert(notice.text == "Checkpoint set!" and notice.right == 640 and notice.bottom == 480)
-assert(#draws == 9 and draws[1].color[1] == 0 and draws[1].color[4] == 127.5)
+assert(#draws == 10 and draws[1].color[1] == 0 and draws[1].color[4] == 89 and draws[2].color[4] == 127.5)
 for i = 1, 4 do assert(notice.color[i] == title.color[i]) end
 -- Set respawn advances after 100 ms. The next objective must not clear the notice.
 handlers["dyom:objective"]("", 0, 2, 3)
@@ -79,7 +79,7 @@ assert(render(10550).color[4] == 127.5 and not render(10600))
 checkpoint()
 assert(render(12000))
 checkpoint()
-assert(render(13000) and #draws == 9)
+assert(render(13000) and #draws == 10)
 handlers["dyom:ended"]()
 assert(not render(13100))
 print("Checkpoint notice passed.")
@@ -106,6 +106,18 @@ local dialogue = "~b~Cash:~s~ Co jest?! Ty jesteÅ› problem, Rico! Yayo wyparowaÅ
 assert(dyomStartCutscene({mode="static", seconds=10, text=dialogue}))
 renderCutscene()
 assert(foreground:find("\n") and foreground:gsub("\n", " ") == DyomText.strip(dialogue))
-assert(#outlines == 8)
+assert(#outlines == 9)
 for _, outline in ipairs(outlines) do assert(outline == foreground) end
 print("Wrapped cutscene dialogue and outline passed.")
+
+for _,height in ipairs({1080,1440,2160}) do
+    function guiGetScreenSize() return 1920,height end
+    local layers={}
+    function dxDrawText(...) layers[#layers+1]={...} end
+    DyomText.draw("~r~settop~n~text",10,20,310,90,tocolor(255,255,255,200),1,"default-bold","center","bottom")
+    local shadow=layers[1]
+    local offset=math.floor(height/540+0.5)
+    assert(#layers==10 and shadow[1]=="settop\ntext" and shadow[6][4]==140)
+    for i=2,5 do assert(shadow[i]==layers[10][i]+offset) end
+    assert(layers[9][6][4]==200 and layers[10][6][4]==200)
+end

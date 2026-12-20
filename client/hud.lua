@@ -160,6 +160,7 @@ end
 local function drawLabel(text,right,bottom,scale,font,color,alpha,ax,ay)
     local stroke=math.max(1,math.floor(dxGetFontHeight(scale,font)/24+0.5))
     local black=tocolor(0,0,0,alpha)
+    DyomText.shadow(text,0,0,right,bottom,alpha,scale,font,ax,ay,stroke)
     for x=-stroke,stroke,stroke do
         for y=-stroke,stroke,stroke do
             if x~=0 or y~=0 then
