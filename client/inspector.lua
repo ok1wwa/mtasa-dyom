@@ -426,7 +426,8 @@ function dyomInspectorRecordRoute(title,row,result,isRouteObj,onApply,fail)
  dyomCloseInspector()
  if DyomLayout then DyomLayout.setVisible(false) end
  showCursor(false)
- dyomStartVehicleRecord(spec,{label=title,loop=result.routeLoop},function(encoded)
+ dyomStartVehicleRecord(spec,{label=title,loop=result.routeLoop,scale=result.routeScale,
+  owner=isRouteObj and dyomGetTrackedVehicle(result.target) or row},function(encoded)
   if encoded then
    row.routeRec = encoded
    row.routePoints = ""

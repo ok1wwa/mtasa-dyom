@@ -31,7 +31,7 @@ To extend the route, add another checkpoint and use **Up** or **Down** to reorde
 
 ### Preview a recorded route
 
-Choose **Ghost Preview** in the vehicle or Drive objective form to toggle translucent copies of saved routes. During recording, press **P** to pause and preview the current take before saving. Press **P** again to stop the preview or **R** to resume recording. Ghosts do no damage.
+Choose **Ghost Preview** in the vehicle or Drive objective form to toggle translucent copies of saved routes. During recording, press **G** to pause and preview the current take alongside other recorded vehicle routes, including Drive objectives. All tracks start together at their configured speeds. Press **G** again to stop the preview or **R** to resume recording. Ghosts do no damage.
 
 ### Record aircraft weapons
 

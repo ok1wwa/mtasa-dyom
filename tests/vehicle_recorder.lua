@@ -113,7 +113,7 @@ local function start(model)
 end
 local function finish()
     now=now+300
-    events.onClientKey("p",true)
+    events.onClientKey("g",true)
     assert(preview and not saved)
     now=now+500
     events.onClientKey("enter",true)
@@ -142,13 +142,13 @@ for _,model in ipairs({425,447}) do
     source=vehicle
     now=now+200
     events.onClientVehicleWeaponHit(model==425 and 38 or 31,nil,1,50,3)
-    events.onClientKey("p",true)
+    events.onClientKey("g",true)
     assert(preview and #preview.shots==1)
     events.onClientKey("backspace",true)
     assert(not preview)
     events.onClientKey("r",true)
     now=now+200
-    events.onClientKey("p",true)
+    events.onClientKey("g",true)
     events.onClientKey("r",true)
     assert(not preview)
     events.onClientVehicleWeaponHit(31,nil,1,60,3)

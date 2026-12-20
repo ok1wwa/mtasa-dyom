@@ -105,14 +105,45 @@ local function ghostVehicle(row, interior, decoded, points, loop, speed, scale, 
     ghosts[#ghosts + 1] = g
 end
 
+local function vehicleSource(row, vehicleRow, interior, recordedOnly)
+    local rec = row.routeRec
+    local decoded = rec and rec ~= "" and C.decode(rec) or nil
+    if recordedOnly and not decoded then return end
+    local points = not decoded and readWaypoints(row.drivePath) or nil
+    if decoded or points then
+        local speed = (tonumber(row.routeSpeed) or 30) / 3.6
+        ghostVehicle(vehicleRow, interior, decoded, points, row.routeLoop == true, speed,
+            (tonumber(row.routeScale) or 100) / 100)
+    end
+end
+
 -- A paused take can be inspected before saving it to the mission.
 local draft = false
-function dyomPreviewTake(row,decoded,loop)
+function dyomPreviewTake(row,decoded,loop,owner,scale)
     destroyGhosts()
     signature = ""
-    if row then ghostVehicle(row,row.interior,decoded,nil,loop,0,1) end
-    draft = row ~= nil and #ghosts > 0
-    return draft
+    draft = false
+    if not row then return false end
+    ghostVehicle(row,row.interior,decoded,nil,loop,0,(tonumber(scale) or 100)/100)
+    if #ghosts == 0 then return false end
+    draft = true
+    local mission = dyomEditorMission and dyomEditorMission()
+    if mission then
+        local current = owner or row
+        for _,car in ipairs(mission.vehicles or {}) do
+            if car ~= current then vehicleSource(car,car,car.interior,true) end
+        end
+        for _,obj in ipairs(mission.objectives or {}) do
+            if obj.type=="vehicleRoute" and obj.routeAction=="drive" then
+                local car = mission.vehicles[obj.target]
+                if car and car ~= current then vehicleSource(obj,car,car.interior,true) end
+            end
+        end
+    end
+    -- Start every track on the same tick, after loading all the models.
+    local now = getTickCount()
+    for _,g in ipairs(ghosts) do g.t0 = now end
+    return true
 end
 
 local function ghostPed(row, points, loop, gait)
@@ -132,16 +163,6 @@ local function build()
     destroyGhosts()
     local M = dyomEditorMission and dyomEditorMission()
     if not M then return end
-    local function vehicleSource(row, vehicleRow, interior)
-        local rec = row.routeRec
-        local decoded = rec and rec ~= "" and C.decode(rec) or nil
-        local points = not decoded and readWaypoints(row.drivePath) or nil
-        if decoded or points then
-            local speed = (tonumber(row.routeSpeed) or 30) / 3.6
-            ghostVehicle(vehicleRow, interior, decoded, points, row.routeLoop == true, speed,
-                (tonumber(row.routeScale) or 100) / 100)
-        end
-    end
     for _, v in ipairs(M.vehicles or {}) do vehicleSource(v, v, v.interior) end
     for _, o in ipairs(M.objectives or {}) do
         if o.type == "vehicleRoute" and o.routeAction == "drive" then

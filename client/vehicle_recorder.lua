@@ -272,6 +272,8 @@ function dyomStartVehicleRecord(vehicleSpec, opts, onDone)
         state = "pending", -- "pending" -> "ready" -> "recording" -> "paused"
         vehicle = nil,
         spec = vehicleSpec,
+        owner = opts.owner or vehicleSpec,
+        scale = opts.scale or vehicleSpec.routeScale,
         label = opts.label or "Vehicle route",
         loop = opts.loop == true,
         onDone = onDone,
@@ -413,7 +415,7 @@ addEventHandler("onClientKey", root, function(key, down)
     if key == "r" then
         cancelEvent()
         toggleRecording()
-    elseif key == "p" and (session.state == "recording" or session.state == "paused") then
+    elseif key == "g" and (session.state == "recording" or session.state == "paused") then
         cancelEvent()
         local s = session
         if s.preview then return stopPreview(s) end
@@ -421,7 +423,7 @@ addEventHandler("onClientKey", root, function(key, down)
         local raw,err = C.encode(s.frames,s.aircraft,s.events)
         local decoded = raw and C.decode(raw)
         if not decoded then return say(err or "Record a longer route first.") end
-        s.preview = dyomPreviewTake(s.spec,decoded,s.loop)
+        s.preview = dyomPreviewTake(s.spec,decoded,s.loop,s.owner,s.scale)
     elseif key == "enter" or key == "num_enter" then
         cancelEvent()
         saveRecording(key)
@@ -637,7 +639,7 @@ addEventHandler("onClientRender", root, function()
             extra = (" | Distance to loop start: %.1fm"):format(d)
         end
         outlined(
-            "[R] Start / Pause   |   [P] Ghost Preview   |   [Enter] Save & Finish   |   [Backspace] Reset to Start   |   [" .. dyomEditorMenuKey():upper() .. "] Cancel" .. extra,
+            "[R] Start / Pause   |   [G] Ghost Preview   |   [Enter] Save & Finish   |   [Backspace] Reset to Start   |   [" .. dyomEditorMenuKey():upper() .. "] Cancel" .. extra,
             0, sh - 66, sw, sh - 22, tocolor(255, 255, 255, 255), 1.1, "default-bold", "center", "bottom"
         )
         return

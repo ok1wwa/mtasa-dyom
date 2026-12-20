@@ -74,3 +74,29 @@ events.onClientPreRender()
 assert(ghost and lines==4 and nozzles==1000 and blasts==2 and bullets==2)
 assert(not dyomPreviewTake(nil) and not ghost)
 print("Ghost Preview renders paired missile trails without live fire.")
+
+-- The take replaces its own old route, including Drive objectives.
+local owner={model=520,routeRec=jet,driverHidden=true}
+local other={model=520,routeRec=jet,driverHidden=true,routeScale=50}
+local third={model=520,driverHidden=true}
+function dyomEditorMission()
+    return {vehicles={owner,other,third},objectives={
+        {type="vehicleRoute",routeAction="drive",target=1,routeRec=jet},
+        {type="vehicleRoute",routeAction="drive",target=3,routeRec=jet,routeScale=150}
+    }}
+end
+local copies={}
+function createVehicle(model)
+    local copy={model=model}
+    copies[#copies+1]=copy
+    return copy
+end
+function destroyElement(el) el.gone=true end
+function setVehicleAdjustableProperty(el,value) el.setting=value end
+assert(dyomPreviewTake({model=520,driverHidden=true},C.decode(jet),true,owner,100))
+now=now+200
+events.onClientPreRender()
+assert(#copies==3 and copies[1].setting==800 and copies[2].setting==400 and copies[3].setting==1200)
+dyomPreviewTake(nil)
+for _,copy in ipairs(copies) do assert(copy.gone) end
+print("Draft and other Carrec vehicles share a start time and retain individual speeds.")
