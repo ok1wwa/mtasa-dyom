@@ -38,18 +38,19 @@ function E.isOpen()
 end
 
 function E.open(draft,choose,onClose,soundSource)
-    if not missionKey or (not folder and not draft) then
+    if not choose and (not missionKey or (not folder and not draft)) then
         outputChatBox("[DYOM] Save the mission in a folder before adding local audio.",255,190,110)
         return false
     end
     E.close()
     local sw,sh = guiGetScreenSize()
     local w,h = math.min(540,sw-16),math.min(395,sh-16)
-    local frame = guiCreateWindow((sw-w)/2,(sh-h)/2,w,h,"Mission files",false)
+    local frame = guiCreateWindow((sw-w)/2,(sh-h)/2,w,h,choose and "Choose audio" or "Mission files",false)
     DyomLayout.styleWindow(frame)
-    local path = guiCreateEdit(12,33,w-24,24,folder and "missions/" .. folder .. "/audio/" or "Save this mission in a folder to use local audio.",false,frame)
+    local top = choose and 64 or 33
+    local path = guiCreateEdit(12,top,w-24,24,folder and "missions/" .. folder .. "/audio/" or "Save this mission in a folder to use local audio.",false,frame)
     guiEditSetReadOnly(path,true)
-    local grid = guiCreateGridList(12,64,w-24,h-191,false,frame)
+    local grid = guiCreateGridList(12,top+31,w-24,h-top-158,false,frame)
     guiGridListSetSortingEnabled(grid,false)
     guiGridListAddColumn(grid,"Audio file",0.73)
     guiGridListAddColumn(grid,"KiB",0.20)
@@ -81,37 +82,97 @@ function E.open(draft,choose,onClose,soundSource)
         triggerServerEvent("dyom:missionPackageFiles",resourceRoot,missionKey,action,data or nil)
     end
     local col = (w-30)/3
-    if folder then
-        button("Refresh audio",12,h-61,col,function() request("refresh") end)
-        local function previewStatus(message,loading)
-            if not window or window.frame ~= frame then return end
-            window.downloading = loading
-            guiSetText(status,message)
-            guiSetSize(status,w-24,loading and 34 or 52,false)
-            guiSetVisible(progress,loading)
+    local urlEdit,refresh,apply,preview,clear,close
+    local function previewStatus(message,loading)
+        if not window or window.frame ~= frame then return end
+        window.downloading = loading
+        guiSetText(status,message)
+        guiSetSize(status,w-24,loading and 34 or 52,false)
+        guiSetVisible(progress,loading)
+    end
+    local function readUrl()
+        local url,reason = DyomOptions.musicUrl(guiGetText(urlEdit))
+        if not url or url=="" or DyomOptions.audioFileId(url) then
+            previewStatus(reason or "Enter an HTTP or HTTPS audio link.")
+            return
         end
-        local startPreview = selected(function(row)
+        if #url>400 then previewStatus("The audio link is too long."); return end
+        return url
+    end
+    if folder then
+        refresh = button("Refresh audio",12,h-61,col,function() request("refresh") end)
+    end
+    if folder or choose then
+        local localPreview = selected(function(row)
             guiProgressBarSetProgress(progress,0)
             DyomMusic.preview(row.token,70,previewStatus,function(received,total)
                 if isElement(progress) then guiProgressBarSetProgress(progress,100*received/total) end
             end)
         end)
-        button("Preview / stop",15+col,h-61,col,function()
+        preview = button("Preview / stop",15+col,h-61,col,function()
             if DyomMusic.isPreviewing() then DyomMusic.preview(nil,nil,previewStatus)
-            else startPreview() end
+            elseif window.fromUrl then
+                local url = readUrl()
+                if url then DyomMusic.preview(url,70,previewStatus) end
+            else localPreview() end
         end)
     end
     if choose then
-        button("Use selected",18+col*2,h-61,col,selected(function(row)
+        local existing = soundSource and soundSource:match("^https?://") and soundSource
+        local hint = guiCreateLabel(12,top,w-24,24,"Paste a direct audio link, YouTube video, Google Drive or Dropbox link.",false,frame)
+        urlEdit = guiCreateEdit(12,top+31,w-24,26,existing or "",false,frame)
+        guiEditSetMaxLength(urlEdit,401)
+        local useFile = selected(function(row)
             choose("audio:" .. row.id)
             E.close()
-        end))
+        end)
+        apply = button("Use selected",18+col*2,h-61,col,function()
+            if not window.fromUrl then return useFile() end
+            local url = readUrl()
+            if url then choose(url); E.close() end
+        end)
+        local half = (w-28)/2
+        close = button("Close",18+col*2,h-34,col,E.close)
         if soundSource and soundSource ~= "" then
-            button("Clear selection",12,h-34,col,function()
+            clear = button("Clear selection",12,h-34,col,function()
                 choose("")
                 E.close()
             end)
         end
+        local function switch(fromUrl)
+            if window.fromUrl==fromUrl then return end
+            if DyomMusic.isPreviewing() then DyomMusic.preview(nil,nil,previewStatus) end
+            window.fromUrl = fromUrl
+            guiSetVisible(path,not fromUrl)
+            guiSetVisible(grid,not fromUrl)
+            guiSetVisible(hint,fromUrl)
+            guiSetVisible(urlEdit,fromUrl)
+            if refresh then guiSetVisible(refresh,not fromUrl) end
+            local height = fromUrl and 250 or h
+            guiSetSize(frame,w,height,false)
+            guiSetPosition(status,12,height-119,false)
+            guiSetPosition(close,clear and 16+half or 12,height-34,false)
+            guiSetSize(close,clear and half or w-24,23,false)
+            if clear then
+                guiSetPosition(clear,12,height-34,false)
+                guiSetSize(clear,half,23,false)
+            end
+            guiSetPosition(preview,fromUrl and 12 or 15+col,height-61,false)
+            guiSetPosition(apply,fromUrl and 16+half or 18+col*2,height-61,false)
+            guiSetSize(preview,fromUrl and half or col,23,false)
+            guiSetSize(apply,fromUrl and half or col,23,false)
+            guiSetText(apply,fromUrl and "Use URL" or "Use selected")
+            previewStatus(fromUrl and "Preview the link or use it for this sound." or (window.summary or "Reading audio catalog…"))
+            if fromUrl then guiBringToFront(urlEdit) end
+        end
+        local files = button("Mission files",12,33,half,function() switch(false) end)
+        guiSetEnabled(files,not not folder)
+        button("From URL",16+half,33,half,function() switch(true) end)
+        switch(not folder or existing~=nil)
+        if not folder then previewStatus("Save the mission in a folder to enable local files.") end
+        addEventHandler("onClientGUIChanged",urlEdit,function()
+            if DyomMusic.isPreviewing() then DyomMusic.preview(nil,nil,previewStatus) end
+        end,false)
     elseif draft then
         if folder then
             button("Check mission files",18+col*2,h-61,col,function() request("check") end)
@@ -124,10 +185,10 @@ function E.open(draft,choose,onClose,soundSource)
             if data then triggerServerEvent("dyom:copyMissionPackage",resourceRoot,data,DyomDrafts.request(data)) end
         end)
     end
-    button("Close",18+col*2,h-34,col,E.close)
+    if not choose then button("Close",18+col*2,h-34,col,E.close) end
     guiBringToFront(frame)
     if folder then request("list")
-    else guiSetText(status,"Save to convert your mission, or choose Save copy. Give the copy a new title if its folder already exists.") end
+    elseif not choose then guiSetText(status,"Save to convert your mission, or choose Save copy. Give the copy a new title if its folder already exists.") end
     return true
 end
 
@@ -151,8 +212,9 @@ addEventHandler("dyom:missionPackageCatalog",resourceRoot,function(key,rows,issu
     elseif action == "check" then
         summary = #issues == 0 and "All referenced files are available." or "Mission file check:"
     end
-    if not window.downloading then
-        guiSetText(window.status,summary .. (#issues > 0 and "\n" .. table.concat(issues,"\n") or ""))
+    window.summary = summary .. (#issues > 0 and "\n" .. table.concat(issues,"\n") or "")
+    if not window.downloading and not window.fromUrl then
+        guiSetText(window.status,window.summary)
     end
 end)
 

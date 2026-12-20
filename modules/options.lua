@@ -754,8 +754,13 @@ function D.musicUrl(text)
         or text:match("^https?://docs%.google%.com/uc%?.*id=([%w_%-]+)")
     if id then return "https://drive.google.com/uc?export=download&id="..id end
     if text:find("^https?://www%.dropbox%.com/") then
-        text = text:gsub("[?&]dl=0",""):gsub("[?&]raw=1","")
-        text = text..(text:find("?",1,true) and "&dl=1" or "?dl=1")
+        local base,query = text:match("^([^?]+)%?(.*)$")
+        local params = {}
+        for param in (query or ""):gmatch("[^&]+") do
+            if not param:match("^dl=") and not param:match("^raw=") then params[#params+1] = param end
+        end
+        params[#params+1] = "dl=1"
+        return (base or text).."?"..table.concat(params,"&")
     end
     return text
 end

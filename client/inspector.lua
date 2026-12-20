@@ -894,7 +894,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  if field.key == "sound" or field.key=="image" then
   local width = w-inputX-48
   guiSetSize(control,width-53,25,false)
-  local browse = guiCreateButton(inputX+width-49,y,49,25,"Files",false,pane)
+  local browse = guiCreateButton(inputX+width-49,y,49,25,field.key=="sound" and "Audio" or "Files",false,pane)
   addEventHandler("onClientGUIClick",browse,function(button)
    if button ~= "left" then return end
    if field.key=="image" then
@@ -905,7 +905,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    end
    if DyomMissionPackageEditor.open(nil,function(source)
     if isElement(control) then guiSetText(control,source) end
-   end,restorePreview) then guiSetVisible(frame,false) end
+   end,restorePreview,guiGetText(control)) then guiSetVisible(frame,false) end
   end,false)
  end
  if field.key == "target" then

@@ -2698,7 +2698,7 @@ local function buildGui()
         local draft = {music=M.music or "",musicVolume=M.musicVolume or 60,
             musicMuteFrom=M.musicMuteFrom or 0,musicMuteTo=M.musicMuteTo or 0}
         dyomOpenInspector("Mission audio",{
-            {key="music",label="Sound file",default="",length=400,filePicker=true},
+            {key="music",label="Audio source",default="",length=400,filePicker=true},
             {key="musicVolume",label="Volume (%)",default=60,min=0,max=100},
             {key="musicMuteFrom",label="Mute the music from objective (0 = never)",default=0,min=0,max=100},
             {key="musicMuteTo",label="Resume the music at objective (0 = stay muted)",default=0,min=0,max=100},
@@ -3778,7 +3778,7 @@ DyomEditorApi = {
         local draft = {music=M.music or "",musicVolume=M.musicVolume or 60,
             musicMuteFrom=M.musicMuteFrom or 0,musicMuteTo=M.musicMuteTo or 0}
         dyomOpenInspector("Mission audio",{
-            {key="music",label="Sound file",default="",length=400,filePicker=true},
+            {key="music",label="Audio source",default="",length=400,filePicker=true},
             {key="musicVolume",label="Volume (%)",default=60,min=0,max=100},
             {key="musicMuteFrom",label="Mute the music from objective (0 = never)",default=0,min=0,max=100},
             {key="musicMuteTo",label="Resume the music at objective (0 = stay muted)",default=0,min=0,max=100},
