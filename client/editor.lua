@@ -1694,13 +1694,7 @@ function refresh(skipHistory)
 end
 
 function editor.syncMissionModes()
-    local snow=M.snowMode
-    if not D.snowLabels[snow] then snow="default" end
-    selectNumber(gui.snowMode,snow)
-    -- The closed combo can still display the previous mission's caption.
-    if guiGetText(gui.snowMode)~=D.snowLabels[snow] then
-        guiSetText(gui.snowMode,D.snowLabels[snow])
-    end
+    guiCheckBoxSetSelected(gui.snowMode,D.snowEnabled(M.snowMode))
 end
 
 local function applyMissionToGui()
@@ -2562,18 +2556,13 @@ function editor.bindEnvironmentFields()
 end
 
 function editor.buildMissionModes(page)
-    local caption=label(page,"Snow Mode",11,309,369)
-    guiSetFont(caption,"default-normal")
-    guiLabelSetVerticalAlign(caption,"center")
-    local box=guiCreateComboBox(10,332,370,125,D.snowLabels.default,false,page)
-    gui.snowMode,combos[box]=box,{}
-    for _,value in ipairs(D.snowModes) do
-        combos[box][guiComboBoxAddItem(box,D.snowLabels[value])]=value
-    end
-    addEventHandler("onClientGUIComboBoxAccepted",box,function()
-        local value=combos[box][guiComboBoxGetSelected(box)]
-        if not value or M.snowMode==value then return end
-        M.snowMode=value
+    local scale=layout.scale
+    local box=guiCreateCheckBox(10*scale,328*scale,150*scale,26*scale,"Snow Mode",false,false,page)
+    gui.snowMode=box
+    addEventHandler("onClientGUIClick",box,function()
+        local checked=guiCheckBoxGetSelected(box)
+        if checked==D.snowEnabled(M.snowMode) then return end
+        M.snowMode=checked and "enabled" or "default"
         editor.previewEnvironment()
         record()
     end,false)

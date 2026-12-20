@@ -27,21 +27,14 @@ function guiSetText(control,text) control.text=text end
 function guiComboBoxGetSelected(control) return control.row end
 guiSetFont,guiLabelSetVerticalAlign,DyomLayout.styleLabel=noop,noop,noop
 DyomLayout.scale,DyomLayout.isPanel=1,function() return true end
-local page,captions={},{}
-function guiCreateLabel(x,y,w,h,title,_,parent)
-    assert(parent==page and y>291 and y+h<=332)
-    captions[title]=x
-    return {}
+local page={}
+function guiCreateCheckBox(x,y,w,h,title,checked,relative,parent)
+    assert(parent==page and y>291 and y+h<392 and x+w<=380)
+    assert(title=="Snow Mode" and not checked and not relative)
+    return {control=true,checked=checked}
 end
-function guiCreateComboBox(x,y,w,h,caption,_,parent)
-    assert(parent==page and y+25<392 and y+h<=462)
-    return {control=true,x=x,w=w,items={},text=caption}
-end
-function guiComboBoxAddItem(box,name)
-    table.insert(box.items,name)
-    return #box.items-1
-end
-function guiComboBoxSetSelected(box,row) box.row=row end
+function guiCheckBoxGetSelected(box) return box.checked end
+function guiCheckBoxSetSelected(box,value) box.checked=value end
 local saves=0
 function toJSON(m) saves=saves+1; return m.snowMode end
 
@@ -69,14 +62,13 @@ assert(weather==8 and hour==12 and minute==0 and duration==1000000)
 assert(preview=="default")
 editor.buildMissionModes(page)
 local snow=gui.snowMode
-assert(captions["Snow Mode"] and snow.w==370)
-assert(snow.row==0 and snow.text=="Default" and table.concat(snow.items,",")=="Default,Always on,Always off")
-snow.row=2
-snow.onClientGUIComboBoxAccepted()
-assert(DyomEditorApi.mission().snowMode=="disabled" and preview=="disabled" and saves==1)
+assert(not snow.checked)
+snow.checked=true
+snow.onClientGUIClick()
+assert(DyomEditorApi.mission().snowMode=="enabled" and preview=="enabled" and saves==1)
 gui.hour.text=""
 gui.hour.onClientGUIChanged()
-assert(hour==12 and preview=="disabled")
+assert(hour==12 and preview=="enabled")
 gui.hour.text="0"
 gui.hour.onClientGUIChanged()
 assert(hour==0)
@@ -98,19 +90,24 @@ gui.hour.onClientGUIChanged()
 assert(weather==2 and hour==9 and minute==15 and not preview)
 handlers["dyom:ended"]()
 handlers.resume()
-assert(preview=="disabled")
+assert(preview=="enabled")
 assert(weather==8 and hour==0 and minute==59)
 -- Reuse the same widgets when switching missions, including older saves.
 editor.syncMissionModes()
-assert(snow.row==2 and snow.text=="Always off")
+assert(snow.checked)
+snow.checked=false
+snow.onClientGUIClick()
+assert(DyomEditorApi.mission().snowMode=="default" and preview=="default" and saves==2)
+for _,mode in ipairs({"enabled","disabled","enabled","default","enabled"}) do
+    DyomEditorApi.mission().snowMode=mode
+    editor.syncMissionModes()
+    assert(snow.checked==(mode=="enabled") and DyomEditorApi.mission().snowMode==mode)
+end
 resetMission()
-assert(snow.row==0 and snow.text=="Default" and DyomEditorApi.mission().snowMode=="default")
-DyomEditorApi.mission().snowMode="enabled"
-editor.syncMissionModes()
-assert(snow.row==1 and snow.text=="Always on")
+assert(not snow.checked and DyomEditorApi.mission().snowMode=="default")
 DyomEditorApi.mission().snowMode=nil
 editor.syncMissionModes()
-assert(snow.row==0 and snow.text=="Default" and saves==1)
+assert(not snow.checked and saves==2)
 editor.active=false
 DyomEnvironment.restore()
 gui.minute.onClientGUIChanged()

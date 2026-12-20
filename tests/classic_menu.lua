@@ -178,10 +178,9 @@ key("space"); assert(lastCall() == "publish")
 key("arrow_d"); key("space"); assert(lastCall() ~= "newMission","new mission asks for a second SPACE")
 key("space"); assert(lastCall() == "newMission")
 key("arrow_d"); key("arrow_d")
-assert(has("Snow Mode: Default") and not has("Default (Legacy)"))
-key("arrow_r"); assert(M.snowMode=="enabled" and has("Snow Mode: Always on"))
-key("arrow_r"); assert(M.snowMode=="disabled" and has("Snow Mode: Always off"))
-key("arrow_r"); assert(M.snowMode=="default")
+assert(has("Snow Mode: Off"))
+key("arrow_r"); assert(M.snowMode=="enabled" and has("Snow Mode: On"))
+key("space"); assert(M.snowMode=="default" and has("Snow Mode: Off"))
 key("f") -- back to the main menu
 
 -- Settings: the classic list, values with LEFT / RIGHT
