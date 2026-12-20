@@ -8,7 +8,7 @@ local filterWidth=154
 local function filter()
     local b=state
     local q=utf8.lower(guiGetText(b.search))
-    b.rows,b.selected,b.confirm,b.message,b.popup={},nil,nil,nil,nil
+    b.rows,b.selected,b.message,b.popup={},nil,nil,nil
     for _,row in ipairs(b.all or {}) do
         if (not b.mine or b.account==row.author) and
             utf8.lower((row.name or "").." "..(row.author or "")):find(q,1,true) then
@@ -51,7 +51,7 @@ end
 local menuWidth,menuHeight=160,36
 local function dismiss()
     if not state or not state.popup then return false end
-    state.popup,state.confirm,state.message=nil,nil,nil
+    state.popup,state.message=nil,nil
     return true
 end
 
@@ -114,7 +114,7 @@ end)
 addEventHandler("dyom:legacyList",resourceRoot,function(rows,manage)
     if not state or not state.legacy then return end
     state.rows,state.selected,state.message=rows,nil,nil
-    state.manage,state.confirm,state.popup=manage,nil,nil
+    state.manage,state.popup=manage,nil
 end)
 
 addEventHandler("dyom:legacyDeleteResult",resourceRoot,function(code)
@@ -223,15 +223,15 @@ function L.draw()
         local px,py=b.popup.x,b.popup.y
         dxDrawRectangle((px-4)*ui.scale,(py-4)*ui.scale,(menuWidth+8)*ui.scale,(menuHeight+8)*ui.scale,ui.ink)
         ui.rule(px,py-2,menuWidth)
-        ui.button("delete",b.confirm and tr("Confirm","Potwierdź") or tr("Delete","Usuń"),px,py,menuWidth,menuHeight,"row")
+        ui.button("delete",tr("Delete","Usuń"),px,py,menuWidth,menuHeight,"row")
     end
 end
 
 function L.choose(id)
     local b,tr=state,ui.tr
     if b.legacy then DyomRandom.dismissError() end
-    local confirm,row=b.confirm,b.selected
-    b.confirm,b.message=nil,nil
+    local row=b.selected
+    b.message=nil
     if type(id)=="table" then
         for _,item in ipairs(b.picking or b.rows) do
             if item==id.item then
@@ -262,15 +262,13 @@ function L.choose(id)
         if not DyomEditorApi.newFromLibrary() then b.message=tr("Check unsaved changes","Sprawdź niezapisane zmiany") end
     elseif id=="random" then DyomRandom.request()
     elseif id=="invite" and not isElement(b.player) then b.message=tr("Select a player","Wybierz gracza")
-    elseif id=="delete" and b.legacy then
-        if not b.popup or not b.manage or not row or not row.filename then
-            b.message=tr("Select a mission","Wybierz misję")
-        elseif confirm~=row then
-            b.confirm=row
-            b.message=tr("Delete for everyone? ","Usunąć dla wszystkich? ")..row.name
-        else
-            b.popup=nil
+    elseif id=="delete" then
+        if not b.popup or not row then return end
+        b.popup=nil
+        if b.legacy and b.manage and row.filename then
             triggerServerEvent("dyom:legacyDelete",resourceRoot,row.filename,row.digest)
+        elseif not b.legacy and row.canDelete then
+            triggerServerEvent("dyom:delete",resourceRoot,row.key,"home")
         end
     elseif row and row.error then b.message=row.error
     elseif id=="invite" then
@@ -282,10 +280,6 @@ function L.choose(id)
         triggerServerEvent(b.legacy and "dyom:legacyPlay" or "dyom:playSaved",resourceRoot,row.key)
     elseif id=="edit" then
         if not DyomEditorApi.loadMission(row.key) then b.message=tr("Check unsaved changes","Sprawdź niezapisane zmiany") end
-    elseif id=="delete" and b.popup and row.canDelete then
-        if confirm~=row.key then b.confirm=row.key; b.message=tr("Delete ","Usunąć ")..row.name.."?"; return end
-        b.popup=nil
-        triggerServerEvent("dyom:delete",resourceRoot,row.key,"home")
     end
 end
 function L.isOpen() return state~=nil end
