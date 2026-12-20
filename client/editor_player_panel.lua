@@ -146,7 +146,7 @@ function dyomBuildPlayerPanel(ui)
     local tip=label("",11,389,369)
     button("Reset appearence",10,416,370,function()
         local p=ui.player()
-        p.fat,p.muscle,p.clothes,p.walk=0,0,"",0
+        p.fat,p.muscle,p.clothes,p.walk=0,0,D.defaultCJ,0
         V.resetAppearance()
         panel.load()
         ui.refresh() -- rebuild the starting-point ped as well

@@ -5,6 +5,14 @@ local states={}
 local skins={}
 for _,id in ipairs(getValidPedModels()) do skins[id]=true end
 
+local function setToolSkin(p,skin)
+    setElementModel(p,skin)
+    if skin==0 then
+        local top=getPedClothes(p,0)
+        if not top or top:lower()=="vestblack" then addPedClothes(p,"vest","vest",0) end
+    end
+end
+
 local function removeVehicle(p,state)
     local car=state.car
     state.car=nil
@@ -21,7 +29,7 @@ function G.clearTools(p,leaving)
     if leaving then
         if isElement(p) then
             if t.jetpack then setPedWearingJetpack(p,false) end
-            if t.skin then setElementModel(p,t.skin) end
+            if t.skin then setToolSkin(p,t.skin) end
             if t.health and not isPedDead(p) then setElementHealth(p,t.health) end
         end
         states[p]=nil
@@ -76,7 +84,7 @@ G.on("dyom:tool",resourceRoot,function(dim,action,a,b,c,int)
         setElementHealth(p,math.max(100,getElementHealth(p)))
     elseif action=="skin" and skins[a] then
         if not s then t.skin=t.skin or getElementModel(p) end
-        setElementModel(p,a)
+        setToolSkin(p,a)
     elseif action=="traffic" and type(a)=="boolean" then
         if s then DyomTraffic.testEnabled(p,a)
         else DyomTraffic.editorPreview(p,a); t.preview=a end

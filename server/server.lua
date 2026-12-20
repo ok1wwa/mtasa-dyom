@@ -370,6 +370,7 @@ local function cleanMission(m,legacyLimits)
     c.player.equippedWeapon = D.initialEquipped({weapon=c.player.weapon,ammo=c.player.ammo,
         weapons=c.player.weapons,equippedWeapon=pl.equippedWeapon})
     c.player.minute = math.floor(c.player.minute)
+    if legacyLimits and pl.clothes==nil then c.player.clothes="" end
     local clothes = D.clothing(c.player.clothes)
     if not clothes then
         return nil,"Invalid CJ outfit."
@@ -390,6 +391,7 @@ local function cleanMission(m,legacyLimits)
         end
         local ok, err = D.apply(widened(D.peds,legacyLimits),p,row)
         if not ok then return nil,("Actor #%d. %s"):format(i,err) end
+        if legacyLimits and p.clothes==nil then row.clothes="" end
         if not D.clothing(row.clothes) then return nil,("Actor #%d. Invalid CJ outfit."):format(i) end
         row.model = validPed[model] and model or 0
         if D.specialSkin[row.special or "None"] and validPed[D.specialSkin[row.special]] then row.model = D.specialSkin[row.special] end
@@ -3026,7 +3028,7 @@ function beginObjective(s)
                 if (o.skin or -1) >= 0 and s.m.player.customModel then DyomData.remove(player,"dyom:missionModel") end
                 if (o.skin or -1) >= 0 and getElementModel(player) ~= o.skin then
                     setElementModel(player,o.skin)
-                    if s.legacy and o.skin==0 then dressPlayer(s,player) end
+                    if o.skin==0 then dressPlayer(s,player) end
                 end
                 if (o.teleportWeapon or 0) > 0 then giveWeapon(player,o.teleportWeapon,o.teleportAmmo or 100,true) end
                 if (o.teleportHealth or 0) > 0 then setElementHealth(player,o.teleportHealth) end

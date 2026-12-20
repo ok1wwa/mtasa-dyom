@@ -1,6 +1,7 @@
 -- Shared field definitions for the inspector and server-side validation.
 DyomOptions = {}
 local D = DyomOptions
+D.defaultCJ = "0,vest,vest;2,jeansdenim,jeans;3,sneakerbincblk,sneaker"
 D.picturePositions = {"center","top","bottom","left","right","top left","top right","bottom left","bottom right","fullscreen"}
 local function n(key, label, default, min, max, float)
     return {key=key,label=label,default=default,min=min,max=max,float=float}
@@ -159,7 +160,7 @@ D.player = {
     n("drive","Driving skill",500,0,1000),n("shoot","Weapon skill",500,0,1000),
     preset("drivePreset","Driving skill"),preset("shootPreset","Weapon skill"),
     n("walk","Walking style",0,0,138),
-    t("clothes","Clothing category","",1000),
+    t("clothes","Clothing category",D.defaultCJ,1000),
 }
 D.equipment = {n("armour","Armour",0,0,100),t("weapons","Weapons: ID,ammo; ID,ammo","",300)}
 
@@ -259,7 +260,7 @@ D.peds = fields(stage(true),position,{
     b("mustSurvive","Must survive",false),
     t("name","Actor name","Actor"), b("bar","Show actor's name and health"),
     c("special","Special character (sets skin, name, caption)","None",D.specialNames),
-    n("model","Skin ID",0,0,312),t("clothes","CJ clothing category","",1000),
+    n("model","Skin ID",0,0,312),t("clothes","CJ clothing category",D.defaultCJ,1000),
     n("health","Health",100,1,200),
     n("weapon","Weapon",0,0,46),n("ammo","Ammo",500,0,9999),
     b("dropWeapon","Drop weapon on death",false),

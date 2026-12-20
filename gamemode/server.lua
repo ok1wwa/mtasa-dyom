@@ -62,6 +62,7 @@ local function spawn(p,dim)
         outputServerLog("[DYOM] Could not spawn "..getPlayerName(p))
         return false
     end
+    addPedClothes(p,"vest","vest",0)
     setCameraTarget(p,p)
     fadeCamera(p,true,0)
     return true

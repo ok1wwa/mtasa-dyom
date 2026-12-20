@@ -248,7 +248,7 @@ showWalk(3)
 local old=ped
 buttons["Reset appearence"].click()
 for i=1,5 do frame() end
-assert(ped~=old and not ped.clip and p.walk==0 and walk.selected==0 and p.fat==0 and p.muscle==0 and p.clothes=="")
+assert(ped~=old and not ped.clip and p.walk==0 and walk.selected==0 and p.fat==0 and p.muscle==0 and p.clothes==DyomOptions.defaultCJ)
 p.clothes="16,moto,moto"
 panel.load()
 preview()

@@ -123,7 +123,7 @@ local GROUP_COLORS = { enemy = {255,90,90}, enemy1 = {255,90,90}, enemy2 = {255,
 
 local function newMission()
     return { name = "My mission", reward = 0, weather = 0, snowMode = "default", hour = 12,
-             player = { skin = 0, weapon = 0, ammo = 100, health = 100 },
+             player = { skin = 0, clothes = D.defaultCJ, weapon = 0, ammo = 100, health = 100 },
              start = nil, peds = {}, vehicles = {}, pickups = {}, objectives = {} }
 end
 M = newMission()
@@ -1705,6 +1705,7 @@ end
 
 local function applyMissionToGui()
     local pl = M.player or { skin = 0, weapon = 0, ammo = 100, health = 100 }
+    if pl.clothes==nil then pl.clothes=D.defaultCJ end
     M.player = pl
     guiSetText(gui.name, M.name or "")
     guiSetText(gui.description,M.description or "")

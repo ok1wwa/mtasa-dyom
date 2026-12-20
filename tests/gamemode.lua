@@ -38,6 +38,10 @@ function triggerClientEvent(p,ev,_,value,info,host,port,rejoin,canRegister)
     return true
 end
 function isPedDead(p) return p.dead end
+function addPedClothes(p,texture,model,slot)
+    if slot==0 then p.top=texture.."/"..model end
+    return true
+end
 function spawnPlayer(p,x,y,z,rot,skin,int,dim)
     p.dim,p.dead=dim,false
     return true
@@ -120,6 +124,7 @@ deny=nil
 emit(guest,"account","register","Eddie","test-pass")
 emit(host,"editor",true)
 assert(host.dim==100 and not host.frozen and host.collisions and host.alpha==255)
+assert(host.top=="vest/vest")
 assert(host.x==2488.550 and host.y==-1668.836 and host.z==13.344)
 emit(host,"account","logout")
 assert(host.account,"logout must not abandon an editor")
@@ -143,6 +148,11 @@ fileExists,getPedClothes=no,no
 local draft={name="Tools",player=m.player,start=m.start,peds={},vehicles={},pickups={},
     objectives={{type="countdown",seconds=10},{type="countdown",seconds=10}}}
 assert(DyomCore.clean(draft).snowMode=="default")
+assert(DyomCore.clean(draft).player.clothes=="0,vest,vest;2,jeansdenim,jeans;3,sneakerbincblk,sneaker")
+assert(DyomCore.clean(draft,true).player.clothes=="")
+draft.player.clothes="0,vestblack,vest"
+assert(DyomCore.clean(draft).player.clothes=="0,vestblack,vest")
+draft.player.clothes=nil
 draft.snowMode="invalid"
 assert(DyomCore.clean(draft).snowMode=="default")
 draft.snowMode="disabled"
