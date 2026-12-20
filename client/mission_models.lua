@@ -5,12 +5,11 @@ local M,A=DyomMissionModels,DyomMissionAssets
 local key,catalog,run,loading,lastScan
 local slots,requests,assigned={},{},setmetatable({},{__mode="k"})
 local localVehicles={}
--- Trunk props are created directly with the weapon ID, unlike pickups.
-local weaponModels={}
+-- Reverse lookup for a live local model even if the element binding is absent.
+local visualModels={}
 local slotKey=DyomOptions.modelKey
 
 local function free(slot)
-    if slot.weapon and slot.id then weaponModels[slot.id]=nil end
     if slot.rhino then DyomRhino.unregister(slot.id) end
     if slot.id then engineRestoreModel(slot.id) end
     if isElement(slot.dff) then destroyElement(slot.dff) end
@@ -23,6 +22,7 @@ end
 -- A new load always gets a different ID while the previous one is retiring.
 local retiring={}
 local function retire(slot)
+    visualModels[slot.id]=nil
     if slot.weapon then DyomWeaponVariants.clear(slot) end
     retiring[slot.id]=slot
     slot.frames=2
@@ -138,16 +138,38 @@ end
 
 addEventHandler("onClientElementDestroy",root,function() localVehicles[source]=nil end)
 
--- Store content-addressed asset tokens once per clip. A dynamic ID is only
--- meaningful until its editor/run slot is freed.
-function M.captureModel(clip,e,weapon)
+-- A remote player can already have synced data when the local ped or
+-- inventory binding is still pending. Resolve only this run's own tags.
+local function taggedAppearance(e,weapon)
+    if not run or not run.ready then return end
+    local tag=getElementData(e,weapon and "dyom:weaponVariant" or "dyom:missionModel",false)
+    if type(tag)~="table" or tag[1]~=run.dim then return end
+    local k
+    if weapon then
+        for i=2,#tag do
+            local name,id=DyomOptions.weaponVariant(tag[i])
+            if id==weapon then k=slotKey("weapons",name,DyomOptions.weaponModel(id)) end
+        end
+    elseif type(tag[2])=="string" and tag[3]==7 then
+        k=slotKey("actors",tag[2],7)
+    end
+    if k and not run.failed[k] and not run.disabled[k] then return slots[k] end
+end
+
+-- Store content-addressed asset tokens once per clip. Never serialize a
+-- temporary skin ID, including when a remote player is streaming back in.
+function M.captureModel(clip,e,weapon,kind)
     local slot
-    if weapon then slot=DyomWeaponVariants.heldSlot(e,weapon)
-    else slot=assigned[e] or weaponModels[getElementModel(e)] end
+    if weapon then
+        slot=DyomWeaponVariants.heldSlot(e,weapon) or taggedAppearance(e,weapon)
+    else
+        slot=assigned[e] or visualModels[getElementModel(e)]
+        if not slot and (kind=="player" or kind=="ped") then slot=taggedAppearance(e) end
+    end
     if not slot or not slot.visual then return end
     clip.models=clip.models or {}
     clip.models[slot.key]=slot.visual
-    return slot.key
+    return slot.key,slot.base
 end
 
 -- Resolve only verified cache entries of the right kind. Older recordings
@@ -170,7 +192,12 @@ function M.replayModel(p,clip,dir,k,base)
         local txd=A.cached(row.txd,"txd")
         local dff=A.cached(row.dff,"dff")
         local slot=txd and dff and install(dir,base,txd,dff,row.id)
-        if slot then slot.replay=true end
+        if slot then
+            slot.replay=true
+        elseif outputDebugString then
+            local reason=txd and dff and "model installation failed" or "missing or invalid cache entry"
+            outputDebugString("[DYOM Replay] "..k.." - "..reason,2)
+        end
         p.modelSlots[k]=slot or false
     end
     return p.modelSlots[k]
@@ -209,8 +236,10 @@ function M.load(dir,row,base,done,preview)
     local function finish(slot)
         if requests[k]~=request then return end
         requests[k],slots[k],request.slot=nil,slot,slot
-        if slot then slot.key,slot.visual=k,{id=row.id,txd=row.txd,dff=row.dff} end
-        if slot and slot.weapon then weaponModels[slot.id]=slot end
+        if slot then
+            slot.key,slot.visual=k,{id=row.id,txd=row.txd,dff=row.dff}
+            visualModels[slot.id]=slot
+        end
         if slot and dir=="vehicles" then
             for e,binding in pairs(localVehicles) do
                 if binding.key==k then slot.keep=true; applyLocal(e,binding) end
@@ -304,7 +333,7 @@ end
 
 function M.base(e)
     local id=getElementModel(e)
-    local slot=assigned[e] or weaponModels[id]
+    local slot=assigned[e] or visualModels[id]
     return slot and slot.base or id
 end
 

@@ -708,7 +708,8 @@ do
     local actor={x=3,item=22,[69]=1000}
     local pickup={x=2,model=346}
     local right,left={},{}
-    local previousPed,previousObject=createPed,createObject
+    local previousPed,previousObject,previousSet=createPed,createObject,setElementModel
+    function setElementModel(e,id) e.model=id; return true end
     function createPed(model,x)
         local e=previousPed(model,x)
         e.model=model
@@ -767,11 +768,81 @@ do
     assert(hero.held==ids.red)
     R.stop()
     assert(live==0)
-    createPed,createObject=previousPed,previousObject
+    createPed,createObject,setElementModel=previousPed,previousObject,previousSet
     DyomOptions,DyomMissionModels,DyomWeaponVariants=nil,nil,nil
     world.vehicle,world.ped,world.object={car},{},{}
     localPlayer.item=24
     print("Replay skins, hand prop exclusion, dual skill, weapon switches and rewind passed.")
+end
+
+-- Record both perspectives, including the guest returning under a new handle.
+do
+    local oldPed,oldSet=createPed,setElementModel
+    local mate,back={x=6,item=24},{x=8,item=24}
+    local skins={ [localPlayer]=24101,[mate]=24102,[back]=24102 }
+    local guns={ [localPlayer]=24201,[mate]=24202,[back]=24203 }
+    world.vehicle,world.player={},{localPlayer,mate}
+    DyomOptions={dualStats={},weaponModel=function() return 348 end}
+    DyomWeaponVariants={bind=function(e,slot) e.held=slot and slot.id end}
+    DyomMissionModels={
+        base=function() return 7 end,
+        captureModel=function(_,e,weapon)
+            if weapon then return guns[e] end
+            return skins[e],7
+        end,
+        replayModel=function(_,_,dir,key,base)
+            assert(dir=="actors" and base==7 or dir=="weapons" and base==348)
+            return {id=key}
+        end
+    }
+    function createPed(model,x)
+        -- One custom ID is rejected and the other silently returns a base ped.
+        if model==skins[mate] then return false end
+        local e=oldPed(model,x)
+        e.model=7
+        return e
+    end
+    function setElementModel(e,model)
+        e.model,e.item,e.held=model,nil,nil
+        return true
+    end
+    for _,asHost in ipairs({true,false}) do
+        world.player={localPlayer,mate}
+        now=12000
+        startRecording(asHost and localPlayer or mate,{asHost and mate or localPlayer})
+        now=12050
+        handlers["dyom:partnerLeft"](mate)
+        handlers.onClientPedsProcessed()
+        world.player={localPlayer,back}
+        now=12100
+        handlers["dyom:partnerJoined"](back)
+        handlers.onClientPedsProcessed()
+        now=12200
+        handlers["dyom:ended"]()
+        assert(#R.clip.tracks==3)
+        R.play()
+        handlers.onClientPreRender(5)
+        local me,other=unpack(R.playing.elements)
+        assert(me.model==skins[localPlayer] and me.held==guns[localPlayer])
+        assert(other.model==skins[mate] and other.held==guns[mate])
+        other.model,other.item,other.held=7,nil,nil
+        handlers.onClientPreRender(0)
+        assert(other.model==skins[mate] and other.item==24 and other.held==guns[mate])
+        handlers.onClientPreRender(55)
+        assert(other.deleted and not R.playing.elements[2])
+        handlers.onClientPreRender(60)
+        local joined=R.playing.elements[3]
+        assert(joined.model==skins[back] and joined.held==guns[back])
+        R.seek(0)
+        handlers.onClientPreRender(0)
+        assert(joined.deleted and R.playing.elements[2].held==guns[mate])
+        R.stop()
+        assert(live==0)
+    end
+    createPed,setElementModel=oldPed,oldSet
+    DyomOptions,DyomMissionModels,DyomWeaponVariants=nil,nil,nil
+    world.vehicle,world.player={car},{localPlayer}
+    print("Both co-op perspectives restore partner skins and weapons across reset, rejoin and rewind.")
 end
 
 -- Mission tracks restore their offset on seek, independently of other replay sounds.

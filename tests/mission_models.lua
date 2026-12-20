@@ -77,6 +77,16 @@ local saved={}
 local skinKey=M.captureModel(saved,guest)
 assert(skinKey==M.captureModel(saved,actor) and saved.models[skinKey].id=="detective")
 assert(not M.captureModel(saved,outsider))
+-- A joining player may have the server tag before the first local stream-in.
+local remote={model=7,tag={10,"detective",7}}
+local remoteKey,remoteBase=M.captureModel(saved,remote,nil,"player")
+assert(remoteKey==skinKey and remoteBase==7)
+assert(M.captureModel(saved,remote,nil,"ped")==skinKey)
+remote.tag=nil
+assert(not M.captureModel(saved,remote,nil,"player"),"stock skin 7 must stay stock")
+remote.model=actor.model
+assert(M.captureModel(saved,remote,nil,"player")==skinKey and M.base(remote)==7)
+assert(not M.captureModel(saved,outsider,nil,"player"))
 local id=car.model
 source,car.model=car,411
 events.onClientElementStreamIn()
@@ -216,6 +226,11 @@ local ground={model=348}
 M.pickup(ground,one.id)
 assert(ground.model==held[actor].model)
 local redGun,blueGun=M.captureModel(saved,actor,24),M.captureModel(saved,guest,24)
+local joining={model=7,variant={10,third.id,two.id}}
+assert(M.captureModel(saved,joining,24)==blueGun)
+assert(M.captureModel(saved,joining,30)=="weapons:355:30_green")
+joining.variant={11,two.id}
+assert(not M.captureModel(saved,joining,24))
 assert(redGun~=blueGun and saved.models[redGun].id=="24_red" and saved.models[blueGun].id=="24_blue")
 assert(not M.captureModel(saved,actor,22) and not M.captureModel(saved,outsider,24))
 assert(DyomWeaponVariants.isHandProp(held[actor]) and not DyomWeaponVariants.isHandProp(ground))
@@ -236,6 +251,7 @@ assert(not hidden[actor] and held[actor].deleted and hidden[guest])
 actor.weapon=24
 events.onClientPedsProcessed()
 events["dyom:modelFallbacks"](41,{["weapons:348:24_red"]=true})
+assert(not M.captureModel(saved,actor,24),"a shared fallback must stay disabled")
 assert(ground.model==348 and not hidden[actor] and hidden[guest] and held[actor].deleted)
 actor.weapon=30
 events.onClientPedsProcessed()

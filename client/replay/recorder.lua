@@ -95,7 +95,10 @@ local function sample(only,t)
         local f = {t=t,x=x,y=y,z=z,rx=rx or 0,ry=ry or 0,rz=rz or 0,model=model,
             interior=kind=="rocket" and s.rockets[e] or getElementInterior(e),
             alpha=kind=="rocket" and 255 or DyomRhino and DyomRhino.originalAlpha(e) or getElementAlpha(e),shot=s.shot or false}
-        if kind~="rocket" and DyomMissionModels then f.variant=DyomMissionModels.captureModel(clip,e) end
+        if kind~="rocket" and DyomMissionModels then
+            local variant,base=DyomMissionModels.captureModel(clip,e,nil,kind)
+            f.variant,f.model=variant,base or model
+        end
         if kind == "rocket" then
             -- Object 345 follows the sampled tangent, even before GTA updates projectile rotation.
             local track=clip.tracks[id]

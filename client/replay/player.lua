@@ -2,6 +2,7 @@ local R = DyomReplay
 local function remove(p,id)
     local e = p.elements[id]
     if isElement(e) then destroyElement(e) end
+    p.skins[id]=nil
     p.doors[id]=nil
     p.elements[id],p.last[id],p.poses[id] = nil,nil,nil
 end
@@ -123,10 +124,27 @@ local function update(p,id,track)
         old = nil
         if not e then return end
         p.elements[id] = e
+        if slot and modelDirs[track.kind]=="actors" then p.skins[id]={model=slot.id} end
         if (track.kind=="player" or track.kind=="ped") and isElement(p.light) then
             engineApplyShaderToWorldTexture(p.light,"*",e)
             engineRemoveShaderFromWorldTexture(p.light,"*flash*",e)
             engineRemoveShaderFromWorldTexture(p.light,"*muzzle*",e)
+        end
+    end
+    -- A successful spawn can still be the GTA fallback. Keep the requested
+    -- skin across stream changes and repair the same ped, even while paused.
+    local skin=p.skins[id]
+    if skin and getElementModel(e)~=skin.model and (not skin.retry or (getTickCount()-skin.retry)%4294967296>=500) then
+        setElementModel(e,skin.model)
+        if getElementModel(e)==skin.model then
+            skin.retry=nil
+            -- Changing a skin can reset weapons, animation and seat state.
+            old=nil
+        else
+            if not skin.retry and outputDebugString then
+                outputDebugString("[DYOM Replay] Retrying skin "..a.variant,2)
+            end
+            skin.retry=getTickCount()
         end
     end
     if a.pose then
@@ -301,7 +319,7 @@ end
 function R.play()
     if R.playing or R.inMission or dyomCameraBusy() or not R.clip then return end
     local matrix = {getCameraMatrix()}
-    R.playing = {doors={},poses={},effects={},sounds={},engines={},missionAudio={},elements={},last={},time=0,rate=1,target=1,alpha=getElementAlpha(localPlayer),
+    R.playing = {skins={},doors={},poses={},effects={},sounds={},engines={},missionAudio={},elements={},last={},time=0,rate=1,target=1,alpha=getElementAlpha(localPlayer),
         cursor=getCursorAlpha(),matrix=matrix,subject=getCameraTarget(),interior=getCameraInterior(),
         x=matrix[1],y=matrix[2],z=matrix[3],yaw=0,pitch=0}
     local p = R.playing
