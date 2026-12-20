@@ -73,6 +73,10 @@ events["dyom:assetsReady"](37,{})
 assert(car.model~=other.model)
 assert(traffic.model==411 and M.base(car)==411 and M.base(other)==411)
 assert(guest.model==actor.model and actor.model>20000 and outsider.model==7)
+local saved={}
+local skinKey=M.captureModel(saved,guest)
+assert(skinKey==M.captureModel(saved,actor) and saved.models[skinKey].id=="detective")
+assert(not M.captureModel(saved,outsider))
 local id=car.model
 source,car.model=car,411
 events.onClientElementStreamIn()
@@ -211,6 +215,13 @@ assert(hidden[actor] and hidden[guest] and not hidden[outsider])
 local ground={model=348}
 M.pickup(ground,one.id)
 assert(ground.model==held[actor].model)
+local redGun,blueGun=M.captureModel(saved,actor,24),M.captureModel(saved,guest,24)
+assert(redGun~=blueGun and saved.models[redGun].id=="24_red" and saved.models[blueGun].id=="24_blue")
+assert(not M.captureModel(saved,actor,22) and not M.captureModel(saved,outsider,24))
+assert(DyomWeaponVariants.isHandProp(held[actor]) and not DyomWeaponVariants.isHandProp(ground))
+assert(M.captureModel(saved,ground)==redGun)
+local trunk={model=ground.model}
+assert(M.base(trunk)==348 and M.captureModel(saved,trunk)==redGun)
 guest.collapsed=true
 events.onClientPedsProcessed()
 assert(not hidden[guest] and held[guest].deleted)
@@ -233,6 +244,30 @@ events["dyom:ended"]()
 frames(2)
 assert(not next(hidden) and not next(allocated) and held[guest].deleted)
 print("Concurrent held variants, switching, isolated fallback and cleanup passed.")
+
+-- Reload after all original IDs were retired, using only the file tokens.
+local playback={}
+DyomMissionAssets.cached=function(token,ext)
+    assert(token:sub(-3)==ext)
+    if token~="24_blue.txd" then return token end
+end
+local skin=M.replayModel(playback,saved,"actors",skinKey,7)
+local gun=M.replayModel(playback,saved,"weapons",redGun,348)
+assert(allocated[skin.id]==7 and allocated[gun.id]==1337)
+assert(not M.replayModel(playback,saved,"weapons",redGun,355))
+assert(not M.replayModel(playback,saved,"weapons",blueGun,348))
+assert(M.replayModel(playback,saved,"weapons",redGun,348)==gun)
+local copy={model=skin.id,weapon=24}
+DyomWeaponVariants.bind(copy,gun)
+events.onClientPedsProcessed()
+assert(held[copy].model==gun.id and hidden[copy])
+M.release(true)
+events.onClientPedsProcessed()
+assert(hidden[copy] and not held[copy].deleted)
+M.releaseReplay(playback)
+frames(2)
+assert(not hidden[copy] and held[copy].deleted and not next(allocated))
+print("Player and actor skins, hand, pickup and trunk replay variants passed.")
 
 -- Two playable tanks keep native physics, despite distinct visual IDs.
 local skins={}
@@ -289,8 +324,8 @@ events["dyom:assetsReady"](42,{})
 renderRhino()
 local t34,tiger=skins[car],skins[other]
 local clip={}
-local key=M.captureVehicle(clip,car)
-assert(clip.vehicleModels[key].id=="432_t34" and DyomRhino.isVisual(t34))
+local key=M.captureModel(clip,car)
+assert(clip.models[key].id=="432_t34" and DyomRhino.isVisual(t34))
 assert(DyomRhino.originalAlpha(car)==210)
 assert(car.model==432 and other.model==432 and not skins[traffic])
 assert(t34.model~=tiger.model and t34.proof and t34.locked and t34.collisions==false)

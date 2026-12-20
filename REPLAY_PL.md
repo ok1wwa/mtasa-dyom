@@ -2,7 +2,7 @@
 
 Zakładka Replay pokazuje lokalną bibliotekę powtórek. Każda nagrana próba jest zapisywana po zakończeniu, przy rozpoczęciu kolejnej próby lub przy normalnym zatrzymaniu zasobu. Odtwarzanie korzysta z wybranego zapisu i nie uruchamia serwera misji, AI ani nagranych akcji.
 
-Nowe powtórki zapisują wariant pojazdu i identyfikatory jego plików DFF oraz TXD. Odtwarzacz korzysta z lokalnej pamięci podręcznej misji. Jeśli brakuje pliku lub nagranie powstało przed dodaniem obsługi wariantów, zobaczysz bazowy model GTA. Pliki modeli nie są dołączane do powtórki.
+Nowe powtórki zapisują warianty pojazdów, skinów graczy i aktorów oraz broni wraz z identyfikatorami ich plików DFF i TXD. Broń w dłoni zmienia się razem z wyposażeniem postaci. Broń leżąca na ziemi lub w bagażniku zachowuje własny wygląd. Odtwarzacz korzysta z lokalnej pamięci podręcznej misji. Jeśli brakuje pliku lub nagranie powstało przed dodaniem obsługi wariantów, zobaczysz bazowy model GTA. Pliki modeli nie są dołączane do powtórki.
 
 ## Format v1 i przepływ danych
 

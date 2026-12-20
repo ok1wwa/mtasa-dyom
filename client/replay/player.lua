@@ -6,9 +6,10 @@ local function remove(p,id)
     p.elements[id],p.last[id],p.poses[id] = nil,nil,nil
 end
 
+local modelDirs={vehicle="vehicles",player="actors",ped="actors",object="weapons",pickup="weapons"}
 local function spawn(p,kind,f)
     local create = kind=="vehicle" and createVehicle or (kind=="object" or kind=="rocket" or kind=="pickup") and createObject or createPed
-    local slot = kind=="vehicle" and f.variant and DyomMissionModels.replayVehicle(p,R.clip,f)
+    local slot = f.variant and modelDirs[kind] and DyomMissionModels.replayModel(p,R.clip,modelDirs[kind],f.variant,f.model)
     local model = slot and not slot.rhino and slot.id or f.model
     local e = create(model,f.x,f.y,f.z)
     if not e and model~=f.model then e=create(f.model,f.x,f.y,f.z) end
@@ -52,9 +53,18 @@ end
 
 local lengths = {strike=450,shot=220,hit=300}
 local function pose(e,f,old,p,b,k)
+    if f.skill and (not old or old.item~=f.item or old.skill~=f.skill) then
+        local stat=DyomOptions.dualStats[f.item]
+        if stat then setPedStat(e,stat,f.skill) end
+    end
     if not old or old.item~=f.item then
         if f.item>0 then givePedWeapon(e,f.item,1,true)
         elseif old then setPedWeaponSlot(e,0) end
+    end
+    if (f.weaponVariant or old and old.weaponVariant) and
+        (not old or old.weaponVariant~=f.weaponVariant or old.item~=f.item) then
+        local slot=f.weaponVariant and DyomMissionModels.replayModel(p,R.clip,"weapons",f.weaponVariant,DyomOptions.weaponModel(f.item))
+        DyomWeaponVariants.bind(e,slot)
     end
     local car = p.elements[f.vehicle]
     local current = getPedOccupiedVehicle(e)
@@ -275,7 +285,7 @@ function R.stop(interrupted)
     removeEventHandler("onClientPreRender",root,render)
     removeEventHandler("onClientKey",root,R.key)
     for id in pairs(p.elements) do remove(p,id) end
-    if p.vehicleSlots then DyomMissionModels.releaseReplay(p) end
+    if p.modelSlots then DyomMissionModels.releaseReplay(p) end
     setCameraInterior(p.interior)
     if isElement(p.subject) then setCameraTarget(p.subject) else setCameraMatrix(unpack(p.matrix)) end
     setElementAlpha(localPlayer,p.alpha)
@@ -303,7 +313,8 @@ function R.play()
     setElementAlpha(localPlayer,0)
     -- Keep the menu cursor's control lock while hiding the pointer.
     setCursorAlpha(0)
-    addEventHandler("onClientPedsProcessed",root,R.applySkeleton)
+    -- Restore the hand bones before the weapon attachment handler runs.
+    addEventHandler("onClientPedsProcessed",root,R.applySkeleton,true,"high")
     addEventHandler("onClientRender",root,R.overlay)
     addEventHandler("onClientPreRender",root,render)
     addEventHandler("onClientKey",root,R.key,true,"high+10")

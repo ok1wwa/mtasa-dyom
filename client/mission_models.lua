@@ -5,9 +5,12 @@ local M,A=DyomMissionModels,DyomMissionAssets
 local key,catalog,run,loading,lastScan
 local slots,requests,assigned={},{},setmetatable({},{__mode="k"})
 local localVehicles={}
+-- Trunk props are created directly with the weapon ID, unlike pickups.
+local weaponModels={}
 local slotKey=DyomOptions.modelKey
 
 local function free(slot)
+    if slot.weapon and slot.id then weaponModels[slot.id]=nil end
     if slot.rhino then DyomRhino.unregister(slot.id) end
     if slot.id then engineRestoreModel(slot.id) end
     if isElement(slot.dff) then destroyElement(slot.dff) end
@@ -137,28 +140,40 @@ addEventHandler("onClientElementDestroy",root,function() localVehicles[source]=n
 
 -- Store content-addressed asset tokens once per clip. A dynamic ID is only
 -- meaningful until its editor/run slot is freed.
-function M.captureVehicle(clip,e)
-    local slot=assigned[e]
+function M.captureModel(clip,e,weapon)
+    local slot
+    if weapon then slot=DyomWeaponVariants.heldSlot(e,weapon)
+    else slot=assigned[e] or weaponModels[getElementModel(e)] end
     if not slot or not slot.visual then return end
-    clip.vehicleModels=clip.vehicleModels or {}
-    clip.vehicleModels[slot.key]=slot.visual
+    clip.models=clip.models or {}
+    clip.models[slot.key]=slot.visual
     return slot.key
 end
 
--- Replay slots belong to this playback only. Never resolve a saved variant
--- by name against a different mission or ask the server for arbitrary files.
-function M.replayVehicle(p,clip,frame)
-    local k,base=frame.variant,frame.model
-    local row=type(clip.vehicleModels)=="table" and clip.vehicleModels[k]
+-- Resolve only verified cache entries of the right kind. Older recordings
+-- stored the vehicle subset under vehicleModels.
+function M.replayModel(p,clip,dir,k,base)
+    local rows=clip.models or clip.vehicleModels
+    local row=type(rows)=="table" and rows[k]
     if type(row)~="table" or type(row.id)~="string" or type(base)~="number"
-        or base<400 or base>611 or base%1~=0 or k~=slotKey("vehicles",row.id,base) then return end
-    p.vehicleSlots=p.vehicleSlots or {}
-    if p.vehicleSlots[k]==nil then
+        or k~=slotKey(dir,row.id,base) then return end
+    if dir=="vehicles" then
+        if base<400 or base>611 or base%1~=0 then return end
+    elseif dir=="actors" then
+        if base~=7 then return end
+    elseif dir=="weapons" then
+        local _,weapon=DyomOptions.weaponVariant(row.id)
+        if not weapon or DyomOptions.weaponModel(weapon)~=base then return end
+    else return end
+    p.modelSlots=p.modelSlots or {}
+    if p.modelSlots[k]==nil then
         local txd=A.cached(row.txd,"txd")
         local dff=A.cached(row.dff,"dff")
-        p.vehicleSlots[k]=txd and dff and install("vehicles",base,txd,dff,row.id) or false
+        local slot=txd and dff and install(dir,base,txd,dff,row.id)
+        if slot then slot.replay=true end
+        p.modelSlots[k]=slot or false
     end
-    return p.vehicleSlots[k]
+    return p.modelSlots[k]
 end
 
 function M.replayTank(e,slot)
@@ -167,10 +182,10 @@ function M.replayTank(e,slot)
 end
 
 function M.releaseReplay(p)
-    for _,slot in pairs(p.vehicleSlots or {}) do
+    for _,slot in pairs(p.modelSlots or {}) do
         if slot then retire(slot) end
     end
-    p.vehicleSlots=nil
+    p.modelSlots=nil
 end
 
 -- Only browser previews are temporary. A placement or an editor/run load
@@ -194,8 +209,9 @@ function M.load(dir,row,base,done,preview)
     local function finish(slot)
         if requests[k]~=request then return end
         requests[k],slots[k],request.slot=nil,slot,slot
+        if slot then slot.key,slot.visual=k,{id=row.id,txd=row.txd,dff=row.dff} end
+        if slot and slot.weapon then weaponModels[slot.id]=slot end
         if slot and dir=="vehicles" then
-            slot.key,slot.visual=k,{id=row.id,txd=row.txd,dff=row.dff}
             for e,binding in pairs(localVehicles) do
                 if binding.key==k then slot.keep=true; applyLocal(e,binding) end
             end
@@ -287,7 +303,9 @@ local function applyWeapon(ped)
 end
 
 function M.base(e)
-    return assigned[e] and assigned[e].base or getElementModel(e)
+    local id=getElementModel(e)
+    local slot=assigned[e] or weaponModels[id]
+    return slot and slot.base or id
 end
 
 -- Keep the editor catalogue across a test run, but never share its model
