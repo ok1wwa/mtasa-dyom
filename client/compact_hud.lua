@@ -18,11 +18,16 @@ local corners = {
 -- Native vehicle names can extend past the capture rectangle on wide
 -- screens. Hide them only during GTA's HUD pass and draw one fitted label.
 local hiddenName,vehicle,label
+local hiddenRadio,channel,station
 local function restoreComponents()
     if restoreClock~=nil then setPlayerHudComponentVisible("clock",restoreClock) end
     if restoreWeapon~=nil then setPlayerHudComponentVisible("weapon",restoreWeapon) end
     if hiddenScope then setPlayerHudComponentVisible("crosshair",true) end
     restoreClock,restoreWeapon,hiddenScope=nil,nil,false
+    if hiddenRadio then
+        setPlayerHudComponentVisible("radio",true)
+        hiddenRadio=false
+    end
     if hiddenName then
         setPlayerHudComponentVisible("vehicle_name",true)
         hiddenName = false
@@ -59,6 +64,44 @@ local function captureSprite(component,visible,sprite,recover)
     if setPlayerHudComponentVisible(component,native) then return visible,sprite end
 end
 
+-- GTA centres radio names across the help and status capture boundaries.
+-- Suppress the native text only during capture and draw one centred line.
+local function captureRadio(current)
+    if not isPlayerHudComponentVisible("radio") then
+        channel,station=nil,nil
+        return
+    end
+    hiddenRadio=setPlayerHudComponentVisible("radio",false)
+    local nextChannel=current and getRadioChannel() or nil
+    if nextChannel==channel and current==vehicle then return end
+    local previous=channel
+    channel,station=nextChannel,nil
+    if not channel or (channel==0 and not previous) then return end
+    local name=getRadioChannelName(channel)
+    if not name then return end
+    name=string.upper(name)
+    local scale=math.min(sh*0.04/dxGetFontHeight(1,"bankgothic"),
+        sw*0.40/math.max(1,dxGetTextWidth(name,1,"bankgothic")))
+    station={name=name,scale=scale,start=getTickCount()}
+end
+
+local function drawRadio()
+    if not station then return end
+    local age=getTickCount()-station.start
+    if age>=2500 then station=nil return end
+    local alpha=255*math.min(1,(2500-age)/450)
+    local y=sh*0.055
+    local stroke=math.max(1,math.floor(sh/540+0.5))
+    for x=-stroke,stroke,stroke do
+        for dy=-stroke,stroke,stroke do
+            if x~=0 or dy~=0 then
+                dxDrawText(station.name,x,y+dy,sw+x,sh+dy,tocolor(0,0,0,alpha),station.scale,"bankgothic","center","top")
+            end
+        end
+    end
+    dxDrawText(station.name,0,y,sw,sh,tocolor(190,135,47,alpha),station.scale,"bankgothic","center","top")
+end
+
 local function captureComponents()
     local id=getPedWeapon(localPlayer)
     local icon=id==0 and fist or id==34 and sniper
@@ -71,6 +114,7 @@ local function captureComponents()
     restoreClock,frameClock=captureSprite("clock",hasClock,clock,recover)
     restoreWeapon,frameIcon=captureSprite("weapon",hasWeapon,icon,recover)
     local current = getPedOccupiedVehicle(localPlayer)
+    captureRadio(current)
     if current ~= vehicle then
         vehicle,label = current,nil
         if current then
@@ -130,7 +174,7 @@ end
 local function drawHud()
     if not ready then restoreComponents(); return end
     ready = false
-    local showName,showClock,icon = hiddenName,frameClock,frameIcon
+    local showName,showClock,icon,showRadio = hiddenName,frameClock,frameIcon,hiddenRadio
     restoreComponents()
     if DyomView.doorFading then return end
     if dxUpdateScreenSource(hud,true) then
@@ -152,6 +196,7 @@ local function drawHud()
     if icon then dxDrawImage(sw-143*unit,20*unit,47*unit,58*unit,icon) end
     if showClock then drawClock() end
     if showName then drawName() end
+    if showRadio then drawRadio() end
 end
 
 local function updateScale()
@@ -184,7 +229,7 @@ end
 
 local function release()
     restoreComponents()
-    vehicle,label = nil,nil
+    vehicle,label,channel,station = nil,nil,nil,nil
     if effect then destroyElement(effect) end
     if clock then destroyElement(clock) end
     if fist then destroyElement(fist) end

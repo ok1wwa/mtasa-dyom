@@ -82,7 +82,18 @@ function getTickCount() return now end
 function dxGetTextWidth() return 500 end
 function dxGetFontHeight() return 20 end
 function tocolor(...) return {...} end
-function dxDrawText(text,_,_,x,y,color,scale)
+local channel,radio=1,nil
+function getRadioChannel() return channel end
+function getRadioChannelName(id) return ({[0]="Radio off","Playback FM","Master Sounds 98.3"})[id] end
+function dxDrawText(text,left,top,x,y,color,scale,font,ax,ay)
+    if font=="bankgothic" then
+        if color[1]>0 then
+            assert((left+x)/2==1720 and ax=="center" and ay=="top" and top>0)
+            assert(dxGetTextWidth(text,scale,font)<=3440*0.4)
+            radio=text
+        end
+        return
+    end
     assert(text=="MANANA" and x<3440 and y<1440*0.70 and 500*scale<=3440*0.36)
     if color[4]>0 then labels=labels+1 end
 end
@@ -231,23 +242,35 @@ assert(components.weapon and components.clock and visible)
 handlers.onClientRender()
 weapon=24
 vehicle={}
+components.radio=true
 handlers.onClientHUDRender()
-assert(not visible)
+assert(not visible and not components.radio)
 handlers.onClientRender()
-assert(visible)
+assert(visible and components.radio and radio=="PLAYBACK FM")
 now=400
 handlers.onClientHUDRender()
 handlers.onClientRender()
 assert(labels==2 and visible)
 now=4100
+radio=nil
 handlers.onClientHUDRender()
 handlers.onClientRender()
-assert(labels==2 and visible)
+assert(labels==2 and visible and not radio)
+channel=2
+renderFrame()
+assert(radio=="MASTER SOUNDS 98.3")
+channel=0
+renderFrame()
+assert(radio=="RADIO OFF")
+components.radio,radio=false,nil
+renderFrame()
+assert(not radio and not components.radio)
+components.radio=true
 weapon=0
 handlers.onClientHUDRender()
 assert(not components.weapon and not components.clock)
 v.compactHud(false)
-assert(visible and components.clock and components.weapon)
+assert(visible and components.clock and components.weapon and components.radio)
 assert(resources==0 and not next(handlers) and prefs.compactHud=="false")
 function dxCreateShader() return false end
 assert(not v.compactHud(true) and warnings==1 and resources==0 and prefs.compactHud=="false")
