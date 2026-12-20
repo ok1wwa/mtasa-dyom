@@ -3,6 +3,35 @@
 -- Toggle with the "Ghost preview" button on the Vehicles tab or /dyomghost. Editor only.
 
 local C = DyomCarrec
+
+function C.gunOrigin(vehicle)
+    local m = getElementMatrix(vehicle)
+    local sea = getElementModel(vehicle) == C.SEA_SPARROW
+    local side,forward,up = sea and -0.5 or 0, sea and 2.4 or 5, sea and -0.785 or -1
+    local function axis(i)
+        return m[4][i]+side*m[1][i]+forward*m[2][i]+up*m[3][i]
+    end
+    return axis(1),axis(2),axis(3)
+end
+
+-- Visual interpolation only. Rocket impacts are dispatched by the server.
+function C.drawAircraftFire(vehicle,decoded,t)
+    if getElementInterior(vehicle)~=getElementInterior(localPlayer)
+        or getElementDimension(vehicle)~=getElementDimension(localPlayer) then return end
+    for _,e in ipairs(decoded.shots) do
+        if e.launch and e.launch<=t and t<e.time then
+            local u=(t-e.launch)/(e.time-e.launch)
+            local tail=math.max(0,u-120/(e.time-e.launch))
+            local x,y,z=C.lerp(e.sx,e.x,u),C.lerp(e.sy,e.y,u),C.lerp(e.sz,e.z,u)
+            dxDrawLine3D(C.lerp(e.sx,e.x,tail),C.lerp(e.sy,e.y,tail),C.lerp(e.sz,e.z,tail),
+                x,y,z,tocolor(220,220,220,170),4)
+            dxDrawLine3D(x,y,z,x,y,z+0.12,tocolor(255,176,65),8)
+        elseif e.kind==0 and t>=e.time and t-e.time<55 then
+            local x,y,z=C.gunOrigin(vehicle)
+            dxDrawLine3D(x,y,z,e.x,e.y,e.z,tocolor(255,218,120,165),1.5)
+        end
+    end
+end
 local D = DyomOptions
 
 local GHOST_ALPHA = 105
@@ -74,6 +103,16 @@ local function ghostVehicle(row, interior, decoded, points, loop, speed, scale, 
         end
     end
     ghosts[#ghosts + 1] = g
+end
+
+-- A paused take can be inspected before saving it to the mission.
+local draft = false
+function dyomPreviewTake(row,decoded,loop)
+    destroyGhosts()
+    signature = ""
+    if row then ghostVehicle(row,row.interior,decoded,nil,loop,0,1) end
+    draft = row ~= nil and #ghosts > 0
+    return draft
 end
 
 local function ghostPed(row, points, loop, gait)
@@ -206,13 +245,13 @@ local function moveAlong(g, now)
 end
 
 addEventHandler("onClientPreRender", root, function()
-    if not enabled then return end
+    if not enabled and not draft then return end
     local now = getTickCount()
-    if not (dyomEditorPreviewing and dyomEditorPreviewing()) or (dyomCarrecBusy and dyomCarrecBusy()) then
+    if not draft and (not (dyomEditorPreviewing and dyomEditorPreviewing()) or (dyomCarrecBusy and dyomCarrecBusy())) then
         if #ghosts > 0 then destroyGhosts(); signature = "" end
         return
     end
-    if now - lastCheck > 500 then
+    if not draft and now - lastCheck > 500 then
         lastCheck = now
         local current = currentSignature()
         if current ~= signature then signature = current; build() end
@@ -226,7 +265,10 @@ addEventHandler("onClientPreRender", root, function()
                 local x, y, z, rx, ry, rz, _, _, _, _, _, _, yaw, pitch = C.sample(g.decoded, t, nil)
                 setElementPosition(g.element, x, y, z, false)
                 setElementRotation(g.element, rx, ry, rz)
-                if yaw and getElementModel(g.element) == C.RHINO then
+                if g.decoded.aircraft then
+                    if g.decoded.aircraft == C.HYDRA then setVehicleAdjustableProperty(g.element,yaw) end
+                    C.drawAircraftFire(g.element,g.decoded,t)
+                elseif yaw and getElementModel(g.element) == C.RHINO then
                     setVehicleTurretPosition(g.element, yaw, pitch)
                 end
             elseif g.poly then
@@ -238,7 +280,7 @@ end)
 
 addEventHandler("dyom:started", resourceRoot, function()
     destroyGhosts(); signature = ""
-    enabled = false
+    enabled, draft = false, false
     updateButton()
 end)
 addEventHandler("onClientResourceStop", resourceRoot, destroyGhosts)

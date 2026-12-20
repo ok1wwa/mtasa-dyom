@@ -14,6 +14,11 @@ local C = DyomCarrec
 
 C.HEADER = "cr1|"
 C.RHINO = 432
+C.HYDRA, C.HUNTER, C.SEA_SPARROW = 520, 425, 447
+C.gunInterval = {[425]=160, [447]=92}
+function C.isArmedAircraft(model)
+    return model == C.HYDRA or C.gunInterval[model] ~= nil
+end
 C.TANK_EXPLOSION = 10
 C.MIN_SHOT_MS = 250
 -- cr2 keeps the 12 driving fields and adds turret yaw/pitch (radians),
@@ -87,10 +92,10 @@ end
 
 -- Encode an array of frame tables into a compact carrec string.
 -- Frame fields: {t, x, y, z, rx, ry, rz, vx, vy, vz, steer, flags [, yaw, pitch [, hitX, hitY, hitZ]]}
-function C.encode(frames)
+function C.encode(frames, aircraft, events)
     if type(frames) ~= "table" or #frames < 2 then return nil, "Record at least two frames." end
     if #frames > C.MAX_FRAMES then return nil, "Recording exceeds frame limit." end
-    local rhino = frames[1][13] ~= nil
+    local rhino = not aircraft and frames[1][13] ~= nil
     local parts = {}
     local prevT = -1
     for i = 1, #frames do
@@ -98,12 +103,13 @@ function C.encode(frames)
         local t = math.max(0, math.floor((tonumber(f[1]) or 0) + 0.5))
         if t < prevT then t = prevT end
         prevT = t
-        if rhino then
+        if rhino or aircraft then
             local fields = {}
-            for j = 1, f[15] and 17 or 14 do
-                if not isFinite(f[j]) then return nil, "Invalid Rhino frame." end
+            for j = 1, aircraft and 12 or f[15] and 17 or 14 do
+                if not isFinite(f[j]) then return nil, "Invalid armed vehicle frame." end
                 fields[j] = math.floor(f[j] * scales[j] + 0.5)
             end
+            if aircraft then fields[13] = f[13] or 0 end
             fields[1] = t
             parts[i] = table.concat(fields, ",")
         else
@@ -123,11 +129,25 @@ function C.encode(frames)
             )
         end
     end
-    local encoded = (rhino and RHINO_HEADER or C.HEADER) .. table.concat(parts, ";")
+    local encoded
+    -- cr3|model|fixed-point flight frames (field 13 = nozzle setting)|events
+    -- Events use route time, explosion type (0 for bullets), target and
+    -- optional rocket launch time and origin. Paired missiles remain separate.
+    if aircraft then
+        local rows = {}
+        for i,e in ipairs(events or {}) do
+            local row = ("%d,%d,%.2f,%.2f,%.2f"):format(e.time,e.kind,e.x,e.y,e.z)
+            if e.launch then row = row .. (",%d,%.2f,%.2f,%.2f"):format(e.launch,e.sx,e.sy,e.sz) end
+            rows[i] = row
+        end
+        encoded = "cr3|" .. aircraft .. "|" .. table.concat(parts,";") .. "|" .. table.concat(rows,";")
+    else
+        encoded = (rhino and RHINO_HEADER or C.HEADER) .. table.concat(parts, ";")
+    end
     if #encoded > C.MAX_STRING_LEN then
         return nil, "Recording is too large to save."
     end
-    if rhino then
+    if rhino or aircraft then
         local decoded, err = C.decode(encoded)
         if not decoded then return nil, err end
     end
@@ -141,11 +161,13 @@ function C.decode(data)
     if type(data) ~= "string" then return nil, "Invalid recorded route format." end
     if #data > C.MAX_STRING_LEN then return nil, "Recorded route exceeds maximum size." end
     local rhino = data:sub(1, #RHINO_HEADER) == RHINO_HEADER
-    if not rhino and data:sub(1, #C.HEADER) ~= C.HEADER then
+    local model, flight, eventData = data:match("^cr3|(%d+)|([^|]+)|([^|]*)$")
+    local aircraft = tonumber(model)
+    if not rhino and not C.isArmedAircraft(aircraft) and data:sub(1, #C.HEADER) ~= C.HEADER then
         return nil, "Unsupported recorded route header."
     end
 
-    local body = data:sub(#C.HEADER + 1)
+    local body = flight or data:sub(#C.HEADER + 1)
     if body == "" then return nil, "Recorded route has no frames." end
 
     local frames, shots = {}, {}
@@ -161,12 +183,14 @@ function C.decode(data)
             for value in (token .. ","):gmatch("([^,]*),") do
                 local j = #f + 1
                 local v = tonumber(value)
-                if j > 17 or not isFinite(v) or (rhino and v % 1 ~= 0) then
+                if j > 17 or not isFinite(v) or ((rhino or aircraft) and v % 1 ~= 0) then
                     return nil, "Recorded route contains invalid numbers."
                 end
-                f[j] = rhino and v / scales[j] or v
+                f[j] = (rhino or (aircraft and j <= 12)) and v / scales[j] or v
             end
-            if (rhino and #f ~= 14 and #f ~= 17) or (not rhino and #f ~= 12) then
+            if aircraft then
+                if #f ~= 13 or f[13] < 0 or f[13] > 65535 then return nil, "Invalid aircraft frame." end
+            elseif (rhino and #f ~= 14 and #f ~= 17) or (not rhino and #f ~= 12) then
                 return nil, "Recorded route has an invalid frame."
             end
             local t, x, y, z = unpack(f, 1, 4)
@@ -205,12 +229,41 @@ function C.decode(data)
     if duration < 100 then
         return nil, "Recorded route is too short."
     end
-    return { frames = frames, duration = duration, rhino = rhino, shots = shots }
+    local result = {frames=frames, duration=duration, rhino=rhino, aircraft=aircraft, shots=shots}
+    if aircraft then
+        local rockets, lastGun = {}, -100
+        for row in eventData:gmatch("[^;]+") do
+            local v = {}
+            for field in (row..","):gmatch("([^,]*),") do
+                local n = tonumber(field)
+                if not isFinite(n) or #v >= 9 then return nil, "Invalid aircraft event." end
+                v[#v+1] = n
+            end
+            local t,k,x,y,z,l,sx,sy,sz = unpack(v)
+            if (#v ~= 5 and #v ~= 9) or t%1 ~= 0 or t < 0 or t > duration
+                or (#shots>0 and t < shots[#shots].time) then return nil, "Invalid aircraft shot time." end
+            local px,py,pz = C.sample(result,l or t)
+            if k == 0 then
+                if l or not C.gunInterval[aircraft] or t-lastGun < 40 or
+                    (px-x)^2+(py-y)^2+(pz-z)^2 > 400^2 then return nil, "Invalid gun shot." end
+                lastGun = t
+            else
+                if aircraft == C.SEA_SPARROW or (k~=2 and k~=3) or not l or l%1~=0 or l<0 or l>t
+                    or t-l>15000 or (sx-px)^2+(sy-py)^2+(sz-pz)^2>60^2
+                    or (sx-x)^2+(sy-y)^2+(sz-z)^2>2000^2
+                    or (#rockets>=4 and t-rockets[#rockets-3]<250) then return nil,"Invalid rocket." end
+                rockets[#rockets+1]=t
+            end
+            shots[#shots+1]={time=t,kind=k,x=x,y=y,z=z,launch=l,sx=sx,sy=sy,sz=sz}
+        end
+    end
+    return result
 end
 
 function C.validate(data, model)
     local decoded, err = C.decode(data)
     if not decoded then return false, err or "Empty recorded route." end
+    if decoded.aircraft and model and decoded.aircraft ~= tonumber(model) then return false,"Aircraft model mismatch." end
     if decoded.rhino and model and tonumber(model) ~= C.RHINO then
         return false, "Rhino recordings require vehicle model 432."
     end
@@ -342,7 +395,9 @@ function C.sample(decoded, timeMs, cursor)
     local flags = u < 0.5 and a[12] or b[12]
 
     local yaw, pitch
-    if decoded.rhino then
+    if decoded.aircraft then
+        yaw = math.floor(C.lerp(a[13], b[13], u)+0.5)
+    elseif decoded.rhino then
         local pi = math.pi
         local delta = (b[13] - a[13] + pi) % (2 * pi) - pi
         yaw = (a[13] + u * delta + pi) % (2 * pi) - pi

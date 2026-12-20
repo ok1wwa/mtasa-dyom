@@ -604,14 +604,16 @@ end
 
 -- Apply scripted blast damage once per mission, without crediting a viewer
 -- with a player-only shoot objective.
-function O.tankImpact(vehicle, x, y, z)
+function O.tankImpact(vehicle, x, y, z, kind)
     local dim, interior = getElementDimension(vehicle), getElementInterior(vehicle)
     for _, s in pairs(sessions) do
         if s.dim == dim then
             for _, entry in pairs(s.objects) do
                 if isElement(entry.el) and entry.spec.breakable and getElementInterior(entry.el) == interior then
                     local d = getDistanceBetweenPoints3D(x, y, z, getElementPosition(entry.el))
-                    if d <= 10.5 then
+                    if kind == 0 then
+                        if d <= 1.5 then damageBreakable(s, entry, 25, vehicle) end
+                    elseif d <= 10.5 then
                         damageBreakable(s, entry, math.max(25, math.floor((1 - d / 11) * 160)), vehicle)
                     end
                 end

@@ -1104,6 +1104,13 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    if extraAction.second then actionButton(extraAction.second,13,h-105,w-26) end
   end
  elseif hasCarrec and C and dyomStartVehicleRecord then
+ guiSetSize(status,w-160,26,false)
+ local ghost = guiCreateButton(w-140,h-68,126,25,dyomGhostIsOn() and "Stop Ghost Preview" or "Ghost Preview",false,frame)
+ addEventHandler("onClientGUIClick",ghost,function(button,state)
+  if leftClick(button,state) then
+   guiSetText(ghost,dyomGhostToggle() and "Stop Ghost Preview" or "Ghost Preview")
+  end
+ end,false)
  local midW = w-270
  local recW,clrW,colBtn
  if isVehicleRow and dyomOpenVehicleWorkshop then
