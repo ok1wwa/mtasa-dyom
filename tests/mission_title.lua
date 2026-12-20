@@ -45,7 +45,8 @@ play(nil, {}, "Rap Invasion", false, " ~g~#FF0000Mission~n~Maker ")
 local credit=render(7200)
 local gold=draws[9]
 assert(#draws==18 and credit.text=="Mission Maker" and gold.text=="Rap Invasion")
-assert(credit.right==gold.right and credit.bottom-gold.bottom>dxGetFontHeight(credit.scale))
+local spacing=(credit.bottom-gold.bottom)/dxGetFontHeight(credit.scale)
+assert(credit.right==gold.right and spacing>0.70 and spacing<0.76)
 assert(credit.scale==gold.scale*0.6 and credit.color[4]==gold.color[4])
 for i=1,3 do assert(credit.color[i]==210) end
 play(nil, {}, "Solo", false, "~g~  ")

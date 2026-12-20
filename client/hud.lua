@@ -67,9 +67,10 @@ addEventHandler("dyom:playStarted", resourceRoot, function(_, _, name, _, author
         if width > 0 then
             title.author = credit
             title.authorScale = math.min(title.scale * 0.60, sw * 0.77 * 0.85 / width)
-            title.authorHeight = dxGetFontHeight(title.authorScale, "pricedown") + math.max(2, sh * 0.004)
+            -- Pricedown includes generous vertical padding in its line height.
+            title.authorOffset = dxGetFontHeight(title.authorScale, "pricedown") * 0.73
             title.lineWidth = math.max(title.lineWidth, width * title.authorScale)
-            title.height = title.height + title.authorHeight
+            title.height = title.height + title.authorOffset
         end
     end
 end)
@@ -197,7 +198,7 @@ local function drawMissionTitle(now, captionTop)
         and bottom - title.height < sh - 60 then
         bottom = math.min(bottom, captionTop)
     end
-    drawGoldTitle(title, alpha, title.scale, right, bottom - (title.authorHeight or 0), "right", "bottom")
+    drawGoldTitle(title, alpha, title.scale, right, bottom - (title.authorOffset or 0), "right", "bottom")
     if title.author then
         drawLabel(title.author,right,bottom,title.authorScale,"pricedown",tocolor(210,210,210,alpha),alpha,"right","bottom")
     end
