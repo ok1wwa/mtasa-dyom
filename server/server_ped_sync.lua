@@ -203,14 +203,14 @@ local boarding = setmetatable({}, {__mode="k"})
 local doors = setmetatable({}, {__mode="k"})
 local exiting = setmetatable({}, {__mode="k"})
 
-local function openDoor(car,seat)
+local function openDoor(car,seat,duration)
     local door = seat+2
     if getVehicleDoorState(car,door) == 4 then return end
     doors[car] = doors[car] or {}
     local token = {}
     doors[car][door] = token
     if (getVehicleDoorOpenRatio(car,door) or 0) < 0.8 then
-        setVehicleDoorOpenRatio(car,door,0.8,220)
+        setVehicleDoorOpenRatio(car,door,0.8,duration or 220)
     end
     return token
 end
@@ -300,6 +300,15 @@ function S.atDoor(ped,car,seat)
     return true
 end
 
+-- Followers wait in the seat while the door swings out. The normal exit
+-- takes ownership of that door once the passenger has been placed.
+function S.preparePassengerExit(car,seat)
+    if getVehicleType(car) ~= "Automobile" or seat > 3 or isVehicleBlown(car)
+        or (getVehicleDoorOpenRatio(car,seat+2) or 0) >= 0.8 then return end
+    local token = openDoor(car,seat,350)
+    if token then return function() shutDoor(car,seat,token) end end
+end
+
 function S.animateExit(ped,car,seat)
     if getVehicleType(car) ~= "Automobile" or seat > 3 then return end
     local token = openDoor(car,seat)
@@ -322,34 +331,47 @@ function S.animateExit(ped,car,seat)
     end,850,1)
 end
 
+local OPEN_MS, ENTER_MS = 500, 850
+
+local function startEntry(ped,state,now)
+    state.opening = false
+    state.start = now
+    if not setPedAnimation(ped,"ped","CAR_getin_"..state.side,ENTER_MS,false,false,false,true,100) then
+        return true
+    end
+    state.serial = animSerial
+    return false
+end
+
 function S.readyToBoard(ped, car, seat)
     if getVehicleType(car) ~= "Automobile" or seat > 3 then return true end
     local now = getTickCount()
     local state = boarding[ped]
-    if state and state.car == car and state.seat == seat and now-state.start < 2000 then
-        if now-state.start < 700 then return false end
-        local anim = getElementData(ped,"dyom:anim")
-        if anim and anim.n == state.serial then setPedAnimation(ped) end
-        return true
+    if state and state.car == car and state.seat == seat then
+        if not ownsClip(ped,state.serial) then
+            S.cancelBoard(ped)
+            return false
+        end
+        -- Poll intervals vary by mission. Count entry from the actual clip
+        -- change and hold its last frame until boardActor commits the seat.
+        if not state.opening then return now-state.start >= ENTER_MS end
+        if now-state.start < OPEN_MS then return false end
+        return startEntry(ped,state,now)
     end
     if state then S.cancelBoard(ped) end
-    local left = seat%2 == 0
     local _,_,heading = getElementRotation(car)
-    -- The left/right clips already turn the torso towards the door.
     setElementRotation(ped,0,0,heading,"default",true)
-    if not setPedAnimation(ped,"ped",left and "CAR_getin_LHS" or "CAR_getin_RHS",850,false,false,false,false) then
-        return true
-    end
-    local entry = {car=car,seat=seat,start=now,serial=animSerial}
+    local entry = {car=car,seat=seat,start=now,side=seat%2==0 and "LHS" or "RHS"}
     boarding[ped] = entry
-    setTimer(function()
-        if boarding[ped] ~= entry then return end
-        local anim = isElement(ped) and getElementData(ped,"dyom:anim")
-        if anim and anim.n == entry.serial then setPedAnimation(ped) end
-    end,900,1)
-    entry.token = openDoor(car,seat)
-    setTimer(function() if boarding[ped] == entry then S.cancelBoard(ped) end end,2000,1)
-    return false
+    setTimer(function() if boarding[ped] == entry then S.cancelBoard(ped) end end,3000,1)
+    local closed = getVehicleDoorState(car,seat+2) ~= 4 and (getVehicleDoorOpenRatio(car,seat+2) or 0) < 0.8
+    if closed then
+        entry.opening = setPedAnimation(ped,"ped","CAR_open_"..entry.side,OPEN_MS,false,false,false,true,100)
+        if entry.opening then entry.serial = animSerial end
+    end
+    entry.token = openDoor(car,seat,OPEN_MS-50)
+    if entry.opening then return false end
+    return startEntry(ped,entry,now)
 end
 
 -- old clients still ask to hand an actor to the player it fights: only a hint now

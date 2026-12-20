@@ -11,15 +11,28 @@ local function inMission(s,player)
     return false
 end
 
-local function place(ped,x,y,z,rotation)
+local function dropRequest(ped)
     local entry = pending[ped]
     pending[ped] = nil
-    if not entry or not isElement(ped) or isPedDead(ped) or entry.s.failed or entry.s.done then return false end
+    if entry and entry.close then entry.close() end
+end
+
+local function canExit(ped,entry)
+    local vehicle,lead = entry.vehicle,entry.lead
+    return isElement(vehicle) and isElement(ped) and not isPedDead(ped)
+        and not entry.s.failed and not entry.s.done and getPedOccupiedVehicle(ped) == vehicle
+        and (getPedOccupiedVehicleSeat(ped) or 0) == entry.seat
+        and not (lead and isElement(lead) and getPedOccupiedVehicle(lead) == vehicle and not isVehicleBlown(vehicle))
+end
+
+local function place(ped,x,y,z,rotation)
+    local entry = pending[ped]
+    if not entry or not canExit(ped,entry) or removePedFromVehicle(ped) == false then
+        dropRequest(ped)
+        return false
+    end
+    pending[ped] = nil
     local vehicle = entry.vehicle
-    if getPedOccupiedVehicle(ped) ~= vehicle then return false end
-    if entry.lead and isElement(entry.lead) and getPedOccupiedVehicle(entry.lead) == vehicle
-        and not isVehicleBlown(vehicle) then return false end
-    if removePedFromVehicle(ped) == false then return false end
     setElementPosition(ped,x,y,z)
     setElementRotation(ped,0,0,rotation or 0,"default",true)
     if entry.lead then
@@ -34,7 +47,7 @@ local function estimate(ped)
     local entry = pending[ped]
     if not entry then return end
     local vehicle = entry.vehicle
-    if not isElement(vehicle) then pending[ped] = nil; return end
+    if not isElement(vehicle) then dropRequest(ped); return end
     local matrix = getElementMatrix(vehicle)
     local kind = getVehicleType(vehicle)
     local ox,oy = Doors.offset(entry.seat,kind)
@@ -53,17 +66,21 @@ end
 function DyomCore.exitActor(s,ped,vehicle,lead)
     if not isElement(ped) or isPedDead(ped) or getPedOccupiedVehicle(ped) ~= vehicle or pending[ped] then return false end
     local seat = getPedOccupiedVehicleSeat(ped) or 0
-    local asked = syncerOf(s,vehicle,ped)
-    pending[ped] = {s=s,vehicle=vehicle,seat=seat,asked=asked,lead=lead}
-    if asked then
-        triggerClientEvent(asked,"dyom:doorSpot",resourceRoot,ped,vehicle,seat)
-        local request = pending[ped]
+    local request = {s=s,vehicle=vehicle,seat=seat,lead=lead}
+    pending[ped] = request
+    local function measure()
+        if pending[ped] ~= request then return end
+        if not canExit(ped,request) then return dropRequest(ped) end
+        request.asked = syncerOf(s,vehicle,ped)
+        if not request.asked then return estimate(ped) end
+        triggerClientEvent(request.asked,"dyom:doorSpot",resourceRoot,ped,vehicle,seat)
         setTimer(function()
             if pending[ped] == request then estimate(ped) end
         end,REPLY_MS,1)
-    else
-        estimate(ped)
     end
+    -- Measure after opening, since the car can still be rolling.
+    if lead then request.close = DyomPedSync.preparePassengerExit(vehicle,seat) end
+    if request.close then setTimer(measure,400,1) else measure() end
     return true
 end
 
@@ -82,6 +99,6 @@ end)
 -- A mission that ends or restarts drops exits still waiting for an answer.
 function DyomCore.clearActorExits(s)
     for ped,entry in pairs(pending) do
-        if entry.s == s or not isElement(ped) then pending[ped] = nil end
+        if entry.s == s or not isElement(ped) then dropRequest(ped) end
     end
 end

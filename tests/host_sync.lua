@@ -68,12 +68,14 @@ timers[500]()
 assert(not enemy.frozen and cop["dyom:target"]==host)
 local car={}
 assert(not DyomPedSync.readyToBoard(friend,car,1))
-assert(car[3]>0 and friend["dyom:anim"].a=="CAR_getin_RHS")
+assert(car[3]>0 and friend["dyom:anim"].a=="CAR_open_RHS")
 now=now+650
 assert(car[3]>0 and not DyomPedSync.readyToBoard(friend,car,1))
-now=now+250
-timers[900]()
-assert(DyomPedSync.readyToBoard(friend,car,1) and not friend["dyom:anim"])
+assert(friend["dyom:anim"].a=="CAR_getin_RHS")
+now=now+849
+assert(not DyomPedSync.readyToBoard(friend,car,1))
+now=now+1
+assert(DyomPedSync.readyToBoard(friend,car,1) and friend["dyom:anim"].f)
 function warpPedIntoVehicle(p,v,seat) p.car=v; return true end
 assert(DyomPedSync.boardActor(friend,car,1))
 assert(friend["dyom:anim"].a=="CAR_closedoor_RHS" and car[3]>0)
@@ -83,7 +85,9 @@ timers[550]()
 friend.car=nil
 assert(not DyomPedSync.readyToBoard(friend,car,0))
 setPedAnimation(friend,"ped","wave")
-timers[900]()
+now=now+550
+assert(not DyomPedSync.readyToBoard(friend,car,0))
+timers[3000]()
 assert(friend["dyom:anim"].a=="wave")
 -- traffic: the host runs pedestrians, drivers and their cars; nobody else keeps an actor (onElementStartSync)
 walker.owner,driver.owner,taxi.owner=guest,guest,guest

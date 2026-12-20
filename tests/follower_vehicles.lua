@@ -47,7 +47,9 @@ assert(x>0 and y>2.5)
 x,y=DyomDoors.approach(m,1,x,y,-2.5,2.5,1)
 assert(x==seats[1].x and y==seats[1].y)
 poll()
-assert(seats[2]["dyom:anim"].a=="CAR_getin_LHS")
+assert(seats[1]["dyom:anim"].a=="CAR_getin_RHS") -- already open
+assert(seats[2]["dyom:anim"].a=="CAR_open_LHS")
+assert(seats[3]["dyom:anim"].a=="CAR_open_RHS")
 car.speed=0.1
 poll()
 assert(not seats[2]["dyom:anim"])
@@ -55,11 +57,22 @@ car.speed=0
 poll()
 local guest={}
 warpPedIntoVehicle(guest,car,1)
-now=now+1050
+now=now+350
+poll()
+assert(seats[2]["dyom:anim"].a=="CAR_open_LHS")
+now=now+350
+poll()
+assert(seats[2]["dyom:anim"].a=="CAR_getin_LHS" and not car[2])
+now=now+700
+poll()
+assert(not car[2] and not car[3])
+now=now+350
 poll()
 assert(car[1]==guest and not seats[1]["dyom:followBoard"] and not seats[1]["dyom:anim"])
 assert(car[2]==seats[2] and car[3]==seats[3])
 removePedFromVehicle(guest)
+poll()
+now=now+700
 poll()
 now=now+1050
 poll()
@@ -67,10 +80,23 @@ assert(car[1]==seats[1] and seats[1]["dyom:anim"].a=="CAR_closedoor_RHS")
 timers[180]()
 timers[300]()
 assert(ratios[3]==0 and states[3]==2)
+-- The timer fixture retains only the last close callback per duration.
+ratios[4],ratios[5]=0,0
+local delayed={}
+local originalTimer=setTimer
+function setTimer(fn,ms,...)
+    if ms==400 then delayed[#delayed+1]=fn end
+    return originalTimer(fn,ms,...)
+end
+local function finishOpening()
+    for _,fn in ipairs(delayed) do fn() end
+    delayed={}
+end
 removePedFromVehicle(host)
 poll()
 client=host
 warpPedIntoVehicle(host,car,0)
+finishOpening()
 events["dyom:doorSpot"](seats[1],1.55,0.25,0,0)
 assert(car[1]==seats[1] and seats[1]["dyom:anim"].a=="CAR_closedoor_RHS")
 timers[180]()
@@ -78,6 +104,12 @@ timers[300]()
 assert(ratios[3]==0 and states[3]==2)
 removePedFromVehicle(host)
 poll()
+assert(#delayed==3)
+for seat,ped in ipairs(seats) do
+    assert(ped.car==car and ratios[seat+2]>0)
+end
+finishOpening()
+setTimer=originalTimer
 for seat,ped in ipairs(seats) do
     local dx,dy=DyomDoors.offset(seat,"Automobile")
     events["dyom:doorSpot"](ped,dx,dy,0,0)
@@ -109,8 +141,14 @@ car.x=6
 function getElementMatrix() return {{0,1,0},{-1,0,0},{0,0,1},{car.x,0,0}} end
 actor.x,actor.y=6.7,-1.55
 timers[250]()
+assert(actor["dyom:anim"].a=="CAR_open_LHS" and not actor.car)
+now=now+500
+timers[250]()
 assert(actor["dyom:anim"].a=="CAR_getin_LHS" and not actor.car)
 now=now+750
+timers[250]()
+assert(not actor.car)
+now=now+250
 timers[250]()
 assert(actor.car==car and actor.seat==2 and not actor["dyom:board"] and actor["dyom:anim"].a=="CAR_closedoor_LHS")
 print("Legacy dynamic door and reserved seat passed.")
