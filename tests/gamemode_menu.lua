@@ -147,10 +147,13 @@ local function exercise(width,height,lang)
         assert(x>=0 and x2<=width+1 and y>=0 and y2<=height+1,value)
         text[value]={x=(x+x2)/2,y=(y+y2)/2,width=x2-x,height=y2-y,size=size}
     end
+    function dxGetFontHeight(size) return 16*(size or 1) end
     function dxDrawRectangle(x,y,w,h,color)
         assert(x>=0 and x+w<=width+1 and y>=0 and y+h<=height+1)
-        assert(not camera or y<height-54*screenScale-1,"unexpected panorama footer")
-        if camera and w<width-1 and h>80*menuScale then
+        -- the bottom strip stays clear, apart from the style switch in the bottom left corner
+        assert(not camera or y<height-54*screenScale-1 or x+w<=210*menuScale,"unexpected panorama footer")
+        local classic=DyomEditorApi and DyomEditorApi.style and DyomEditorApi.style()=="classic"
+        if camera and w<width-1 and h>80*menuScale and not classic then
             assert(not panel and color==244)
             assert(math.abs(2*x+w-width)<0.01)
             panel={top=y,bottom=y+h,width=w}
@@ -160,7 +163,10 @@ local function exercise(width,height,lang)
         text,logo,shadowTop,panel,bar,arrow={},nil,nil,nil,nil,nil
         emit("onClientPreRender",16)
         emit("onClientRender")
-        if logo then
+        if DyomEditorApi and DyomEditorApi.style and DyomEditorApi.style()=="classic" then
+            -- classic: the box at the left, no logo image (tests/classic_home.lua checks this look)
+            assert(not logo and not bar)
+        elseif logo then
             assert(panel and math.abs(panel.top-logo.bottom-9*menuScale)<0.01)
             local back=text[lang=="pl" and "Wróć" or "Back"]
             if back then
@@ -168,9 +174,13 @@ local function exercise(width,height,lang)
                 assert(math.abs(back.width-136*menuScale)<0.01 and math.abs(back.height-32*menuScale)<0.01)
                 assert(panel.bottom-back.y-back.height/2>10*menuScale)
             end
+            local corner={["Classic style"]=true,["Styl klasyczny"]=true,["Modern style"]=true,["Styl nowoczesny"]=true}
             for value,pos in pairs(text) do
-                assert(pos.y>=panel.top and pos.y<=panel.bottom,value)
+                assert(corner[value] or pos.y>=panel.top and pos.y<=panel.bottom,value)
             end
+            local switch=text[lang=="pl" and "Styl klasyczny" or "Classic style"]
+            if switch then sawSwitch=true end
+            assert(not switch or switch.x<width/4 and switch.y>height*0.85,"the style switch sits in the bottom left corner")
         end
     end
     local function click(en,pl)
@@ -403,6 +413,12 @@ local function exercise(width,height,lang)
     click("Modern","Nowoczesny")
     assert(style=="classic" and percent==100)
     click("Classic","Klasyczny")
+    assert(style=="modern")
+    -- the corner button switches the same setting, both ways
+    click("Classic style","Styl klasyczny")
+    assert(style=="classic")
+    click("Modern style","Styl nowoczesny")
+    assert(style=="modern")
     click("F2","F2")
     emit("onClientKey","f5",true)
     assert(shortcuts.toolsKey=="f5" and shortcuts.menuKey=="u")
@@ -812,4 +828,5 @@ exercise(1920,1080,"en")
 exercise(2048,864,"en")
 exercise(2560,1080,"en")
 exercise(3840,2160,"pl")
+assert(sawSwitch,"the style switch is drawn")
 print("Menu layout, all seven highlights, login, cameras, libraries, settings, co-op, replays, F1 and logout passed.")

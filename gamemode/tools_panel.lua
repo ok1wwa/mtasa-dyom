@@ -352,13 +352,13 @@ local function drawSpeed(label,left,y)
     local sliding=drag and drag.id=="speed"
     local speed=sliding and drag.value or T.speed
     local active=ui.button("speed","",left,y,width,37+sliderExtra,"row")
-    local ink=active and ui.ink or ui.gold
-    ui.label(label,left+11,y,width-110,33,active and ui.ink or ui.white,1.25)
+    local ink=ui.color(active and ui.ink or ui.gold)
+    ui.label(label,left+11,y,width-110,33,active and ui.ink or ui.itemColor(),1.25)
     ui.label(speed.." m/s",left+width-94,y,82,33,ink,1.15,"right")
     local x,t=(left+trackInset)*scale,(y+44)*scale
     local length=(width-2*trackInset)*scale
     local fill=length*(speed-1)/(T.maxSpeed-1)
-    dxDrawRectangle(x,t-2*scale,length,4*scale,active and tocolor(0,0,0,75) or tocolor(255,255,255,70))
+    dxDrawRectangle(x,t-2*scale,length,4*scale,(active and not ui.classic()) and tocolor(0,0,0,75) or tocolor(255,255,255,70))
     if fill>0 then dxDrawRectangle(x,t-2*scale,fill,4*scale,ink) end
     dxDrawRectangle(x+fill-5*scale,t-8*scale,10*scale,16*scale,ink)
 end
@@ -404,13 +404,13 @@ local function renderPanel()
             drawSpeed(item[1],left,y)
             y=y+sliderExtra
         elseif item[2]=="fov" then
-            ui.label(item[1],left+11,y,width-189,37,ui.white,1.14)
+            ui.label(item[1],left+11,y,width-189,37,ui.itemColor(),1.14)
             ui.slider("fov",left+width-168,y,112,A.view.fraction(),A.view.fov().."°",true)
         else
             local w=item.remove and width-45 or width
             local active=ui.button(item[2],"",left,y,w,37,"row")
             local right=item[3] and not item.remove
-            ui.label(item[1],left+11,y,w-(right and 103 or 22),37,active and ui.ink or ui.white,1.25)
+            ui.label(item[1],left+11,y,w-(right and 103 or 22),37,active and ui.ink or ui.itemColor(),1.25)
             if right then ui.label(tostring(item[3]),left+w-94,y,82,37,active and ui.ink or ui.gold,1.15,"right") end
             if item.remove then ui.button(item.remove,"×",left+width-39,y,39,37,"value") end
         end

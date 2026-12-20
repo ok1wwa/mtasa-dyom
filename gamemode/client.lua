@@ -68,6 +68,7 @@ local function submit()
 end
 
 local function login()
+    x=ui.panelLeft(354)-16   -- the menu style's place for the box (placeLogin follows a later switch)
     local name=readName()
     remember,registering,reveal=name~="",false,false
     input=guiGetInputMode()
@@ -244,7 +245,18 @@ addEventHandler("onClientPlayerDamage",localPlayer,function() if page then cance
 local white,gold,soft=ui.white,ui.gold,ui.soft
 local label,button,drawPanel,backButton=ui.label,ui.button,ui.panel,ui.back
 
+-- The login box follows the menu style (classic: at the left of the screen); its edit boxes move with it.
+local function placeLogin()
+    local left=ui.panelLeft(354)-16
+    if left==x then return end
+    x=left
+    for i,field in ipairs(fields) do
+        if isElement(field) then guiSetPosition(field,(x+28)*scale,(y+109+(i-1)*67)*scale,false) end
+    end
+end
+
 local function drawLogin()
+    placeLogin()
     drawPanel(354,loginHeight,150)
     ui.title(registering and tr("Create account","Utwórz konto") or tr("Sign in","Zaloguj się"),
         x+24,y+6,338)
@@ -514,9 +526,26 @@ addEventHandler("onClientRender",root,function()
     ui.begin(buttons)
     dxDrawRectangle(0,0,sw,sh,tocolor(5,5,6,54+math.floor(201*(P.opacity or 1))))
     if page=="login" then drawLogin() else drawMenu() end
+    -- bottom left: switch between the modern and the classic DYOM look (the same setting as Settings > Menu style)
+    if not invitation and not blocked() then
+        local classic=ui.classic()
+        button("styleSwitch",classic and tr("Modern style","Styl nowoczesny") or tr("Classic style","Styl klasyczny"),
+            14,ui.screenHeight-50,190,36,"row")
+        if classic then
+            ui.classicHelp({tr("Use the mouse to select.","Wybieraj myszą."),
+                page=="login" and tr("TAB Next field   ENTER Sign in","TAB Następne pole   ENTER Zaloguj")
+                    or page=="menu" and tr("Pick an option to continue.","Wybierz opcję.")
+                    or tr("ESC Back","ESC Wróć")})
+        end
+    end
 end)
 
 local function choose(id)
+    if id=="styleSwitch" then
+        dyomInterfaceClick()
+        DyomEditorApi.setStyle(DyomEditorApi.style()=="classic" and "modern" or "classic")
+        return
+    end
     if busy then return end
     -- Apply the click preference before playing feedback for its own button.
     if page=="sounds" and not invitation and id~="back" then

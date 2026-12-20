@@ -184,7 +184,7 @@ function L.draw()
         local top=y+130+(i-1)*40
         local selected=b.picking and b.player==row or b.selected==row
         local active=ui.button({item=row},"",x,top,w,36,selected and "selected" or "row")
-        local color=active and ui.ink or ui.white
+        local color=active and ui.ink or ui.itemColor()
         ui.label(b.picking and playerName(row) or row.name,x+8,top,b.picking and w-16 or 236,36,color,1.1)
         if not b.picking then
             ui.label(row.error and tr("Error","Błąd") or row.author or "?",x+248,top,w-256,36,
