@@ -19,10 +19,14 @@ function DyomActorPanel.create(parent,scale,options)
         if not panel.loading then panel.dirty=true end
     end
     local function enableClothes(model)
-        local enabled=model==0 and not panel.customModel
+        local enabled=tonumber(model)==0 and not panel.customModel
         local row=panel.fields.clothes
         guiSetEnabled(row.control,enabled)
         guiSetEnabled(row.item,enabled)
+        local alpha=enabled and 1 or 0.4
+        guiSetAlpha(row.label,alpha)
+        guiSetAlpha(row.control,alpha)
+        guiSetAlpha(row.item,alpha)
     end
     -- "Changed" means the fields differ from the actor: a field changed back, or the same value chosen again,
     -- is not a change (an Apply prompt came up for changes that were already applied)

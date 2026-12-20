@@ -82,9 +82,17 @@ assert(panel.dirty and panel.draft.block=="DANCING" and panel.draft.anim=="dance
 assert(panel.read().anim=="dance_loop" and actor.block=="PED" and actor.anim=="IDLE")
 panel.load(actor)
 local clothes=panel.fields.clothes
-assert(not clothes.control.enabled and not clothes.item.enabled)
+local function checkClothing(enabled)
+    assert(clothes.control.enabled==enabled and clothes.item.enabled==enabled)
+    for _,widget in ipairs({clothes.label,clothes.control,clothes.item}) do
+        assert(widget.alpha==(enabled and 1 or 0.4))
+    end
+end
+checkClothing(false)
+panel.setSkin(0,"custom")
+checkClothing(false)
 panel.setSkin(0)
-assert(clothes.control.enabled and clothes.item.enabled)
+checkClothing(true)
 guiComboBoxSetSelected(clothes.item,1)
 fire(clothes.item,"onClientGUIComboBoxAccepted")
 assert(panel.draft.clothes=="0,tex0,model;2,jeansdenim,jeans;3,sneakerbincblk,sneaker" and panel.read().clothes==panel.draft.clothes and not actor.clothes)
@@ -115,6 +123,7 @@ assert(panel.fields.special==nil and panel.fields.bar.height==30)
 actor.special="Emmet"
 assert(panel.read().special==nil)
 panel.setSkin(47)
+checkClothing(false)
 assert(panel.read().special=="None")
 panel.load(actor)
 guiComboBoxSetSelected(panel.fields.vehicle.control,1)
