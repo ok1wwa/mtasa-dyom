@@ -663,6 +663,44 @@ world.vehicle={car}
 assert(live==0)
 print("Replay helicopter skips car ignition and engine loop.")
 
+-- A tank's visual proxy must never become a second vehicle track.
+local proxy={x=3,model=22001}
+world.vehicle={car,proxy}
+DyomRhino={isVisual=function(e) return e==proxy end, originalAlpha=getElementAlpha}
+local variant="red"
+local released=false
+DyomMissionModels={
+    base=function(e) return e==car and 411 or getElementModel(e) end,
+    captureVehicle=function(_,e) assert(e==car); return variant end,
+    replayVehicle=function(p,_,f)
+        p.vehicleSlots=p.vehicleSlots or {}
+        return {id=f.variant=="red" and 25001 or 25002}
+    end,
+    releaseReplay=function() released=true end
+}
+now=10800
+startRecording()
+now,variant=10850,"blue"
+handlers.onClientPedsProcessed()
+now=10950
+handlers["dyom:ended"]()
+local recorded=R.clip.tracks[2]
+assert(#R.clip.tracks==2 and recorded[1].model==411 and recorded[1].variant=="red")
+assert(recorded[2].variant=="blue" and select(3,R.at(recorded,25))==0)
+R.play()
+handlers.onClientPreRender(10)
+local firstCar=R.playing.elements[2]
+assert(firstCar.model==25001)
+handlers.onClientPreRender(60)
+assert(firstCar.deleted and R.playing.elements[2].model==25002)
+R.seek(0)
+handlers.onClientPreRender(0)
+assert(R.playing.elements[2].model==25001)
+R.stop()
+assert(released and live==0)
+world.vehicle,DyomMissionModels,DyomRhino={car},nil,nil
+print("Replay records only logical cars and recreates variants after a seek.")
+
 -- Mission tracks restore their offset on seek, independently of other replay sounds.
 DyomAudio={isYoutube=function(url) return url:find("youtube",1,true)~=nil end}
 local audio={url="mission_asset_cache/abcd.ogg",sound={},loop=true}

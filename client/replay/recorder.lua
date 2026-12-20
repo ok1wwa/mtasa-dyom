@@ -78,6 +78,7 @@ local function sample(only,t)
     clip.duration = t
     local dim = getElementDimension(localPlayer)
     local function capture(e,kind, options)
+        if kind=="vehicle" and DyomRhino and DyomRhino.isVisual(e) then return end
         if kind~="rocket" and getElementDimension(e) ~= dim then return end
         local x,y,z = getElementPosition(e)
         if not x then return end
@@ -92,7 +93,7 @@ local function sample(only,t)
         local model=kind=="rocket" and 345 or DyomMissionModels and DyomMissionModels.base(e) or getElementModel(e)
         local f = {t=t,x=x,y=y,z=z,rx=rx or 0,ry=ry or 0,rz=rz or 0,model=model,
             interior=kind=="rocket" and s.rockets[e] or getElementInterior(e),
-            alpha=kind=="rocket" and 255 or getElementAlpha(e),shot=s.shot or false}
+            alpha=kind=="rocket" and 255 or DyomRhino and DyomRhino.originalAlpha(e) or getElementAlpha(e),shot=s.shot or false}
         if kind == "rocket" then
             -- Object 345 follows the sampled tangent, even before GTA updates projectile rotation.
             local track=clip.tracks[id]
@@ -105,6 +106,8 @@ local function sample(only,t)
                 if prev and #track==1 then prev.rx,prev.ry,prev.rz=f.rx,f.ry,f.rz end
             elseif prev then f.rx,f.ry,f.rz=prev.rx,prev.ry,prev.rz end
         elseif kind == "vehicle" then
+            if DyomMissionModels then f.variant=DyomMissionModels.captureVehicle(clip,e) end
+            if model==432 then f.yaw,f.pitch=getVehicleTurretPosition(e) end
             f.engine,f.lights = getVehicleEngineState(e),getVehicleOverrideLights(e)
             f.broken = s.wrecks[e] or isVehicleBlown(e) or false
             local track=clip.tracks[id]

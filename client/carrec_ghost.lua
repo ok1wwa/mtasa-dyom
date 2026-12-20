@@ -86,12 +86,13 @@ local function ghostVehicle(row, interior, decoded, points, loop, speed, scale, 
     local x, y, z = row.x, row.y, row.z
     if decoded then x, y, z = decoded.frames[1][2], decoded.frames[1][3], decoded.frames[1][4]
     elseif points then x, y, z = points[1][1], points[1][2], points[1][3] end
-    local vehicle = createVehicle(DyomMissionModels.id("vehicles",row.model,row.customModel), x, y, z)
+    local vehicle = createVehicle(row.model, x, y, z)
     if not vehicle then return end
     placeInWorld(vehicle, interior)
     setVehicleColor(vehicle, 120, 200, 255, 120, 200, 255)
     setElementFrozen(vehicle, true)
     setVehicleDamageProof(vehicle, true)
+    if row.customModel then DyomMissionModels.carrecVehicle(vehicle,row) end
     local g = {kind = "vehicle", element = vehicle, decoded = decoded, loop = loop, scale = scale, t0 = getTickCount(), speed = speed,
         base = getElementDistanceFromCentreOfMassToBaseOfModel(vehicle) or 0.6}
     if points then g.poly, g.cum = polyline(points, loop) end

@@ -6,15 +6,18 @@ local function remove(p,id)
     p.elements[id],p.last[id],p.poses[id] = nil,nil,nil
 end
 
-local function spawn(kind,f)
+local function spawn(p,kind,f)
     local create = kind=="vehicle" and createVehicle or (kind=="object" or kind=="rocket" or kind=="pickup") and createObject or createPed
-    local e = create(f.model,f.x,f.y,f.z)
+    local slot = kind=="vehicle" and f.variant and DyomMissionModels.replayVehicle(p,R.clip,f)
+    local model = slot and not slot.rhino and slot.id or f.model
+    local e = create(model,f.x,f.y,f.z)
+    if not e and model~=f.model then e=create(f.model,f.x,f.y,f.z) end
     if not e then return end
     setElementDimension(e,getElementDimension(localPlayer))
     setElementCollisionsEnabled(e,false)
     setElementFrozen(e,true)
     if kind=="vehicle" then setVehicleDamageProof(e,true) end
-    return e
+    return e,slot
 end
 
 local function dress(e,look)
@@ -103,9 +106,11 @@ local function update(p,id,track)
     local a,b,k = R.at(track,p.time)
     if not a then return remove(p,id) end
     local e,old = p.elements[id],p.last[id]
-    if not isElement(e) or old.model ~= a.model or (old.broken and not a.broken) then
+    local slot
+    if not isElement(e) or old.model ~= a.model or old.variant ~= a.variant or (old.broken and not a.broken) then
         remove(p,id)
-        e,old = spawn(track.kind,a),nil
+        e,slot = spawn(p,track.kind,a)
+        old = nil
         if not e then return end
         p.elements[id] = e
         if (track.kind=="player" or track.kind=="ped") and isElement(p.light) then
@@ -149,7 +154,7 @@ local function update(p,id,track)
     if old ~= a then
         if a.look and (not old or old.look~=a.look) then dress(e,a.look) end
         setElementInterior(e,a.interior)
-        setElementAlpha(e,a.alpha)
+        if not old or old.alpha~=a.alpha then setElementAlpha(e,a.alpha) end
         if track.kind=="object" and a.sx then
             setObjectScale(e,a.sx,a.sy,a.sz)
         elseif track.kind=="vehicle" then
@@ -162,6 +167,8 @@ local function update(p,id,track)
             setVehicleEngineState(e,a.engine and not a.broken)
             setVehicleOverrideLights(e,a.lights)
             if not a.broken then setVehicleColor(e,a.c1,a.c2,a.c3,a.c4) end
+            if slot and slot.rhino and not a.broken then DyomMissionModels.replayTank(e,slot) end
+            if a.model==432 and a.yaw and a.pitch then setVehicleTurretPosition(e,a.yaw,a.pitch) end
         end
         p.last[id] = a
     end
@@ -268,6 +275,7 @@ function R.stop(interrupted)
     removeEventHandler("onClientPreRender",root,render)
     removeEventHandler("onClientKey",root,R.key)
     for id in pairs(p.elements) do remove(p,id) end
+    if p.vehicleSlots then DyomMissionModels.releaseReplay(p) end
     setCameraInterior(p.interior)
     if isElement(p.subject) then setCameraTarget(p.subject) else setCameraMatrix(unpack(p.matrix)) end
     setElementAlpha(localPlayer,p.alpha)

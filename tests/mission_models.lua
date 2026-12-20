@@ -288,6 +288,10 @@ drain()
 events["dyom:assetsReady"](42,{})
 renderRhino()
 local t34,tiger=skins[car],skins[other]
+local clip={}
+local key=M.captureVehicle(clip,car)
+assert(clip.vehicleModels[key].id=="432_t34" and DyomRhino.isVisual(t34))
+assert(DyomRhino.originalAlpha(car)==210)
 assert(car.model==432 and other.model==432 and not skins[traffic])
 assert(t34.model~=tiger.model and t34.proof and t34.locked and t34.collisions==false)
 -- The T-34 mesh can be displaced even if all its wheel pivots are in bounds.
@@ -352,3 +356,25 @@ events["dyom:ended"]()
 frames(2)
 assert(not next(allocated))
 print("Native Rhino physics ID, skin isolation, wheels, turret, streaming and fallback passed.")
+
+local spec={model=411,customModel="411_red"}
+local preview={model=411}
+local pendingRow={id=spec.customModel,txd="delayed",dff="red.dff"}
+DyomMissionAssets.fetch=function(token,cb)
+    if token=="delayed" then delayed=cb else cb(token) end
+end
+M.load("vehicles",pendingRow,411,function() end)
+M.carrecVehicle(preview,spec)
+assert(preview.model==411)
+delayed("red.txd")
+local allocatedRed=preview.model
+assert(allocatedRed>20000)
+preview.model,source=411,preview
+events.onClientElementStreamIn()
+assert(preview.model==allocatedRed)
+M.unbindVehicle(preview)
+assert(preview.model==411)
+M.release()
+frames(2)
+assert(not next(allocated))
+print("Carrec late load, re-stream and cleanup passed.")

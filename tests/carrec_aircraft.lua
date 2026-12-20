@@ -118,3 +118,12 @@ clock=nil
 events.onClientPreRender()
 assert(copies[1].gone and copies[2].gone)
 print("Live recording shows only other vehicles, respects pause and holds non-looping endpoints.")
+
+function DyomMissionModels.carrecVehicle(e,row) e.variant=row.customModel end
+other.customModel,third.customModel="520_red","520_blue"
+copies,clock={},100
+events.onClientPreRender()
+assert(copies[1].variant=="520_red" and copies[2].variant=="520_blue")
+clock=nil
+events.onClientPreRender()
+print("Carrec live ghosts preserve direct and objective vehicle variants.")

@@ -156,3 +156,15 @@ for _,model in ipairs({425,447}) do
     assert(saved.aircraft==model and #saved.shots==1 and saved.shots[1].y==60)
 end
 print("Aircraft recording, paired rockets and draft ghost preview passed.")
+
+local bound
+DyomMissionModels={
+    carrecVehicle=function(e,spec) assert(e==vehicle); bound=spec.customModel end,
+    unbindVehicle=function(e) assert(e==vehicle); bound=nil end,
+}
+assert(dyomStartVehicleRecord({model=411,customModel="411_blue"}))
+events["dyom:recReady"](vehicle)
+assert(bound=="411_blue")
+dyomStopVehicleRecord()
+assert(not bound)
+print("Carrec applies the selected variant to the recording car and releases it on cancel.")

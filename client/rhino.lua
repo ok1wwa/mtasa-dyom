@@ -4,6 +4,7 @@
 DyomRhino = {}
 local R = DyomRhino
 local models, skins, pending = {}, {}, {}
+local visuals = {}
 local turretParts = {"misc_a", "misc_b", "misc_c"}
 
 function R.register(id, variant)
@@ -60,6 +61,17 @@ addEventHandler("onClientElementModelChange", root, queue)
 -- The stock front seat can extend beyond a shorter hull. Hide only the
 -- seated driver, preserving their previous alpha across changes of tank.
 local hidden = {}
+-- Record a single logical tank and its original opacity. The attached
+-- visual is temporary and its local model ID expires after the mission.
+function R.isVisual(vehicle)
+    return visuals[vehicle]
+end
+
+function R.originalAlpha(e)
+    local state = skins[e] or hidden[e]
+    return state and state.alpha or getElementAlpha(e)
+end
+
 local function driverFor(skin, driver)
     local old = skin.driver
     if old and old ~= driver and hidden[old] and hidden[old].owner == skin then
@@ -82,6 +94,7 @@ function R.remove(tank)
     local skin = skins[tank]
     if not skin then return end
     skins[tank] = nil
+    visuals[skin.vehicle] = nil
     driverFor(skin, nil)
     if isElement(tank) then setElementAlpha(tank, skin.alpha) end
     if isElement(skin.vehicle) then destroyElement(skin.vehicle) end
@@ -111,6 +124,7 @@ function R.apply(tank, id)
         destroyElement(vehicle)
         return false
     end
+    visuals[vehicle] = true
     skins[tank] = {vehicle=vehicle, alpha=getElementAlpha(tank)}
     pending[vehicle] = true
     return true

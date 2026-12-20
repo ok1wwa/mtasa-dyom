@@ -398,7 +398,7 @@ function dyomInspectorRecordRoute(title,row,result,isRouteObj,onApply,fail)
   local car = dyomGetTrackedVehicle and dyomGetTrackedVehicle(result.target)
   if not car then return fail("Place Vehicle ID " .. tostring(result.target) .. " first.") end
   spec = {
-   model=car.model, x=car.x, y=car.y, z=car.z, rot=car.rot,
+   model=car.model, customModel=car.customModel, x=car.x, y=car.y, z=car.z, rot=car.rot,
    interior=car.interior, paintPrimary=car.paintPrimary,
    paintSecondary=car.paintSecondary, paintjob=car.paintjob, rims=car.rims,
    paintPrimaryHex=car.paintPrimaryHex,paintSecondaryHex=car.paintSecondaryHex,
@@ -419,6 +419,8 @@ function dyomInspectorRecordRoute(title,row,result,isRouteObj,onApply,fail)
    paintPrimaryHex=row.paintPrimaryHex,paintSecondaryHex=row.paintSecondaryHex,
    headlightHex=row.headlightHex,upgrades=row.upgrades,plateText=row.plateText,
   }
+  spec.customModel=result.customModel
+  if spec.customModel==nil and spec.model==row.model then spec.customModel=row.customModel end
  end
  if not C.canRecordModel(spec.model) then return fail("This vehicle model does not support route recording.") end
  cancelActive = nil

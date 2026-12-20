@@ -240,6 +240,7 @@ local function finishSession(resultString, notifyServer)
     local s = session
     if not s then return end
     stopPreview(s)
+    if s.vehicle and s.spec.customModel then DyomMissionModels.unbindVehicle(s.vehicle) end
     session = nil
 
     toggleControl("enter_exit", s.enterExitEnabled)
@@ -305,6 +306,7 @@ addEvent("dyom:recReady", true)
 addEventHandler("dyom:recReady", resourceRoot, function(vehicle)
     if not session then return end
     session.vehicle = vehicle
+    if session.spec.customModel then DyomMissionModels.carrecVehicle(vehicle,session.spec) end
     session.rhino = tonumber(session.spec.model) == C.RHINO
     local model = tonumber(session.spec.model)
     session.aircraft = C.isArmedAircraft(model) and model or nil
