@@ -24,8 +24,8 @@ local function exercise(w,h,pl)
     function getElementDimension() return 101 end
     function getElementPosition() return x,y,z end
     function setElementPosition(_,a,b,c) x,y,z=a,b,c end
-    function getElementRotation() return 0,0,45 end
     local heading,block,anim
+    function getElementRotation() return 0,0,heading or 45 end
     function setElementRotation(_,_,_,angle,_,fix) assert(fix); heading=angle end
     function getPedAnimation() return block,anim end
     function setPedAnimation(_,b,a) block,anim=b,a; return true end
@@ -279,6 +279,24 @@ local function exercise(w,h,pl)
     click("Movement","Poruszanie")
     click("No clip")
     assert(not cursor and not collisions and T.state.god and not clouds and fog)
+    -- Same turn after 80 ms at different frame rates, including the
+    -- zero-speed midpoint where the flight animation must stay active.
+    for _,ms in ipairs({10,20,40}) do
+        T.fly("fly")
+        heading=355
+        lookX,lookY,lookZ=0,1,0
+        keys.w=true
+        emit("onClientPreRender",ms)
+        assert(heading==0 and vy>0,"turn across north by the short arc")
+        keys.w,keys.s=nil,true
+        for i=1,80/ms do emit("onClientPreRender",ms) end
+        assert(math.abs(vy)<1e-6 and anim and heading==288)
+        for i=1,120/ms do emit("onClientPreRender",ms) end
+        assert(heading==180 and math.abs(vy*50+T.speed)<1e-6)
+        keys.s=nil
+        emit("onClientPreRender",ms)
+        assert(vx==0 and vy==0 and vz==0 and not anim)
+    end
     -- Compare both movement paths in units of the configured flight speed.
     for _,mode in ipairs({"fly","noclip"}) do
         T.fly(mode)
@@ -287,7 +305,7 @@ local function exercise(w,h,pl)
             local ox,oy,oz=x,y,z
             lookX,lookY,lookZ=ax,ay,az
             keys[key]=true
-            emit("onClientPreRender",50)
+            for i=1,mode=="fly" and 4 or 1 do emit("onClientPreRender",50) end
             keys[key]=nil
             local a,b,c,k=vx,vy,vz,T.speed/50
             if mode=="noclip" then a,b,c,k=x-ox,y-oy,z-oz,T.speed*0.05 end

@@ -218,13 +218,40 @@ function T.fly(mode)
     end
     if mode=="noclip" then setElementCollisionsEnabled(localPlayer,false) end
 end
+-- Steer the model along the short arc and blend the requested direction
+-- separately so a reversal brakes through zero instead of looping sideways.
+local function steerFlight(dx,dy,dz,ms)
+    if dx*dx+dy*dy>1e-8 then
+        local _,_,yaw=getElementRotation(localPlayer)
+        local target=math.deg(math.atan2(-dx,dy))
+        local delta=(target-yaw+180)%360-180
+        local limit=900*ms/1000
+        setElementRotation(localPlayer,0,0,(yaw+math.max(-limit,math.min(limit,delta)))%360,"default",true)
+    end
+    if flight.dx then
+        local x,y,z=dx-flight.dx,dy-flight.dy,dz-flight.dz
+        local distance=math.sqrt(x*x+y*y+z*z)
+        local step=ms/80 -- 160 ms for a full reversal, independent of speed
+        if distance>step then
+            local t=step/distance
+            dx,dy,dz=flight.dx+x*t,flight.dy+y*t,flight.dz+z*t
+        end
+    end
+    flight.dx,flight.dy,flight.dz=dx,dy,dz
+    return dx,dy,dz
+end
+
 local function axis(pos,neg) return (getKeyState(pos) and 1 or 0)-(getKeyState(neg) and 1 or 0) end
 addEventHandler("onClientPreRender",root,function(ms)
     if landing then updateLanding(ms) end
     if not flight then return end
     if not T.available() or isPedInVehicle(localPlayer) or isPedWearingJetpack(localPlayer) then return T.fly(nil) end
-    if isElementFrozen(localPlayer) then return flightAnimation(false) end
+    if isElementFrozen(localPlayer) then
+        flight.dx=nil
+        return flightAnimation(false)
+    end
     local dx,dy,dz=0,0,0
+    local moving=false
     if not isCursorShowing() and not guiGetInputEnabled() and not isMTAWindowActive() and not dyomCameraBusy()
         and not isChatBoxInputActive() and not isPlayerMapVisible() and not A.placing() and not L.blocked() then
         local x,y,z,lx,ly,lz=getCameraMatrix()
@@ -238,8 +265,14 @@ addEventHandler("onClientPreRender",root,function(ms)
         dx,dy=f*fx+r*flight.rightX,f*fy+r*flight.rightY
         dz=f*fz+axis("space","lctrl")
         local speed=math.min(T.maxSpeed,T.speed*(getKeyState("lshift") and 4 or getKeyState("lalt") and 0.25 or 1))
-        local scale=speed/math.max(1,math.sqrt(dx*dx+dy*dy+dz*dz))
+        local magnitude=math.sqrt(dx*dx+dy*dy+dz*dz)
+        moving=magnitude>1e-6
+        local scale=1/math.max(1,magnitude)
         dx,dy,dz=dx*scale,dy*scale,dz*scale
+        if moving and T.state.fly=="fly" then
+            dx,dy,dz=steerFlight(dx,dy,dz,math.min(ms,50))
+        end
+        dx,dy,dz=dx*speed,dy*speed,dz*speed
     end
     if T.state.fly=="noclip" then
         local x,y,z=getElementPosition(localPlayer)
@@ -247,11 +280,9 @@ addEventHandler("onClientPreRender",root,function(ms)
         setElementPosition(localPlayer,x+dx*dt,y+dy*dt,z+dz*dt,false)
         setElementVelocity(localPlayer,0,0,0)
     else
-        if dx*dx+dy*dy>1e-8 then
-            setElementRotation(localPlayer,0,0,math.deg(math.atan2(-dx,dy))%360,"default",true)
-        end
+        if not moving then flight.dx=nil end
         dz=softDescent(dx,dy,dz,ms)
-        flightAnimation(dx*dx+dy*dy+dz*dz>1e-8)
+        flightAnimation(moving)
         setElementVelocity(localPlayer,dx/50,dy/50,dz/50)
     end
 end)
