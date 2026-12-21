@@ -58,7 +58,7 @@ assert(DyomSounds.volume("checkpoint")==50 and DyomSounds.setVolume("checkpoint"
 file.volume_hover="invalid"
 file.volume_openEditor="-5"
 file.volume_missionSaved="111"
-for _,key in ipairs({"f1","f3","f4","f7","f8","mouse1","escape","invalid"}) do
+for _,key in ipairs({"F1","F2","F3","F4","F7","F8","F11","f1","f3","f4","f7","f8","mouse1","escape","invalid"}) do
     assert(not api.setMenuKey(key) and binds.u)
 end
 local toggled=false
@@ -69,7 +69,7 @@ assert(not api.setMenuKey("2") and not api.setToolsKey("2"))
 assert(toggled and not api.setMenuKey("r") and not api.setToolsKey("r"))
 assert(binds.f2 and not api.setMenuKey("f2"))
 assert(not api.setToolsKey("f3") and not api.setToolsKey("u"))
-assert(api.setToolsKey("f5") and binds.f5 and not binds.f2)
+assert(api.setToolsKey("F5") and binds.f5 and not binds.f2)
 assert(api.setMenuKey("k") and binds.k and not binds.u)
 commands.dyomexitkey("dyomexitkey","n")
 assert(not api.setMenuKey("n") and api.menuKey()=="k")
@@ -102,21 +102,26 @@ DyomHome={returnToMenu=function() action="home" end}
 DyomTools={toggle=function() action="tools" end,beforeTest=function() action="test" end}
 function executeCommandHandler(command) action=command end
 DyomLayout.blocked=function() return true end
-binds.f2("f2"); assert(action=="home")
-binds.f1("f1"); assert(action=="tools")
+binds.f2("F2"); assert(action=="home")
+binds.f1("F1"); assert(action=="tools")
 editor.active=true
-binds.f3("f3"); assert(action=="tools")
-binds.f4("f4"); assert(action=="test")
+binds.f3("F3"); assert(action=="tools")
+binds.f4("F4"); assert(action=="test")
 editor.testing=true
 dyomInputUses=function(k) return k=="f3" end
-binds.f3("f3"); assert(action=="test")
+binds.f3("F3"); assert(action=="test")
 dyomInputUses=no
-binds.f3("f3"); assert(action=="exitmission")
-binds.f4("f4"); assert(action=="exitmission")
+binds.f3("F3"); assert(action=="exitmission")
+binds.f4("F4"); assert(action=="exitmission")
 isChatBoxInputActive=function() return true end
-binds.f2("f2"); assert(action=="exitmission")
+binds.f2("F2"); assert(action=="exitmission")
+for _,key in ipairs({"F5","F6","F9","F10","F12"}) do
+    assert(api.setMenuKey(key) and api.menuKey()==key:lower())
+end
+file.menuKey="F6"
 file.toolsKey="2"
 api=loadEditor()
+assert(api.menuKey()=="f6" and binds.f6)
 assert(api.toolsKey()=="f1" and file.toolsKey=="f1" and api.shortcut("homeKey")=="f2")
 assert(api.shortcut("testKey")=="f4" and api.shortcut("exitKey")=="f3")
 file.homeKey="invalid"
@@ -147,10 +152,10 @@ one("1"); assert(cursor)
 assert(binds.f3 and binds.f4 and not binds.f5 and not binds.f6)
 action=nil
 DyomLayout.blocked=function() return true end
-binds.f4("f4"); assert(not action and cursor)
-binds.f3("f3"); assert(action=="test")
+binds.f4("F4"); assert(not action and cursor)
+binds.f3("F3"); assert(action=="test")
 editor.testing=true
-binds.f4("f4"); assert(action=="exitmission")
+binds.f4("F4"); assert(action=="exitmission")
 editor.testing=false
 control=nil
 one("1"); assert(not cursor)

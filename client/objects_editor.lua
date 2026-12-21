@@ -479,7 +479,7 @@ addEventHandler("onClientKey", root, function(key, down)
         cancelEvent()
         -- Keep the GUI hidden through key/button release so Move cannot fire again.
         if s.editIndex then s.confirmKey = key else placeCurrentObject() end
-    elseif key == "mouse2" or key == dyomEditorMenuKey() or key == "backspace" then
+    elseif key == "mouse2" or key:lower() == dyomEditorMenuKey() or key == "backspace" then
         cancelEvent()
         finishMapEditor(false)
     elseif key == "g" then

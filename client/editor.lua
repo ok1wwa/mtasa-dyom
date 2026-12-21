@@ -3530,13 +3530,14 @@ do
         testKey=function() if editor.active and not editor.testing then testMission() end end,
         exitKey=function() if editor.testing then executeCommandHandler("exitmission") end end
     }
+    -- MTA sends "F1" etc. to callbacks, while preferences use lowercase.
     local function allowed(key)
         return type(key)=="string" and key~="" and not reservedMenuKeys[key] and not key:match("^mouse")
     end
     local function handler(action)
         return function(key)
             if isMTAWindowActive() or isChatBoxInputActive() or guiGetInputEnabled()
-                or (dyomInputUses and dyomInputUses(key)) then return end
+                or (dyomInputUses and dyomInputUses(key:lower())) then return end
             action()
         end
     end
@@ -3547,7 +3548,7 @@ do
     local function restore()
         local saved,used={},{}
         for id,default in pairs(keys) do
-            local key=getPreference(id) or default
+            local key=(getPreference(id) or default):lower()
             -- Migrate an old shortcut on 2 without dropping the other bindings.
             if (key~="2" and not allowed(key)) or used[key] then return false end
             saved[id],used[key]=key,id
@@ -3575,6 +3576,7 @@ do
     end
 
     function editor.setShortcut(id,key)
+        if type(key)=="string" then key=key:lower() end
         if not callbacks[id] or not allowed(key) then return false end
         if key~=keys[id] then
             for _,used in pairs(keys) do if key==used then return false end end
@@ -3586,7 +3588,7 @@ do
     end
 end
 addCommandHandler("dyomexitkey",function(_,key)
-    local ok,saved=editor.setShortcut("exitKey",key and key:lower())
+    local ok,saved=editor.setShortcut("exitKey",key)
     if not ok then return say("Usage: /dyomexitkey <key>. Choose an unused key.") end
     say("Mission exit key: "..keys.exitKey:upper()..(saved and "" or " (not saved)"))
 end)

@@ -506,7 +506,7 @@ addEventHandler("onClientCursorMove",root,function(_,_,x)
 end)
 addEventHandler("onClientKey",root,function(key,down)
     if not session or not down or isMTAWindowActive() then return end
-    if key == "escape" or (not session.typing and key == dyomEditorMenuKey()) then
+    if key == "escape" or (not session.typing and key:lower() == dyomEditorMenuKey()) then
         P.close()
         cancelEvent()
     elseif session.workshopLeft and (key=="mouse_wheel_up" or key=="mouse_wheel_down") then

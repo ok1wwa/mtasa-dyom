@@ -301,6 +301,10 @@ local held,centered
 function getKeyState(key) return key==held end
 function setCursorPosition(x,y) centered=x==640 and y==360 end
 dyomCancelObjectEditor()
+function dyomEditorMenuKey() return "f10" end
+click("Move")
+fire(root,"onClientKey","F10",true)
+assert(not dyomObjectEditorBusy())
 for _,key in ipairs({"mouse1","enter","num_enter"}) do
     centered=false
     click("Move")

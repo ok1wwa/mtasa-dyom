@@ -165,6 +165,8 @@ DyomMissionModels={
 assert(dyomStartVehicleRecord({model=411,customModel="411_blue"}))
 events["dyom:recReady"](vehicle)
 assert(bound=="411_blue")
-dyomStopVehicleRecord()
-assert(not bound)
+function dyomEditorMenuKey() return "f6" end
+cancelled=false
+events.onClientKey("F6",true)
+assert(cancelled and not bound and not dyomCarrecBusy())
 print("Carrec applies the selected variant to the recording car and releases it on cancel.")

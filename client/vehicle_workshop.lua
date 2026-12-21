@@ -320,7 +320,7 @@ end)
 
 addEventHandler("onClientKey",root,function(key,down)
     if not workshop or not down or isMTAWindowActive() then return end
-    if key==dyomEditorMenuKey() then
+    if key:lower()==dyomEditorMenuKey() then
         cancelEvent()
         if dyomColorPickerOpen() then dyomCloseVehicleColorPicker(false)
         else closeWorkshop(false) end

@@ -435,7 +435,7 @@ addEventHandler("onClientKey", root, function(key, down)
     elseif key == "backspace" then
         cancelEvent()
         resetRecording()
-    elseif key == dyomEditorMenuKey() then
+    elseif key:lower() == dyomEditorMenuKey() then
         cancelEvent()
         say("Recording cancelled.")
         finishSession(nil, true)
