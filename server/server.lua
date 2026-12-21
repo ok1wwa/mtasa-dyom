@@ -13,6 +13,7 @@ local freeGlue = {}   -- [player] = vehicle the player glued themselves to (key 
 local INVITE_TIMEOUT_MS = 60000
 local invitations, lobbies = {}, {}
 local inviteId = 0
+local LobbySkins = {catalogs=setmetatable({},{__mode="k"})}
 local legacySnow = {} -- per login, independent of the lobby a player joins
 
 setElementData(resourceRoot,"dyom:version",getResourceInfo(getThisResource(),"version"))
@@ -34,10 +35,11 @@ local function sendLobby(host,recipient)
             if row.joined then
                 number = number + 1
                 row.number = number
+                lobby.members[row.player].number = number
             end
         end
     end
-    local info=lobby and {host=host,key=lobby.key,name=lobby.name,randomSkins=lobby.randomSkins==true,
+    local info=lobby and {host=host,key=lobby.key,name=lobby.name,assignments=lobby.assignments,randomSkins=lobby.randomSkins==true,
         snowMode=legacySnow[host]==true} or false
     triggerClientEvent(recipient or host,"dyom:lobby",resourceRoot,rows,info,legacySnow[recipient or host]==true)
     if not recipient then
@@ -3133,7 +3135,7 @@ function beginObjective(s)
             -- DYOM's teleport also hands out a weapon and sets the health, for every player here
             eachParticipant(s,function(player)
                 if not isElement(player) or isPedDead(player) then return end
-                if (o.skin or -1) >= 0 and s.m.player.customModel then DyomData.remove(player,"dyom:missionModel") end
+                if (o.skin or -1) >= 0 and (s.m.player.customModel or type(s.guestSkins[player])=="table") then DyomData.remove(player,"dyom:missionModel") end
                 if (o.skin or -1) >= 0 and getElementModel(player) ~= o.skin then
                     setElementModel(player,o.skin)
                     if o.skin==0 then dressPlayer(s,player) end
@@ -3747,7 +3749,7 @@ end
 
 local function leaveGuest(s,p,restore,notify)
     Packages.clear(p,"run")
-    if s.m.player.customModel and isElement(p) then DyomData.remove(p,"dyom:missionModel") end
+    if (s.m.player.customModel or type(s.guestSkins[p])=="table") and isElement(p) then DyomData.remove(p,"dyom:missionModel") end
     if isElement(p) then DyomTrunk.setVariants(p,nil) end
     if s.pendingAssets then s.pendingAssets[p]=nil end
     revealGuest(s,p)
@@ -3843,7 +3845,9 @@ local function spawnParticipant(s,p,offset)
     local angle = math.rad(st.rot)
     local x,y = st.x + offset*math.cos(angle), st.y + offset*math.sin(angle)
     if st.int ~= 0 then x,y = st.x,st.y end
-    local skin = s.teleportSkin or s.guestSkins[p] or pl.skin
+    local pick = s.guestSkins[p]
+    local custom = type(pick)=="table" and pick.customModel or not pick and pl.customModel
+    local skin = s.teleportSkin or (type(pick)=="table" and 7 or pick) or pl.skin
     if not spawnPlayer(p,x,y,st.z,st.rot,skin,st.int,s.dim,getPlayerTeam(p) or nil) then
         return false,"Could not spawn a mission player."
     end
@@ -3851,9 +3855,9 @@ local function spawnParticipant(s,p,offset)
     local variants={s.dim,pl.customWeapon}
     for _,id in pairs(pl.equipmentVariants or {}) do variants[#variants+1]=id end
     DyomTrunk.setVariants(p,variants[2] and variants or nil)
-    if pl.customModel and not s.guestSkins[p] and not s.teleportSkin then
-        DyomData.set(p,"dyom:missionModel",{s.dim,pl.customModel,skin})
-    elseif pl.customModel then
+    if custom and not s.teleportSkin then
+        DyomData.set(p,"dyom:missionModel",{s.dim,custom,skin})
+    elseif custom or pl.customModel then
         DyomData.remove(p,"dyom:missionModel")
     end
     setElementFrozen(p,false)
@@ -3928,6 +3932,48 @@ function Assets.waiting(s)
     triggerClientEvent(audience(s),"dyom:assetsWaiting",resourceRoot,s.assetRun,names)
 end
 
+function LobbySkins.catalogKey(key)
+    if key==DyomCore.RANDOM_KEY or key:sub(1,7)=="legacy:" then return "legacy:" end
+    return key
+end
+
+-- Resolve fixed picks first, including the existing CJ fallback. Reserve all of
+-- them before drawing random skins without replacement, regardless of join order.
+function LobbySkins.resolve(lobby,participants,mission,randomAll)
+    local hostSkin=mission.player.skin
+    local result,draw,used = {},{},{[0]=true}
+    if hostSkin then used[hostSkin]=true end
+    for i,guest in ipairs(participants) do
+        local invite=lobby and lobby.members[guest]
+        local pick=randomAll and "random" or lobby and lobby.assignments[i+1] or invite and invite.skin
+        -- A host can start a Legacy mission from the library with a native
+        -- lobby still open. Never carry folder-specific assets across modes.
+        if type(pick)=="table" and (LobbySkins.catalogKey(lobby.key)=="legacy:")~=(mission.legacy==true) then pick=nil end
+        if pick=="random" then
+            draw[#draw+1]=guest
+        else
+            if not pick and (tonumber(hostSkin) or 0)==0 then
+                local own=getElementModel(guest)
+                if own and own~=0 then pick=own end
+            end
+            if pick then
+                result[guest]=pick
+                used[type(pick)=="table" and 7 or pick]=true
+            end
+        end
+    end
+    if #draw>0 then
+        local pool={}
+        for _,id in ipairs(getValidPedModels(false)) do
+            if not used[id] then pool[#pool+1]=id end
+        end
+        for _,guest in ipairs(draw) do
+            if #pool>0 then result[guest]=table.remove(pool,math.random(#pool)) end
+        end
+    end
+    return result
+end
+
 function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTest)
     if DyomGame.clearTools then DyomGame.clearTools(p) end
     local participants = {}
@@ -3938,11 +3984,6 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
     local lobby = lobbies[p]
     if lobby and not running[p] then
         table.sort(participants,function(a,b) return lobby.members[a].id < lobby.members[b].id end)
-    end
-    -- skins the partners picked in the lobby (the lobby is cleared below)
-    local chosenSkins = {}
-    if lobby then
-        for member,invite in pairs(lobby.members) do chosenSkins[member] = invite.skin end
     end
     local playerNumbers = {[p]=1}
     for i,guest in ipairs(participants) do
@@ -3956,18 +3997,20 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
         revealGuests(old)
         for _,guest in ipairs(old.members) do
             Packages.clear(guest,"run")
-            if old.m.player.customModel then DyomData.remove(guest,"dyom:missionModel") end
+            if old.m.player.customModel or type(old.guestSkins[guest])=="table" then DyomData.remove(guest,"dyom:missionModel") end
             DyomTrunk.setVariants(guest,nil)
             guests[guest] = nil
             DyomData.remove(guest,"dyom:incapacitated")
         end
         old.members = {}
         stopMission(p,false,true)
+    else
+        guestSkins = LobbySkins.resolve(lobby,participants,m,randomSkins)
     end
     clearLobby(p)
     -- Keep the resolved value on the run. Legacy missions may be cached and played by multiple hosts.
     local s = {snowMode=D.snowEnabled(m.snowMode,m.legacy,legacySnow[p]),
-        legacy=m.legacy,player=p,m=m,package=package or m.packageFolder and Packages.prepare(m),dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
+        legacy=m.legacy,player=p,m=m,package=package or Packages.prepare(m,guestSkins),dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
         members=participants,playerNumbers=playerNumbers,assignedCars={},guestPrevious=guestPrevious or {},guestSkins=guestSkins or {},
         hidden={},movementTick={},downed={},pickupDrops={},
         personalPickups=#participants > 0 or (point and point.personalPickups),pickupPointers={},followBoard={},followPassengers={},
@@ -3986,20 +4029,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
     s.cjOutfits=cjOutfits
     s.teleportSkin=point and point.teleportSkin
     running[p] = s
-    local skinPool = {}
-    if randomSkins then
-        for _,skin in ipairs(pedModels) do
-            if skin ~= 0 and skin ~= m.player.skin then skinPool[#skinPool+1] = skin end
-        end
-    end
     for _,guest in ipairs(s.members) do
-        if chosenSkins[guest] then s.guestSkins[guest] = chosenSkins[guest]   -- picked in the lobby: always theirs
-        elseif #skinPool > 0 then s.guestSkins[guest] = table.remove(skinPool,math.random(#skinPool))
-        elseif (tonumber(m.player.skin) or 0) == 0 then
-            -- the mission's player is CJ: partners keep their own skin rather than a row of CJs
-            local own = getElementModel(guest)
-            if own and own ~= 0 then s.guestSkins[guest] = own end
-        end
         removeInvite(guest)
         s.guestPrevious[guest] = s.guestPrevious[guest] or snapshot(guest)
         guests[guest] = s
@@ -4614,6 +4644,8 @@ end
 -- (e.g. while editing) must leave the current mission and files intact.
 function DyomCore.accountChanged(p)
     legacySnow[p]=nil
+    LobbySkins.catalogs[p]=nil
+    Packages.clear(p,"lobby")
     clearLobby(p)
     packageEditorKeys[p] = nil
     Packages.clear(p,"editor")
@@ -4937,8 +4969,56 @@ local function coopError(host,code,text)
     msg(host,text)
 end
 
+-- Lobby previews may read a published mission's actors only. Never change the
+-- editor's catalogue, base models or access to other package files.
+do
+    local catalogs=LobbySkins.catalogs
+    addEvent("dyom:scanLobbySkins",true)
+    DyomGame.on("dyom:scanLobbySkins",resourceRoot,function(key)
+        local p=client
+        if not lobbyAvailable(p) or (key~="legacy:" and not validLibraryKey(key)) then return end
+        local invite=invitations[p]
+        local lobby=lobbies[p] or invite and invite.accepted and invite.lobby
+        if lobby and LobbySkins.catalogKey(lobby.key)~=key then return end
+        local previous=catalogs[p]
+        local now=getTickCount()
+        if previous and (now-previous.at)%4294967296<800 then
+            return triggerClientEvent(p,"dyom:lobbyCatalog",resourceRoot,key,false,"Please refresh again in a moment.")
+        end
+        local catalog={at=now,key=key,models={}}
+        catalogs[p]=catalog
+        local rows,entries
+        if key=="legacy:" then
+            rows,entries=Packages.visuals(nil,false,nil,false,true)
+        else
+            local info=loadIndex()[key]
+            if type(info)=="table" and not info.hiddenLegacy and not info.missing and validLibraryKey(info.folder)
+                and fileExists(libraryMissionPath(info,key)) then
+                rows,entries=Packages.visuals(info.folder,false,nil,false,true)
+            end
+        end
+        Packages.grant(p,"lobby",rows and entries or {})
+        for _,row in ipairs(rows and rows.actors or {}) do
+            if not row.error then catalog.models[row.id]=true end
+        end
+        triggerClientEvent(p,"dyom:lobbyCatalog",resourceRoot,key,rows and rows.actors or false,
+            not rows and (entries or "No mission skins available.") or nil)
+    end)
+
+    function LobbySkins.validate(p,key,skin)
+        if skin=="random" or skin==false then return skin end
+        if type(skin)=="number" then
+            for _,id in ipairs(getValidPedModels(false)) do if id==skin then return id end end
+        elseif type(skin)=="table" then
+            local catalog=catalogs[p]
+            local id=D.assetName(skin.customModel)
+            if catalog and catalog.key==LobbySkins.catalogKey(key) and catalog.models[id] then return {customModel=id} end
+        end
+    end
+end
+
 addEvent("dyom:invite",true)
-DyomGame.on("dyom:invite",resourceRoot,function(key,guest,randomSkins)
+DyomGame.on("dyom:invite",resourceRoot,function(key,guest,randomSkins,assignments)
     local host = client
     if source ~= resourceRoot or not host or host == guest then return end
     if not lobbyAvailable(host) or not lobbyAvailable(guest) then return coopError(host,"unavailable","Both players must be available.") end
@@ -4955,8 +5035,14 @@ DyomGame.on("dyom:invite",resourceRoot,function(key,guest,randomSkins)
     if key == DyomCore.RANDOM_KEY and DyomLegacy and DyomLegacy.playRandom then m = {name="a random DYOM mission"}
     else m,reason = loadMission(key) end
     if not m then return coopError(host,"missing",reason or "Mission not found.") end
-    lobby = lobby or {key=key,name=m.name,members={}}
-    if type(randomSkins) == "boolean" then lobby.randomSkins = randomSkins end
+    if not lobby then
+        lobby={key=key,name=m.name,members={},randomSkins=randomSkins==true,assignments={}}
+        if type(assignments)=="table" then
+            for number=2,4 do
+                lobby.assignments[number]=LobbySkins.validate(host,key,assignments[number]) or nil
+            end
+        end
+    end
     lobbies[host] = lobby
     inviteId = inviteId + 1
     local invite = {id=inviteId,host=host,lobby=lobby}
@@ -5101,22 +5187,34 @@ DyomGame.on("dyom:snowMode",resourceRoot,function(enabled)
     end
 end)
 
--- A partner picks the skin they play in (false: the mission's choice, as before: random skins, their own skin
--- when the mission's player is CJ, or the mission's skin). Only a partner who has joined the lobby.
+-- Host settings follow mission player numbers. A guest's own choice follows
+-- that player and is suspended while a host override is in effect.
+addEvent("dyom:assignLobbySkin",true)
+DyomGame.on("dyom:assignLobbySkin",resourceRoot,function(number,skin)
+    local lobby=lobbies[client]
+    if not lobby then return end
+    if number=="reset" then
+        lobby.randomSkins,lobby.assignments=false,{}
+        for _,invite in pairs(lobby.members) do invite.skin=nil end
+    else
+        if lobby.randomSkins or (number~=2 and number~=3 and number~=4) then return end
+        local pick=LobbySkins.validate(client,lobby.key,skin)
+        if pick==nil then return sendLobby(client,client) end
+        lobby.assignments[number]=pick or nil
+    end
+    sendLobby(client)
+end)
+
 addEvent("dyom:lobbySkin",true)
 DyomGame.on("dyom:lobbySkin",resourceRoot,function(skin)
-    if source ~= resourceRoot or not client then return end
-    local invite = invitations[client]
-    if not invite or not invite.accepted or invite.host == client then return end
-    if skin ~= false then
-        local valid = false
-        if type(skin) == "number" then
-            for _,id in ipairs(getValidPedModels(false)) do if id == skin then valid = true; break end end
-        end
-        if not valid then return end
-    end
-    if invite.skin == (skin or nil) then return end
-    invite.skin = skin or nil
+    local invite=invitations[client]
+    if not invite or not invite.accepted then return end
+    local lobby=invite.lobby
+    if lobby.randomSkins or lobby.assignments[invite.number] then return end
+    local pick=LobbySkins.validate(client,lobby.key,skin)
+    if pick==nil then return sendLobby(invite.host,client) end
+    if invite.skin==(pick or nil) then return end
+    invite.skin=pick or nil
     sendLobby(invite.host)
 end)
 

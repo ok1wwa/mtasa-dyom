@@ -18,7 +18,7 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 ### Multiplayer
 
 - **Co-op lobby** – Join the same server, pick a saved mission and invite up to three friends. You can start once someone accepts. If the host leaves, the session ends for everyone.
-- **Random skins** – Give guests different looks while the host keeps the character chosen by the mission creator.
+- **Player skins** – Choose guest skins individually or randomize all guests in Co-op and DYOM Legacy. The host keeps the mission character.
 - **Vehicle assignments** – Put everyone in one car or assign up to four separate vehicles in a single objective.
 - **Shared checkpoints** – Everyone needs to reach a regular checkpoint. Passengers count too, and the game shows who's still on the way.
 - **Parallel objectives** – Split up so one player heads to the docks while another drives to the airport. The mission continues once both tasks are done. Solo players can tackle them in either order.

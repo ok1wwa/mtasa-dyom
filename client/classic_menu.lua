@@ -66,7 +66,7 @@ end
 -------------------------------------------------------------------------------
 local function windowOpen()
     local a = api()
-    return P.isOpen() or (DyomAnimationBrowser and DyomAnimationBrowser.isOpen())
+    return (DyomHome and DyomHome.legacyOpen and DyomHome.legacyOpen()) or P.isOpen() or (DyomAnimationBrowser and DyomAnimationBrowser.isOpen())
         or (DyomMissionPackageEditor and DyomMissionPackageEditor.isOpen())
         or (DyomPicker and DyomPicker.isOpen()) or (dyomVehicleWorkshopOpen and dyomVehicleWorkshopOpen())
         or (a and a.listOpen()) or false

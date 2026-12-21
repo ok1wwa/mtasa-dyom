@@ -88,6 +88,17 @@ See [server preferences](#server-preferences) for registration, language and spa
 - **Mission editor** opens the editor. F7 or `/dyom` opens or closes the editor. Its private dimension stays reserved during F3 tests. A session started from the editor returns there, a session started from the main menu returns to the menu. Use `/exitmission` to leave a mission.
 - A disconnected guest can sign back into the same account on the same device within 10 minutes and select **Rejoin**, or use `/dyomrejoin`. Log out from the main menu.
 
+## Co-op player skins
+
+Open **Player skins** in **Co-op**, **DYOM Legacy** or the editor’s `/dyomlegacy` window. The host keeps the mission character. You can set players 2–4 before sending invitations. Host settings follow the player numbers shown in the lobby.
+
+- **Mission default** lets the guest choose their own skin after joining. Without a choice they use the mission skin. When the mission uses CJ, a guest with a different skin keeps it.
+- **Random skin** draws a standard GTA skin at launch, excluding the host and skins already in use.
+- **Select skin** opens the actor browser with search, rotation and a 3D preview. For **Mission skins**, use matching DFF and TXD files in the selected mission’s `actors/` folder. Legacy uses the server’s shared `legacy/actors/` folder, including for random online missions. For example, add `legacy/actors/Guard.dff` and `legacy/actors/Guard.txd` and click **Refresh**.
+- A host assignment locks that player’s choice. **Random skins for guests** overrides all individual choices until you clear it. **Restore defaults** clears everyone’s choices.
+
+The server sends the selected models to all participants. Retries and rejoining keep the assigned skins. Mission objectives can still change them during play. Lobby settings are never written to the mission file.
+
 ## Developer Tools
 
 Press **F2** while editing or testing your draft. In either editor style, drag the panel by its title with the left mouse button. With F2 open, you can also drag the **Debug HUD** independently. Press Esc during a drag to cancel. Positions are saved locally for each account and server. Use **Mission debug → Reset panel positions** to return both panels to the left. Rebind it in **Settings → Developer tools**. U still toggles the editor. The panel is unavailable in saved missions, co-op and replays.

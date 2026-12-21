@@ -1,6 +1,8 @@
 -- Lua 5.1. Co-op partners pick their own skin in the lobby; the run gives it to them.
-local lobby
-function triggerClientEvent(_,name,_,rows) if name=="dyom:lobby" then lobby=rows end end
+local lobby,info
+function triggerClientEvent(_,name,_,rows,state)
+    if name=="dyom:lobby" then lobby,info=rows,state end
+end
 local events,commands,timers=dofile("tests/support/coop_server.lua")
 function getValidPedModels() return {0,7,102,105} end
 local function mission()
@@ -35,3 +37,54 @@ local s=DyomCore.running[host]
 assert(s.guestSkins[a]==102,"A plays in the skin they picked")
 assert(s.guestSkins[b]==nil,"B: the mission decides")
 print("Lobby skin picks: only joined partners, valid skins, kept for the run.")
+
+local function emit(p,event,...)
+    source,client=resourceRoot,p
+    events["dyom:"..event](...)
+end
+function getValidPedModels() return {0,7,102,105,106} end
+local function group(assignments)
+    local host,x,y,z={name="Leader"},{name="X"},{name="Y"},{name="Z"}
+    for _,p in ipairs({x,y,z}) do emit(host,"invite",DyomCore.RANDOM_KEY,p,false,assignments) end
+    commands.dyomjoin(y)
+    assert(lobby[2].number==2)
+    commands.dyomjoin(x)
+    commands.dyomjoin(z)
+    assert(lobby[1].number==2 and lobby[2].number==3 and lobby[3].number==4)
+    return host,x,y,z
+end
+
+local leader,x,y,z=group({[1]=7,[2]="random",[3]=105,[4]=999})
+assert(not info.assignments[1] and info.assignments[2]=="random" and info.assignments[3]==105 and not info.assignments[4])
+emit(y,"lobbySkin",102)
+emit(y,"assignLobbySkin",3,102)
+emit(leader,"assignLobbySkin",1,105)
+emit(leader,"assignLobbySkin",3,{customModel="missing"})
+assert(not lobby[2].skin and info.assignments[3]==105 and not info.assignments[1])
+emit(z,"lobbySkin",102)
+emit(leader,"randomGuestSkins",true)
+emit(z,"lobbySkin",106)
+emit(leader,"assignLobbySkin",3,106)
+emit(leader,"randomGuestSkins",false)
+assert(lobby[3].skin==102 and info.assignments[3]==105)
+DyomCore.startForLobby(leader,mission(),false)
+local run=DyomCore.running[leader]
+assert(run.guestSkins[x]==106 and run.guestSkins[y]==105 and run.guestSkins[z]==102)
+assert(not run.guestSkins[leader])
+DyomCore.start(leader,run.m,false,run.members)
+assert(DyomCore.running[leader].guestSkins[x]==106)
+
+leader,x,y,z=group({[2]=0,[3]="random"})
+emit(z,"lobbySkin",0)
+emit(leader,"assignLobbySkin","reset")
+assert(not next(info.assignments) and not lobby[3].skin and not info.randomSkins)
+for _,p in ipairs({x,y,z}) do emit(p,"lobbySkin",0) end
+emit(leader,"randomGuestSkins",true)
+DyomCore.startForLobby(leader,mission(),false)
+local used={[0]=true,[7]=true}
+for _,p in ipairs({x,y,z}) do
+    local id=DyomCore.running[leader].guestSkins[p]
+    assert(id and not used[id])
+    used[id]=true
+end
+print("Host overrides, guest locks, random pools, defaults and retries passed.")

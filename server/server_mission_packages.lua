@@ -238,8 +238,20 @@ local function pin(entry)
     return true
 end
 
-function P.prepare(mission)
-    local rows = mission.packageFolder and P.catalog(mission.packageFolder) or {}
+function P.prepare(mission,guestSkins)
+    -- Original .dat files have no package. Only build a transfer for a
+    -- Legacy run if a participant actually chose a shared server skin.
+    if not mission.packageFolder then
+        for _,pick in pairs(guestSkins or {}) do
+            if mission.legacy and type(pick)=="table" then
+                local result={tracks={},used={},texts={}}
+                P.prepareVisuals(nil,mission,result,nil,nil,guestSkins)
+                return result
+            end
+        end
+        return
+    end
+    local rows = P.catalog(mission.packageFolder)
     local refs = P.references(mission)
     local tracks,used,total = {},{},0
     for _,entry in ipairs(rows) do
@@ -249,8 +261,8 @@ function P.prepare(mission)
             total = total+entry.size
         end
     end
-    local result = {tracks=tracks,used=used,texts=mission.packageFolder and P.texts(mission.packageFolder) or {}}
-    if mission.packageFolder then P.prepareVisuals(mission.packageFolder,mission,result) end
+    local result = {tracks=tracks,used=used,texts=P.texts(mission.packageFolder)}
+    P.prepareVisuals(mission.packageFolder,mission,result,nil,nil,guestSkins)
     return result
 end
 
@@ -519,10 +531,12 @@ local function modelXML(dir,rows)
 end
 
 -- Catalog rows go to the editor. Paths and file data stay on the server.
-function P.visuals(folder,update,refs,retain)
-    local catalog,entries,issues,total,count={},{},{},0,0
-    for _,dir in ipairs({"actors","vehicles","weapons","images"}) do
-        local path=P.root(folder)..dir
+function P.visuals(folder,update,refs,retain,actorsOnly)
+    local catalog,entries,issues,total,count={actors={},vehicles={},weapons={},images={}},{},{},0,0
+    local base=folder and P.root(folder) or "legacy/"
+    local dirs=(actorsOnly or not folder) and {"actors"} or {"actors","vehicles","weapons","images"}
+    for _,dir in ipairs(dirs) do
+        local path=base..dir
         local names,reason=list(path)
         if not names then return nil,reason end
         table.sort(names)
@@ -617,13 +631,16 @@ function P.exportVisuals(folder,files,mission)
     return files
 end
 
-function P.prepareVisuals(folder,m,result,issues,catalog)
+function P.prepareVisuals(folder,m,result,issues,catalog,guestSkins)
     local refs={actors={},vehicles={},weapons={},images={}}
     local bases={}
     local function use(dir,id,model)
         if id then refs[dir][id]=model or true end
     end
     use("actors",m.player.customModel)
+    for _,skin in pairs(guestSkins or {}) do
+        if type(skin)=="table" then use("actors",skin.customModel) end
+    end
     use("weapons",m.player.customWeapon)
     for _,id in pairs(m.player.equipmentVariants or {}) do use("weapons",id) end
     for _,pk in ipairs(m.pickups or {}) do use("weapons",pk.customWeapon) end

@@ -189,6 +189,7 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
     local vehicleBrowser = kind=="vehicle" and browser
     local state,w,h = open(title,onClose,true,browser and 64)
     if not state then return false end
+    local catalog=browser and browser.catalog or DyomMissionModels
     local dir=vehicleBrowser and "vehicles" or "actors"
     local custom=browser and browser.customModel and true or false
     local offset=browser and 32 or 0
@@ -216,7 +217,7 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
     local use = button(state,vehicleBrowser and "Use vehicle" or browser and "Use skin" or "Use model",14,buttonY,sideWidth,function()
         if not selected or not isElement(state.element) then return end
         local item = selected
-        P.close(nil,true)
+        P.close(nil,not (browser and browser.catalog))
         onChoose(item)
     end)
     local workshopButton
@@ -287,7 +288,7 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
         end
         if custom then
             status("Loading model...")
-            state.releaseModel=DyomMissionModels.load(dir,item,item.model,preview,true)
+            state.releaseModel=DyomMissionModels.load(dir,item,item.model,preview,browser.catalog and "lobby" or true)
         else preview(item.model) end
     end
     local function fill()
@@ -297,7 +298,7 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
         items={}
         local target,reason
         local list=rows
-        if custom then list,reason=DyomMissionModels.rows(dir) end
+        if custom then list,reason=catalog.rows(dir) end
         for _,entry in ipairs(list) do
             local item=entry
             if custom and vehicleBrowser and not item.model then
@@ -322,17 +323,17 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
             custom=value
             selected=nil
             guiSetEnabled(gta,custom)
-            guiSetEnabled(mission,not custom)
+            guiSetEnabled(mission,not custom and not (browser.catalog and not browser.catalog.key))
             guiSetVisible(refresh,custom)
             guiSetSize(filter,w-28-(custom and 80 or 0),25,false)
             guiGridListSetColumnTitle(grid,idColumn,custom and (vehicleBrowser and "Base" or "") or "ID")
             guiSetText(filter,"")
             fill()
-            if custom then DyomMissionModels.scan(false) end
+            if custom then catalog.scan(false) end
         end
         gta=button(state,vehicleBrowser and "GTA SA vehicles" or "GTA SA skins",14,59,w/2-17,function() switch(false) end)
         mission=button(state,vehicleBrowser and "Mission vehicles" or "Mission skins",w/2+3,59,w/2-17,function() switch(true) end)
-        refresh=button(state,"Refresh",w-88,94,74,function() DyomMissionModels.scan(true) end)
+        refresh=button(state,"Refresh",w-88,94,74,function() catalog.scan(true) end)
         if vehicleBrowser then
             base=guiCreateComboBox(14,h-99,w-28,155,"Base vehicle",false,state.window)
             for _,row in ipairs(rows) do guiComboBoxAddItem(base,row.model.." - "..row.name) end
@@ -346,6 +347,7 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
                 select(item)
             end,false)
         end
+        state.catalog=catalog
         state.catalogChanged=function(reason)
             if not custom then return end
             if reason then guiSetText(state.status,reason); return end
@@ -362,9 +364,13 @@ function P.browse(title,kind,rows,initial,onChoose,onClose,browser)
     return true
 end
 
+function P.refreshCatalog(catalog,reason)
+    if session and session.catalog==catalog and session.catalogChanged then session.catalogChanged(reason) end
+end
+
 addEvent("dyom:visualsChanged",false)
 addEventHandler("dyom:visualsChanged",resourceRoot,function(reason)
-    if session and session.catalogChanged then session.catalogChanged(reason) end
+    P.refreshCatalog(DyomMissionModels,reason)
 end)
 
 function P.browseActorSkins(initial,onChoose,customModel)

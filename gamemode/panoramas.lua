@@ -87,6 +87,7 @@ end
 
 addEventHandler("onClientPreRender",root,function()
     if not saved then return end
+    if DyomCoop and DyomCoop.previewing() then return end
     -- Playback owns the camera and environment until the viewer returns.
     if DyomReplay.playing then
         if not saved.suspended then

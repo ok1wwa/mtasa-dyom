@@ -3097,7 +3097,7 @@ local function buildGui()
 end
 
 function layout.blocked()
-    return invitePrompt ~= nil or P.isOpen() or DyomPicker.isOpen() or (DyomAnimationBrowser and DyomAnimationBrowser.isOpen()) or PackageEditor.isOpen() or editor.entityMove ~= nil or dyomVehicleWorkshopOpen() or dyomInspectorOpen()
+    return (DyomCoop and DyomCoop.skinsOpen()) or invitePrompt ~= nil or P.isOpen() or DyomPicker.isOpen() or (DyomAnimationBrowser and DyomAnimationBrowser.isOpen()) or PackageEditor.isOpen() or editor.entityMove ~= nil or dyomVehicleWorkshopOpen() or dyomInspectorOpen()
         or (isElement(listGui.window) and guiGetVisible(listGui.window))
 end
 
@@ -3492,6 +3492,7 @@ local function finishPlacement()
 end
 
 local function toggleEditorMenu()
+    if DyomHome.legacyOpen() then return end
     if DyomTools and DyomTools.isOpen() then DyomTools.close(false) end
     if P.isOpen() or DyomPicker.isOpen() or isMTAWindowActive() or guiGetInputEnabled() then return end
     if not editor.active or editor.testing or dyomVehicleWorkshopOpen() or (dyomCameraBusy() and not dyomFreeCamActive()) then return end

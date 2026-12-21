@@ -653,8 +653,22 @@ Kooperacja dla 2–4 graczy
    a u hosta zamyka je dla wszystkich.
    Lista Co-op lobby pokazuje, kto otrzymał zaproszenie i kto dołączył.
 3. Host klika Start co-op lub wpisuje /dyomstart. Misję zaczynają host
-   i goście, którzy zaakceptowali zaproszenia. Opcja Random skins w lobby
-   losuje różne skiny dla gości. Host zachowuje skin ustawiony w misji.
+   i goście, którzy zaakceptowali zaproszenia. Host zachowuje skin z misji.
+   Panel Skiny graczy znajdziesz w Kooperacji, DYOM Legacy i /dyomlegacy.
+   Jeszcze przed zaproszeniem gości możesz ustawić osobno graczy 2–4.
+   * Domyślny z misji pozwala gościowi samemu wybrać skin. Bez wyboru
+     gość dostaje skin z misji. Gdy host gra jako CJ, gość zachowuje
+     swój dotychczasowy skin, jeśli jest inny niż CJ.
+   * Losowy skin losuje postać GTA dla jednego gracza przy starcie.
+   * Wybierz skin otwiera katalog aktorów z podglądem 3D. Modele z zakładki
+     Mission skins pochodzą z actors/ w folderze wybranej misji. Dla misji
+     Legacy, również losowanych online, umieść pary plików DFF i TXD
+     o tej samej nazwie w legacy/actors/ w zasobie serwera.
+   * Ustawienie gospodarza blokuje zmianę przez gościa. Opcja Losowe skiny
+     dla gości tymczasowo zastępuje indywidualne wybory. Odznacz ją,
+     aby je przywrócić. Przywróć domyślne usuwa też wybory samych gości.
+   Gra zapamiętuje przydzielone skiny przy ponowieniu misji i powrocie
+   do gry. Cele misji nadal mogą zmienić wygląd postaci.
 4. Każdy ma własne pick-upy. Jeśli cel wymaga zebrania pick-upów, każdy
    uczestnik musi zebrać własną kopię. Każdy musi odwiedzić checkpoint
    przynajmniej raz. Komunikat Waiting for pokazuje, na kogo czeka

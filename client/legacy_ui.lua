@@ -28,6 +28,7 @@ local function refreshPlayers()
 end
 
 local function closeWindow()
+    DyomCoop.closeSkins()
     if isElement(win) then destroyElement(win) end
     win = nil
     showCursor(DyomHome.inMenu())
@@ -76,6 +77,19 @@ local function openWindow()
     snow = guiCreateCheckBox(380,236,170,26,DyomMenuUI.tr("Snow Mode","Tryb śniegu"),false,false,win)
     addEventHandler("onClientGUIClick",snow,function(button)
         if button=="left" then DyomCoop.toggleSnow() end
+    end,false)
+    local skins=guiCreateButton(380,270,170,32,DyomMenuUI.tr("Player skins","Skiny graczy"),false,win)
+    addEventHandler("onClientGUIClick",skins,function(button)
+        if button~="left" or DyomAssetPreview.isOpen() then return end
+        local visible=guiGetVisible(DyomLayout.window)
+        DyomLayout.setVisible(false)
+        guiSetVisible(win,false)
+        DyomMenuUI.open()
+        DyomCoop.openSkins("legacy:",function()
+            DyomMenuUI.close()
+            DyomLayout.setVisible(visible)
+            if isElement(win) then guiSetVisible(win,true) end
+        end)
     end,false)
     guiGridListAddColumn(players, "Co-op partner", 0.9)
     info = guiCreateLabel(10, 336, 540, 20, " ", false, win)

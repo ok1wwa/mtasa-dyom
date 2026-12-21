@@ -220,6 +220,8 @@ end
 function M.load(dir,row,base,done,preview)
     if not row or row.error or not base then done(nil); return end
     local k=slotKey(dir,row.id,base)
+    -- /dyomlegacy may overlay a draft with an unrelated same-named skin.
+    if preview=="lobby" then k="lobby:"..k end
     if slots[k] then
         if not preview then slots[k].keep=true end
         done(slots[k].id)

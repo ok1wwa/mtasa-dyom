@@ -382,6 +382,7 @@ function L.draw()
             action("random",tr("Random online","Losuj online"),1,0)
             action("invite",tr("Invite","Zaproś"),0,1)
             action("online",tr("Browse online","Przeglądaj online"),0,2)
+            action("skins",tr("Player skins","Skiny graczy"),1,2)
         else
             action("edit",tr("Edit","Edytuj"),1,0)
             action("new",tr("New","Nowa"),0,0)
@@ -432,6 +433,7 @@ function L.choose(id)
     elseif id=="mine" and not b.legacy then
         b.mine,b.page=not b.mine,1
         filter()
+    elseif id=="skins" and b.legacy then DyomCoop.openSkins("legacy:")
     elseif id=="snow" and b.legacy then DyomCoop.toggleSnow()
     elseif id=="player" then
         if L.back() then return end

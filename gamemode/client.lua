@@ -108,6 +108,7 @@ local function closeBrowser()
 end
 
 function H.leave()
+    DyomCoop.closeSkins()
     if not page then return end
     closeBrowser()
     page,buttons,slot=nil,{},nil
@@ -126,6 +127,7 @@ function H.inMenu() return page=="menu" or H.submenuOpen() end
 function H.settingsOpen() return page=="settings" or page=="sounds" end
 
 local function showPage(id)
+    DyomCoop.closeSkins()
     if page=="replay" then closeBrowser() end
     L.close()
     page=id
@@ -158,6 +160,7 @@ end
 
 addEvent("dyom:screen",true)
 addEventHandler("dyom:screen",resourceRoot,function(state,name,host,port,rejoin,registrationAllowed)
+    DyomCoop.closeSkins()
     if state=="editor" then
         H.leave()
         DyomEditorApi.refreshDimension()
@@ -298,6 +301,7 @@ end
 
 function H.offerCoop(id,host,mission,timeout)
     if not H.inMenu() or blocked() then return false end
+    DyomCoop.closeSkins()
     buttons,choosingKey={},false
     L.visible(false)
     invitation={id=id,host=host:gsub("#%x%x%x%x%x%x",""),mission=mission,timeout=timeout,at=getTickCount()}
@@ -330,6 +334,14 @@ end
 
 addEventHandler("onClientKey",root,function(key,down)
     if not down and key==capturedHome then capturedHome=nil end
+    if DyomCoop.skinsOpen() then
+        if key=="escape" and down and not DyomCoop.previewing() and not isMTAWindowActive() then
+            cancelEvent()
+            DyomCoop.chooseSkin("back")
+            buttons={}
+        end
+        return
+    end
     if invitation or not down or not H.submenuOpen() or R.playing or blocked() or isMTAWindowActive() or key:match("^mouse") then return end
     if key=="escape" then
         cancelEvent()
@@ -344,7 +356,7 @@ addEventHandler("onClientKey",root,function(key,down)
         end
         preferenceResult(ok,saved)
     end
-end,true,"high")
+end,true,"high+1")
 
 local shortcutRows={
     {"menuKey",tr("Editor menu","Menu edytora")},
@@ -521,6 +533,15 @@ addEventHandler("onClientRender",root,function()
             finishSlider()
         end
     end
+    if DyomCoop.skinsOpen() then
+        buttons={}
+        if not DyomCoop.previewing() then
+            ui.begin(buttons)
+            dxDrawRectangle(0,0,sw,sh,tocolor(5,5,6,54+math.floor(201*(P.opacity or 0))))
+            DyomCoop.drawSkins(ui)
+        end
+        return
+    end
     if not page or R.playing then return end
     buttons={}
     ui.begin(buttons)
@@ -590,12 +611,21 @@ addEventHandler("onClientClick",root,function(buttonName,state,cx,cy)
         if page==sliderDrag.page and not invitation then moveSlider(cx) end
         return finishSlider()
     end
-    if state~="down" or not page or R.playing or blocked() or isMTAWindowActive() then return end
+    if state~="down" or R.playing or isMTAWindowActive() then return end
+    local skins=DyomCoop.skinsOpen()
+    if skins then
+        if buttonName~="left" or DyomCoop.previewing() then return end
+    elseif not page or blocked() then return end
     local right=buttonName=="right"
     if right and (invitation or busy or not L.isOpen()) then return end
-    if not right and not invitation and L.popupClick(cx,cy) then buttons={}; return end
+    if not skins and not right and not invitation and L.popupClick(cx,cy) then buttons={}; return end
     for _,b in ipairs(buttons) do
         if cx>=b[2] and cx<b[2]+b[4] and cy>=b[3] and cy<b[3]+b[5] then
+            if skins then
+                buttons={}
+                dyomInterfaceClick()
+                return DyomCoop.chooseSkin(b[1])
+            end
             if right then
                 if L.context(b[1],cx,cy) then dyomInterfaceClick() end
                 return

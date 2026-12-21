@@ -6,32 +6,16 @@ local lobby,mission,player,randomSkins
 local picker,page,message,confirm,guestStatus
 local perPage=6
 local snowDefault=false
--- A partner's own pick of skin for the run (nil: the mission decides). The server keeps it per lobby member.
-local mySkin,skinList
+-- Assignments are keyed by mission player number. Before the first invitation
+-- the host keeps a draft. Afterwards the server distributes it with the roster.
+local assignments,skinMenu,catalog={},nil,nil
 
-local function skins()
-    if not skinList then
-        skinList=getValidPedModels and getValidPedModels(false) or {}
-        table.sort(skinList)
-    end
-    return skinList
-end
-
-local function skinText(id)
-    if not id then return nil end
-    local n=DyomSkinNames and DyomSkinNames[id]
-    return n and (id.."  ·  "..n) or tostring(id)
-end
-
-local function stepSkin(dir)
-    local list=skins()
-    if #list==0 then return end
-    local at
-    for i,id in ipairs(list) do if id==mySkin then at=i; break end end
-    if not at then at=dir>0 and 0 or #list+1 end
-    at=(at-1+dir)%#list+1
-    mySkin=list[at]
-    triggerServerEvent("dyom:lobbySkin",resourceRoot,mySkin)
+local function skinText(pick,tr)
+    if not pick then return tr("Mission default","Domyślny z misji") end
+    if pick=="random" then return tr("Random skin","Losowy skin") end
+    if type(pick)=="table" then return tr("Custom","Własny").." · "..pick.customModel end
+    local n=DyomSkinNames and DyomSkinNames[pick]
+    return n and (pick.." · "..n) or tostring(pick)
 end
 
 local function name(p)
@@ -40,6 +24,160 @@ end
 
 local function guest()
     return lobby and lobby.host~=localPlayer
+end
+
+local function memberAt(number)
+    for _,row in ipairs(members) do if row.number==number then return row end end
+end
+
+local function locked(number)
+    return randomSkins or assignments[number]~=nil
+end
+
+local function assignedByHost(tr)
+    for _,row in ipairs(members) do
+        if row.player==localPlayer and locked(row.number) then
+            return tr("Assigned by host","Przypisano przez gospodarza")
+        end
+    end
+end
+
+local function editable(number,row)
+    if number<2 or number>4 or randomSkins then return false end
+    return not guest() or row and row.player==localPlayer and not locked(number)
+end
+
+local function effective(number,row)
+    return randomSkins and "random" or assignments[number] or row and row.skin
+end
+
+local function selectCatalog(key)
+    if key and (key:sub(1,7)=="legacy:" or key=="legacy-random:online") then key="legacy:" end
+    if catalog and catalog.key==key then return end
+    -- A custom model belongs to one mission folder, even if its name
+    -- happens to match a model in the next mission.
+    if not lobby then
+        for number,pick in pairs(assignments) do
+            if type(pick)=="table" then assignments[number]=nil end
+        end
+    end
+    catalog={key=key}
+    function catalog.rows()
+        if not catalog.items then return {},DyomMenuUI.tr("Reading mission files...","Odczytywanie plików misji...") end
+        return catalog.items,catalog.reason
+    end
+    function catalog.scan(refresh)
+        if catalog.key and (refresh or not catalog.items) then
+            triggerServerEvent("dyom:scanLobbySkins",resourceRoot,catalog.key)
+        end
+    end
+end
+
+addEvent("dyom:lobbyCatalog",true)
+addEventHandler("dyom:lobbyCatalog",resourceRoot,function(key,rows,reason)
+    if not catalog or catalog.key~=key then return end
+    catalog.items=rows or {}
+    catalog.reason=reason or (#catalog.items==0 and DyomMenuUI.tr("No mission skins available.","Brak skinów w tej misji."))
+    DyomAssetPreview.refreshCatalog(catalog)
+end)
+
+function C.skinsOpen() return skinMenu~=nil end
+function C.previewing() return skinMenu and skinMenu.preview end
+
+function C.closeSkins()
+    local old=skinMenu
+    if not old then return end
+    skinMenu=nil
+    if old.preview then DyomAssetPreview.close() end
+    if old.onClose then old.onClose() end
+end
+
+function C.openSkins(key,onClose)
+    selectCatalog(lobby and lobby.key or key)
+    skinMenu={onClose=onClose}
+end
+
+local function skinTitle(number,tr)
+    local row=memberAt(number)
+    local p=number==1 and (lobby and lobby.host or localPlayer) or row and row.player
+    return tr("Player ","Gracz ")..number..(p and " · "..name(p) or "")
+end
+
+function C.drawSkins(ui)
+    local tr,w,number=ui.tr,ui.width,skinMenu.number
+    local height=number and 256 or 400
+    local x,y=ui.panel(w,height)
+    ui.back(y+height)
+    if number then
+        ui.title(skinTitle(number,tr),x,y,w)
+        local pick=assignments[number]
+        if guest() then pick=memberAt(number).skin end
+        ui.button("default",skinText(nil,tr),x,y+54,w,39,not pick and "selected" or "row")
+        ui.button("random",skinText("random",tr),x,y+101,w,39,pick=="random" and "selected" or "row")
+        ui.button("select",tr("Select skin","Wybierz skin"),x,y+148,w,39,pick and pick~="random" and "selected" or "row")
+        return
+    end
+    ui.title(tr("Player skins","Skiny graczy"),x,y,w)
+    ui.checkbox("randomAll",tr("Random skins for guests","Losowe skiny dla gości"),x,y+50,w,36,randomSkins,not guest())
+    for i=1,4 do
+        local row=memberAt(i)
+        local top=y+96+(i-1)*47
+        local value=skinText(i>1 and effective(i,row),tr)
+        local own=row and row.skin and not locked(i)
+        ui.label(skinTitle(i,tr),x,top,168,own and 22 or 39,ui.white,1.08)
+        if own then ui.label(tr("Guest choice","Wybór gościa"),x,top+21,168,18,ui.soft,0.93) end
+        if editable(i,row) then
+            ui.button(i,value,x+172,top,w-172,39,"row")
+        else
+            ui.label(value,x+172,top,w-172,39,ui.soft,1.08,"center")
+        end
+    end
+    ui.rule(x+8,y+287,w-16)
+    if guest() then
+        local hint=assignedByHost(tr) or tr("Choose your own skin","Wybierz swój skin")
+        ui.label(hint,x,y+300,w,37,ui.soft,1.06,"center")
+    else
+        ui.button("reset",tr("Restore defaults","Przywróć domyślne"),x,y+300,w,37,"row")
+    end
+end
+
+local function setPick(number,pick)
+    if guest() then
+        triggerServerEvent("dyom:lobbySkin",resourceRoot,pick)
+    elseif lobby then
+        triggerServerEvent("dyom:assignLobbySkin",resourceRoot,number,pick)
+    else
+        assignments[number]=pick or nil
+    end
+    skinMenu.number=nil
+end
+
+function C.chooseSkin(id)
+    local menu=skinMenu
+    local number=menu.number
+    if id=="back" then
+        if number then menu.number=nil else C.closeSkins() end
+    elseif id=="randomAll" and not guest() then
+        randomSkins=not randomSkins
+        if lobby then triggerServerEvent("dyom:randomGuestSkins",resourceRoot,randomSkins) end
+    elseif id=="reset" and not guest() then
+        assignments,randomSkins={},false
+        if lobby then triggerServerEvent("dyom:assignLobbySkin",resourceRoot,"reset") end
+    elseif type(id)=="number" and editable(id,memberAt(id)) then
+        menu.number=id
+    elseif number and (id=="default" or id=="random") then
+        setPick(number,id=="random" and "random" or false)
+    elseif number and id=="select" then
+        local pick=effective(number,memberAt(number))
+        local custom=type(pick)=="table" and pick.customModel
+        local preview=DyomAssetPreview
+        menu.preview=preview.browse(DyomMenuUI.tr("Player skins","Skiny graczy"),"ped",preview.skins(),
+            type(pick)=="number" and pick or 0,function(item)
+                if skinMenu==menu and menu.number==number then
+                    setPick(number,item.customModel and {customModel=item.customModel} or item.model)
+                end
+            end,function() menu.preview=nil end,{customModel=custom,catalog=catalog})
+    end
 end
 
 local function updatePlayers(excluded)
@@ -63,7 +201,9 @@ function C.reset()
     snowDefault=false
     missions,players,members={},{},{}
     lobby,mission,player,randomSkins,guestStatus=nil,nil,nil,false,nil
-    picker,message,confirm,mySkin=nil,nil,nil,nil
+    picker,message,confirm=nil,nil,nil
+    C.closeSkins()
+    assignments,catalog={},nil
 end
 
 function C.back()
@@ -87,12 +227,18 @@ addEventHandler("dyom:lobby",resourceRoot,function(rows,info,personalSnow)
     if personalSnow~=nil then snowDefault=personalSnow==true end
     local wasGuest=guest()
     if not info or not lobby or lobby.host~=info.host then guestStatus=nil end
+    if (lobby and (not info or lobby.host~=info.host)) or (not lobby and info and info.host~=localPlayer) then
+        C.closeSkins()
+        assignments,randomSkins,catalog={},false,nil
+    end
     members,lobby=rows or {},info
-    if lobby then randomSkins=lobby.randomSkins end
-    -- the server's copy of this player's pick wins (a new lobby starts without one)
-    mySkin=nil
-    for _,row in ipairs(members) do
-        if row.player==localPlayer then mySkin=row.skin end
+    if lobby then
+        assignments,randomSkins=lobby.assignments or {},lobby.randomSkins==true
+        if skinMenu and skinMenu.number then
+            local n=skinMenu.number
+            local row=memberAt(n)
+            if not editable(n,row) then C.closeSkins() end
+        end
     end
     message,confirm=nil,nil
     if guest() or (picker=="mission" and lobby) then picker=nil end
@@ -213,7 +359,8 @@ function C.inviteLegacy(key,target)
             or key and lobby.key~=key then return "locked" end
         key=lobby.key
     end
-    triggerServerEvent("dyom:invite",resourceRoot,key or "legacy-random:online",target,randomSkins==true)
+    selectCatalog(key or "legacy-random:online")
+    triggerServerEvent("dyom:invite",resourceRoot,key or "legacy-random:online",target,randomSkins==true,assignments)
     return "sent"
 end
 
@@ -228,7 +375,8 @@ function C.drawRoster(ui,x,top)
     member(0,name(lobby and lobby.host or localPlayer),tr("Host","Gospodarz"),ui.gold)
     for i,row in ipairs(members) do
         local shown=name(row.player)
-        if row.skin then shown=shown.."  ("..skinText(row.skin)..")" end
+        local pick=row.joined and effective(row.number,row)
+        if pick then shown=shown.."  ("..skinText(pick,tr)..")" end
         member(i,shown,row.joined and (tr("Joined","Dołączył").." · "..row.number) or tr("Invited","Zaproszono"),row.joined and ui.gold or ui.soft)
     end
 end
@@ -251,14 +399,9 @@ function C.draw(ui,x,y)
     if hosting then
         option(tr("Player","Gracz"),"player",#members>=3 and tr("Lobby full","Lobby pełne")
             or player and name(player) or tr("Select player","Wybierz gracza"),90,#members<3)
-        option(tr("Random skins","Losowe skiny"),"skins",randomSkins and tr("On","Wł.") or tr("Off","Wył."),134,true)
-    else
-        -- a partner picks their skin: < and > step through the skins, the middle goes back to the mission's choice
-        label(tr("Skin","Skin"),x,y+90,150,37,ui.white,1.08)
-        button("skinPrev","<",x+154,y+90,40,37,"row")
-        button("skinDefault",skinText(mySkin) or tr("Mission default","Domyślny misji"),x+198,y+90,w-246,37,mySkin and "value" or "row")
-        button("skinNext",">",x+w-44,y+90,44,37,"row")
     end
+    local caption=assignedByHost(tr) or tr("Configure","Ustawienia")
+    option(tr("Player skins","Skiny graczy"),"skins",caption,hosting and 134 or 90,true)
     local top=y+(hosting and 183 or 138)
     if legacyLobby() then
         ui.checkbox("snow",tr("Snow Mode","Tryb śniegu"),x,top-4,w,34,C.snowMode(),hosting)
@@ -303,29 +446,21 @@ function C.choose(id)
     if id=="leave" and lobby then
         if not confirmed then confirm=true; return end
         triggerServerEvent("dyom:leaveLobby",resourceRoot)
-    elseif guest() then
-        if id=="skinPrev" then stepSkin(-1)
-        elseif id=="skinNext" then stepSkin(1)
-        elseif id=="skinDefault" and mySkin then
-            mySkin=nil
-            triggerServerEvent("dyom:lobbySkin",resourceRoot,false)
-        end
-        return
+    elseif id=="skins" then C.openSkins(mission and mission.key)
+    elseif guest() then return
     elseif (id=="mission" and not lobby) or (id=="player" and #members<3) then
         picker,page=id,1
         for i,row in ipairs(list()) do
             if row==mission or row==player then page=math.ceil(i/perPage); break end
         end
     elseif id=="snow" and legacyLobby() then C.toggleSnow()
-    elseif id=="skins" then
-        randomSkins=not randomSkins
-        if lobby then triggerServerEvent("dyom:randomGuestSkins",resourceRoot,randomSkins) end
     elseif id=="invite" then
         if #members>=3 then message="full"; return end
         local key=lobby and lobby.key or mission and mission.key
         if not key or not isElement(player) then message="invite"; return end
         message="sent"
-        triggerServerEvent("dyom:invite",resourceRoot,key,player,randomSkins==true)
+        selectCatalog(key)
+        triggerServerEvent("dyom:invite",resourceRoot,key,player,randomSkins==true,assignments)
     elseif id=="start" then
         for _,row in ipairs(members) do
             if row.joined then

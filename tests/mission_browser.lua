@@ -160,3 +160,49 @@ P.lightPed(actor)
 P.lightPed(ghost)
 assert(shaders==1 and targets[actor]==targets[ghost])
 print("Shared preview lighting targets individual actors only.")
+
+-- Lobby previews reuse the editor browser without borrowing its catalogue.
+local sent={}
+localPlayer=control()
+DyomMenuUI={tr=function(en) return en end}
+DyomHome={coopOpen=function() return false end,joinedCoop=noop}
+function triggerServerEvent(event,_,...) sent[event]={...} end
+dofile("gamemode/coop.lua")
+local C=DyomCoop
+C.openSkins("legacy:")
+C.chooseSkin(2)
+C.chooseSkin("select")
+assert(C.previewing() and #grid.rows==2)
+click("Mission skins")
+assert(#grid.rows==0 and sent["dyom:scanLobbySkins"][1]=="legacy:")
+resourceRoot.events["dyom:lobbyCatalog"]("another",rows.actors)
+assert(#grid.rows==0)
+resourceRoot.events["dyom:lobbyCatalog"]("legacy:",{rows.actors[3]})
+assert(#grid.rows==1 and preview==20002)
+click("Use skin")
+assert(not C.previewing() and C.skinsOpen())
+local guest=control()
+C.inviteLegacy("legacy:race",guest)
+assert(sent["dyom:invite"][4][2].customModel=="guard")
+C.closeSkins()
+C.openSkins("different")
+C.chooseSkin(2)
+C.chooseSkin("select")
+assert(preview==0 and #grid.rows==2)
+C.closeSkins()
+assert(not P.isOpen())
+local lobby={host=guest,key="demo"}
+local members={{player=localPlayer,joined=true,number=2}}
+resourceRoot.events["dyom:lobby"](members,lobby)
+C.openSkins()
+C.chooseSkin(2)
+C.chooseSkin("select")
+select(1)
+click("Use skin")
+assert(sent["dyom:lobbySkin"][1]==7)
+C.chooseSkin(2)
+C.chooseSkin("select")
+lobby.assignments={[2]=105}
+resourceRoot.events["dyom:lobby"](members,lobby)
+assert(not P.isOpen() and not C.skinsOpen())
+print("Lobby browser, mission isolation, guest selection and live host override passed.")

@@ -34,7 +34,10 @@ end
 -- A binary DFF that crosses a 1 MiB boundary, including embedded zeroes.
 local large="missions/demo/vehicles/411_red.dff"
 files[large]="\16\0\0\0\1\0\16\0\0\0\0\0"..string.rep("\0\255",524288).."A"
-function pathIsDirectory(path) return path=="missions/demo/vehicles" or path=="missions/demo/weapons" end
+function pathIsDirectory(path)
+    return path=="missions/demo/vehicles" or path=="missions/demo/weapons"
+        or path=="missions/demo/actors" or path=="legacy/actors"
+end
 function pathListDir(path)
     local names={}
     for file in pairs(files) do if file:sub(1,#path)==path then names[#names+1]=file:sub(#path+2) end end
@@ -187,3 +190,60 @@ assert(not replay.DyomMissionAssets.cached(clip.models[blue].txd,"dff"))
 assert(replay.downloads==0)
 M.releaseReplay(p)
 print("Replay restores distinct local vehicle variants from cache with isolated fallback.")
+
+-- A guest-only custom actor is included even if no mission entity refers to it.
+-- Test the public catalogue, server validation, run transfer and element tags.
+function DyomObjects.decode() return {} end
+function getPedClothes() return false end
+function addPedClothes() return true end
+function DyomLibrary.load() return {demo={name="Race",folder="demo",author="Bob"}} end
+files["missions/demo/mission.json"]="mission"
+function fromJSON(data) assert(data=="mission"); return mission end
+function setElementData(p,key,value) if key=="dyom:missionModel" then p.tag=value end end
+function removeElementData(p,key) if key=="dyom:missionModel" then p.tag=nil end end
+for _,legacy in ipairs({false,true}) do
+    local folder=legacy and "legacy/" or "missions/demo/"
+    local key=legacy and DyomCore.RANDOM_KEY or "demo"
+    local catalogKey=legacy and "legacy:" or key
+    for ext,kind in pairs({dff=16,txd=22}) do
+        files[folder.."actors/Guard."..ext]=string.char(kind,0,0,0,1,0,0,0,0,0,0,0,71)
+    end
+    local owner,partner={name="Owner"},{name="Partner"}
+    local h,g=attach(owner,32000),attach(partner,33000)
+    local catalog
+    h.events["dyom:lobbyCatalog"]=function(id,rows)
+        assert(id==catalogKey)
+        catalog=rows
+    end
+    h.triggerServerEvent("dyom:scanLobbySkins",resourceRoot,catalogKey)
+    flush()
+    assert(#catalog==1 and catalog[1].customModel=="guard")
+    h.triggerServerEvent("dyom:invite",resourceRoot,key,partner,false,{[2]={customModel="guard",model=99}})
+    flush()
+    commands.dyomjoin(partner)
+    h.triggerServerEvent("dyom:assignLobbySkin",resourceRoot,2,{customModel="../invalid"})
+    flush()
+    if legacy then
+        local m={legacy=true,start=mission.start,player=mission.player,peds={},vehicles={},pickups={},objectives=mission.objectives}
+        DyomCore.startForLobby(owner,m,false)
+    else
+        h.triggerServerEvent("dyom:startCoop",resourceRoot)
+    end
+    flush()
+    local session=assert(DyomCore.running[owner])
+    assert(#session.package.used==2 and session.package.visuals.actors.guard)
+    assert(h.downloads==2 and g.downloads==2)
+    timers[250]()
+    flush()
+    assert(not owner.tag and partner.tag[1]==session.dim and partner.tag[2]=="guard" and partner.tag[3]==7)
+    assert(session.guestSkins[partner].customModel=="guard" and not session.guestSkins[partner].model)
+    source=partner
+    events.onPlayerQuit("Timed out")
+    assert(not partner.tag)
+    local back={name=partner.name}
+    attach(back,34000)
+    commands.dyomrejoin(back)
+    flush()
+    assert(back.tag and back.tag[2]=="guard")
+end
+print("Native and Legacy custom guest skins load on both clients and survive rejoin.")

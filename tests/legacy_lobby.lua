@@ -43,6 +43,17 @@ guiGridListSetSortingEnabled,guiGridListAddColumn,guiWindowSetSizable,addEvent,s
 dofile("client/legacy_ui.lua")
 dofile("gamemode/coop.lua")
 commands.dyomlegacy()
+local visible=true
+function guiGetVisible() return visible end
+DyomLayout={window={},setVisible=function(v) visible=v end}
+DyomAssetPreview={isOpen=no}
+DyomMenuUI.open,DyomMenuUI.close=noop,noop
+buttons["Player skins"].onClientGUIClick("left")
+assert(not visible and DyomCoop.skinsOpen())
+DyomCoop.chooseSkin(2)
+DyomCoop.chooseSkin("random")
+DyomCoop.chooseSkin("back")
+assert(visible and not DyomCoop.skinsOpen())
 assert(snow.enabled and not snow.checked)
 snow.onClientGUIClick("left")
 assert(sent["dyom:snowMode"][1]==true)
