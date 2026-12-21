@@ -7,6 +7,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Added
 
+- **Weapon pick-ups** now show the same golden glow as items in the trunk. When several weapons are nearby, the glow shows which one pressing **TAB** will pick up.
 - **Editor → Settings → World → Show mission time on completion** displays the elapsed time below **Mission passed** in the same font and colour as the mission author's name. The author can turn it on for everyone, even in missions without a timer.
 - In **Add objective**, select a name to see what the objective does and which options you can set. The description appears below the list.
 - **Trains and trams:** the trains (Freight and Brown Streak engines, their carriages and wagons) and the San Fierro tram can be placed like other vehicles.
