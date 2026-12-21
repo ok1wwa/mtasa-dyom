@@ -90,6 +90,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Pick-ups and custom weapons
 
+- The **Pick-ups** tab shows each weapon’s HD HUD icon, including when you preview a change. Custom variants use the base weapon’s icon.
 - **Weapon pick-ups** now show the same golden glow as items in the trunk. When several weapons are nearby, the glow shows which one pressing **TAB** will pick up.
 - Both editors let you assign a pick-up to an actor with **Drop pick-up on death**. The pick-up appears at the death location once its spawn stage starts. The **Briefcase** and **Keycard** presets are available in the pick-up list.
 - Custom weapon models carry over from pick-ups and vehicle trunks.

@@ -38,6 +38,18 @@ function guiGetText(e) return e.text end
 function guiCheckBoxGetSelected(box) return box.checked end
 function guiScrollBarGetScrollPosition(e) return e.value end
 function guiScrollBarSetScrollPosition(e,v) e.value=v end
+dofile("modules/options.lua")
+function guiGridListClear(grid) grid.count=0 end
+function guiGridListAddRow(grid)
+    grid.count=grid.count+1
+    return grid.count-1
+end
+guiGridListSetItemText=noop
+local images={}
+function dxDrawImage(x,y,w,h,path)
+    assert(w==h)
+    images[#images+1]=path
+end
 function guiGridListGetRowCount(e) return e.count or 0 end
 function guiGridListGetSelectedItem(grid) return grid.selected or -1 end
 function guiGridListSetSelectedItem(grid,row) grid.selected=row end
@@ -89,11 +101,31 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     if sw==2048 then assert(math.abs(L.scale - (864/1100)*1.05*1.15)<0.00001) end
     assert(L.covers(L.window.x+5,L.window.y+5,1,1))
     assert(not L.covers(0,0,1,1))
+    L.setPickups({
+        {kind="weapon",weapon=31,model=356},
+        {kind="weapon",weapon=25,model=349},
+        {kind="weapon",weapon=33,model=357},
+        {kind="armour",weapon=28,model=1242},
+    })
     for i,tab in ipairs(tabs) do
         assert(tab.x+tab.w<L.mission.x and tab.y+tab.h<L.window.h)
         if i>1 then assert(tabs[i-1].y+tabs[i-1].h<=tab.y+0.01) end
         tab.click("left","up")
+        images={}
         emit("onClientRender")
+        if L.selectedPage()==L.pickups then
+            assert(images[1]=="client/ui/weapons/31.png")
+            assert(images[2]=="client/ui/weapons/25.png")
+            assert(images[3]=="client/ui/weapons/33.png")
+            assert(images[4]=="client/ui/armour.png")
+            L.pickupDraft=function(id)
+                if id==2 then return {kind="weapon",weapon=30} end
+            end
+            images={}
+            emit("onClientRender")
+            assert(images[2]=="client/ui/weapons/30.png")
+            L.pickupDraft=nil
+        end
     end
     assert(L.selectedPage()==L.settings)
     assert(labels["Mission statistics"] and labels["World"] and labels["Mission timer & audio"] and not labels["Text preview"] and labels["Player preview"])

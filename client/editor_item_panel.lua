@@ -50,13 +50,6 @@ function DyomItemPanel.create(page,options)
     function form.draftRow(id)
         if form.dirty and id==index and current and current==options.rows()[id] then return form.draft end
     end
-    function form.draftKind(id)
-        local kind=form.fields.kind
-        if kind and form.draftRow(id) then
-            local value=kind.values[guiComboBoxGetSelected(kind.control)+1]
-            if value~=current.kind then return value end
-        end
-    end
     function form.show(force)
         local ids=L.rowSelection(page)
         index=#ids==1 and ids[1] or nil

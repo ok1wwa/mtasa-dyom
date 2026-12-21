@@ -546,10 +546,7 @@ end
 local nativePickups = L.createRightList(L.pickups,{
     select=selectPickup,empty="No pick-ups placed",
     draft=function(id) return L.pickupDraft and L.pickupDraft(id) end,
-    icon=function(row)
-        local id=row+1
-        return (L.pickupDraftKind and L.pickupDraftKind(id)) or (rows[id] and rows[id].kind)
-    end,
+    icon=function(row,draft) return draft or rows[row+1] end,
 })
 function L.setPickups(updated)
     rows = updated
@@ -568,12 +565,17 @@ local function image(path,x,y,w,h,postGUI)
     dxDrawImage(left+x*scale,top+y*scale,w*scale,h*scale,path,0,0,0,white,postGUI)
 end
 
-local function icon(kind,x,y)
+local function icon(item,x,y)
+    local kind = item.kind
     local color = tocolor(122,230,107)
     if kind == "armour" then
         image(iconAssets.armour,x,y,23,23)
     elseif kind == "weapon" then
-        image(iconAssets.weapon,x-5,y,33,24)
+        if DyomOptions.weaponModel(item.weapon) then
+            image(("client/ui/weapons/%d.png"):format(item.weapon),x,y,24,24)
+        else
+            image(iconAssets.weapon,x-5,y,33,24)
+        end
     elseif kind == "bribe" then
         local gold=tocolor(255,208,80)
         for i=0,4 do
@@ -688,8 +690,8 @@ local function drawList(paper,mx,my)
             caption(value,offsetX,rowY,column[2]-8,box.rowHeight,ink,0.94,"sans","left")
             offsetX = offsetX+column[2]
         end
-        local kind = paper.icon and paper.icon(row)
-        if kind then icon(kind,x+8+idWidth+stageWidth-28,rowY+2) end
+        local item = paper.icon and paper.icon(row,draft)
+        if item then icon(item,x+8+idWidth+stageWidth-28,rowY+2) end
     end
     if count == 0 then caption(paper.empty or "No entries",x+14,y+32,w-36,27,accent,0.88,"sans","left") end
     if paper.right and count > 0 then

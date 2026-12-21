@@ -1683,7 +1683,7 @@ function gui.pickupRow(pk,id)
     local caption=("%s [%s]"):format(name or "Pick-up",tostring(model or "-"))
     local carrier=W.pickupCarrier(M.peds,id)
     if carrier then caption=caption.." · Actor #"..carrier end
-    return {kind=kind,model=model,caption=caption,stage=stageText(pk)}
+    return {kind=kind,weapon=pk.weapon,model=model,caption=caption,stage=stageText(pk)}
 end
 
 local function refreshStats()
@@ -2614,10 +2614,9 @@ local function buildPickups(page)
         local draft=form.draftRow(id)
         if draft then
             local row=gui.pickupRow(draft,id)
-            return {[2]=row.stage,[3]=row.caption}
+            return {[2]=row.stage,[3]=row.caption,kind=row.kind,weapon=row.weapon}
         end
     end
-    layout.pickupDraftKind=form.draftKind
     layout.filterPickups=form.filter
     gui.pickupSelectionChanged=function() form.show() end
 end
