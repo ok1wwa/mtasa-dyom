@@ -302,12 +302,16 @@ local function cleanMission(m,legacyLimits)
         local list = m[key]
         if type(list) == "table" and #list > limit then return nil,"Too many " .. key .. "." end
     end
+    local passed = D.read(D.endingText,m.passedText)
+    local failed = D.read(D.endingText,m.failedText)
+    if not passed or not failed then return nil,"Use up to 3 lines and 180 characters per mission ending." end
     local description = D.read(D.description,m.description)
     if description == nil then return nil,"Invalid mission description." end
     local c = {
         name = str(m.name, 32),
         reward = clamp(int(m.reward, 0, 1000000), 0, 1000000),
         description = description,
+        passedText = passed, failedText = failed,
         weather = clamp(int(m.weather, 0, 22), 0, 22),
         snowMode = (m.snowMode=="enabled" or m.snowMode=="disabled") and m.snowMode or "default",
         hour = clamp(int(m.hour, 12, 23), 0, 23),
@@ -3445,7 +3449,7 @@ function finishMission(s)
         eachParticipant(s,function(player) if isElement(player) then givePlayerMoney(player, payout) end end)
         result.reward = (#s.members > 0 and "Reward for each player: $" or "Reward: $") .. payout
     end
-    triggerClientEvent(audience(s), "dyom:banner", resourceRoot, "MISSION PASSED!", result, 6000)
+    triggerClientEvent(audience(s), "dyom:banner", resourceRoot, "MISSION PASSED!", result, 6000, false, false, false, s.m.passedText)
     after(s, 6000, function() stopMission(p, true) end)
 end
 
@@ -3468,7 +3472,7 @@ function failMission(s, reason)
     local p = s.player
     retryTicket = retryTicket+1
     s.retryTicket = retryTicket
-    triggerClientEvent(audience(s),"dyom:banner",resourceRoot,"MISSION FAILED",reason or "",3500,p,s.retryTicket,s.retryPoint and s.retryPoint.name or false)
+    triggerClientEvent(audience(s),"dyom:banner",resourceRoot,"MISSION FAILED",reason or "",3500,p,s.retryTicket,s.retryPoint and s.retryPoint.name or false,s.m.failedText)
 end
 
 local affectedStats = {21,22,23,24}

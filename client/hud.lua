@@ -4,7 +4,12 @@ local sw, sh = guiGetScreenSize()
 dyomHudProviders = dyomHudProviders or {}   -- other files add functions returning {{text=,color=,scale=,bar={0..1,r,g,b}},...}
 local hud = { objective = nil, idx = 0, total = 0, limit = 0, t0 = 0, banner = nil, sub = nil }
 local savedEnv
-local passedTexture
+local endingTextures = {}
+local function endingTexture(passed)
+    local path = passed and "client/ui/mission-passed.png" or "client/ui/mission-failed.png"
+    endingTextures[path] = endingTextures[path] or dxCreateTexture(path, "argb", true, "clamp")
+    return endingTextures[path]
+end
 
 for _, e in ipairs({ "dyom:objective", "dyom:banner", "dyom:subtitle", "dyom:env", "dyom:parallelStatus", "dyom:inventory", "dyom:rescueState", "dyom:missionClock", "dyom:objectiveCounter" }) do
     addEvent(e, true)
@@ -111,15 +116,15 @@ local function setMissionResult(banner, result)
     banner.sub = table.concat(details, "   |   ")
 end
 
-addEventHandler("dyom:banner", resourceRoot, function(title, subtitle, duration, host, ticket, retryName)
+addEventHandler("dyom:banner", resourceRoot, function(title, subtitle, duration, host, ticket, retryName, custom)
     clearMissionHud()
-    hud.banner = {title=title,sub=subtitle,t0=getTickCount(),dur=duration or 4000,host=host,ticket=ticket,retryName=retryName}
+    hud.banner = {custom=custom,title=title,sub=subtitle,t0=getTickCount(),dur=duration or 4000,host=host,ticket=ticket,retryName=retryName}
     hud.banner.passed = title:find("PASSED") ~= nil
     if hud.banner.passed then
         if type(subtitle) == "table" then setMissionResult(hud.banner, subtitle) end
         dyomPlayEffect("missionPassed")
-        passedTexture = passedTexture or dxCreateTexture("client/ui/mission-passed.png", "argb", true, "clamp")
     end
+    hud.banner.texture = endingTexture(hud.banner.passed)
 end)
 
 addEventHandler("onClientKey",root,function(key,down)
@@ -296,6 +301,44 @@ local function drawArea(now,replaced)
     drawLabel(hud.zone,x,y,scale,"diploma",tocolor(158,190,218,alpha),alpha,"right","bottom")
 end
 
+local preview
+function dyomPreviewEnding(passed,text,visible)
+    preview = {passed=passed,title=passed and "MISSION PASSED!" or "MISSION FAILED",
+        custom=text,visible=visible,expires=getTickCount()+3000}
+    preview.texture = endingTexture(passed)
+end
+
+local function drawEnding(banner,a,postGUI)
+    if banner.texture then
+        -- Keep the title above the reward and time, even at maximum text scale.
+        local width = math.min(sh * 0.8 * (DyomTextScale or 1), sw * 0.9, sh * 0.96)
+        local height = width * 220 / 1600
+        dxDrawImage((sw - width) / 2, sh * 0.36 - height / 2, width, height,
+            banner.texture, 0, 0, 0, tocolor(255, 255, 255, a),postGUI)
+    else
+        local color = banner.passed and tocolor(255, 173, 20, a) or tocolor(255, 70, 70, a)
+        DyomText.draw(banner.title, 0, sh * 0.30, sw, sh * 0.42, color, 4, "bankgothic", "center", "center",postGUI)
+    end
+    local top = sh*0.43
+    local text = banner.custom
+    if not text or text == "" then return top end
+    local zoom = DyomTextScale or 1
+    if banner.zoom ~= zoom then
+        local plain = DyomText.strip(text):gsub("#%x%x%x%x%x%x","")
+        local count,width = 0,1
+        for line in (plain.."\n"):gmatch("(.-)\n") do
+            count = count+1
+            width = math.max(width,dxGetTextWidth(line,1,"default-bold"))
+        end
+        local height = count*dxGetFontHeight(1,"default-bold")
+        local scale = math.min(1.6*zoom,sw*0.92/width,sh*0.17/height)
+        banner.zoom,banner.scale,banner.height = zoom,scale/zoom,height*scale
+    end
+    DyomText.draw(text,0,top,sw,top+banner.height,tocolor(255,255,255,a),
+        banner.scale,"default-bold","center","top",postGUI,true)
+    return top+banner.height+sh*0.01
+end
+
 addEventHandler("onClientRender", root, function()
     local replacedArea=restoreArea()
     if DyomTools and DyomTools.cleanView() then return end
@@ -398,6 +441,14 @@ addEventHandler("onClientRender", root, function()
             drawGoldTitle(hud.checkpoint, alpha, scale, sw, sh, "center", "center")
         end
     end
+    if preview then
+        if hud.banner or now >= preview.expires or not preview.visible() then
+            preview = nil
+        else
+            dxDrawRectangle(0,0,sw,sh,tocolor(0,0,0,185),true)
+            drawEnding(preview,255,true)
+        end
+    end
     if hud.banner then
         local age = now - hud.banner.t0
         if not hud.banner.ticket and age > hud.banner.dur then
@@ -406,23 +457,13 @@ addEventHandler("onClientRender", root, function()
             local a = 255
             if age < 300 then a = 255 * age / 300
             elseif not hud.banner.ticket and age > hud.banner.dur - 500 then a = 255 * (hud.banner.dur - age) / 500 end
-            if hud.banner.passed and passedTexture then
-                -- Keep the title above the reward and time, even at maximum text scale.
-                local width = math.min(sh * 0.8 * (DyomTextScale or 1), sw * 0.9, sh * 0.96)
-                local height = width * 220 / 1600
-                dxDrawImage((sw - width) / 2, sh * 0.36 - height / 2, width, height,
-                    passedTexture, 0, 0, 0, tocolor(255, 255, 255, a))
-            else
-                local color = hud.banner.passed and tocolor(255, 173, 20, a) or tocolor(255, 70, 70, a)
-                outlined(hud.banner.title, 0, sh * 0.30, sw, sh * 0.42, color, 4, "bankgothic", "center", "center")
-            end
-            local subTop = sh * 0.43
+            local top = drawEnding(hud.banner,a,false)
             if hud.banner.time then
-                drawCredit(hud.banner.time, sw, sh * 0.48, hud.banner.timeScale, a, "center")
-                subTop = sh * 0.49
+                drawCredit(hud.banner.time, sw, top + sh * 0.05, hud.banner.timeScale, a, "center")
+                top = top + sh * 0.06
             end
             if hud.banner.sub and hud.banner.sub ~= "" then
-                outlined(hud.banner.sub, 0, subTop, sw, subTop + sh * 0.07, tocolor(255, 255, 255, a), 1.6,
+                outlined(hud.banner.sub, 0, top, sw, top+sh*0.07, tocolor(255, 255, 255, a), 1.6,
                     "default-bold", "center", "top")
             end
             if hud.banner.ticket then
@@ -432,7 +473,7 @@ addEventHandler("onClientRender", root, function()
                         or (hud.banner.retryName and ("[R] Resume at "..hud.banner.retryName.."   [T] Restart   [N] End")
                             or "Retry mission?   [R] Retry   [N] End mission")
                 end
-                outlined(prompt,0,sh*0.52,sw,sh*0.59,white,1.3,"default-bold","center","center")
+                outlined(prompt,0,top+sh*0.09,sw,top+sh*0.16,white,1.3,"default-bold","center","center")
             end
         end
     end

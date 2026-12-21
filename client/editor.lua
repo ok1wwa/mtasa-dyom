@@ -1798,6 +1798,8 @@ local function applyMissionToGui()
     M.player = pl
     guiSetText(gui.name, M.name or "")
     guiSetText(gui.description,M.description or "")
+    guiSetText(gui.passedText,M.passedText or "")
+    guiSetText(gui.failedText,M.failedText or "")
     guiSetText(gui.reward, tostring(M.reward or 0))
     guiCheckBoxSetSelected(gui.rewardEnabled,(tonumber(M.reward) or 0) ~= 0)
     guiSetEnabled(gui.reward,guiCheckBoxGetSelected(gui.rewardEnabled))
@@ -1854,6 +1856,7 @@ local function describeHistoryChange(before,after)
     if not sameValue(before.start,after.start) then changes[#changes+1] = "Player start changed" end
     if not sameValue(before.player,after.player) then changes[#changes+1] = "Player settings changed" end
     for _, field in ipairs({{"name","Mission name"},{"description","Mission description"},{"weather","Weather"},
+        {"passedText","Mission Passed text"},{"failedText","Mission Failed text"},
         {"snowMode","Snow Mode"},{"hour","Hour"},{"reward","Reward"},{"showMissionTime","Completion time display"}}) do
         if before[field[1]] ~= after[field[1]] then changes[#changes+1] = field[2] .. " changed" end
     end
@@ -2701,7 +2704,7 @@ local function buildGui()
     editor.bindEnvironmentFields()
 
     shell.createFieldLabel(tMission,"Description",11,90,369)
-    gui.description = guiCreateMemo(10,113,370,224,M.description or "",false,tMission)
+    gui.description = guiCreateMemo(10,113,370,69,M.description or "",false,tMission)
     addEventHandler("onClientGUIChanged",gui.description,function()
         local value = guiGetText(gui.description):gsub("[\r\n]+$","")
         local length = utf8.len(value)
@@ -2717,6 +2720,27 @@ local function buildGui()
         end
         M.description = description
     end,false)
+    label(tMission,"Up to 3 lines each  |  #RRGGBB or ~g~ for colour",11,185,369)
+    local function endingField(key,title,y,passed)
+        shell.createFieldLabel(tMission,title,11,y,280,20)
+        local memo = guiCreateMemo(10,y+20,282,46,M[key] or "",false,tMission)
+        gui[key] = memo
+        addEventHandler("onClientGUIChanged",memo,function()
+            local value = D.read(D.endingText,(guiGetText(memo):gsub("[\r\n]+$","")))
+            if not value then
+                guiSetText(memo,M[key] or "")
+                return say("Use up to 3 lines and 180 characters per ending.")
+            end
+            M[key] = value
+        end,false)
+        button(tMission,"Preview",298,y+29,82,function()
+            dyomPreviewEnding(passed,M[key],function()
+                return guiGetVisible(gui.window) and layout.selectedPage()==tMission
+            end)
+        end)
+    end
+    endingField("passedText","Mission Passed",203,true)
+    endingField("failedText","Mission Failed",273,false)
     button(tMission,"Mission files",10,350,116,function()
         PackageEditor.open(function()
             syncMeta()

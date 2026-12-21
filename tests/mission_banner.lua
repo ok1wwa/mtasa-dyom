@@ -2,6 +2,7 @@
 local handlers, now, sounds, loads = {}, 0, 0, 0
 local sw, sh, texture = 1920, 1080, {}
 local image, lines
+local failedTexture = {}
 function guiGetScreenSize() return sw, sh end
 function addEvent() end
 function addEventHandler(name, _, handler) handlers[name] = handler end
@@ -16,15 +17,16 @@ function setSoundVolume(path, volume)
     sounds = sounds + 1
 end
 function dxCreateTexture(path)
+    if path == "client/ui/mission-failed.png" then loads=loads+1; return failedTexture end
     assert(path == "client/ui/mission-passed.png")
     loads = loads + 1
     return texture
 end
 function dxDrawImage(x, y, w, h, material, _, _, _, color)
-    assert(material == texture and not image)
+    assert((material == texture or material == failedTexture) and not image)
     assert(math.abs(x + w / 2 - sw / 2) < 0.01 and x >= 0)
     assert(math.abs(w / h - 1600 / 220) < 0.01 and y + h < sh * 0.43)
-    image = {width = w, alpha = color[4]}
+    image = {material=material,width = w, alpha = color[4]}
 end
 DyomText = {draw = function(text) lines[#lines + 1] = text end}
 local function render(tick)
@@ -64,7 +66,7 @@ render(6400)
 assert(image and #lines == 0 and sounds == 2 and loads == 1)
 banner("MISSION FAILED", "Time expired", 3500)
 render(6800)
-assert(not image and lines[1] == "MISSION FAILED" and lines[2] == "Time expired" and sounds == 2)
+assert(image.material == failedTexture and lines[1] == "Time expired" and sounds == 2 and loads == 2)
 DyomSounds.toggle("missionPassed")
 banner("MISSION PASSED!", "", 6000)
 render(7200)
@@ -114,5 +116,47 @@ assert(time.text=="0:00" and time.alpha==127.5)
 time=nil
 banner("MISSION FAILED","Time expired",3500)
 render(now+300)
-assert(not time and lines[2]=="Time expired")
+assert(not time and image.material==failedTexture and lines[1]=="Time expired")
 print("Optional mission completion time, style and timer details passed.")
+
+utf8 = utf8 or {len=string.len}
+dofile("modules/options.lua")
+local function ending(value) return DyomOptions.read(DyomOptions.endingText,value) end
+assert(ending(nil)=="" and ending("one\r\ntwo~n~three")=="one\ntwo~n~three")
+assert(not ending("1~n~2\n3\n4") and not ending("a\tb") and not ending({}))
+assert(ending(string.rep("a",180)) and not ending(string.rep("a",181)))
+
+dofile("client/textcolors.lua")
+assert(DyomText.convert("#ffaa00OK")=="#FFFFFFOK")
+function dxGetTextWidth(text,scale) return #text*9*scale end
+function dxGetFontHeight(scale) return 18*scale end
+function bitExtract(color,offset) return color[4-offset/8] end
+function dxDrawRectangle(_,_,_,_,_,post) assert(post) end
+function dxDrawText(text,_,y,_,bottom,_,scale,_,_,_,_,_,post,coded)
+    if coded then lines[#lines+1]={text=text,y=y,bottom=bottom,post=post,scale=scale} end
+end
+local custom="#ffaa00Done~n~~g~Bonus\n~s~OK"
+render(now+6001)
+now=14000
+dyomPreviewEnding(true,custom,function() return true end)
+render(14100)
+assert(image and sounds==2 and #lines==1 and lines[1].post)
+assert(lines[1].text=="#FFFFFF#ffaa00Done\n#3CB93CBonus\n#FFFFFFOK")
+render(17100)
+assert(not image and #lines==0)
+banner("MISSION PASSED!","Reward: $100 | 00:25",6000,false,false,false,custom)
+render(17500)
+assert(image and #lines==2 and not lines[1].post and lines[1].bottom < lines[2].y)
+render(24000)
+dyomPreviewEnding(false,custom,function() return true end)
+render(24100)
+assert(image.material==failedTexture and loads==2 and #lines==1 and lines[1].post)
+localPlayer={}
+banner("MISSION FAILED","Time expired",3500,localPlayer,42,"Dock",custom)
+render(29000)
+assert(image.material==failedTexture and #lines==3 and lines[1].bottom < lines[2].y and lines[2].bottom < lines[3].y)
+assert(lines[2].text:find("Time expired") and lines[3].text:find("Resume at Dock"))
+localPlayer={}
+render(30000)
+assert(lines[3].text:find("Waiting for the host"))
+print("Custom mission endings, validation, preview, payout and retry layout passed.")

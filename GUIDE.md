@@ -29,6 +29,12 @@ Start with a short walk to a checkpoint. This example uses the Modern menu and d
 
 To extend the route, add another checkpoint and use **Up** or **Down** to reorder objectives. Use **Play from selected objective** to test a later step. Earlier actions and inventory changes are skipped.
 
+### Customize the ending
+
+In **Mission**, use **Mission Passed** and **Mission Failed** below the description. Each message can contain up to three lines and 180 characters, including colour codes. Try `#65DA86Cargo delivered~s~` or `~r~The convoy escaped`. Click **Preview** to check the title and message for three seconds. In the classic menu, open **Settings** and use `~n~` for line breaks.
+
+The message appears above the actual reward, time or failure reason. Leave the field empty to keep the default display.
+
 ### Preview a recorded route
 
 Choose **Ghost Preview** in the vehicle or Drive objective form to toggle translucent copies of saved routes. When recording starts, other recorded vehicles automatically follow their routes as collision-free ghosts. They pause and resume with **R**. During recording, press **G** to pause and preview the current take alongside other recorded vehicle routes, including Drive objectives. All tracks start together at their configured speeds. Press **G** again to stop the preview or **R** to resume recording. Ghosts do no damage.

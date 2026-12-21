@@ -158,6 +158,7 @@
  <script src="client/effects.lua" type="client" />
  <file src="client/missionpassed.mp3" />
  <file src="client/ui/mission-passed.png" />
+ <file src="client/ui/mission-failed.png" />
  <script src="client/hud.lua" type="client" />
  <script src="client/key_input.lua" type="client" />
  <script src="client/pager.lua" type="client" />

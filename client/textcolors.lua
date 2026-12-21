@@ -41,8 +41,9 @@ end
 
 -- MTA colour-coded text (#RRGGBB) for dxDrawText(..., colorCoded = true).
 -- base = {r,g,b} is the colour used at the start and after ~s~.
-function DyomText.convert(text, base)
-    text = tostring(text or ""):gsub("#%x%x%x%x%x%x", "")   -- no raw MTA codes from mission authors
+function DyomText.convert(text, base, allowHex)
+    text = tostring(text or "")
+    if not allowHex then text = text:gsub("#%x%x%x%x%x%x", "") end
     base = base or { 255, 255, 255 }
     local current = base
     local out = { hex(base) }
@@ -123,27 +124,27 @@ function DyomText.captionLayout(text, box, width, maxHeight, baseScale)
 end
 
 -- Draw behind the outline, keeping the offset visible even at low resolutions.
-function DyomText.shadow(plain,x1,y1,x2,y2,alpha,scale,font,ax,ay,stroke)
+function DyomText.shadow(plain,x1,y1,x2,y2,alpha,scale,font,ax,ay,stroke,postGUI)
     local _,height=guiGetScreenSize()
     local offset=math.max(stroke+1,math.floor(height/540+0.5))
     dxDrawText(plain,x1+offset,y1+offset,x2+offset,y2+offset,
-        tocolor(0,0,0,math.floor(alpha*0.7+0.5)),scale,font,ax,ay,false,false)
+        tocolor(0,0,0,math.floor(alpha*0.7+0.5)),scale,font,ax,ay,false,false,postGUI or false)
 end
 
 -- Drop-in outlined drawing with colour codes.
-function DyomText.draw(text, x1, y1, x2, y2, color, scale, font, ax, ay)
+function DyomText.draw(text, x1, y1, x2, y2, color, scale, font, ax, ay, postGUI, allowHex)
     scale = scale * (DyomTextScale or 1)
     local alpha = bitExtract(color, 24, 8)
     local black = tocolor(0, 0, 0, alpha)
-    local coded = DyomText.convert(text, unpack24(color))
+    local coded = DyomText.convert(text, unpack24(color), allowHex)
     local plain = coded:gsub("#%x%x%x%x%x%x", "")
-    DyomText.shadow(plain,x1,y1,x2,y2,alpha,scale,font,ax,ay,1)
+    DyomText.shadow(plain,x1,y1,x2,y2,alpha,scale,font,ax,ay,1,postGUI)
     for ox = -1, 1 do
         for oy = -1, 1 do
             if ox ~= 0 or oy ~= 0 then
-                dxDrawText(plain, x1 + ox, y1 + oy, x2 + ox, y2 + oy, black, scale, font, ax, ay, false, false)
+                dxDrawText(plain, x1 + ox, y1 + oy, x2 + ox, y2 + oy, black, scale, font, ax, ay, false, false, postGUI or false)
             end
         end
     end
-    dxDrawText(coded, x1, y1, x2, y2, tocolor(255, 255, 255, alpha), scale, font, ax, ay, false, false, false, true)
+    dxDrawText(coded, x1, y1, x2, y2, tocolor(255, 255, 255, alpha), scale, font, ax, ay, false, false, postGUI or false, true)
 end

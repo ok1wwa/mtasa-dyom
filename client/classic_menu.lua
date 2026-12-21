@@ -1041,6 +1041,13 @@ for id = 0,#D.weatherNames-1 do weatherIds[#weatherIds+1] = id end
 function pages.settings()
     local a = api()
     local function set(key) return function(value) a.setMission({[key]=value}) end end
+    local function ending(label,key)
+        return textItem(label,function() return ((mission()[key] or ""):gsub("\n","~n~")) end,function(text)
+            local value = D.read(D.endingText,(text:gsub("~n~","\n")))
+            if not value then return false,"Use up to 3 lines and 180 characters." end
+            set(key)(value)
+        end,D.endingText.length+4)
+    end
     local items = {
         textItem("Mission Name",function() return mission().name end,function(text)
             if text:find("%c") or #text > 32 then return false,"Use up to 32 characters." end
@@ -1067,6 +1074,8 @@ function pages.settings()
             function(value) return D.weatherNames[value+1] or tostring(value) end),
         numberItem("Reward",function() return mission().reward or 0 end,
             function(value) set("reward")(math.floor(value)) end,0,1000000,100,function(value) return "$"..value end),
+        ending("Mission Passed","passedText"),
+        ending("Mission Failed","failedText"),
         link("Mission Audio",function() a.missionAudio() end),
         toggleItem("Snow Mode",function() return D.snowEnabled(mission().snowMode) end,
             function(on) a.setMission({snowMode=on and "enabled" or "default"}) end),
@@ -1074,7 +1083,7 @@ function pages.settings()
         toggleItem("Waypoint Guides",function() return a.guides() end,function(value) a.guides(value) end),
     }
     return {title="Settings",header="Settings",items=items,
-        info={"Minimum / maximum wanted level: use a Set Wanted Level objective."}}
+        info={"Endings: ~n~ for a new line (3 max), #RRGGBB for colour.","Minimum / maximum wanted level: use a Set Wanted Level objective."}}
 end
 
 local healthValues = {20,50,100,200}

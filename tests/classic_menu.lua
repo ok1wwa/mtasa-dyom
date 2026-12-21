@@ -199,6 +199,15 @@ key("space"); assert(M.snowMode=="default" and has("Snow Mode: Off"))
 key("end")
 assert(has("Waypoint Guides") and not has("Menu Style") and not has("Text Size"))
 assert(not has("Compact HUD") and not has("Field of view"))
+key("home")
+for i=1,8 do key("arrow_d") end
+for _,field in ipairs({"passedText","failedText"}) do
+    key("space")
+    for c in ("Test~n~line"):gmatch(".") do emit("onClientCharacter",c) end
+    key("enter")
+    assert(M[field]=="Test\nline")
+    key("arrow_d")
+end
 -- typing the mission name
 key("home"); key("space"); assert(inputEnabled)
 for c in ("Ryder"):gmatch(".") do emit("onClientCharacter",c) end

@@ -59,6 +59,7 @@ function D.imageId(source)
 end
 
 D.audioLimits = {files=128,fileBytes=12*1024*1024,totalBytes=64*1024*1024}
+D.endingText = {default="",length=180,multiline=true}
 D.description = {key="description",label="Description",default="",length=2000,multiline=true}
 local function b(key, label, default)
     return {key=key,label=label,default=default or false}
@@ -653,6 +654,10 @@ function D.read(field, value)
     elseif type(value) == "string" then
         if field.multiline then
             value = value:gsub("\r\n","\n"):gsub("\r","\n")
+            if field == D.endingText then
+                local _, breaks = value:gsub("~n~","\n"):gsub("\n","")
+                if breaks > 2 then return nil end
+            end
             local length = utf8.len(value)
             if length and length <= field.length and not value:find("[%z\1-\9\11-\31\127]") then
                 return value
