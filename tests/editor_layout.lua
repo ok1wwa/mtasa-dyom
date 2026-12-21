@@ -26,7 +26,7 @@ function guiGetVisible(e) return e.visible end
 function guiGetEnabled(e) return e.enabled~=false end
 function guiSetText(e,v) e.text=v end
 function guiGetText(e) return e.text end
-function guiCheckBoxGetSelected() return true end
+function guiCheckBoxGetSelected(box) return box.checked end
 function guiScrollBarGetScrollPosition(e) return e.value end
 function guiScrollBarSetScrollPosition(e,v) e.value=v end
 function guiGridListGetRowCount(e) return e.count or 0 end
@@ -36,7 +36,7 @@ function guiGridListGetItemText() return "Test" end
 function tocolor(r,g,b) return r*65536+g*256+b end
 function dxDrawText(value,x,y,x2,y2)
     assert(x>=0 and y>=0 and x2<=sw and y2<=sh and x2>x and y2>y,value)
-    labels[value]=true
+    labels[value]={x=x,y=y}
 end
 function dxGetTextWidth(value) return #value*8 end
 function isCursorShowing() return mx~=nil end
@@ -47,7 +47,8 @@ function setCursorAlpha(alpha) assert(alpha==255,"The editor hid the native curs
 function getKeyState() return false end
 function getTickCount() return 1000 end
 guiCreateMemo,guiCreateGridList=guiCreateStaticImage,guiCreateStaticImage
-guiSetProperty,guiSetAlpha,guiMemoSetReadOnly=noop,noop,noop
+function guiSetAlpha(element,alpha) element.alpha=alpha end
+guiSetProperty,guiMemoSetReadOnly=noop,noop
 guiGridListAddColumn,guiGridListSetSortingEnabled,guiGridListSetSelectionMode=noop,noop,noop
 dxDrawCircle,dxDrawRectangle,dxDrawLine,cancelEvent=noop,noop,noop,noop
 DyomPlayerPreview={draw=noop,interrupt=noop}
@@ -63,7 +64,9 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     assert(L.scrollStep(98,1000,1000,false)<99.5)
     assert(L.scrollStep(80,500,400,false)==80)
     assert(L.scrollStep(2,300,300,true)==0)
-    L.registerSettingsControls({},{text="Version 1"},{})
+    local toggles={{text="Snow mode",checked=false},{text="Show mission time on completion",checked=true},
+        {text="Waypoint guides",checked=true}}
+    L.registerSettingsControls(toggles,{text="Version 1"})
     L.registerMissionSummary({text="Test mission"})
     L.registerStats({count=40})
     local draft
@@ -90,8 +93,13 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     end
     local g=L.settingsGeometry
     assert(g.second-g.first==g.third-g.second and g.right+g.menuWidth<=785)
-    assert(g.snowY-g.waypointsY==g.second-g.first and labels["Snow Mode: On"])
-    assert(not labels["Text size"] and labels["Waypoint guides: On"])
+    for i,control in ipairs(toggles) do
+        local label=assert(labels[control.text])
+        assert(control.alpha==0)
+        assert(math.abs(label.x-L.window.x-L.settings.x-g.x*L.scale)<0.01)
+        assert(math.abs(label.y-L.window.y-L.settings.y-(204+(i-1)*30)*L.scale)<0.01)
+    end
+    assert(not labels["Text size"] and not labels["Waypoint guides: On"] and not labels["Snow Mode: Off"])
     assert(not labels["Field of view (FOV)"] and not labels["Compact HUD"])
     clicks = 0
     L.selectPage(L.player)

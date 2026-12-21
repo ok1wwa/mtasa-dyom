@@ -63,10 +63,9 @@ Menu główne, kooperacja i powtórki
   kooperacji Legacy. Wybór gospodarza obowiązuje całą drużynę, również
   w losowych misjach online. Po wyjściu z sesji gość odzyskuje własne
   ustawienie. Wylogowanie wyłącza tryb śniegu.
-- W edytorze otwórz Mission → Snow Mode (w Classic wybierz Mission Menu). Default
-  przejmuje wybór z DYOM Legacy. Always on zawsze włącza śnieg, a Always off
-  zawsze go wyłącza, niezależnie od ustawienia gospodarza. Wybór zapisuje się
-  w misji. Śnieg nie zmienia pogody ani przyczepności pojazdów.
+- W edytorze otwórz Settings → World → Snow mode (w Classic wybierz Settings
+  → Snow Mode). Wybór zapisuje się w misji i jest niezależny od ustawień
+  DYOM Legacy. Śnieg nie zmienia pogody ani przyczepności pojazdów.
 - W DYOM Legacy wybierz partnera. Jeśli nie zaznaczysz misji, zaprosisz
   go do losowej misji online. Grę rozpoczniesz w zakładce Kooperacja.
 - Po kliknięciu Losuj online w DYOM Legacy zobaczysz status pobierania
@@ -270,7 +269,7 @@ W Mission wpiszesz nazwę, nagrodę i opis. Po prawej znajdziesz
 przewijane statystyki misji. Saved missions otwiera bibliotekę z wyszukiwaniem
 po nazwie misji lub autorze. Lobby znajdziesz w menu głównym pod Co-op.
 W zakładce Settings w edytorze ustawisz pogodę, godzinę, zegar misji i dźwięk.
-W sekcji Mission timer & audio pod przyciskiem Audio... zaznacz
+W lewej kolumnie World między Snow mode a Waypoint guides włącz
 „Show mission time on completion”, żeby po ukończeniu misji wszyscy gracze
 zobaczyli czas pod napisem „Mission passed”. W stylu Classic opcję znajdziesz
 pod Timed Mission. Zapisuje się razem z misją i domyślnie jest wyłączona.

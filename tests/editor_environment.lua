@@ -28,12 +28,10 @@ function guiComboBoxGetSelected(control) return control.row end
 guiSetFont,guiLabelSetVerticalAlign,DyomLayout.styleLabel=noop,noop,noop
 DyomLayout.scale,DyomLayout.isPanel=1,function() return true end
 local page={}
-DyomLayout.settingsGeometry={x=20,right=417,waypointsY=204,snowY=248,menuWidth=350}
+DyomLayout.settingsGeometry={x=20,right=417,toggleY=204,toggleStep=30,menuWidth=350}
 function guiCreateCheckBox(x,y,w,h,title,checked,relative,parent)
-    assert(parent==page and w==350 and h==26 and not checked and not relative)
-    assert((title=="Snow Mode" and y==248 and x==20)
-        or (title=="Show mission time on completion" and y==204 and x==417))
-    return {control=true,checked=checked}
+    assert(parent==page and x==20 and w==350 and h==26 and not relative)
+    return {control=true,checked=checked,text=title,y=y}
 end
 function guiCheckBoxGetSelected(box) return box.checked end
 function guiCheckBoxSetSelected(box,value) box.checked=value end
@@ -62,7 +60,16 @@ gui.weather.row=1
 gui.weather.onClientGUIComboBoxAccepted()
 assert(weather==8 and hour==12 and minute==0 and duration==1000000)
 assert(preview=="default")
-editor.buildMissionModes(page)
+local toggles=editor.buildMissionModes(page)
+assert(#toggles==3)
+for i,title in ipairs({"Snow mode","Show mission time on completion","Waypoint guides"}) do
+    assert(toggles[i].text==title and toggles[i].y==204+(i-1)*30)
+end
+local guides=gui.waypointGuides
+assert(guides.checked)
+guides.checked=false
+guides.onClientGUIClick("left","up")
+assert(not DyomEditorApi.guides() and saves==0 and not gui.showMissionTime.checked)
 local snow=gui.snowMode
 assert(not snow.checked)
 snow.checked=true

@@ -2642,7 +2642,14 @@ end
 function editor.buildMissionModes(page)
     local scale=layout.scale
     local g=layout.settingsGeometry
-    local box=guiCreateCheckBox(g.x*scale,g.snowY*scale,g.menuWidth*scale,26*scale,"Snow Mode",false,false,page)
+    local toggles={}
+    local function toggle(title,checked)
+        local y=g.toggleY+#toggles*g.toggleStep
+        local control=guiCreateCheckBox(g.x*scale,y*scale,g.menuWidth*scale,26*scale,title,checked,false,page)
+        toggles[#toggles+1]=control
+        return control
+    end
+    local box=toggle("Snow mode",false)
     gui.snowMode=box
     addEventHandler("onClientGUIClick",box,function()
         local checked=guiCheckBoxGetSelected(box)
@@ -2651,15 +2658,20 @@ function editor.buildMissionModes(page)
         editor.previewEnvironment()
         record()
     end,false)
-    gui.showMissionTime=guiCreateCheckBox(g.right*scale,g.waypointsY*scale,g.menuWidth*scale,26*scale,
-        "Show mission time on completion",false,false,page)
+    gui.showMissionTime=toggle("Show mission time on completion",false)
     addEventHandler("onClientGUIClick",gui.showMissionTime,function()
         local checked=guiCheckBoxGetSelected(gui.showMissionTime)
         if checked==(M.showMissionTime==true) then return end
         M.showMissionTime=checked
         record()
     end,false)
+    gui.waypointGuides=toggle("Waypoint guides",DyomEditorApi.guides())
+    addEventHandler("onClientGUIClick",gui.waypointGuides,function(button,state)
+        if button ~= "left" or (state and state ~= "up") then return end
+        DyomEditorApi.guides(guiCheckBoxGetSelected(gui.waypointGuides))
+    end,false)
     editor.syncMissionModes()
+    return toggles
 end
 
 local function buildGui()
@@ -2772,15 +2784,6 @@ local function buildGui()
             guiSetText(versionLabel,"Version: "..tostring(getElementData(resourceRoot,key) or "unknown"))
         end
     end,false)
-    local waypointGuides = guiCreateCheckBox(settingsX*scale,settingsPosition.waypointsY*scale,settingsPosition.menuWidth*scale,26*scale,
-        "Waypoint guides: On",DyomEditorApi.guides(),false,shell.settings)
-    gui.waypointGuides = waypointGuides
-    -- buildGui goes through DyomEditorApi (end of this file) where it can: Lua 5.1 allows 60 upvalues per function
-    local function updateWaypointGuides(button,state)
-        if button ~= "left" or (state and state ~= "up") then return end
-        DyomEditorApi.guides(guiCheckBoxGetSelected(waypointGuides))
-    end
-    addEventHandler("onClientGUIClick",waypointGuides,updateWaypointGuides,false)
     gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsPosition.right,settingsPosition.first,settingsPosition.menuWidth,
         {off="Off",countdown="Countdown (fail at 0)",stopwatch="Stopwatch (counts up)"})
     rowLabel(shell.settings,"Countdown seconds",settingsPosition.right,settingsPosition.second,188)
@@ -2821,8 +2824,7 @@ local function buildGui()
     local function openMissions()
         triggerServerEvent("dyom:requestList",resourceRoot)
     end
-    editor.buildMissionModes(shell.settings)
-    layout.registerSettingsControls(waypointGuides,versionLabel,gui.snowMode)
+    layout.registerSettingsControls(editor.buildMissionModes(shell.settings),versionLabel)
 
     buildActorPanel(tActors,scale)
 
@@ -4061,7 +4063,6 @@ DyomEditorApi = {
             showWaypointGuides = value and true or false
             if isElement(gui.waypointGuides) then
                 guiCheckBoxSetSelected(gui.waypointGuides,showWaypointGuides)
-                layout.updateWaypointGuidesCaption()
             end
         end
         return showWaypointGuides
