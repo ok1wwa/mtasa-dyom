@@ -5,28 +5,32 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## 0.9.6 - Snow Mode and mission improvements
 
-### Added
+### Snow Mode and world settings
 
-- **Carrec** records tank cannon fire and aircraft weapons. Other recorded vehicles follow their routes in sync while you record. Press **G** to preview an unsaved take alongside those routes.
-- **Exit vehicle** lets an actor leave immediately or after a delay in an action sequence.
-- **Parallel objectives** can use two checkpoints with separate coordinates and interiors.
-- The editor context menu lists objectives for **Spawn at objective** and **Hide after objective**.
-- In Developer Tools Freecam, press **H** to show or hide the HUD, chat and camera guides.
-- The Legacy lobby shows who has joined and who still has an invitation pending.
-
-- **Weapon pick-ups** now show the same golden glow as items in the trunk. When several weapons are nearby, the glow shows which one pressing **TAB** will pick up.
+- **Snow Mode** replaces map textures without changing the weather or vehicle handling. The Legacy host can enable it for the team, including random missions. Players who rejoin receive the current setting. Textures and mappings come from Iron’s SnowMod 1.0.0.
+- Both editors group **Snow Mode**, **Show mission time on completion** and **Waypoint guides** under **Settings → World**. Snow defaults to off for new missions. Existing missions keep their settings. The Legacy switch applies only during Legacy missions.
 - **Editor → Settings → World → Show mission time on completion** displays the elapsed time below **Mission passed** in the same font and colour as the mission author's name. The author can turn it on for everyone, even in missions without a timer.
+- The mission clock advances one game minute per second from the chosen start time or the time set by **Change environment**. The editor preview stays at the selected time.
+- Mission time and weather settings override Developer Tools previews. Entering `21:30` in **Hour** fills in the minutes too. Classic settings also update **Minute**.
+- **Air traffic** adds background planes without collisions in outdoor missions with traffic enabled and positive car density. Co-op players share the same flight path.
+
+### Mission editor and objectives
+
+- The editor starts on Grove Street at (2488.550, -1668.836, 13.344). The Player tab calls the starting weapon **Main weapon**.
+- Player and Settings fields use consistent label spacing. Clothing controls are dimmed for actors who do not use CJ’s skin.
 - In **Add objective**, select a name to see what the objective does and which options you can set. The description appears below the list.
-- **Trains and trams:** the trains (Freight and Brown Streak engines, their carriages and wagons) and the San Fierro tram can be placed like other vehicles.
-  - They go on railway tracks only. While placing or moving one, it is made again at the cursor as the cursor moves, so it sits on the track nearest the cursor: on either of two tracks side by side. A spot far from any track is refused. The mission makes the train at the saved spot the same way, so it gets the same track.
-  - **Train** section in the vehicle panel (trains and trams only; they have no car route section):
-    - **Stand still** (a player can get in and drive it).
-    - **Drive along the track** at a set speed (5-200 km/h), forward or backward.
-    - **Recorded ride:** **Record train ride** puts you at the controls of the train where it was placed; drive it, then **Enter** saves the ride (up to 5 minutes) and **Backspace** cancels. The host's game drives the train at the ride's speed, a little faster or slower to keep to the ride's place along the track; it is never moved along the track in jumps (the first version put it back on the ride every second, so it seemed to teleport forward). **Repeat the recorded ride** starts it again from the beginning. **Clear ride** removes it.
-    - A driving train stays on the rails in bends.
-  - **Attach behind vehicle ID:** a carriage (or a second engine) is coupled behind that train when both exist. Place it on the track right behind the train. Carriages, and anything attached behind another train, have no drive or ride of their own: they follow what pulls them. For a carriage the Train section shows only **Attach behind vehicle ID**.
-  - MTA has turned off setTrainTrack, so a script cannot pick a track. The first version moved trains along whatever track they were made on and so always ended up on the same side.
-- **Point of view objective:** the camera stays at the spot where the objective is placed, for the rest of the mission, until another point of view or an **End point of view** objective. The player keeps full control.
+- The editor context menu lists objectives for **Spawn at objective** and **Hide after objective**.
+- **Parallel objectives** can use two checkpoints with separate coordinates and interiors.
+- **Apply changes** appears only when the actor, vehicle or placed item differs from its saved values. Selecting the same value or undoing an edit no longer triggers a prompt.
+- Object previews respect collision settings.
+- **Fast checkpoints count.** A checkpoint is checked every 150 ms; at speed a car could be before it at one check and past it at the next, and the mission did not advance. The line driven between two checks now counts too (up to 1 s apart and 90 m/s, so a teleport or a lag spike does not). A checkpoint that starts while the car is already passing through it counts as well. This applies to every "go to" destination (checkpoints, deliveries, drive-to and parallel tasks), in editor and DYOM missions.
+- Vehicle entry objectives wait for the player to occupy the required seat. Cancelling entry or taking a passenger seat when the driver is required no longer advances the mission. Legacy **Leave car** retries failed exits and waits for the required players to get out.
+- **"Touch object" notices the player against the object.** It used to count only standing on the object or being within about 2.6 m of its origin, which a door or a wall-mounted object (DYOM4's hostage-room door) may never give. The player's game now measures against the object's shape: on foot within 0.75 m, in a car within 2.2 m.
+- **Object objectives use the mission that is starting.** The mission a start prepares always wins; without one, a mission validated in the 100 ms before the start is used rather than the host's previous one. (The first version of this compared a missing time and stopped object missions from starting: `server_objects.lua:702: attempt to compare nil with number`.)
+
+### Camera views and races
+
+- **Point of view** keeps the player in control until another view starts or **End point of view** restores the normal camera.
   - **Fixed camera:** the camera stays at the spot and turns to follow the player or the player's vehicle.
   - **2D side view:** the camera films from the side and slides along with the player, who moves only left and right on the screen. Jumping, sprinting, aiming, punching and shooting work as usual. The line runs across the view, through where the player stands when the view comes on. Enemies on foot are kept on the same line, so fist and melee fights meet.
   - **Aim assist** (on by default, with a range): while aiming, punching or swinging a melee weapon, the player turns to the target enemy (melee: within reach) and aims at it. A red marker shows the target. **Mouse wheel** or the next / previous weapon keys switch to the next or previous enemy; otherwise the nearest is used.
@@ -39,236 +43,178 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
   - Red race checkpoints point at the next one; the last one is the finish flag. The screen shows the place, the lap and the checkpoint.
   - The race is lost as soon as enough rivals are home that the place can no longer be reached. A rival who leaves the car or is wrecked drops out.
   - Checkpoints count in a vehicle only, unless the author allows on foot. In co-op the players race as a team.
-- **DYOM Legacy online browser:** **Browse online** on the DYOM Legacy page lists the missions of the DYOM website by name, page by page. Choosing a name and pressing **Download & play** (or choosing it again) downloads that mission and plays it. A co-op lobby plays it together, as with **Random online**. If a mission is deleted or cannot be converted, a message says so; no random mission is played instead. The server reads the website. A server without internet access lets the player's game read the pages and download the mission (one browser prompt to allow dyom.gtagames.nl). The page links are learned from the first list page, so the browser does not depend on one URL format. This is untested against the live website.
-- **Search in the online browser:** a search box finds missions by name. It searches after a short pause in typing, or straight away on Enter. The website's own search is used, found from the search form on the first list page. If the website has no search form, the names of the pages read so far are searched, and the browser says so. Clearing the box shows the website's list again.
-- **Classic DYOM look for the main menu and developer tools:** the sign-in screen, every main menu page (missions, co-op, DYOM Legacy, replays, settings) and the developer tools follow **Menu style** too. Classic shows DYOM's translucent black box at the left of the screen, the gothic "Dyom" title, blue items that turn light blue under the cursor, outlined bold text and a help box at the top left. The layout, buttons and clicks are the same in both looks.
-- **Style switch:** a button in the bottom left corner of the sign-in screen and main menu switches between the modern and classic looks. It changes the same setting as **Settings → Menu style**, so the editor's menu changes too.
-- **Player skins** in Co-op, DYOM Legacy and `/dyomlegacy` lets the host configure players 2–4 before inviting them. Guests can choose their own skin while their slot is on Mission default. The actor browser supports GTA models and custom skins from the mission or `legacy/actors/`. Random skins for guests temporarily overrides individual choices. Retries and reconnects keep the resolved skins.
 
-- **From URL** restores audio links alongside **Mission files** for mission music, objectives, cutscenes and 3D sound objects. Preview a link before applying it, even in an unsaved mission.
-- **Snow Mode** replaces map textures without changing the weather or vehicle handling. The Legacy host can enable it for the team, including random missions. Players who rejoin receive the current setting. Textures and mappings come from Iron’s SnowMod 1.0.0.
-- **Settings → Snow Mode** uses an On/Off switch in both editors and defaults to Off. Existing missions retain their snow settings. The Legacy checkbox only applies during Legacy gameplay.
-- **Air traffic** adds background planes without collisions in outdoor missions with traffic enabled and positive car density. Co-op players share the same flight path.
-- **F2 → Camera tools** shares the main menu’s FOV slider. New Freecam shots use that angle and saved frames retain their own.
+### Trains, boats and recorded routes
 
-### Changed
+- **Trains and trams** include Freight and Brown Streak engines, carriages, wagons and the San Fierro tram. Place or move them near a railway to select the track closest to the cursor, including parallel tracks. The mission uses the same placement method because MTA disables `setTrainTrack`.
+- In the **Train** panel, choose **Stand still** for a player to drive, **Drive along the track** at 5–200 km/h in either direction, or **Recorded ride**. Trains follow the rails through bends.
+- **Record train ride** puts you at the controls for up to five minutes. **Enter** saves and **Backspace** cancels. The host adjusts speed to keep the train on schedule without jumps. Use **Repeat the recorded ride** to loop it or **Clear ride** to remove it.
+- **Attach behind vehicle ID** couples a carriage or second engine to the train ahead once both exist. Place it directly behind the train on the same track. Coupled vehicles follow the lead engine and have no independent ride settings.
+- **Carrec** records tank cannon fire and aircraft weapons. Other recorded vehicles follow their routes in sync while you record. Press **G** to preview an unsaved take alongside those routes. Custom vehicle models stay visible during recording.
+- **Boats** follow recorded, drawn and older driver-controlled routes at their floating height, with natural pitch and roll. Freecam places waypoints on the water. Boats return to the surface after getting stuck. Legacy boats now follow route points too. Legacy route restrictions still apply to trains, trailers and RC vehicles.
 
-- **Replays → Auto-record** is off by default. Enable it to record missions.
-- Compact name tags replace the default overhead display and prevent duplicate health bars.
-- The Legacy menu pairs **Play** with **Refresh**, **Invite** with **Player skins** and **Browse online** with **Random online**.
-- The editor groups Snow Mode, mission completion time and waypoint guides under **Settings → World**. Player and Settings fields use consistent label spacing. Clothing controls are dimmed for actors who do not use CJ's skin.
-- The server hides mission list entries whose files are missing. If registration lacks permission to create accounts, the console explains how to grant it.
-- **F3** tests a mission and **F4** exits or returns to the editor by default. Press **1** to switch between movement and cursor control while keeping the editor visible. Existing bindings take priority.
-- Fly mode and No clip now support speeds up to 100 m/s. The default remains 18 m/s.
-- **Settings → Sounds** lets you adjust or mute each built-in effect separately.
+### Menus and DYOM Legacy library
 
-- Mission text has a black drop shadow with 70% opacity. Compact HUD keeps radio names centred and uses the original Shader Model 2 compositor to prevent solid rectangles over the game.
-- Mission intros show the author in smaller light grey text below the title when available.
-- Mission intro titles stay at 85% of their previous default size through cutscenes and gameplay. Text size settings no longer resize them.
-
+- **Classic** brings the original translucent panel, gothic title, blue hover menu and help box to sign-in, every main menu page and Developer Tools. Controls and layout stay the same.
+- Switch between Classic and Modern in the bottom left of the sign-in screen or main menu. **Settings → Menu style** also applies to the editor.
 - **Play missions** now includes a **My missions** filter next to search. **New** and **Edit** sit above **Play** and **Refresh**. The main menu is one row shorter.
 - Right-click a mission in **Play missions** or **DYOM Legacy** and choose **Delete** to remove it immediately. Escape or clicking outside dismisses the menu. Legacy also recognises administrators in groups with the **Admin** ACL.
+- The Legacy menu pairs **Play** with **Refresh**, **Invite** with **Player skins** and **Browse online** with **Random online**.
+- **Browse online** lists DYOM missions by page. Select a mission twice or choose **Download & play** to start it or open a co-op lobby. If the server cannot reach the website, the client can request access to dyom.gtagames.nl. Missing or incompatible missions report an error without starting a random mission. The browser has yet to be tested against the live website.
+- Search by name after a short pause or press **Enter**. The browser uses the website’s search form when available and indicates when it can search only pages already loaded. Clear the query to restore the full list.
+- The mission list hides entries whose files are missing.
+- **`legacy/DYOM1.dat`, `DYOM2.dat`, `DYOM3.dat` and `DYOM5.dat` are no longer in the resource**, so the server loads it again. The Legacy tests that used them read them from a folder named in `DYOM_SAMPLES` and are skipped when it is not set.
 
+### Co-op lobby and character appearance
+
+- The Legacy lobby shows who has joined and who still has an invitation pending.
+- Legacy invitations work from the editor.
+- **Player skins** in Co-op, DYOM Legacy and `/dyomlegacy` lets the host configure players 2–4 before inviting them. Guests can choose their own skin while their slot is on Mission default. The actor browser supports GTA models and custom skins from the mission or `legacy/actors/`. Random skins for guests temporarily overrides individual choices. Retries and reconnects keep the resolved skins.
 - CJ wears a white tank top in the editor and both skin catalogues. New skin 0 outfits and Reset appearance use the white top, jeans and sneakers. Explicit outfits and random Legacy clothing are preserved.
-- Mission objectives, counters, subtitles and cutscene dialogue are 50% larger at the same text setting. Long captions still wrap and shrink to fit.
-- DYOM Legacy gives each CJ player and actor a random build, outfit, hairstyle or hat and optional accessories. Checkpoint retries and co-op reconnects keep the same look.
-- The editor starts on Grove Street at (2488.550, -1668.836, 13.344). The Player tab calls the starting weapon **Main weapon**.
-- Interior arrows move 8 cm up and down every 2.4 seconds. The interaction point stays fixed.
+- Legacy randomises CJ’s build, clothing, hairstyle or hat and accessories once per run. CJ actors share the host’s appearance. Guests keep individual looks. Retries and reconnects preserve them.
+- Compact name tags replace the default overhead display and prevent duplicate health bars.
+
+### Controls and Developer Tools
+
+- **F3** tests a mission and **F4** exits or returns to the editor by default. Press **1** to switch between movement and cursor control while keeping the editor visible. Existing bindings take priority.
 - **2** toggles Fly mode on foot, freeing **R** for reloading. Fly mode automatically faces the direction of travel and plays `PARACHUTE / FALL_SkyDive_Accel` during normal flight.
-
-### Fixed
-
-- Vehicle entry objectives wait for the player to occupy the required seat. Cancelling entry or taking a passenger seat when the driver is required no longer advances the mission. Legacy **Leave car** retries failed exits and waits for the required players to get out.
-- Saved replays restore custom player and actor skins, weapon variants and mission vehicle models, including in co-op. Missing character models fall back to GTA skins. Helicopters no longer play car ignition and engine sounds.
-- Carrec keeps custom vehicle models during recording.
-- Custom weapon models carry over from pick-ups and vehicle trunks. Editor previews respect object collision settings.
-- Legacy invitations work from the editor. Cutscene dialogue and its outline wrap together.
-- LSPD doorway markers line up with the entrances. After an interior transition, players are lifted onto the floor once it loads.
-
-- Ambient cars and pedestrians no longer spawn in named forest and airport zones during missions. Nearby streets remain active, and existing traffic can still travel into these areas.
-
-- AI drivers wait for passengers boarding their vehicle in Legacy and standard missions. Consecutive Enter vehicle objectives keep each car waiting for its own actors. Recorded routes pause during boarding.
-
-- Legacy Enter Car (-4) now uses the same approach and door animations for enemies and allies. Sit in Car (-6) still starts seated. Standard Enter vehicle objectives default to walking when the approach is unspecified. Explicit teleport settings are preserved.
-
-- Legacy CJ actors share the host’s randomized clothes and build for the mission. Each co-op guest keeps an independent look.
-- Enemies can engage a closer visible ally even when the server assigns them a player. Actors set to break their route on sight can also react to hostile actors.
-- Legacy vehicle objectives move only the host. Guests no longer automatically take passenger seats after cutscenes. A boarding passenger can try another free seat if the first attempt fails, respecting other actors’ reservations.
-
-- **Smaller resource, less dead code:**
-  - The DYOM logo was 1536 x 1024 and 2.2 MB; it is shown at most about 330 pixels high, so it is now 768 x 512 and 0.5 MB. The players download 1.7 MB less.
-  - Twelve other pictures are stored smaller with the same pixels (the Minigun icon halves).
-  - Removed files that nothing used: the Liberation Serif fonts and their licence, and the old menu pictures dossier-clear, grovestreet, neon-city and neon-frame (5.2 MB in the repository; they were not downloaded).
-  - Removed functions nothing called: the old copies of the enemies' safe-shot and cover search in client/actors.lua (client/combat_tactics.lua does both), dyomAbortVehicleRecord, dyomClearCarrecPreviews, dyomGetTrackedVehicleEntry, dyomBeginWaypoints, DyomText.hasCodes, the traffic map's connSpeed, the player preview's animationActive / animationLabel, the editor layout's horizontalBounds / setFormPosition, and a few unused helpers and variables.
-  - TRAFFIC/ stays: it holds the separate npchlc_traffic resources that server_traffic.lua turns down during missions on servers that run them. It is not part of this resource.
-
-- **Traffic hitting walls and spawning on pavements:**
-  - Turns and bends are taken at the speeds that kept cars on the road before. Raising those to 18 km/h at right angles, with harder cornering in bends, sent cars into walls.
-  - The steering's look-ahead point is limited to 10 m. Further ahead it cut the inside of every corner at the new cruise speeds.
-  - Cruise is now about 40-48 km/h in town and 75-95 km/h on highways, down from 47-58 and 85-105.
-  - The road under a new car is measured from just above the lane, on the map only. The previous check started 3 m up and also hit objects, so it found trees, lamp posts, traffic lights and awnings over the road. Cars were put on top of them and fell onto the pavement. A lane with no road under the nose or tail (too steep, or a drop) is not used.
-- tests/traffic_robot.lua: the rammed car is now pushed from behind, along its own lane, and is put back on the lane at its own level. A sideways push on a junction or an elevated road could leave it beyond any lane in the simulation.
-
-- **Traffic settings in Legacy missions:** traffic now follows the last **Set traffic** objective at or before the current objective. Legacy DYOM's "peds / cars behaviour" objectives become these. Before, traffic changed only when that objective was reached, so a run restarted from a later checkpoint kept normal traffic, and cars appeared in missions whose author had switched them off.
-- **Traffic on hills:** a new traffic car is dropped onto the road from just above its highest point under the nose, middle or tail. It used to be created level at the path's height, so on steep San Fierro streets its nose or tail was in the road and it was pushed up on end. Lanes steeper than about 25 degrees are no longer used for spawning.
-- **Attack / follow player drivers:**
-  - They stop driving while on their side, upside down or standing on end.
-  - Several cars after the same player keep a line, each following the car just ahead, instead of fighting for the spot behind the player.
-  - After hitting something that does not give way (a post, a wall) they take the car's real speed at once, back off for a moment and drive round. They used to keep pushing, so the car climbed the obstacle on end and flipped.
-  - Three feelers (middle and both front corners, posts included) look ahead, and once a car swerves to one side it keeps to it instead of weaving left and right.
-  - With a building between them and the player they drive the road route there (A* over GTA's road map) instead of steering straight at the block.
-- **Actor routes:** the actor's game gets the whole route at once, so actors walk through the points without stopping. They used to get one point at a time and stood at each until the server noticed and sent the next.
-
-- Compact HUD draws the HD radar rim separately, adds a sniper icon and fits the full scope ring inside the native sniper mask. When health and ammo are visible, Compact HUD can recover missing weapon icons and clock digits. Menu and cutscene transitions restore temporarily hidden icons before saving HUD visibility.
-- Compact HUD moves the circular radar closer to the left edge, aligns capture regions to whole pixels and uses HD clock digits and fist artwork. The two-texture shader avoids solid blocks in the corners and is skipped in the main menu.
-- Compact HUD keeps district names in one piece on wide screens. During missions, names fit in the lower right and wait for titles and subtitles to clear.
-- Both HUD modes fade GTA audio and 3D sound objects at doorways while mission music and dialogue continue. The radar and status panel keep their compact size. Streamed arrows keep moving beyond 30 metres.
-- Closing a trunk preserves the spectator camera in co-op. Scripted actor and player camera shots account for the character’s head and neck spacing.
-
-### View settings
-
-- Gameplay field of view (70–120°) and Compact HUD are now available only in the main menu settings. Both preferences are saved locally.
-
-### Compact HUD
-
-- Increased the compact HUD and radar size by 17.5%. The radar keeps GTA’s original left and bottom margins. Opening chat keeps the HUD at the same size and position.
-- Improved edge filtering to reduce bright outlines around icons, bars and text. Full-screen overlays keep their original scale while aiming.
-- Vehicle names now appear above the speedometer in a single line that fits the screen. Long names no longer split across the screen on ultrawide displays.
-
-### GTA audio
-
-- The camera now returns immediately when spawning, spectating or leaving a mission, avoiding a timed fade of GTA audio.
-- Run `/dyomsfx` to check the GENRL and FEET archives and count world sound events for five seconds. Use `/dyomsfx reset` to restore the client’s default world and ambient sound filters before testing.
-
-### Mission feedback
-
-- **Set respawn** plays a fixed checkpoint sound at 50% volume for everyone in the mission. The sound finishes even when the next objective starts immediately.
-- Editor, mission completion and replay effects now play at 50% volume. Objective sounds, cutscenes and 3D sound objects default to 50% and keep saved volume settings.
-- Objective text now appears at the bottom centre in the same style as **Timeout** messages. Long text wraps automatically and chat stays visible. Timers and counters sit beneath the GTA status display.
-- Area names fade in at the lower right when you enter a district, unless GTA already displays them. The mission title and subtitles take priority.
-- In solo and co-op, the mission name appears in the lower-right corner for six seconds at the start of play. The gold Pricedown title scales to fit long names and sits above cutscene dialogue and black bars.
-- **Set respawn** and checkpoints with **Set respawn on completion** now show “Checkpoint set!” in the centre of each player's screen for two seconds. This replaces the chat message.
-### Tests
-
-- tests/trains.lua: the ride codec; trains drive, replay rides, wait for their race and couple; the editor's preview takes the track nearest the cursor, on either of two tracks.
-- tests/pov_race.lua: the point of view on at each objective, the 2D line, aim assist targets and switching, and the race (course from a recording, standings, countdown, checkpoints, winning and losing).
-
-- New: traffic_spawn (hill spawns, road routes), traffic_state (traffic settings from the current objective), lobby_skin, classic_home, legacy_online. Updated: gamemode_menu (style switch, online browser). Updated: pursuit_drive, actor_queue, actor_sequence.
-- tests/view_settings.lua already fails on main (Compact HUD, line 150); not changed here.
-
-### Removed
-
+- Fly mode and No clip now support speeds up to 100 m/s. The default remains 18 m/s.
+- **F2 → Camera tools** shares the main menu’s FOV slider. New Freecam shots use that angle and saved frames retain their own.
+- In Developer Tools Freecam, press **H** to show or hide the HUD, chat and camera guides.
 - Developer Tools no longer shows **Face flight direction**, **Skydive animation**, **Cinematic camera** or **Add cutscene**. Use **Freecam** to capture frames and **Objectives** to add cutscenes.
 
-### Cone of vision
-- Cone-of-vision enemies no longer see through walls or behind themselves. The server hands each enemy a target, and a player within 22 m always became one, walls or not; the enemy's game then skipped the cone check for that target, so the enemy turned and fired at once. Now an enemy that has not noticed anyone only learns of a player by seeing them (inside its cone, with a clear line), and the server's pick needs the cone too until the enemy is alerted. Once alerted (it saw someone, was shot at or was called by a friend) it reacts in every direction, still only with a clear line of sight, as before.
-- Test: host_sync (an unaware cone enemy is not given a close player as its target).
+### Replays
 
-### Glued actors and co-op driving
-- Actors glued to a vehicle no longer jump between their editor position and the vehicle: the server kept "guard" / "hold" actors within reach of their editor position and put a glued one back there several times a second. Glued actors are left out of that, and of restoring positions at a retry point.
-- A glued actor is created at its spot on the vehicle instead of its editor position, so streaming in or a hand-over shows it on the vehicle.
-- Glued actors fight: their sight and shot checks left out the actor but not its own vehicle, so on a boat (where the actor stands inside the hull's collision) every line hit the boat and they never saw or shot anyone. Their own vehicle is now left out instead, and a shot past their own body is checked on from just beyond it.
-- A glued actor fights from where the vehicle has it: no walking back to its post, no cover, charging or chasing (it pressed "forwards" on the deck instead of fighting).
-- Co-op: a player who takes the wheel of a mission car gets the car's sync. A car an actor had driven was kept on the host's game ("persistent" syncer, which MTA never changes, not even for the car's driver), so both games reported the car and the other players saw it fly off somewhere else. The host's claim on new syncs also leaves alone a car with a player in the driver's seat.
-- Tests: enemy_ai (sight and shots past a glued actor's boat), host_sync (the driver takes the car's sync).
+- **Replays → Auto-record** is off by default. Enable it to record missions.
+- Saved replays restore custom player and actor skins, weapon variants and mission vehicle models, including in co-op. Missing character models fall back to GTA skins. Helicopters no longer play car ignition and engine sounds.
 
-### Server setup messages
-- meta.xml now requests function.setServerConfigSetting too, so `aclrequest allow mtasa-dyom function.setServerConfigSetting` works and the resource sets ped_sync_interval to 150 ms itself.
-- The start-up log lines give the full command (with the resource name) and say to restart the resource afterwards.
+### Pick-ups and custom weapons
 
-### Mission data only to the mission's players
-- Mission element data (actor tasks, car routes, health bars, object state, police and traffic data...) now uses MTA's "subscribe" mode: only the host and partners of that mission receive it, instead of every player on the server. Players who join the server no longer download the data of every running mission either.
-- New server/server_data.lua (DyomData.set / DyomData.remove) replaces the 86 direct setElementData / removeElementData calls for mission keys. Data outside any mission (for example a trunk weapon variant in freeroam) is still broadcast, and clients still may not change any of it.
-- A partner who rejoins a running mission is subscribed and gets the current values in one event (client/data_snapshot.lua); a partner who leaves stops getting updates and has their copy cleared.
-- Server-only keys (dyom:trafficHost, dyom:airHold) and dyom:version are unchanged.
-- New test: tests/data_subscribers.lua. tests/traffic_robot.lua: the rammed car now gets gravity and friction in the simulation (it failed about 1 run in 30 since faster traffic put the car on slopes and mid-turn).
+- **Weapon pick-ups** now show the same golden glow as items in the trunk. When several weapons are nearby, the glow shows which one pressing **TAB** will pick up.
+- Both editors let you assign a pick-up to an actor with **Drop pick-up on death**. The pick-up appears at the death location once its spawn stage starts. The **Briefcase** and **Keycard** presets are available in the pick-up list.
+- Custom weapon models carry over from pick-ups and vehicle trunks.
+- Held custom weapons now show the gun even when the DFF also contains a muzzle flash. The loader removes parts on frames named with `flash` or `muzzle` and leaves other files unchanged.
 
-### Legacy driving, chases and traffic speed
+### Actor sequences and combat
+
+- **Start a sequence at an objective.** New actor setting "Start sequence / animation at objective" (editor: Animation group; "When it appears" keeps the old behaviour). The actor's action sequence, or its animation when it has no sequence, waits until that objective begins. A retry keeps the waiting.
+- **Each step can start at an objective.** Every step of an action sequence (move, animation, jump, group change) has "Start at objective": the sequence waits there until that objective has begun, then plays the step. 0 starts it right after the step before, as until now.
+- **Exit vehicle** lets an actor leave immediately or after a delay in an action sequence.
+- **Change group** switches an actor’s allegiance after an optional objective and delay. New enemies engage nearby players, interrupting their sequence, and count towards later **Kill all enemies** objectives. Friendly followers start following. Earlier checkpoints and new runs restore the original group. Pending changes retain their remaining delay on retry. Choose **Add group** in the queue or **Add Group Change** in Classic.
+- **Actor routes:** the actor's game gets the whole route at once, so actors walk through the points without stopping. They used to get one point at a time and stood at each until the server noticed and sent the next.
+- **Cone of vision** requires an unobstructed view inside the cone before an enemy spots a player, even within 22 m. Once alerted by sight, gunfire or an ally, enemies look in all directions but still need a clear line of sight.
+- Enemies can engage a closer visible ally even when the server assigns them a player. Actors set to break their route on sight can also react to hostile actors.
+
+### Vehicle entry and exit
+
+- AI drivers wait for passengers boarding their vehicle in Legacy and standard missions. Consecutive Enter vehicle objectives keep each car waiting for its own actors. Recorded routes pause during boarding.
+- Legacy Enter Car (-4) now uses the same approach and door animations for enemies and allies. Sit in Car (-6) still starts seated. Standard Enter vehicle objectives default to walking when the approach is unspecified. Explicit teleport settings are preserved.
+- Legacy vehicle objectives move only the host. Guests no longer automatically take passenger seats after cutscenes. A boarding passenger can try another free seat if the first attempt fails, respecting other actors’ reservations.
+- **Experimental door animations** let followers and scripted actors open doors, enter or leave and close the doors in both standard and Legacy missions. They use model seat and door positions when available and leave room for nearby players.
+- **Known limitations** include sudden shifts between the seat and the ground and occasional clipping through the car or nearby players.
+- **Leave the car when the route ends.** Actor setting "Leave car after route finishes" (Vehicle settings): when the actor's vehicle reaches the end of its waypoint route or recorded (carrec) route, the actor gets out. Looping routes, cancelled routes and dead actors are left alone. Legacy "leave car" actors use the same exit.
+- **They step out by their own door.** The driver stands beside the front left door, the front passenger by the front right, rear passengers by the rear doors; motorbike and quad riders get off on the left. The client that syncs the vehicle measures it (its width, the door positions, the ground below) and picks the other side when a wall or another vehicle blocks the door. If no answer comes within 0.7 s (for example nobody is near the vehicle), the server places the actor from an estimate for the vehicle type.
+
+### Vehicle attachments and co-op driving
+
+- Glued actors spawn on their vehicle and stay there through streaming, changes of sync ownership and retries. Guard and hold orders no longer pull them back to their editor position.
+- Glued actors fight from their position without seeking cover or chasing targets. Sight and shot checks ignore their own vehicle, allowing them to shoot from boats.
+- The host controls mission actors, police, pedestrians and AI drivers, including their vehicles. If MTA transfers control to a partner, the host reclaims it. A player who takes the wheel of a mission vehicle takes control of its synchronisation, preventing conflicting updates.
+- **Partners can still hurt everyone.** A partner's hits on actors, police and now also traffic pedestrians go through the server, so the damage counts once whichever game runs the ped.
+
+### Co-op actor movement
+
+- The host sends moving actors’ positions, headings and actions eight times a second. The server forwards up to 16 updates per second to handle bursts. It rejects positions more than 30 m from its own estimate. Real teleports appear immediately.
+- Playback starts 220 ms behind the host. Each gap adds 40 ms up to 500 ms. A steady connection brings the delay back down to 150 ms.
+- **No stop-and-go, no snapping.** An actor that runs out of positions carries on in the same direction for 150 ms instead of stopping dead, and when it has to be corrected it is eased onto the right spot over about 150 ms instead of jumping.
+- **Positions are set twice a frame**, before the frame and again after GTA has moved its peds, so neither MTA's own late update nor GTA's walking can show on a partner's screen.
+- Partners see native GTA walking, running, sprinting, strafing and crouching in each actor’s own style. Movement continues through control pauses shorter than 300 ms. Actors without host positions stay still.
+- **`/dyomsyncdebug`** shows above each actor who runs it and, for a partner, how far behind it is shown, how many positions it has, how often it ran out, and how far off MTA's own position was.
+
+### Ambient traffic
+
+- **Traffic settings in Legacy missions:** traffic now follows the last **Set traffic** objective at or before the current objective. Legacy DYOM's "peds / cars behaviour" objectives become these. Before, traffic changed only when that objective was reached, so a run restarted from a later checkpoint kept normal traffic, and cars appeared in missions whose author had switched them off.
+- Ambient cars and pedestrians no longer spawn in named forest and airport zones during missions. Nearby streets remain active, and existing traffic can still travel into these areas.
+- Cars cruise at about 40–48 km/h in town and 75–95 km/h on highways. Slower turns and a 10 m steering look-ahead keep them from cutting corners and hitting walls.
+- Cars spawn above the highest road point beneath the front, centre or rear. The check ignores trees, signs and awnings. It skips lanes with missing road under either end or slopes steeper than about 25 degrees.
+
+### Legacy routes and pursuit driving
+
 - Legacy route cars follow DYOM's driving styles properly: safe (72 km/h), normal (108 km/h) and fast (144 km/h) now also pull away harder (3.5 / 4.8 / 6 m/s²), and the cars take corners harder (7.5 m/s² sideways).
 - Route corners are rounded into curves (about 12 m radius, less on short legs), so a car no longer slows to a crawl at every route point; the end point and a loop's first point stay exact.
 - A car pushed off its route rejoins at up to 43 km/h instead of 29 km/h.
 - "Attack player" / "follow player" drivers chase much harder (85 km/h close, 125 km/h far behind) and slow for sharp turns. At speed they turn only as fast as the tyres would grip, so they sweep round instead of pivoting.
 - Chase drivers look ahead for walls, ledges and deep water and take the nearest clear direction or brake. Off the ground they are left to physics, so they no longer fly off bridges with the steering still forced.
 - The fallback chase (robot driver) falls under gravity over a drop instead of hovering, and stops at a ledge instead of driving off it.
-- Traffic drives town roads at about 47-58 km/h and highways at about 85-105 km/h (it was about 30 km/h in town), pulls away faster and takes junction turns and bends less slowly.
-- New test: tests/pursuit_drive.lua; tests/legacy_drive.lua checks the fast style and a rounded corner.
-
-### Checkpoints, boats and the Apply prompt
-
-- **Fast checkpoints count.** A checkpoint is checked every 150 ms; at speed a car could be before it at one check and past it at the next, and the mission did not advance. The line driven between two checks now counts too (up to 1 s apart and 90 m/s, so a teleport or a lag spike does not). A checkpoint that starts while the car is already passing through it counts as well. This applies to every "go to" destination (checkpoints, deliveries, drive-to and parallel tasks), in editor and DYOM missions.
-- **Boats follow their routes.**
-  - Routes drawn with the free camera often had their points on the sea bed (the camera ray does not stop at water), and boats were driven along the bottom. A boat on a recorded or drawn route now rides on the water at its own floating height and keeps its own pitch and roll from the waves; on simple routes it is put on the water too, also when it is unstuck.
-  - Drawing a boat's route puts the points on the water's surface.
-  - Older editor routes steered by the driver now work for boats (they waited for wheels on the ground).
-  - DYOM missions: boats were refused a route ("cannot follow a route") and stood still; they are now driven along their DYOM points like cars. Trains, trailers and RC toys still cannot follow a route.
-- **No "Apply changes" prompt for nothing.** The actor, vehicle and placed-item panels counted any field event as a change, including the same value picked again or a field changed back, so Move, Details and other buttons asked to apply changes that were already applied. A panel now counts as changed only while its fields differ from the stored actor, vehicle or item.
-
-### Co-op: actors' walking no longer snaps
-
-- **Copies walk with GTA's own walking.** On a partner's screen, actors used to walk by playing walk / run / sprint animations in place. GTA kept cancelling those, and the next update started them again from their first frame, so the walk snapped. The copy now walks like any GTA ped: the owner's walk, run, sprint and strafe controls are pressed on it (with the actor's own walking style, starts, stops and turns). Its position is still set every frame from the host's, so it cannot walk off on its own. A copy without positions from the host does not walk by itself.
-- **Pauses are not stops.** A copy keeps walking through a pause in the owner's controls shorter than 300 ms.
-
-### DYOM doors swing open
-
-- **Doors in DYOM missions open when pushed, as in DYOM.** Converted DYOM missions create their objects frozen, so a door (DYOM4's hostage-room door) stayed shut like a wall. A door model that GTA treats as a swinging door is now let go in each player's game, so it swings open when walked into. Doors that move along a route or ride on a car, and doors in editor missions, are unchanged.
-
-### Legacy missions, touch objects, text and water
-
-- **DYOM missions with more than 100 objects load.** A DYOM mission holds up to 100 placed objects plus one for each object objective, but objects past the 100th were refused, so missions like DYOM5 ("Objective #13. Invalid Object ID (must be Breakable)"), DYOM7 and DYOM8 would not load. Converted DYOM missions may now hold 200; missions made in the editor stay at 100.
-- **"Touch object" notices the player against the object.** It used to count only standing on the object or being within about 2.6 m of its origin, which a door or a wall-mounted object (DYOM4's hostage-room door) may never give. The player's game now measures against the object's shape: on foot within 0.75 m, in a car within 2.2 m.
-- **Object objectives use the mission that is starting.** The mission a start prepares always wins; without one, a mission validated in the 100 ms before the start is used rather than the host's previous one. (The first version of this compared a missing time and stopped object missions from starting: `server_objects.lua:702: attempt to compare nil with number`.)
-- **No "_" in objective, subtitle or cutscene text.** DYOM missions use a lone "_" for "no text" and "_" between words; a lone "_" now shows nothing and the others show as spaces.
+- **Attack / follow player drivers:**
+  - They stop driving while on their side, upside down or standing on end.
+  - Several cars after the same player keep a line, each following the car just ahead, instead of fighting for the spot behind the player.
+  - After hitting something that does not give way (a post, a wall) they take the car's real speed at once, back off for a moment and drive round. They used to keep pushing, so the car climbed the obstacle on end and flipped.
+  - Three feelers (middle and both front corners, posts included) look ahead, and once a car swerves to one side it keeps to it instead of weaving left and right.
+  - With a building between them and the player they drive the road route there (A* over GTA's road map) instead of steering straight at the block.
 - **Actors' cars under water stop and the actors drown.** When a car driven by an actor or traffic ends up in deep water (its centre 0.3 m under the surface), its route stops, the car stops and the actors in it die. Boats, the Vortex, the Skimmer, the Sea Sparrow and the Leviathan are left alone, and players in the car can swim out.
 
-### Co-op: smoother actors for partners
+### Legacy mission compatibility
 
-- **No more dropped updates.** The server threw away an actor update from the host whenever it came less than 60 ms after the previous one, which happens all the time when the connection bunches packets. Every second update could go missing, so a partner's copies ran out of positions, stopped, and jumped forward. Up to 16 updates a second are now passed on.
-- **The delay adapts to the connection.** A partner sees the host's actors 220 ms behind to begin with. Each time a walking actor runs out of positions it is shown 40 ms further behind (up to 500 ms), and on a steady connection it creeps back down (to 150 ms).
-- **No stop-and-go, no snapping.** An actor that runs out of positions carries on in the same direction for 150 ms instead of stopping dead, and when it has to be corrected it is eased onto the right spot over about 150 ms instead of jumping.
-- **Positions are set twice a frame**, before the frame and again after GTA has moved its peds, so neither MTA's own late update nor GTA's walking can show on a partner's screen.
-- **Crouched walking shows as crouched walking** on a partner's screen (it slid along in a crouch before).
-- **`/dyomsyncdebug`** shows above each actor who runs it and, for a partner, how far behind it is shown, how many positions it has, how often it ran out, and how far off MTA's own position was.
+- **DYOM missions with more than 100 objects load.** A DYOM mission holds up to 100 placed objects plus one for each object objective, but objects past the 100th were refused, so missions like DYOM5 ("Objective #13. Invalid Object ID (must be Breakable)"), DYOM7 and DYOM8 would not load. Converted DYOM missions may now hold 200; missions made in the editor stay at 100.
+- **Doors in DYOM missions open when pushed, as in DYOM.** Converted DYOM missions create their objects frozen, so a door (DYOM4's hostage-room door) stayed shut like a wall. A door model that GTA treats as a swinging door is now let go in each player's game, so it swings open when walked into. Doors that move along a route or ride on a car, and doors in editor missions, are unchanged.
+- **No "_" in objective, subtitle or cutscene text.** DYOM missions use a lone "_" for "no text" and "_" between words; a lone "_" now shows nothing and the others show as spaces.
 
-### Sample missions removed
+### Mission titles, captions and checkpoints
 
-- **`legacy/DYOM1.dat`, `DYOM2.dat`, `DYOM3.dat` and `DYOM5.dat` are no longer in the resource**, so the server loads it again. The Legacy tests that used them read them from a folder named in `DYOM_SAMPLES` and are skipped when it is not set.
+- In solo and co-op, the gold Pricedown title appears at the lower right for six seconds above dialogue and black bars. It fits long names, stays at 85% of its former size regardless of text settings and shows the author underneath in smaller light grey text when available.
+- Mission text has a black shadow at 70% opacity. Objective text and subtitles are white. Cutscene dialogue and its outline wrap together.
+- Mission objectives, counters, subtitles and cutscene dialogue are 50% larger at the same text setting. Long captions still wrap and shrink to fit.
+- Objective text now appears at the bottom centre in the same style as **Timeout** messages. Long text wraps automatically and chat stays visible. Timers and counters sit beneath the GTA status display.
+- District names fade in at the lower right unless GTA already shows them. They wait for titles and subtitles to clear and stay intact on wide screens with Compact HUD.
+- **Set respawn** and checkpoints with **Set respawn on completion** now show “Checkpoint set!” in the centre of each player's screen for two seconds. This replaces the chat message.
+- **Set respawn** plays a fixed checkpoint sound at 50% volume for everyone in the mission. The sound finishes even when the next objective starts immediately.
 
-### Co-op: actors no longer jump back
+### Camera and Compact HUD
 
-- **Smooth actors for partners.** MTA sends a partner an actor's position only every `ped_sync_interval` (400 ms by default); in between, the partner's copy walked on by itself and every actor jumped back when the next update arrived (about once a second). The host's game now sends each actor's position and heading with what it is doing, 8 times a second while it moves, and the partner's game shows the actor a fixed 220 ms behind, gliding between those points. A position more than 30 m from where the server has the actor is not passed on, and a real teleport is shown as a jump, not a slide.
-- **The host runs every actor and traffic pedestrian.** Mission actors, police, traffic pedestrians and traffic drivers, and the cars actors and traffic drive, always stay with the host's game. If MTA hands one to another player (it does when the host is over 100 m away on servers without the newer `setElementSyncer` option), it goes straight back to the host. Chase drivers no longer stay with the partner who happened to run them.
-- **Partners can still hurt everyone.** A partner's hits on actors, police and now also traffic pedestrians go through the server, so the damage counts once whichever game runs the ped.
+- Gameplay field of view (70–120°) and Compact HUD are now available only in the main menu settings. Both preferences are saved locally.
+- Closing a trunk preserves the spectator camera in co-op. Scripted actor and player camera shots account for the character’s head and neck spacing.
+- The compact HUD and radar are 17.5% larger. The circular radar sits closer to the left edge. Opening chat preserves the layout. Capture regions align to whole pixels.
+- The two-texture Shader Model 2 compositor prevents solid corner blocks and skips the main menu. Compact HUD keeps radio names centred and uses HD clock digits and fist artwork.
+- Improved edge filtering reduces bright outlines around icons, bars and text. Full-screen overlays keep their original scale while aiming.
+- Compact HUD draws the HD radar rim separately, adds a sniper icon and fits the full scope ring inside the native sniper mask. When health and ammo are visible, Compact HUD can recover missing weapon icons and clock digits. Menu and cutscene transitions restore temporarily hidden icons before saving HUD visibility.
+- Vehicle names now appear above the speedometer in a single line that fits the screen. Long names no longer split across the screen on ultrawide displays.
 
-### Actor car entry and exit animations (experimental)
+### Audio and interior transitions
 
-- In MTA:SA DYOM and DYOM Legacy missions, followers and scripted actors can open car doors, get in or out and close the doors behind them.
-- Animations use the car model’s seat and door positions when available. Actors look for space to step out around nearby players.
-- **Known limitations** include sudden shifts between the seat and the ground and occasional clipping through the car or nearby players.
+- **From URL** restores audio links alongside **Mission files** for mission music, objectives, cutscenes and 3D sound objects. Preview a link before applying it, even in an unsaved mission.
+- **Settings → Sounds** lets you adjust or mute each built-in effect separately.
+- Editor, mission completion and replay effects now play at 50% volume. Objective sounds, cutscenes and 3D sound objects default to 50% and keep saved volume settings.
+- The camera now returns immediately when spawning, spectating or leaving a mission, avoiding a timed fade of GTA audio.
+- Run `/dyomsfx` to check the GENRL and FEET archives and count world sound events for five seconds. Use `/dyomsfx reset` to restore the client’s default world and ambient sound filters before testing.
+- Interior arrows move 8 cm up and down every 2.4 seconds, even beyond 30 metres while streamed in. The interaction point stays fixed.
+- LSPD doorway markers line up with the entrances. After an interior transition, players are lifted onto the floor once it loads.
+- Both HUD modes fade GTA audio and 3D sound objects at doorways while mission music and dialogue continue. The compact radar and status panel keep their size.
 
-### Actors leaving vehicles
+### Server setup and mission data
 
-- **Leave the car when the route ends.** Actor setting "Leave car after route finishes" (Vehicle settings): when the actor's vehicle reaches the end of its waypoint route or recorded (carrec) route, the actor gets out. Looping routes, cancelled routes and dead actors are left alone. Legacy "leave car" actors use the same exit.
-- **They step out by their own door.** The driver stands beside the front left door, the front passenger by the front right, rear passengers by the rear doors; motorbike and quad riders get off on the left. The client that syncs the vehicle measures it (its width, the door positions, the ground below) and picks the other side when a wall or another vehicle blocks the door. If no answer comes within 0.7 s (for example nobody is near the vehicle), the server places the actor from an estimate for the vehicle type.
+- The server console explains how to grant account creation permission when registration is blocked.
+- meta.xml now requests function.setServerConfigSetting too, so `aclrequest allow mtasa-dyom function.setServerConfigSetting` works and the resource sets ped_sync_interval to 150 ms itself.
+- The start-up log lines give the full command (with the resource name) and say to restart the resource afterwards.
+- Mission element data (actor tasks, car routes, health bars, object state, police and traffic data...) now uses MTA's "subscribe" mode: only the host and partners of that mission receive it, instead of every player on the server. Players who join the server no longer download the data of every running mission either.
+- New server/server_data.lua (DyomData.set / DyomData.remove) replaces the 86 direct setElementData / removeElementData calls for mission keys. Data outside any mission (for example a trunk weapon variant in freeroam) is still broadcast, and clients still may not change any of it.
+- A partner who rejoins a running mission is subscribed and gets the current values in one event (client/data_snapshot.lua); a partner who leaves stops getting updates and has their copy cleared.
+- Server-only keys (dyom:trafficHost, dyom:airHold) and dyom:version are unchanged.
 
-### Actor pick-up drops
+### Resource size and cleanup
 
-- Both editors let you assign a pick-up to an actor with **Drop pick-up on death**. The pick-up appears at the death location once its spawn stage starts. The **Briefcase** and **Keycard** presets are available in the pick-up list.
+- Resizing the DYOM logo from 1536 × 1024 to 768 × 512 saves 1.7 MB per download. Twelve other images use less space without changing their pixels.
+- Removed unused Liberation Serif files and old menu images, saving 5.2 MB in the repository. Players never downloaded those files.
+- Removed unused combat, recording, waypoint, traffic and editor helpers. The separate `TRAFFIC/` resources remain available for servers that use them.
 
-### Time, weather and objective text
+### Tests
 
-- **The clock runs during missions.** A mission starts at its hour and minute and time then passes normally (one game minute per second); a "Change environment" objective sets a new time that also keeps running. The editor preview still holds the chosen hour still.
-- **The Settings hour takes effect.** A time or weather picked in the tools panel ("World") no longer overrides the mission's Hour, Minute and Weather: changing them in the Settings tab replaces the tools-panel values, so the editor shows the mission's time. The Hour box also accepts a full time such as `21:30` and fills in the minutes. The classic menu's settings now update the Minute box too.
-- **Objective text is white.** Objective and subtitle captions are drawn in white instead of pale yellow.
-
-### Actor sequences
-
-- **Each step can start at an objective.** Every step of an action sequence (move, animation, jump, group change) has "Start at objective": the sequence waits there until that objective has begun, then plays the step. 0 starts it right after the step before, as until now.
-- **Start a sequence at an objective.** New actor setting "Start sequence / animation at objective" (editor: Animation group; "When it appears" keeps the old behaviour). The actor's action sequence, or its animation when it has no sequence, waits until that objective begins. A retry keeps the waiting.
-- **"Change group" step.** The action sequence has a new step that moves the actor to another group: a neutral turns into an enemy, an enemy gives up and becomes neutral or friendly, and so on. It waits until its objective has begun and then for its delay (both optional), then the next step follows. As an enemy the actor attacks and notices players like any enemy (which also ends the rest of its sequence when a player is close); "Kill all enemies" objectives that start later count it, and a friend that follows the player starts following. The mission keeps the actor's original group: a retry from an earlier respawn point or a new run starts with it, a change still waiting keeps the time it had left. Add it with "Add group" in the action queue (classic menu: "Add Group Change").
-
-### Fixes
-
-- **Custom weapons show the gun instead of a muzzle flash.** A weapon's .dff holds two parts, the gun and its muzzle flash (on a frame named "gunflash"). The held custom weapon is an object model, which keeps only one part of the file, and it kept the flash: actors and the player held nothing but a muzzle flash. The flash part (any part on a frame whose name contains "flash" or "muzzle") is now taken out of the file before it is loaded, so the gun is what remains. Files without a flash part are loaded as they are.
+- `view_settings` covers the camera, local preferences and the Compact HUD lifecycle.
+- `trains` covers recording, playback, race starts, coupling and track selection.
+- `pov_race` covers camera modes, aim assist, target switching and races from countdown to final standings.
+- `traffic_spawn` and `traffic_state` cover hills, routes and objective settings. Other additions include `lobby_skin`, `classic_home` and `legacy_online`. Updated suites include `gamemode_menu`, `actor_queue` and `actor_sequence`.
+- `host_sync` covers cone detection and transfer of vehicle control. `enemy_ai` checks sight and shots from a boat. `data_subscribers` covers mission data delivery.
+- `traffic_robot` simulates gravity and friction and pushes the test car along its lane at the correct elevation. `pursuit_drive` and `legacy_drive` cover chases, fast driving and rounded corners.
 
 ## 0.9.5 - Gamemode Foundation
 
