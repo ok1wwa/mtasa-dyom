@@ -1066,7 +1066,9 @@ function D.checkMission(m)
                 if not car or (ped.seat or 0) ~= 0 then
                     return invalid(("Rival actor %d must sit at the wheel of a vehicle."):format(id))
                 end
-                if D.isTrain(car.model) then
+                if D.TRAINS[car.model] == "carriage" then
+                    return invalid(("Rival actor %d must drive an engine or tram, not a carriage."):format(id))
+                elseif D.isTrain(car.model) then
                     if car.trainMode == "still" then return invalid(("Rival actor %d's train must drive or have a recorded ride."):format(id)) end
                 elseif (car.routeRec or "") == "" then
                     return invalid(("Record a route for rival actor %d's car (vehicle %d)."):format(id,ped.vehicle))

@@ -172,6 +172,7 @@ function DyomVehiclePanel.create(parent,scale,options)
         for _,s in ipairs(panel.groups) do
           -- the Train section only for a train or tram; trains have no car routes
           local train=model and D.isTrain(model)
+          local carriage=model and D.TRAINS[tonumber(model)]=="carriage"
           local shown=(s.name~="Train" or train) and not (s.name=="Vehicle route" and train)
           for _,element in ipairs({s.border,s.background,s.title,s.button}) do guiSetVisible(element,shown) end
           if not shown then
@@ -185,51 +186,54 @@ function DyomVehiclePanel.create(parent,scale,options)
             guiSetText(s.title,(s.open and "-  " or "+  ")..s.name); y=y+29
             local firstPairY
             for _,r in ipairs(s.rows) do
-                if s.open and s.actionBreak==r.field.key then
+                -- a carriage only has "attach behind": it follows what pulls it
+                local open=s.open and not (carriage and s.name=="Train" and r.field.key~="trainAttach")
+                if open and s.actionBreak==r.field.key then
                     firstPairY=y+4
                     y=y+38
                 end
-                guiSetVisible(r.label,s.open); guiSetVisible(r.control,s.open and not r.button)
+                guiSetVisible(r.label,open); guiSetVisible(r.control,open and not r.button)
                 if r.slot then
                     local x=4+((r.slot-1)%3)*116
-                    local ry=s.open and y or 0
+                    local ry=open and y or 0
                     guiSetPosition(r.label,x*scale,(ry+(r.slotAmmo and 48 or 0))*scale,false)
                     guiSetPosition(r.control,(x+(r.slotAmmo and 45 or 0))*scale,(ry+(r.slotAmmo and 47 or 19))*scale,false)
-                    if s.open and r.slotAmmo and r.slot%3==0 then y=y+94 end
+                    if open and r.slotAmmo and r.slot%3==0 then y=y+94 end
                 else
-                    guiSetPosition(r.label,4*scale,(s.open and y or 0)*scale,false)
-                    guiSetPosition(r.control,172*scale,(s.open and (y+(r.height-25)/2) or 0)*scale,false)
+                    guiSetPosition(r.label,4*scale,(open and y or 0)*scale,false)
+                    guiSetPosition(r.control,172*scale,(open and (y+(r.height-25)/2) or 0)*scale,false)
                 end
                 if r.browse then
-                    guiSetVisible(r.browse,s.open)
-                    guiSetPosition(r.browse,285*scale,(s.open and (y+(r.height-25)/2) or 0)*scale,false)
+                    guiSetVisible(r.browse,open)
+                    guiSetPosition(r.browse,285*scale,(open and (y+(r.height-25)/2) or 0)*scale,false)
                 end
                 if r.button then
-                    local ry=s.open and (y+(r.height-25)/2) or 0
-                    for _,element in ipairs({r.background,r.fill,r.title,r.button}) do guiSetVisible(element,s.open) end
+                    local ry=open and (y+(r.height-25)/2) or 0
+                    for _,element in ipairs({r.background,r.fill,r.title,r.button}) do guiSetVisible(element,open) end
                     guiSetPosition(r.background,172*scale,ry*scale,false); guiSetPosition(r.fill,173*scale,(ry+1)*scale,false)
                     guiSetPosition(r.title,172*scale,ry*scale,false); guiSetPosition(r.button,172*scale,ry*scale,false)
                 end
-                if s.open and not r.slot then y=y+r.height end
+                if open and not r.slot then y=y+r.height end
             end
             -- Balance the space before the next header with the space below
             -- this section's own header and keep the protection rows even.
             if s.open and #s.rows>0 then y=y+4 end
+            local actionsOpen=s.open and not (carriage and s.name=="Train")
             if s.actions then
                 for i,action in ipairs(s.actions) do
                     local x=2+((i-1)%2)*179
                     local ay=0
-                    if s.open then
+                    if actionsOpen then
                         local pair=math.floor((i-1)/2)
                         ay=firstPairY and pair==0 and firstPairY or y+(pair-(firstPairY and 1 or 0))*30
                     end
-                    for _,element in ipairs({action.border,action.fill,action.title,action.button}) do guiSetVisible(element,s.open) end
+                    for _,element in ipairs({action.border,action.fill,action.title,action.button}) do guiSetVisible(element,actionsOpen) end
                     guiSetPosition(action.border,x*scale,ay*scale,false)
                     guiSetPosition(action.fill,(x+1)*scale,(ay+1)*scale,false)
                     guiSetPosition(action.title,x*scale,ay*scale,false)
                     guiSetPosition(action.button,x*scale,ay*scale,false)
                 end
-                if s.open then y=y+(math.ceil(#s.actions/2)-(firstPairY and 1 or 0))*30 end
+                if actionsOpen then y=y+(math.ceil(#s.actions/2)-(firstPairY and 1 or 0))*30 end
             end
           end
         end

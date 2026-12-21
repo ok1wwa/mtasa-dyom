@@ -2893,6 +2893,7 @@ local function buildGui()
             local index=selectedIndex(gui.vehicles); local vehicle=index and M.vehicles[index]
             if not vehicle then return say("Select a vehicle first.") end
             if not D.isTrain(vehicle.model) then return say("Only trains and trams record rides.") end
+            if D.TRAINS[vehicle.model]=="carriage" then return say("Carriages follow the train they are attached to.") end
             if dyomCameraBusy() then return say("Finish the current camera session first.") end
             layout.setVisible(false); showCursor(false)
             DyomTrains.record(vehicle,function(encoded)

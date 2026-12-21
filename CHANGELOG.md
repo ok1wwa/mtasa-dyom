@@ -12,9 +12,9 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
   - **Train** section in the vehicle panel (trains and trams only; they have no car route section):
     - **Stand still** (a player can get in and drive it).
     - **Drive along the track** at a set speed (5-200 km/h), forward or backward.
-    - **Recorded ride:** **Record train ride** puts you at the controls of the train where it was placed; drive it, then **Enter** saves the ride (up to 5 minutes) and **Backspace** cancels. The train replays the ride's speed along the track, and is put back on the ride if it falls far behind. **Repeat the recorded ride** starts it again from the beginning. **Clear ride** removes it.
+    - **Recorded ride:** **Record train ride** puts you at the controls of the train where it was placed; drive it, then **Enter** saves the ride (up to 5 minutes) and **Backspace** cancels. The host's game drives the train at the ride's speed, a little faster or slower to keep to the ride's place along the track; it is never moved along the track in jumps (the first version put it back on the ride every second, so it seemed to teleport forward). **Repeat the recorded ride** starts it again from the beginning. **Clear ride** removes it.
     - A driving train stays on the rails in bends.
-  - **Attach behind vehicle ID:** a carriage (or a second engine) is coupled behind that train when both exist. Place it on the track right behind the train.
+  - **Attach behind vehicle ID:** a carriage (or a second engine) is coupled behind that train when both exist. Place it on the track right behind the train. Carriages, and anything attached behind another train, have no drive or ride of their own: they follow what pulls them. For a carriage the Train section shows only **Attach behind vehicle ID**.
   - MTA has turned off setTrainTrack, so a script cannot pick a track. The first version moved trains along whatever track they were made on and so always ended up on the same side.
 - **Point of view objective:** the camera stays at the spot where the objective is placed, for the rest of the mission, until another point of view or an **End point of view** objective. The player keeps full control.
   - **Fixed camera:** the camera stays at the spot and turns to follow the player or the player's vehicle.

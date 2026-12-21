@@ -131,6 +131,26 @@ function DyomTrains.wanted(drive)
     return (tonumber(drive.speed) or 60) / 180
 end
 
+-- a recorded ride: its speed, a little faster or slower to catch up with the ride's place along the track.
+-- Which way the place counts for a positive speed is learnt from the train itself.
+local learnt = setmetatable({}, {__mode = "k"})
+function DyomTrains.rideSpeed(vehicle, drive, speed, position)
+    local wanted = tonumber(drive.raw) or 0
+    local st = learnt[vehicle] or {sign = 1}
+    learnt[vehicle] = st
+    if type(position) ~= "number" then return wanted end
+    if st.position and math.abs(speed) > 0.03 then
+        local moved = position - st.position
+        if math.abs(moved) > 0.05 and math.abs(moved) < 50 then st.sign = (moved > 0) == (speed > 0) and 1 or -1 end
+    end
+    st.position = position
+    local behind = tonumber(drive.pos) and drive.pos - position
+    if behind and math.abs(behind) < 500 then
+        wanted = wanted + math.max(-0.15, math.min(0.15, behind * 0.004)) * st.sign
+    end
+    return wanted
+end
+
 setTimer(function()
     for _, vehicle in ipairs(getElementsByType("vehicle", root, true)) do
         local drive = getElementData(vehicle, "dyom:trainDrive")
@@ -140,7 +160,8 @@ setTimer(function()
                 local wanted = DyomTrains.wanted(drive)
                 local speed = getTrainSpeed(vehicle) or 0
                 if drive.raw then
-                    if math.abs(speed - wanted) > 0.005 then setTrainSpeed(vehicle, wanted) end
+                    wanted = DyomTrains.rideSpeed(vehicle, drive, speed, getTrainPosition(vehicle))
+                    if math.abs(speed - wanted) > 0.003 then setTrainSpeed(vehicle, wanted) end
                 elseif math.abs(math.abs(speed) - wanted) > 0.01 then
                     setTrainDirection(vehicle, drive.forward ~= false)
                     setTrainSpeed(vehicle, wanted)

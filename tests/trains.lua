@@ -1,6 +1,7 @@
 -- Run from the repository root with Lua 5.1: trains are made on the nearest track, drive at their speed or replay
 -- a recorded ride, race rivals wait, carriages couple, and the editor's preview sits on the track at the cursor.
 local function ok(e) return type(e)=="table" and not e.dead end
+HOST={}
 local timers={}
 function setTimer(fn,ms,times) local t={fn=fn,ms=ms}; timers[#timers+1]=t; return t end
 function killTimer(t) t.killed=true end
@@ -40,10 +41,12 @@ function setTrainSpeed(v,s) v.speed=s end
 function setTrainPosition(v,p) v.pos=p end
 function getTrainPosition(v) return v.pos end
 function isVehicleBlown() return false end
+function getElementSyncer(v) return v.syncer end
+function setElementSyncer(v,p) v.syncer=p end
 local links={}
 function attachTrailerToVehicle(a,b) links[#links+1]={a,b}; return true end
 dofile("server/server_trains.lua")
-local s={m={vehicles={},peds={},objectives={}},timers={}}
+local s={m={vehicles={},peds={},objectives={}},timers={},player=HOST}
 local engine={model=537}
 DyomTrains.start(s,engine,{model=537,trainMode="drive",trainSpeed=90,trainDirection="backward"},1)
 assert(engine.pos==nil, "made where it was placed: no position from another track")
@@ -52,9 +55,11 @@ assert(engine.data["dyom:trainDrive"].speed==90 and engine.data["dyom:trainDrive
 
 local tram={model=449}
 DyomTrains.start(s,tram,{model=449,trainMode="ride",trainRide=ride,trainRideLoop=false},2)
-assert(tram.forward==false and tram.pos==100 and #timers==1, "the ride starts where it was recorded")
-now=300; tram.pos=102.7; timers[1].fn()
-assert(math.abs(tram.data["dyom:trainDrive"].raw-0.375)<1e-9)
+assert(tram.forward==false and tram.pos==100 and #timers==1 and tram.syncer==HOST, "the ride starts where it was recorded")
+now=300; tram.pos=40; timers[1].fn()
+local drive=tram.data["dyom:trainDrive"]
+assert(math.abs(drive.raw-0.375)<1e-9 and math.abs(drive.pos-102.75)<1e-9)
+assert(tram.pos==40, "never moved along the track by the server: the train drives there")
 now=500; timers[1].fn()
 assert(tram.data["dyom:trainDrive"].raw==0 and timers[1].killed, "stops after the ride")
 
@@ -64,6 +69,13 @@ local rival={model=538}
 DyomTrains.start(s,rival,s.m.vehicles[1],1)
 assert(rival.speed==0 and not rival.data, "waits")
 assert(DyomRaceCourse.isRival(s.m,1) and not DyomRaceCourse.isRival(s.m,2))
+
+-- carriages follow what pulls them: no drive of their own, whatever they are set to
+local wagon={model=569}
+DyomTrains.start({m={vehicles={},peds={},objectives={}},timers={},player=HOST},wagon,{model=569,trainMode="drive",trainSpeed=80},3)
+local hooked={model=537}
+DyomTrains.start({m={vehicles={},peds={},objectives={}},timers={},player=HOST},hooked,{model=537,trainMode="drive",trainAttach=1},4)
+assert(not wagon.data and not hooked.data and wagon.speed==0)
 
 local carriage,car={model=569},{model=400}
 s={m={vehicles={{model=537},{model=569,trainAttach=1},{model=400,trainAttach=1},{model=570,trainAttach=9}}},vehs={engine,carriage,car}}
@@ -104,4 +116,12 @@ preview=DyomTrains.follow(preview,50,200,5)
 local none,reason=DyomTrains.placement(preview)
 assert(not none and reason:find("railway"), "far from every track is refused")
 assert(DyomTrains.wanted({raw=-0.2})==-0.2 and DyomTrains.wanted({speed=90})==0.5)
+-- a ride: the recorded speed, a little more when behind the ride's place along the track
+local loco={}
+assert(DyomTrains.rideSpeed(loco,{raw=0.3,pos=100},0.3,100)==0.3)
+assert(DyomTrains.rideSpeed(loco,{raw=0.3,pos=120},0.3,101)>0.3, "behind: faster")
+assert(DyomTrains.rideSpeed(loco,{raw=0.3,pos=80},0.3,102)<0.3, "ahead: slower")
+local reverse={}
+DyomTrains.rideSpeed(reverse,{raw=0.3,pos=100},0.3,100)
+assert(DyomTrains.rideSpeed(reverse,{raw=0.3,pos=80},0.3,99)>0.3, "the place counts down for this train: learnt")
 print("The editor places trains on the track nearest the cursor, on either of two tracks.")

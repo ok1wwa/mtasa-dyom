@@ -13,9 +13,15 @@ DyomTrains = {}
 local D = DyomOptions
 local R = DyomTrainRide
 
+-- the host's game runs the train (it keeps the speed, client/trains.lua)
+local function own(s, vehicle)
+    if isElement(s.player) and getElementSyncer(vehicle) ~= s.player then setElementSyncer(vehicle, s.player, true) end
+end
+
+-- the recorded ride, as speed and place along the track every 250 ms; the game that runs the train drives it
+-- at that speed and speeds up or slows down a little to stay on the ride's place (no jumps along the track)
 local function rideTimer(s, vehicle, data, ride)
     local started = getTickCount()
-    local lastSpeed, lastCheck
     local timer
     timer = setTimer(function()
         if not isElement(vehicle) or isVehicleBlown(vehicle) then killTimer(timer); return end
@@ -27,29 +33,21 @@ local function rideTimer(s, vehicle, data, ride)
                 killTimer(timer)
                 return
             end
+            -- repeat: back to where the ride began
             started, elapsed = now, 0
             setTrainPosition(vehicle, ride.frames[1][3])
         end
+        own(s, vehicle)
         local speed, position = R.sample(ride, elapsed)
-        if not lastSpeed or math.abs(speed - lastSpeed) > 0.004 then
-            lastSpeed = speed
-            DyomData.set(vehicle, "dyom:trainDrive", {raw = speed})
-        end
-        -- far off the recording (the syncer lagged or changed): put it back where the ride is now
-        if not lastCheck or now - lastCheck > 1000 then
-            lastCheck = now
-            local current = getTrainPosition(vehicle)
-            if type(current) == "number" and math.abs(current - position) > 25 and math.abs(current - position) < 3000 then
-                setTrainPosition(vehicle, position)
-            end
-        end
+        DyomData.set(vehicle, "dyom:trainDrive", {raw = speed, pos = position})
     end, 250, 0)
     s.timers[#s.timers + 1] = timer
 end
 
 -- set the train going (drive or recorded ride)
 function DyomTrains.go(s, vehicle, data)
-    if not isElement(vehicle) then return end
+    if not isElement(vehicle) or DyomTrains.follows(data) then return end
+    own(s, vehicle)
     if data.trainMode == "ride" then
         local ride = R.decode(data.trainRide or "")
         if not ride then
@@ -67,6 +65,11 @@ function DyomTrains.go(s, vehicle, data)
         DyomData.set(vehicle, "dyom:trainDrive", {speed = speed, forward = data.trainDirection ~= "backward"})
         setTrainSpeed(vehicle, speed / 180)
     end
+end
+
+-- a carriage, or anything hooked on behind another train, has no drive of its own: it follows what pulls it
+function DyomTrains.follows(data)
+    return D.TRAINS[tonumber(data.model)] == "carriage" or (tonumber(data.trainAttach) or 0) > 0
 end
 
 function DyomTrains.start(s, vehicle, data, id)
