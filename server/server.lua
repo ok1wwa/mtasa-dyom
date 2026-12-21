@@ -1440,7 +1440,7 @@ local function canUseTrunk(s, player)
         or kind == "cutscene" or kind == "playerRoute")
 end
 
-local function startVehicle(s, data)
+local function startVehicle(s, data, id)
     local vehicle = track(s,s.all,createVehicle(data.model,data.x,data.y,data.z,0,0,data.rot),data.interior)
     if not vehicle then return nil end
     if data.customModel then
@@ -1457,7 +1457,7 @@ local function startVehicle(s, data)
     D.applyVehiclePaint(vehicle,data)
     D.applyVehicleParts(vehicle,data)
     DyomTrunk.register(s,vehicle,data,canUseTrunk)
-    if D.isTrain(data.model) and DyomTrains then DyomTrains.start(s,vehicle,data) end
+    if D.isTrain(data.model) and DyomTrains then DyomTrains.start(s,vehicle,data,id) end
     return vehicle
 end
 
@@ -1772,7 +1772,9 @@ local function updateStage(s,index,restored)
     if DyomTrains then DyomTrains.couple(s) end
     if restored then return true end
     for id,row in ipairs(s.m.vehicles) do
-        if row.spawn==index and row.drivePath and row.drivePath~="" and not setVehicleRoute(s,s.vehs[id],row) then
+        -- (a race rival's car waits for its race: server_race.lua starts it)
+        if row.spawn==index and row.drivePath and row.drivePath~="" and not DyomRaceCourse.isRival(s.m,id)
+            and not setVehicleRoute(s,s.vehs[id],row) then
             return false,("Cannot start the route for Vehicle ID %d."):format(id)
         end
     end

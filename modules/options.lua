@@ -327,13 +327,13 @@ end
 -- the track (track number, metres along it), so the mission puts it back exactly there.
 D.TRAINS = {[449]="tram",[537]="locomotive",[538]="locomotive",[569]="carriage",[570]="carriage",[590]="carriage"}
 function D.isTrain(model) return D.TRAINS[tonumber(model)] ~= nil end
-local trainMode = c("trainMode","Train","still",{"still","drive"})
-trainMode.optionLabel = function(value) return value == "drive" and "Drive along the track" or "Stand still (player can drive)" end
+local trainMode = c("trainMode","Train","still",{"still","drive","ride"})
+local trainModeLabels = {still="Stand still (player can drive)",drive="Drive along the track",ride="Recorded ride"}
+trainMode.optionLabel = function(value) return trainModeLabels[value] or value end
 local trainDirection = c("trainDirection","Direction","forward",{"forward","backward"})
 local trainFields = {trainMode,n("trainSpeed","Speed (km/h)",60,5,200),trainDirection,
-    n("trainAttach","Attach behind vehicle ID (0 = none)",0,0,50),
-    {key="trainTrack",label="Track",default=-1,min=-1,max=255,hidden=true},
-    {key="trainPosition",label="Position on the track",default=-1,min=-1,max=100000,float=true,hidden=true}}
+    n("trainAttach","Attach behind vehicle ID (0 = none)",0,0,50),b("trainRideLoop","Repeat the recorded ride",false),
+    {key="trainRide",label="Recorded ride",default="",length=70000,hidden=true}}
 
 D.vehicles = fields(stage(true),position,{
     t("name","Vehicle name","Vehicle"),n("model","Vehicle model ID",411,400,611),
@@ -585,11 +585,12 @@ local extra = {
         f("povHeight","Camera height above the spot (m)",4,0,60),
         b("aimAssist","Aim assist toward the nearest enemy",true),n("aimRange","Aim assist range (m)",60,10,200)}),
     -- Race (like Cesar's and Wu Zi Mu's): checkpoints in order, rival actors drive them in their cars.
-    race={t("rivals","Rival actor IDs, each driving a car (e.g. 1,2,3)","",120),
+    -- The course is the race's own recording (a car or a train ride); the checkpoints are laid along it.
+    race={t("rivals","Rival actor IDs, each at the wheel (e.g. 1,2,3)","",120),
         n("laps","Laps",1,1,9),n("racePlace","Finish in place or better",1,1,9),
-        n("raceCountdown","Countdown (seconds, 0 = none)",3,0,10),n("raceSpeed","Rivals' top speed (km/h)",120,30,250),
+        n("raceCountdown","Countdown (seconds, 0 = none)",3,0,10),n("raceSpacing","Checkpoint every (m)",60,20,400),
         n("size","Checkpoint radius (m)",8,3,30),b("inVehicle","Checkpoints count in a vehicle only",true),
-        t("path","Race checkpoints","",D.maxPath)},
+        {key="routeRec",label="Recorded course",default="",length=90000,hidden=true}},
     actorAnimation=fields(targetActor,anim,seconds,{b("animationLoop","Loop animation",true)}),
 }
 for _,suffix in ipairs({"A","B"}) do
@@ -620,7 +621,7 @@ end
 -- Fields shown in the inspector. Cutscene frames are set with the free camera instead.
 function D.inspector(kind)
     if kind == "cutscene" then return fields(cutsceneSubtitle,audio,cutsceneOptions) end
-    if kind == "actorTask" or kind == "vehicleRoute" or kind == "playerRoute" or kind == "race" then
+    if kind == "actorTask" or kind == "vehicleRoute" or kind == "playerRoute" then
         local options = D.objective(kind)
         options[#options] = nil
         return options
@@ -1056,14 +1057,19 @@ function D.checkMission(m)
             if not path or #path < 1 then return invalid("Place the route waypoints (Place waypoints button).") end
         end
         if o.type == "race" then
-            local path = D.waypoints(o.path)
-            if not path or #path < 1 then return invalid("Place the race checkpoints (Place waypoints button).") end
+            if not (DyomRaceCourse and DyomRaceCourse.points(o)) then return invalid("Record the race course (Record course button).") end
             local rivals = D.ids(o.rivals or "",math.max(100,#m.peds))
             if not rivals then return invalid("Use rival actor numbers separated by commas.") end
             for _,id in ipairs(rivals) do
                 local ped = m.peds[id]
-                if not ped or (ped.vehicle or 0) < 1 or (ped.seat or 0) ~= 0 then
+                local car = ped and m.vehicles[ped.vehicle or 0]
+                if not car or (ped.seat or 0) ~= 0 then
                     return invalid(("Rival actor %d must sit at the wheel of a vehicle."):format(id))
+                end
+                if D.isTrain(car.model) then
+                    if car.trainMode == "still" then return invalid(("Rival actor %d's train must drive or have a recorded ride."):format(id)) end
+                elseif (car.routeRec or "") == "" then
+                    return invalid(("Record a route for rival actor %d's car (vehicle %d)."):format(id,ped.vehicle))
                 end
             end
         end

@@ -1,65 +1,107 @@
--- Run from the repository root with Lua 5.1: trains go on their track, drive at their speed, carriages couple,
--- and the editor only places a train on a railway.
-local function ok(e) return type(e)=="table" end
+-- Run from the repository root with Lua 5.1: trains are made on the nearest track, drive at their speed or replay
+-- a recorded ride, race rivals wait, carriages couple, and the editor's preview sits on the track at the cursor.
+local function ok(e) return type(e)=="table" and not e.dead end
+local timers={}
+function setTimer(fn,ms,times) local t={fn=fn,ms=ms}; timers[#timers+1]=t; return t end
+function killTimer(t) t.killed=true end
+function getTickCount() return now end
+now=0
+function outputDebugString() end
+resourceRoot,root,localPlayer={}, {}, {}
+function addEvent() end
+function addEventHandler() end
+DyomGame={on=function() end}
 DyomData={set=function(e,k,v) e.data=e.data or {}; e.data[k]=v end}
 dofile("modules/options.lua")
-local D=DyomOptions
+dofile("modules/train_ride.lua")
+dofile("modules/race_course.lua")
+local D,R=DyomOptions,DyomTrainRide
 assert(D.isTrain(449) and D.isTrain("537") and D.isTrain(590) and not D.isTrain(400), "trams, engines and carriages")
 local keys={}
 for _,field in ipairs(D.vehicles) do keys[field.key]=field end
-assert(keys.trainMode and keys.trainSpeed and keys.trainAttach and keys.trainTrack.hidden and keys.trainPosition.hidden)
+assert(keys.trainMode and keys.trainSpeed and keys.trainAttach and keys.trainRide.hidden and not keys.trainTrack)
+assert(table.concat(keys.trainMode.values,",")=="still,drive,ride")
+
+-- the ride codec
+local ride=R.encode(false,{{0,0,100,1,2,3},{200,0.25,101.5,4,5,6},{400,0.5,104,7,8,9}})
+local decoded=assert(R.decode(ride))
+assert(decoded.forward==false and #decoded.frames==3 and decoded.duration==400 and decoded.frames[2][2]==0.25)
+local speed,position=R.sample(decoded,300)
+assert(math.abs(speed-0.375)<1e-9 and math.abs(position-102.75)<1e-9)
+assert(R.sample(decoded,1000)==0, "the train stops at the end of the ride")
+assert(not R.decode("tr1|1|0,0,0,0,0,0") and not R.decode("cr1|x"))
 
 -- server
 isElement=ok
 function getElementModel(v) return v.model end
-function setTrainTrack(v,t) v.track=t end
-function setTrainPosition(v,p) v.pos=p end
 function setTrainDirection(v,d) v.forward=d end
 function setTrainDerailable(v,d) v.derailable=d end
 function setTrainSpeed(v,s) v.speed=s end
+function setTrainPosition(v,p) v.pos=p end
+function getTrainPosition(v) return v.pos end
+function isVehicleBlown() return false end
 local links={}
 function attachTrailerToVehicle(a,b) links[#links+1]={a,b}; return true end
 dofile("server/server_trains.lua")
-local engine,carriage,car={model=537},{model=569},{model=400}
-DyomTrains.start({},engine,{model=537,trainTrack=2,trainPosition=1234.5,trainMode="drive",trainSpeed=90,trainDirection="backward"})
-assert(engine.track==2 and engine.pos==1234.5 and engine.forward==false and engine.derailable==false)
-assert(engine.data["dyom:trainDrive"].speed==90 and engine.data["dyom:trainDrive"].forward==false and engine.speed==0.5)
-DyomTrains.start({},carriage,{model=569,trainTrack=-1,trainPosition=-1,trainMode="still"})
-assert(carriage.track==nil and carriage.pos==nil and carriage.speed==0 and not carriage.data, "still and not re-placed without a track")
-local s={m={vehicles={{model=537},{model=569,trainAttach=1},{model=400,trainAttach=1},{model=570,trainAttach=9}}},vehs={engine,carriage,car}}
+local s={m={vehicles={},peds={},objectives={}},timers={}}
+local engine={model=537}
+DyomTrains.start(s,engine,{model=537,trainMode="drive",trainSpeed=90,trainDirection="backward"},1)
+assert(engine.pos==nil, "made where it was placed: no position from another track")
+assert(engine.forward==false and engine.derailable==false and engine.speed==0.5)
+assert(engine.data["dyom:trainDrive"].speed==90 and engine.data["dyom:trainDrive"].forward==false)
+
+local tram={model=449}
+DyomTrains.start(s,tram,{model=449,trainMode="ride",trainRide=ride,trainRideLoop=false},2)
+assert(tram.forward==false and tram.pos==100 and #timers==1, "the ride starts where it was recorded")
+now=300; tram.pos=102.7; timers[1].fn()
+assert(math.abs(tram.data["dyom:trainDrive"].raw-0.375)<1e-9)
+now=500; timers[1].fn()
+assert(tram.data["dyom:trainDrive"].raw==0 and timers[1].killed, "stops after the ride")
+
+-- a race rival's train waits for the race
+s.m={vehicles={{model=538,trainMode="drive"}},peds={{vehicle=1,seat=0}},objectives={{type="race",rivals="1"}}}
+local rival={model=538}
+DyomTrains.start(s,rival,s.m.vehicles[1],1)
+assert(rival.speed==0 and not rival.data, "waits")
+assert(DyomRaceCourse.isRival(s.m,1) and not DyomRaceCourse.isRival(s.m,2))
+
+local carriage,car={model=569},{model=400}
+s={m={vehicles={{model=537},{model=569,trainAttach=1},{model=400,trainAttach=1},{model=570,trainAttach=9}}},vehs={engine,carriage,car}}
 DyomTrains.couple(s)
 DyomTrains.couple(s)
 assert(#links==1 and links[1][1]==engine and links[1][2]==carriage, "the carriage once, not a car or a missing leader")
-print("Trains spawn on their track, drive and couple.")
+print("Trains: made on their track, drive, replay rides, wait for races and couple.")
 
--- editor: the preview takes the nearest track found by the probe
-local tracks={[0]={x=0,y=100},[1]={x=0,y=8},[2]={x=0,y=400},[3]={x=0,y=900}}
+-- editor: the preview is made again at the cursor (GTA puts a new train on the nearest track)
+local tracks={8,13}   -- two tracks side by side, along x at y = 8 and y = 13
 local made={}
-function createVehicle(model) local v={model=model,x=0,y=0,z=0}; made[#made+1]=v; return v end
+function createVehicle(model,x,y,z)
+    local best
+    for _,ty in ipairs(tracks) do if not best or math.abs(ty-y)<math.abs(best-y) then best=ty end end
+    local v={model=model,x=x,y=best,z=z}; made[#made+1]=v; return v
+end
 function destroyElement(v) v.dead=true end
-function setElementAlpha() end
-function setElementCollisionsEnabled() end
-function setTrainDerailed() end
-function setElementDimension() end
-function setElementInterior() end
+for _,name in ipairs({"setElementDimension","setElementInterior","setElementAlpha","setElementCollisionsEnabled","setVehicleColor"}) do _G[name]=function() end end
 function getElementDimension() return 0 end
 function getElementInterior() return 0 end
-function setElementFrozen() end
-function getTrainTrack(v) return v.track end
--- GTA puts a train onto its track at the nearest point: here every track is a line along x at its own y
-function setElementPosition(v,x,y,z) local t=tracks[v.track or 0]; v.x,v.y,v.z=x,t.y,z end
+function getElementAlpha() return 150 end
+function getVehicleColor() return 1,2,3 end
 function getElementPosition(v) return v.x,v.y,v.z end
 function getElementRotation() return 0,0,90 end
-function getTrainPosition(v) return v.x+1000 end
-function setTimer() end
 dofile("client/trains.lua")
-local preview={model=537}
-for _=1,5 do DyomTrains.follow(preview,50,10,5) end
+local preview={model=537,x=0,y=0,z=0}
+now=1000
+preview=DyomTrains.follow(preview,50,9,5)
 local spot=DyomTrains.placement(preview)
-assert(spot and spot.trainTrack==1 and spot.y==8 and spot.trainPosition==1050, "the nearest track")
-local far={model=449}
-for _=1,5 do DyomTrains.follow(far,50,200,5) end
-local none,reason=DyomTrains.placement(far)
+assert(spot and spot.y==8, "the nearer track")
+now=1100
+assert(DyomTrains.follow(preview,50,12.5,5)==preview, "not made again too soon")
+now=1300
+preview=DyomTrains.follow(preview,50,12.5,5)
+assert(DyomTrains.placement(preview).y==13, "the other track, side by side")
+now=1500
+preview=DyomTrains.follow(preview,50,200,5)
+local none,reason=DyomTrains.placement(preview)
 assert(not none and reason:find("railway"), "far from every track is refused")
-DyomTrains.clear()
-print("The editor places trains on the nearest railway track only.")
+assert(DyomTrains.wanted({raw=-0.2})==-0.2 and DyomTrains.wanted({speed=90})==0.5)
+print("The editor places trains on the track nearest the cursor, on either of two tracks.")

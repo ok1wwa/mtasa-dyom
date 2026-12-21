@@ -1,7 +1,9 @@
 -- Race objective, like Cesar's and Wu Zi Mu's street races (client/race.lua shows it).
 --
--- The author places the race checkpoints (in order, as waypoints) and lists rival actors who sit at the wheel of
--- their cars. After a countdown (everyone held still) the rivals drive the checkpoints; the player has to pass
+-- The author records the course (driving it in a car, or a train for a race on the rails); the checkpoints are
+-- laid along that recording (modules/race_course.lua). Rival actors sit at the wheel of their cars, each car with
+-- its own recorded route, or of trains that drive or replay a recorded ride. A rival's vehicle waits until the
+-- countdown (everyone held still) is over, then plays its recording; the player has to pass
 -- each checkpoint in turn (in a vehicle, unless the author allows on foot), for the set number of laps, and
 -- finish in the set place or better (1st by default). The race is lost as soon as enough rivals are home
 -- that the place can no longer be reached. In co-op the players race as one team: a checkpoint counts for the
@@ -10,15 +12,13 @@ DyomObjectiveKinds = DyomObjectiveKinds or {}
 DyomRace = {}
 local D = DyomOptions
 
--- the checkpoints of the whole race: the route once per lap
-function DyomRace.course(o)
-    local points = D.waypoints(o.path or "")
-    if not points or #points == 0 then return nil end
-    local course = {}
-    for _=1,math.max(1,tonumber(o.laps) or 1) do
-        for _,point in ipairs(points) do course[#course+1] = point end
-    end
-    return course,#points
+DyomRace.course = DyomRaceCourse.checkpoints
+
+-- past `point` on the way to `following`
+function DyomRace.beyond(x,y,z,point,following)
+    if not following then return false end
+    local span = (following[1]-point[1])^2+(following[2]-point[2])^2
+    return (x-following[1])^2+(y-following[2])^2 < span*0.36
 end
 
 local function near(x,y,z,point,radius)
@@ -46,14 +46,16 @@ function DyomRace.standings(racers)
     return order
 end
 
--- the cars of the rivals: each listed actor alive at the wheel of a car
+-- the vehicles of the rivals: each listed actor alive at the wheel of a car or train
 local function rivalsOf(s,o)
     local rivals = {}
     for _,id in ipairs(D.ids(o.rivals or "",100) or {}) do
         local ped = s.peds[id]
         local car = isElement(ped) and not isPedDead(ped) and getPedOccupiedVehicle(ped)
-        if car and getVehicleOccupant(car,0) == ped and not isVehicleBlown(car) then
-            rivals[#rivals+1] = {ped=ped,car=car,id=id,passed=0,gap=0}
+        local row
+        for vehicleId,vehicle in pairs(s.vehs) do if vehicle == car then row = s.m.vehicles[vehicleId] end end
+        if car and row and getVehicleOccupant(car,0) == ped and not isVehicleBlown(car) then
+            rivals[#rivals+1] = {ped=ped,car=car,row=row,id=id,passed=0,gap=0}
         else
             outputDebugString(("DYOM race: actor %d is not driving a car, left out of the race"):format(id))
         end
@@ -63,7 +65,7 @@ end
 
 DyomObjectiveKinds.race = function(s,o,p,cur)
     local course,lapLength = DyomRace.course(o)
-    if not course then return DyomCore.fail(s,"The race has no checkpoints.") end
+    if not course then return DyomCore.fail(s,"The race has no recorded course.") end
     local index = s.idx
     local size = tonumber(o.size) or 8
     local team = {team=true,passed=0,gap=0}
@@ -136,8 +138,9 @@ DyomObjectiveKinds.race = function(s,o,p,cur)
         for i=2,#racers do
             local rival = racers[i]
             if isElement(rival.car) then
-                DyomCore.setVehicleRoute(s,rival.car,{drivePoints=course,routeSpeed=tonumber(o.raceSpeed) or 120,
-                    routeLoop=false})
+                -- the rival's own recording: a car's recorded route, a train's drive or recorded ride
+                if D.isTrain(rival.row.model) then DyomTrains.go(s,rival.car,rival.row)
+                elseif (rival.row.drivePath or "") ~= "" then DyomCore.setVehicleRoute(s,rival.car,rival.row) end
             end
         end
     end)   -- (not an objective timer: the cars are let go even when the objective ends during the countdown)
@@ -153,8 +156,13 @@ DyomObjectiveKinds.race = function(s,o,p,cur)
                     rival.out = true
                 else
                     local x,y,z = getElementPosition(rival.car)
-                    -- the drivers cut corners: a wider gate for them
-                    while course[rival.passed+1] and near(x,y,z,course[rival.passed+1],size*1.6) do rival.passed = rival.passed+1 end
+                    -- a rival's recording is its own line: a wider gate, and a checkpoint counts as passed once the
+                    -- rival is nearer the one after it than the two checkpoints are to each other
+                    -- (the finish line is as wide for them as for the players)
+                    while course[rival.passed+1] and (near(x,y,z,course[rival.passed+1],rival.passed+1 == #course and size or size*2.5)
+                        or DyomRace.beyond(x,y,z,course[rival.passed+1],course[rival.passed+2])) do
+                        rival.passed = rival.passed+1
+                    end
                     if rival.passed >= #course then
                         finishedCount = finishedCount+1
                         rival.finished = finishedCount

@@ -8,9 +8,12 @@ local timers = {}
 function setTimer(fn, ms, times) timers[#timers+1] = {fn=fn, ms=ms, times=times}; return timers[#timers] end
 DyomData = {set=function() end}
 dofile("modules/options.lua")
+dofile("modules/train_ride.lua")
+dofile("modules/race_course.lua")
 local D = DyomOptions
 assert(D.names.pov and D.names.povOff and D.names.race and D.positions.pov)
-assert(#D.inspector("race") == #D.objective("race") - 1, "the checkpoints are placed, not typed")
+local raceFields = D.objective("race")
+assert(raceFields[#raceFields].key == "routeRec" and raceFields[#raceFields].hidden, "the course is recorded, not typed")
 
 -- server: which view is on
 local advanced, failed = 0, nil
@@ -74,12 +77,27 @@ peds = {{x=0, y=30, z=0, ["dyom:group"]="enemy"}, {x=5, y=0, z=0, ["dyom:group"]
     {x=0, y=90, z=0, ["dyom:group"]="enemy1"}}
 assert(DyomPov.nearestEnemy(0, 0, 0, 60) == peds[1], "nearest live, visible enemy in range")
 assert(DyomPov.nearestEnemy(0, 0, 0, 20) == nil)
+local seen = DyomPov.enemies(0, 0, 0, 100)
+assert(#seen == 2 and seen[1] == peds[1] and seen[2] == peds[5], "nearest first")
+assert(DyomPov.cycle(seen, peds[1], 1) == peds[5] and DyomPov.cycle(seen, peds[5], 1) == peds[1]
+    and DyomPov.cycle(seen, peds[1], -1) == peds[5] and DyomPov.cycle(seen, "gone", 1) == peds[1], "switching targets")
+assert(DyomPov.offLine(line, 3, 14) == 2 and DyomPov.offLine(line, -7, 12) == 0, "depth from the 2D line")
 print("Point of view: 2D line and aim assist target.")
 
 -- race
 dofile("server/server_race.lua")
-local course, lap = DyomRace.course({path="0,0,0;100,0,0;100,100,0", laps=2})
-assert(#course == 6 and lap == 3 and course[4][1] == 0)
+-- the course is a recording (here a train ride along y): a checkpoint every 50 m, the finish at the end
+local function recording(length)
+    local frames = {}
+    for i = 0, length / 5 do frames[#frames + 1] = {i * 200, 0.3, i * 5, 0, i * 5, 0} end
+    return DyomTrainRide.encode(true, frames)
+end
+local course, lap, train = DyomRace.course({routeRec=recording(160), raceSpacing=50, laps=2})
+assert(train and lap == 3 and #course == 6 and course[1][2] == 50 and course[2][2] == 100 and course[3][2] == 160)
+course = DyomRace.course({routeRec=recording(110), raceSpacing=50, laps=1})
+assert(#course == 2 and course[2][2] == 110, "a checkpoint just before the finish makes way for it")
+assert(not DyomRace.course({routeRec=""}) and not DyomRace.course({routeRec="tr1|1|junk"}))
+assert(DyomRace.beyond(0, 95, 0, {0, 50, 0}, {0, 100, 0}) and not DyomRace.beyond(0, 60, 0, {0, 50, 0}, {0, 100, 0}))
 local order = DyomRace.standings({{name="a", passed=2, gap=50}, {name="b", passed=3, gap=80}, {name="c", passed=2, gap=10},
     {name="d", finished=1, passed=6}, {name="e", out=true, passed=9}})
 assert(order[1].name == "d" and order[2].name == "b" and order[3].name == "c" and order[4].name == "a" and #order == 4)
@@ -111,13 +129,14 @@ local function race(place)
     local rival = {kind="ped", x=5, y=-5, z=0}
     local rivalCar = {kind="vehicle", x=5, y=-5, z=0, driver=rival}
     rival.car = rivalCar
-    local session = {player=player, peds={rival}, idx=4, objTimers={}}
-    local o = {type="race", path="0,50,0;0,100,0", rivals="1", laps=1, racePlace=place, raceCountdown=3, size=8, raceSpeed=140}
+    local row = {model=411, drivePath="rec", routeRec="cr1|..."}
+    local session = {player=player, peds={rival}, vehs={rivalCar}, m={vehicles={row}}, idx=4, objTimers={}}
+    local o = {type="race", routeRec=recording(100), raceSpacing=50, rivals="1", laps=1, racePlace=place, raceCountdown=3, size=8}
     DyomObjectiveKinds.race(session, o, player, function(e) return e end)
     return session, o, player, car, rival, rivalCar
 end
 local session, o, player, car, rival, rivalCar = race(1)
-assert(routes[rivalCar] and routes[rivalCar].routeSpeed == 140 and #routes[rivalCar].drivePoints == 2, "the rival drives the course")
+assert(routes[rivalCar] and routes[rivalCar].drivePath == "rec", "the rival plays its car's recording")
 assert(not frozen[car] and not frozen[rivalCar], "the countdown has let everyone go")
 assert(events[1].name == "dyom:race" and events[1].args[1].countdown == 3 and events[1].args[1].racers == 2)
 local tick = monitors[1]

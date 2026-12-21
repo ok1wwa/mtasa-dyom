@@ -545,7 +545,11 @@ local function objectivePoint(o)
         return position
     end
     if D.positions[o.type] then return o end
-    if o.type == "playerRoute" or o.type == "race" then
+    if o.type == "race" then
+        local points = DyomRaceCourse.points(o)
+        if points then return {x=points[1][1],y=points[1][2],z=points[1][3]} end
+    end
+    if o.type == "playerRoute" then
         local points = D.waypoints(o.path or "")
         if points and points[1] then return {x=points[1][1],y=points[1][2],z=points[1][3]} end
     end
@@ -683,12 +687,7 @@ function rebuildPreview()
             D.applyVehicleParts(e,v)
             previewElements.vehicles[i] = e
             editor.previewArrow("vehicles",e,display)
-            if D.isTrain(display.model) and (tonumber(v.trainTrack) or -1) >= 0 then
-                -- on the rails where it was placed
-                setTrainTrack(e,v.trainTrack)
-                if (tonumber(v.trainPosition) or -1) >= 0 then setTrainPosition(e,v.trainPosition) end
-                setTrainDirection(e,v.trainDirection ~= "backward")
-            end
+            if D.isTrain(display.model) then setTrainDirection(e,v.trainDirection ~= "backward") end
             setElementFrozen(e,true)
             setElementCollisionsEnabled(e,false)
         end
@@ -719,8 +718,13 @@ function rebuildPreview()
             addWaypointRoute(o,o.path,actor and actor.interior,"Sequence "..i,o.task=="patrol" and o.patrolLoop~=false)
         elseif o.type == "playerRoute" and o.path and o.path ~= "" then
             addWaypointRoute(o,o.path,M.start and M.start.int,"Player route "..i,false)
-        elseif o.type == "race" and o.path and o.path ~= "" then
-            addWaypointRoute(o,o.path,M.start and M.start.int,"Race "..i,(o.laps or 1)>1)
+        elseif o.type == "race" and DyomRaceCourse.points(o) then
+            -- the checkpoints laid along the recorded course
+            local parts = {}
+            for _,point in ipairs(DyomRaceCourse.lap(DyomRaceCourse.points(o),o.raceSpacing)) do
+                parts[#parts+1] = ("%.2f,%.2f,%.2f"):format(point[1],point[2],point[3])
+            end
+            addWaypointRoute(o,table.concat(parts,";"),M.start and M.start.int,"Race "..i,(o.laps or 1)>1)
         elseif o.type == "pov" then
             -- the camera of the point of view, above its spot
             local camera = add(createObject(cutsceneCameraModel,o.x,o.y,o.z+(o.povHeight or 4)),o.interior)
@@ -920,7 +924,7 @@ addEventHandler("onClientRender", root, function()
                 local dimension,interior = getElementDimension(localPlayer),getElementInterior(localPlayer)
                 setElementDimension(placementVehicle,dimension)
                 setElementInterior(placementVehicle,interior)
-                DyomTrains.follow(placementVehicle,x,y,z-W.placementOffset(placementVehicle,groundMarker,placementModel))
+                placementVehicle = DyomTrains.follow(placementVehicle,x,y,z-W.placementOffset(placementVehicle,groundMarker,placementModel))
             else
                 setElementPosition(placementVehicle,x,y,z,not movingActor)
             end
@@ -1179,6 +1183,44 @@ local function beginWaypoints(row,key,subject,onFinish)
     layout.setVisible(false)
     showCursor(false)
     say("Left click to place waypoints. Backspace removes the last point. Right click or " .. keys.menuKey:upper() .. " finishes.")
+end
+
+-- Race course: the author drives it (in the vehicle they sit in, else the first rival's vehicle, else an Infernus);
+-- a train records a ride, anything else a car recording. The checkpoints are laid along it.
+local function recordRaceCourse(row)
+    if dyomCameraBusy() then return say("Finish the current camera session first.") end
+    local spec
+    local current = getPedOccupiedVehicle(localPlayer)
+    if current then
+        local x,y,z = getElementPosition(current)
+        local _,_,rot = getElementRotation(current)
+        spec = {model=getElementModel(current),x=x,y=y,z=z,rot=rot,interior=getElementInterior(current)}
+    else
+        for part in tostring(row.rivals or ""):gmatch("%d+") do
+            local ped = M.peds[tonumber(part)]
+            local car = ped and M.vehicles[ped.vehicle or 0]
+            if car then spec = {model=car.model,x=car.x,y=car.y,z=car.z,rot=car.rot,interior=car.interior,trainDirection=car.trainDirection}; break end
+        end
+        if not spec then
+            local x,y,z = getElementPosition(localPlayer)
+            local _,_,rot = getElementRotation(localPlayer)
+            spec = {model=411,x=x,y=y,z=z,rot=rot,interior=getElementInterior(localPlayer)}
+        end
+    end
+    local function done(encoded)
+        if encoded then
+            row.routeRec = encoded
+            refresh()
+            say("Race course recorded.")
+        end
+        showEditor()
+    end
+    layout.setVisible(false); showCursor(false)
+    local started
+    if D.isTrain(spec.model) then started = DyomTrains.record(spec,done)
+    elseif DyomCarrec.canRecordModel(spec.model) then started = dyomStartVehicleRecord(spec,{label="Race course"},done)
+    else showEditor(); return say("This vehicle cannot record a course: use a car, bike, boat, aircraft or train.") end
+    if not started then showEditor(); say("Finish the current camera or route tool first.") end
 end
 
 openActionQueue = function(index,actor,selection,onBack)
@@ -1554,7 +1596,7 @@ local function addObjective(kind)
         local list=table.concat(ids,",")
         if #list<=120 then o.rivals=list end
         insertObjective(o,anchor)
-        return beginWaypoints(o,"path",nil)
+        return recordRaceCourse(o)
     end
     insertObjective(o,anchor)
 end
@@ -2846,6 +2888,29 @@ local function buildGui()
         end,
         draw=drawVehicleRoute,
         ghost=function() if dyomGhostToggle then dyomGhostToggle() end end,
+        trainRecord=function()
+            if not layout.vehicleDraftClean() then return end
+            local index=selectedIndex(gui.vehicles); local vehicle=index and M.vehicles[index]
+            if not vehicle then return say("Select a vehicle first.") end
+            if not D.isTrain(vehicle.model) then return say("Only trains and trams record rides.") end
+            if dyomCameraBusy() then return say("Finish the current camera session first.") end
+            layout.setVisible(false); showCursor(false)
+            DyomTrains.record(vehicle,function(encoded)
+                if encoded and M.vehicles[index]==vehicle then
+                    vehicle.trainRide=encoded; vehicle.trainMode="ride"; record()
+                    say(("Vehicle %d: ride recorded, the train is set to Recorded ride."):format(index))
+                end
+                showEditor()
+            end)
+        end,
+        trainClear=function()
+            if not layout.vehicleDraftClean() then return end
+            local index=selectedIndex(gui.vehicles); local vehicle=index and M.vehicles[index]
+            if not vehicle then return say("Select a vehicle first.") end
+            vehicle.trainRide=""
+            if vehicle.trainMode=="ride" then vehicle.trainMode="still" end
+            record(); say("Vehicle "..index.." ride cleared.")
+        end,
     },preview=function(key,value,draft)
         local id=selectedIndex(gui.vehicles)
         if key:match("^arrow") then return editor.previewArrow("vehicles",previewElements.vehicles[id],draft) end
@@ -2976,12 +3041,13 @@ local function buildGui()
             if not car or not D.canDriveRoute(car.model) then return say("Select a supported road vehicle in the objective.") end
             return beginWaypoints(row,"drivePath",car)
         end
-        if row and (row.type == "playerRoute" or row.type == "race") then
+        if row and row.type == "race" then return recordRaceCourse(row) end
+        if row and row.type == "playerRoute" then
             if row.path and row.path ~= "" and not D.waypoints(row.path) then return say("This route has invalid waypoint data.") end
             return beginWaypoints(row,"path",nil)
         end
         if not row or row.type ~= "actorTask" or (row.task ~= "patrol" and row.task ~= "move") then
-            return say("Select a Drive route, Player route, Race or a Sequence with patrol or move.")
+            return say("Select a Drive route, Player route, Race (records the course) or a Sequence with patrol or move.")
         end
         if row.path and row.path ~= "" and not D.waypoints(row.path) then
             return say("This Sequence has invalid waypoint data.")
@@ -3936,12 +4002,13 @@ DyomEditorApi = {
             if not car or not D.canDriveRoute(car.model) then return say("Select a supported road vehicle in the objective.") end
             return beginWaypoints(row,"drivePath",car)
         end
-        if row and (row.type == "playerRoute" or row.type == "race") then
+        if row and row.type == "race" then return recordRaceCourse(row) end
+        if row and row.type == "playerRoute" then
             if row.path and row.path ~= "" and not D.waypoints(row.path) then return say("This route has invalid waypoint data.") end
             return beginWaypoints(row,"path",nil)
         end
         if not row or row.type ~= "actorTask" or (row.task ~= "patrol" and row.task ~= "move") then
-            return say("Select a Drive route, Player route, Race or a Sequence with patrol or move.")
+            return say("Select a Drive route, Player route, Race (records the course) or a Sequence with patrol or move.")
         end
         if row.path and row.path ~= "" and not D.waypoints(row.path) then return say("This Sequence has invalid waypoint data.") end
         beginWaypoints(row,"path",M.peds[row.target])

@@ -7,7 +7,8 @@ local groups = {
     {name="Trunk",keys={"trunkEnabled","trunkLocked","trunkMarker","trunkHideEmpty","trunkRefill","trunkItem1","trunkAmount1","trunkItem2","trunkAmount2","trunkItem3","trunkAmount3","trunkItem4","trunkAmount4","trunkItem5","trunkAmount5","trunkItem6","trunkAmount6"}},
     {name="Vehicle route",keys={"routeLoop","routeSpeed","routeScale","driverSkin","driverHidden"}},
     -- shown for trains and trams only
-    {name="Train",keys={"trainMode","trainSpeed","trainDirection","trainAttach"}},
+    {name="Train",keys={"trainMode","trainSpeed","trainDirection","trainAttach","trainRideLoop"},
+        actions={"Record train ride","Clear ride"},callbacks={"trainRecord","trainClear"}},
 }
 function DyomVehiclePanel.create(parent,scale,options)
     local pane=guiCreateScrollPane((options.x or 11)*scale,31*scale,376*scale,392*scale,false,parent)
@@ -169,11 +170,15 @@ function DyomVehiclePanel.create(parent,scale,options)
         local y=0
         local model=panel.draft and panel.draft.model
         for _,s in ipairs(panel.groups) do
-          -- the Train section only for a train or tram
-          local shown=s.name~="Train" or (model and D.isTrain(model))
+          -- the Train section only for a train or tram; trains have no car routes
+          local train=model and D.isTrain(model)
+          local shown=(s.name~="Train" or train) and not (s.name=="Vehicle route" and train)
           for _,element in ipairs({s.border,s.background,s.title,s.button}) do guiSetVisible(element,shown) end
           if not shown then
             for _,r in ipairs(s.rows) do guiSetVisible(r.label,false); guiSetVisible(r.control,false) end
+            for _,action in ipairs(s.actions or {}) do
+                for _,element in ipairs({action.border,action.fill,action.title,action.button}) do guiSetVisible(element,false) end
+            end
           else
             guiSetPosition(s.border,2*scale,y*scale,false); guiSetPosition(s.background,3*scale,(y+1)*scale,false)
             guiSetPosition(s.title,2*scale,y*scale,false); guiSetPosition(s.button,2*scale,y*scale,false)

@@ -8,23 +8,27 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 ### Added
 
 - **Trains and trams:** the trains (Freight and Brown Streak engines, their carriages and wagons) and the San Fierro tram can be placed like other vehicles.
-  - They go on railway tracks only. While placing or moving one, it sits on the nearest track at the cursor and slides along it. A spot far from any track is refused. The track and the distance along it are saved, so the train starts on the rails.
-  - **Train** section in the vehicle panel (trains and trams only): **Stand still** (a player can get in and drive it) or **Drive along the track** at a set speed (5-200 km/h), forward or backward. A driving train stays on the rails in bends.
+  - They go on railway tracks only. While placing or moving one, it is made again at the cursor as the cursor moves, so it sits on the track nearest the cursor: on either of two tracks side by side. A spot far from any track is refused. The mission makes the train at the saved spot the same way, so it gets the same track.
+  - **Train** section in the vehicle panel (trains and trams only; they have no car route section):
+    - **Stand still** (a player can get in and drive it).
+    - **Drive along the track** at a set speed (5-200 km/h), forward or backward.
+    - **Recorded ride:** **Record train ride** puts you at the controls of the train where it was placed; drive it, then **Enter** saves the ride (up to 5 minutes) and **Backspace** cancels. The train replays the ride's speed along the track, and is put back on the ride if it falls far behind. **Repeat the recorded ride** starts it again from the beginning. **Clear ride** removes it.
+    - A driving train stays on the rails in bends.
   - **Attach behind vehicle ID:** a carriage (or a second engine) is coupled behind that train when both exist. Place it on the track right behind the train.
-  - Untested in MTA: placing relies on GTA putting a moved train onto the nearest point of its track. Please check placing on the main line and on the San Fierro tram line.
+  - MTA has turned off setTrainTrack, so a script cannot pick a track. The first version moved trains along whatever track they were made on and so always ended up on the same side.
 - **Point of view objective:** the camera stays at the spot where the objective is placed, for the rest of the mission, until another point of view or an **End point of view** objective. The player keeps full control.
   - **Fixed camera:** the camera stays at the spot and turns to follow the player or the player's vehicle.
-  - **2D side view:** the camera films from the side and slides along with the player, who moves only left and right on the screen. Jumping, sprinting, aiming and shooting work as usual. The line runs across the view, through where the player stands when the view comes on.
-  - **Aim assist** (on by default, with a range): while aiming, the player turns to the nearest visible enemy and aims at it. A red marker shows the target.
+  - **2D side view:** the camera films from the side and slides along with the player, who moves only left and right on the screen. Jumping, sprinting, aiming, punching and shooting work as usual. The line runs across the view, through where the player stands when the view comes on. Enemies on foot are kept on the same line, so fist and melee fights meet.
+  - **Aim assist** (on by default, with a range): while aiming, punching or swinging a melee weapon, the player turns to the target enemy (melee: within reach) and aims at it. A red marker shows the target. **Mouse wheel** or the next / previous weapon keys switch to the next or previous enemy; otherwise the nearest is used.
   - Cutscenes, the camera weapon and scoped weapons take the camera back while they are used. Retries, testing from an objective and co-op players who join late get the view that is on.
   - Untested in MTA: aim assist uses setPedAimTarget on the player, and 2D movement drives the player's walk control from the script.
-- **Race objective,** like Cesar's and Wu Zi Mu's races:
-  - Place the checkpoints with **Place waypoints**; choose the laps and the place to finish in (1st by default).
-  - Rival actors are listed by ID and must sit at the wheel of a car. After the countdown (everyone held still) they drive the checkpoints at the rivals' top speed.
+- **Race objective,** like Cesar's and Wu Zi Mu's races, run on recordings only:
+  - The course is the race's own recording: adding a race (or **Place waypoints** on a race) records it. Drive it in the vehicle you sit in, else the first rival's vehicle, else an Infernus; a train records a train ride, for races on the rails. Car recordings last up to 3 minutes.
+  - The checkpoints are laid along the recording, one every **Checkpoint every (m)** (60 m by default), with the finish at its end. Laps go round them again.
+  - Rival actors are listed by ID and sit at the wheel: of a car with its own recorded route, or of a train that drives or has a recorded ride. That way a race can be against a train, or in trains. Their vehicles wait for the race, and play their recording after the countdown (everyone held still).
   - Red race checkpoints point at the next one; the last one is the finish flag. The screen shows the place, the lap and the checkpoint.
   - The race is lost as soon as enough rivals are home that the place can no longer be reached. A rival who leaves the car or is wrecked drops out.
   - Checkpoints count in a vehicle only, unless the author allows on foot. In co-op the players race as a team.
-
 - **DYOM Legacy online browser:** **Browse online** on the DYOM Legacy page lists the missions of the DYOM website by name, page by page. Choosing a name and pressing **Download & play** (or choosing it again) downloads that mission and plays it. A co-op lobby plays it together, as with **Random online**. If a mission is deleted or cannot be converted, a message says so; no random mission is played instead. The server reads the website. A server without internet access lets the player's game read the pages and download the mission (one browser prompt to allow dyom.gtagames.nl). The page links are learned from the first list page, so the browser does not depend on one URL format. This is untested against the live website.
 - **Search in the online browser:** a search box finds missions by name. It searches after a short pause in typing, or straight away on Enter. The website's own search is used, found from the search form on the first list page. If the website has no search form, the names of the pages read so far are searched, and the browser says so. Clearing the box shows the website's list again.
 - **Classic DYOM look for the main menu and developer tools:** the sign-in screen, every main menu page (missions, co-op, DYOM Legacy, replays, settings) and the developer tools follow **Menu style** too. Classic shows DYOM's translucent black box at the left of the screen, the gothic "Dyom" title, blue items that turn light blue under the cursor, outlined bold text and a help box at the top left. The layout, buttons and clicks are the same in both looks.
@@ -52,8 +56,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Tests
 
-- tests/trains.lua: trains start on their track, drive at their speed and couple; the editor places them on the nearest track only.
-- tests/pov_race.lua: the point of view on at each objective, the 2D line, the aim assist target, and the race (course, standings, countdown, checkpoints, winning and losing).
+- tests/trains.lua: the ride codec; trains drive, replay rides, wait for their race and couple; the editor's preview takes the track nearest the cursor, on either of two tracks.
+- tests/pov_race.lua: the point of view on at each objective, the 2D line, aim assist targets and switching, and the race (course from a recording, standings, countdown, checkpoints, winning and losing).
 
 - New: traffic_spawn (hill spawns, road routes), traffic_state (traffic settings from the current objective), lobby_skin, classic_home, legacy_online. Updated: gamemode_menu (style switch, online browser). Updated: pursuit_drive, actor_queue, actor_sequence.
 - tests/view_settings.lua already fails on main (Compact HUD, line 150); not changed here.

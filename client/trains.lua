@@ -1,20 +1,22 @@
 -- Trains and trams (server/server_trains.lua spawns them).
 --
--- Editor: a train can only go on a railway. While one is being placed (or moved), the preview follows the cursor
--- along the nearest track: GTA puts a train that is moved to a spot onto its track at the nearest point. Which of
--- the game's tracks (main line, other lines, the San Fierro tram line) is nearest is found with a hidden probe
--- train, one track per frame, so the preview always sits on the nearest one. Placing it keeps the track number and
--- the distance along the track; a spot far from any track is refused.
+-- Editor: a train can only go on a railway. GTA puts a train that is created at a spot on the nearest track there,
+-- and a train that is moved slides along its own track. So while a train is placed (or moved), its preview is
+-- made again at the cursor whenever the cursor has moved on: it always sits on the track nearest the cursor, on
+-- whichever of two tracks side by side the cursor is over. The mission creates the train at the saved spot the
+-- same way, so it gets the same track. A spot far from any track is refused.
 --
--- Mission: a train set to drive keeps its speed while this game syncs it (a train without a driver slows down in
--- GTA), unless a player has taken the controls.
+-- Recording a ride: the author drives the train where it was placed; its speed and place along the track are
+-- kept every 200 ms (modules/train_ride.lua).
+--
+-- Mission: a train set to drive keeps its speed (or the recorded ride's speed) while this game syncs it (a train
+-- without a driver slows down in GTA), unless a player has taken the controls.
 DyomTrains = {}
 local D = DyomOptions
-local TRACKS = {0, 1, 2, 3}
+local R = DyomTrainRide
 local MAX_DISTANCE = 25     -- a train placed further than this from any track is refused
-
-local probe
-local follow = setmetatable({}, {__mode = "k"})   -- [preview] = {dist = {[track] = metres}, k, pending, track}
+local REMAKE_DISTANCE = 3   -- the cursor moved this far: make the preview again at the cursor
+local follow = setmetatable({}, {__mode = "k"})   -- [preview] = {x, y, z (the cursor), at}
 
 function DyomTrains.isTrain(model) return D.isTrain(model) end
 
@@ -22,86 +24,125 @@ local function distance(x1, y1, z1, x2, y2, z2)
     return math.sqrt((x1 - x2) ^ 2 + (y1 - y2) ^ 2 + (z1 - z2) ^ 2)
 end
 
-local function ensureProbe(model, preview)
-    if isElement(probe) and getElementModel(probe) ~= model then destroyElement(probe) end
-    if not isElement(probe) then
-        probe = createVehicle(model, 0, 0, -50)
-        if not isElement(probe) then return nil end
-        setElementAlpha(probe, 0)
-        setElementCollisionsEnabled(probe, false)
-        if setTrainDerailed then setTrainDerailed(probe, false) end
-    end
-    setElementDimension(probe, getElementDimension(preview))
-    setElementInterior(probe, getElementInterior(preview))
-    return probe
-end
-
--- the preview of a train being placed: onto the nearest track at the cursor (x,y,z). Call every frame.
+-- the preview of a train being placed: on the nearest track at the cursor (x,y,z). Call every frame; returns the
+-- preview to use from now on (a new one when it was made again).
 function DyomTrains.follow(preview, x, y, z)
-    if not isElement(preview) then return end
-    local model = getElementModel(preview)
+    if not isElement(preview) then return preview end
     local st = follow[preview]
-    if not st then
-        st = {dist = {}, k = 0}
-        follow[preview] = st
-        setElementFrozen(preview, false)
-        if setTrainDerailed then setTrainDerailed(preview, false) end
-    end
-    -- the probe moved last frame: how close to the cursor its track came
-    local p = ensureProbe(model, preview)
-    if st.pending and p then
-        local px, py, pz = getElementPosition(p)
-        local c = st.pending
-        st.dist[c.track] = distance(px, py, pz, c.x, c.y, c.z)
-        st.pending = nil
-    end
-    if p then
-        st.k = st.k % #TRACKS + 1
-        local track = TRACKS[st.k]
-        if setTrainTrack then setTrainTrack(p, track) end
-        setElementPosition(p, x, y, z)
-        st.pending = {track = track, x = x, y = y, z = z}
-    end
-    local best, bestDistance
-    for track, d in pairs(st.dist) do
-        if not bestDistance or d < bestDistance then best, bestDistance = track, d end
-    end
-    best = best or (D.TRAINS[model] == "tram" and 3 or 0)
-    if setTrainTrack and getTrainTrack and getTrainTrack(preview) ~= best then setTrainTrack(preview, best) end
-    setElementPosition(preview, x, y, z)
-    st.track, st.distance = best, bestDistance
+    local now = getTickCount()
+    if st and (distance(x, y, z, st.x, st.y, st.z) < REMAKE_DISTANCE or now - st.at < 120) then return preview end
+    local made = createVehicle(getElementModel(preview), x, y, z)
+    if not isElement(made) then return preview end
+    setElementDimension(made, getElementDimension(preview))
+    setElementInterior(made, getElementInterior(preview))
+    setElementAlpha(made, getElementAlpha(preview))
+    setElementCollisionsEnabled(made, false)
+    setVehicleColor(made, getVehicleColor(preview, true))
+    setTrainSpeed(made, 0)
+    destroyElement(preview)
+    follow[made] = {x = x, y = y, z = z, at = now}
+    return made
 end
 
--- where a placed preview is on the railway: {x,y,z,rot,trainTrack,trainPosition} or nil, reason
+-- where a placed preview is on the railway: {x,y,z,rot} or nil, reason
 function DyomTrains.placement(preview)
     local st = follow[preview]
     if not isElement(preview) or not st then return nil, "Place trains on a railway track." end
-    if not st.distance or st.distance > MAX_DISTANCE then
+    local x, y, z = getElementPosition(preview)
+    if distance(x, y, z, st.x, st.y, st.z) > MAX_DISTANCE then
         return nil, "Trains only go on railway tracks: move the cursor onto a track."
     end
-    local x, y, z = getElementPosition(preview)
     local _, _, rot = getElementRotation(preview)
-    local position = getTrainPosition and getTrainPosition(preview)
-    return {x = x, y = y, z = z, rot = rot, trainTrack = st.track,
-        trainPosition = type(position) == "number" and position or -1}
+    return {x = x, y = y, z = z, rot = rot}
 end
 
-function DyomTrains.clear()
-    if isElement(probe) then destroyElement(probe) end
-    probe = nil
+function DyomTrains.clear() end
+
+-------------------------------------------------------------------------------
+-- Recording a ride
+-------------------------------------------------------------------------------
+local rec
+for _, name in ipairs({"dyom:trainRecReady", "dyom:trainRecAborted"}) do addEvent(name, true) end
+
+local function finish(save)
+    local r = rec
+    if not r then return end
+    rec = nil
+    if isTimer(r.timer) then killTimer(r.timer) end
+    triggerServerEvent("dyom:trainRecEnd", resourceRoot)
+    local encoded = save and #r.frames >= 2 and R.encode(r.forward, r.frames) or nil
+    if save and not encoded then outputChatBox("[Train ride] Drive a little longer before saving.", 255, 170, 90) end
+    if r.onDone then r.onDone(encoded) end
 end
 
--- mission: keep driving trains at their speed while this game syncs them
+-- spec: the vehicle row (model, x, y, z, interior, trainDirection); onDone(encoded or nil)
+function DyomTrains.record(spec, onDone)
+    if rec or not D.isTrain(spec.model) then return false end
+    rec = {frames = {}, onDone = onDone}
+    triggerServerEvent("dyom:trainRecStart", resourceRoot, {model = spec.model, x = spec.x, y = spec.y, z = spec.z,
+        interior = spec.interior, trainDirection = spec.trainDirection})
+    return true
+end
+
+function DyomTrains.recording() return rec ~= nil end
+
+addEventHandler("dyom:trainRecAborted", resourceRoot, function(reason)
+    outputChatBox("[Train ride] " .. tostring(reason), 255, 120, 90)
+    if rec and isTimer(rec.timer) then killTimer(rec.timer) end
+    local r = rec
+    rec = nil
+    if r and r.onDone then r.onDone(nil) end
+end)
+
+addEventHandler("dyom:trainRecReady", resourceRoot, function(train)
+    if not rec then return triggerServerEvent("dyom:trainRecEnd", resourceRoot) end
+    rec.train, rec.started = train, getTickCount()
+    rec.forward = getTrainDirection(train)
+    outputChatBox("[Train ride] Drive the train. [Enter] saves the ride, [Backspace] cancels.", 120, 220, 255)
+    rec.timer = setTimer(function()
+        if not rec or not isElement(rec.train) then return finish(false) end
+        local x, y, z = getElementPosition(rec.train)
+        rec.frames[#rec.frames + 1] = {getTickCount() - rec.started, getTrainSpeed(rec.train) or 0,
+            getTrainPosition(rec.train) or 0, x, y, z}
+        if #rec.frames >= R.MAX_FRAMES then finish(true) end
+    end, R.SAMPLE_MS, 0)
+end)
+
+addEventHandler("onClientKey", root, function(key, press)
+    if not press or not rec or not rec.train or isMTAWindowActive() then return end
+    if key == "enter" or key == "num_enter" then finish(true); cancelEvent()
+    elseif key == "backspace" then finish(false); cancelEvent() end
+end)
+
+addEventHandler("onClientRender", root, function()
+    if not rec or not rec.train then return end
+    local sw, sh = guiGetScreenSize()
+    local seconds = (getTickCount() - rec.started) / 1000
+    dxDrawText(("Recording train ride  %d:%02d   [Enter] save   [Backspace] cancel"):format(math.floor(seconds / 60), seconds % 60),
+        0, sh * 0.12, sw, sh * 0.16, tocolor(255, 90, 90, 255), 1.2, "default-bold", "center", "center")
+end)
+
+-------------------------------------------------------------------------------
+-- Mission: keep driving trains at their speed while this game syncs them
+-------------------------------------------------------------------------------
+function DyomTrains.wanted(drive)
+    if type(drive) ~= "table" then return nil end
+    if drive.raw then return tonumber(drive.raw) or 0 end
+    return (tonumber(drive.speed) or 60) / 180
+end
+
 setTimer(function()
     for _, vehicle in ipairs(getElementsByType("vehicle", root, true)) do
         local drive = getElementData(vehicle, "dyom:trainDrive")
         if type(drive) == "table" and isElementSyncer(vehicle) and getVehicleType(vehicle) == "Train" then
             local driver = getVehicleController(vehicle)
             if not (driver and getElementType(driver) == "player") then
-                local wanted = (tonumber(drive.speed) or 60) / 180
-                local speed = getTrainSpeed and getTrainSpeed(vehicle) or 0
-                if math.abs(math.abs(speed) - wanted) > 0.01 then
-                    if setTrainDirection then setTrainDirection(vehicle, drive.forward ~= false) end
+                local wanted = DyomTrains.wanted(drive)
+                local speed = getTrainSpeed(vehicle) or 0
+                if drive.raw then
+                    if math.abs(speed - wanted) > 0.005 then setTrainSpeed(vehicle, wanted) end
+                elseif math.abs(math.abs(speed) - wanted) > 0.01 then
+                    setTrainDirection(vehicle, drive.forward ~= false)
                     setTrainSpeed(vehicle, wanted)
                 end
             end
