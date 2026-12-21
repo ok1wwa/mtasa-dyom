@@ -14,6 +14,15 @@ local function emit(event,...)
 end
 function guiGetScreenSize() return sw,sh end
 function guiCreateStaticImage(x,y,w,h) return {x=x,y=y,w=w,h=h} end
+local fieldLabel
+function guiCreateLabel(x,y,w,h,text)
+    fieldLabel={x=x,y=y,w=w,h=h,text=text}
+    return fieldLabel
+end
+function guiSetFont(e,font) e.font=font end
+function guiLabelSetVerticalAlign(e,alignment) e.align=alignment end
+function guiLabelGetTextExtent(e) return #e.text*6.5 end
+guiLabelSetColor=noop
 function guiCreateButton(...)
     local b = guiCreateStaticImage(...)
     table.insert(tabs,b)
@@ -93,6 +102,20 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     end
     local g=L.settingsGeometry
     assert(g.second-g.first==g.third-g.second and g.right+g.menuWidth<=785)
+    local reference=L.createFieldLabel(L.mission,"Mission name",11,38,244)
+    assert(reference.font=="default-normal" and reference.align=="center" and reference.h==20*L.scale)
+    local function checkField(text,x,y,w,h)
+        local left,top,width=L.settingsField(text,x,y,w,h)
+        assert(fieldLabel.font==reference.font and fieldLabel.align==reference.align)
+        assert(fieldLabel.y==top*L.scale and fieldLabel.h==h*L.scale)
+        local gap=left*L.scale-fieldLabel.x-guiLabelGetTextExtent(fieldLabel)
+        assert(gap>=9 and gap<=14 and fieldLabel.x+fieldLabel.w<left*L.scale)
+        assert(math.abs(left+width-x-w)<0.01 and width*L.scale>=75)
+    end
+    checkField("Weather",g.x,g.first,g.menuWidth,20)
+    checkField("Hour",g.x,g.second,160,24)
+    checkField("Minute",g.x+180,g.second,170,24)
+    checkField("Countdown seconds",g.right,g.second,g.menuWidth,24)
     for i,control in ipairs(toggles) do
         local label=assert(labels[control.text])
         assert(control.alpha==0)

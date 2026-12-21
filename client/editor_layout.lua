@@ -250,15 +250,24 @@ local function drawInputs(mx,my)
     end
 end
 
-function L.styleLabel(label)
+function L.styleLabel(label,font)
     guiLabelSetColor(label,218,226,245)
-    guiSetFont(label,"default-small")
+    guiSetFont(label,font or "default-small")
 end
 function L.createFieldLabel(page,text,x,y,w,h)
-    local label = guiCreateLabel(x*scale,y*scale,w*scale,h*scale,text,false,page)
+    local label = guiCreateLabel(x*scale,y*scale,w*scale,(h or 20)*scale,text,false,page)
     guiLabelSetVerticalAlign(label,"center")
-    L.styleLabel(label)
+    L.styleLabel(label,"default-normal")
     return label
+end
+
+-- Native GUI fonts have a fixed pixel size even when the editor is scaled.
+function L.settingsField(text,x,y,w,h)
+    local label = L.createFieldLabel(L.settings,text,x,y,w,h)
+    local width = math.ceil(guiLabelGetTextExtent(label))
+    guiSetSize(label,width+2,h*scale,false)
+    local offset = width/scale+12
+    return x+offset,y,w-offset
 end
 
 function L.selectedPage() return selected end

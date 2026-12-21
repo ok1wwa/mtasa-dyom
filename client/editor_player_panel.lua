@@ -74,21 +74,22 @@ function dyomBuildPlayerPanel(ui)
 
     active="General"
     local gap=18
+    local fieldOffset=23 -- 20 for the label and 3 above the input, as on the Mission page
     local startY=40+26+gap
     local healthY=startY+26+gap
-    local equipmentY=healthY+22+24+gap
+    local equipmentY=healthY+fieldOffset+24+gap
     local weaponY=equipmentY+20+gap
     button("Starting point",10,startY,370,ui.start)
-    label("Health (1 - 200)",11,healthY,180)
-    numeric("health",10,healthY+22,181,100,1,200)
-    label("Armour",200,healthY,180)
-    panel.armour=combo(199,healthY+22,181,164)
+    add(L.createFieldLabel(page,"Health (1 - 200)",11,healthY,180))
+    numeric("health",10,healthY+fieldOffset,181,100,1,200)
+    add(L.createFieldLabel(page,"Armour",200,healthY,180))
+    panel.armour=combo(199,healthY+fieldOffset,181,164)
     heading("Equipment",equipmentY)
-    label("Main weapon",11,weaponY,239)
-    panel.weapon=add(ui.weapon(10,weaponY+22,245))
-    label("Ammo",265,weaponY,115)
-    panel.ammo=add(ui.edit(page,100,264,weaponY+22,116))
-    button("Select equipment",10,weaponY+22+24+gap,370,ui.equipment)
+    add(L.createFieldLabel(page,"Main weapon",11,weaponY,239))
+    panel.weapon=add(ui.weapon(10,weaponY+fieldOffset,245))
+    add(L.createFieldLabel(page,"Ammo",265,weaponY,115))
+    panel.ammo=add(ui.edit(page,100,264,weaponY+fieldOffset,116))
+    button("Select equipment",10,weaponY+fieldOffset+24+gap,370,ui.equipment)
     local x,y,w=L.playerPreviewButtonPosition()
     panel.equipped=button("Equipped: Unarmed",x,y,w,ui.cycle)
 

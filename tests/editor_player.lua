@@ -124,7 +124,15 @@ dofile("client/editor_player_panel.lua")
 local V=DyomPlayerPreview
 local p={skin=0,health=137,clothes="16,moto,moto",drive=252}
 local function preview() V.set(p.skin,p.clothes,0,p.fat,p.muscle) end
-local labels={}
+local labels,fieldLabels={},{}
+function DyomLayout.createFieldLabel(page,text,x,y)
+    assert(page==DyomLayout.player)
+    labels[text]=y
+    local e=element("gui-label",text)
+    e.x,e.y=x,y
+    fieldLabels[text]=e
+    return e
+end
 local panel=dyomBuildPlayerPanel({
     player=function() return p end,preview=preview,switch=preview,refresh=preview,record=noop,
     button=function(_,text,x,y,w,fn)
@@ -134,14 +142,20 @@ local panel=dyomBuildPlayerPanel({
         return e
     end,
     label=function(_,text,x,y) labels[text]=y; return element("gui-label",text) end,
-    edit=function(_,text)
+    edit=function(_,text,x,y)
         local e=element("gui-edit",tostring(text))
+        e.x,e.y=x,y
         table.insert(edits,e)
         return e
     end,
-    weapon=function() return element("gui-combobox") end,
-    combo=function()
+    weapon=function(x,y)
         local e=element("gui-combobox")
+        e.x,e.y=x,y
+        return e
+    end,
+    combo=function(x,y)
+        local e=element("gui-combobox")
+        e.x,e.y=x,y
         table.insert(menus,e)
         return e
     end,
@@ -149,8 +163,12 @@ local panel=dyomBuildPlayerPanel({
 local walk,category,item=menus[2],menus[3],menus[4]
 assert(not labels.Vitals and labels.Armour==labels["Health (1 - 200)"] and labels.Ammo==labels["Main weapon"])
 local gap=labels.Armour-buttons["Starting point"].y-26
-assert(labels.Equipment-labels.Armour-46==gap and labels.Ammo-labels.Equipment-20==gap)
-assert(buttons["Select equipment"].y-labels.Ammo-46==gap)
+for title,input in pairs({["Health (1 - 200)"]=edits[1],Armour=panel.armour,["Main weapon"]=panel.weapon,Ammo=panel.ammo}) do
+    local caption=fieldLabels[title]
+    assert(caption.visible and caption.x==input.x+1 and input.y-caption.y==23)
+end
+assert(labels.Equipment-panel.armour.y-24==gap and labels.Ammo-labels.Equipment-20==gap)
+assert(buttons["Select equipment"].y-panel.ammo.y-24==gap)
 assert(panel.equipped.visible and not item.visible and edits[1].text=="137")
 guiSetText(edits[1],"250")
 fire(edits[1],"onClientGUIAccepted")
@@ -158,6 +176,7 @@ assert(edits[1].text=="200" and p.health==200 and edits[1].visible and panel.tab
 fire(edits[1],"onClientGUIBlur")
 assert(edits[1].text=="200" and p.health==200)
 buttons.Appearance.click()
+for _,caption in pairs(fieldLabels) do assert(not caption.visible) end
 assert(not panel.equipped.visible and item.visible and item.enabled)
 local function frame(ms)
     clock=clock+(ms or 16)

@@ -2191,10 +2191,6 @@ end
 
 local editHeight = 24
 
-local function rowLabel(parent,text,x,y,w)
-    return layout.createFieldLabel(parent,text,x,y,w,editHeight)
-end
-
 local function edit(parent, text, x, y, w)
     local input = guiCreateEdit(x, y, w, editHeight, tostring(text), false, parent)
     if layout.isPanel(parent) then layout.styleInput(input,parent) end
@@ -2680,9 +2676,7 @@ local function buildGui()
     local tMission,tPlayer,tActors,tVehicles,tPickups,tObjectives =
         shell.mission,shell.player,shell.actors,shell.vehicles,shell.pickups,shell.objectives
 
-    local missionNameLabel=label(tMission,"Mission name",11,38,244)
-    guiSetFont(missionNameLabel,"default-normal")
-    guiLabelSetVerticalAlign(missionNameLabel,"center")
+    shell.createFieldLabel(tMission,"Mission name",11,38,244)
     gui.name = edit(tMission,M.name,10,61,245)
     local scale = layout.scale
     gui.rewardEnabled = guiCreateCheckBox(265*scale,38*scale,115*scale,20*scale,"Reward ($)",
@@ -2695,18 +2689,14 @@ local function buildGui()
     layout.registerMissionSummary(gui.name)
     local settingsPosition = layout.settingsGeometry
     local settingsX = settingsPosition.x
-    rowLabel(shell.settings,"Weather",settingsX,settingsPosition.first,90)
-    gui.weather = numberMenu(shell.settings,settingsX+100,settingsPosition.first,250,0,22,
+    local weatherX,weatherY,weatherWidth = shell.settingsField("Weather",settingsX,settingsPosition.first,settingsPosition.menuWidth,20)
+    gui.weather = numberMenu(shell.settings,weatherX,weatherY,weatherWidth,0,22,
         function(id) return D.weatherNames[id+1] or ("Weather " .. id) end,M.weather)
-    rowLabel(shell.settings,"Hour",settingsX,settingsPosition.second,90)
-    gui.hour = edit(shell.settings,M.hour,settingsX+100,settingsPosition.second,75)
-    rowLabel(shell.settings,"Minute",settingsX+195,settingsPosition.second,75)
-    gui.minute = edit(shell.settings,M.player.minute or 0,settingsX+275,settingsPosition.second,75)
+    gui.hour = edit(shell.settings,M.hour,shell.settingsField("Hour",settingsX,settingsPosition.second,160,editHeight))
+    gui.minute = edit(shell.settings,M.player.minute or 0,shell.settingsField("Minute",settingsX+180,settingsPosition.second,170,editHeight))
     editor.bindEnvironmentFields()
 
-    local missionDescriptionLabel=label(tMission,"Description",11,90,369)
-    guiSetFont(missionDescriptionLabel,"default-normal")
-    guiLabelSetVerticalAlign(missionDescriptionLabel,"center")
+    shell.createFieldLabel(tMission,"Description",11,90,369)
     gui.description = guiCreateMemo(10,113,370,224,M.description or "",false,tMission)
     addEventHandler("onClientGUIChanged",gui.description,function()
         local value = guiGetText(gui.description):gsub("[\r\n]+$","")
@@ -2786,8 +2776,8 @@ local function buildGui()
     end,false)
     gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsPosition.right,settingsPosition.first,settingsPosition.menuWidth,
         {off="Off",countdown="Countdown (fail at 0)",stopwatch="Stopwatch (counts up)"})
-    rowLabel(shell.settings,"Countdown seconds",settingsPosition.right,settingsPosition.second,188)
-    gui.timerSeconds = edit(shell.settings,M.timerSeconds or 600,settingsPosition.right+200,settingsPosition.second,150)
+    gui.timerSeconds = edit(shell.settings,M.timerSeconds or 600,
+        shell.settingsField("Countdown seconds",settingsPosition.right,settingsPosition.second,settingsPosition.menuWidth,editHeight))
     -- mission audio: music link, volume, preview and the objectives where the music is muted
     button(shell.settings,"Audio...",settingsPosition.right,settingsPosition.third,settingsPosition.menuWidth,function()
         local draft = {music=M.music or "",musicVolume=M.musicVolume or 60,
