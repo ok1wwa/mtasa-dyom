@@ -7,6 +7,7 @@
   <right name="function.addAccount" access="true" />
   <right name="function.fetchRemote" access="true" />
   <right name="function.setServerConfigSetting" access="true" />
+  <right name="function.stopResource" access="true" />
  </aclrequest>
 
  <script src="gamemode/config.lua" type="shared" />
@@ -25,6 +26,7 @@
  <script src="modules/traffic.lua" type="shared" />
  <script src="modules/cameras.lua" type="shared" />
  <script src="modules/dyom_site.lua" type="shared" />
+ <script src="server/server_scoreboard.lua" type="server" />
  <script src="server/server_data.lua" type="server" />
  <script src="server/server_vehicle_trunk.lua" type="server" />
  <script src="modules/mission_zip.lua" type="server" />

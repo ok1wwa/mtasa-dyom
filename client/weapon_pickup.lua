@@ -37,10 +37,12 @@ local function closest()
     return best
 end
 
-bindKey("tab","down",function()
+addEventHandler("onClientKey",root,function(key,down)
+    if key ~= "tab" or not down then return end
     if isMTAWindowActive() or isCursorShowing() then return end
     local element = closest()
     if element then
+        cancelEvent()
         triggerServerEvent("dyom:takeWeapon",resourceRoot,element)
         near[element] = nil
     end

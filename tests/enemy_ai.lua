@@ -131,8 +131,6 @@ assert(source:find("row.routeFirst,row.routeSight = true,true",1,true),"Legacy r
 -- 5. weapon pick-ups: a hint near one, TAB takes it
 local sent
 function triggerServerEvent(name,_,element) sent = {name,element} end
-local binds = {}
-function bindKey(key,_,fn) binds[key] = fn end
 function guiGetScreenSize() return 1920,1080 end
 function isMTAWindowActive() return false end
 function isCursorShowing() return false end
@@ -165,7 +163,10 @@ local function render(ms)
 end
 dofile("client/weapon_pickup.lua")
 local pickup = {kind="pickup",x=1,y=0,z=0}
-binds.tab(); assert(not sent,"TAB does nothing away from weapons")
+local tab = handlers.onClientKey[#handlers.onClientKey]
+local cancelled = false
+function cancelEvent() cancelled = true end
+tab("tab",true); assert(not cancelled and not sent,"TAB does nothing away from weapons")
 for _,fn in ipairs(handlers["dyom:weaponNear"]) do fn(pickup,31) end
 local other = {kind="colshape",x=2,y=0,z=0}
 for _,fn in ipairs(handlers["dyom:weaponNear"]) do fn(other,31) end
@@ -182,7 +183,10 @@ assert(lights[1] == 105 and lights[2] == 42,"lights fade when the target changes
 localPlayer.x = 0
 render(75)
 assert(drawn and drawn:find("TAB",1,true) and drawn:find("M4",1,true),"hint on screen")
-binds.tab()
+tab("tab",false)
+assert(not cancelled and not sent)
+tab("tab",true)
+assert(cancelled,"TAB must suppress the scoreboard binding")
 assert(sent and sent[1] == "dyom:takeWeapon" and sent[2] == pickup,"TAB takes the weapon")
 render(75)
 assert(not lights[1] and lights[2] == 210,"TAB removes the collected light")

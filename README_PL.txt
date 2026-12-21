@@ -445,9 +445,12 @@ Instalacja
    Bezpośrednio w tym katalogu powinien znajdować się meta.xml.
    Zachowaj swoje misje. Serwer potrzebuje prawa zapisu w katalogu.
 2. Wyłącz inne tryby gry i skrypty przejmujące logowanie, spawn lub kamerę.
-   W mtaserver.conf ustaw startup="0" dla play i innych kolidujących
+   W mtaserver.conf ustaw startup="0" dla play, scoreboard i innych kolidujących
    zasobów. Do automatycznego startu dopisz w konfiguracji serwera
    <resource src="dyom_mta" startup="1" protected="0" />
+   Jeśli scoreboard już działa, wykonaj w konsoli stop scoreboard.
+   DYOM blokuje jego ponowny start. Z prawem function.stopResource
+   może też zatrzymać go automatycznie przy starcie DYOM.
 3. W konsoli serwera wykonaj poniższe polecenia. Jeśli wyłączasz rejestrację,
    pomiń przyznawanie function.addAccount. Zmień dyom_mta na nazwę swojego
    katalogu, jeżeli jest inna.
