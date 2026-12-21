@@ -138,8 +138,15 @@ function isMTAWindowActive() return false end
 function isCursorShowing() return false end
 function getDistanceBetweenPoints3D(a,b,c,d,e,f) return math.sqrt((a-d)^2+(b-e)^2+(c-f)^2) end
 function getWeaponNameFromID() return "M4" end
-local drawn
-function dxDrawText(text) drawn = text end
+local drawn,labelX,labelY,visible
+function getScreenFromWorldPosition(x,y,z)
+    assert(y == 0 and z > 0,"hint anchored above weapon")
+    if visible then return x*350,420 end
+    return false
+end
+function dxDrawText(text,left,top,right,bottom)
+    drawn,labelX,labelY = text,(left+right)/2,(top+bottom)/2
+end
 local lights = {}
 function tocolor(...) return {...} end
 function dxCreateTexture(path)
@@ -163,10 +170,14 @@ for _,fn in ipairs(handlers["dyom:weaponNear"]) do fn(pickup,31) end
 local other = {kind="colshape",x=2,y=0,z=0}
 for _,fn in ipairs(handlers["dyom:weaponNear"]) do fn(other,31) end
 render(0)
+assert(not drawn,"no hint for off-screen weapon")
+visible = true
 render(75)
+assert(labelX == 350 and labelY < 420,"hint centered above weapon marker")
 assert(lights[1] == 210 and not lights[2],"only the TAB target glows")
 localPlayer.x = 2
 render(15)
+assert(labelX == 700,"hint follows new TAB target")
 assert(lights[1] == 105 and lights[2] == 42,"lights fade when the target changes")
 localPlayer.x = 0
 render(75)

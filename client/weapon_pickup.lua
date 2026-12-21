@@ -1,6 +1,10 @@
 -- Weapon pick-ups in missions are taken with TAB (server.lua offerWeapon): walking onto one shows a hint
 -- instead of switching the player's weapon in the middle of a fight.
-local sw,sh = guiGetScreenSize()
+local _,sh = guiGetScreenSize()
+local scale = math.max(1,sh/900)
+local yellow = tocolor(255,215,95)
+local white = tocolor(248,246,236)
+local shadow = tocolor(0,0,0,215)
 local near = {}   -- [pickup or col shape] = {weapon=id, x,y,z (where the hint was given)}
 local REACH = 2.2
 local lightTexture, lightTick
@@ -65,18 +69,22 @@ local function drawLights(target)
     end
 end
 
+local function drawLabel(text,x,y,color,size)
+    dxDrawText(text,x+1,y+1,x+1,y+1,shadow,size,"default-bold","center","center")
+    dxDrawText(text,x,y,x,y,color,size,"default-bold","center","center")
+end
+
 addEventHandler("onClientRender",root,function()
     if not next(near) then lightTick = nil; return end
     local element = closest()
     drawLights(element)
     if not element then return end
-    local weapon = near[element].weapon
-    local name = getWeaponNameFromID(weapon) or "weapon"
-    local text = ("Press TAB to pick up the %s"):format(name)
-    local scale = math.max(1,sh/900)
-    local y = sh*0.78
-    dxDrawText(text,1,y+1,sw+1,y+31,tocolor(0,0,0,220),scale,"default-bold","center","top")
-    dxDrawText(text,0,y,sw,y+30,tocolor(255,255,255,235),scale,"default-bold","center","top")
+    local offer = near[element]
+    local sx,sy = getScreenFromWorldPosition(offer.x,offer.y,offer.z+0.55)
+    if not sx then return end
+    local name = getWeaponNameFromID(offer.weapon) or "weapon"
+    drawLabel("▼",sx,sy,yellow,1.3*scale)
+    drawLabel(("Press TAB to pick up the %s"):format(name),sx,sy-22*scale,white,scale)
 end)
 
 addEventHandler("dyom:ended",resourceRoot,function() near = {} end)
