@@ -42,6 +42,12 @@ function V.start(read,write,message)
     end
     V.compact = read("compactHud")=="true"
     if V.compact then V.compact = V.enableHud(true) end
+    V.showMissionTime = read("showMissionTime")=="true"
+end
+
+function V.setMissionTime(enabled)
+    V.showMissionTime = enabled
+    return save("showMissionTime",tostring(enabled))
 end
 
 function V.fov(value,preview)

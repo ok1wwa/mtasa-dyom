@@ -93,6 +93,11 @@ Ustawienia i skróty
   Ten sam suwak FOV znajdziesz też w F2 → Kamera. Nowe ujęcia Freecam
   wykorzystują wybrany kąt, a zapisane kadry zachowują własne ustawienia.
   Styl menu (Menu style) przełącza edytor między Modern i Classic.
+- Zaznacz w Ustawieniach „Pokaż czas po ukończeniu misji”, żeby zobaczyć
+  wynik pod napisem „Mission passed”. Czas liczy się od pierwszego celu.
+  Wznowienie przywraca czas zapisany w punkcie wznowienia, a rozpoczęcie
+  misji od nowa zeruje licznik. W kooperacji każdy widzi ten sam wynik,
+  jeśli włączy tę opcję. Domyślnie jest wyłączona.
 - W menu głównym wybierz Ustawienia → Dźwięki. Każdy efekt ma własny suwak
   głośności (0–100%, domyślnie 50%) i przełącznik wyciszenia. Możesz osobno
   ustawić dźwięki najechania kursorem, kliknięcia, punktu wznowienia, otwarcia

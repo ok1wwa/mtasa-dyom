@@ -50,6 +50,14 @@ local function introText(value)
     return DyomText.strip(value):gsub("#%x%x%x%x%x%x", ""):gsub("%s+", " "):match("^%s*(.-)%s*$")
 end
 
+local function titleScale()
+    return sh * 0.065 * 1.5 * 0.85 / dxGetFontHeight(1, "pricedown")
+end
+
+local function creditScale(scale, width)
+    return math.min(scale * 0.60, sw * 0.77 * 0.85 / width)
+end
+
 -- Wait for the mission assets and the player's spawn before starting the intro.
 addEvent("dyom:playStarted", true)
 addEventHandler("dyom:playStarted", resourceRoot, function(_, _, name, _, author)
@@ -57,8 +65,7 @@ addEventHandler("dyom:playStarted", resourceRoot, function(_, _, name, _, author
     hud.title = title
     if not title then return end
     -- Fit both lines once, independent of caption preferences.
-    local full = math.min(sh * 0.065 * 1.5 / dxGetFontHeight(1, "pricedown"), sw * 0.77 / title.width)
-    title.scale = full * 0.85
+    title.scale = math.min(titleScale(), sw * 0.77 * 0.85 / title.width)
     title.lineWidth = title.width * title.scale
     title.height = dxGetFontHeight(title.scale, "pricedown")
     local credit = introText(author)
@@ -66,7 +73,7 @@ addEventHandler("dyom:playStarted", resourceRoot, function(_, _, name, _, author
         local width = dxGetTextWidth(credit, 1, "pricedown")
         if width > 0 then
             title.author = credit
-            title.authorScale = math.min(title.scale * 0.60, sw * 0.77 * 0.85 / width)
+            title.authorScale = creditScale(title.scale, width)
             -- Pricedown includes generous vertical padding in its line height.
             -- Leave room for descending letters like M and y without moving the title.
             title.authorDrop = title.height * 0.08
@@ -82,11 +89,34 @@ addEventHandler("dyom:checkpointSet", resourceRoot, function()
     hud.checkpoint = newTitle("Checkpoint set!")
 end)
 
+local function clockText(seconds)
+    return ("%d:%02d"):format(math.floor(seconds/60),seconds%60)
+end
+
+local function setMissionResult(banner, result)
+    local details = {result.reward}
+    if DyomView.showMissionTime then
+        local seconds = result.elapsed
+        banner.time = seconds >= 3600 and ("%d:%02d:%02d"):format(math.floor(seconds/3600),
+            math.floor(seconds/60)%60,seconds%60) or clockText(seconds)
+        local width = dxGetTextWidth(banner.time, 1, "pricedown")
+        banner.timeScale = creditScale(titleScale(), width)
+    end
+    -- Keep a separate stopwatch if the author started it partway through the mission.
+    if result.countdown then
+        details[#details+1] = "Time left: "..clockText(result.countdown)
+    elseif result.stopwatch and (not banner.time or result.stopwatch ~= result.elapsed) then
+        details[#details+1] = "Time: "..clockText(result.stopwatch)
+    end
+    banner.sub = table.concat(details, "   |   ")
+end
+
 addEventHandler("dyom:banner", resourceRoot, function(title, subtitle, duration, host, ticket, retryName)
     clearMissionHud()
     hud.banner = {title=title,sub=subtitle,t0=getTickCount(),dur=duration or 4000,host=host,ticket=ticket,retryName=retryName}
     hud.banner.passed = title:find("PASSED") ~= nil
     if hud.banner.passed then
+        if type(subtitle) == "table" then setMissionResult(hud.banner, subtitle) end
         dyomPlayEffect("missionPassed")
         passedTexture = passedTexture or dxCreateTexture("client/ui/mission-passed.png", "argb", true, "clamp")
     end
@@ -177,6 +207,10 @@ local function drawGoldTitle(title, alpha, scale, right, bottom, ax, ay)
     drawLabel(title.text,right,bottom,scale,"pricedown",tocolor(190,135,47,alpha),alpha,ax,ay)
 end
 
+local function drawCredit(text, right, bottom, scale, alpha, align)
+    drawLabel(text,right,bottom,scale,"pricedown",tocolor(210,210,210,alpha),alpha,align,"bottom")
+end
+
 local function drawMissionTitle(now, captionTop)
     local title = hud.title
     local inset = dyomCutsceneTitleInset()
@@ -204,7 +238,7 @@ local function drawMissionTitle(now, captionTop)
     bottom = bottom - title.height * 0.15
     drawGoldTitle(title, alpha, title.scale, right, bottom - (title.authorOffset or 0), "right", "bottom")
     if title.author then
-        drawLabel(title.author,right,bottom,title.authorScale,"pricedown",tocolor(210,210,210,alpha),alpha,"right","bottom")
+        drawCredit(title.author,right,bottom,title.authorScale,alpha,"right")
     end
 end
 
@@ -322,7 +356,7 @@ addEventHandler("onClientRender", root, function()
             local ms = clock.mode == "countdown" and math.max(0,clock.ms-elapsed) or clock.ms+elapsed
             local total = math.floor(ms/1000)
             line(clock.mode == "countdown" and "TIME LEFT" or "TIME",gold,0.8)
-            line(("%d:%02d"):format(math.floor(total/60),total%60),
+            line(clockText(total),
                 (clock.mode == "countdown" and total < 30) and tocolor(255,60,60,255) or white,1.6)
         end
         if hud.counter then
@@ -382,8 +416,13 @@ addEventHandler("onClientRender", root, function()
                 local color = hud.banner.passed and tocolor(255, 173, 20, a) or tocolor(255, 70, 70, a)
                 outlined(hud.banner.title, 0, sh * 0.30, sw, sh * 0.42, color, 4, "bankgothic", "center", "center")
             end
+            local subTop = sh * 0.43
+            if hud.banner.time then
+                drawCredit(hud.banner.time, sw, sh * 0.48, hud.banner.timeScale, a, "center")
+                subTop = sh * 0.49
+            end
             if hud.banner.sub and hud.banner.sub ~= "" then
-                outlined(hud.banner.sub, 0, sh * 0.43, sw, sh * 0.50, tocolor(255, 255, 255, a), 1.6,
+                outlined(hud.banner.sub, 0, subTop, sw, subTop + sh * 0.07, tocolor(255, 255, 255, a), 1.6,
                     "default-bold", "center", "top")
             end
             if hud.banner.ticket then

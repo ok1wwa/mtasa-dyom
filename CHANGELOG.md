@@ -7,6 +7,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Added
 
+- **Settings → Show mission time on completion** displays the elapsed time below **Mission passed** in the same font and colour as the mission author's name. Each player can enable it independently, even in missions without a timer.
 - **Trains and trams:** the trains (Freight and Brown Streak engines, their carriages and wagons) and the San Fierro tram can be placed like other vehicles.
   - They go on railway tracks only. While placing or moving one, it is made again at the cursor as the cursor moves, so it sits on the track nearest the cursor: on either of two tracks side by side. A spot far from any track is refused. The mission makes the train at the saved spot the same way, so it gets the same track.
   - **Train** section in the vehicle panel (trains and trams only; they have no car route section):

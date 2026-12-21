@@ -51,3 +51,51 @@ assert(notices == 1 and DyomCore.running[host].retryPoint.name == "Garage")
 timers[100]()
 assert(notices == 1 and sounds == 1 and DyomCore.running[host].idx == 2)
 print("Set respawn notified both players once after saving.")
+
+-- Only time spent on the successful path counts. A retry restores the
+-- checkpoint's elapsed time, excluding loading and the abandoned attempt.
+local now,result=0
+function getTickCount() return now end
+function isElementAttached() return false end
+function setElementModel() end
+function setPedAnimation() end
+function triggerClientEvent(target,event,_,title,details,duration)
+    if event=="dyom:banner" then
+        assert(target[1]==host and target[2]==guest and title=="MISSION PASSED!" and duration==6000)
+        result=details
+    end
+end
+local mission=DyomCore.running[host].m
+table.insert(mission.objectives,1,{type="countdown",timeLimit=0,seconds=10})
+DyomCore.start(host,mission,false,{guest})
+now=5000
+timers[1200]()
+now=8250
+DyomCore.advance(host)
+local checkpoint=DyomCore.running[host].retryPoint
+now=29000
+DyomCore.start(host,mission,false,{guest},false,checkpoint)
+now=30000
+timers[100]()
+now=33750
+DyomCore.advance(host)
+assert(result.elapsed==7 and not result.stopwatch and not result.countdown)
+
+mission.objectives={mission.objectives[1]}
+mission.timerMode,mission.timerSeconds="countdown",60
+DyomCore.start(host,mission,false,{guest})
+now=4294966296
+timers[1200]()
+now=1500
+DyomCore.advance(host)
+assert(result.elapsed==2 and result.countdown==57)
+local paid={}
+function givePlayerMoney(player,amount) paid[player]=amount end
+mission.timerMode,mission.reward="stopwatch",100
+DyomCore.start(host,mission,true,{guest})
+timers[1200]()
+now=66500
+DyomCore.advance(host)
+assert(result.elapsed==65 and result.stopwatch==65)
+assert(paid[host]==100 and paid[guest]==100 and result.reward=="Reward for each player: $100")
+print("Co-op completion time, checkpoint resume and restart passed.")

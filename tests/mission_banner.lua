@@ -70,3 +70,48 @@ banner("MISSION PASSED!", "", 6000)
 render(7200)
 assert(image and sounds == 2)
 print("Mission banner and independent checkpoint and success sounds passed.")
+
+local time, subTop
+function dxGetFontHeight(scale) return scale*20 end
+function dxGetTextWidth(text,scale) return #text*scale*12 end
+function DyomText.shadow() end
+function dxDrawText(text,left,_,right,bottom,color,scale,font,ax,ay)
+    if color[1]==0 then return end
+    assert(font=="pricedown" and color[1]==210 and color[2]==210 and color[3]==210)
+    assert(ax=="center" and ay=="bottom" and (left+right)/2==sw/2)
+    assert(math.abs(dxGetFontHeight(scale)-sh*0.065*1.5*0.85*0.60)<0.001)
+    assert(bottom-dxGetFontHeight(scale)>sh*0.426)
+    time={text=text,bottom=bottom,alpha=color[4]}
+end
+function DyomText.draw(text,_,top)
+    subTop=top
+    lines[#lines+1]=text
+end
+local function passed(result)
+    time,subTop=nil,nil
+    banner("MISSION PASSED!",result,6000)
+    render(now+150)
+    if time then
+        assert(time.alpha==image.alpha and (not subTop or time.bottom<subTop))
+    end
+end
+DyomView={showMissionTime=false}
+local result={elapsed=65,reward="Reward: $100",stopwatch=65}
+passed(result)
+assert(not time and lines[1]=="Reward: $100   |   Time: 1:05")
+DyomView.showMissionTime=true
+passed(result)
+assert(time.text=="1:05" and lines[1]=="Reward: $100")
+passed({elapsed=3662,countdown=8})
+assert(time.text=="1:01:02" and lines[1]=="Time left: 0:08")
+passed({elapsed=92,stopwatch=60})
+assert(time.text=="1:32" and lines[1]=="Time: 1:00")
+passed({elapsed=0})
+assert(time.text=="0:00" and #lines==0)
+render(now+5600)
+assert(time.text=="0:00" and time.alpha==127.5)
+time=nil
+banner("MISSION FAILED","Time expired",3500)
+render(now+300)
+assert(not time and lines[2]=="Time expired")
+print("Optional mission completion time, style and timer details passed.")

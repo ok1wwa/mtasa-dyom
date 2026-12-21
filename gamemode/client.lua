@@ -417,7 +417,7 @@ local function drawSounds()
 end
 
 local function drawSettings()
-    local width,height=360,404+#shortcutRows*44
+    local width,height=360,448+#shortcutRows*44
     local left,top=drawPanel(width,height,162)
     ui.title(tr("Settings","Ustawienia"),left,top,width)
     local size=DyomEditorApi.textScale()
@@ -444,7 +444,10 @@ local function drawSettings()
     ui.slider("fov",right,y,112,view.fraction(),view.fov().."°",true)
     button("compact",onOff(view.compactHud()),right,
         row(tr("Compact HUD","Kompaktowy HUD"),#shortcutRows+4),168,37,"row")
-    button("sounds",tr("Sounds","Dźwięki"),left,top+50+(#shortcutRows+4)*44,width,37,"row")
+    y=top+50+(#shortcutRows+4)*44
+    ui.checkbox("missionTime",tr("Show mission time on completion","Pokaż czas po ukończeniu misji"),
+        left,y,width,37,view.showMissionTime,true)
+    button("sounds",tr("Sounds","Dźwięki"),left,y+44,width,37,"row")
     label(settingsMessage or (choosingKey and tr("Esc to cancel","Esc anuluje wybór") or tr("Text preview","Podgląd tekstu")),
         left,top+height-130,width,26,settingsMessage and tocolor(255,168,146) or gold,1,"center")
     label(tr("Reach the checkpoint.","Dotrzyj do punktu."),left,top+height-104,width,41,white,size/100*1.5,"center")
@@ -462,6 +465,9 @@ local function chooseSetting(id)
     elseif id=="compact" then
         local view=DyomEditorApi.view
         view.compactHud(not view.compactHud())
+    elseif id=="missionTime" then
+        local view=DyomEditorApi.view
+        preferenceResult(true,view.setMissionTime(not view.showMissionTime))
     elseif id=="smaller" or id=="larger" then
         local size=DyomEditorApi.textScale()+(id=="larger" and 5 or -5)
         preferenceResult(DyomEditorApi.textScale(size))

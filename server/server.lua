@@ -2551,10 +2551,10 @@ local function dropCarriedItems(s,player,position)
 end
 
 -- Whole-mission timer (set in the editor's Settings tab): countdown fails the mission at 0, stopwatch counts up.
-local function clockElapsed(s)
+local function clockElapsed(s,now)
     local c = s.clock
     if not c then return 0 end
-    return (c.frozen or getTickCount()) - c.start
+    return ((c.frozen or now or getTickCount()) - c.start) % 4294967296
 end
 
 local function clockValue(s)
@@ -2583,14 +2583,18 @@ local function armClock(s)
     s.timers[#s.timers+1] = c.timer
 end
 
-local function initClock(s,saved)
+local function initClock(s,point)
+    -- The player's completion time runs independently of the author's timer.
+    local now = getTickCount()
+    s.playStart = now - (point and point.playMs or 0)
+    local saved = point and point.clock
     local m = s.m
     local mode = saved and saved.mode or m.timerMode
     if not mode or mode == "off" then return end
-    s.clock = {mode=mode,total=(m.timerSeconds or 600)*1000,off=false,start=getTickCount()}
+    s.clock = {mode=mode,total=(m.timerSeconds or 600)*1000,off=false,start=now}
     if saved then
         s.clock.total,s.clock.off = saved.total,saved.off
-        s.clock.start = getTickCount()-saved.elapsed
+        s.clock.start = now-saved.elapsed
     end
     sendClock(s)
     armClock(s)
@@ -2628,14 +2632,14 @@ local function changeClock(s,action,seconds)
     armClock(s)
 end
 
-local function clockText(s)
+local function missionResult(s)
     local c = s.clock
-    if not c then return nil end
-    local ms = clockValue(s)
-    local total = math.floor(ms/1000)
-    local text = ("%d:%02d"):format(math.floor(total/60),total%60)
-    if c.mode == "stopwatch" then return "Time: "..text end
-    return not c.off and ("Time left: "..text) or nil
+    local now = c and c.frozen or getTickCount()
+    local result = {elapsed=math.floor(((now-s.playStart)%4294967296)/1000)}
+    if c and not c.off then
+        result[c.mode] = math.floor(clockValue(s)/1000)
+    end
+    return result
 end
 
 function beginObjective(s)
@@ -3413,17 +3417,18 @@ function finishMission(s)
     Assets.cancelReturns(s)
     DyomTrunk.closeMission(s)
     freezeClock(s)
-    local timeText = clockText(s)
+    local result = missionResult(s)
     stopVehicleRoutes(s)
     stopPlayerAnimation(s)
     releaseGlue(s)
     for actor in pairs(s.actorActions) do stopActorActions(s,actor) end
     local payout = clamp((s.m.reward or 0) + (s.moneyNet or 0),0,1000000)
     -- co-op: every player still in the mission gets the full reward
-    if s.pays and payout > 0 then eachParticipant(s,function(player) if isElement(player) then givePlayerMoney(player, payout) end end) end
-    triggerClientEvent(audience(s), "dyom:banner", resourceRoot, "MISSION PASSED!",
-        table.concat({s.pays and payout > 0 and ((s.members and #s.members > 0 and "Reward for each player: $" or "Reward: $") .. payout) or "",
-            timeText or ""},(timeText and s.pays and payout > 0) and "   |   " or ""), 6000)
+    if s.pays and payout > 0 then
+        eachParticipant(s,function(player) if isElement(player) then givePlayerMoney(player, payout) end end)
+        result.reward = (#s.members > 0 and "Reward for each player: $" or "Reward: $") .. payout
+    end
+    triggerClientEvent(audience(s), "dyom:banner", resourceRoot, "MISSION PASSED!", result, 6000)
     after(s, 6000, function() stopMission(p, true) end)
 end
 
@@ -3541,11 +3546,12 @@ local function occupiedSeat(s,ped,state)
 end
 
 captureRetryPoint = function(s,o)
+    local now = getTickCount()
     local point = {name=o.retryName ~= "" and o.retryName or ("Objective %d"):format(s.idx),
         index=s.idx,teleportSkin=s.teleportSkin,moneyNet=s.moneyNet,personalPickups=s.personalPickups,players={},vehicles={},peds={},pickups={},items={},collected={},env=copyFields(s.env),
         pickupDrops=copyFields(s.pickupDrops),objects=DyomObjects.captureRunState(s.player),
-        clock=s.clock and {elapsed=clockElapsed(s),total=s.clock.total,off=s.clock.off,mode=s.clock.mode} or nil}
-    local now = getTickCount()
+        playMs=(now-s.playStart)%4294967296,
+        clock=s.clock and {elapsed=clockElapsed(s,now),total=s.clock.total,off=s.clock.off,mode=s.clock.mode} or nil}
     for id,car in pairs(s.vehs) do
         if isElement(car) then
             local state = entityState(car)
@@ -4082,7 +4088,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
         end
         after(s,point and 100 or 1200,function()
             if s.failed then return end
-            initClock(s,point and point.clock or nil)
+            initClock(s,point)
             s.idx = s.idx + 1
             beginObjective(s)
         end)
