@@ -377,17 +377,17 @@ function L.draw()
             ui.button(id,text,left,top,step-10,32,id=="play" and "main" or "row")
         end
         action("play",tr("Play","Graj"),0,b.legacy and 0 or 1)
+        action("refresh",tr("Refresh","Odśwież"),1,b.legacy and 0 or 1)
         if b.legacy then
             DyomCoop.drawRoster(ui,x,y+478)
-            action("random",tr("Random online","Losuj online"),1,0)
             action("invite",tr("Invite","Zaproś"),0,1)
+            action("skins",tr("Player skins","Skiny graczy"),1,1)
             action("online",tr("Browse online","Przeglądaj online"),0,2)
-            action("skins",tr("Player skins","Skiny graczy"),1,2)
+            action("random",tr("Random online","Losuj online"),1,2)
         else
             action("edit",tr("Edit","Edytuj"),1,0)
             action("new",tr("New","Nowa"),0,0)
         end
-        action("refresh",tr("Refresh","Odśwież"),1,1)
     end
     ui.back(y+panelHeight)
     if b.popup then
