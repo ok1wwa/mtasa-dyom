@@ -12,6 +12,17 @@
 DyomCarrec = {}
 local C = DyomCarrec
 
+-- Stop both playback clocks during boarding, including streamed-out cars.
+function C.pauseForBoarding(pb,waiting)
+    if not pb then return end
+    if waiting then
+        pb.boardingAt = pb.boardingAt or getTickCount()
+    elseif pb.boardingAt then
+        pb.startedAt = pb.startedAt + (getTickCount() - pb.boardingAt)
+        pb.boardingAt = nil
+    end
+end
+
 C.HEADER = "cr1|"
 C.RHINO = 432
 C.HYDRA, C.HUNTER, C.SEA_SPARROW = 520, 425, 447

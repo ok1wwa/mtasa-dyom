@@ -47,7 +47,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | Routes and animations come first | "Keep route / animation until a player is close or shoots": the actor only breaks off when a player is within 9 m or shoots at it | Done |
 | -2 walk / -3 run / -9 sprint route | Enemies: PATROL route; others: "move" action (loops when the route loops) | Done |
 | -10 crouched walk route | Crouched route (patrol / move speed "crouch") | Done |
-| -4 enter car / -6 sit in car | Nearest car (< 999 m) like DYOM; friends run to the car and get in, enemies start seated | Done |
+| -4 enter car / -6 sit in car | Nearest car (< 999 m) like DYOM; all groups run to the door and board for -4, start seated for -6 | Done |
 | -4/-6 driver route (distance -500 to -3500 → 72 / 108 / 144 km/h) | **Robotic recorded route** (carrec built from the DYOM points, same as routes drawn in the editor) | Done |
 | Driver distance -4 / -5: attack / follow the player | Robotic chase toward the player | Done |
 | -5 leave car | Driver steps out when the route ends | Done |
@@ -110,7 +110,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | 6 | Bit 8 slow motion | — | Missing |
 | 7 | Teleport | Teleport player | Done |
 | 8 | Countdown | Countdown | Done |
-| 9 | Telecar | Use the objective vehicle. Keep seats reserved for boarding NPCs and give the host priority over guests | Done |
+| 9 | Telecar | Use the objective vehicle. Keep seats reserved for boarding NPCs and move only the host | Done |
 | 10 | Timeout | Timeout | Done |
 | 11 | Weather | Change environment (weather) | Done |
 | 12 | Time | Change environment (hour) | Done |
@@ -126,7 +126,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | 21 | Subtract money | Take money (taken from the payout) | Done |
 | 22 | Player animation | Player animation | Done |
 | 22 | -2 / -3 / -9 / -10 walk, run, sprint, crouched walk route | Walk route (legacy-only objective); in co-op the other players are hidden and carried with the host | Done |
-| 22 | -4 enter car / -6 sit in car / -5 leave car | Use the nearest car in the host’s interior and the seat from the route field. Reserve seats for boarding NPCs. Guests use free passenger seats | Done |
+| 22 | -4 enter car / -6 sit in car / -5 leave car | Use the nearest car in the host’s interior and the seat from the route field. Reserve seats for boarding NPCs. Guests keep their own positions | Done |
 | 22 | -11 hide | Teleport to a random route point | Done |
 | 22 | -12 aim | Aim animation | Done |
 

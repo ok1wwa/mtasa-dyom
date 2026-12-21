@@ -82,6 +82,8 @@ world = nil
 localPlayer.x,localPlayer.y = 0,0
 function getElementsByType() return {} end
 dofile("modules/options.lua")
+local aiTick
+function setTimer(fn,ms) if ms==200 then aiTick=fn end end
 dofile("client/actors.lua")
 local friend = {kind="ped",hp=100,x=20,y=0,z=1,["dyom:followPlayer"]=localPlayer}
 local o = {approach=true}
@@ -116,4 +118,54 @@ local lo,hi = math.huge,-math.huge
 for _,x in ipairs(aims) do lo,hi = math.min(lo,x),math.max(hi,x) end
 assert(hi-lo > 1.5,"from a moving car the aim wanders")
 assert(not dyomDrivebyAim(shooter,vehicle,target,50,0,0,50,0,1).fire,"no shooting from beyond 45 m")
-print("Friendly AI: must-survive damage, obstacles, friends near the player and drive-by bursts passed.")
+
+
+-- A server assignment shares players among enemies but cannot hide a closer ally.
+local gunman={kind="ped",x=20,y=0,z=1,["dyom:group"]="enemy1",["dyom:target"]=localPlayer}
+friend["dyom:group"],friend.x="friend",15
+function getElementsByType() return {gunman,friend} end
+function isElementSyncer(p) return p==gunman end
+function getPedOccupiedVehicle() return false end
+function isPedInVehicle() return false end
+function isElementAttached() return false end
+function isElementFrozen() return false end
+function getPedWeapon() return 31 end
+function getPedTotalAmmo() return 100 end
+function triggerServerEvent() end
+local aimedAt
+C.gunfight=function(_,_,victim) aimedAt=victim end
+C.lineOfFire=function() return true end
+aiTick()
+assert(aimedAt==friend)
+friend.x=50
+aiTick()
+assert(aimedAt==localPlayer)
+localPlayer.x,friend.x=200,15
+gunman["dyom:ai"]={routeFirst=true,routeSight=true}
+aiTick()
+assert(aimedAt==friend)
+print("Friendly AI damage, movement, drive-by bursts and enemy target selection passed.")
+
+-- A native chase must respect the same wait as a scripted vehicle route.
+local chaseCar={kind="vehicle",x=20,y=0,z=1,["dyom:boarding"]=true}
+gunman["dyom:ai"]={driveMode="attack player"}
+function getPedOccupiedVehicle(p) if p==gunman then return chaseCar end end
+function isPedInVehicle(p) return p==gunman end
+function isElementSyncer(e) return e==gunman or e==chaseCar end
+function getVehicleOccupant() return gunman end
+function setPedDoingGangDriveby() end
+function setPedAnalogControlState(_,key,value) controls[key]=value end
+local drives=0
+function dyomPursuitDrive() drives=drives+1 end
+local frame=handlers.onClientPreRender[#handlers.onClientPreRender]
+aiTick()
+frame(16)
+assert(drives==0 and controls.handbrake and controls.accelerate==0)
+chaseCar["dyom:boarding"]=nil
+aiTick()
+frame(16)
+assert(drives==1)
+chaseCar["dyom:boarding"]=true
+frame(16)
+assert(drives==1 and controls.handbrake)
+print("Chase driver waits for boarding passengers and resumes pursuit.")

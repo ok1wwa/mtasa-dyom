@@ -7,7 +7,7 @@ root,resourceRoot={},{}
 function addEventHandler(event,_,fn) handlers[event]=fn end
 function getElementsByType() return {car} end
 function isElement(e) return e==car end
-function getElementData() return route end
+function getElementData(_,key) if key=="dyom:vehiclePath" then return route end return car.waiting end
 function getElementType() return "vehicle" end
 function getElementPosition() return car.x,car.y,car.z end
 function setElementPosition(_,x,y,z) car.x,car.y,car.z=x,y,z end
@@ -38,6 +38,10 @@ end
 frames(50)
 assert(car.y==0 and reports==0)
 owner=true
+car.waiting=true
+frames(30)
+assert(car.y==0 and reports==0)
+car.waiting=nil
 frames(30)
 assert(car.y>0 and reports==0)
 frames(300)

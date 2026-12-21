@@ -470,7 +470,7 @@ addEventHandler("onClientPreRender", root, function(ms)
         elseif r.owned and not isElementSyncer(vehicle) then
             r.owned = nil
         elseif isElementStreamedIn(vehicle) and isElementSyncer(vehicle) and not isVehicleBlown(vehicle)
-            and not isElementFrozen(vehicle) then
+            and not isElementFrozen(vehicle) and not getElementData(vehicle,"dyom:boarding") then
             if not r.owned then
                 -- taken over from another player mid-route
                 if r.drive then r.far = true

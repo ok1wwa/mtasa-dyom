@@ -16,6 +16,7 @@ local driver,viewer={},{}
 local vehicle={model=520,[0]=driver}
 local now,calls=0,{}
 local function noop() end
+function getElementData(e,key) return e[key] end
 function getElementModel(e) return e.model end
 function getElementType(e) return e==driver and "ped" or "player" end
 function getElementsByType() return {viewer} end
@@ -27,7 +28,15 @@ end
 for model,raw in pairs({[520]=jet,[425]=hunter,[447]=sea}) do
     calls={}
     vehicle.model=model
+    vehicle["dyom:boarding"]=true
     assert(C.startPlayback(vehicle,{routeRec=raw,routeLoop=true}))
+    now=now+2000
+    timers[50]()
+    timers[250]()
+    assert(#calls==0)
+    vehicle["dyom:boarding"]=nil
+    source=vehicle
+    events.onElementDataChange("dyom:boarding",true,nil)
     now=now+500
     timers[50]()
     timers[50]()

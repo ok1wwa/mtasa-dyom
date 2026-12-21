@@ -37,6 +37,14 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixed
 
+- AI drivers wait for passengers boarding their vehicle in Legacy and standard missions. Consecutive Enter vehicle objectives keep each car waiting for its own actors. Recorded routes pause during boarding.
+
+- Legacy Enter Car (-4) now uses the same approach and door animations for enemies and allies. Sit in Car (-6) still starts seated. Standard Enter vehicle objectives default to walking when the approach is unspecified. Explicit teleport settings are preserved.
+
+- Legacy CJ actors share the host’s randomized clothes and build for the mission. Each co-op guest keeps an independent look.
+- Enemies can engage a closer visible ally even when the server assigns them a player. Actors set to break their route on sight can also react to hostile actors.
+- Legacy vehicle objectives move only the host. Guests no longer automatically take passenger seats after cutscenes. A boarding passenger can try another free seat if the first attempt fails, respecting other actors’ reservations.
+
 - **Smaller resource, less dead code:**
   - The DYOM logo was 1536 x 1024 and 2.2 MB; it is shown at most about 330 pixels high, so it is now 768 x 512 and 0.5 MB. The players download 1.7 MB less.
   - Twelve other pictures are stored smaller with the same pixels (the Minigun icon halves).

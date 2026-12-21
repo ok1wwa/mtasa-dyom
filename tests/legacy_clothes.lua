@@ -31,9 +31,19 @@ local mission={legacy=true,start={x=0,y=0,z=0,rot=0,int=0},
 local host,guest={name="host",clothes={[17]="suit"}},{name="guest"}
 local roll=1
 math.random=function(n) return math.min(roll,n) end
+local spawn=spawnPlayer
+function spawnPlayer(p,...)
+    if p==guest then roll=2 end
+    return spawn(p,...)
+end
+function createPed() roll=3; return {} end
+DyomPedSync={initial=function() end}
+mission.peds={{model=0,spawn=1,hide=0,health=100,weapon=0,vehicle=0,block="",actions={}}}
 DyomCore.start(host,mission,false,{guest})
 timers[1200]()
+assert(signature(DyomCore.running[host].peds[1])==signature(host))
 local first,guestOutfit=signature(host),signature(guest)
+assert(first~=guestOutfit)
 assert(host.clothes[13] and host.clothes[14] and host.clothes[15] and host.clothes[16])
 roll=2
 source=guest

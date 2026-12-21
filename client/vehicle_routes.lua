@@ -96,6 +96,7 @@ addEventHandler("dyom:carrecStart", resourceRoot, function(vehicle, rawRec, opts
         cursor = 1,
         blend = blend,
     }
+    if getElementData(vehicle,"dyom:boarding") then C.pauseForBoarding(carrecActive[vehicle],true) end
 end)
 
 -- Only the server advances the shot cursor. Each viewer creates one local
@@ -162,7 +163,9 @@ local function refreshLegacyRoute(vehicle)
 end
 
 addEventHandler("onClientElementDataChange", resourceRoot, function(key)
-    if key == "dyom:vehiclePath" and getElementType(source) == "vehicle" then
+    if key == "dyom:boarding" then
+        C.pauseForBoarding(carrecActive[source],getElementData(source,key))
+    elseif key == "dyom:vehiclePath" and getElementType(source) == "vehicle" then
         refreshLegacyRoute(source)
     end
 end)
@@ -363,7 +366,7 @@ addEventHandler("onClientPreRender", root, function(ms)
             carrecActive[vehicle] = nil
         elseif isVehicleBlown(vehicle) then
             stopCarrecLocal(vehicle, false, true)
-        elseif not isElementFrozen(vehicle) then
+        elseif not pb.boardingAt and not isElementFrozen(vehicle) then
             local driver = getVehicleOccupant(vehicle, 0)
             -- A car far from this player's camera is not streamed in: its occupants are not known here yet.
             -- Keep its timeline running (it jumps to the right spot when it streams in) instead of ending
@@ -441,7 +444,8 @@ addEventHandler("onClientPreRender", root, function(ms)
 
     for vehicle, route in pairs(legacyRoutes) do
         if not route.robot and not carrecActive[vehicle] and isElement(vehicle) and isElementStreamedIn(vehicle)
-            and isElementSyncer(vehicle) and not isVehicleBlown(vehicle) and not isElementFrozen(vehicle) then
+            and isElementSyncer(vehicle) and not isVehicleBlown(vehicle) and not isElementFrozen(vehicle)
+            and not getElementData(vehicle,"dyom:boarding") then
             local driver = getVehicleOccupant(vehicle, 0)
             if not driver or getElementType(driver) ~= "player" then
                 if route.air or isAircraft(vehicle) then driveAir(vehicle, route, dt)

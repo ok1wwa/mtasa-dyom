@@ -69,7 +69,7 @@ board()
 placed,asked = {},{}
 syncer = host
 function setVehicleEngineState() end
-function getElementData() return true end
+function getElementData(_,key) return key=="dyom:vehiclePath" end
 function setElementVelocity() end
 getElementVelocity=getElementPosition
 function getElementPosition(e) if e==car then return 100,200,10 end return 0,0,0 end

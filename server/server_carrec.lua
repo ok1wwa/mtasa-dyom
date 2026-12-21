@@ -334,6 +334,7 @@ function C.startPlayback(vehicle, entry)
     if decoded.shots and #decoded.shots > 0 then
         pb.shotIndex, pb.shotOffset = 1, 0
     end
+    C.pauseForBoarding(pb,getElementData(vehicle,"dyom:boarding"))
     activePlaybacks[vehicle] = pb
 
     setVehicleEngineState(vehicle, true)
@@ -353,6 +354,7 @@ end
 
 -- Intercept server.lua setting or removing "dyom:vehiclePath"
 addEventHandler("onElementDataChange", resourceRoot, function(key, _, newValue)
+    if key == "dyom:boarding" then return C.pauseForBoarding(activePlaybacks[source],newValue) end
     if key ~= "dyom:vehiclePath" or getElementType(source) ~= "vehicle" then return end
     if newValue == nil then
         C.stopPlayback(source, true, false)
@@ -426,7 +428,7 @@ setTimer(function()
     local now = getTickCount()
     for vehicle, pb in pairs(activePlaybacks) do
         local elapsed = (now - pb.startedAt) * pb.scale
-        if pb.shotIndex and elapsed >= pb.shotOffset + pb.decoded.shots[pb.shotIndex].time
+        if not pb.boardingAt and pb.shotIndex and elapsed >= pb.shotOffset + pb.decoded.shots[pb.shotIndex].time
             and isElement(vehicle) and not isVehicleBlown(vehicle)
             and getElementModel(vehicle) == (pb.decoded.aircraft or C.RHINO) then
             local driver = getVehicleOccupant(vehicle, 0)
@@ -447,7 +449,7 @@ setTimer(function()
             local driver = getVehicleOccupant(vehicle, 0)
             if not driver or getElementType(driver) == "player" or isPedDead(driver) then
                 C.stopPlayback(vehicle, false, true)
-            else
+            elseif not pb.boardingAt then
                 local elapsed = (now - pb.startedAt) * pb.scale
                 local dur = pb.decoded.duration
                 if not pb.loop and elapsed >= dur and pb.shotIndex and getElementModel(vehicle) == (pb.decoded.aircraft or C.RHINO) then

@@ -722,7 +722,7 @@ function DyomLegacy.translate(m,fileKey)
                 else
                     seatUse[key] = seatUse[key] or {}
                     seatUse[key][#seatUse[key]+1] = {sp=sp,hd=hd or 0}
-                    actorCar[i] = {veh=found.index,seat=seat,car=found}
+                    actorCar[i] = {veh=found.index,seat=seat}
                     if seat == 0 and d < 0 then
                         local head,kmh = driverInfo(d)
                         if d == -4 or d == -5 then
@@ -777,10 +777,10 @@ function DyomLegacy.translate(m,fileKey)
         local enterCar
         if (an == -4 or an == -6) and actorCar[i] then
             veh,seat = actorCar[i].veh,actorCar[i].seat
-            if an == -4 and a.gang ~= 24 and a.gang ~= 26 then
-                -- "enter car": the actor runs to the car and gets in (done by stageBuilt)
-                local c = actorCar[i].car
-                if c then enterCar = {veh=veh,seat=seat}; veh,seat = 0,0 end
+            if an == -4 then
+                -- Enter Car starts on foot for every gang. Sit in Car keeps its spawn seat.
+                enterCar = {veh=veh,seat=seat}
+                veh,seat = 0,0
             end
         elseif an < -1 and not WALK_SPEED[an] and not ACTOR_POSE[an] and an ~= -11 and an ~= -5 and an ~= -4 and an ~= -6 and an ~= -8 then
             skip(("Actor %d: special animation %d is not mapped"):format(i-1,an))
@@ -1133,7 +1133,7 @@ function DyomLegacy.translate(m,fileKey)
             elseif t == 22 and PLAYER_SEAT[o.anim] then
                 -- DYOM stores the seat in the distance field: 0 or less = driver (a driving behaviour set there
                 -- is not used: the player drives himself), n > 0 = passenger seat n. Only the driver choice
-                -- puts a player behind the wheel (see legacySeat and seatGuests).
+                -- puts a player behind the wheel (see legacySeat).
                 objectives[#objectives+1] = {type="legacySeat",text=text,timeLimit=limit,
                     seatAction=o.anim == -5 and 0 or 1,seat=o.distInt > 0 and math.min(8,o.distInt) or 0}
             elseif t == 22 and PLAYER_POSE[o.anim] then
@@ -1571,27 +1571,20 @@ function DyomLegacy.reservedSeats(s,car)
 end
 
 -- Shared by Telecar (objective 9) and the player actions in objective 22.
-function DyomLegacy.seatTeam(s,car,requested)
+function DyomLegacy.seatHost(s,car,requested)
     local host = s.player
     local reserved = DyomLegacy.reservedSeats(s,car)
     local capacity = getVehicleMaxPassengers(car) or 0
     local function available(seat)
         if seat > capacity or reserved[seat] then return false end
         local occupant = getVehicleOccupant(car,seat)
-        return not occupant or occupant == host or DyomCore.active(s,occupant)
+        return not occupant or occupant == host
     end
     local seat = requested
     if not available(seat) then
         seat = nil
         for i=1,capacity do
             if available(i) then seat = i; break end
-        end
-    end
-    -- Recheck players already in this car too, including a guest driving it.
-    for _,guest in ipairs(s.members or {}) do
-        if DyomCore.active(s,guest) and getPedOccupiedVehicle(guest) == car then
-            local current = getPedOccupiedVehicleSeat(guest)
-            if current == 0 or current == seat or reserved[current] then removePedFromVehicle(guest) end
         end
     end
     if not seat or getPedOccupiedVehicle(host) ~= car or getPedOccupiedVehicleSeat(host) ~= seat then
@@ -1603,7 +1596,6 @@ function DyomLegacy.seatTeam(s,car,requested)
             seat = nil
         end
     end
-    DyomCore.seatGuests(s,car,seat or 0)
     return seat
 end
 
@@ -1628,7 +1620,7 @@ DyomLegacy.objective.legacySeat = function(s,o,p)
             end
         end
     end
-    if best and DyomCore.active(s,p) then DyomLegacy.seatTeam(s,best,o.seat) end
+    if best and DyomCore.active(s,p) then DyomLegacy.seatHost(s,best,o.seat) end
     done()
 end
 
@@ -1681,6 +1673,24 @@ local function startMovement(s,vehId)
     end
 end
 
+-- Hold the original driver until the last boarding attempt for this car
+-- resolves. A replacement driver must not inherit a departed driver's route.
+local function releaseDrivers(s)
+    local waiting = DyomCore.updateBoarding(s)
+    s.legacyMoving = s.legacyMoving or {}
+    for id,driver in pairs(s.legacyWaiting or {}) do
+        local car = s.vehs[id]
+        if not waiting[car] then
+            s.legacyWaiting[id] = nil
+            if isElement(car) and not isVehicleBlown(car) and isElement(driver) and not isPedDead(driver)
+                and getVehicleOccupant(car,0) == driver and s.legacyMoving[id] ~= driver then
+                s.legacyMoving[id] = driver
+                startMovement(s,id)
+            end
+        end
+    end
+end
+
 -- called by the runtime after a stage's entities exist
 function DyomLegacy.stageBuilt(s,index)
     local info = s.m.legacyInfo
@@ -1700,13 +1710,13 @@ function DyomLegacy.stageBuilt(s,index)
         end
     end
     s.legacyPending = s.legacyPending or {}
-    local waitingDriver = {}
+    s.legacyWaiting = s.legacyWaiting or {}
     for pedId,e in pairs(info.enter) do
         local row = s.m.peds[pedId]
         if row and row.spawn == index and isElement(s.peds[pedId]) then
             -- DYOM gives an actor 10 s (plus a second's pause) to get in, then puts it in the car
             s.legacyPending[#s.legacyPending+1] = {ped=s.peds[pedId],veh=e.veh,seat=e.seat,deadline=getTickCount()+12000}
-            if e.seat == 0 then waitingDriver[e.veh] = true end
+            if e.seat == 0 then s.legacyWaiting[e.veh] = s.peds[pedId] end
         end
     end
     -- A driver with a route starts it when the car or the driver appears. The driver can appear in a
@@ -1718,17 +1728,16 @@ function DyomLegacy.stageBuilt(s,index)
     for pedId,row in ipairs(s.m.peds) do
         if row.spawn == index and row.vehicle > 0 and row.seat == 0 then starting[row.vehicle] = true end
     end
-    s.legacyMoving = s.legacyMoving or {}
     for vehId in pairs(starting) do
-        if (info.routes[vehId] or info.chase[vehId]) and not waitingDriver[vehId] then
+        if (info.routes[vehId] or info.chase[vehId]) and not s.legacyWaiting[vehId] then
             local vehicle = s.vehs[vehId]
             local driver = isElement(vehicle) and getVehicleOccupant(vehicle,0)
-            if driver and getElementType(driver) == "ped" and s.legacyMoving[vehId] ~= driver then
-                s.legacyMoving[vehId] = driver
-                startMovement(s,vehId)
+            if driver and getElementType(driver) == "ped" then
+                s.legacyWaiting[vehId] = driver
             end
         end
     end
+    releaseDrivers(s)
     -- a "leave car" actor whose car has no route to drive gets out right away
     for pedId,vehId in pairs(info.leave or {}) do
         local row = s.m.peds[pedId]
@@ -1768,24 +1777,31 @@ setTimer(function()
                         if not valid or aboard then DyomPedSync.cancelBoard(entry.ped) end
                     end
                     if valid and not aboard then
-                        -- its seat taken meanwhile (a player, a follower): another free passenger seat
+                        if isPedInVehicle(entry.ped) then removePedFromVehicle(entry.ped) end
                         local seat = entry.seat
-                        if getVehicleOccupant(vehicle,seat) and seat > 0 then
-                            seat = nil
+                        local boarded = not getVehicleOccupant(vehicle,seat) and DyomPedSync.boardActor(entry.ped,vehicle,seat)
+                        if not boarded and seat > 0 then
+                            -- A passenger may use a spare seat, but never another approaching actor's.
+                            local reserved = DyomLegacy.reservedSeats(s,vehicle)
                             for other = 1,(getVehicleMaxPassengers(vehicle) or 0) do
-                                if not getVehicleOccupant(vehicle,other) then seat = other; break end
+                                if other ~= seat and not reserved[other] and not getVehicleOccupant(vehicle,other)
+                                    and DyomPedSync.boardActor(entry.ped,vehicle,other) then
+                                    boarded = true
+                                    break
+                                end
                             end
                         end
-                        if isPedInVehicle(entry.ped) then removePedFromVehicle(entry.ped) end
-                        if seat and not getVehicleOccupant(vehicle,seat) and DyomPedSync.boardActor(entry.ped,vehicle,seat)
-                            and seat == 0 then
-                            s.legacyMoving = s.legacyMoving or {}
-                            s.legacyMoving[entry.veh] = entry.ped
-                            startMovement(s,entry.veh)
+                        if not boarded then DyomPedSync.cancelBoard(entry.ped) end
+                        if boarded and seat == 0 then
+                            s.legacyWaiting = s.legacyWaiting or {}
+                            s.legacyWaiting[entry.veh] = entry.ped
                         end
                     end
                 end
             end
+        end
+        if s.legacy and list and (#list > 0 or next(s.legacyWaiting or {}) or next(s.boardingCars or {})) then
+            releaseDrivers(s)
         end
     end
 end,250,0)

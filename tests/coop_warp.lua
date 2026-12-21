@@ -155,9 +155,9 @@ local target,other={},{}
 s=start(owner,legacy,{target,other})
 local chauffeur,passenger={},{}
 s.legacyPending={{ped=chauffeur,veh=1,seat=0,deadline=30000},{ped=passenger,veh=1,seat=2,deadline=30000}}
-warpPedIntoVehicle(partner,target,0)
+warpPedIntoVehicle(partner,other,0)
 timers[150]()
-assert(target[1]==owner and target[3]==partner and not target[0] and not target[2])
+assert(target[1]==owner and not target[3] and partner.car==other and not target[0] and not target[2])
 timers[250]()
 assert(target[0]==chauffeur and target[2]==passenger and routed==target)
 assert(legacy.objectives[1].seat==0,"must not mutate cached missions")
@@ -170,14 +170,25 @@ removePedFromVehicle(chauffeur)
 removePedFromVehicle(owner)
 warpPedIntoVehicle(owner,target,0)
 DyomLegacy.objective.legacySeat(s,{seatAction=1,seat=3},owner)
-assert(target[3]==owner and target[1]==partner and not target[0] and not other[3])
+assert(target[3]==owner and not target[1] and partner.car==other and not target[0] and not other[3])
 s.legacyPending={{ped=chauffeur,veh=1,seat=0,deadline=30000}}
 DyomLegacy.objective.legacySeat(s,{seatAction=1,seat=0},owner)
-assert(target[1]==owner and target[3]==partner and not target[0])
+assert(target[1]==owner and not target[3] and partner.car==other and not target[0])
 timers[250]()
 assert(target[0]==chauffeur)
 DyomLegacy.objective.legacySeat(s,{seatAction=1,seat=0},owner)
 assert(target[0]==chauffeur and target[1]==owner)
+-- A failed passenger warp must skip seats reserved for another actor.
+removePedFromVehicle(passenger)
+removePedFromVehicle(owner)
+local first,second={},{}
+s.legacyPending={{ped=first,veh=1,seat=1,deadline=30000},{ped=second,veh=1,seat=2,deadline=30000}}
+DyomPedSync.boardActor=function(p,car,seat)
+    if p==second and seat==2 then return false end
+    return warpPedIntoVehicle(p,car,seat)
+end
+timers[250]()
+assert(target[1]==first and target[3]==second and partner.car==other)
 -- Solo play, all passenger seats taken. Do not steal the approaching driver's seat.
 local single={name="Solo legacy"}
 local full={}

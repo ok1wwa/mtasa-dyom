@@ -1,7 +1,7 @@
 -- Actor AI (client)
 -- Ped control states are driven from the client that syncs the ped. In a mission
 -- the server assigns the host as the preferred syncer for mission actors.
---   enemy   -> attacks the player
+--   enemy   -> attacks players, their allies and rival gangs
 --   friend  -> attacks the nearest enemy in range
 --   follow  -> keeps near the host within its author-defined radius
 --   neutral -> stands still
@@ -617,7 +617,12 @@ setTimer(function()
             if type(chaseTask) == "table" and chaseTask.mode and chaseTask.mode:sub(1,5) == "drive" then
                 chaseMode = chaseTask.mode:find("attack") and "attack player" or "follow player"
             end
-            if chaseMode == "follow player" or chaseMode == "attack player" then
+            if getElementData(vehicle,"dyom:boarding") then
+                chasing = true
+                chasers[ped] = nil
+                activeDrivers[ped],driving[ped] = true,vehicle
+                driveControl(ped,0,0,true,0,0)
+            elseif chaseMode == "follow player" or chaseMode == "attack player" then
                 chasing = true
                 local x,y,z = getElementPosition(vehicle)
                 local target,best = nil,math.huge
@@ -733,13 +738,14 @@ setTimer(function()
                 return getDistanceBetweenPoints3D(x,y,z,ox,oy,oz)
             end
             local target,best = nil,math.huge
+            local assigned = serverTarget(ped)
             local function considerPlayer(other)
                 if not isElement(other) or isPedDead(other) or getElementData(other,"dyom:incapacitated") or getElementDimension(other)~=dimension
                     or getElementInterior(other)~=interior or getElementData(other,"dyom:parked") then return end
                 local d = distance(other)
                 local tx,ty,tz = getElementPosition(other)
                 local visible = true
-                local chosen = other == serverTarget(ped)   -- the server's pick: it knows about this player
+                local chosen = other == assigned   -- the server's pick: it knows about this player
                 if ai.sightMode == "cone" then
                     -- unnoticed: must be inside the cone; alerted: attacks in all directions while it has a clear view,
                     -- and the alert timer counts down while the view is broken. The server's pick is no exception: it
@@ -764,11 +770,13 @@ setTimer(function()
                 end
                 -- the player who just shot it counts as closer: it answers its attacker first
                 local rank = (anger and anger.by == other) and d*0.5 or d
-                if chosen then rank = -1 end   -- the server shares enemies out fairly: its pick wins when in sight
                 local reach = chosen and math.max(attackRadius,PROVOKE_RADIUS) or attackRadius
                 if visible and d <= reach and (not useTactics or C.lineOfFire(ped,other,x,y,z+0.75,tx,ty,tz+0.45)) then
                     reportSaw(ped,other)
-                    if rank < best then target,best = other,rank end
+                    -- Keep the server assignment among players, then compare actors by distance.
+                    if chosen or (rank < best and (not assigned or target ~= assigned)) then
+                        target,best = other,rank
+                    end
                 end
             end
             if D.enemy(group) then
@@ -778,13 +786,19 @@ setTimer(function()
                 end
             end
             for _, other in ipairs(peds) do
-                if other ~= ped and (not ai.routeFirst or routeBroken[ped])
+                if other ~= ped and (not ai.routeFirst or routeBroken[ped] or ai.routeSight)
                     and D.hostile(group,getElementData(other,"dyom:group"),ai.fightRivals)
                     and not isPedDead(other) and getElementInterior(other) == interior
                     and getElementDimension(other) == dimension then
                     local d = distance(other)
                     local tx,ty,tz = getElementPosition(other)
-                    if d <= attackRadius and d < best and (not useTactics or C.lineOfFire(ped,other,x,y,z+0.75,tx,ty,tz+0.45)) then best,target = d,other end
+                    if d <= attackRadius and d < best and C.lineOfFire(ped,other,x,y,z+0.75,tx,ty,tz+0.45) then
+                        if ai.routeFirst and not routeBroken[ped] then
+                            routeBroken[ped] = true
+                            triggerServerEvent("dyom:actorNoticed",resourceRoot,ped)
+                        end
+                        best,target = d,other
+                    end
                 end
             end
             if not target and legacy[ped] and legacy[ped].fighting then
@@ -910,6 +924,8 @@ addEventHandler("onClientPreRender",root,function(timeSlice)
             or isPedDead(ped) or isPedDead(chase.target) or getPedOccupiedVehicle(ped) ~= chase.vehicle
             or not isElementSyncer(ped) or dyomCutsceneActive then
             chasers[ped] = nil
+        elseif getElementData(chase.vehicle,"dyom:boarding") then
+            driveControl(ped,0,0,true,0,0)
         elseif not isElementSyncer(chase.vehicle) then
             -- the server hands the vehicle to this client a moment after the actor starts; wait for it
         else

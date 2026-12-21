@@ -158,3 +158,90 @@ now=now+250
 timers[250]()
 assert(actor.car==car and actor.seat==2 and not actor["dyom:board"] and actor["dyom:anim"].a=="CAR_closedoor_LHS")
 print("Legacy dynamic door and reserved seat passed.")
+
+-- Both enemy gangs approach on foot. Only Sit in Car spawns seated.
+dofile("legacy/legacy_data.lua")
+dofile("vehicles/vehicle_colors.lua")
+local function enemy(gang,anim,seat)
+    return {gang=gang,anim=anim,distInt=seat,spawnWith=0,hideWith=99,props=0,mustLive=0,
+        x=0,y=0,z=0,a=0,interior=0,model=7,health=100,weapon=0,ammo=0,accuracy=50}
+end
+local imported,_,info=DyomLegacy.translate({
+    name="Boarding",intro={},weather=0,timeOfDay=12,timeLimit=0,properties=0,minWanted=0,maxWanted=0,
+    player=enemy(4,0,0),objectives={},pickups={},objects={},points={},
+    actors={enemy(24,-4,-4),enemy(26,-4,1),enemy(24,-6,2)},
+    cars={{model=411,x=0,y=0,z=0,a=0,interior=0,spawnWith=0,hideWith=99,props=0,
+        health=1000,color1=1,color2=2,mustLive=0}}
+},"Boarding")
+assert(imported.peds[1].vehicle==0 and info.enter[1].seat==0 and info.chase[1].native)
+assert(imported.peds[2].vehicle==0 and info.enter[2].seat==1)
+assert(imported.peds[3].vehicle==1 and imported.peds[3].seat==2 and not info.enter[3])
+function getElementMatrix() return {{1,0,0},{0,1,0},{0,0,1},{0,0,0}} end
+function setElementSyncer() end
+function setVehicleEngineState(v,on) v.engine=on end
+function getElementType(e) return e.kind or "player" end
+local function atSeat(seat)
+    local x,y=DyomDoors.offset(seat,"Automobile")
+    return {kind="ped",x=x,y=y}
+end
+local function checkEntry(tick,vehicle,ped,seat,side)
+    tick()
+    assert(ped["dyom:anim"].a=="CAR_open_"..side and not ped.car)
+    now=now+500
+    tick()
+    assert(ped["dyom:anim"].a=="CAR_getin_"..side and not ped.car)
+    now=now+1000
+    tick()
+    assert(vehicle[seat]==ped and ped["dyom:anim"].a=="CAR_closedoor_"..side)
+end
+local driver,passenger=atSeat(0),atSeat(1)
+car,ratios,states={},{},{}
+s.vehs,s.peds,s.m={car},{driver,passenger},imported
+imported.legacyInfo=info
+DyomLegacy.stageBuilt(s,0)
+assert(not car.engine and #s.legacyPending==2)
+passenger.x=12
+checkEntry(timers[250],car,driver,0,"LHS")
+assert(car["dyom:boarding"] and not car.engine and not passenger.car)
+passenger.x,passenger.y=DyomDoors.offset(1,"Automobile")
+checkEntry(timers[250],car,passenger,1,"RHS")
+assert(not car["dyom:boarding"])
+assert(car.engine and car[1]==passenger and passenger["dyom:anim"].a=="CAR_closedoor_RHS")
+
+-- A seated driver waits too. An invalid passenger releases only that car.
+function setElementVelocity(v,x,y,z) v.stopped=x==0 and y==0 end
+local parked,other={},{}
+local seated,late=atSeat(0),atSeat(1)
+warpPedIntoVehicle(seated,parked,0)
+s.vehs,s.peds={parked,other},{seated,late}
+imported.peds[1].vehicle=1
+info.enter[1]=nil
+DyomLegacy.stageBuilt(s,0)
+assert(parked.stopped and parked["dyom:boarding"] and not parked.engine and not other["dyom:boarding"])
+local alive=isPedDead
+function isPedDead(p) return p==late or alive(p) end
+timers[250]()
+assert(parked.engine and not parked["dyom:boarding"])
+isPedDead=alive
+
+-- Standard actor Enter vehicle uses the same clips with the default approach.
+local board={type="board"}
+assert(DyomOptions.apply(DyomOptions.objective("board"),{target=1,vehicle=1,seat=1},board))
+assert(board.entrySpeed=="walk")
+local owner={name="Editor"}
+local mission={start={x=0,y=0,z=0,rot=0,int=0},player={skin=7,health=100,weapon=0,weapons=""},
+    vehicles={},peds={},pickups={},objectives={{type="board",target=2,vehicle=1,seat=0,entrySpeed="run",timeLimit=0},board,{type="countdown",timeLimit=0,seconds=10}}}
+DyomCore.start(owner,mission,false,{})
+local run=DyomCore.running[owner]
+car,ratios,states={},{},{}
+local npc=atSeat(1)
+npc["dyom:group"]="enemy1"
+local pilot=atSeat(0)
+run.vehs,run.peds={car},{npc,pilot}
+timers[1200]()
+assert(car["dyom:boarding"])
+checkEntry(timers[150],car,pilot,0,"LHS")
+assert(run.idx==2 and car["dyom:boarding"] and npc["dyom:board"].speed=="walk")
+checkEntry(timers[150],car,npc,1,"RHS")
+assert(run.idx==3 and not car["dyom:boarding"])
+print("Enemy boarding in Legacy and standard missions passed.")

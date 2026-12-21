@@ -1575,7 +1575,6 @@ local function addObjective(kind)
             if row.type=="missionItemCollect" and items[row.itemId or 1] then o.itemId=row.itemId or 1; break end
         end
     end
-    if kind == "board" then o.entrySpeed = "walk" end
     if D.actorTargets[kind] then o.target = selectedIndex(gui.actors) or (kind == "kill" and 0 or 1) end
     if D.vehicleTargets[kind] then o.target = selectedIndex(gui.vehicles) or 1 end
     if kind == "board" then o.vehicle = selectedIndex(gui.vehicles) or 1 end

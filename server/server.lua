@@ -948,15 +948,14 @@ local function eachParticipant(s,fn)
     for _,guest in ipairs(s.members or {}) do fn(guest) end
 end
 
--- "Place player in vehicle" in co-op (and legacy "sit in car"): the host takes the chosen seat, every
+-- "Place player in vehicle" in co-op: the host takes the chosen seat, every
 -- guest a free PASSENGER seat, the one closest to the host's. A guest is never put in the driver's
 -- seat (only the host's own choice can do that); guests left without a seat stand next to the vehicle.
 local function seatGuests(s, car, hostSeat, onlyOnFoot)
     if not s.members or #s.members == 0 or not isElement(car) then return end
-    local reserved = s.legacy and DyomLegacy.reservedSeats(s,car)
     local seats = {}
     for seat=1,(getVehicleMaxPassengers(car) or 0) do
-        if seat ~= hostSeat and not (reserved and reserved[seat]) and not getVehicleOccupant(car,seat) then
+        if seat ~= hostSeat and not getVehicleOccupant(car,seat) then
             seats[#seats+1] = seat
         end
     end
@@ -1333,7 +1332,7 @@ local function startActor(s, data, id)
     local ped = track(s,s.all,createPed(data.model,px,py,pz,prot),data.interior)
     if not ped then return nil end
     if data.model==0 then
-        for _,item in ipairs(cjOutfit(s,s.m.peds[id],data.clothes,ped)) do
+        for _,item in ipairs(cjOutfit(s,s.playerNumbers[s.player],data.clothes,ped)) do
             addPedClothes(ped,item[2],item[3],item[1])
         end
     end
@@ -1360,7 +1359,7 @@ local function startActor(s, data, id)
     DyomData.set(ped,"dyom:group",data.group)
     DyomData.set(ped,"dyom:ai",{behaviour=data.behaviour,fightRivals=data.fightRivals,
         attackRadius=data.attackRadius,sightMode=data.sightMode,coneAngle=data.coneAngle,alertSeconds=data.alertSeconds,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,driveMode=data.driveMode,
-        routeFirst=data.routeFirst or nil,
+        routeFirst=data.routeFirst or nil,routeSight=data.routeSight or nil,
         home={data.x,data.y,data.z},path=data.behaviour=="PATROL" and D.waypoints(data.patrolPath) or nil})
     DyomData.set(ped,"dyom:accuracy",data.accuracy)
     if data.headshot and data.headshot ~= "normal" then DyomData.set(ped,"dyom:headshot",data.headshot) end
@@ -1706,6 +1705,49 @@ local function dropActorPickup(s,ped,id)
     end
 end
 
+-- One wait per car. Consecutive Enter vehicle objectives form a boarding
+-- sequence even though the editor runs them one actor at a time.
+function DyomCore.updateBoarding(s,index)
+    local waiting = {}
+    local function expect(car,ped)
+        if isElement(car) and isElement(ped) and not isPedDead(ped) and getPedOccupiedVehicle(ped) ~= car then
+            waiting[car] = true
+        end
+    end
+    for _,entry in ipairs(s.legacyPending or {}) do
+        expect(s.vehs[entry.veh],entry.ped)
+    end
+    for ped,board in pairs(s.followBoard or {}) do expect(board.vehicle,ped) end
+    local objectives = s.m.objectives or {}
+    for i=math.max(1,index or s.idx or 0),#objectives do
+        local o = objectives[i]
+        if o.type ~= "board" then break end
+        local car = s.vehs[o.vehicle]
+        local ped = s.peds[o.target]
+        if ped then expect(car,ped)
+        elseif isElement(car) and s.m.peds[o.target] then
+            -- The actor may spawn only when its own objective starts.
+            waiting[car] = true
+        end
+    end
+    local previous = s.boardingCars or {}
+    for car in pairs(previous) do
+        if not waiting[car] then DyomData.remove(car,"dyom:boarding") end
+    end
+    for car in pairs(waiting) do
+        if not previous[car] then
+            DyomData.set(car,"dyom:boarding",true)
+            local driver = getVehicleOccupant(car,0)
+            if driver and getElementType(driver) == "ped" then
+                local _,_,vz = getElementVelocity(car)
+                setElementVelocity(car,0,0,vz)
+            end
+        end
+    end
+    s.boardingCars = waiting
+    return waiting
+end
+
 local function updateStage(s,index,restored)
     local created = {}
     local groups = {
@@ -1770,6 +1812,7 @@ local function updateStage(s,index,restored)
     holdOnObjects(s,created)
     -- train carriages hook on behind their vehicle once both are there (server/server_trains.lua)
     if DyomTrains then DyomTrains.couple(s) end
+    if not s.legacy then DyomCore.updateBoarding(s,index) end
     if restored then return true end
     for id,row in ipairs(s.m.vehicles) do
         -- (a race rival's car waits for its race: server_race.lua starts it)
@@ -1845,6 +1888,7 @@ end
 
 local function updateFollowerVehicles(s)
     if s.members and #s.members > 0 and not s.failed and not s.done then assignFollowers(s) end
+    local hadFollowers = next(s.followBoard) ~= nil
     local targets, reserved, scripted = {}, {}, {}
     for _,entry in ipairs(s.legacyPending or {}) do
         scripted[entry.ped] = true
@@ -1909,6 +1953,7 @@ local function updateFollowerVehicles(s)
             DyomData.remove(ped,"dyom:followBoard")
         end
     end
+    if hadFollowers or next(s.followBoard) then DyomCore.updateBoarding(s) end
 end
 
 setTimer(function()
@@ -1993,7 +2038,7 @@ local function warpPlayers(s,o)
         if not activeMember(s,s.player) then return false end
         local car = s.vehs[o.target]
         if not isElement(car) or isVehicleBlown(car) then return failMission(s,"The required vehicle was destroyed.") end
-        if DyomLegacy.seatTeam(s,car,o.seat) then watchVehicle(s,o,car,true,s.player) end
+        if DyomLegacy.seatHost(s,car,o.seat) then watchVehicle(s,o,car,true,s.player) end
         return true
     end
     local mode = o.warpPlayer or 0
@@ -2265,7 +2310,7 @@ local function returnParkedGuests(s)
         end
     end
     -- host in a car: the others take its free passenger seats (the rest stand next to it)
-    if hostCar then seatGuests(s,hostCar,getPedOccupiedVehicleSeat(host),true) end
+    if hostCar and not s.legacy then seatGuests(s,hostCar,getPedOccupiedVehicleSeat(host),true) end
 end
 
 local function revealGuests(s)
@@ -5189,7 +5234,6 @@ DyomCore.setVehicleRoute = setVehicleRoute
 DyomCore.stopVehicleRoute = stopVehicleRoute
 DyomCore.publishVehicleSegment = publishVehicleSegment
 DyomCore.audience = audience
-DyomCore.seatGuests = seatGuests
 DyomCore.attachRouteFollowers = attachRouteFollowers
 DyomCore.randomPlayer = randomPlayer
 DyomCore.nearestPlayer = nearestPlayer

@@ -555,7 +555,7 @@ local extra = {
     stalkVehicle=fields(targetCar,tail,seconds),
     stalkActor=fields(targetActor,tail,seconds),
     board=fields(targetActor,{n("vehicle","Vehicle ID",1,1,50)},passengers,
-        {c("entrySpeed","Approach","instant",{"instant","walk","run","sprint"})}),
+        {c("entrySpeed","Approach","walk",{"instant","walk","run","sprint"})}),
     countdown=seconds, message=seconds, wait=seconds,
     missionTimer={c("timerAction","Action","add",{"add","remove","set","stopwatch","off"}),n("timerSeconds","Seconds (add / remove / set)",30,1,3600)},
     -- money is added to / subtracted from the mission payout; real money is only ever paid at the end of a rewarded mission
