@@ -3,6 +3,7 @@
 local sw,sh = guiGetScreenSize()
 local near = {}   -- [pickup or col shape] = {weapon=id, x,y,z (where the hint was given)}
 local REACH = 2.2
+local lightTexture, lightTick
 addEvent("dyom:ended",true)
 
 addEvent("dyom:weaponNear",true)
@@ -23,6 +24,7 @@ local function closest()
         else
             local x,y,z = getElementPosition(element)
             if x == 0 and y == 0 then x,y,z = offer.x,offer.y,offer.z end
+            offer.x,offer.y,offer.z = x,y,z
             local d = getDistanceBetweenPoints3D(px,py,pz,x,y,z)
             if d > REACH + 3 then near[element] = nil
             elseif d <= REACH and (not bestDistance or d < bestDistance) then best,bestDistance = element,d end
@@ -40,9 +42,33 @@ bindKey("tab","down",function()
     end
 end)
 
+-- Use the trunk light facing the camera, centred on the floating weapon.
+local function drawLights(target)
+    local now = getTickCount()
+    local elapsed = now - (lightTick or now)
+    lightTick = now
+    for element,offer in pairs(near) do
+        local brightness = offer.brightness or 0
+        if element == target then
+            brightness = math.min(1,brightness + elapsed/75)
+        else
+            brightness = math.max(0,brightness - elapsed/30)
+        end
+        offer.brightness = brightness
+        if brightness > 0 and isElement(element) then
+            if lightTexture == nil then lightTexture = dxCreateTexture("client/ui/trunk-light.png","argb",false,"clamp") end
+            if not lightTexture then return end
+            local x,y,z = offer.x,offer.y,offer.z
+            dxDrawMaterialLine3D(x,y,z+0.45,x,y,z-0.45,lightTexture,0.9,
+                tocolor(255,215,95,math.floor(210*brightness)),"prefx")
+        end
+    end
+end
+
 addEventHandler("onClientRender",root,function()
-    if not next(near) then return end
+    if not next(near) then lightTick = nil; return end
     local element = closest()
+    drawLights(element)
     if not element then return end
     local weapon = near[element].weapon
     local name = getWeaponNameFromID(weapon) or "weapon"

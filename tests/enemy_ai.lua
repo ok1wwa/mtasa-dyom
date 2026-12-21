@@ -140,15 +140,44 @@ function getDistanceBetweenPoints3D(a,b,c,d,e,f) return math.sqrt((a-d)^2+(b-e)^
 function getWeaponNameFromID() return "M4" end
 local drawn
 function dxDrawText(text) drawn = text end
-function tocolor() return 0 end
+local lights = {}
+function tocolor(...) return {...} end
+function dxCreateTexture(path)
+    assert(path == "client/ui/trunk-light.png")
+    return "light"
+end
+function dxDrawMaterialLine3D(x,y,z,x2,y2,z2,texture,width,color,stage)
+    assert(texture == "light" and stage == "prefx")
+    assert(color[1] == 255 and color[2] == 215 and color[3] == 95)
+    lights[x] = color[4]
+end
+local function render(ms)
+    now = now + ms
+    lights = {}
+    for _,fn in ipairs(handlers.onClientRender) do fn() end
+end
 dofile("client/weapon_pickup.lua")
 local pickup = {kind="pickup",x=1,y=0,z=0}
 binds.tab(); assert(not sent,"TAB does nothing away from weapons")
 for _,fn in ipairs(handlers["dyom:weaponNear"]) do fn(pickup,31) end
-for _,fn in ipairs(handlers.onClientRender) do fn() end
+local other = {kind="colshape",x=2,y=0,z=0}
+for _,fn in ipairs(handlers["dyom:weaponNear"]) do fn(other,31) end
+render(0)
+render(75)
+assert(lights[1] == 210 and not lights[2],"only the TAB target glows")
+localPlayer.x = 2
+render(15)
+assert(lights[1] == 105 and lights[2] == 42,"lights fade when the target changes")
+localPlayer.x = 0
+render(75)
 assert(drawn and drawn:find("TAB",1,true) and drawn:find("M4",1,true),"hint on screen")
 binds.tab()
 assert(sent and sent[1] == "dyom:takeWeapon" and sent[2] == pickup,"TAB takes the weapon")
+render(75)
+assert(not lights[1] and lights[2] == 210,"TAB removes the collected light")
+for _,fn in ipairs(handlers["dyom:ended"]) do fn() end
+render(75)
+assert(not next(lights),"mission end clears the lights")
 -- an actor glued to a boat sees and shoots past its own boat (it stands inside the boat's collision)
 do
     local boat = {kind="vehicle"}
