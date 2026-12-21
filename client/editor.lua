@@ -3024,7 +3024,8 @@ local function buildGui()
     end
     button(tObjectives,"Add objective...",10,13,376,function()
         if layout.blocked() or dyomCameraBusy() then return end
-        DyomPicker.open{title="Add objective",groups=objectiveGroups,group=lastObjectiveGroup,onPick=function(kind,_,groupName)
+        DyomPicker.open{title="Add objective",groups=objectiveGroups,group=lastObjectiveGroup,
+            descriptions=W.objectiveDescriptions,onPick=function(kind,_,groupName)
             lastObjectiveGroup = groupName
             addObjective(kind)
         end}

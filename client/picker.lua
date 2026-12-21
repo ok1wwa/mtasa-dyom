@@ -1,6 +1,7 @@
 -- Generic searchable picker window, used instead of long native drop-down menus.
 --   DyomPicker.open{title=, items={{label=,value=}}  or  groups={{name=,items={{label=,value=}}}},
 --                   group=<name of the group to show first>, current=<value>, onPick=function(value,label,groupName)}
+--   descriptions[value] adds a read-only description below the item list.
 --   multiple=true takes an ordered array of IDs as current and returns the selected IDs to onPick.
 --   DyomPicker.dropdown(comboBox, onChanged, title) hides a native combo box, puts a button in its place
 --   and lets the button choose the combo box item through the picker.
@@ -52,7 +53,19 @@ function DyomPicker.open(opts)
         guiGridListAddColumn(groupGrid,"Category",0.88)
         itemX,itemWidth = 222,w-236
     end
-    local itemGrid = guiCreateGridList(itemX,listTop,itemWidth,listHeight,false,win)
+    local itemHeight,description = listHeight
+    if opts.descriptions then
+        -- Use the same native column header and divider as Name and Category.
+        local height = math.floor(listHeight * 0.36)
+        itemHeight = listHeight-height-4
+        local panel = guiCreateGridList(itemX,listTop+listHeight-height,itemWidth,height,false,win)
+        guiGridListSetSortingEnabled(panel,false)
+        guiGridListAddColumn(panel,"Description",0.9)
+        description = guiCreateLabel(19,26,itemWidth-48,height-34,"",false,panel)
+        guiLabelSetHorizontalAlign(description,"left",true)
+        guiLabelSetVerticalAlign(description,"top")
+    end
+    local itemGrid = guiCreateGridList(itemX,listTop,itemWidth,itemHeight,false,win)
     guiGridListSetSortingEnabled(itemGrid,false)
     guiGridListAddColumn(itemGrid,"Name",0.9)
     local status = guiCreateLabel(14,h-74,w-28,20,"",false,win)
@@ -67,9 +80,18 @@ function DyomPicker.open(opts)
         return false
     end
 
+    local function chosen()
+        local row = guiGridListGetSelectedItem(itemGrid)
+        return row and row >= 0 and state.visibleItems[row+1] or nil
+    end
+    local function showDescription()
+        local item = chosen()
+        guiSetText(description,item and opts.descriptions[item.value] or "")
+    end
     local function fillItems()
         guiGridListClear(itemGrid)
         state.visibleItems = {}
+        if description then guiSetText(description,"") end
         local group = state.group
         if not group then return end
         local q = query()
@@ -84,6 +106,7 @@ function DyomPicker.open(opts)
             end
         end
         if selected then guiGridListSetSelectedItem(itemGrid,selected,1) end
+        if description and selected then showDescription() end
     end
 
     local function fillGroups()
@@ -129,10 +152,6 @@ function DyomPicker.open(opts)
     end
     state.group = state.group or groups[1]
 
-    local function chosen()
-        local row = guiGridListGetSelectedItem(itemGrid)
-        return row and row >= 0 and state.visibleItems[row+1] or nil
-    end
     local function pick()
         if opts.multiple then
             if opts.maxLength and #table.concat(selectedIds,",")>opts.maxLength then
@@ -156,6 +175,7 @@ function DyomPicker.open(opts)
     button("Cancel",20+half,half,DyomPicker.close)
 
     addEventHandler("onClientGUIChanged",search,fillGroups,false)
+    if description then addEventHandler("onClientGUIClick",itemGrid,showDescription,false) end
     if grouped then
         addEventHandler("onClientGUIClick",groupGrid,function()
             local row = guiGridListGetSelectedItem(groupGrid)

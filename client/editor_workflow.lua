@@ -111,6 +111,74 @@ local function targetChoices(field,group,rows,current,zero,breakable)
     field.optionLabel=function(id) return labels[id] end
 end
 
+-- The picker can show the same name for different actions (e.g. Enter vehicle).
+W.objectiveDescriptions = {
+    -- Original
+    checkpoint="The team must reach a location. You can require a vehicle or specific pick-ups and save a respawn point on arrival.",
+    cutscene="Show a timed camera shot. Use a fixed angle, move along a path or follow a character. You can add subtitles and sound.",
+    message="Show a subtitle for a set time before the next objective starts. Leave the text empty for a pause.",
+    collectSet="Choose placed pick-ups and how many the player must collect. Set the number to 0 to require all of them.",
+    countdown="Show a countdown and start the next objective when it reaches zero.",
+    changeEnvironment="Change the time of day, the weather or both. The new settings stay in effect until you change them again.",
+
+    teleport="Move the team to a location or interior. You can also change the players' facing direction, skin, health and weapon.",
+    stripWeapons="Take all weapons away from every player on the team.",
+    animation="Play an animation on the player. Choose whether to loop it and whether the next objective waits for it to finish.",
+    money="Add to or subtract from the final mission reward. This never takes cash from the player's wallet.",
+    kill="The player must kill a single actor, a list of actors, an enemy group or all enemies.",
+
+    enter="A player must take the driver's seat in the selected vehicle. You can block them from getting out.",
+    destroy="The player must blow up the selected vehicle. Use Damage vehicle if partial damage is enough.",
+    deliver="A player must drive the selected vehicle to the destination. Set the radius to control how close it must get.",
+    warp="Place a player directly in a vehicle seat. In co-op you can put the team in one vehicle or assign separate vehicles.",
+    setWantedLevel="Set the wanted level from 1 to 6 stars. You can limit how low it can fall or how high it can rise.",
+    clearWantedLevel="Clear all wanted stars and reset the star limits. Players can earn stars again if the wanted system is active.",
+    disableWantedLevel="Clear all stars and prevent new ones for the rest of the mission. Use Set wanted level to turn the system back on.",
+    setTraffic="Turn civilian traffic on or off. Adjust the density of vehicles and pedestrians separately.",
+
+    -- Optional
+    parallel="Start two tasks at once. A solo player can do them in either order, or teammates can split up. Both tasks must be done.",
+    keyInput="Wait for a player to press a key or type 1 to 16 letters. You can hide the letters on the HUD and give a clue instead.",
+    missionItemCollect="Place a named item for a player to pick up on foot. Use its ID in Deliver mission item to set a destination.",
+    missionItemDeliver="The player carrying the specified item must reach the destination. Choose whether the carrier keeps the item.",
+    retryPoint="Save the current mission state so the team can retry from here after a failure. You can name this respawn point.",
+    missionTimer="Start, adjust or stop a countdown that fails the mission at zero. You can also start a stopwatch to track elapsed time.",
+    picture="Display an image or GIF from a mission file or link. Set its size, position and duration, and choose whether to wait.",
+    pov="Switch to a fixed camera that tracks the player or a 2D side view with left and right movement. Use End point of view to reset.",
+    povOff="Restore the normal gameplay camera and movement after a Point of view objective.",
+
+    playerDialogue="Show a line of dialogue above the player's head for a set time. In co-op the host speaks.",
+    phoneCall="Show a caller's name and dialogue. On foot the player uses a phone. Chain several lines to keep the call going.",
+    pager="Show a message on a pager. Choose the pager design and how long the message stays on screen.",
+    playerRoute="Move the player along waypoints on foot. Choose the pace and whether a following cutscene films the walk.",
+    gunner="Mount or dismount a gunner on a vehicle or at a fixed spot on the ground. In co-op the game picks a random player.",
+
+    photoDeadActor="A player must photograph the marked actor's body within the chosen range. Provide a camera in the mission.",
+    stalkActor="Follow the actor for the required time. Stay between the distance limits to avoid being spotted or losing the target.",
+    approach="The team must get close to the selected actor. Set the radius to decide how close everyone needs to be.",
+    board="Send an actor to a specific vehicle seat. The actor can walk, run or sprint to the door, or enter instantly.",
+    dialogue="Show a line of dialogue above the selected actor's head. Set how long the line stays visible.",
+    actorTask="Tell an actor to move, patrol, hold position or pursue the player by vehicle. You can also clear the current task.",
+    actorAnimation="Play an animation on the selected actor for a set time. Enable looping to repeat the animation during that time.",
+
+    damage="Reduce the selected vehicle's integrity to the chosen percentage or below. Destroying it also counts.",
+    photo="A player must photograph the marked vehicle from within camera range. Provide a camera in the mission.",
+    stalkVehicle="Follow the vehicle for the required time. Getting too close or falling too far behind raises suspicion.",
+    modifyVehicle="Change the vehicle's integrity, paintjob, door locks or engine state. You can leave individual settings unchanged.",
+    vehicleRoute="Start or stop a vehicle driving along a route. You can set its speed and loop the route while the mission continues.",
+    glue="Attach a player to a vehicle or release them. You can set the player's position, play an animation and lock controls.",
+    race="Race through checkpoints on a recorded course. Choose rival drivers, the number of laps and the required finishing place.",
+
+    photoObject="A player must photograph the marked object within the chosen range. Players get a camera if they need one.",
+    shootObject="The player must shoot the selected object a set number of times. The object can remain intact.",
+    destroyObject="The player must destroy the selected object. Enable Breakable on the object first. Its health bar shows the damage.",
+    touchObject="Approach the object on foot or in a vehicle. Set the touch radius to control how close the player must get.",
+
+    -- Older missions can also contain these two types.
+    collect="Place a weapon or object for the player to pick up on foot.",
+    wait="Wait for a set time before continuing. You can display a subtitle during the pause.",
+}
+
 function W.availableItems(objectives,index)
     local items={}
     for i=1,index-1 do

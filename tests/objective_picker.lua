@@ -1,11 +1,13 @@
 -- Lua 5.1. Drive the actual inspector and picker with small CEGUI stand-ins.
 dofile("modules/options.lua")
 dofile("modules/objects.lua")
+dofile("modules/wanted.lua")
+dofile("modules/traffic.lua")
 dofile("client/editor_workflow.lua")
 local D,W=DyomOptions,DyomEditorWorkflow
 local function noop() end
-local function control(_,_,_,_,text,_,parent)
-    return {text=text,parent=parent,items={},selected=-1}
+local function control(x,y,w,h,text,_,parent)
+    return {x=x,y=y,w=w,h=h,text=text,parent=parent,items={},selected=-1}
 end
 resourceRoot={}
 DyomLayout={styleWindow=noop}
@@ -21,12 +23,23 @@ function guiSetText(e,text) e.text=text end
 function guiSetEnabled(e,value) e.enabled=value end
 guiSetAlpha=noop
 function guiGetText(e) return e.text end
-guiCreateWindow,guiCreateScrollPane,guiCreateLabel,guiCreateCheckBox=control,control,control,control
+guiCreateWindow,guiCreateScrollPane,guiCreateCheckBox=control,control,control
 guiCheckBoxGetSelected=function() return false end
 guiSetVisible,guiSetSize,guiBringToFront,guiFocus,guiEditSetMaxLength=noop,noop,noop,noop,noop
-guiLabelSetColor,guiLabelSetVerticalAlign,guiLabelSetHorizontalAlign=noop,noop,noop
-guiGridListSetSortingEnabled,guiGridListAddColumn=noop,noop
-local buttons,search,grid,previousGrid={}
+guiLabelSetColor,guiLabelSetVerticalAlign=noop,noop
+function guiLabelSetHorizontalAlign(e,_,wrap) e.wrap=wrap end
+guiGridListSetSortingEnabled=noop
+local buttons,search,grid,category,panel,description={}
+function guiGridListAddColumn(e,title)
+    if title=="Name" then grid=e
+    elseif title=="Category" then category=e
+    elseif title=="Description" then panel=e end
+end
+function guiCreateLabel(...)
+    local label=control(...)
+    if panel and label.parent==panel then description=label end
+    return label
+end
 function guiCreateButton(...)
     local b=control(...)
     buttons[#buttons+1]=b
@@ -34,7 +47,7 @@ function guiCreateButton(...)
 end
 function guiCreateEdit(...) search=control(...); return search end
 function guiGridListSetItemColor() end
-function guiCreateGridList(...) previousGrid=grid; grid=control(...); return grid end
+guiCreateGridList=control
 function guiGridListClear(e) e.items={}; e.selected=-1 end
 function guiGridListAddRow(e) e.items[#e.items+1]=""; return #e.items-1 end
 function guiGridListSetItemText(e,row,_,text) e.items[row+1]=text end
@@ -179,18 +192,46 @@ click("Press key")
 choose("Type letters")
 click("Apply changes")
 assert(saved.inputMode=="Type letters" and saved.inputLetters=="DYOM")
+for _,row in ipairs(D.types) do
+    local text=W.objectiveDescriptions[row[1]]
+    assert(text and text:match("%S"),"Missing description for "..row[1])
+end
+assert(W.objectiveDescriptions.enter~=W.objectiveDescriptions.board)
+assert(W.objectiveDescriptions.dialogue~=W.objectiveDescriptions.playerDialogue)
+assert(not panel,"Other pickers should not show a description")
 local picked
-DyomPicker.open{title="Add objective",groups={
+DyomPicker.open{title="Add objective",descriptions=W.objectiveDescriptions,groups={
     {section="Original",caption="Events",name="Original: Events",items={{label="Checkpoint",value="checkpoint"}}},
-    {section="Optional",caption="Events",name="Optional: Events",items={{label="Key input",value="keyInput"}}}
+    {section="Optional",caption="Events",name="Optional: Events",items={
+        {label="Parallel objectives",value="parallel"},{label="Key input",value="keyInput"}}}
 },onPick=function(kind,_,name) picked={kind,name} end}
-assert(table.concat(previousGrid.items,",")=="Original,Events,Optional,Events")
-assert(previousGrid.selected==1 and grid.items[1]=="Checkpoint")
-previousGrid.selected=3
-previousGrid.onClientGUIClick()
-assert(grid.items[1]=="Key input")
+assert(table.concat(category.items,",")=="Original,Events,Optional,Events")
+assert(category.selected==1 and grid.items[1]=="Checkpoint")
+assert(panel.x==grid.x and panel.w==grid.w and panel.y>=grid.y+grid.h)
+assert(panel.y+panel.h==category.y+category.h and panel.y>=265 and panel.y<=280)
+assert(description.wrap and description.text=="")
+toggle(1)
+assert(description.text==W.objectiveDescriptions.checkpoint and not picked)
+category.selected=3
+category.onClientGUIClick()
+assert(grid.items[2]=="Key input" and description.text=="")
+toggle(1)
+assert(description.text==W.objectiveDescriptions.parallel)
+toggle(2)
+assert(description.text==W.objectiveDescriptions.keyInput)
+search.text="nothing matches"; search.onClientGUIChanged()
+assert(#grid.items==0 and description.text=="")
 search.text="key input"; search.onClientGUIChanged()
-assert(table.concat(previousGrid.items,",")=="Optional,Events" and previousGrid.selected==1)
+assert(table.concat(category.items,",")=="Optional,Events" and category.selected==1)
+toggle(1)
+assert(description.text==W.objectiveDescriptions.keyInput)
 choose("Key input")
 assert(picked[1]=="keyInput" and picked[2]=="Optional: Events")
-print("Section headers, search, duplicate category labels and input mode selection passed.")
+DyomPicker.open{items={{label="Enter vehicle",value="enter"},{label="Enter vehicle",value="board"}},
+    current="board",descriptions=W.objectiveDescriptions,onPick=function(kind) picked=kind end}
+assert(description.text==W.objectiveDescriptions.board)
+toggle(1)
+assert(description.text==W.objectiveDescriptions.enter)
+grid.onClientGUIDoubleClick()
+assert(picked=="enter" and not DyomPicker.isOpen())
+print(("Section headers, search and descriptions for %d objectives passed."):format(#D.types))
