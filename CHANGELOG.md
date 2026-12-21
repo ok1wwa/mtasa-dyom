@@ -3,7 +3,7 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
-## Unreleased
+## 0.9.6 - Snow Mode and mission improvements
 
 ### Added
 
@@ -36,6 +36,28 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - **Classic DYOM look for the main menu and developer tools:** the sign-in screen, every main menu page (missions, co-op, DYOM Legacy, replays, settings) and the developer tools follow **Menu style** too. Classic shows DYOM's translucent black box at the left of the screen, the gothic "Dyom" title, blue items that turn light blue under the cursor, outlined bold text and a help box at the top left. The layout, buttons and clicks are the same in both looks.
 - **Style switch:** a button in the bottom left corner of the sign-in screen and main menu switches between the modern and classic looks. It changes the same setting as **Settings → Menu style**, so the editor's menu changes too.
 - **Player skins** in Co-op, DYOM Legacy and `/dyomlegacy` lets the host configure players 2–4 before inviting them. Guests can choose their own skin while their slot is on Mission default. The actor browser supports GTA models and custom skins from the mission or `legacy/actors/`. Random skins for guests temporarily overrides individual choices. Retries and reconnects keep the resolved skins.
+
+- **From URL** restores audio links alongside **Mission files** for mission music, objectives, cutscenes and 3D sound objects. Preview a link before applying it, even in an unsaved mission.
+- **Snow Mode** replaces map textures without changing the weather or vehicle handling. The Legacy host can enable it for the team, including random missions. Players who rejoin receive the current setting. Textures and mappings come from Iron’s SnowMod 1.0.0.
+- **Settings → Snow Mode** uses an On/Off switch in both editors and defaults to Off. Existing missions retain their snow settings. The Legacy checkbox only applies during Legacy gameplay.
+- **Air traffic** adds background planes without collisions in outdoor missions with traffic enabled and positive car density. Co-op players share the same flight path.
+- **F2 → Camera tools** shares the main menu’s FOV slider. New Freecam shots use that angle and saved frames retain their own.
+
+### Changed
+
+- Mission text has a black drop shadow with 70% opacity. Compact HUD keeps radio names centred and uses the original Shader Model 2 compositor to prevent solid rectangles over the game.
+- Mission intros show the author in smaller light grey text below the title when available.
+- Mission intro titles stay at 85% of their previous default size through cutscenes and gameplay. Text size settings no longer resize them.
+
+- **Play missions** now includes a **My missions** filter next to search. **New** and **Edit** sit above **Play** and **Refresh**. The main menu is one row shorter.
+- Right-click a mission in **Play missions** or **DYOM Legacy** and choose **Delete** to remove it immediately. Escape or clicking outside dismisses the menu. Legacy also recognises administrators in groups with the **Admin** ACL.
+
+- CJ wears a white tank top in the editor and both skin catalogues. New skin 0 outfits and Reset appearance use the white top, jeans and sneakers. Explicit outfits and random Legacy clothing are preserved.
+- Mission objectives, counters, subtitles and cutscene dialogue are 50% larger at the same text setting. Long captions still wrap and shrink to fit.
+- DYOM Legacy gives each CJ player and actor a random build, outfit, hairstyle or hat and optional accessories. Checkpoint retries and co-op reconnects keep the same look.
+- The editor starts on Grove Street at (2488.550, -1668.836, 13.344). The Player tab calls the starting weapon **Main weapon**.
+- Interior arrows move 8 cm up and down every 2.4 seconds. The interaction point stays fixed.
+- **2** toggles Fly mode on foot, freeing **R** for reloading. Fly mode automatically faces the direction of travel and plays `PARACHUTE / FALL_SkyDive_Accel` during normal flight.
 
 ### Fixed
 
@@ -73,6 +95,12 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
   - With a building between them and the player they drive the road route there (A* over GTA's road map) instead of steering straight at the block.
 - **Actor routes:** the actor's game gets the whole route at once, so actors walk through the points without stopping. They used to get one point at a time and stood at each until the server noticed and sent the next.
 
+- Compact HUD draws the HD radar rim separately, adds a sniper icon and fits the full scope ring inside the native sniper mask. When health and ammo are visible, Compact HUD can recover missing weapon icons and clock digits. Menu and cutscene transitions restore temporarily hidden icons before saving HUD visibility.
+- Compact HUD moves the circular radar closer to the left edge, aligns capture regions to whole pixels and uses HD clock digits and fist artwork. The two-texture shader avoids solid blocks in the corners and is skipped in the main menu.
+- Compact HUD keeps district names in one piece on wide screens. During missions, names fit in the lower right and wait for titles and subtitles to clear.
+- Both HUD modes fade GTA audio and 3D sound objects at doorways while mission music and dialogue continue. The radar and status panel keep their compact size. Streamed arrows keep moving beyond 30 metres.
+- Closing a trunk preserves the spectator camera in co-op. Scripted actor and player camera shots account for the character’s head and neck spacing.
+
 ### Tests
 
 - tests/trains.lua: the ride codec; trains drive, replay rides, wait for their race and couple; the editor's preview takes the track nearest the cursor, on either of two tracks.
@@ -80,40 +108,6 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 - New: traffic_spawn (hill spawns, road routes), traffic_state (traffic settings from the current objective), lobby_skin, classic_home, legacy_online. Updated: gamemode_menu (style switch, online browser). Updated: pursuit_drive, actor_queue, actor_sequence.
 - tests/view_settings.lua already fails on main (Compact HUD, line 150); not changed here.
-
-## 0.9.6 - Snow Mode and mission improvements
-
-### Added
-
-- **From URL** restores audio links alongside **Mission files** for mission music, objectives, cutscenes and 3D sound objects. Preview a link before applying it, even in an unsaved mission.
-- **Snow Mode** replaces map textures without changing the weather or vehicle handling. The Legacy host can enable it for the team, including random missions. Players who rejoin receive the current setting. Textures and mappings come from Iron’s SnowMod 1.0.0.
-- **Settings → Snow Mode** uses an On/Off switch in both editors and defaults to Off. Existing missions retain their snow settings. The Legacy checkbox only applies during Legacy gameplay.
-- **Air traffic** adds background planes without collisions in outdoor missions with traffic enabled and positive car density. Co-op players share the same flight path.
-- **F2 → Camera tools** shares the main menu’s FOV slider. New Freecam shots use that angle and saved frames retain their own.
-
-### Changed
-
-- Mission text has a black drop shadow with 70% opacity. Compact HUD keeps radio names centred and uses the original Shader Model 2 compositor to prevent solid rectangles over the game.
-- Mission intros show the author in smaller light grey text below the title when available.
-- Mission intro titles stay at 85% of their previous default size through cutscenes and gameplay. Text size settings no longer resize them.
-
-- **Play missions** now includes a **My missions** filter next to search. **New** and **Edit** sit above **Play** and **Refresh**. The main menu is one row shorter.
-- Right-click a mission in **Play missions** or **DYOM Legacy** and choose **Delete** to remove it immediately. Escape or clicking outside dismisses the menu. Legacy also recognises administrators in groups with the **Admin** ACL.
-
-- CJ wears a white tank top in the editor and both skin catalogues. New skin 0 outfits and Reset appearance use the white top, jeans and sneakers. Explicit outfits and random Legacy clothing are preserved.
-- Mission objectives, counters, subtitles and cutscene dialogue are 50% larger at the same text setting. Long captions still wrap and shrink to fit.
-- DYOM Legacy gives each CJ player and actor a random build, outfit, hairstyle or hat and optional accessories. Checkpoint retries and co-op reconnects keep the same look.
-- The editor starts on Grove Street at (2488.550, -1668.836, 13.344). The Player tab calls the starting weapon **Main weapon**.
-- Interior arrows move 8 cm up and down every 2.4 seconds. The interaction point stays fixed.
-- **2** toggles Fly mode on foot, freeing **R** for reloading. Fly mode automatically faces the direction of travel and plays `PARACHUTE / FALL_SkyDive_Accel` during normal flight.
-
-### Fixed
-
-- Compact HUD draws the HD radar rim separately, adds a sniper icon and fits the full scope ring inside the native sniper mask. When health and ammo are visible, Compact HUD can recover missing weapon icons and clock digits. Menu and cutscene transitions restore temporarily hidden icons before saving HUD visibility.
-- Compact HUD moves the circular radar closer to the left edge, aligns capture regions to whole pixels and uses HD clock digits and fist artwork. The two-texture shader avoids solid blocks in the corners and is skipped in the main menu.
-- Compact HUD keeps district names in one piece on wide screens. During missions, names fit in the lower right and wait for titles and subtitles to clear.
-- Both HUD modes fade GTA audio and 3D sound objects at doorways while mission music and dialogue continue. The radar and status panel keep their compact size. Streamed arrows keep moving beyond 30 metres.
-- Closing a trunk preserves the spectator camera in co-op. Scripted actor and player camera shots account for the character’s head and neck spacing.
 
 ### Removed
 
