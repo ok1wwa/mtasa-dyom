@@ -58,6 +58,9 @@ function getScreenFromWorldPosition() return false end
 local slope = 0
 function getGroundPosition(x,y,z) return z-2.5+slope*x end
 
+local zone = "Downtown"
+function getZoneName() return zone end
+dofile("modules/traffic.lua")
 dofile("client/traffic_paths.lua")
 dofile("client/traffic_ai.lua")
 local P = DyomPaths
@@ -93,9 +96,9 @@ local near = P.nodesInRing("cars",px,py,0,60)
 local _,_,nzz = P.nodePos(near[1])
 localPlayer.z = nzz
 math.randomseed(7)
-local function ask()
+local function ask(kind)
     sent,probes = {},0
-    for _,fn in ipairs(handlers["dyom:trafficFindSpawn"]) do fn(1,"vehicle") end
+    for _,fn in ipairs(handlers["dyom:trafficFindSpawn"]) do fn(1,kind or "vehicle") end
     return sent[1]
 end
 local found = 0
@@ -121,6 +124,39 @@ for _=1,10 do
     if s then assert(s[5] < startZ-1.2+0.35+k*2.6+0.01,"not on top of what hangs over the road") end
 end
 overhead = false
+
+for _,kind in ipairs({"vehicle","ped"}) do
+    for _,blocked in ipairs({"Los Santos International","Easter Bay Airport","Las Venturas Airport",
+        "Verdant Meadows","Restricted Area","Back o Beyond","Shady Creeks","Shady Cabin",
+        "Leafy Hollow","Mount Chiliad","The Panopticon","Fern Ridge"}) do
+        zone = blocked
+        assert(not ask(kind),kind.." in "..zone)
+        assert(probes == 0,"no terrain checks inside "..zone)
+    end
+    zone = "Angel Pine"
+    local foundSpot = false
+    for _=1,10 do if ask(kind) then foundSpot = true; break end end
+    assert(foundSpot,kind.." should still spawn in towns")
+end
+
+-- Los Santos International ends at y=-2179. Keep the adjacent streets open
+-- even when the host stands just inside the airport.
+localPlayer.x,localPlayer.y,localPlayer.z = 1600,-2180,14
+function getZoneName(x,y,z)
+    if y <= -2179 then return "Los Santos International" end
+    return "Verdant Bluffs"
+end
+for _,kind in ipairs({"vehicle","ped"}) do
+    local count = 0
+    for _=1,30 do
+        local point = ask(kind)
+        if point then
+            assert(point[4] > -2179,"spawn crossed the airport boundary")
+            count = count+1
+        end
+    end
+    assert(count > 0,"no "..kind.." on neighboring streets")
+end
 
 -- road routes for drivers who cannot see their target: across a district in a few milliseconds
 local t0 = os.clock()

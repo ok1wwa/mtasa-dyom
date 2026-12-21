@@ -9,6 +9,26 @@ T.OBJECTIVE_TYPES = {
     setTraffic = true,
 }
 
+-- MTA's named zones keep nearby towns and the rest of each county open.
+local excludedSpawnZones = {
+    ["Los Santos International"] = true,
+    ["Easter Bay Airport"] = true,
+    ["Las Venturas Airport"] = true,
+    ["Verdant Meadows"] = true,
+    ["Restricted Area"] = true, -- Area 69 airfield
+    ["Back o Beyond"] = true,
+    ["Shady Creeks"] = true,
+    ["Shady Cabin"] = true,
+    ["Leafy Hollow"] = true,
+    ["Mount Chiliad"] = true,
+    ["The Panopticon"] = true,
+    ["Fern Ridge"] = true,
+}
+
+function T.isSpawnAllowed(x, y, z)
+    return not excludedSpawnZones[getZoneName(x, y, z)]
+end
+
 -- Civilian traffic vehicle models & driver skins (used when spawning in private mission dimensions)
 T.CAR_MODELS = {
     400, 401, 404, 405, 410, 412, 418, 419, 420, 421, 422, 426,

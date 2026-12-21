@@ -37,6 +37,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixed
 
+- Ambient cars and pedestrians no longer spawn in named forest and airport zones during missions. Nearby streets remain active, and existing traffic can still travel into these areas.
+
 - AI drivers wait for passengers boarding their vehicle in Legacy and standard missions. Consecutive Enter vehicle objectives keep each car waiting for its own actors. Recorded routes pause during boarding.
 
 - Legacy Enter Car (-4) now uses the same approach and door animations for enemies and allies. Sit in Car (-6) still starts seated. Standard Enter vehicle objectives default to walking when the approach is unspecified. Explicit teleport settings are preserved.

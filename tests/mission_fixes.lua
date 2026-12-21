@@ -11,6 +11,7 @@ function destroyElement(e) e.destroyed=true end
 function getElementType(e) return e.kind or "player" end
 function getElementDimension() return 101 end
 function getElementInterior() return 0 end
+function getZoneName() return "Red County" end
 function getElementAlpha() return 255 end
 function getElementData(e,k) return e[k] end
 function setElementData(e,k,v) e[k]=v end

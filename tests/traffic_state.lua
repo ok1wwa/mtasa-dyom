@@ -19,10 +19,11 @@ function isPedDead() return false end
 function getResourceFromName() return false end
 function getElementPosition(e) return e.x,0,0 end
 local flight,elapsed,recipients
-local requests,vehicleRequest = {},nil
+local requests,vehicleRequest,pedRequest = {}
 function triggerClientEvent(players,event,_,id,kind)
     if event=="dyom:flight" then flight,elapsed,recipients=id,kind,players end
     if event=="dyom:trafficFindSpawn" and kind=="vehicle" then vehicleRequest=id end
+    if event=="dyom:trafficFindSpawn" and kind=="ped" then pedRequest=id end
     if event=="dyom:trafficFindSpawn" then requests[#requests+1]=kind end
 end
 dofile("modules/traffic.lua")
@@ -60,4 +61,17 @@ traffic(5,"")
 function getTickCount() return 9000 end
 triggerClientEvent(host,"dyom:started",resourceRoot,host,{guest})
 traffic(1,"vehicle,ped")
+-- A host can report a blocked point even when the host itself is outside the zone.
+source,client = resourceRoot,host
+local checked = false
+function getZoneName(x,y,z)
+    assert(x==1500 and y==-2500 and z==13)
+    checked = true
+    return "Los Santos International"
+end
+events["dyom:trafficSpawnPoint"](vehicleRequest,1500,-2500,13,0,1,2,1)
+assert(checked,"server validates the proposed vehicle spawn")
+checked = false
+events["dyom:trafficSpawnPoint"](pedRequest,1500,-2500,13,0,1,2,0)
+assert(checked,"server validates the proposed pedestrian spawn")
 print("Traffic settings hold from their objective on, also for runs started past them.")

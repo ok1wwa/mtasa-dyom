@@ -78,6 +78,8 @@ end
 -- steeper than about 25 degrees is not used. Returns the height to send (the server adds 0.65), or nil.
 local SPAWN_HALF_LENGTH = 2.6
 local function spawnHeight(x, y, z, dx, dy)
+    -- Skip all three road probes in excluded zones. The server checks the adjusted height.
+    if not DyomTraffic.isSpawnAllowed(x, y, z) then return nil end
     local len = sqrt(dx * dx + dy * dy)
     if len < 1e-3 then return z end
     dx, dy = dx / len, dy / len
@@ -139,7 +141,8 @@ addEventHandler("dyom:trafficFindSpawn", resourceRoot, function(reqId, kind)
                     local sx, sy = ax + (bx - ax) * t, ay + (by - ay) * t
                     local onScreen = getScreenFromWorldPosition(sx, sy, az + 1.0)
                     local dist = sqrt((px - sx) ^ 2 + (py - sy) ^ 2)
-                    if (not onScreen or dist >= 60) and not P.pointOnRoad(sx, sy) then
+                    if (not onScreen or dist >= 60) and DyomTraffic.isSpawnAllowed(sx, sy, az)
+                        and not P.pointOnRoad(sx, sy) then
                         triggerServerEvent("dyom:trafficSpawnPoint", resourceRoot, reqId, sx, sy, az,
                             headingOf(bx - ax, by - ay), a, b, 0)
                         return

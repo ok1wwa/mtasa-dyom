@@ -222,7 +222,7 @@ DyomGame.on("dyom:trafficSpawnPoint", resourceRoot, function(reqId, sx, sy, sz, 
     if not s or req.session ~= s or s.testDisabled or not s.enabled or not s.dim or getTickCount() > req.expires then return end
     if client ~= s.host or #trafficPlayers(s)==0 then return end
     sx, sy, sz, rot = tonumber(sx), tonumber(sy), tonumber(sz), tonumber(rot) or 0
-    if not (sx and sy and sz) then return end
+    if not (sx and sy and sz) or not T.isSpawnAllowed(sx, sy, sz) then return end
 
     if req.kind == "vehicle" then
         local maxCars = math.floor(clamp(s.carDensity, 0, 2.0) * 8 + 0.5)
