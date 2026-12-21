@@ -5,7 +5,7 @@ function setPedAnimation() return true end
 dofile("server/server_ped_sync.lua")
 dofile("server/server_vehicle_exit.lua")
 local host,car,now={},{},1000
-local s={dim=0,assignedCars={},player=host,followBoard={},followPassengers={},actorActions={},peds={},m={peds={}}}
+local s={dim=0,enteredVehicles={},assignedCars={},player=host,followBoard={},followPassengers={},actorActions={},peds={},m={peds={}}}
 DyomCore.running[host]=s
 function getTickCount() return now end
 function getElementData(e,k) return e[k] end

@@ -59,10 +59,56 @@ s=DyomCore.running[solo]
 local car={dim=s.dim,x=20}
 s.vehs[1]=car
 timers[1200]()
-solo.car=car
+solo.car,solo.seat,car[1]=car,1,solo
+timers[150]()
+assert(not status[1]:find("Done"))
+source=car
+events.onVehicleEnter(solo,1)
 timers[150]()
 assert(s.idx==1 and status[1]:find("Done") and not status[2]:find("Done"))
-solo.car,solo.x=nil,70
+removePedFromVehicle(solo)
+solo.x=70
 timers[150]()
 assert(s.idx==2)
 print("Checkpoint combined with vehicle entry passed.")
+
+-- Both the Legacy importer and native missions use the driver-only enter objective.
+function getVehicleController(vehicle) return vehicle[0] end
+function getElementData() return false end
+function getMarkerType() return "arrow" end
+for _,legacy in ipairs({false,true}) do
+    local player={name=legacy and "Legacy" or "Native"}
+    m.legacy=legacy
+    m.objectives={{type="enter",target=1,timeLimit=0,stay=true,driveby=true},
+        {type="deliver",target=1,timeLimit=0,marker="invisible",x=20,y=0,z=0,size=3,interior=0},
+        {type="countdown",timeLimit=0,seconds=10}}
+    DyomCore.startForLobby(player,m,false)
+    s=DyomCore.running[player]
+    local target={dim=s.dim,x=20}
+    s.vehs[1]=target
+    timers[1200]()
+    source=target
+    warpPedIntoVehicle(player,target,1)
+    events.onVehicleEnter(player,1)
+    timers[150]()
+    assert(s.idx==1,"passenger counted as driver")
+    removePedFromVehicle(player)
+    for attempt=1,2 do
+        -- MTA already reports the controller and seat while opening the door.
+        player.car,player.seat,target[0]=target,0,player
+        events.onVehicleStartEnter(player,0)
+        timers[150]()
+        assert(s.idx==1 and not player.driveby and not s.vehicleRules)
+        if attempt==1 then
+            player.car,player.seat,target[0]=nil,nil,nil
+            timers[150]()
+            assert(s.idx==1,"cancelled entry advanced the mission")
+        end
+    end
+    events.onVehicleEnter(player,0)
+    timers[150]()
+    assert(s.idx==2 and player.driveby and s.vehicleRules[player].stay)
+    timers[150]()
+    assert(s.idx==3,"confirmed driver lost across objectives")
+end
+print("Native and Legacy driver entry, cancellation and vehicle rules passed.")

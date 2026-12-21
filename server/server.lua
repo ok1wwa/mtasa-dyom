@@ -1607,7 +1607,22 @@ local function advanceVehicleRoute(s,vehicle,route)
     if not getElementData(vehicle,"dyom:vehiclePath") then stopVehicleRoute(s,vehicle) end
 end
 
-addEventHandler("onVehicleStartEnter",root,function()
+-- MTA reserves the seat while the door is opening. Only onVehicleEnter confirms
+-- a completed entry (including warps). Keep it across objectives within this run.
+function DyomCore.seatedIn(s,player,vehicle,requiredSeat)
+    if s.enteredVehicles[player] ~= vehicle or getPedOccupiedVehicle(player) ~= vehicle then return false end
+    local seat = getPedOccupiedVehicleSeat(player)
+    return seat and (not requiredSeat or seat == requiredSeat) and getVehicleOccupant(vehicle,seat) == player
+end
+
+addEventHandler("onVehicleEnter",root,function(player)
+    local s = busy(player)
+    if s then s.enteredVehicles[player] = source end
+end)
+
+addEventHandler("onVehicleStartEnter",root,function(player)
+    local s = busy(player)
+    if s then s.enteredVehicles[player] = nil end
     if getElementData(source,"dyom:airHold") then
         removeElementData(source,"dyom:airHold")
         setElementFrozen(source,false)
@@ -2503,7 +2518,7 @@ local function startParallel(s,o,mark,destination)
                 elseif action == "reach" or action == "enter" then
                     eachParticipant(s,function(player)
                         if not task.done and activeMember(s,player)
-                            and (action == "enter" and getPedOccupiedVehicle(player) == element
+                            and (action == "enter" and DyomCore.seatedIn(s,player,element)
                                 or action == "reach" and nearby(player,element)) then complete(task) end
                     end)
                 end
@@ -2943,7 +2958,7 @@ function beginObjective(s)
         monitor(s,o,function()
             if not liveVehicle() then return false end
             local driver = getVehicleController(car)
-            if not activeMember(s,driver) then return false end
+            if not activeMember(s,driver) or not DyomCore.seatedIn(s,driver,car,0) then return false end
             watchVehicle(s,o,car,kind == "enter",driver)
             return kind == "enter" or atDestination(s,car,o)
         end)
@@ -4020,7 +4035,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
     local s = {snowMode=D.snowEnabled(m.snowMode,m.legacy,legacySnow[p]),
         legacy=m.legacy,player=p,m=m,package=package or Packages.prepare(m,guestSkins),dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
         members=participants,playerNumbers=playerNumbers,assignedCars={},guestPrevious=guestPrevious or {},guestSkins=guestSkins or {},
-        hidden={},movementTick={},downed={},pickupDrops={},
+        hidden={},enteredVehicles={},movementTick={},downed={},pickupDrops={},
         personalPickups=#participants > 0 or (point and point.personalPickups),pickupPointers={},followBoard={},followPassengers={},
         moneyNet=point and point.moneyNet or 0,items={},rescues={},env=point and copyFields(point.env) or {weather=m.weather,hour=m.hour,minute=m.player.minute},
         all={},cur={},timers={},objTimers={},peds={},vehs={},pickups={},collected={},routeDrivers={},vehicleRoutes={},actorActions={},alerted={},groupNow={},
@@ -4162,6 +4177,7 @@ end)
 
 addEventHandler("onVehicleExit",root,function(player)
     local s = busy(player)
+    if s and s.enteredVehicles[player] == source then s.enteredVehicles[player] = nil end
     if s and s.assignedCars[player] == source and not (s.parked and s.parked[player]) then
         s.assignedCars[player] = nil
     end
