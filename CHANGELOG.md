@@ -7,6 +7,13 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Added
 
+- **Carrec** records tank cannon fire and aircraft weapons. Other recorded vehicles follow their routes in sync while you record. Press **G** to preview an unsaved take alongside those routes.
+- **Exit vehicle** lets an actor leave immediately or after a delay in an action sequence.
+- **Parallel objectives** can use two checkpoints with separate coordinates and interiors.
+- The editor context menu lists objectives for **Spawn at objective** and **Hide after objective**.
+- In Developer Tools Freecam, press **H** to show or hide the HUD, chat and camera guides.
+- The Legacy lobby shows who has joined and who still has an invitation pending.
+
 - **Weapon pick-ups** now show the same golden glow as items in the trunk. When several weapons are nearby, the glow shows which one pressing **TAB** will pick up.
 - **Editor → Settings → World → Show mission time on completion** displays the elapsed time below **Mission passed** in the same font and colour as the mission author's name. The author can turn it on for everyone, even in missions without a timer.
 - In **Add objective**, select a name to see what the objective does and which options you can set. The description appears below the list.
@@ -46,6 +53,15 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Changed
 
+- **Replays → Auto-record** is off by default. Enable it to record missions.
+- Compact name tags replace the default overhead display and prevent duplicate health bars.
+- The Legacy menu pairs **Play** with **Refresh**, **Invite** with **Player skins** and **Browse online** with **Random online**.
+- The editor groups Snow Mode, mission completion time and waypoint guides under **Settings → World**. Player and Settings fields use consistent label spacing. Clothing controls are dimmed for actors who do not use CJ's skin.
+- The server hides mission list entries whose files are missing. If registration lacks permission to create accounts, the console explains how to grant it.
+- **F3** tests a mission and **F4** exits or returns to the editor by default. Press **1** to switch between movement and cursor control while keeping the editor visible. Existing bindings take priority.
+- Fly mode and No clip now support speeds up to 100 m/s. The default remains 18 m/s.
+- **Settings → Sounds** lets you adjust or mute each built-in effect separately.
+
 - Mission text has a black drop shadow with 70% opacity. Compact HUD keeps radio names centred and uses the original Shader Model 2 compositor to prevent solid rectangles over the game.
 - Mission intros show the author in smaller light grey text below the title when available.
 - Mission intro titles stay at 85% of their previous default size through cutscenes and gameplay. Text size settings no longer resize them.
@@ -61,6 +77,13 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - **2** toggles Fly mode on foot, freeing **R** for reloading. Fly mode automatically faces the direction of travel and plays `PARACHUTE / FALL_SkyDive_Accel` during normal flight.
 
 ### Fixed
+
+- Vehicle entry objectives wait for the player to occupy the required seat. Cancelling entry or taking a passenger seat when the driver is required no longer advances the mission. Legacy **Leave car** retries failed exits and waits for the required players to get out.
+- Saved replays restore custom player and actor skins, weapon variants and mission vehicle models, including in co-op. Missing character models fall back to GTA skins. Helicopters no longer play car ignition and engine sounds.
+- Carrec keeps custom vehicle models during recording.
+- Custom weapon models carry over from pick-ups and vehicle trunks. Editor previews respect object collision settings.
+- Legacy invitations work from the editor. Cutscene dialogue and its outline wrap together.
+- LSPD doorway markers line up with the entrances. After an interior transition, players are lifted onto the floor once it loads.
 
 - Ambient cars and pedestrians no longer spawn in named forest and airport zones during missions. Nearby streets remain active, and existing traffic can still travel into these areas.
 
@@ -102,6 +125,29 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Both HUD modes fade GTA audio and 3D sound objects at doorways while mission music and dialogue continue. The radar and status panel keep their compact size. Streamed arrows keep moving beyond 30 metres.
 - Closing a trunk preserves the spectator camera in co-op. Scripted actor and player camera shots account for the character’s head and neck spacing.
 
+### View settings
+
+- Gameplay field of view (70–120°) and Compact HUD are now available only in the main menu settings. Both preferences are saved locally.
+
+### Compact HUD
+
+- Increased the compact HUD and radar size by 17.5%. The radar keeps GTA’s original left and bottom margins. Opening chat keeps the HUD at the same size and position.
+- Improved edge filtering to reduce bright outlines around icons, bars and text. Full-screen overlays keep their original scale while aiming.
+- Vehicle names now appear above the speedometer in a single line that fits the screen. Long names no longer split across the screen on ultrawide displays.
+
+### GTA audio
+
+- The camera now returns immediately when spawning, spectating or leaving a mission, avoiding a timed fade of GTA audio.
+- Run `/dyomsfx` to check the GENRL and FEET archives and count world sound events for five seconds. Use `/dyomsfx reset` to restore the client’s default world and ambient sound filters before testing.
+
+### Mission feedback
+
+- **Set respawn** plays a fixed checkpoint sound at 50% volume for everyone in the mission. The sound finishes even when the next objective starts immediately.
+- Editor, mission completion and replay effects now play at 50% volume. Objective sounds, cutscenes and 3D sound objects default to 50% and keep saved volume settings.
+- Objective text now appears at the bottom centre in the same style as **Timeout** messages. Long text wraps automatically and chat stays visible. Timers and counters sit beneath the GTA status display.
+- Area names fade in at the lower right when you enter a district, unless GTA already displays them. The mission title and subtitles take priority.
+- In solo and co-op, the mission name appears in the lower-right corner for six seconds at the start of play. The gold Pricedown title scales to fit long names and sits above cutscene dialogue and black bars.
+- **Set respawn** and checkpoints with **Set respawn on completion** now show “Checkpoint set!” in the centre of each player's screen for two seconds. This replaces the chat message.
 ### Tests
 
 - tests/trains.lua: the ride codec; trains drive, replay rides, wait for their race and couple; the editor's preview takes the track nearest the cursor, on either of two tracks.
@@ -238,30 +284,11 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Sign in or register over 14 moving panoramas. The centered Polish and English menus hide chat, show the running version below Log out and can remember the username. High city shots keep clouds and fog clear of the skyline.
 - Browse Play missions, My missions and DYOM Legacy from the main menu. Co-op and Replays have dedicated pages. Replay playback takes over the panorama camera and restores it on exit.
 - Random Online shows download progress, attempts and errors in Legacy and the co-op lobby. Duplicate requests are blocked during loading and a timeout allows a retry.
-- Gameplay field of view (70–120°) and Compact HUD are now available only in the main menu settings. Both preferences are saved locally.
-- Settings saves mission text size, Modern or Classic editor style and five shortcuts locally. Defaults are F1 for the main menu, F2 for Developer Tools, U for the editor menu, F3 to test and F4 to exit a mission or return to the editor after a test. Returning to the menu during play requires a second press within eight seconds.
-- Press **1** on the number row to switch between movement and the cursor while keeping the editor visible. In Classic, **1** toggles mouse control. Existing bindings take priority.
-- Added click and hover sounds. Settings → Sounds gives each built-in effect a volume slider (0–100%, default 50%) and a separate mute switch. Cutscene transitions fade the picture without changing GTA sound levels.
-
-### Compact HUD
-
-- Increased the compact HUD and radar size by 17.5%. The radar keeps GTA’s original left and bottom margins. Opening chat keeps the HUD at the same size and position.
-- Improved edge filtering to reduce bright outlines around icons, bars and text. Full-screen overlays keep their original scale while aiming.
-- Vehicle names now appear above the speedometer in a single line that fits the screen. Long names no longer split across the screen on ultrawide displays.
-
-### GTA audio
-
-- The camera now returns immediately when spawning, spectating or leaving a mission, avoiding a timed fade of GTA audio.
-- Run `/dyomsfx` to check the GENRL and FEET archives and count world sound events for five seconds. Use `/dyomsfx reset` to restore the client’s default world and ambient sound filters before testing.
+- Settings saves mission text size, Modern or Classic editor style and five shortcuts locally. Defaults are F1 for the main menu, F2 for Developer Tools, U for the editor menu, F5 to test and F6 to exit. Returning to the menu during play requires a second press within eight seconds.
+- Added click and hover sounds. Cutscene transitions fade the picture without changing GTA sound levels.
 
 ### Mission creation
 
-- **Set respawn** plays a fixed checkpoint sound at 50% volume for everyone in the mission. The sound finishes even when the next objective starts immediately.
-- Editor, mission completion and replay effects now play at 50% volume. Objective sounds, cutscenes and 3D sound objects default to 50% and keep saved volume settings.
-- Objective text now appears at the bottom centre in the same style as **Timeout** messages. Long text wraps automatically and chat stays visible. Timers and counters sit beneath the GTA status display.
-- Area names fade in at the lower right when you enter a district, unless GTA already displays them. The mission title and subtitles take priority.
-- In solo and co-op, the mission name appears in the lower-right corner for six seconds at the start of play. The gold Pricedown title scales to fit long names and sits above cutscene dialogue and black bars.
-- **Set respawn** and checkpoints with **Set respawn on completion** now show “Checkpoint set!” in the centre of each player's screen for two seconds. This replaces the chat message.
 - Fixed **Fade in at start** for consecutive cutscenes. Each shot now follows its own setting. The 0.6-second fade starts when the map is ready or preview audio finishes loading. With the option off, the picture appears immediately after loading.
 - The objective picker separates Original and Optional categories. **Key input** accepts a key or a case-insensitive sequence of 1–16 letters with optional hints and a time limit. One co-op player can complete it for the team.
 - Both editor styles let you dress actors who use CJ’s skin (ID 0). You can preview each actor’s outfit in the editor. The mission saves the outfit and applies it whenever the actor spawns.
@@ -279,7 +306,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 - F2 opens the tools while editing or testing a solo draft. Freecam and Jetpack moved here. Teleport by map or coordinates, save eight locations and eight camera frames, and turn a frame into a cutscene.
 - Preview world settings and traffic, try temporary vehicles and inspect IDs, routes, trigger zones and coordinates. Skip or restart objectives during solo draft tests. Drag the tools and Debug HUD independently and save their positions locally.
-- R toggles Fly mode. Fly and No clip follow camera pitch and share the **Flight speed** slider. Its maximum increased from 50 to 100 m/s. The default stays at 18 m/s and existing settings are preserved per account and server. Shift respects the new limit. Flight protection and landing assistance work independently of manual God mode. Active No clip still passes through surfaces.
+- R toggles Fly mode. Fly and No clip follow camera pitch and share a 1–50 m/s slider saved per account and server. Shift respects the speed limit. Flight protection and landing assistance work independently of manual God mode. Active No clip still passes through surfaces.
 
 ## 0.9.4 - Mission Assets
 
