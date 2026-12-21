@@ -123,6 +123,7 @@ end
 function setPedDoingGangDriveby(p,on) p.driveby = on end
 function removePedFromVehicle(p)
     assert(p.car == car and p.driveby == false)
+    if p.exitBlocked then return false end
     p.car = nil
     return true
 end
@@ -147,7 +148,11 @@ for _,p in ipairs(s.peds) do
     update(s,p,s.actorActions[p],5000)
     update(s,p,s.actorActions[p],5999)
     assert(p.car and p.driveby)
+    p.exitBlocked=true
     update(s,p,s.actorActions[p],6000)
+    assert(p.car==car and s.actorActions[p].current.kind=="exitVehicle" and not leaving[p])
+    p.exitBlocked=false
+    update(s,p,s.actorActions[p],6050)
     update(s,p,s.actorActions[p],6500)
     assert(not p.car and not p.driveby and leaving[p]==p.seat and s.actorActions[p].index==1)
     leaving[p]=nil

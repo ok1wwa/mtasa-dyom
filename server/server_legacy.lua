@@ -1603,10 +1603,27 @@ end
 DyomLegacy.objective.legacySeat = function(s,o,p)
     local function done() DyomCore.after(s,150,function() DyomCore.advance(p) end,s.objTimers) end
     if o.seatAction == 0 then
-        for _,player in ipairs({p,unpack(s.members or {})}) do
-            if isElement(player) and isPedInVehicle(player) then removePedFromVehicle(player) end
+        -- Retry only unfinished exits. A player who has since boarded another
+        -- vehicle should not be pulled out while waiting for a teammate.
+        local pending = {}
+        local function leave(player,vehicle)
+            removePedFromVehicle(player)
+            pending[player] = getPedOccupiedVehicle(player) == vehicle and vehicle or nil
         end
-        return done()
+        DyomCore.eachParticipant(s,function(player)
+            local vehicle = isElement(player) and getPedOccupiedVehicle(player)
+            if vehicle then leave(player,vehicle) end
+        end)
+        return DyomCore.monitor(s,o,function()
+            for player,vehicle in pairs(pending) do
+                if DyomCore.active(s,player) and getPedOccupiedVehicle(player) == vehicle then
+                    leave(player,vehicle)
+                else
+                    pending[player] = nil
+                end
+            end
+            return not next(pending)
+        end)
     end
     local x,y,z = getElementPosition(p)
     local best,range,bestId

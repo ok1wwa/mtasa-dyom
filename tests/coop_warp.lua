@@ -202,6 +202,33 @@ timers[250]()
 assert(full[0]==npcDriver and routed==full)
 print("Legacy Telecar, nearest-car seating, NPC reservations and route start passed.")
 
+-- A failed forced exit must not let the next objective start with a guest still seated.
+do
+    local host,guest={name="Exit host"},{name="Exit guest"}
+    invite(host,guest)
+    local m=mission(warp(nil,1,0),{type="legacySeat",seatAction=0,timeLimit=0})
+    m.legacy,m.legacyInfo=true,{routes={},chase={},enter={}}
+    local car={}
+    local run=start(host,m,{car})
+    warpPedIntoVehicle(guest,car,1)
+    local remove=removePedFromVehicle
+    function removePedFromVehicle(player)
+        if player==guest then return false end
+        return remove(player)
+    end
+    timers[150]()
+    assert(run.idx==2 and not host.car and guest.car==car)
+    local check=timers[150]
+    check()
+    assert(run.idx==2,"advanced before the guest left")
+    removePedFromVehicle=remove
+    check()
+    assert(run.idx==3 and not guest.car)
+    check()
+    assert(run.idx==3,"stale exit check advanced twice")
+end
+print("Legacy Leave car waits for all exits and retries failed removal.")
+
 -- Wait for the correct participants in this run, even on stale, duplicate or
 -- out-of-order acknowledgements.
 local leader,guest={name="Leader"},{name="Guest"}
