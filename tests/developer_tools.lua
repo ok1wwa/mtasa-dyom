@@ -134,8 +134,17 @@ local function exercise(w,h,pl)
     assert(not T.isOpen())
     emit("dyom:screen","menu","Test","Home",22003)
     emit("dyom:screen","editor")
+    emit("onClientKey","F11",true)
+    assert(mapVisible and cursor and not visible)
+    emit("onClientKey","escape",true)
+    assert(not mapVisible and visible and cursor)
     T.toggle()
     assert(not visible and cursor)
+    emit("onClientKey","F11",true)
+    assert(mapVisible and cursor)
+    emit("onClientKey","F11",true)
+    assert(not mapVisible and visible and cursor)
+    T.toggle()
     -- The title follows the cursor, stays on screen and does not activate a row.
     local function drag(from,toX,toY,cancel)
         keys.mouse1=true
@@ -204,17 +213,18 @@ local function exercise(w,h,pl)
     assert(not visible and not cursor and not T.isOpen())
     isChatBoxInputActive=yes
     cancelled=false
-    emit("onClientKey","f11",true)
+    emit("onClientKey","F11",true)
     assert(not cancelled and not mapVisible and not cursor)
     isChatBoxInputActive=no
-    for _,key in ipairs({"f11","escape"}) do
-        emit("onClientKey","f11",true)
-        emit("onClientKey","f11",false)
+    for _,key in ipairs({"F11","f11","escape"}) do
+        cancelled=false
+        emit("onClientKey","F11",true)
+        emit("onClientKey","F11",false)
         assert(cancelled and mapVisible and cursor and T.isOpen())
         emit("onClientKey",key,true)
         assert(not mapVisible and not cursor and not T.isOpen())
     end
-    emit("onClientKey","f11",true)
+    emit("onClientKey","F11",true)
     emit("onClientClick","left","down",w*0.25,h*0.75)
     now=now+350; draw()
     assert(sent[1]=="teleport" and sent[2]==-1500 and sent[3]==-1500 and sent[4]==81.2)

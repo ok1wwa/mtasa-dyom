@@ -478,11 +478,17 @@ addEventHandler("onClientClick",root,function(button,state,x,y)
 end)
 addEventHandler("onClientKey",root,function(key,down)
     if not down then return end
+    -- MTA reports function keys as "F11" in onClientKey.
+    if key=="F11" then key="f11" end
     if not T.isOpen() then
         if key~="f11" or toolsBlocked() or dyomCameraBusy() or isPlayerMapVisible()
-            or isCursorShowing() or guiGetVisible(L.window) or isPedInVehicle(localPlayer)
+            or isPedInVehicle(localPlayer)
             or (dyomInputUses and dyomInputUses(key)) then return end
+        local editorVisible=not A.testing() and guiGetVisible(L.window)
+        if isCursorShowing() and not editorVisible then return end
         cancelEvent()
+        previous=editorVisible
+        if previous then L.setVisible(false) end
         return openMap()
     end
     if not map and isMTAWindowActive() then return end

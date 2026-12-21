@@ -9,7 +9,7 @@ local running = {}   -- [player] = mission state
 local guests = {} -- host sessions alone own the objective timers
 local MAX_GUESTS = 3
 local Assets = {sequence=0,ticket=0,returning={}}
-local freeGlue = {}   -- [player] = vehicle the player glued themselves to (key J, see dyom:vehicleGlue)
+local freeGlue = {}   -- [player] = vehicle the player glued themselves to (key G, see dyom:vehicleGlue)
 local INVITE_TIMEOUT_MS = 60000
 local invitations, lobbies = {}, {}
 local inviteId = 0
@@ -4458,7 +4458,7 @@ DyomGame.on("dyom:vehicleGlue",resourceRoot,function(vehicle)
     local _,_,vrz = getElementRotation(vehicle)
     if attachElements(p,vehicle,ox,oy,oz,0,0,prz-vrz) then
         freeGlue[p] = vehicle
-        msg(p,"Glued to the vehicle. Press J again to let go.")
+        msg(p,"Glued to the vehicle. Press G again to let go.")
     end
 end)
 addEventHandler("onPlayerQuit",root,function() freeGlue[source] = nil end)
