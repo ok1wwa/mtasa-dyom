@@ -36,6 +36,8 @@
  <script src="server/server_vehicle_exit.lua" type="server" />
  <script src="server/server_vehicle_water.lua" type="server" />
  <script src="server/server_trains.lua" type="server" />
+ <script src="server/server_pov.lua" type="server" />
+ <script src="server/server_race.lua" type="server" />
  <script src="server/server_coop_combat.lua" type="server" />
  <script src="server/server_objects.lua" type="server" />
  <script src="server/server_wanted.lua" type="server" />
@@ -185,6 +187,8 @@
  <script src="client/anim_sync.lua" type="client" />
  <script src="client/ped_acts.lua" type="client" />
  <script src="client/cutscene.lua" type="client" />
+ <script src="client/pov.lua" type="client" />
+ <script src="client/race.lua" type="client" />
  <script src="client/audio.lua" type="client" />
  <script src="client/music.lua" type="client" />
  <script src="client/phone.lua" type="client" />

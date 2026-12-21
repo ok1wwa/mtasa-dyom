@@ -85,10 +85,10 @@ local objectiveCategories = {
     {name="Original: Vehicles",label="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true}},
     {name="Original: Wanted",label="Police",types=DyomWanted.OBJECTIVE_TYPES},
     {name="Original: Traffic",label="Traffic",types=DyomTraffic.OBJECTIVE_TYPES},
-    {name="Optional: Events",label="Events",types={parallel=true,keyInput=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true,picture=true}},
+    {name="Optional: Events",label="Events",types={parallel=true,keyInput=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true,picture=true,pov=true,povOff=true}},
     {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true,pager=true,playerRoute=true,gunner=true}},
     {name="Optional: Actors",label="Actors",types={photoDeadActor=true,stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
-    {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true}},
+    {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true,race=true}},
     {name="Optional: Objects",label="Objects",types=O.OBJECTIVE_TYPES},
 }
 
@@ -545,7 +545,7 @@ local function objectivePoint(o)
         return position
     end
     if D.positions[o.type] then return o end
-    if o.type == "playerRoute" then
+    if o.type == "playerRoute" or o.type == "race" then
         local points = D.waypoints(o.path or "")
         if points and points[1] then return {x=points[1][1],y=points[1][2],z=points[1][3]} end
     end
@@ -719,6 +719,15 @@ function rebuildPreview()
             addWaypointRoute(o,o.path,actor and actor.interior,"Sequence "..i,o.task=="patrol" and o.patrolLoop~=false)
         elseif o.type == "playerRoute" and o.path and o.path ~= "" then
             addWaypointRoute(o,o.path,M.start and M.start.int,"Player route "..i,false)
+        elseif o.type == "race" and o.path and o.path ~= "" then
+            addWaypointRoute(o,o.path,M.start and M.start.int,"Race "..i,(o.laps or 1)>1)
+        elseif o.type == "pov" then
+            -- the camera of the point of view, above its spot
+            local camera = add(createObject(cutsceneCameraModel,o.x,o.y,o.z+(o.povHeight or 4)),o.interior)
+            if camera then
+                setElementCollisionsEnabled(camera,false)
+                setElementFrozen(camera,true)
+            end
         elseif o.type == "vehicleRoute" and o.routeAction == "drive" then
             local vehicle = M.vehicles[o.target]
             addWaypointRoute(o,o.drivePath,vehicle and vehicle.interior,"Drive route "..i,o.routeLoop)
@@ -1539,6 +1548,14 @@ local function addObjective(kind)
         if #ids>1 and #list<=120 then o.actors=list end
     end
     if D.positions[kind] then return setTool(kind,o,anchor) end
+    if kind == "race" then
+        -- rivals: the selected actors; then place the checkpoints
+        local ids=layout.rowSelection(layout.actors)
+        local list=table.concat(ids,",")
+        if #list<=120 then o.rivals=list end
+        insertObjective(o,anchor)
+        return beginWaypoints(o,"path",nil)
+    end
     insertObjective(o,anchor)
 end
 
@@ -2959,12 +2976,12 @@ local function buildGui()
             if not car or not D.canDriveRoute(car.model) then return say("Select a supported road vehicle in the objective.") end
             return beginWaypoints(row,"drivePath",car)
         end
-        if row and row.type == "playerRoute" then
+        if row and (row.type == "playerRoute" or row.type == "race") then
             if row.path and row.path ~= "" and not D.waypoints(row.path) then return say("This route has invalid waypoint data.") end
             return beginWaypoints(row,"path",nil)
         end
         if not row or row.type ~= "actorTask" or (row.task ~= "patrol" and row.task ~= "move") then
-            return say("Select a Drive route, Player route or a Sequence with patrol or move.")
+            return say("Select a Drive route, Player route, Race or a Sequence with patrol or move.")
         end
         if row.path and row.path ~= "" and not D.waypoints(row.path) then
             return say("This Sequence has invalid waypoint data.")
@@ -3919,12 +3936,12 @@ DyomEditorApi = {
             if not car or not D.canDriveRoute(car.model) then return say("Select a supported road vehicle in the objective.") end
             return beginWaypoints(row,"drivePath",car)
         end
-        if row and row.type == "playerRoute" then
+        if row and (row.type == "playerRoute" or row.type == "race") then
             if row.path and row.path ~= "" and not D.waypoints(row.path) then return say("This route has invalid waypoint data.") end
             return beginWaypoints(row,"path",nil)
         end
         if not row or row.type ~= "actorTask" or (row.task ~= "patrol" and row.task ~= "move") then
-            return say("Select a Drive route, Player route or a Sequence with patrol or move.")
+            return say("Select a Drive route, Player route, Race or a Sequence with patrol or move.")
         end
         if row.path and row.path ~= "" and not D.waypoints(row.path) then return say("This Sequence has invalid waypoint data.") end
         beginWaypoints(row,"path",M.peds[row.target])

@@ -2652,6 +2652,7 @@ function beginObjective(s)
     local shown = (kind == "message" or kind == "wait" or kind == "cutscene" or kind == "dialogue" or kind == "playerDialogue" or kind == "phoneCall" or kind == "pager") and "" or text
     triggerClientEvent(audience(s),"dyom:objective",resourceRoot,shown,clock,s.idx,#m.objectives)
     s.lastObjective = {text=shown,clock=clock,idx=s.idx,total=#m.objectives,at=getTickCount()}   -- for a rejoining player
+    if DyomPov then DyomPov.sync(s) end
     if (m.music or "") ~= "" and (m.musicMuteFrom or 0) > 0 then
         -- mission music is muted for the objectives from "mute from" up to (not including) "resume at" (0 = to the end)
         local from,to = m.musicMuteFrom,m.musicMuteTo or 0
@@ -3315,6 +3316,9 @@ function beginObjective(s)
     elseif kind == "wait" or kind == "message" or kind == "countdown" then
         if kind ~= "countdown" then triggerClientEvent(audience(s),"dyom:subtitle",resourceRoot,text,o.seconds*1000,Packages.subtitle(s.package,o.subtitleKey)) end
         after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
+    elseif DyomObjectiveKinds and DyomObjectiveKinds[kind] then
+        -- point of view and race (server_pov.lua, server_race.lua)
+        DyomObjectiveKinds[kind](s,o,p,cur)
     elseif s.legacy and DyomLegacy and DyomLegacy.objective[kind] then
         DyomLegacy.objective[kind](s,o,p)
     end
@@ -3990,7 +3994,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
             end
             for stage=startAt-1,1,-1 do
                 local o = m.objectives[stage]
-                if o and D.positions[o.type] and tonumber(o.x) and tonumber(o.y) and tonumber(o.z) then
+                if o and D.positions[o.type] and o.type ~= "pov" and tonumber(o.x) and tonumber(o.y) and tonumber(o.z) then
                     setElementInterior(p,o.interior or m.start.int)
                     setElementPosition(p,o.x,o.y,o.z+1)
                     break
@@ -5188,3 +5192,6 @@ DyomCore.attachRouteFollowers = attachRouteFollowers
 DyomCore.randomPlayer = randomPlayer
 DyomCore.nearestPlayer = nearestPlayer
 DyomCore.activePlayers = activePlayers
+DyomCore.isCurrent = isCurrent
+DyomCore.monitor = monitor
+DyomCore.eachParticipant = eachParticipant

@@ -376,6 +376,7 @@ D.types = {
     {"changeEnvironment","Change time / weather"},{"parallel","Parallel objectives"},{"keyInput","Key input"},
     {"missionItemCollect","Collect mission item"},{"missionItemDeliver","Deliver mission item"},
     {"glue","Glue player to vehicle"},{"gunner","Mounted gunner"},{"retryPoint","Set respawn"},{"missionTimer","Mission timer"},{"money","Add or remove money"},{"picture","Show picture"},{"phoneCall","Phone call"},{"pager","Pager"},{"playerRoute","Player route"},
+    {"pov","Point of view"},{"povOff","End point of view"},{"race","Race"},
 }
 D.names = {collect="Placed pick-up",wait="Timeout"}
 for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
@@ -383,7 +384,7 @@ for _, row in ipairs(D.types) do D.names[row[1]] = row[2] end
 D.vehicleTargets = {enter=true,destroy=true,deliver=true,warp=true,damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true,gunner=true}
 D.actorTargets = {kill=true,photoDeadActor=true,stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}
 D.itemObjectives = {missionItemCollect=true,missionItemDeliver=true}
-D.positions = {checkpoint=true,collect=true,deliver=true,teleport=true,missionItemCollect=true,missionItemDeliver=true}
+D.positions = {checkpoint=true,collect=true,deliver=true,teleport=true,missionItemCollect=true,missionItemDeliver=true,pov=true}
 D.parallelTasks = {
     Checkpoint={action="checkpoint"},
     ["Use object"]={group="objects",action="use"},
@@ -577,6 +578,18 @@ local extra = {
         n("teleportWeapon","Give weapon (0 = none)",0,0,46),n("teleportAmmo","Ammo",100,1,9999),
         n("teleportHealth","Set health (0 = unchanged)",0,0,200)}),
     animation=fields(anim,seconds,{b("animationLoop","Loop animation",true),b("waitForAnimation","Wait for animation")}),
+    -- Point of view: the camera stays at the placed spot for the rest of the mission (until another point of view
+    -- or an "End point of view"). "fixed camera" turns to follow the player; "2D side view" films from the side and
+    -- the player only moves left / right (the line across the view from the spot to where the player stands).
+    pov=fields(interior,{c("povMode","View","fixed camera",{"fixed camera","2D side view"}),
+        f("povHeight","Camera height above the spot (m)",4,0,60),
+        b("aimAssist","Aim assist toward the nearest enemy",true),n("aimRange","Aim assist range (m)",60,10,200)}),
+    -- Race (like Cesar's and Wu Zi Mu's): checkpoints in order, rival actors drive them in their cars.
+    race={t("rivals","Rival actor IDs, each driving a car (e.g. 1,2,3)","",120),
+        n("laps","Laps",1,1,9),n("racePlace","Finish in place or better",1,1,9),
+        n("raceCountdown","Countdown (seconds, 0 = none)",3,0,10),n("raceSpeed","Rivals' top speed (km/h)",120,30,250),
+        n("size","Checkpoint radius (m)",8,3,30),b("inVehicle","Checkpoints count in a vehicle only",true),
+        t("path","Race checkpoints","",D.maxPath)},
     actorAnimation=fields(targetActor,anim,seconds,{b("animationLoop","Loop animation",true)}),
 }
 for _,suffix in ipairs({"A","B"}) do
@@ -597,6 +610,8 @@ function D.objective(kind)
     if kind == "cutscene" then return fields(cutsceneSubtitle,audio,cutsceneOptions,cutsceneFrames) end
     if kind == "changeEnvironment" or kind == "missionTimer" or kind == "money" then return fields({base[2]},extra[kind]) end
     if kind == "retryPoint" then return extra[kind] end
+    if kind == "pov" then return fields({base[2]},coords,extra.pov) end
+    if kind == "povOff" then return fields({base[2]}) end
     local translated = kind == "message" or kind == "dialogue" or kind == "playerDialogue" or kind == "phoneCall" or kind == "pager"
     return fields(base,translated and {subtitleKey} or {},D.positions[kind] and coords or {},extra[kind] or {},
         objectivesWithMarkers[kind] and markerColours or {})
@@ -605,7 +620,7 @@ end
 -- Fields shown in the inspector. Cutscene frames are set with the free camera instead.
 function D.inspector(kind)
     if kind == "cutscene" then return fields(cutsceneSubtitle,audio,cutsceneOptions) end
-    if kind == "actorTask" or kind == "vehicleRoute" or kind == "playerRoute" then
+    if kind == "actorTask" or kind == "vehicleRoute" or kind == "playerRoute" or kind == "race" then
         local options = D.objective(kind)
         options[#options] = nil
         return options
@@ -1039,6 +1054,18 @@ function D.checkMission(m)
         if o.type == "playerRoute" then
             local path = D.waypoints(o.path)
             if not path or #path < 1 then return invalid("Place the route waypoints (Place waypoints button).") end
+        end
+        if o.type == "race" then
+            local path = D.waypoints(o.path)
+            if not path or #path < 1 then return invalid("Place the race checkpoints (Place waypoints button).") end
+            local rivals = D.ids(o.rivals or "",math.max(100,#m.peds))
+            if not rivals then return invalid("Use rival actor numbers separated by commas.") end
+            for _,id in ipairs(rivals) do
+                local ped = m.peds[id]
+                if not ped or (ped.vehicle or 0) < 1 or (ped.seat or 0) ~= 0 then
+                    return invalid(("Rival actor %d must sit at the wheel of a vehicle."):format(id))
+                end
+            end
         end
         if o.type == "vehicleRoute" and o.routeAction == "drive" then
             local path = D.waypoints(o.drivePath)

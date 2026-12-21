@@ -147,9 +147,10 @@ function W.objectiveFields(row,groups,index)
             if kind=="kill" then zero="Enemy group" end
         elseif key=="vehicle" then group="vehicles"
         elseif key:match("^warpVehicle") then group,zero="vehicles","Skip"
-        elseif key=="actors" or key=="pickups" then
-            local actors=key=="actors"
-            field.label=actors and "Actor list (overrides single target)" or "Pick-ups"
+        elseif key=="actors" or key=="pickups" or key=="rivals" then
+            local actors=key~="pickups"
+            field.label=key=="rivals" and "Rival actors (each at the wheel of a car)"
+                or actors and "Actor list (overrides single target)" or "Pick-ups"
             field.multiple={}
             for id,item in ipairs(actors and groups.peds or groups.pickups) do
                 field.multiple[id]={value=id,label=targetLabel(actors and "peds" or "pickups",id,item)}
@@ -227,6 +228,7 @@ local function references(kind,row,visit)
         if O.OBJECTIVE_TYPES[row.type] then visit("objects","target") end
         if row.type == "board" then visit("vehicles","vehicle") end
         if row.type == "kill" then visit("peds","actors",true) end
+        if row.type == "race" then visit("peds","rivals",true) end
         if row.pickups then visit("pickups","pickups",true) end
         if row.type == "parallel" then
             for _,suffix in ipairs({"A","B"}) do
