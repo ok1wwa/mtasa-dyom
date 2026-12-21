@@ -95,11 +95,12 @@ local function passed(result)
         assert(time.alpha==image.alpha and (not subTop or time.bottom<subTop))
     end
 end
-DyomView={showMissionTime=false}
-local result={elapsed=65,reward="Reward: $100",stopwatch=65}
+passed({})
+assert(not time and #lines==0)
+local result={reward="Reward: $100",stopwatch=65}
 passed(result)
 assert(not time and lines[1]=="Reward: $100   |   Time: 1:05")
-DyomView.showMissionTime=true
+result.elapsed=65
 passed(result)
 assert(time.text=="1:05" and lines[1]=="Reward: $100")
 passed({elapsed=3662,countdown=8})

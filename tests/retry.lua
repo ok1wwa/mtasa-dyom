@@ -66,6 +66,7 @@ function triggerClientEvent(target,event,_,title,details,duration)
     end
 end
 local mission=DyomCore.running[host].m
+mission.showMissionTime=true
 table.insert(mission.objectives,1,{type="countdown",timeLimit=0,seconds=10})
 DyomCore.start(host,mission,false,{guest})
 now=5000
@@ -98,4 +99,10 @@ now=66500
 DyomCore.advance(host)
 assert(result.elapsed==65 and result.stopwatch==65)
 assert(paid[host]==100 and paid[guest]==100 and result.reward=="Reward for each player: $100")
+mission.showMissionTime=false
+DyomCore.start(host,mission,false,{guest})
+timers[1200]()
+now=now+8000
+DyomCore.advance(host)
+assert(result.elapsed==nil and result.stopwatch==8)
 print("Co-op completion time, checkpoint resume and restart passed.")

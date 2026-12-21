@@ -122,7 +122,7 @@ local GROUP_COLORS = { enemy = {255,90,90}, enemy1 = {255,90,90}, enemy2 = {255,
     follow = { 110, 220, 255 }, neutral = { 200, 200, 200 } }
 
 local function newMission()
-    return { name = "My mission", reward = 0, weather = 0, snowMode = "default", hour = 12,
+    return { name = "My mission", reward = 0, weather = 0, snowMode = "default", hour = 12, showMissionTime = false,
              player = { skin = 0, clothes = D.defaultCJ, weapon = 0, ammo = 100, health = 100 },
              start = nil, peds = {}, vehicles = {}, pickups = {}, objectives = {} }
 end
@@ -1778,6 +1778,7 @@ end
 
 function editor.syncMissionModes()
     guiCheckBoxSetSelected(gui.snowMode,D.snowEnabled(M.snowMode))
+    guiCheckBoxSetSelected(gui.showMissionTime,M.showMissionTime==true)
 end
 
 local function applyMissionToGui()
@@ -1842,7 +1843,7 @@ local function describeHistoryChange(before,after)
     if not sameValue(before.start,after.start) then changes[#changes+1] = "Player start changed" end
     if not sameValue(before.player,after.player) then changes[#changes+1] = "Player settings changed" end
     for _, field in ipairs({{"name","Mission name"},{"description","Mission description"},{"weather","Weather"},
-        {"snowMode","Snow Mode"},{"hour","Hour"},{"reward","Reward"}}) do
+        {"snowMode","Snow Mode"},{"hour","Hour"},{"reward","Reward"},{"showMissionTime","Completion time display"}}) do
         if before[field[1]] ~= after[field[1]] then changes[#changes+1] = field[2] .. " changed" end
     end
     return #changes > 0 and table.concat(changes,", ") or "Mission changed"
@@ -2648,6 +2649,14 @@ function editor.buildMissionModes(page)
         if checked==D.snowEnabled(M.snowMode) then return end
         M.snowMode=checked and "enabled" or "default"
         editor.previewEnvironment()
+        record()
+    end,false)
+    gui.showMissionTime=guiCreateCheckBox(g.right*scale,g.waypointsY*scale,g.menuWidth*scale,26*scale,
+        "Show mission time on completion",false,false,page)
+    addEventHandler("onClientGUIClick",gui.showMissionTime,function()
+        local checked=guiCheckBoxGetSelected(gui.showMissionTime)
+        if checked==(M.showMissionTime==true) then return end
+        M.showMissionTime=checked
         record()
     end,false)
     editor.syncMissionModes()

@@ -148,6 +148,11 @@ fileExists,getPedClothes=no,no
 local draft={name="Tools",player=m.player,start=m.start,peds={},vehicles={},pickups={},
     objectives={{type="countdown",seconds=10},{type="countdown",seconds=10}}}
 assert(DyomCore.clean(draft).snowMode=="default")
+assert(DyomCore.clean(draft).showMissionTime==false)
+draft.showMissionTime="false"
+assert(DyomCore.clean(draft).showMissionTime==false)
+draft.showMissionTime=true
+assert(DyomCore.clean(draft).showMissionTime==true)
 assert(DyomCore.clean(draft).player.clothes=="0,vest,vest;2,jeansdenim,jeans;3,sneakerbincblk,sneaker")
 assert(DyomCore.clean(draft,true).player.clothes=="")
 draft.player.clothes="0,vestblack,vest"
@@ -161,6 +166,7 @@ draft.snowMode="enabled"
 emit(host,"test",draft)
 assert(DyomCore.running[host] and DyomCore.running[host].draftTest)
 assert(DyomCore.running[host].snowMode)
+assert(DyomCore.running[host].m.showMissionTime)
 assert(not host.jet and car.removed)
 timers[1200]()
 local first=DyomCore.running[host]

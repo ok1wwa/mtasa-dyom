@@ -93,11 +93,6 @@ Ustawienia i skróty
   Ten sam suwak FOV znajdziesz też w F2 → Kamera. Nowe ujęcia Freecam
   wykorzystują wybrany kąt, a zapisane kadry zachowują własne ustawienia.
   Styl menu (Menu style) przełącza edytor między Modern i Classic.
-- Zaznacz w Ustawieniach „Pokaż czas po ukończeniu misji”, żeby zobaczyć
-  wynik pod napisem „Mission passed”. Czas liczy się od pierwszego celu.
-  Wznowienie przywraca czas zapisany w punkcie wznowienia, a rozpoczęcie
-  misji od nowa zeruje licznik. W kooperacji każdy widzi ten sam wynik,
-  jeśli włączy tę opcję. Domyślnie jest wyłączona.
 - W menu głównym wybierz Ustawienia → Dźwięki. Każdy efekt ma własny suwak
   głośności (0–100%, domyślnie 50%) i przełącznik wyciszenia. Możesz osobno
   ustawić dźwięki najechania kursorem, kliknięcia, punktu wznowienia, otwarcia
@@ -275,6 +270,12 @@ W Mission wpiszesz nazwę, nagrodę i opis. Po prawej znajdziesz
 przewijane statystyki misji. Saved missions otwiera bibliotekę z wyszukiwaniem
 po nazwie misji lub autorze. Lobby znajdziesz w menu głównym pod Co-op.
 W zakładce Settings w edytorze ustawisz pogodę, godzinę, zegar misji i dźwięk.
+W sekcji Mission timer & audio pod przyciskiem Audio... zaznacz
+„Show mission time on completion”, żeby po ukończeniu misji wszyscy gracze
+zobaczyli czas pod napisem „Mission passed”. W stylu Classic opcję znajdziesz
+pod Timed Mission. Zapisuje się razem z misją i domyślnie jest wyłączona.
+Czas liczy się od pierwszego celu. Wznowienie przywraca czas zapisany
+w punkcie wznowienia, a rozpoczęcie misji od nowa zeruje licznik.
 
 W zakładce Pick-ups pole Spawn ID znajduje się pod Ammo, nad listą typów.
 Przyciski Place pick-up, Edit selected i Delete są w jednym rzędzie.

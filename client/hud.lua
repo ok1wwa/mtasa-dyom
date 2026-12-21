@@ -95,7 +95,7 @@ end
 
 local function setMissionResult(banner, result)
     local details = {result.reward}
-    if DyomView.showMissionTime then
+    if result.elapsed then
         local seconds = result.elapsed
         banner.time = seconds >= 3600 and ("%d:%02d:%02d"):format(math.floor(seconds/3600),
             math.floor(seconds/60)%60,seconds%60) or clockText(seconds)

@@ -28,16 +28,17 @@ function guiComboBoxGetSelected(control) return control.row end
 guiSetFont,guiLabelSetVerticalAlign,DyomLayout.styleLabel=noop,noop,noop
 DyomLayout.scale,DyomLayout.isPanel=1,function() return true end
 local page={}
-DyomLayout.settingsGeometry={x=20,snowY=248,menuWidth=350}
+DyomLayout.settingsGeometry={x=20,right=417,waypointsY=204,snowY=248,menuWidth=350}
 function guiCreateCheckBox(x,y,w,h,title,checked,relative,parent)
-    assert(parent==page and y==248 and x==20 and w==350 and h==26)
-    assert(title=="Snow Mode" and not checked and not relative)
+    assert(parent==page and w==350 and h==26 and not checked and not relative)
+    assert((title=="Snow Mode" and y==248 and x==20)
+        or (title=="Show mission time on completion" and y==204 and x==417))
     return {control=true,checked=checked}
 end
 function guiCheckBoxGetSelected(box) return box.checked end
 function guiCheckBoxSetSelected(box,value) box.checked=value end
 local saves=0
-function toJSON(m) saves=saves+1; return m.snowMode end
+function toJSON(m) saves=saves+1; return tostring(m.snowMode)..tostring(m.showMissionTime) end
 
 local weather,hour,minute,duration = 4,16,30,1000
 function getTime() return hour,minute end
@@ -109,6 +110,23 @@ assert(not snow.checked and DyomEditorApi.mission().snowMode=="default")
 DyomEditorApi.mission().snowMode=nil
 editor.syncMissionModes()
 assert(not snow.checked and saves==2)
+local time=gui.showMissionTime
+assert(not time.checked)
+time.checked=true
+time.onClientGUIClick()
+local previous=DyomEditorApi.mission()
+assert(previous.showMissionTime and saves==3)
+resetMission()
+assert(not time.checked and not DyomEditorApi.mission().showMissionTime)
+DyomEditorApi.mission().showMissionTime=previous.showMissionTime
+editor.syncMissionModes()
+assert(time.checked)
+time.checked=false
+time.onClientGUIClick()
+assert(DyomEditorApi.mission().showMissionTime==false and saves==4)
+DyomEditorApi.mission().showMissionTime=nil
+editor.syncMissionModes()
+assert(not time.checked)
 editor.active=false
 DyomEnvironment.restore()
 gui.minute.onClientGUIChanged()

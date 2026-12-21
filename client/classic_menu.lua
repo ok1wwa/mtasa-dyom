@@ -1057,6 +1057,7 @@ function pages.settings()
             end),
         cycleItem("Timed Mission",timerModes,function() return mission().timerMode or "off" end,set("timerMode"),
             function(value) return timerNames[value] or value end),
+        toggleItem("Show mission time on completion",function() return mission().showMissionTime end,set("showMissionTime")),
         numberItem("Time Of Day",function() return mission().hour or 12 end,function(value)
             set("hour")(math.floor(value)%24)
         end,0,23,1,function(value)

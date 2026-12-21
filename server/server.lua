@@ -313,6 +313,7 @@ local function cleanMission(m,legacyLimits)
         hour = clamp(int(m.hour, 12, 23), 0, 23),
         timerMode = (m.timerMode == "countdown" or m.timerMode == "stopwatch") and m.timerMode or "off",
         timerSeconds = clamp(int(m.timerSeconds, 600, 86400), 5, 86400),
+        showMissionTime = m.showMissionTime == true,
         peds = {}, vehicles = {}, pickups = {}, objectives = {},
     }
     if keyOf(c.name) == "" then return nil, "Give the mission a name." end
@@ -2584,9 +2585,9 @@ local function armClock(s)
 end
 
 local function initClock(s,point)
-    -- The player's completion time runs independently of the author's timer.
+    -- Completion time is independent of the mission's countdown or stopwatch.
     local now = getTickCount()
-    s.playStart = now - (point and point.playMs or 0)
+    if s.m.showMissionTime then s.playStart = now - (point and point.playMs or 0) end
     local saved = point and point.clock
     local m = s.m
     local mode = saved and saved.mode or m.timerMode
@@ -2635,7 +2636,8 @@ end
 local function missionResult(s)
     local c = s.clock
     local now = c and c.frozen or getTickCount()
-    local result = {elapsed=math.floor(((now-s.playStart)%4294967296)/1000)}
+    local result = {}
+    if s.playStart then result.elapsed = math.floor(((now-s.playStart)%4294967296)/1000) end
     if c and not c.off then
         result[c.mode] = math.floor(clockValue(s)/1000)
     end
@@ -3550,7 +3552,7 @@ captureRetryPoint = function(s,o)
     local point = {name=o.retryName ~= "" and o.retryName or ("Objective %d"):format(s.idx),
         index=s.idx,teleportSkin=s.teleportSkin,moneyNet=s.moneyNet,personalPickups=s.personalPickups,players={},vehicles={},peds={},pickups={},items={},collected={},env=copyFields(s.env),
         pickupDrops=copyFields(s.pickupDrops),objects=DyomObjects.captureRunState(s.player),
-        playMs=(now-s.playStart)%4294967296,
+        playMs=s.playStart and (now-s.playStart)%4294967296,
         clock=s.clock and {elapsed=clockElapsed(s,now),total=s.clock.total,off=s.clock.off,mode=s.clock.mode} or nil}
     for id,car in pairs(s.vehs) do
         if isElement(car) then
