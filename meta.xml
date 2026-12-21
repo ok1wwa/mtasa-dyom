@@ -35,6 +35,7 @@
  <script src="server/server_carrec.lua" type="server" />
  <script src="server/server_vehicle_exit.lua" type="server" />
  <script src="server/server_vehicle_water.lua" type="server" />
+ <script src="server/server_trains.lua" type="server" />
  <script src="server/server_coop_combat.lua" type="server" />
  <script src="server/server_objects.lua" type="server" />
  <script src="server/server_wanted.lua" type="server" />
@@ -145,6 +146,7 @@
  <script src="client/editor_vehicle_panel.lua" type="client" />
  <script src="client/editor_item_panel.lua" type="client" />
  <script src="client/editor_drafts.lua" type="client" />
+ <script src="client/trains.lua" type="client" />
  <script src="client/editor.lua" type="client" />
  <script src="client/textcolors.lua" type="client" />
  <script src="client/effects.lua" type="client" />

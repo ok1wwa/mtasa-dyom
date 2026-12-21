@@ -6,6 +6,8 @@ local groups = {
     {name="Protection",keys={"locked","proof","bullets","explosions","tyres"}},
     {name="Trunk",keys={"trunkEnabled","trunkLocked","trunkMarker","trunkHideEmpty","trunkRefill","trunkItem1","trunkAmount1","trunkItem2","trunkAmount2","trunkItem3","trunkAmount3","trunkItem4","trunkAmount4","trunkItem5","trunkAmount5","trunkItem6","trunkAmount6"}},
     {name="Vehicle route",keys={"routeLoop","routeSpeed","routeScale","driverSkin","driverHidden"}},
+    -- shown for trains and trams only
+    {name="Train",keys={"trainMode","trainSpeed","trainDirection","trainAttach"}},
 }
 function DyomVehiclePanel.create(parent,scale,options)
     local pane=guiCreateScrollPane((options.x or 11)*scale,31*scale,376*scale,392*scale,false,parent)
@@ -57,6 +59,7 @@ function DyomVehiclePanel.create(parent,scale,options)
                     if value~=nil then
                         panel.draft[key]=value
                         if options.preview then options.preview(key,value,panel.draft) end
+                        if key=="model" then panel.layout() end
                     end
                     -- the same value again, or a field changed back, is not a change
                     panel.dirty=panel.differs()
@@ -164,7 +167,14 @@ function DyomVehiclePanel.create(parent,scale,options)
     end
     function panel.layout()
         local y=0
+        local model=panel.draft and panel.draft.model
         for _,s in ipairs(panel.groups) do
+          -- the Train section only for a train or tram
+          local shown=s.name~="Train" or (model and D.isTrain(model))
+          for _,element in ipairs({s.border,s.background,s.title,s.button}) do guiSetVisible(element,shown) end
+          if not shown then
+            for _,r in ipairs(s.rows) do guiSetVisible(r.label,false); guiSetVisible(r.control,false) end
+          else
             guiSetPosition(s.border,2*scale,y*scale,false); guiSetPosition(s.background,3*scale,(y+1)*scale,false)
             guiSetPosition(s.title,2*scale,y*scale,false); guiSetPosition(s.button,2*scale,y*scale,false)
             guiSetText(s.title,(s.open and "-  " or "+  ")..s.name); y=y+29
@@ -216,6 +226,7 @@ function DyomVehiclePanel.create(parent,scale,options)
                 end
                 if s.open then y=y+(math.ceil(#s.actions/2)-(firstPairY and 1 or 0))*30 end
             end
+          end
         end
     end
     local function updateWeaponFields()

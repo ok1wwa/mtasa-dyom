@@ -1457,6 +1457,7 @@ local function startVehicle(s, data)
     D.applyVehiclePaint(vehicle,data)
     D.applyVehicleParts(vehicle,data)
     DyomTrunk.register(s,vehicle,data,canUseTrunk)
+    if D.isTrain(data.model) and DyomTrains then DyomTrains.start(s,vehicle,data) end
     return vehicle
 end
 
@@ -1767,6 +1768,8 @@ local function updateStage(s,index,restored)
         end
     end
     holdOnObjects(s,created)
+    -- train carriages hook on behind their vehicle once both are there (server/server_trains.lua)
+    if DyomTrains then DyomTrains.couple(s) end
     if restored then return true end
     for id,row in ipairs(s.m.vehicles) do
         if row.spawn==index and row.drivePath and row.drivePath~="" and not setVehicleRoute(s,s.vehs[id],row) then

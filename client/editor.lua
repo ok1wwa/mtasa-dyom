@@ -282,6 +282,7 @@ end
 
 local function clearPlacementPreview()
     if isElement(placementVehicle) then destroyElement(placementVehicle) end
+    if DyomTrains then DyomTrains.clear() end
     if isElement(placementGlow) then destroyElement(placementGlow) end
     placementVehicle,placementGlow = nil,nil
 end
@@ -375,6 +376,11 @@ local function placeObject()
         if groundPlacement(t) then z=z+1 end
         move.position={x=x,y=y,z=z,rot=not groundPlacement(t) and placementRotation or nil,
             interior=getElementInterior(placementVehicle)}
+        if move.group == "vehicles" and D.isTrain(placementModel) then
+            local spot,reason = DyomTrains.placement(placementVehicle)
+            if not spot then move.position = nil; return say(reason) end
+            for key,value in pairs(spot) do move.position[key] = value end
+        end
         move.releaseKey="mouse1"
         return
     end
@@ -415,6 +421,11 @@ local function placeObject()
         local row = editor.placement and W.copy(editor.placement.row) or {}
         row.x,row.y,row.z,row.rot = x,y,z,placementRotation
         row.model,row.interior,row.spawn = model,interior,spawn
+        if D.isTrain(model) then
+            local spot,reason = DyomTrains.placement(placementVehicle)
+            if not spot then return say(reason) end
+            for key,value in pairs(spot) do row[key] = value end
+        end
         M.vehicles[#M.vehicles + 1] = row
         previewVehicleColors[row] = {getVehicleColor(placementVehicle,true)}
     elseif t == "pickup" then
@@ -672,6 +683,12 @@ function rebuildPreview()
             D.applyVehicleParts(e,v)
             previewElements.vehicles[i] = e
             editor.previewArrow("vehicles",e,display)
+            if D.isTrain(display.model) and (tonumber(v.trainTrack) or -1) >= 0 then
+                -- on the rails where it was placed
+                setTrainTrack(e,v.trainTrack)
+                if (tonumber(v.trainPosition) or -1) >= 0 then setTrainPosition(e,v.trainPosition) end
+                setTrainDirection(e,v.trainDirection ~= "backward")
+            end
             setElementFrozen(e,true)
             setElementCollisionsEnabled(e,false)
         end
@@ -876,6 +893,7 @@ addEventHandler("onClientRender", root, function()
                 end
             end
             if isElement(placementVehicle) and not groundPlacement(placementKind) then
+                -- (a train is not frozen: it rides on the rails, see client/trains.lua)
                 setElementFrozen(placementVehicle,true)
                 setElementCollisionsEnabled(placementVehicle,false)
                 setElementAlpha(placementVehicle,150)
@@ -887,8 +905,17 @@ addEventHandler("onClientRender", root, function()
             local groundMarker = groundPlacement(placementKind)
             z = z+W.placementOffset(placementVehicle,groundMarker,placementModel)
             local movingActor=editor.entityMove and editor.entityMove.group=="peds"
-            setElementPosition(placementVehicle,x,y,z,not movingActor)
-            if not groundMarker then
+            local train = getElementType(placementVehicle) == "vehicle" and D.isTrain(placementModel)
+            if train then
+                -- trains go on the railway only: the nearest track at the cursor
+                local dimension,interior = getElementDimension(localPlayer),getElementInterior(localPlayer)
+                setElementDimension(placementVehicle,dimension)
+                setElementInterior(placementVehicle,interior)
+                DyomTrains.follow(placementVehicle,x,y,z-W.placementOffset(placementVehicle,groundMarker,placementModel))
+            else
+                setElementPosition(placementVehicle,x,y,z,not movingActor)
+            end
+            if not groundMarker and not train then
                 local ped = getElementType(placementVehicle) == "ped"
                 setElementRotation(placementVehicle,0,0,placementRotation,"default",ped)
             end

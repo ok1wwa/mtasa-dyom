@@ -322,6 +322,19 @@ function D.canDriveRoute(vehicle)
         or D.isAircraft(vehicle)
 end
 
+-- Trains and trams (GTA's railway vehicles): placed on a track only, moved along it in the editor (client/trains.lua),
+-- carriages attach behind a vehicle on the same track. trainTrack / trainPosition are where the editor put it on
+-- the track (track number, metres along it), so the mission puts it back exactly there.
+D.TRAINS = {[449]="tram",[537]="locomotive",[538]="locomotive",[569]="carriage",[570]="carriage",[590]="carriage"}
+function D.isTrain(model) return D.TRAINS[tonumber(model)] ~= nil end
+local trainMode = c("trainMode","Train","still",{"still","drive"})
+trainMode.optionLabel = function(value) return value == "drive" and "Drive along the track" or "Stand still (player can drive)" end
+local trainDirection = c("trainDirection","Direction","forward",{"forward","backward"})
+local trainFields = {trainMode,n("trainSpeed","Speed (km/h)",60,5,200),trainDirection,
+    n("trainAttach","Attach behind vehicle ID (0 = none)",0,0,50),
+    {key="trainTrack",label="Track",default=-1,min=-1,max=255,hidden=true},
+    {key="trainPosition",label="Position on the track",default=-1,min=-1,max=100000,float=true,hidden=true}}
+
 D.vehicles = fields(stage(true),position,{
     t("name","Vehicle name","Vehicle"),n("model","Vehicle model ID",411,400,611),
     b("bar","Show vehicle health"),
@@ -333,7 +346,7 @@ D.vehicles = fields(stage(true),position,{
     n("rims","Rim upgrade ID (0 = default)",0,0,1193),
     c("paintPrimary","Primary colour","Default",paintChoices),
     c("paintSecondary","Secondary colour","Default",paintChoices),
-},vehicleRouteSettings,{vehiclePath})
+},trainFields,vehicleRouteSettings,{vehiclePath})
 
 function D.weaponIds(first)
     local list = {}
