@@ -5,7 +5,6 @@
 -- * Touch object contact detection
 -- * Shatter / debris / explosion visual FX when breakable objects are destroyed
 
-local O = DyomObjects
 local sw, sh = guiGetScreenSize()
 
 local missionActive = false

@@ -39,10 +39,6 @@ function DyomText.clean(text)
     return text
 end
 
-function DyomText.hasCodes(text)
-    return tostring(text or ""):find("~%a~") ~= nil
-end
-
 -- MTA colour-coded text (#RRGGBB) for dxDrawText(..., colorCoded = true).
 -- base = {r,g,b} is the colour used at the start and after ~s~.
 function DyomText.convert(text, base)

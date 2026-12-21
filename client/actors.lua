@@ -7,7 +7,6 @@
 --   neutral -> stands still
 
 local FIRE_RANGE = 35
-local MELEE_RANGE = 2.5
 local D = DyomOptions
 local C = DyomCombat
 local tasks = {}
@@ -346,29 +345,6 @@ end
 local function clearPath(ped,x,y,z,tx,ty,tz)
     if C and C.clearPath then return C.clearPath(ped,x,y,z,tx,ty,tz) end
     return isLineOfSightClear(x,y,z,tx,ty,tz,true,true,false,true,false,false,false,ped)
-end
-
-local function safeShot(ped,target,x,y,z,tx,ty,tz)
-    if C and C.safeShot then return C.safeShot(ped,target,x,y,z,tx,ty,tz) end
-    local hit,_,_,_,element = processLineOfSight(x,y,z,tx,ty,tz,
-        true,true,true,true,false,false,false,false,ped)
-    return not hit or element == target or (isPedInVehicle(target) and element == getPedOccupiedVehicle(target))
-end
-
-local function seekCover(ped,home,x,y,z,tx,ty,tz)
-    for i=0,7 do
-        local angle = i*math.pi/4
-        local cx,cy = x+math.cos(angle)*3, y+math.sin(angle)*3
-        if not home or getDistanceBetweenPoints2D(cx,cy,home[1],home[2]) <= D.holdRadius-1 then
-            local ground = getGroundPosition(cx,cy,z+1.5)
-            if ground and math.abs(ground-(z-1)) < 0.65
-                and clearPath(ped,x,y,z,cx,cy,ground+1)
-                and not clearPath(ped,cx,cy,ground+0.65,tx,ty,tz+0.4)
-                and clearPath(ped,cx,cy,ground+1.55,tx,ty,tz+0.4) then
-                return {cx,cy}
-            end
-        end
-    end
 end
 
 local walkWatch = setmetatable({},{__mode="k"})   -- [ped] = progress watch (D.waypointStuck)

@@ -61,11 +61,6 @@ function V.stopAnimation()
     status = nil
 end
 
-function V.animationActive() return animation ~= nil end
-function V.animationLabel()
-    return animation and animation.block and animation.clip and (animation.block.." / "..animation.clip) or ""
-end
-
 function V.dress(enabled,selectSlot)
     if enabled == dressing then return end
     V.interrupt()

@@ -926,7 +926,6 @@ function DyomLegacy.translate(m,fileKey)
         end
     end
 
-    local function modelOr(model,default) return model and model > 0 and model or default end
     local objectives = {}
     local lastCam
     for i,o in ipairs(m.objectives) do

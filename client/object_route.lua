@@ -5,7 +5,7 @@ local R = DyomObjectRoute
 local O = DyomObjects
 
 local state
-local sw,sh = guiGetScreenSize()
+local sw = guiGetScreenSize()
 
 local function clamp(v,lo,hi) return math.max(lo,math.min(hi,v)) end
 local function say(text) outputChatBox("[Object Route] "..text,120,220,255) end

@@ -37,6 +37,13 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixed
 
+- **Smaller resource, less dead code:**
+  - The DYOM logo was 1536 x 1024 and 2.2 MB; it is shown at most about 330 pixels high, so it is now 768 x 512 and 0.5 MB. The players download 1.7 MB less.
+  - Twelve other pictures are stored smaller with the same pixels (the Minigun icon halves).
+  - Removed files that nothing used: the Liberation Serif fonts and their licence, and the old menu pictures dossier-clear, grovestreet, neon-city and neon-frame (5.2 MB in the repository; they were not downloaded).
+  - Removed functions nothing called: the old copies of the enemies' safe-shot and cover search in client/actors.lua (client/combat_tactics.lua does both), dyomAbortVehicleRecord, dyomClearCarrecPreviews, dyomGetTrackedVehicleEntry, dyomBeginWaypoints, DyomText.hasCodes, the traffic map's connSpeed, the player preview's animationActive / animationLabel, the editor layout's horizontalBounds / setFormPosition, and a few unused helpers and variables.
+  - TRAFFIC/ stays: it holds the separate npchlc_traffic resources that server_traffic.lua turns down during missions on servers that run them. It is not part of this resource.
+
 - **Traffic hitting walls and spawning on pavements:**
   - Turns and bends are taken at the speeds that kept cars on the road before. Raising those to 18 km/h at right angles, with harder cornering in bends, sent cars into walls.
   - The steering's look-ahead point is limited to 10 m. Further ahead it cut the inside of every corner at the new cruise speeds.

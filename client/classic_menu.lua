@@ -206,7 +206,6 @@ end
 -------------------------------------------------------------------------------
 local function link(text,run,disabled) return {text=text,run=run,disabled=disabled} end
 local function separator(text) return {text=text,separator=true} end
-local function infoLine(text) return {text=text,separator=true,plain=true} end
 
 local function numberItem(label,get,set,low,high,step,show,typed)
     local function value() return tonumber(get()) or low or 0 end
@@ -1041,7 +1040,6 @@ for id = 0,#D.weatherNames-1 do weatherIds[#weatherIds+1] = id end
 
 function pages.settings()
     local a = api()
-    local m = mission()
     local function set(key) return function(value) a.setMission({[key]=value}) end end
     local items = {
         textItem("Mission Name",function() return mission().name end,function(text)

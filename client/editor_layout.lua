@@ -261,10 +261,6 @@ function L.createFieldLabel(page,text,x,y,w,h)
     return label
 end
 
-function L.horizontalBounds()
-    return left+frame.x*scale,left+(frame.x+frame.w)*scale
-end
-
 function L.selectedPage() return selected end
 function L.covers(x,y,halfWidth,halfHeight)
     return not L.classic and guiGetVisible(L.window) and x+halfWidth>left+frame.x*scale and x-halfWidth<left+(frame.x+frame.w)*scale
@@ -633,15 +629,6 @@ local function syncFormInset(page,inset)
     if inset.catalog then inset.catalog.box.y = inset.catalogY+offset end
 end
 
-function L.setFormPosition(page,element,x,y)
-    local inset = formInsets[page]
-    if inset then
-        inset.positions[element] = {x*scale,y*scale}
-        syncFormInset(page,inset)
-    else
-        guiSetPosition(element,x*scale,y*scale,false)
-    end
-end
 
 function L.alignFormTop(page,firstY,catalog)
     local inset = {positions={},amount=formTop-firstY,shift=396}

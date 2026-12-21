@@ -8,7 +8,7 @@
 DyomCombat = {}
 local C = DyomCombat
 
-local floor, sqrt, abs, max = math.floor, math.sqrt, math.abs, math.max
+local sqrt, abs, max = math.sqrt, math.abs, math.max
 local sin, cos, pi, deg, atan2 = math.sin, math.cos, math.pi, math.deg, math.atan2
 
 C.MELEE_REACH = 2.3

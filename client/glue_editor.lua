@@ -5,9 +5,8 @@ DyomGlueEditor = {}
 local G = DyomGlueEditor
 
 local state
-local sw,sh = guiGetScreenSize()
+local sw = guiGetScreenSize()
 
-local function clamp(v,lo,hi) return math.max(lo,math.min(hi,v)) end
 
 local function vehicleLocal(vehicle,x,y,z)
     local m = getElementMatrix(vehicle)

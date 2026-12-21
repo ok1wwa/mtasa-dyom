@@ -1,9 +1,7 @@
 -- Client-side Police AI (building-avoidant ramming pursuit, foot officers, helicopter),
 -- Smart open-ground spawn finder, Crime Reporter, and Wanted HUD.
 
-local W = DyomWanted
 local C = DyomCombat
-local sw, sh = guiGetScreenSize()
 
 local missionActive = false
 local wantedState = { stars = 0, locked = false, disabled = false, evade = 0 }

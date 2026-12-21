@@ -121,10 +121,6 @@ local function endRecordingSession(player, notifyClient, reason)
     end
 end
 
-function dyomAbortVehicleRecord(player, reason)
-    endRecordingSession(player, true, reason)
-end
-
 -- Keep session state synced with server.lua's existing events without modifying server.lua
 for _, ev in ipairs({ "dyom:editor", "dyom:test", "dyom:playSaved", "dyom:stop" }) do
     addEvent(ev, true)

@@ -6,7 +6,7 @@
 local P = DyomPaths
 
 local floor, sqrt, abs, min, max = math.floor, math.sqrt, math.abs, math.min, math.max
-local sin, cos, atan2, rad, deg, atan = math.sin, math.cos, math.atan2, math.rad, math.deg, math.atan
+local sin, cos, atan2, rad, deg = math.sin, math.cos, math.atan2, math.rad, math.deg
 
 local missionActive, trafficCache = false, nil
 local carState = setmetatable({}, { __mode = "k" })   -- [vehicle]
@@ -669,7 +669,7 @@ local function walkPed(ped, info, vehicles, now, dim)
 
     -- next link
     if st.d >= seg.len - 0.9 then
-        local m, c
+        local m
         if fleeing and st.threatX then
             m = pickFleeNode(seg.b, seg.a, st.threatX, st.threatY)
         else

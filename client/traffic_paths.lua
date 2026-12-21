@@ -6,7 +6,7 @@ DyomPaths = {}
 local P = DyomPaths
 
 local floor, sqrt, abs, min, max = math.floor, math.sqrt, math.abs, math.min, math.max
-local sin, cos, atan2, pi = math.sin, math.cos, math.atan2, math.pi
+local sin, cos, pi = math.sin, math.cos, math.pi
 local byte = string.byte
 
 local MAP_FILE = "client/paths/san_andreas"
@@ -408,8 +408,6 @@ function P.carRoute(x, y, tx, ty, budget)
     end
     return nil
 end
-
-function P.connSpeed(c) return cspeed[c] end
 
 -- number of lanes usable when travelling a -> b on connection c
 local function travelLanes(a, c)

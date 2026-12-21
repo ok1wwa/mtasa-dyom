@@ -6,13 +6,11 @@
 --   dyomStopVehicleRecord(cancel)
 --   dyomCarrecBusy()
 --   dyomGetTrackedVehicle(index)
---   dyomClearCarrecPreviews()
 --   dyomAddCarrecPreview(key, recString, interior, label, loop)
 --   dyomRemoveCarrecPreview(key)
 
 local C = DyomCarrec
 local D = DyomOptions
-local L = DyomLayout
 local sw, sh = guiGetScreenSize()
 
 local session = nil          -- active recording session
@@ -44,10 +42,6 @@ end
 -------------------------------------------------------------------------------
 -- 3D Preview management
 -------------------------------------------------------------------------------
-function dyomClearCarrecPreviews()
-    previews = {}
-end
-
 -- Editor-owned previews: rebuilt straight from the mission rows, independent of
 -- which preview vehicles are alive or tracked.
 local synced = {}
@@ -132,10 +126,6 @@ function dyomAddCarrecPreview(key, recString, interior, label, loop)
         label = label or "Route",
         loop = loop == true,
     }
-end
-
-function dyomGetTrackedVehicleEntry(index)
-    return trackedVehicles[index]
 end
 
 function dyomGetTrackedVehicle(index)
