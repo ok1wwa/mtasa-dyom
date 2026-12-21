@@ -72,3 +72,50 @@ for _,coop in ipairs({false,true}) do
     end
 end
 print("Custom pick-up display and collection passed.")
+
+-- Exercise the editor's live replacement path while no mission is running.
+local tick=512
+function getTickCount() return tick end
+function setElementRotation(e,x,y,z) e.angle=z end
+function createPickup(x,y,z,kind,id)
+    assert(kind==3 and x==1 and y==2 and z==3)
+    return {kind="pickup",id=id}
+end
+function destroyElement(e)
+    local previous=source
+    source=e
+    events.onClientElementDestroy()
+    source=previous
+    e.dead=true
+end
+editor={arrows={},previewArrow=function(group,e,row)
+    if row.arrow then editor.arrows[e]={} end
+end}
+previewElements={pickups={}}
+gui={pickupRow=function(row) return row end}
+local editorSrc=assert(io.open("client/editor.lua")):read("*a")
+assert(loadstring(assert(editorSrc:match("(function editor.previewPickup.-\nend)"))))()
+local row={x=1,y=2,z=3,interior=0,kind="weapon",model=348,arrow=true}
+editor.previewPickup(1,row)
+local native=previewElements.pickups[1]
+local arrow=editor.arrows[native]
+assert(native.kind=="pickup" and native.id==348)
+events.onClientRender()
+assert(not native.angle)
+row.scale=1.5
+editor.previewPickup(1,row)
+local scaled=previewElements.pickups[1]
+assert(native.dead and arrow.dead and not editor.arrows[native])
+assert(scaled.scale==1.5 and scaled.frozen and scaled.collisions==false)
+events.onClientRender()
+assert(scaled.angle==90)
+row.scale,row.customWeapon=1,"24_blue"
+editor.previewPickup(1,row)
+local custom=previewElements.pickups[1]
+tick=1024
+events.onClientRender()
+assert(scaled.dead and custom.variant=="24_blue" and custom.angle==180)
+row.customWeapon=nil
+editor.previewPickup(1,row)
+assert(custom.dead and previewElements.pickups[1].kind=="pickup")
+print("Native editor pick-ups, animated scale and weapon changes, and arrow cleanup passed.")

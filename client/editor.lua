@@ -468,6 +468,8 @@ end
 function clearPreview()
     for _,marker in pairs(editor.arrows) do if isElement(marker) then destroyElement(marker) end end
     editor.arrows = {}
+    for _, e in pairs(previewElements.pickups) do if isElement(e) then destroyElement(e) end end
+    previewElements.pickups = {}
     for _, e in ipairs(preview) do if isElement(e) then destroyElement(e) end end
     preview = {}
     waypointRoutes = {}
@@ -602,6 +604,24 @@ end
 
 local function createTeleportGlow(x,y,z,objective)
     return createMarker(x,y,z,"corona",objective.size or 2,255,200,0,120)
+end
+
+-- Changing scale or weapon can switch between a native pickup and an object.
+-- Replace just this preview and its attached arrow, including on Cancel.
+function editor.previewPickup(id,row)
+    local old = previewElements.pickups[id]
+    local e = dyomCreatePickupVisual(gui.pickupRow(row).model,row.x,row.y,row.z,
+        row.scale,row.kind=="weapon" and row.customWeapon)
+    if not e then return end
+    if old then
+        if isElement(editor.arrows[old]) then destroyElement(editor.arrows[old]) end
+        editor.arrows[old] = nil
+        if isElement(old) then destroyElement(old) end
+    end
+    previewElements.pickups[id] = e
+    setElementInterior(e,(row.interior and row.interior>=0 and row.interior) or (M.start and M.start.int) or getElementInterior(localPlayer))
+    setElementDimension(e,getElementDimension(localPlayer))
+    editor.previewArrow("pickups",e,row)
 end
 
 function rebuildPreview()
@@ -765,18 +785,7 @@ function rebuildPreview()
     for i, pk in ipairs(M.pickups) do
         mapPoint(pk,2,183,120,255,3)
         pk=gui.pickupForm and gui.pickupForm.draftRow(i) or pk
-        local model = gui.pickupRow(pk).model
-        local e = createObject(model or 1274,pk.x,pk.y,pk.z)
-        if add(e,pk.interior) then
-            previewElements.pickups[i] = e
-            DyomMissionModels.pickup(e,pk.kind=="weapon" and pk.customWeapon)
-            editor.previewArrow("pickups",e,pk)
-            if getElementType(e) == "object" then
-                setElementCollisionsEnabled(e,false)
-                setObjectScale(e,pk.scale or 1)
-                setElementRotation(e,0,0,pk.rot or 0)
-            end
-        end
+        editor.previewPickup(i,pk)
     end
 end
 
@@ -856,6 +865,7 @@ addEventHandler("onClientRender", root, function()
             placementKind = editor.tool
             local move = placementKind == "moveEntity" and editor.entityMove
             if playerPlacement then placementModel = M.player.skin
+            elseif move and move.group=="pickups" then placementModel = gui.pickupRow(move.draft).model
             elseif move then placementModel = move.draft.model
             elseif placementKind == "vehicle" then placementModel = editor.placement and editor.placement.row.model
                 or defaultVehicleModel
@@ -884,10 +894,8 @@ addEventHandler("onClientRender", root, function()
             elseif placementKind == "pickup" or move and move.group=="pickups" then
                 local item=move and move.draft or pickupDraft
                 if placementModel then
-                    placementVehicle=createObject(item.kind=="weapon" and D.weaponModel(item.weapon) or placementModel,0,0,0)
-                    DyomMissionModels.pickup(placementVehicle,item.customWeapon)
+                    placementVehicle=dyomCreatePickupVisual(placementModel,0,0,0,item.scale,item.customWeapon)
                 end
-                if move and isElement(placementVehicle) then setObjectScale(placementVehicle,move.draft.scale or 1) end
             else
                 local appearance=playerPlacement and M.player or move and move.draft or gui.actorPanel
                 placementVehicle = createPed(DyomMissionModels.id("actors",placementModel,appearance and appearance.customModel),0,0,0,placementRotation)
@@ -907,8 +915,10 @@ addEventHandler("onClientRender", root, function()
             end
             if isElement(placementVehicle) and not groundPlacement(placementKind) then
                 -- (a train is not frozen: it rides on the rails, see client/trains.lua)
-                setElementFrozen(placementVehicle,true)
-                setElementCollisionsEnabled(placementVehicle,false)
+                if getElementType(placementVehicle)~="pickup" then
+                    setElementFrozen(placementVehicle,true)
+                    setElementCollisionsEnabled(placementVehicle,false)
+                end
                 setElementAlpha(placementVehicle,150)
                 if move and move.group=="peds" then dyomPreviewActorAnimation(placementVehicle,move.draft) end
             end
@@ -928,7 +938,8 @@ addEventHandler("onClientRender", root, function()
             else
                 setElementPosition(placementVehicle,x,y,z,not movingActor)
             end
-            if not groundMarker and not train then
+            local pickup = placementKind=="pickup" or (editor.entityMove and editor.entityMove.group=="pickups")
+            if not groundMarker and not train and not pickup then
                 local ped = getElementType(placementVehicle) == "ped"
                 setElementRotation(placementVehicle,0,0,placementRotation,"default",ped)
             end
@@ -2583,18 +2594,12 @@ local function buildPickups(page)
             local e=previewElements.pickups[layout.pickupIndex]
             if key:match("^arrow") then return editor.previewArrow("pickups",e,draft) end
             if not isElement(e) then return end
-            if key=="scale" then return setObjectScale(e,value) end
-            if key~="model" and key~="kind" and key~="weapon" then return end
-            DyomMissionModels.pickup(e,draft.kind=="weapon" and draft.customWeapon,gui.pickupRow(draft).model)
-            setObjectScale(e,draft.scale or 1)
+            if key=="scale" or key=="model" or key=="kind" or key=="weapon" then
+                editor.previewPickup(layout.pickupIndex,draft)
+            end
         end,
         onLoad=function(id,item)
-            local e=previewElements.pickups[id]
-            if item and isElement(e) then
-                editor.previewArrow("pickups",e,item)
-                DyomMissionModels.pickup(e,item.customWeapon,gui.pickupRow(item).model)
-                setObjectScale(e,item.scale or 1)
-            end
+            if item and isElement(previewElements.pickups[id]) then editor.previewPickup(id,item) end
         end,
         details=function(id) editRow("pickups",id) end,
         move=function(id) moveRow("pickups",id) end,

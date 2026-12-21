@@ -20,14 +20,10 @@ local function clearPersonalPickups()
     for shape in pairs(personalPickups) do removePersonalPickup(shape) end
 end
 
-addEvent("dyom:personalPickup",true)
-addEventHandler("dyom:personalPickup",resourceRoot,function(shape,visible,kind,amount,rot,scale,variant)
-    if not isElement(shape) then return end
-    removePersonalPickup(shape)
-    if not visible then return end
-    local model = kind == 2 and DyomOptions.weaponModel(amount)
-        or (kind == 0 and 1240 or kind == 1 and 1242 or kind == 3 and amount)
-    local x,y,z = getElementPosition(shape)
+-- Use MTA's native size and spin in both the editor and co-op. Only
+-- custom weapons and explicit scales need a manually animated object.
+local spinningObjects = {}
+function dyomCreatePickupVisual(model,x,y,z,scale,variant)
     local pickup
     if variant or scale and scale ~= 1 then
         pickup = createObject(model or 1274,x,y,z)
@@ -36,10 +32,23 @@ addEventHandler("dyom:personalPickup",resourceRoot,function(shape,visible,kind,a
             setElementFrozen(pickup,true)
             if variant then DyomMissionModels.pickup(pickup,variant) end
             setObjectScale(pickup,scale or 1)
+            spinningObjects[pickup] = true
         end
     else
         pickup = createPickup(x,y,z,3,model or 1274)
     end
+    return pickup
+end
+
+addEvent("dyom:personalPickup",true)
+addEventHandler("dyom:personalPickup",resourceRoot,function(shape,visible,kind,amount,rot,scale,variant)
+    if not isElement(shape) then return end
+    removePersonalPickup(shape)
+    if not visible then return end
+    local model = kind == 2 and DyomOptions.weaponModel(amount)
+        or (kind == 0 and 1240 or kind == 1 and 1242 or kind == 3 and amount)
+    local x,y,z = getElementPosition(shape)
+    local pickup = dyomCreatePickupVisual(model,x,y,z,scale,variant)
     if not pickup then return end
     setElementDimension(pickup,getElementDimension(shape))
     setElementInterior(pickup,getElementInterior(shape))
@@ -47,6 +56,7 @@ addEventHandler("dyom:personalPickup",resourceRoot,function(shape,visible,kind,a
     personalPickups[shape] = pickup
 end)
 addEventHandler("onClientElementDestroy",resourceRoot,function()
+    spinningObjects[source] = nil
     if personalPickups[source] then removePersonalPickup(source) end
 end)
 addEvent("dyom:actorDialogue",true)
@@ -167,12 +177,13 @@ dyomHudProviders[#dyomHudProviders+1] = function()
 end
 
 addEventHandler("onClientRender",root,function()
-    if not active then dialogue = nil; return end
-    for _,pickup in pairs(personalPickups) do
-        if isElement(pickup) and getElementType(pickup)=="object" then
-            setElementRotation(pickup,0,0,(getTickCount()%2048)*360/2048)
+    if next(spinningObjects) then
+        local angle = (getTickCount()%2048)*360/2048
+        for pickup in pairs(spinningObjects) do
+            if isElement(pickup) then setElementRotation(pickup,0,0,angle) end
         end
     end
+    if not active then dialogue = nil; return end
     local px,py,pz = getElementPosition(localPlayer)
     local interior,dim = getElementInterior(localPlayer),getElementDimension(localPlayer)
     if dialogue and isElement(dialogue.actor) and getTickCount() < dialogue.untilTick

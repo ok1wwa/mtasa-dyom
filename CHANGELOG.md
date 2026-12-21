@@ -16,6 +16,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Mission editor and objectives
 
+- Pick-ups now spin at their in-game size while placing, moving and editing them. Custom weapon models and scale settings use the same animation as mission play.
+
 - The editor starts on Grove Street at (2488.550, -1668.836, 13.344). The Player tab calls the starting weapon **Main weapon**.
 - Player and Settings fields use consistent label spacing. Clothing controls are dimmed for actors who do not use CJ’s skin.
 - In **Add objective**, select a name to see what the objective does and which options you can set. The description appears below the list.
