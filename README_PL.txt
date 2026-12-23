@@ -538,6 +538,17 @@ Trasy aktorów i pojazdów
   Przy większej prędkości kierowca zostawia dodatkowe miejsce na hamowanie.
   Zadanie Sequence → Drive follow player ma własny odstęp. Po wyczyszczeniu
   zadania kierowca wraca do ustawień aktora.
+- Gdy kilku kierowców jedzie za graczem, pierwszy mierzy odstęp od gracza,
+  a pozostali od poprzednika. Jeśli poprzednik ciągnie naczepę, odstęp
+  liczy się od jej tyłu. Przy starcie pierwszeństwo ma bliższy kierowca.
+  Przy różnicy do 1 m pierwszy rusza aktor z niższym ID. Kierowcy zachowują
+  kolejność na zakrętach. W DYOM Legacy domyślny odstęp na postoju to 2 m.
+- W Vehicles dodaj ciągnik (403, 514 lub 515) oraz naczepę (435, 450, 584
+  lub 591). Wybierz naczepę i w General → Attach to wskaż ciągnik po ID.
+  W Classic wybierz Edit Car → Attach to. Zatwierdź przez Apply changes.
+  Gdy oba pojazdy pojawią się w misji, naczepa trafi za ciągnik i zostanie
+  podpięta. Zostaw za nim wolne miejsce. None wyłącza automatyczne podpięcie.
+  Podpięcie lub odpięcie naczepy jest zapamiętywane w punkcie kontrolnym.
 - W Actors ustaw Patrol i wybierz Patrol waypoints. W Vehicles wybierz
   Record vehicle route albo Draw route (freecam), aby przygotować trasę.
 - W Objectives dodaj Sequence dla aktora albo Drive route dla pojazdu,

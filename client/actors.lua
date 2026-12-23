@@ -699,6 +699,7 @@ setTimer(function()
     local peds = getElementsByType("ped",resourceRoot,true)
     local interior,dimension = getElementInterior(localPlayer),getElementDimension(localPlayer)
     local activeDrivers = {}
+    local distantEscorts = {}
     cycle=cycle+1
     for _,ped in ipairs(peds) do
         local group=getElementData(ped,"dyom:group")
@@ -811,10 +812,16 @@ setTimer(function()
                 -- attack: no radius limit; follow: within the attack radius (at least 100 m), DYOM drivers from anywhere
                 local range = (chaseMode == "follow player" and not getElementData(ped,"dyom:chaseFar"))
                     and math.max(attackRadius,100) or math.huge
-                if target and best <= range and not dyomCutsceneActive then
+                if target and not dyomCutsceneActive then
                     -- the actual driving runs every frame (see the pre-render handler below)
-                    chasers[ped] = {vehicle=vehicle,target=target,mode=chaseMode == "follow player" and "follow" or "ram",
-                        followDistance=followDistance,expire=getTickCount()+500}
+                    local chase = {vehicle=vehicle,target=target,mode=chaseMode == "follow player" and "follow" or "ram",
+                        followDistance=followDistance,actorId=ai.actorId or index,expire=frame.now+500}
+                    if best <= range then
+                        chasers[ped] = chase
+                    else
+                        chasers[ped] = nil
+                        distantEscorts[#distantEscorts+1] = {ped=ped,chase=chase,distance=best,range=range}
+                    end
                     activeDrivers[ped] = true
                     driving[ped] = vehicle
                 else
@@ -1001,6 +1008,22 @@ setTimer(function()
             prepareJob(ped,group,ai,task,target,st,frame)
         end
     end
+    -- A long convoy can extend beyond the player's pursuit radius. Admit
+    -- each further driver only within range of an already active escort.
+    table.sort(distantEscorts,function(a,b) return a.distance < b.distance end)
+    for _,entry in ipairs(distantEscorts) do
+        local x,y,z = getElementPosition(entry.chase.vehicle)
+        for other,front in pairs(chasers) do
+            if activeDrivers[other] and front.mode=="follow" and front.target==entry.chase.target then
+                local fx,fy,fz = getElementPosition(front.vehicle)
+                if getDistanceBetweenPoints3D(x,y,z,fx,fy,fz)<=entry.range then
+                    chasers[entry.ped] = entry.chase
+                    break
+                end
+            end
+        end
+        if not chasers[entry.ped] then driveControl(entry.ped,0,0,true,0,0) end
+    end
     resolve(frame)
     for ped,vehicle in pairs(driving) do
         if not isElement(ped) then
@@ -1076,7 +1099,7 @@ addEventHandler("onClientPreRender",root,function(timeSlice)
             local x,y,z = getElementPosition(chase.vehicle)
             local tx,ty,tz = getElementPosition(chase.target)
             dyomPursuitDrive(ped,chase.vehicle,chase.target,getDistanceBetweenPoints3D(x,y,z,tx,ty,tz),
-                chase.mode,timeSlice,chase.followDistance)
+                chase.mode,timeSlice,chase.followDistance,chase.actorId)
         end
     end
 end)

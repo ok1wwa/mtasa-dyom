@@ -67,6 +67,36 @@ local function targetLabel(group,id,row)
     return ("%d: %s%s"):format(id,name,row.model and (" ["..row.model.."]") or "")
 end
 
+function W.trailerChoices(vehicles,model,selected)
+    local compatible=D.trailerTows[model]
+    local ids,labels={0},{[0]="None"}
+    for id,row in ipairs(vehicles) do
+        if compatible and compatible[row.model] then
+            ids[#ids+1]=id
+            labels[id]=targetLabel("vehicles",id,row)
+        end
+    end
+    if compatible and selected and not labels[selected] then
+        ids[#ids+1]=selected
+        labels[selected]=targetLabel("vehicles",selected)
+    end
+    return ids,labels
+end
+
+-- Check both sides when editing a truck's model, interior or lifetime.
+function W.checkTrailerChange(vehicles,index,changes)
+    local rows={unpack(vehicles)}
+    rows[index]=setmetatable({},{__index=vehicles[index]})
+    for key,value in pairs(changes) do rows[index][key]=value end
+    for i,row in ipairs(rows) do
+        if i==index or row.trailerAttach==index then
+            local ok,reason=D.checkTrailer(rows,i,row)
+            if not ok then return false,reason end
+        end
+    end
+    return true
+end
+
 function W.pickupCarrier(peds,id)
     if not id or id==0 then return end
     for index,ped in ipairs(peds) do
@@ -312,6 +342,7 @@ local function references(kind,row,visit)
             visit("pickups","dropPickup")
         end
         if kind == "objects" then visit("vehicles","car") end
+        if kind == "vehicles" then visit("vehicles","trailerAttach") end
     end
 end
 

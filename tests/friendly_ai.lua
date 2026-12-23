@@ -184,3 +184,26 @@ gunman["dyom:task"]=nil
 aiTick()
 frame(16)
 assert(distance==7.5)
+
+-- Tail vehicles can be outside the player's 100 m radius while still close
+-- to their predecessor. An isolated car beyond the convoy stays put.
+local drivers,seen={},{}
+for i,x in ipairs({320,180,120,60}) do
+    local v={kind="vehicle",x=x,y=0,z=1}
+    local p={kind="ped",x=x,y=0,z=1,car=v,["dyom:group"]="friend",
+        ["dyom:ai"]={driveMode="follow player",actorId=10+i,followDistance=50}}
+    drivers[i],v.driver=p,p
+end
+localPlayer.x=0
+function getElementsByType() return drivers end
+function getVehicleOccupant(v) return v.driver end
+function getPedOccupiedVehicle(p) return p.car end
+function isPedInVehicle(p) return p.car~=nil end
+function isElementSyncer(e) return e.driver or e.car end
+function dyomPursuitDrive(p,_,_,_,m,_,gap,id)
+    assert(id==p["dyom:ai"].actorId and gap==50 and m=="follow")
+    seen[p]=true
+end
+aiTick()
+frame(16)
+assert(not seen[drivers[1]] and seen[drivers[2]] and seen[drivers[3]] and seen[drivers[4]])

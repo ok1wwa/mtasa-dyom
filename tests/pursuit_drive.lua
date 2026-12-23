@@ -19,6 +19,7 @@ local walled=nil          -- function(x,y,tx,ty) -> blocked
 local drop=false
 function getElementPosition(e) return e.x,e.y,e.z end
 function getPedOccupiedVehicle(ped) return ped.car end
+function getVehicleTowedByVehicle(v) return v.trailer end
 function getElementBoundingBox(v)
     if not v.front then return false end
     return -1,-v.rear,-0.5,1,v.front,1
@@ -197,4 +198,65 @@ player.car=nil
 frames(100,{car},"follow")
 assert(math.abs(-car.y-car.front-2)<0.15 and kmh(car)==0,"stop short of a pedestrian")
 
-print("Mission drivers chase, keep a line, stop behind the player and recover from obstacles.")
+-- Mixed lengths and individual gaps. Run in reverse order on alternate frames.
+local function convoy(cars,n)
+    for i=1,n do
+        now=now+50
+        local lead=player.car
+        lead.y=lead.y+lead.vel[2]*2.5
+        player.y=lead.y
+        for j=1,#cars do
+            local v=cars[i%2==0 and j or #cars+1-j]
+            dyomPursuitDrive({},v,player,dist(v,player),"follow",50,v.gap,v.id)
+        end
+        for _,v in ipairs(cars) do
+            v.x,v.y=v.x+v.vel[1]*2.5,v.y+v.vel[2]*2.5
+        end
+    end
+end
+local function truck(x,y,front,rear,gap,id)
+    local v=vehicle(x,y)
+    v.front,v.rear,v.gap,v.id=front,rear,gap,id
+    return v
+end
+local function checkGap(front,back)
+    local gap=front.y-front.rear-back.y-back.front
+    assert(math.abs(gap-back.gap)<0.15 and kmh(back)==0,("expected %g m, got %g"):format(back.gap,gap))
+end
+player.car=truck(0,0,2,2)
+a,b,c=truck(0,-25,6,6,3,3),truck(0,-46,6,6,5.5,2),truck(0,-85,2,3,12,1)
+player.car.vel[2]=80/180
+convoy({a,b,c},250)
+player.car.vel[2]=0
+convoy({a,b,c},400)
+checkGap(player.car,a)
+checkGap(a,b)
+checkGap(b,c)
+elements[b]=nil
+convoy({a,c},200)
+checkGap(a,c)
+
+-- Tied drivers yield by actor ID. The second merges only after the first pulls ahead.
+player.car=truck(0,0,2,2)
+a,b=truck(-2,-40,2,2,2,1),truck(2,-40,2,2,5,2)
+for i=1,300 do
+    convoy({a,b},1)
+    assert(math.abs(a.x-b.x)>2 or a.y-b.y>=4,"side-by-side drivers cut into each other")
+end
+assert(a.y>b.y and math.abs(dist(a,b)-9)<0.5,"tied drivers must form one queue")
+
+-- Measure from a hitched trailer on both the player's truck and a mission truck.
+player.car=truck(0,0,2,2)
+player.car.trailer=truck(0,-9,4,6)
+a=truck(0,-50,3,3,4,1)
+convoy({a},240)
+checkGap(player.car.trailer,a)
+a.trailer=truck(0,a.y-10,5,6)
+b=truck(0,-90,2,2,3,2)
+convoy({a,b},240)
+checkGap(a.trailer,b)
+a.trailer=nil
+convoy({a,b},200)
+checkGap(a,b)
+
+print("Mission drivers chase, form a convoy, allow for trailers and recover from obstacles.")

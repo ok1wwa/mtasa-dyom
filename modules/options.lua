@@ -347,8 +347,17 @@ local trainFields = {trainMode,n("trainSpeed","Speed (km/h)",60,5,200),trainDire
     n("trainAttach","Attach behind vehicle ID (0 = none)",0,0,50),b("trainRideLoop","Repeat the recorded ride",false),
     {key="trainRide",label="Recorded ride",default="",length=70000,hidden=true}}
 
+-- trailer model -> models that can tow it
+D.trailerTows = {}
+for _,pair in ipairs({{{435,450,584,591},{403,514,515}},{{606,607,608},{485}},{{610},{531}},{{611},{552}}}) do
+    local tows = {}
+    for _,model in ipairs(pair[2]) do tows[model] = true end
+    for _,model in ipairs(pair[1]) do D.trailerTows[model] = tows end
+end
+
 D.vehicles = fields(stage(true),position,{
     t("name","Vehicle name","Vehicle"),n("model","Vehicle model ID",411,400,611),
+    n("trailerAttach","Attach to",0,0,50),
     b("bar","Show vehicle health"),
     c("hp","Starting integrity (%)",100,{20,50,100,200}),
     {key="openDoors",label="Open doors",default="",length=20,hidden=true},
@@ -910,6 +919,28 @@ function D.vehicleHealth(percent)
     return 250 + percent * 7.5
 end
 
+-- A truck can be reused after the previous trailer disappears.
+function D.checkTrailer(vehicles, index, row)
+    local id = row.trailerAttach or 0
+    if id == 0 then return true end
+    local truck, compatible = vehicles[id], D.trailerTows[row.model]
+    if not truck or id == index or not compatible or not compatible[truck.model] then
+        return false, ("Choose a compatible towing vehicle for trailer #%d."):format(index)
+    end
+    local first = math.max(row.spawn or 0, truck.spawn or 0)
+    local function last(v) return (v.hide or 0)>0 and v.hide or math.huge end
+    local finish = math.min(last(row), last(truck))
+    if first > finish or (row.interior or 0) ~= (truck.interior or 0) then
+        return false, ("Trailer #%d and vehicle #%d must appear together in the same interior."):format(index,id)
+    end
+    for other,v in ipairs(vehicles) do
+        if other ~= index and v.trailerAttach == id and (v.spawn or 0) <= finish and last(v) >= first then
+            return false, ("Vehicle #%d cannot tow trailers #%d and #%d at once."):format(id,index,other)
+        end
+    end
+    return true
+end
+
 function D.checkMission(m)
     local function stageOkay(row)
         local count = #m.objectives
@@ -928,6 +959,8 @@ function D.checkMission(m)
         return cap ~= false and seat <= cap
     end
     for index, vehicle in ipairs(m.vehicles) do
+        local valid, reason = D.checkTrailer(m.vehicles,index,vehicle)
+        if not valid then return false,reason end
         if vehicle.drivePath and vehicle.drivePath~="" then
             local path = D.waypoints(vehicle.drivePath)
             if not D.canDriveRoute(vehicle.model) or not path or #path < (vehicle.routeLoop and 2 or 1) then

@@ -177,6 +177,16 @@ assert(imported.peds[1].combatStyle=="balanced" and info.damageScale==0.3)
 assert(imported.peds[1].vehicle==0 and info.enter[1].seat==0 and info.chase[1].native)
 assert(imported.peds[2].vehicle==0 and info.enter[2].seat==1)
 assert(imported.peds[3].vehicle==1 and imported.peds[3].seat==2 and not info.enter[3])
+local convoy,_,tow=DyomLegacy.translate({
+    name="Convoy",intro={},weather=0,timeOfDay=12,timeLimit=0,properties=0,minWanted=0,maxWanted=0,
+    player=enemy(4,0,0),objectives={},pickups={},objects={},points={},actors={enemy(24,-6,-5)},
+    cars={{model=515,x=0,y=0,z=0,a=0,interior=0,spawnWith=0,hideWith=99,props=0,health=1000,color1=1,color2=2,mustLive=0},
+          {model=584,x=0,y=-9,z=0,a=0,interior=0,spawnWith=0,hideWith=99,props=0,health=1000,color1=1,color2=2,mustLive=0}}
+},"Convoy")
+local driver={}
+assert(tow.tow[2]==1 and tow.chase[1].native)
+assert(DyomOptions.apply(DyomOptions.peds,convoy.peds[1],driver))
+assert(driver.driveMode=="follow player" and driver.followDistance==2)
 function getElementMatrix() return {{1,0,0},{0,1,0},{0,0,1},{0,0,0}} end
 function setElementSyncer() end
 function setVehicleEngineState(v,on) v.engine=on end

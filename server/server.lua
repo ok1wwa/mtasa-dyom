@@ -1374,7 +1374,7 @@ local function startActor(s, data, id)
         combatMode=s.m.combatMode or "Enhanced",meleeLimit=s.m.meleeLimit or 0,
         combatStyle=data.combatStyle or "balanced",health=data.health,imported=s.m.legacy or nil,
         attackRadius=data.attackRadius,sightMode=data.sightMode,coneAngle=data.coneAngle,alertSeconds=data.alertSeconds,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,
-        driveMode=data.driveMode,followDistance=data.followDistance,
+        driveMode=data.driveMode,followDistance=data.followDistance,actorId=id,
         routeFirst=data.routeFirst or nil,routeSight=data.routeSight or nil,
         home={data.x,data.y,data.z},path=data.behaviour=="PATROL" and D.waypoints(data.patrolPath) or nil})
     DyomData.set(ped,"dyom:accuracy",data.accuracy)
@@ -1779,6 +1779,38 @@ function DyomCore.updateBoarding(s,index)
     return waiting
 end
 
+-- Hook once when the second vehicle appears. A later objective must not
+-- undo a deliberate uncoupling. A retry restores the saved hitch instead.
+function DyomCore.coupleTrailers(s,index,saved)
+    for id,row in ipairs(s.m.vehicles) do
+        local front = row.trailerAttach or 0
+        local truck, trailer = s.vehs[front], s.vehs[id]
+        if front > 0 and isElement(truck) and isElement(trailer)
+            and ((saved and saved[id] and saved[id].hitched)
+                or (not saved and index == math.max(row.spawn,s.m.vehicles[front].spawn)))
+            and not isVehicleBlown(truck) and not isVehicleBlown(trailer) then
+            local towing = getVehicleTowedByVehicle(truck)
+            if not towing then
+                -- Bring a separately placed trailer into streaming range of
+                -- the live truck. GTA handles the exact hitch position.
+                if not saved then
+                    local x,y,z = getElementPosition(truck)
+                    local _,_,heading = getElementRotation(truck)
+                    local rad = math.rad(heading)
+                    local length = row.model <= 591 and 9 or 4
+                    setElementRotation(trailer,0,0,heading)
+                    setElementPosition(trailer,x+math.sin(rad)*length,y-math.cos(rad)*length,z)
+                end
+                if attachTrailerToVehicle(truck,trailer) then towing=trailer end
+            end
+            if towing ~= trailer then
+                return false,("Cannot attach trailer #%d to vehicle #%d."):format(id,front)
+            end
+        end
+    end
+    return true
+end
+
 local function updateStage(s,index,restored)
     local created = {}
     local groups = {
@@ -1843,6 +1875,10 @@ local function updateStage(s,index,restored)
     holdOnObjects(s,created)
     -- train carriages hook on behind their vehicle once both are there (server/server_trains.lua)
     if DyomTrains then DyomTrains.couple(s) end
+    if not restored then
+        local ok,reason=DyomCore.coupleTrailers(s,index)
+        if not ok then return false,reason end
+    end
     if not s.legacy then DyomCore.updateBoarding(s,index) end
     if restored then return true end
     for id,row in ipairs(s.m.vehicles) do
@@ -3585,6 +3621,8 @@ captureRetryPoint = function(s,o)
     for id,car in pairs(s.vehs) do
         if isElement(car) then
             local state = entityState(car)
+            local front = s.vehs[s.m.vehicles[id].trailerAttach or 0]
+            if isElement(front) then state.hitched = getVehicleTowedByVehicle(front)==car end
             state.trunk = DyomTrunk.capture(car,now)
             state.blown,state.engine,state.locked = isVehicleBlown(car),getVehicleEngineState(car),isVehicleLocked(car)
             state.paintjob = getVehiclePaintjob(car)
@@ -3663,6 +3701,8 @@ restoreRetryPoint = function(s,point)
         setVehicleWheelStates(car,unpack(state.wheels))
         if state.blown then blowVehicle(car,false) else setVehicleEngineState(car,state.engine) end
     end
+    local coupled,err=DyomCore.coupleTrailers(s,s.idx,point.vehicles)
+    if not coupled then s.restoring=nil; return false,err end
     for id,state in pairs(point.peds) do
         local ped = s.peds[id]
         restoreEntity(ped,state)

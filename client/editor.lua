@@ -1113,6 +1113,13 @@ local function editEntity(group,index,title)
     end
     local fields = {}
     for _,field in ipairs(D[group]) do
+        if field.key=="trailerAttach" then
+            field=W.copy(field)
+            field.hidden=not D.trailerTows[row.model]
+            local ids,labels=W.trailerChoices(M.vehicles,row.model,row.trailerAttach)
+            field.values=ids
+            field.optionLabel=function(id) return labels[id] end
+        end
         if field.key=="dropPickup" then
             field=W.copy(field)
             local ids,labels=W.dropChoices(M.peds,M.pickups,row)
@@ -1123,6 +1130,9 @@ local function editEntity(group,index,title)
     end
     local function apply(values)
         if group == "vehicles" then
+            if not D.trailerTows[values.model] then values.trailerAttach=0 end
+            local valid,err=W.checkTrailerChange(M.vehicles,index,values)
+            if not valid then return false,err end
             local ok, reason = DyomTrunk.validate(values)
             if not ok then return false,reason end
         end
@@ -2898,7 +2908,7 @@ local function buildGui()
         end)
         if not started then showEditor(); say("Finish the current camera or route tool first.") end
     end
-    vehiclePanel=DyomVehiclePanel.create(tVehicles,scale,{actions={
+    vehiclePanel=DyomVehiclePanel.create(tVehicles,scale,{vehicles=function() return M.vehicles end,actions={
         record=function()
             if not layout.vehicleDraftClean() then return end
             local index=selectedIndex(gui.vehicles); local vehicle=index and M.vehicles[index]
@@ -2988,6 +2998,8 @@ local function buildGui()
         if not vehicle then return end
         local changes,reason=vehiclePanel.read()
         if not changes then return say(reason) end
+        local valid,err=W.checkTrailerChange(M.vehicles,layout.rowSelection(tVehicles)[1],changes)
+        if not valid then return say(err) end
         vehicle.customModel=changes.customModel
         for key,value in pairs(changes) do vehicle[key]=value end
         vehiclePanel.dirty=false
