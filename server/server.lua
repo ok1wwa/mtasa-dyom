@@ -318,6 +318,8 @@ local function cleanMission(m,legacyLimits)
         timerMode = (m.timerMode == "countdown" or m.timerMode == "stopwatch") and m.timerMode or "off",
         timerSeconds = clamp(int(m.timerSeconds, 600, 86400), 5, 86400),
         showMissionTime = m.showMissionTime == true,
+        combatMode = m.combatMode=="Classic" and "Classic" or "Enhanced",
+        meleeLimit = clamp(int(m.meleeLimit,0,6),0,6),
         peds = {}, vehicles = {}, pickups = {}, objectives = {},
     }
     if keyOf(c.name) == "" then return nil, "Give the mission a name." end
@@ -1365,6 +1367,8 @@ local function startActor(s, data, id)
     if data.dual then setPedStat(ped,D.dualStats[data.weapon],1000) end
     DyomData.set(ped,"dyom:group",data.group)
     DyomData.set(ped,"dyom:ai",{behaviour=data.behaviour,fightRivals=data.fightRivals,
+        combatMode=s.m.combatMode or "Enhanced",meleeLimit=s.m.meleeLimit or 0,
+        combatStyle=data.combatStyle or "balanced",health=data.health,imported=s.m.legacy or nil,
         attackRadius=data.attackRadius,sightMode=data.sightMode,coneAngle=data.coneAngle,alertSeconds=data.alertSeconds,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,driveMode=data.driveMode,
         routeFirst=data.routeFirst or nil,routeSight=data.routeSight or nil,
         home={data.x,data.y,data.z},path=data.behaviour=="PATROL" and D.waypoints(data.patrolPath) or nil})

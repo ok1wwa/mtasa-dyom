@@ -6,14 +6,13 @@
 --   follow  -> keeps near the host within its author-defined radius
 --   neutral -> stands still
 
-local FIRE_RANGE = 35
 local D = DyomOptions
 local C = DyomCombat
-local tasks = {}
+local retaliation=setmetatable({},{__mode="k"})
+local sound=setmetatable({},{__mode="k"})
 local alertUntil = setmetatable({},{__mode="k"})
 local alarmState = setmetatable({},{__mode="k"})
-local tactical = {}
-local legacy = {}
+local states = {}
 local lead,partners = localPlayer,{}
 
 -- the player this follower walks after (host first, see server.lua)
@@ -76,10 +75,15 @@ function dyomProvokePed(ped,player)
         end
     end
 end
-addEventHandler("onClientPedDamage",resourceRoot,function(attacker)
+addEventHandler("onClientPedDamage",resourceRoot,function(attacker,weapon)
+    if C and C.sawRejected(source,attacker,weapon) then return end
     if not isElementSyncer(source) or not isElement(attacker) then return end
     local player = getElementType(attacker) == "vehicle" and getVehicleController(attacker) or attacker
-    if isElement(player) and getElementType(player) == "player" then dyomProvokePed(source,player) end
+    if isElement(player) and getElementType(player)=="player" then
+        dyomProvokePed(source,player)
+    elseif isElement(player) and getElementType(player)=="ped" then
+        retaliation[source]={by=player,untilT=getTickCount()+PROVOKE_MS}
+    end
 end)
 -- Gunfire is heard: enemies around a mission player who fires turn on that player (a silenced pistol only
 -- close by, a sniper rifle far away), also while walking a route or playing an animation.
@@ -100,7 +104,10 @@ addEventHandler("onClientPlayerWeaponFire",root,function(weapon)
         if isElementSyncer(ped) and not isPedDead(ped) and D.enemy(getElementData(ped,"dyom:group"))
             and getElementDimension(ped) == dim and getElementInterior(ped) == int then
             local px,py,pz = getElementPosition(ped)
-            if getDistanceBetweenPoints3D(x,y,z,px,py,pz) <= radius then dyomProvokePed(ped,player) end
+            if getDistanceBetweenPoints3D(x,y,z,px,py,pz) <= radius then
+                sound[ped]={at=now,point={x,y,z}}
+                dyomProvokePed(ped,player)
+            end
         end
     end
 end)
@@ -262,30 +269,6 @@ local function updateOwner(ped)
     end
 end
 
-local function attack(ped, target)
-    local x, y, z = getElementPosition(ped)
-    local tx, ty, tz = getElementPosition(target)
-    local d = getDistanceBetweenPoints3D(x, y, z, tx, ty, tz)
-    setPedRotation(ped, findRotation(x, y, tx, ty))
-    local weapon = getPedWeapon(ped)
-    local accuracy = getElementData(ped, "dyom:accuracy") or 50
-
-    if weapon > 15 and (weapon < 22 or weapon > 34 or getPedTotalAmmo(ped) > 0) then   -- carries a usable gun
-        local clear = C.lineOfFire(ped, target, x, y, z + 0.7, tx, ty, tz + 0.7)
-        -- lower accuracy = wider aim spread and fewer shots
-        local spread = (100 - accuracy) / 100 * 2.0
-        setPedAimTarget(ped,
-            tx + (math.random() - 0.5) * 2 * spread,
-            ty + (math.random() - 0.5) * 2 * spread,
-            tz + 0.3 + (math.random() - 0.5) * spread)
-        setPedControlState(ped, "aim_weapon", true)
-        setPedControlState(ped, "fire", clear and d < FIRE_RANGE and math.random(100) <= 40 + accuracy * 0.6)
-        setPedControlState(ped, "forwards", false)
-    else                  -- melee: run at the target, then keep swinging while pressed against it
-        C.melee(ped, legacy[ped] or {}, x, y, z, tx, ty, tz)
-    end
-end
-
 local driving = {}
 local chasers = {}   -- [ped] = {vehicle,target,mode,expire}: drivers chasing / escorting the player
 local function driveControl(ped,accelerator,brake,handbrake,left,right)
@@ -369,9 +352,9 @@ local function followWaypoints(ped,path,index,loop,speed,x,y,z,continues,serverT
             -- Brake close to tight turns so a sprint does not overshoot the smaller radius.
             local arriving = not continues and index == #path and not loop and horizontal <= 2.5
             arriving = arriving or (tight and horizontal <= 1.7)
-            setPedControlState(ped,"walk",speed=="walk" or speed=="crouch" or arriving)
-            setPedControlState(ped,"sprint",speed=="sprint" and not arriving)
-            setPedControlState(ped,"forwards",true)
+            C.control(ped,"walk",speed=="walk" or speed=="crouch" or arriving)
+            C.control(ped,"sprint",speed=="sprint" and not arriving)
+            C.control(ped,"forwards",true)
             return index
         end
         index = index + 1
@@ -450,100 +433,260 @@ local function friendOptions(ped,x,y,z,tx,ty,tz,o,follows)
 end
 dyomFriendOptions = friendOptions -- tests
 
-local function updateTactical(ped,ai,target,task)
-    local state = tactical[ped]
-    local mode,now = ai.behaviour,getTickCount()
-    local x,y,z = getElementPosition(ped)
-    -- an actor glued to a vehicle is a gunner where it stands: its post is wherever the vehicle has taken it
-    -- (it used to try to walk back to its editor position, and never fought while away from it)
-    local glued = isElementAttached(ped)
-    local hold = glued or mode == "GUARD" or mode == "ALLY_HOLD"
-    local home = glued and {x,y} or (hold and ai.home)
-    local range = home and getDistanceBetweenPoints2D(x,y,home[1],home[2])
-    idle(ped)
-    local function move(tx,ty,walk,sprint)
+-- Heavy NPC scans rotate between groups. Current targets, players and actual
+-- movement/fire decisions are still checked on every 200 ms tick.
+local cycle=0
+local casualties={}
+addEventHandler("onClientPedWasted",resourceRoot,function()
+    local group=getElementData(source,"dyom:group")
+    if group and isElementSyncer(source) then casualties[group]=(casualties[group] or 0)+1 end
+    if C then C.release(source); C.engaged[source]=nil end
+end)
+addEventHandler("dyom:ended",resourceRoot,function()
+    casualties,sawQueue={},{}
+    states={}
+    if C then
+        C.slots,C.engaged={},{}
+        C.claims=setmetatable({},{__mode="k"})
+    end
+end)
+
+local function prepareJob(ped,group,ai,task,target,st,frame)
+    local now=frame.now
+    local x,y,z=getElementPosition(ped)
+    local mode=ai.behaviour or "Legacy"
+    local enhanced=ai.combatMode~="Classic"
+    if mode=="Legacy" and not st.target and (task or group=="follow") then st.anchor={x,y} end
+    st.enhanced=enhanced
+    st.style=enhanced and C.styles[ai.combatStyle] or C.styles.balanced
+    local weapon=target and getPedWeapon(ped) or 0
+    local armed=target and C.isGun(weapon,getPedTotalAmmo(ped))
+    if not armed and weapon>=16 then weapon=0 end
+    C.engage(ped,st,target,weapon,now)
+    st.action=nil
+    local j={ped=ped,state=st,group=group,role=mode,ai=ai,task=task,target=target,weapon=weapon,
+        melee=target and not armed,attackRadius=ai.attackRadius or D.attackRadius.default,glued=isElementAttached(ped)}
+    frame.jobs[#frame.jobs+1]=j
+    frame.active[ped]=true
+    j.support=mode=="ALLY_HOLD" and st.style==C.styles.supportive
+    j.hold=j.glued or mode=="GUARD" or mode=="ALLY_HOLD"
+    j.home=j.glued and {x,y} or (j.hold and ai.home or nil)
+    j.radius=D.holdRadius-1
+    if mode=="Legacy" and enhanced and j.melee and not j.glued then
+        j.home,j.radius=st.anchor,8
+    end
+    if not target then
+        if st.retreat and now-st.lastSeen>=6000 then st.retreat=nil end
+        return
+    end
+    local tx,ty,tz=getElementPosition(target)
+    st.lastSeen,st.lastPosition=now,{tx,ty,tz}
+    local distance=getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
+    j.distance=distance
+    if j.support and not j.glued then
+        local player=followLead(ped)
+        if not leadAway(player) and not isPedDead(player) and getElementDimension(player)==getElementDimension(ped)
+            and getElementInterior(player)==getElementInterior(ped) then
+            local px,py=getElementPosition(player)
+            j.home,j.radius={px,py},9
+            j.regroup=getDistanceBetweenPoints2D(x,y,px,py)>14 and distance>8
+        end
+    end
+    if st.style.morale and mode~="Legacy" and not ai.imported and not j.glued
+        and (casualties[group] or 0)>=(frame.living[group] or 1)
+        and getElementHealth(ped)<(ai.health or 100)*0.3 then st.retreat=true end
+    j.retreat=st.retreat
+    if j.retreat then
+        j.home,j.radius=ai.home,ai.attackRadius or D.attackRadius.default
+        if j.hold then j.radius=math.min(j.radius,D.holdRadius-1) end
+        j.regroup=false
+    end
+    if j.melee then
+        local range=j.home and getDistanceBetweenPoints2D(x,y,j.home[1],j.home[2])
+        local chase=not j.glued and (not range or (distance<=st.style.reach and range<j.radius-1))
+        if mode=="ALLY_FOLLOW" and distance>=10 then chase=false end
+        j.canReach=C.reachable(z,tz) and (chase or distance<=C.MELEE_REACH)
+            and (not range or range<j.radius) and not j.regroup
+    elseif enhanced then
+        frame.load[target]=(frame.load[target] or 0)+1
+        if st.actionLast=="toCover" then frame.moving[group]=ped end
+        if getPedAmmoInClip(ped)==0 then
+            local list=frame.reloading[group] or {}
+            frame.reloading[group]=list
+            list[#list+1]={ped,x,y,z}
+        end
+    end
+end
+
+local function fight(j,frame)
+    local ped,st,target,mode=j.ped,j.state,j.target,j.role
+    local x,y,z=getElementPosition(ped)
+    local tx,ty,tz=getElementPosition(target)
+    local home,style=j.home,st.style
+    local legacyMode=mode=="Legacy"
+    local support=j.support
+    if j.regroup then
+        st.action="regroup"
+        st.cover=nil
+        C.release(ped)
+        followOnFoot(ped,x,y,z,4,math.huge)
+        return
+    end
+    if home and (not support or j.retreat) and getDistanceBetweenPoints2D(x,y,home[1],home[2])>=j.radius then
+        st.action="return"
+        st.cover=nil
+        C.release(ped)
+        C.crouch(ped,false)
+        C.moveTo(ped,st,x,y,home[1],home[2],true,false)
+        return
+    end
+    if j.retreat and j.melee then
+        local origin=j.home or {x,y}
+        if not st.cover and frame.now>=(st.nextCover or 0) and C.takeBudget() then
+            st.cover=C.findCover(ped,x,y,z,tx,ty,tz,origin,j.radius)
+            C.claims[ped]=st.cover
+            st.nextCover=frame.now+3000
+        end
+        local point=st.cover or origin
+        st.action="retreat"
+        if getDistanceBetweenPoints2D(x,y,point[1],point[2])>1 then C.moveTo(ped,st,x,y,point[1],point[2],false,false)
+        else crouch(ped,true) end
+        return
+    end
+    if j.wait then return C.circle(j) end
+    if j.melee then
+        if j.canReach then
+            C.melee(ped,st,x,y,z,tx,ty,tz,{stay=j.glued})
+        else
+            st.action,st.entered="hold",nil
+            C.crouch(ped,false)
+            setElementRotation(ped,0,0,findRotation(x,y,tx,ty),"default",true)
+        end
+        return
+    end
+    local profile=C.profile(j.weapon)
+    local distance=j.distance
+    local approach=distance>(legacyMode and 28 or 16)*style.approach
+    if st.enhanced and profile.approach then
+        st.closing=distance>profile.approach or (st.closing and distance>profile.stop)
+        approach=st.closing
+    end
+    if legacyMode and approach and not profile.fixed then st.anchor={x,y} end
+    if mode=="ALLY_FOLLOW" and distance>=10 then approach=false end
+    local o={home=home or (legacyMode and st.anchor),radius=legacyMode and 8 or j.radius,hold=j.hold,
+        approach=not j.hold and approach,sprintFrom=legacyMode and 40 or 22,
+        actorSpread=true,range=35,accuracy=getElementData(ped,"dyom:accuracy") or 50,
+        attackRadius=j.attackRadius,coverChance=j.hold and 0.45 or 0.3,
+        rush=D.enemy(j.group) and true or false,noCover=j.glued,retreat=j.retreat}
+    if j.glued then o.rush=false end
+    if not j.retreat and (j.group=="friend" or j.group=="follow") and (not j.hold or support) and not j.glued
+        and friendOptions(ped,x,y,z,tx,ty,tz,o,support or mode=="ALLY_FOLLOW" or j.group=="follow") then
+        st.cover,st.action=nil,"regroup"
+        C.release(ped)
+        followOnFoot(ped,x,y,z,4,math.huge)
+        return
+    end
+    if st.enhanced then
+        local moving=frame.moving[j.group]
+        o.suppress=moving and moving~=ped
+        for _,ally in ipairs(frame.reloading[j.group] or {}) do
+            if ally[1]~=ped and getDistanceBetweenPoints3D(x,y,z,ally[2],ally[3],ally[4])<=10 then
+                o.reloading=true
+                break
+            end
+        end
+    end
+    st.action=C.gunfight(ped,st,target,o)
+    if st.action=="fire" then st.action=nil end
+end
+
+local function resume(j,now)
+    local ped,st,ai,task,mode=j.ped,j.state,j.ai,j.task,j.role
+    local x,y,z=getElementPosition(ped)
+    local point=st.lastPosition
+    if j.hold and not j.glued and j.home
+        and getDistanceBetweenPoints2D(x,y,j.home[1],j.home[2])>=j.radius then
+        st.action="return"
         crouch(ped,false)
-        setElementRotation(ped,0,0,findRotation(x,y,tx,ty),"default",true)
-        setPedControlState(ped,"walk",walk)
-        setPedControlState(ped,"sprint",sprint)
-        setPedControlState(ped,"forwards",true)
-    end
-    if home and range >= D.holdRadius-1 then
-        state.cover = nil
-        move(home[1],home[2],true,false)
+        C.moveTo(ped,st,x,y,j.home[1],j.home[2],true,false)
         return
     end
-    if target then
-        local tx,ty,tz = getElementPosition(target)
-        state.target,state.lastSeen,state.lastPosition = target,now,{tx,ty,tz}
-        local distance = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
-        local flat = getDistanceBetweenPoints2D(x,y,tx,ty)
-        local weapon = getPedWeapon(ped)
-        local armed = C.isGun(weapon,getPedTotalAmmo(ped))
-        local accuracy = getElementData(ped,"dyom:accuracy") or 50
-        local canAdvance = not hold and (mode~="ALLY_FOLLOW" or flat<10)
-        if armed then
-            local group = getElementData(ped,"dyom:group")
-            local o = {home=home,radius=D.holdRadius-1,hold=hold,
-                approach=canAdvance and distance>16,sprintFrom=22,
-                actorSpread=true,range=FIRE_RANGE,accuracy=accuracy,
-                coverChance=hold and 0.45 or 0.3,rush=D.enemy(group) and true or false}
-            if glued then o.noCover,o.rush,o.approach = true,false,false end
-            if (group == "friend" or group == "follow") and not hold
-                and friendOptions(ped,x,y,z,tx,ty,tz,o,mode == "ALLY_FOLLOW" or group == "follow") then
-                state.cover = nil
-                C.release(ped)
-                followOnFoot(ped,x,y,z,4,math.huge)
-                return
-            end
-            C.gunfight(ped,state,target,o)
-        else
-            idle(ped)
-            -- hold units may step out to hit someone close by, but never leave their post
-            local chase = not glued and (canAdvance or (hold and distance<=12 and range<D.holdRadius-2))
-            if chase or distance<=C.MELEE_REACH then
-                C.melee(ped,state,x,y,z,tx,ty,tz)
-            else
-                C.crouch(ped,false)
-                setElementRotation(ped,0,0,findRotation(x,y,tx,ty),"default",true)
-            end
-        end
+    if st.retreat then
+        st.action="retreat"
+        crouch(ped,true)
         return
     end
-    state.cover,state.coverWanted,state.fire,state.expose,state.rushUntil = nil,nil,nil,nil,nil
-    C.release(ped)
-    if state.lastPosition and now-state.lastSeen<3000 then
-        local point = state.lastPosition
-        if mode=="ASSAULT" and getDistanceBetweenPoints2D(x,y,point[1],point[2])>2 then
-            move(point[1],point[2],false,false)
-        else
-            crouch(ped,true)
-        end
+    if mode~="Legacy" and point and now-st.lastSeen<st.style.memory then
+        st.action="search"
+        if not j.glued and (mode=="ASSAULT" or (st.enhanced and mode=="PATROL"))
+            and getDistanceBetweenPoints2D(x,y,point[1],point[2])>2 then
+            crouch(ped,false)
+            C.moveTo(ped,st,x,y,point[1],point[2],false,false)
+        else crouch(ped,true) end
         return
     end
-    state.target = nil
     crouch(ped,false)
-    if hold then
-        if range>1 then move(home[1],home[2],true,false) end
-        return
-    end
-    if type(task)=="table" then
+    if j.hold then
+        local home=j.home
+        if home and getDistanceBetweenPoints2D(x,y,home[1],home[2])>1 then
+            st.action="return"
+            C.moveTo(ped,st,x,y,home[1],home[2],true,false)
+        end
+    elseif type(task)=="table" then
         if task.mode=="move" or task.mode=="patrol" then
-            state.waypoint = followWaypoints(ped,task.path,state.waypoint,task.mode=="patrol" and task.loop~=false,
-                task.mode=="patrol" and task.speed or "walk",x,y,z)
+            st.action=task.mode
+            st.waypoint=followWaypoints(ped,task.path,st.waypoint,task.mode=="patrol" and task.loop~=false,
+                task.mode=="patrol" and task.speed or (mode=="Legacy" and "run" or "walk"),x,y,z)
         end
     elseif mode=="PATROL" then
-        state.waypoint = followWaypoints(ped,ai.path,state.waypoint,ai.patrolLoop~=false,ai.patrolSpeed or "walk",x,y,z)
-    elseif mode=="ALLY_FOLLOW" then
-        followOnFoot(ped,x,y,z,3.5,math.huge)
+        st.action="patrol"
+        st.waypoint=followWaypoints(ped,ai.path,st.waypoint,ai.patrolLoop~=false,ai.patrolSpeed or "walk",x,y,z)
+    elseif mode=="ALLY_FOLLOW" or j.group=="follow" then
+        st.action="follow"
+        if mode=="Legacy" then followOnFoot(ped,x,y,z,2.8,tonumber(getElementData(ped,"dyom:follow")) or 20)
+        else followOnFoot(ped,x,y,z,3.5,math.huge) end
+    end
+end
+
+local function resolve(frame)
+    for ped,st in pairs(C.engaged) do
+        if not frame.active[ped] then
+            C.engage(ped,st,nil,0,frame.now)
+            if isElement(ped) and isElementSyncer(ped) then
+                C.control(ped,"fire",false)
+                if not isPedInVehicle(ped) then C.control(ped,"aim_weapon",false) end
+            end
+        end
+    end
+    C.allocate(frame.jobs,frame.now)
+    for _,j in ipairs(frame.jobs) do
+        C.beginControls(j.ped)
+        if j.target then fight(j,frame) else resume(j,frame.now) end
+        C.commitControls()
+        j.state.actionLast=j.state.action
     end
 end
 
 setTimer(function()
+    local frame={now=getTickCount(),jobs={},active={},load={},npc={},candidates={},moving={},living={},reloading={}}
     local peds = getElementsByType("ped",resourceRoot,true)
     local interior,dimension = getElementInterior(localPlayer),getElementDimension(localPlayer)
     local activeDrivers = {}
-    for _, ped in ipairs(peds) do
+    cycle=cycle+1
+    for _,ped in ipairs(peds) do
+        local group=getElementData(ped,"dyom:group")
+        if group and group~="neutral" and not isPedDead(ped) and getElementInterior(ped)==interior
+            and getElementDimension(ped)==dimension then
+            local x,y,z=getElementPosition(ped)
+            local row={ped=ped,group=group,x=x,y=y,z=z}
+            frame.npc[ped]=row
+            frame.candidates[#frame.candidates+1]=row
+            frame.living[group]=(frame.living[group] or 0)+1
+        end
+    end
+    local count=#frame.candidates
+    frame.batches=count>=80 and 4 or count>=40 and 3 or count>=20 and 2 or 1
+    for index,ped in ipairs(peds) do
         local group = getElementData(ped, "dyom:group")
         if group then updateOwner(ped) end
         local ai = getElementData(ped,"dyom:ai") or {}
@@ -731,52 +874,44 @@ setTimer(function()
             and not isPedDead(ped) and not isPedInVehicle(ped)
             and getElementInterior(ped) == interior and getElementDimension(ped) == dimension then
             local x,y,z = getElementPosition(ped)
-            local useTactics = ai.behaviour and ai.behaviour~="Legacy"
-            if useTactics and not tactical[ped] then tactical[ped]={waypoint=1,phase=math.random(0,1249)} end
-            local function distance(other)
-                local ox,oy,oz = getElementPosition(other)
-                return getDistanceBetweenPoints3D(x,y,z,ox,oy,oz)
+            local enhanced=ai.combatMode~="Classic"
+            local st=states[ped]
+            if not st then
+                st={waypoint=1,anchor={x,y}}
+                states[ped]=st
             end
-            local target,best = nil,math.huge
-            local assigned = serverTarget(ped)
+            local target,best=nil,math.huge
+            local assigned=serverTarget(ped)
             local function considerPlayer(other)
-                if not isElement(other) or isPedDead(other) or getElementData(other,"dyom:incapacitated") or getElementDimension(other)~=dimension
-                    or getElementInterior(other)~=interior or getElementData(other,"dyom:parked") then return end
-                local d = distance(other)
-                local tx,ty,tz = getElementPosition(other)
-                local visible = true
-                local chosen = other == assigned   -- the server's pick: it knows about this player
-                if ai.sightMode == "cone" then
-                    -- unnoticed: must be inside the cone; alerted: attacks in all directions while it has a clear view,
-                    -- and the alert timer counts down while the view is broken. The server's pick is no exception: it
-                    -- used to skip the cone, so an enemy saw a player right behind it.
-                    local now = getTickCount()
-                    local alert = alertUntil[ped] and now < alertUntil[ped]
-                    local _,_,rz = getElementRotation(ped)
-                    visible = (alert or D.inCone(x,y,rz,tx,ty,ai.coneAngle))
-                        and C.lineOfFire(ped,other,x,y,z+0.7,tx,ty,tz+0.7)
-                    if visible and d <= attackRadius then
-                        if not alert then triggerServerEvent("dyom:actorNoticed",resourceRoot,ped) end
-                        alertUntil[ped] = now+(tonumber(ai.alertSeconds) or 10)*1000
-                    end
+                if not isElement(other) or isPedDead(other) or getElementData(other,"dyom:incapacitated")
+                    or getElementDimension(other)~=dimension or getElementInterior(other)~=interior
+                    or getElementData(other,"dyom:parked") then return end
+                local tx,ty,tz=getElementPosition(other)
+                local d=getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
+                local chosen=other==assigned
+                local reach=chosen and math.max(attackRadius,PROVOKE_RADIUS) or attackRadius
+                local close=ai.routeFirst and not routeBroken[ped] and d<=D.routeBreakRadius
+                if close then routeBroken[ped]=true end
+                if d>reach then return end
+                local alert=alertUntil[ped] and frame.now<alertUntil[ped]
+                if ai.sightMode=="cone" and not alert then
+                    local _,_,rz=getElementRotation(ped)
+                    if not D.inCone(x,y,rz,tx,ty,ai.coneAngle) then return end
                 end
-                -- route / animation first: ignore players until one is close (or someone shot at it)
+                if not C.lineOfFire(ped,other,x,y,z+0.75,tx,ty,tz+0.45) then return end
+                if ai.sightMode=="cone" and d<=attackRadius then
+                    if not alert then triggerServerEvent("dyom:actorNoticed",resourceRoot,ped) end
+                    alertUntil[ped]=frame.now+(tonumber(ai.alertSeconds) or 10)*1000
+                end
                 if ai.routeFirst and not routeBroken[ped] then
-                    -- "...or until it sees a player in its attack radius" (Legacy DYOM actors have this on)
-                    local sees = ai.routeSight and d <= attackRadius and C.lineOfFire(ped,other,x,y,z+0.7,tx,ty,tz+0.7)
-                    if d > D.routeBreakRadius and not anger and not sees then return end
-                    routeBroken[ped] = true
-                    if sees then triggerServerEvent("dyom:actorNoticed",resourceRoot,ped) end
+                    if not anger and not (ai.routeSight and d<=attackRadius) then return end
+                    routeBroken[ped]=true
+                    triggerServerEvent("dyom:actorNoticed",resourceRoot,ped)
                 end
-                -- the player who just shot it counts as closer: it answers its attacker first
-                local rank = (anger and anger.by == other) and d*0.5 or d
-                local reach = chosen and math.max(attackRadius,PROVOKE_RADIUS) or attackRadius
-                if visible and d <= reach and (not useTactics or C.lineOfFire(ped,other,x,y,z+0.75,tx,ty,tz+0.45)) then
-                    reportSaw(ped,other)
-                    -- Keep the server assignment among players, then compare actors by distance.
-                    if chosen or (rank < best and (not assigned or target ~= assigned)) then
-                        target,best = other,rank
-                    end
+                reportSaw(ped,other)
+                local rank=anger and anger.by==other and d*0.5 or d
+                if chosen or (rank<best and (not assigned or target~=assigned)) then
+                    target,best=other,rank
                 end
             end
             if D.enemy(group) then
@@ -785,84 +920,52 @@ setTimer(function()
                     for _,partner in ipairs(partners) do considerPlayer(partner) end
                 end
             end
-            for _, other in ipairs(peds) do
-                if other ~= ped and (not ai.routeFirst or routeBroken[ped] or ai.routeSight)
-                    and D.hostile(group,getElementData(other,"dyom:group"),ai.fightRivals)
-                    and not isPedDead(other) and getElementInterior(other) == interior
-                    and getElementDimension(other) == dimension then
-                    local d = distance(other)
-                    local tx,ty,tz = getElementPosition(other)
-                    if d <= attackRadius and d < best and C.lineOfFire(ped,other,x,y,z+0.75,tx,ty,tz+0.45) then
-                        if ai.routeFirst and not routeBroken[ped] then
-                            routeBroken[ped] = true
-                            triggerServerEvent("dyom:actorNoticed",resourceRoot,ped)
-                        end
-                        best,target = d,other
-                    end
+
+            local current=enhanced and frame.npc[st.target]
+            local attacker=enhanced and retaliation[ped]
+            if attacker and frame.now>=attacker.untilT then retaliation[ped],attacker=nil,nil end
+            local previous
+            local function considerNPC(row)
+                local other=row.ped
+                if other==ped or not D.hostile(group,row.group,ai.fightRivals) then return end
+                local d=getDistanceBetweenPoints3D(x,y,z,row.x,row.y,row.z)
+                if d>attackRadius then return end
+                local rank=(attacker and attacker.by==other) and d*0.5 or d
+                if enhanced then rank=rank+2*(frame.load[other] or 0) end
+                if rank>=best and current~=row then return end
+                if not C.lineOfFire(ped,other,x,y,z+0.75,row.x,row.y,row.z+0.45) then return end
+                if current==row then previous=rank end
+                if ai.routeFirst and not routeBroken[ped] then
+                    routeBroken[ped]=true
+                    triggerServerEvent("dyom:actorNoticed",resourceRoot,ped)
                 end
+                if rank<best then best,target=rank,other end
             end
-            if not target and legacy[ped] and legacy[ped].fighting then
-                local ls = legacy[ped]
-                ls.fighting,ls.cover,ls.coverWanted,ls.fire,ls.expose,ls.rushUntil = nil,nil,nil,nil,nil,nil
-                C.release(ped)
-                crouch(ped,false)
+            if group~="neutral" and (not ai.routeFirst or routeBroken[ped] or ai.routeSight) then
+                if current then considerNPC(current) end
+                local scan=not enhanced or (index+cycle)%frame.batches==0
+                if scan then
+                    for _,row in ipairs(frame.candidates) do if row~=current then considerNPC(row) end end
+                elseif attacker and frame.npc[attacker.by] and frame.npc[attacker.by]~=current then
+                    considerNPC(frame.npc[attacker.by])
+                end
+                if previous and (frame.now-st.since<2000 or best>previous*0.7) then target=st.target end
             end
-            if #partners > 0 then checkHandover(ped,target) end
-            if target and getElementType(target) == "player" and D.enemy(group) then callFriends(ped,group,x,y,z,target,peds) end
-            -- the server's target is out of sight: assault and patrol units go and look where it is
-            if not target and useTactics and tactical[ped] and (ai.behaviour == "ASSAULT" or ai.behaviour == "PATROL")
+            if #partners>0 then checkHandover(ped,target) end
+            if target and getElementType(target)=="player" and D.enemy(group) then
+                callFriends(ped,group,x,y,z,target,peds)
+            end
+            -- Only observations and the position of an audible shot enter memory.
+            -- An assignment alone never reveals where a hidden player moved.
+            local heard=sound[ped]
+            if not target and enhanced and heard and (not st.lastSeen or heard.at>st.lastSeen)
                 and (not ai.routeFirst or routeBroken[ped]) then
-                local wanted = serverTarget(ped)
-                if wanted and getElementDimension(wanted) == dimension and getElementInterior(wanted) == interior then
-                    local tx,ty,tz = getElementPosition(wanted)
-                    tactical[ped].lastPosition,tactical[ped].lastSeen = {tx,ty,tz},getTickCount()-1500
-                end
+                st.lastSeen,st.lastPosition=heard.at,heard.point
             end
-            if useTactics then
-                updateTactical(ped,ai,target,task)
-            elseif target then
-                local st = legacy[ped]
-                if not st then
-                    st = {phase=math.random(0,1249),anchor={x,y}}
-                    legacy[ped] = st
-                end
-                if C.isGun(getPedWeapon(ped),getPedTotalAmmo(ped)) then
-                    -- legacy gunmen hold their ground but now use nearby low cover (within 8 m of their post)
-                    idle(ped)
-                    local accuracy = getElementData(ped,"dyom:accuracy") or 50
-                    -- like DYOM's "kill the player" task: close in to firing distance, then fight from cover
-                    local tx,ty,tz = getElementPosition(target)
-                    local far = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz) > 28
-                    if far then st.anchor = {x,y} end
-                    local o = {home=st.anchor,radius=8,hold=false,approach=far,sprintFrom=40,
-                        actorSpread=true,range=FIRE_RANGE,accuracy=accuracy,
-                        coverChance=0.3,rush=D.enemy(group) and true or false}
-                    -- glued to a vehicle: fight from where the vehicle has it, never walk off
-                    if isElementAttached(ped) then o.home,o.hold,o.approach,o.noCover,o.rush = {x,y},true,false,true,false end
-                    if (group == "friend" or group == "follow") and not isElementAttached(ped)
-                        and friendOptions(ped,x,y,z,tx,ty,tz,o,group == "follow") then
-                        st.cover = nil
-                        C.release(ped)
-                        followOnFoot(ped,x,y,z,4,math.huge)
-                    else
-                        C.gunfight(ped,st,target,o)
-                    end
-                    st.fighting = true
-                else
-                    attack(ped,target)
-                end
-            elseif type(task) == "table" then
-                idle(ped)
-                if task.mode=="move" or task.mode=="patrol" then
-                    tasks[ped] = followWaypoints(ped,task.path,tasks[ped] or 1,task.mode=="patrol" and task.loop~=false,
-                        task.mode=="patrol" and task.speed or "run",x,y,z)
-                end
-            elseif group == "follow" then
-                idle(ped)
-                followOnFoot(ped,x,y,z,2.8,tonumber(getElementData(ped,"dyom:follow")) or 20)
-            else idle(ped) end
+            prepareJob(ped,group,ai,task,target,st,frame)
         end
     end
+    resolve(frame)
     for ped,vehicle in pairs(driving) do
         if not isElement(ped) then
             driving[ped] = nil
@@ -885,6 +988,11 @@ setTimer(function()
             clearMovement(ped)
         end
     end
+    if C.metrics then
+        C.metrics.actors,C.metrics.ids=frame.jobs,{}
+        for i,j in ipairs(frame.jobs) do C.metrics.ids[j.ped]=i end
+        table.insert(C.metrics.loops,getTickCount()-frame.now)
+    end
     -- (what this game's actors do is sent to the partners by client/ped_acts.lua)
 end, 200, 0)
 
@@ -901,20 +1009,20 @@ addEventHandler("onClientElementDataChange",resourceRoot,function(key,old)
         end
     end
     if key == "dyom:task" then
-        tasks[source] = nil
-        if tactical[source] then tactical[source].waypoint=1 end
+        if states[source] then states[source].waypoint=1 end
     end
     if key == "dyom:board" and not getElementData(source,"dyom:board") and isElementSyncer(source) then idle(source) end
 end)
 addEventHandler("onClientElementDestroy",resourceRoot,function()
-    tasks[source],tactical[source],driving[source],legacy[source] = nil,nil,nil,nil
+    states[source],driving[source] = nil,nil
+    if C then C.engaged[source]=nil end
 end)
 
 addEventHandler("onClientPlayerDamage",localPlayer,function(attacker)
     if not isElement(attacker) or getElementType(attacker)~="ped" then return end
     local group=getElementData(attacker,"dyom:group")
     if group=="friend" or group=="follow" then cancelEvent() end
-end)
+end,false,"high+20")
 
 -- Chasing drivers move every frame (the 200 ms AI loop only picks the target)
 addEventHandler("onClientPreRender",root,function(timeSlice)
@@ -936,10 +1044,12 @@ addEventHandler("onClientPreRender",root,function(timeSlice)
     end
 end)
 
--- sightings for the server's threat lists (every 0.5 s, one message)
+-- The server accepts at most 60 actor/player pairs per sighting report.
 setTimer(function()
     if #sawQueue == 0 then return end
     local list = sawQueue
     sawQueue = {}
-    triggerServerEvent("dyom:pedSaw",resourceRoot,list)
+    for i=1,#list,120 do
+        triggerServerEvent("dyom:pedSaw",resourceRoot,{unpack(list,i,math.min(i+119,#list))})
+    end
 end,500,0)

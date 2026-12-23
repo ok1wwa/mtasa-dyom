@@ -35,6 +35,8 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 
 ### Characters and Vehicles
 
+- **Combat AI** – Set a fighting style independently of the actor's job. Choose Enhanced or Classic combat for the whole mission and limit how many attackers can surround each target. See the [combat guide](GUIDE.md#combat-ai).
+
 - **Character customization** – Choose CJ's clothes, build and walk style. Give each actor who uses CJ's model a different outfit.
 - **Animated characters** – Search for an animation and preview it on your character before you pick one.
 - **Changing sides** – Choose the moment a rival joins your crew by tying the switch to a mission objective.
@@ -64,15 +66,15 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 
 ## Download and Documentation
 
-[What changed in 0.9.6](CHANGELOG.md#096---snow-mode-and-mission-improvements)
+[What changed in 0.9.7](CHANGELOG.md#097---combat-ai)
 
-[Download 0.9.6 from main (ZIP)](https://github.com/ok1wwa/mtasa-dyom/archive/refs/heads/main.zip) · [Server installation](GUIDE.md#install-or-update-a-server) · [Full changelog](CHANGELOG.md)
+[Download 0.9.7 (ZIP)](https://github.com/ok1wwa/mtasa-dyom/archive/refs/heads/0.9.7.zip) · [Server installation](GUIDE.md#install-or-update-a-server) · [Full changelog](CHANGELOG.md)
 
 [English guide](GUIDE.md) · [Polska instrukcja](README_PL.txt) · [Poradnik powtórek (PL)](REPLAY_PL.md)
 
 ## Getting Started
 
-1. [Download the gamemode](https://github.com/ok1wwa/mtasa-dyom/archive/refs/heads/main.zip) from GitHub, unzip it and put the folder containing `meta.xml` in your MTA server's `resources` folder. Rename it to `dyom_mta`.
+1. [Download the gamemode](https://github.com/ok1wwa/mtasa-dyom/archive/refs/heads/0.9.7.zip) from GitHub, unzip it and put the folder containing `meta.xml` in your MTA server's `resources` folder. Rename it to `dyom_mta`.
 2. Choose a mission from the server’s list or [open the editor](GUIDE.md#create-your-first-mission) and see what you can come up with.
 3. Go solo or grab a few friends and jump in together.
 

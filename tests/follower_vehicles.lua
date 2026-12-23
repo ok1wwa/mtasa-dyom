@@ -173,6 +173,7 @@ local imported,_,info=DyomLegacy.translate({
     cars={{model=411,x=0,y=0,z=0,a=0,interior=0,spawnWith=0,hideWith=99,props=0,
         health=1000,color1=1,color2=2,mustLive=0}}
 },"Boarding")
+assert(imported.peds[1].combatStyle=="balanced" and info.damageScale==0.3)
 assert(imported.peds[1].vehicle==0 and info.enter[1].seat==0 and info.chase[1].native)
 assert(imported.peds[2].vehicle==0 and info.enter[2].seat==1)
 assert(imported.peds[3].vehicle==1 and imported.peds[3].seat==2 and not info.enter[3])

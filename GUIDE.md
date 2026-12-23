@@ -207,3 +207,24 @@ Run **Check mission files** before sharing. It can identify a missing texture, a
 Models and pictures share a limit of 128 files and 64 MiB per mission. Each DFF or TXD can be up to 12 MiB, and each picture can be up to 4 MiB. Audio has its own allowance of 128 files and 64 MiB.
 
 Use models from trusted sources and test them in game before sharing. File checks can't tell you whether a vehicle's seats line up or how it behaves when another player takes the wheel.
+
+## Combat AI
+
+In either editor open **Settings → Combat**. **Enhanced** is the default for new missions and older files without a mode. **Classic** restores the earlier timing and targeting rules, disables melee queues and ignores styles. Switch back to Enhanced to reuse the saved values. The choice of editor is independent of the combat mode.
+
+**Melee attackers** applies separately to each player or NPC. **Auto (2 / 3)** allows two attackers, rising to three when six or more can engage the same target. Choose 1–6 to set a fixed limit. Only one chainsaw can occupy a slot. The others circle the target where their post permits it.
+
+Use **Actors → Combat settings → Combat style** or **Edit Actor** in the classic menu. Leave **Behaviour** set to the actor's actual assignment.
+
+| Style | What changes | Memory |
+| --- | --- | --- |
+| Balanced | Standard approach, charge and cover chances | 3 s |
+| Aggressive | Closes earlier in a fight, charges more often and pauses less | 6 s |
+| Defensive | Favours cover, avoids charges and stays near the post | 4.5 s |
+| Supportive | Favours cover and helps an Ally Hold protect the player during combat | 5 s |
+
+Defensive and supportive tactical actors below 30% health seek cover when at least half the group has fallen. After six seconds without a threat they resume their task. Legacy behaviour and imported DYOM 8.1 actors do not use morale. Imports receive balanced defaults in memory and leave the source file untouched.
+
+Weapons select their own timing. Get out of a chainsaw's path as it winds up. A miss leaves a longer opening. Snipers hold position, so set **Attack radius** to cover the intended line of fire. Put mission-critical battles within 140 m of the host and keep the actors streamed in.
+
+During play the host can toggle `/dyomcombatdebug`. Actor labels show the role, state, target, time until the next attack and occupied slots. The header samples frame and AI time, visibility checks, total client network traffic and accepted versus observed saw contacts. Use `/dyomsyncdebug` for ownership and remote movement.

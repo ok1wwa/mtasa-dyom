@@ -131,6 +131,7 @@ function isElementAttached() return false end
 function isElementFrozen() return false end
 function getPedWeapon() return 31 end
 function getPedTotalAmmo() return 100 end
+function getPedAmmoInClip() return 30 end
 function triggerServerEvent() end
 local aimedAt
 C.gunfight=function(_,_,victim) aimedAt=victim end

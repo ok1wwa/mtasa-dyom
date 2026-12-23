@@ -122,7 +122,7 @@ local GROUP_COLORS = { enemy = {255,90,90}, enemy1 = {255,90,90}, enemy2 = {255,
     follow = { 110, 220, 255 }, neutral = { 200, 200, 200 } }
 
 local function newMission()
-    return { name = "My mission", reward = 0, weather = 0, snowMode = "default", hour = 12, showMissionTime = false,
+    return { name = "My mission", combatMode = "Enhanced", meleeLimit = 0, reward = 0, weather = 0, snowMode = "default", hour = 12, showMissionTime = false,
              player = { skin = 0, clothes = D.defaultCJ, weapon = 0, ammo = 100, health = 100 },
              start = nil, peds = {}, vehicles = {}, pickups = {}, objectives = {} }
 end
@@ -1809,6 +1809,8 @@ local function applyMissionToGui()
     guiSetText(gui.minute, tostring(pl.minute or 0))
     if gui.timerMode then
         gui.timerMode.set(M.timerMode or "off")
+        gui.combatMode.set(M.combatMode or "Enhanced")
+        gui.meleeLimit.set(M.meleeLimit or 0)
         guiSetText(gui.timerSeconds,tostring(M.timerSeconds or 600))
     end
     gui.syncArmour(pl.armour or 0)
@@ -1857,6 +1859,7 @@ local function describeHistoryChange(before,after)
     if not sameValue(before.player,after.player) then changes[#changes+1] = "Player settings changed" end
     for _, field in ipairs({{"name","Mission name"},{"description","Mission description"},{"weather","Weather"},
         {"passedText","Mission Passed text"},{"failedText","Mission Failed text"},
+        {"combatMode","Combat mode"},{"meleeLimit","Melee attackers"},
         {"snowMode","Snow Mode"},{"hour","Hour"},{"reward","Reward"},{"showMissionTime","Completion time display"}}) do
         if before[field[1]] ~= after[field[1]] then changes[#changes+1] = field[2] .. " changed" end
     end
@@ -2804,6 +2807,12 @@ local function buildGui()
     end,false)
     gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsPosition.right,settingsPosition.first,settingsPosition.menuWidth,
         {off="Off",countdown="Countdown (fail at 0)",stopwatch="Stopwatch (counts up)"})
+    gui.combatMode = cycleButton(shell.settings,"Combat: ",D.combatModes,
+        settingsPosition.right,settingsPosition.toggleY,settingsPosition.menuWidth,nil,
+        function(mode) M.combatMode=mode; record() end)
+    gui.meleeLimit = cycleButton(shell.settings,"Melee attackers: ",D.meleeLimits,
+        settingsPosition.right,settingsPosition.toggleY+44,settingsPosition.menuWidth,D.meleeLabels,
+        function(limit) M.meleeLimit=limit; record() end)
     gui.timerSeconds = edit(shell.settings,M.timerSeconds or 600,
         shell.settingsField("Countdown seconds",settingsPosition.right,settingsPosition.second,settingsPosition.menuWidth,editHeight))
     -- mission audio: music link, volume, preview and the objectives where the music is muted

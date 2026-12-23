@@ -1,5 +1,15 @@
-DYOM MTA 0.9.6 – Tryb śniegu i usprawnienia misji
+DYOM MTA 0.9.7 – AI walki
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.7
+- W obu edytorach wybierz Settings → Combat → Enhanced lub Classic.
+  Enhanced jest domyślny. Classic wyłącza nowe taktyki bez kasowania ustawień.
+- Melee attackers ogranicza liczbę napastników na jeden cel. Auto daje dwa
+  miejsca, a od sześciu napastników trzy. Tylko jedno miejsce może zająć piła.
+- Actors → Combat settings → Combat style pozwala wybrać styl walki niezależnie
+  od zadania aktora. Dostępne są Balanced, Aggressive, Defensive i Supportive.
+- Host może włączyć i wyłączyć diagnostykę poleceniem /dyomcombatdebug.
+  Wyniki testów i opis ustawień znajdziesz w docs/Combat-AI-0.9.7.md.
 
 Zmiany w 0.9.6
 - Dodano śnieżne tekstury mapy w Legacy i edytorze oraz przeloty samolotów
@@ -13,7 +23,7 @@ Zmiany w 0.9.6
   w Objectives. Pełny wykaz zmian znajdziesz w CHANGELOG.md.
 
 Aktualizacja serwera
-- Na GitHubie wybierz gałąź main, a następnie Code → Download ZIP.
+- Na GitHubie wybierz gałąź 0.9.7, a następnie Code → Download ZIP.
   Zrób kopię missions/, legacy/, index.json i plików mission_library_v2.json*.
   Zachowaj też własne ustawienia gamemode/config.lua, jeśli masz taki plik.
 - Wyłącz konkurujące tryby gry oraz skrypty logowania, spawnu i kamery,

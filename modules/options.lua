@@ -126,6 +126,10 @@ function D.hostile(group, other, fightRivals)
     if enemy then return other == "friend" or other == "follow" or (fightRivals ~= false and rival and enemy ~= rival) end
     return (group == "friend" or group == "follow") and rival ~= nil
 end
+D.combatModes={"Enhanced","Classic"}
+D.meleeLimits={0,1,2,3,4,5,6}
+D.meleeLabels={[0]="Auto (2 / 3)"}
+function D.meleeLabel(value) return D.meleeLabels[value] or tostring(value) end
 D.holdRadius = 6
 -- Cone of vision: true when the point (tx,ty) lies inside the cone in front of an actor at (ax,ay) facing rotation rz.
 -- MTA heading: rotation 0 faces +Y and increases counter-clockwise, so the facing vector is (-sin, cos).
@@ -277,6 +281,7 @@ D.peds = fields(stage(true),position,{
     c("sightMode","Sight mode (enemies)","radius",{"radius","cone"}),
     n("coneAngle","Cone of vision width (degrees)",90,10,360),
     n("alertSeconds","Alert time after losing sight (seconds)",10,1,120),
+    c("combatStyle","Combat style","balanced",{"balanced","aggressive","defensive","supportive"}),
     b("fightRivals","Fight rival enemy groups",true),
     t("patrolPath","Patrol waypoints","",D.maxPath),
     b("patrolLoop","Loop patrol",true),

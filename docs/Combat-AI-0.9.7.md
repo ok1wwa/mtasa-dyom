@@ -1,0 +1,70 @@
+# DYOM 0.9.7 — walka aktorów
+
+[Plan źródłowy](DYOM-0.9.7-Combat-AI.pdf) · [Instrukcja po angielsku](../GUIDE.md#combat-ai)
+
+## Jak włączyć i porównać tryby
+
+W obu edytorach wejdź w **Settings → Combat**. Domyślny **Enhanced** stosuje profile broni i koordynuje atak. **Classic** przywraca dawny rytm, wybór najbliższego widocznego NPC i brak kolejki. Zachowuje zapisane style oraz limit na wypadek powrotu do Enhanced. Poprawki dotyczące widoczności i przesyłania aktualizacji obowiązują w obu trybach.
+
+W **Melee attackers** wybierz **Auto (2 / 3)** lub stały limit 1–6. Każdy cel ma własną kolejkę. Przy ustawieniu Auto jest miejsce na dwóch napastników, od sześciu chętnych na trzech. Na jeden cel przypada najwyżej jedna piła. Pozostali krążą 4–6 m od celu, o ile pozwala na to posterunek.
+
+W panelu **Actors → Combat settings → Combat style** lub w klasycznym **Edit Actor** wybierz styl niezależnie od zadania. Ustawienie **Behaviour → Legacy** dotyczy konkretnego aktora. Importowane pliki DYOM 8.1 otrzymują wartości domyślne w pamięci. Plik źródłowy pozostaje bez zmian.
+
+| Styl | Pamięć | Maksymalna odległość do celu przy wyjściu na cios | Zachowanie |
+| --- | ---: | ---: | --- |
+| Balanced | 3 s | 12 m | Podstawowe tempo i osłony |
+| Aggressive | 6 s | 15 m | Częstsze szarże, krótsze przerwy |
+| Defensive | 4,5 s | 8 m | Więcej osłon, bez szarż, jedna próba gardy przy walce pięściami |
+| Supportive | 5 s | 10 m | Więcej osłon, Ally Hold w walce osłania gracza jak Ally Follow |
+
+Odległość do celu nie powiększa posterunku. Strażnik pozostaje w obrębie 6 m, a aktor Legacy po utracie amunicji ma ograniczenie 8 m od kotwicy. Defensywny lub wspierający aktor taktyczny z mniej niż 30% zdrowia po śmierci co najmniej połowy grupy szuka osłony w obrębie promienia ataku. Po 6 s bez zagrożenia wraca do zadania. Morale jest wyłączone dla zachowania Legacy i misji z importu.
+
+## Mechanika i ograniczenia
+
+- Pętla hosta co 200 ms sprawdza aktualny cel, wybiera napastników i zatwierdza sterowanie. Od 20, 40 i 80 walczących postaci pełne przeszukiwanie możliwych celów NPC przypada odpowiednio na co drugi, trzeci lub czwarty tick. Utrata widoczności kończy celowanie w tym samym ticku. Widoczny cel NPC pozostaje wybrany przez minimum 2 s, później konkurent potrzebuje przewagi 30% po uwzględnieniu trafień i liczby strzelców.
+- Pierwszy cios wymaga wejścia w zasięg 2,3 m. Kolejne zależą od broni. Termin jest losowany na siatce 200 ms, żeby zaokrąglenie do kolejnego ticku mieściło się w granicach profilu. Opóźnienia klienta mogą wydłużyć rzeczywisty czas. Policja zachowuje osobny interwał 1700 ms.
+- Piła podczas zapowiedzi pozostaje wyłączona, podczas ataku pozwala tylko na chód i skręt do 18° na tick. Trafienie oznacza krótszy odpoczynek. Filtr dopuszcza jedno zdarzenie obrażeń na parę napastnik–ofiara co 250 ms, także dla piły gracza. Fazy dotyczą NPC.
+- Snajper trzyma pozycję i korzysta z promienia ataku. Strzelba zaczyna podejście powyżej 12 m i kończy je przy 3 m, jeżeli zadanie pozwala na ruch. Zablokowany strzał zatrzymuje serię. Po 1,5 s aktor szuka miejsca z boku. Poszukiwania osłon mają wspólny limit jednego na 200 ms.
+- Silnik GTA może dokończyć animację po zwolnieniu przycisku. Próba gardy zależy od silnika i nie zapewnia odporności. Aktorzy poza streamingiem nie mają aktywnego AI. Serwer zamraża odległych aktorów powyżej 140 m od hosta. Wyjście hosta kończy sesję.
+
+## Weryfikacja
+
+W katalogu głównym repozytorium wykonaj poniższe polecenia. Do trzech testów oryginalnych misji ustaw zmienną `DYOM_SAMPLES` na katalog zawierający `DYOM1.dat`, `DYOM2.dat`, `DYOM3.dat` i `DYOM5.dat`.
+
+```sh
+set -e
+for test in tests/*.lua; do lua5.1 "$test"; done
+texlua tests/lua51_limits.lua
+lua5.1 tests/combat_benchmark.lua
+```
+
+W środowisku testowym uruchomiono cały zestaw także przez `texlua`. Spośród 103 skryptów 100 przeszło, trzy pominęły próby z powodu braku powyższych plików. Były to `legacy_import.lua`, `legacy_leave_route.lua` i `legacy_passengers.lua`. Test tłumaczenia danych Legacy w `follower_vehicles.lua` przeszedł na danych syntetycznych. Sprawdzono składnię Lua 5.1, limity 143 skryptów z manifestu, pięć manifestów XML i jeden plik JSON.
+
+Na lokalnie zbudowanym serwerze Linux MTA 1.7-custom x64 zasób `dyom_mta` uzyskał stan RUNNING. Polecenie `restart dyom_mta` zakończyło się pomyślnie, dziennik skryptów pozostał pusty. W konfiguracji testowej pozostawiono domyślne uprawnienia ACL i interwał synchronizacji 400 ms.
+
+| Scenariusz automatyczny | Skrypt w katalogu tests |
+| --- | --- |
+| 20 prób na broń, zasięg, brak amunicji, uniknięcie piły, odporność na powtórne naliczenie obrażeń | combat_weapons.lua |
+| 10 na 10, trzy frakcje i neutralny NPC, pięć pił i dwóch graczy, powrót do zadań, osłony i morale | combat_groups.lua |
+| Tryby misji, styl aktora, zapis i przekazanie ustawień do gry | combat_settings.lua, editor_actor_panel.lua, classic_menu.lua, actor_pickup.lua |
+| 30 aktorów i czterech graczy, wyjście gościa, pojedyncze naliczenie trafienia, kolejność pakietów | host_sync.lua, coop_runtime.lua, combat_packets.lua |
+| Dostęp hosta do nakładki i prezentacja pomiarów | combat_debug.lua |
+
+## Pomiar pętli Lua
+
+Bazą jest `f609f55` z main. Użyto tych samych plików `tests/combat_benchmark.lua` i `tests/support/combat_world.lua` w obu wersjach. Dwie grupy Assault z M4 w kwadracie 32 × 32 m, przeszkoda pośrodku, gracz poza zasięgiem. Każdy przebieg miał 10 ticków rozgrzewki i 100 pomiarowych. Podano medianę p95 z pięciu przebiegów Lua 5.1 oraz średnią liczbę wywołań `isLineOfSightClear` na tick. [Surowe wyniki](combat-benchmark.csv).
+
+| NPC | main p95 | Enhanced p95 | main LOS | Enhanced LOS |
+| ---: | ---: | ---: | ---: | ---: |
+| 20 | 0,759 ms | 1,045 ms | 97,1 | 42,2 |
+| 50 | 2,729 ms | 2,063 ms | 308,9 | 95,6 |
+| 100 | 13,637 ms | 4,630 ms | 677,4 | 189,7 |
+
+Przy 20 NPC czas wzrósł o 0,286 ms. Przy 50 i 100 NPC spadł. Pomiar obejmuje kod Lua z symulacją funkcji silnika. Test nie mierzy czasu renderowania, kosztu kolizji w GTA ani rzeczywistej przepustowości sieci. W tym scenariuszu nie było zgłoszeń o widoczności graczy.
+
+## Próby wymagające klienta MTA
+
+1. Na docelowym kliencie 1.6 uruchom tę samą misję w Enhanced i Classic. Sprawdź cios przy ścianie i na schodach, zejście z toru piły, serię za sojusznikiem oraz strzał snajpera z 55 m przy promieniu 60 m.
+2. Po zerwaniu kontaktu wzrokowego przejdź za inną przeszkodę. Patrol powinien wrócić na trasę, strażnik na posterunek, a eskorta do gracza. Sprawdź kontynuację celów i sekwencji.
+3. Dla 20, 50 i 100 NPC użyj u hosta `/dyomcombatdebug`. Nagłówek co 2 s podaje p95 czasu klatki i AI, liczbę sprawdzeń linii widzenia na tick oraz całkowity ruch klienta w KiB/s. Nad aktorem widać stan, cel, czas, miejsca i licznik przyjętych zdarzeń piły względem zgłoszonych. Porównaj kilka okien przy tej samej kamerze.
+4. W Co-op porównaj te same próby z udziałem gości. Przy 30 NPC i czterech graczach sprawdź właściciela przez `/dyomsyncdebug`, także po rozłączeniu gościa. Oceń rzeczywiste obrażenia, animacje i opóźnienie. Te próby oraz końcowy balans wymagają gry z klientami.

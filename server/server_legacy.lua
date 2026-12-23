@@ -475,7 +475,7 @@ end
 local function pedRow(o)
     local row = {spawn=0,hide=0,survive=0,arrow=false,arrowSize=1.0,arrowColor="default",x=0,y=0,z=3,rot=0,interior=0,
         mustSurvive=false,name="Actor",bar=false,model=0,health=100,weapon=0,ammo=500,dropWeapon=true,accuracy=50,
-        group="neutral",behaviour="Legacy",followVehicle=true,attackRadius=45.0,showAttackRadius=true,fightRivals=true,
+        group="neutral",behaviour="Legacy",combatStyle="balanced",followVehicle=true,attackRadius=45.0,showAttackRadius=true,fightRivals=true,
         patrolPath="",patrolLoop=true,patrolSpeed="walk",shoot=500,shootPreset="manual",follow=20,vehicleFire=true,dual=false,
         vehicle=0,seat=0,block="",anim="",actions={},routeFirst=false,routeSight=false}
     for k,v in pairs(o) do row[k] = v end

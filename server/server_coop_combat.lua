@@ -2,6 +2,7 @@
 -- applied by the server, so every player can damage every actor. (Owners: server_ped_sync.lua.)
 
 local lastHitAt = {} -- [player] = tick (lightweight anti-flood guard)
+local sawAt = setmetatable({}, {__mode="k"})
 local FIREARM_HEADSHOT_MIN = 22
 local FIREARM_HEADSHOT_MAX = 34
 
@@ -59,6 +60,14 @@ DyomGame.on("dyom:coopPedHit", resourceRoot, function(ped, weapon, bodypart, los
     loss = clamp(loss, 0.5, 200)
 
     local now = getTickCount()
+    if weapon==9 then
+        local ai=getElementData(ped,"dyom:ai")
+        if type(ai)=="table" and ai.combatMode~="Classic" then
+            local hits=sawAt[ped] or setmetatable({},{__mode="k"})
+            if hits[client] and now-hits[client]<250 then return end
+            hits[client],sawAt[ped]=now,hits
+        end
+    end
     if lastHitAt[client] and (now - lastHitAt[client]) < 20 then
         -- Allow multi-pellet shotgun hits in the same frame, cap only extreme floods
         if loss > 120 then loss = 120 end

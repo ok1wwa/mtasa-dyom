@@ -110,9 +110,12 @@ addEventHandler("dyom:banner", resourceRoot, release)
 -- player is decided in that player's own game, so this works for every co-op player.
 addEventHandler("onClientPlayerDamage", localPlayer, function(attacker, weapon, bodypart, loss)
     if DyomTools and DyomTools.invulnerable() then return end
+    if DyomCombat and DyomCombat.sawRejected(source,attacker,weapon) then return end
     if not isElement(attacker) or not loss or loss <= 0 then return end
     if getElementType(attacker) == "vehicle" then attacker = getVehicleController(attacker) end
     if not isElement(attacker) or getElementType(attacker) ~= "ped" then return end
+    local group=getElementData(attacker,"dyom:group")
+    if group=="friend" or group=="follow" then return end
     local scale = tonumber(getElementData(attacker, "dyom:damageScale"))
     if not scale or scale >= 1 or getElementData(attacker, "dyom:police") then return end
     local rest = loss * math.max(0, scale)

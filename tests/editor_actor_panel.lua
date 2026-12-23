@@ -184,3 +184,12 @@ guiComboBoxSetSelected(menu,menu.selected-2)
 fire(menu,"onClientGUIComboBoxAccepted")
 assert(not panel.read().customWeapon and panel.read().weapon==24)
 assert(actor.customWeapon=="24_red")
+
+panel.load(actor)
+assert(panel.read().combatStyle=="balanced")
+local style=panel.fields.combatStyle.control
+guiComboBoxSetSelected(style,3)
+fire(style,"onClientGUIComboBoxAccepted")
+assert(panel.dirty and panel.read().combatStyle=="supportive" and actor.combatStyle=="balanced")
+panel.load(panel.read())
+assert(panel.read().combatStyle=="supportive")

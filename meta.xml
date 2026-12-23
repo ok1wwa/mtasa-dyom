@@ -1,5 +1,5 @@
 <meta>
- <info author="Mikul &amp; ok1wwa" name="MTA:SA DYOM" version="0.9.6" type="gamemode" description="A mission editor for Multi Theft Auto: San Andreas." />
+ <info author="Mikul &amp; ok1wwa" name="MTA:SA DYOM" version="0.9.7" type="gamemode" description="A mission editor for Multi Theft Auto: San Andreas." />
  <min_mta_version server="1.6.0-9.22864" client="1.6.0-9.22864" />
  <!-- /dyomrandom downloads missions from the DYOM website. Allow once in the server console:
       aclrequest allow <resource name> function.fetchRemote -->
@@ -168,6 +168,7 @@
  <script src="client/vehicle_trunk.lua" type="client" />
  <script src="client/combat_tactics.lua" type="client" />
  <script src="client/actors.lua" type="client" />
+ <script src="client/combat_debug.lua" type="client" />
  <script src="client/coop_combat.lua" type="client" />
  <script src="client/actor_flags.lua" type="client" />
  <script src="client/weapon_pickup.lua" type="client" />

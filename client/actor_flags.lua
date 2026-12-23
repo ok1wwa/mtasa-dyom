@@ -24,6 +24,7 @@ end)
 -- still hurt them fully. Health is the syncer's to change; every game cancels its own copy of the hit.
 DYOM_GUARDED_DAMAGE = 0.35
 addEventHandler("onClientPedDamage", resourceRoot, function(attacker, weapon, bodypart, loss)
+    if DyomCombat and DyomCombat.sawRejected(source,attacker,weapon) then return end
     if (wasEventCancelled and wasEventCancelled()) or not getElementData(source, "dyom:guarded") or isPedDead(source) then return end
     local who = attacker
     if isElement(who) and getElementType(who) == "vehicle" then who = getVehicleController(who) end

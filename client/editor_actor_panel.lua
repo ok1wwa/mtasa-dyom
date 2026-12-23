@@ -4,7 +4,7 @@ local D = DyomOptions
 
 local groups = {
     {name="General", keys={"name","group","health","mustSurvive","survive","dropPickup","spawn","hide","arrow","arrowSize","arrowColor","bar","model","clothes"}},
-    {name="Combat settings", keys={"weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
+    {name="Combat settings", keys={"combatStyle","weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
     {name="Behaviour", keys={"behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","routeSight","follow"}},
     {name="Vehicle settings", keys={"driveMode","followVehicle","vehicleFire","vehicle","seat","leaveAfterRoute","glue","glueX","glueY","glueZ","glueRx","glueRy","glueRz"}},
     {name="Animation", keys={"actionStart","block","anim"}},
@@ -181,7 +181,7 @@ function DyomActorPanel.create(parent,scale,options)
                     local text = field.optionLabel and field.optionLabel(value) or tostring(value)
                     if key=="seat" then text=value==0 and "Driver" or ("Passenger "..value)
                     elseif key=="group" then text=D.groupLabels[value] or text
-                    elseif key=="arrowColor" or key=="sightMode" or key=="patrolSpeed" or key=="driveMode" or key=="shootPreset" or key=="headshot" then text=text:gsub("^%l",string.upper)
+                    elseif key=="combatStyle" or key=="arrowColor" or key=="sightMode" or key=="patrolSpeed" or key=="driveMode" or key=="shootPreset" or key=="headshot" then text=text:gsub("^%l",string.upper)
                     elseif key=="behaviour" then text=D.behaviourLabels[value] or text end
                     guiComboBoxAddItem(row.control,text)
                 end
