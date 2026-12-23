@@ -156,8 +156,8 @@ function isElementSyncer(e) return e==gunman or e==chaseCar end
 function getVehicleOccupant() return gunman end
 function setPedDoingGangDriveby() end
 function setPedAnalogControlState(_,key,value) controls[key]=value end
-local drives=0
-function dyomPursuitDrive() drives=drives+1 end
+local drives,mode,distance=0
+function dyomPursuitDrive(_,_,_,_,m,_,gap) drives,mode,distance=drives+1,m,gap end
 local frame=handlers.onClientPreRender[#handlers.onClientPreRender]
 aiTick()
 frame(16)
@@ -170,3 +170,17 @@ chaseCar["dyom:boarding"]=true
 frame(16)
 assert(drives==1 and controls.handbrake)
 print("Chase driver waits for boarding passengers and resumes pursuit.")
+chaseCar["dyom:boarding"]=nil
+localPlayer.x=50
+gunman["dyom:ai"]={driveMode="follow player",followDistance=7.5}
+aiTick()
+frame(16)
+assert(mode=="follow" and distance==7.5)
+gunman["dyom:task"]={mode="drive follow player",followDistance=14}
+aiTick()
+frame(16)
+assert(distance==14)
+gunman["dyom:task"]=nil
+aiTick()
+frame(16)
+assert(distance==7.5)

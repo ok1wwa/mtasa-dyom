@@ -786,8 +786,10 @@ setTimer(function()
         if vehicle and group and isElementSyncer(ped) and not isPedDead(ped) and getVehicleOccupant(vehicle,0) == ped then
             local chaseTask = getElementData(ped,"dyom:task")
             local chaseMode = ai.driveMode
+            local followDistance = ai.followDistance
             if type(chaseTask) == "table" and chaseTask.mode and chaseTask.mode:sub(1,5) == "drive" then
                 chaseMode = chaseTask.mode:find("attack") and "attack player" or "follow player"
+                followDistance = chaseTask.followDistance or followDistance
             end
             if getElementData(vehicle,"dyom:boarding") then
                 chasing = true
@@ -812,7 +814,7 @@ setTimer(function()
                 if target and best <= range and not dyomCutsceneActive then
                     -- the actual driving runs every frame (see the pre-render handler below)
                     chasers[ped] = {vehicle=vehicle,target=target,mode=chaseMode == "follow player" and "follow" or "ram",
-                        expire=getTickCount()+500}
+                        followDistance=followDistance,expire=getTickCount()+500}
                     activeDrivers[ped] = true
                     driving[ped] = vehicle
                 else
@@ -1073,7 +1075,8 @@ addEventHandler("onClientPreRender",root,function(timeSlice)
         else
             local x,y,z = getElementPosition(chase.vehicle)
             local tx,ty,tz = getElementPosition(chase.target)
-            dyomPursuitDrive(ped,chase.vehicle,chase.target,getDistanceBetweenPoints3D(x,y,z,tx,ty,tz),chase.mode,timeSlice)
+            dyomPursuitDrive(ped,chase.vehicle,chase.target,getDistanceBetweenPoints3D(x,y,z,tx,ty,tz),
+                chase.mode,timeSlice,chase.followDistance)
         end
     end
 end)

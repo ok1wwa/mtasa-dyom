@@ -10,7 +10,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Melee attackers take turns around each target. Chainsaws have a warning, limited turning, an active window and recovery. Each attacker can damage the same victim with a saw once per 250 ms.
 - Gunmen fire according to their weapon, move around blocked shots and replace failed cover. Snipers use their attack radius. Shotguns close to short range.
 - Large groups stagger target searches. Co-op reports stay within packet limits, including when 30 actors see four players. Busy actors share the movement channel with the rest of the group.
-- Drivers set to **follow player** match slow traffic and stop about two metres behind the player's rear bumper. They leave more room at speed. **Attack player** still allows ramming.
+- In **Vehicle settings → Driver AI → Follow player**, set **Follow distance** with the slider or type a value from 1 to 50 metres. The distance is measured between bumpers at rest and defaults to 2 metres. Drivers leave more room at speed. **Sequence → Drive follow player** can set a different distance for the task. **Attack player** still allows ramming.
 - Hosts can toggle `/dyomcombatdebug` to see actors' decisions, timing, slot counts, saw hits, frame times and traffic. [Test results and in-game checklist (PL)](docs/Combat-AI-0.9.7.md).
 
 ## 0.9.6 - Snow Mode and mission improvements

@@ -392,7 +392,6 @@ local CHASE_ACCEL = 30          -- km/h per second
 local CHASE_BRAKE = 90          -- km/h per second
 local CHASE_DROP = 3.5          -- a fall this deep (m) ahead is a ledge, not a slope
 local CHASE_GAP = {follow = 11, ram = 8}   -- m behind the car ahead in the line
-local FOLLOW_CLEARANCE = 2      -- metres between bumpers at rest
 local FOLLOW_HEADWAY = 0.8      -- extra seconds of space while moving
 local CHASE_REVERSE = 14        -- km/h backing off an obstacle
 local chaseState = {}           -- [vehicle] = what this script wants of it (speed, side, route, recovery...)
@@ -510,7 +509,7 @@ local function vehicleExtent(veh, matrix, dx, dy)
     return side * (side > 0 and right or left) + forward * (forward > 0 and front or rear)
 end
 
-function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
+function dyomPursuitDrive(ped, veh, target, dist, mode, dt, followDistance)
     dt = clamp(dt or 16, 1, 100)
     local now = getTickCount()
     local st = chaseState[veh]
@@ -597,7 +596,7 @@ function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
         local dx, dy = tx - vx, ty - vy
         local distance = math.sqrt(dx * dx + dy * dy)
         dx, dy = dx / math.max(distance, 0.001), dy / math.max(distance, 0.001)
-        remaining = distance - vehicleExtent(veh, m, dx, dy) - FOLLOW_CLEARANCE
+        remaining = distance - vehicleExtent(veh, m, dx, dy) - (followDistance or DyomOptions.followDistance.default)
         if targetRef ~= target then
             remaining = remaining - vehicleExtent(targetRef, getElementMatrix(targetRef), -dx, -dy)
         end

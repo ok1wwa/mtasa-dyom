@@ -1373,7 +1373,8 @@ local function startActor(s, data, id)
     DyomData.set(ped,"dyom:ai",{behaviour=data.behaviour,fightRivals=data.fightRivals,
         combatMode=s.m.combatMode or "Enhanced",meleeLimit=s.m.meleeLimit or 0,
         combatStyle=data.combatStyle or "balanced",health=data.health,imported=s.m.legacy or nil,
-        attackRadius=data.attackRadius,sightMode=data.sightMode,coneAngle=data.coneAngle,alertSeconds=data.alertSeconds,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,driveMode=data.driveMode,
+        attackRadius=data.attackRadius,sightMode=data.sightMode,coneAngle=data.coneAngle,alertSeconds=data.alertSeconds,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,
+        driveMode=data.driveMode,followDistance=data.followDistance,
         routeFirst=data.routeFirst or nil,routeSight=data.routeSight or nil,
         home={data.x,data.y,data.z},path=data.behaviour=="PATROL" and D.waypoints(data.patrolPath) or nil})
     DyomData.set(ped,"dyom:accuracy",data.accuracy)
@@ -3284,7 +3285,7 @@ function beginObjective(s)
             end
             if o.task == "clear" then DyomData.remove(actor,"dyom:task")
             else DyomData.set(actor,"dyom:task",{mode=o.task,path=D.waypoints(o.path),objective=s.idx,
-                loop=o.patrolLoop,speed=o.patrolSpeed}) end
+                loop=o.patrolLoop,speed=o.patrolSpeed,followDistance=o.followDistance}) end
         end
         after(s,kind == "dialogue" and o.seconds*1000 or 150,function() advance(p) end,s.objTimers)
     elseif kind == "playerRoute" then

@@ -332,6 +332,33 @@ D.walkNames = {[0]="DEFAULT",[54]="PLAYER",[55]="PLAYER_FAT",[56]="PLAYER_MUSCUL
  [129]="WOMAN",[130]="SHOPPING",[131]="BUSYWOMAN",[132]="SEXYWOMAN",[133]="PRO",
  [134]="OLDWOMAN",[135]="FATWOMAN",[136]="JOGWOMAN",[137]="OLDFATWOMAN",[138]="SKATE"}
 
+-- Keep typed precision when moving the thumb programmatically.
+function dyomBindNumberSlider(field,slider,entry,onChange)
+ local span = field.max-field.min
+ local updating = false
+ local function sync(amount,writeText)
+  updating = true
+  if writeText then guiSetText(entry,tostring(amount)) end
+  guiScrollBarSetScrollPosition(slider,(amount-field.min)*100/span)
+  updating = false
+ end
+ addEventHandler("onClientGUIScroll",slider,function()
+  if updating then return end
+  local amount = math.floor((field.min+span*guiScrollBarGetScrollPosition(slider)/100)*10+0.5)/10
+  updating = true
+  guiSetText(entry,tostring(amount))
+  updating = false
+  onChange(amount)
+ end,false)
+ addEventHandler("onClientGUIChanged",entry,function()
+  if updating then return end
+  local amount = D.read(field,guiGetText(entry))
+  if amount then sync(amount,false) end
+  onChange(amount)
+ end,false)
+ return function(amount) sync(amount,true) end
+end
+
 function dyomBindClothingMenus(category,item,current,onChange)
  local outfit,choices = {},{}
  for slot=0,17 do guiComboBoxAddItem(category,getClothesTypeName(slot) or ("Slot "..slot)) end
@@ -708,33 +735,11 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  local entry = guiCreateEdit(inputX+width-57,y,57,24,tostring(amount),false,pane)
  guiEditSetMaxLength(entry,12)
  manualValues[i] = entry
- local span = field.max-field.min
- local updating = false
- local function previewAmount(number)
- if field.key == "rot" and onRotation then onRotation(number) end
- if onFieldChange then onFieldChange(field.key,number) end
- end
- guiScrollBarSetScrollPosition(control,(amount-field.min)*100/span)
- addEventHandler("onClientGUIScroll",control,function()
- if updating then return end
- local number = math.floor((field.min+span*guiScrollBarGetScrollPosition(control)/100)*10+0.5)/10
- updating = true
- guiSetText(entry,tostring(number))
- updating = false
- previewAmount(number)
- end,false)
- addEventHandler("onClientGUIChanged",entry,function()
- if updating then return end
- local number = D.read(field,guiGetText(entry))
- if not number then
-  if onFieldChange then onFieldChange(field.key,nil) end
-  return
- end
- updating = true
- guiScrollBarSetScrollPosition(control,(number-field.min)*100/span)
- updating = false
- previewAmount(number)
- end,false)
+ local load = dyomBindNumberSlider(field,control,entry,function(number)
+  if number and field.key == "rot" and onRotation then onRotation(number) end
+  if onFieldChange then onFieldChange(field.key,number) end
+ end)
+ load(amount)
  elseif field.key == "walk" then
  control = guiCreateComboBox(inputX,y,w-inputX-48,144,"",false,pane)
  weaponRows[i] = {}
@@ -858,6 +863,14 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   local function updateEnabled(mode)
    local enabled=mode==field.enabledValue
    if here then guiSetEnabled(here,enabled) end
+   local entry=manualValues[i]
+   if entry then
+    guiSetEnabled(entry,enabled)
+    guiSetAlpha(entry,enabled and 1 or 0.45)
+    if not enabled and not D.read(field,guiGetText(entry)) then
+     guiSetText(entry,tostring(row[field.key] or field.default))
+    end
+   end
    guiSetEnabled(visibleControl,enabled)
    guiSetAlpha(visibleControl,enabled and 1 or 0.45)
    guiSetAlpha(label,enabled and 1 or 0.45)
@@ -868,7 +881,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    if previous then previous(mode) end
    updateEnabled(mode)
   end
-  updateEnabled(field.initialMode)
+  updateEnabled(field.initialMode or row[field.enabledBy])
  end
  local modes = cutscene and D.cameraFieldModes[field.key]
  if modes then

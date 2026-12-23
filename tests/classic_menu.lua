@@ -284,6 +284,18 @@ assert(has("Health: 101"))
 key("end"); key("arrow_u"); key("space") -- Apply Changes
 assert(applied and applied.health == 101 and applied.group == "enemy1" and applied.weapon == 22)
 assert(not Menu.formOpen() and not cancelledForm)
+Menu.openForm("Driver",fields,row,function(values) applied=values end)
+for _=1,#fields do
+    if (current() or ""):find("^Driver AI") then break end
+    key("arrow_d")
+end
+key("arrow_r"); key("arrow_d")
+assert(current():find("^Follow distance"))
+key("arrow_r"); key("space")
+for c in ("9,75"):gmatch(".") do emit("onClientCharacter",c) end
+key("enter")
+key("end"); key("arrow_u"); key("space")
+assert(applied.driveMode=="follow player" and applied.followDistance==9.75)
 Menu.openForm("Actor ID 1",fields,row,function() end,nil,function() cancelledForm = true end)
 key("f"); assert(cancelledForm and not Menu.formOpen(),"F cancels a form")
 cancelledForm = false

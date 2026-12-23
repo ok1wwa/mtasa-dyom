@@ -531,6 +531,13 @@ Mapa w trybie edycji
 - Oznaczenia są widoczne na radarze i mapie także przy ukrytym panelu (U).
 
 Trasy aktorów i pojazdów
+- W Actors → Vehicle settings ustaw Driver AI na Follow player. Suwakiem
+  Follow distance lub w polu obok wybierz odstęp między zderzakami na postoju
+  (1–50 m, domyślnie 2 m). Możesz wpisać np. 7,5. W Classic użyj strzałek
+  albo naciśnij spację, wpisz liczbę i zatwierdź Enterem.
+  Przy większej prędkości kierowca zostawia dodatkowe miejsce na hamowanie.
+  Zadanie Sequence → Drive follow player ma własny odstęp. Po wyczyszczeniu
+  zadania kierowca wraca do ustawień aktora.
 - W Actors ustaw Patrol i wybierz Patrol waypoints. W Vehicles wybierz
   Record vehicle route albo Draw route (freecam), aby przygotować trasę.
 - W Objectives dodaj Sequence dla aktora albo Drive route dla pojazdu,

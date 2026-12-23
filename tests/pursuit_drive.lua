@@ -6,6 +6,7 @@ function guiGetScreenSize() return 1920,1080 end
 addEvent,addEventHandler,setTimer,addCommandHandler=noop,noop,noop,noop
 local now=0
 function getTickCount() return now end
+dofile("modules/options.lua")
 dofile("client/wanted_ai.lua")
 
 local elements={}
@@ -49,11 +50,11 @@ function getWaterLevel() return false end
 local function kmh(v) local vx,vy=unpack(v.vel); return math.sqrt(vx*vx+vy*vy)*180 end
 local function dist(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
 -- frames of 50 ms; `real` scales the speed the car really manages (a post in the way: 0)
-local function frames(n,cars,mode,real)
+local function frames(n,cars,mode,real,followDistance)
     for _=1,n do
         now=now+50
         for _,v in ipairs(cars) do
-            dyomPursuitDrive({},v,player,dist(v,player),mode or "ram",50)
+            dyomPursuitDrive({},v,player,dist(v,player),mode or "ram",50,followDistance)
             local k=real and real(v) or 1
             v.vel={v.vel[1]*k,v.vel[2]*k,v.vel[3]}
             v.x,v.y=v.x+v.vel[1]*50*0.05,v.y+v.vel[2]*50*0.05
@@ -150,7 +151,9 @@ lead.front,lead.rear=3,5
 car=vehicle(0,-90)
 car.front,car.rear=2.5,2
 local function clearance() return lead.y-lead.rear-car.y-car.front end
-frames(250,{car},"follow")
+frames(250,{car},"follow",nil,12.5)
+assert(math.abs(clearance()-12.5)<0.15 and kmh(car)==0,"custom distance between bumpers")
+frames(150,{car},"follow")
 assert(math.abs(clearance()-2)<0.15 and kmh(car)==0,"bumper gap at rest: "..clearance())
 local parked=car.y
 lead.y=0.2
