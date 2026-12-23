@@ -21,6 +21,8 @@ local LEGACY = {
     -- Enemy balance for DYOM missions (DYOM authors often use 250-500 health, which MTA peds take literally):
     HEALTH_EXTRA = 0.25,   -- health above 100 counts this much (250 -> 138, 500 -> 150)
     HEALTH_MAX = 150,      -- highest actor health
+    ENEMY_ACCURACY = 0.6,  -- fraction of original accuracy for both enemy gangs and kill targets
+    ACTOR_ACCURACY = 0.8,  -- friends and neutral actors
     ENEMY_DAMAGE = 0.3,    -- damage legacy actors deal to players (1 = full)
     SPAWN_SHIFT = 1,   -- DYOM objective j (0-based) = MTA objective j+1. Try 0 if actors show up one objective late.
     HIDE_SHIFT = 0,    -- extra shift for hide numbers
@@ -479,6 +481,9 @@ local function pedRow(o)
         patrolPath="",patrolLoop=true,patrolSpeed="walk",shoot=500,shootPreset="manual",follow=20,vehicleFire=true,dual=false,
         vehicle=0,seat=0,block="",anim="",actions={},routeFirst=false,routeSight=false}
     for k,v in pairs(o) do row[k] = v end
+    local enemy = row.group == "enemy1" or row.group == "enemy2"
+    local scale = enemy and LEGACY.ENEMY_ACCURACY or LEGACY.ACTOR_ACCURACY
+    row.accuracy = round(math.max(0,math.min(100,row.accuracy)) * scale,0)
     return row
 end
 local function vehRow(o)
@@ -815,7 +820,7 @@ function DyomLegacy.translate(m,fileKey)
         local row = pedRow({survive=0,mustSurvive=a.mustLive ~= 0,x=round(a.x),y=round(a.y),
             z=round(a.z+LEGACY.Z_PED),rot=round(a.a),interior=a.interior,name="Actor " .. (i-1),model=toSkin(a.model,"Actor " .. (i-1)),
             health=actorHealth(a.health),weapon=weaponId(a.weapon),ammo=math.max(1,math.min(9999,a.ammo > 0 and a.ammo or 500)),
-            accuracy=math.max(0,math.min(100,a.accuracy)),group=group(a.gang),vehicle=veh,seat=seat,
+            accuracy=a.accuracy,group=group(a.gang),vehicle=veh,seat=seat,
             block=anim and anim.block or "",anim=anim and anim.anim or ""})
         actorTraits(a.props,a.gang,row)
         for k,v in pairs(extra) do row[k] = v end
@@ -979,7 +984,7 @@ function DyomLegacy.translate(m,fileKey)
                 local target = pedRow({spawn=newNum,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_PED),rot=round(o.a),interior=o.interior,
                     name="Target Obj " .. newNum,model=toSkin(o.model,"Objective " .. i),health=actorHealth(o.health),
                     weapon=weaponId(o.data),ammo=math.max(1,math.min(9999,o.ammo > 0 and o.ammo or 500)),group="enemy1",
-                    accuracy=math.max(0,math.min(100,o.accuracy)),block=anim and anim.block or "",anim=anim and anim.anim or ""})
+                    accuracy=o.accuracy,block=anim and anim.block or "",anim=anim and anim.anim or ""})
                 actorTraits(props,24,target)
                 if WALK_SPEED[o.anim] and o.distInt > 0 then
                     local pts,loop = followChain(m.points,o.distInt)
