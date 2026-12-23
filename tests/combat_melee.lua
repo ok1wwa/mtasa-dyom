@@ -1,0 +1,217 @@
+-- Replay the reported symptoms against the 200 ms actor loop. This is a
+-- flat-ground control model, not GTA animation, collision or damage physics.
+math.randomseed(970)
+local W=dofile("tests/support/combat_world.lua")
+local C=DyomCombat
+local function reset(x)
+    W.emit("dyom:ended",resourceRoot)
+    W.peds={}
+    localPlayer.x,localPlayer.y=x,0
+end
+local function spawn(w,style,role,y)
+    local p,ai=W.ped("enemy1",0,y or 0,w,role or "Legacy")
+    ai.combatMode,ai.combatStyle="Enhanced",style or "balanced"
+    ai.imported,ai.attackRadius=true,45
+    return p,ai
+end
+local function move(p)
+    if p.forwards then
+        local step=p.walk and 0.26 or p.sprint and 1.08 or 0.78
+        p.x=p.x-step*math.sin(math.rad(p.rot))
+        p.y=p.y+step*math.cos(math.rad(p.rot))
+    end
+end
+
+-- Stationary player on the far side of the old eight-metre boundary.
+for _,w in ipairs({5,6,9}) do
+    for _,style in ipairs({"aggressive","balanced","defensive"}) do
+        for _,imported in ipairs({false,true}) do
+            reset(9.25)
+            local p,ai=spawn(w,style)
+            ai.imported=imported
+            W.tick()
+            p.x=7.9
+            local fired,followed=false,false
+            for i=1,55 do
+                if i==22 then localPlayer.x=16 end
+                W.tick()
+                local st=C.engaged[p]
+                assert(st.target==localPlayer and not p.jump)
+                assert(st.action~="return" and st.action~="hold","lost pursuit at the old post")
+                if p.fire and i<22 then fired=true end
+                if p.fire and p.x>13.7 then followed=true end
+                move(p)
+            end
+            assert(fired and followed,"must attack and reacquire with weapon "..w.." "..style)
+        end
+    end
+end
+
+-- A guard closes inward, and attacks outward without stepping off the post.
+for _,w in ipairs({0,5,6,9}) do
+    reset(6.1)
+    local p=spawn(w,"aggressive","GUARD")
+    p.x=4.9
+    local strikes=0
+    for i=1,22 do
+        W.tick()
+        if p.fire then strikes=strikes+1 end
+        assert(not p.forwards and not p.jump and p.rot==270)
+        move(p)
+    end
+    assert(strikes>0)
+    localPlayer.x=0
+    for i=1,15 do W.tick(); move(p) end
+    assert(p.x<3,"guard trapped at the edge")
+    p.x=5.4
+    W.tick()
+    assert(C.engaged[p].action=="return" and p.forwards and not p.fire)
+end
+
+-- The empty-gun restriction survives the switch to fists and lost sight.
+reset(1)
+local p=spawn(24)
+W.tick()
+p.ammo=0
+W.tick()
+assert(p.weapon==0)
+W.wall=function() return true end
+W.tick()
+W.wall=nil
+p.x,localPlayer.x=8.2,12
+W.tick()
+assert(C.engaged[p].action=="return")
+p.weapon=6
+W.tick()
+assert(p.forwards and C.engaged[p].action=="approach")
+
+-- Reordering by a few centimetres must not cancel an opening swing.
+for _,w in ipairs({6,9}) do
+    reset(0)
+    local a,ai=spawn(w)
+    local b,bi=spawn(w)
+    ai.meleeLimit,bi.meleeLimit=1,1
+    a.x,b.x=1,1.1
+    W.tick()
+    local deadline=C.engaged[a].nextSwing
+    b.x=0.9
+    repeat
+        W.tick()
+        assert(C.slots[localPlayer][1]==a and not b.fire)
+    until W.now>=deadline
+    assert(a.fire)
+end
+
+-- Waiting in a packed crowd does not justify jumping on clear ground.
+reset(0)
+for i=1,9 do spawn(0,"balanced","Legacy",i*0.1) end
+for i=1,60 do
+    W.tick()
+    for _,npc in ipairs(W.peds) do assert(not npc.jump) end
+end
+
+-- Pursuit speeds, personal space, swing period and saw timing vary by style.
+local function duel(style,w,x)
+    reset(x)
+    local npc=spawn(w,style)
+    W.tick()
+    return npc,C.engaged[npc]
+end
+local function period(style)
+    local npc,st=duel(style,6,1)
+    for i=1,6 do
+        W.tick()
+        if npc.fire then return st.nextSwing-W.now end
+    end
+    error("no swing")
+end
+assert(duel("aggressive",6,5).sprint and not duel("balanced",6,5).sprint)
+assert(duel("balanced",6,9).sprint and not duel("defensive",6,9).sprint)
+assert(duel("aggressive",6,1).forwards and not duel("defensive",6,1).forwards)
+assert(period("aggressive")<period("defensive"))
+for _,style in ipairs({"defensive","aggressive"}) do
+    local npc,st=duel(style,9,1)
+    assert(st.nextSwing-W.now==(style=="aggressive" and 600 or 800))
+    W.tick(st.nextSwing-W.now)
+    assert(npc.fire)
+    W.tick(st.activeUntil-W.now)
+    assert(not npc.fire and st.saw=="rest")
+    assert(st.nextSwing-W.now==(style=="aggressive" and 1600 or 2000))
+end
+
+-- The player backs away on an open roof. Active slots must survive the
+-- retreat and every nearby waiter must eventually get a turn.
+for _,count in ipairs({1,3,5,9,15}) do
+    reset(9)
+    for i=1,count do spawn(0,"balanced","Legacy",(i-(count+1)/2)*1.1) end
+    local seen,after={},0
+    local expected=math.min(count,count>=6 and 3 or 2)
+    for tick=0,150 do
+        localPlayer.x=9+math.min(4,math.max(0,tick-18)*0.65)
+        W.tick()
+        local slots=C.slots[localPlayer]
+        assert(slots and #slots==expected,"lost attack slots with "..count.." at tick "..tick)
+        local sectors={}
+        for _,npc in ipairs(W.peds) do
+            local st=C.engaged[npc]
+            assert(st.target==localPlayer and not npc.jump)
+            if st.action=="waiting" then
+                assert(st.sector and not sectors[st.sector] and not npc.fire)
+                sectors[st.sector]=true
+            end
+            if npc.fire then
+                assert(st.slot)
+                seen[npc]=true
+                if tick>30 then after=after+1 end
+            end
+            move(npc)
+        end
+    end
+    for _,npc in ipairs(W.peds) do assert(seen[npc],"starved attacker in group of "..count) end
+    assert(after>0)
+    print(("Legacy melee: %d NPC, %d slots, all rotated, %d attack commands after pursuit"):format(count,expected,after))
+end
+
+-- Brief range jitter must neither grant a hit at a distance nor restart the
+-- full opening delay. A real dodge still cancels the saw immediately.
+reset(2.2)
+p=spawn(6,"aggressive")
+W.tick()
+local due=C.engaged[p].nextSwing
+localPlayer.x=2.45
+W.tick()
+assert(not p.fire)
+localPlayer.x=2.2
+W.tick()
+assert(W.now==due and p.fire)
+
+-- A push across the return line leaves room to finish one real swing
+-- inside the guard's hard limit. Displacement outside it forces a return.
+for _,w in ipairs({6,9}) do
+    reset(6.2)
+    p=spawn(w,"aggressive","GUARD")
+    p.x=4.8
+    W.tick()
+    p.x=5.1
+    local hit=false
+    for _=1,10 do
+        W.tick()
+        if p.fire then hit=true; assert(not p.forwards) end
+    end
+    assert(hit and C.engaged[p].action=="return")
+    p.x=6.01
+    W.tick()
+    assert(not p.fire and p.forwards and C.engaged[p].action=="return")
+end
+
+-- Recovery expires even while the post prevents pursuit.
+reset(6.1)
+p=spawn(9,"aggressive","GUARD")
+p.x=4.9
+W.tick()
+localPlayer.x=10
+W.tick()
+assert(C.engaged[p].saw=="rest")
+W.tick(2200)
+assert(not C.engaged[p].saw and C.engaged[p].action=="hold")
+print("Swing continuity, guard boundaries and saw recovery passed.")

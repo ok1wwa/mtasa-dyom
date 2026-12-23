@@ -6,6 +6,10 @@ Zmiany w 0.9.7
   Enhanced jest domyślny. Classic wyłącza nowe taktyki bez kasowania ustawień.
 - Melee attackers ogranicza liczbę napastników na jeden cel. Auto daje dwa
   miejsca, a od sześciu napastników trzy. Tylko jedno miejsce może zająć piła.
+  Po dwóch ciosach lub jednym ataku piłą pobliscy przeciwnicy zmieniają się.
+- W Enhanced przeciwnicy Legacy walczący od początku wręcz mogą ścigać
+  gracza dalej niż 8 m od startu. Dotyczy to również importowanych misji.
+  Ograniczenie 8 m pozostaje dla strzelców Legacy po wyczerpaniu amunicji.
 - Actors → Combat settings → Combat style pozwala wybrać styl walki niezależnie
   od zadania aktora. Dostępne są Balanced, Aggressive, Defensive i Supportive.
 - Host może włączyć i wyłączyć diagnostykę poleceniem /dyomcombatdebug.

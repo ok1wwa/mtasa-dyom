@@ -25,3 +25,30 @@ assert(p[5].group=="neutral")
 for _,row in ipairs(p) do assert(row.combatStyle=="balanced") end
 assert(decoded.actors[2].combatStyle==nil and decoded.actors[2].anim==-2)
 print("Legacy groups, roles, patrol, weapons, headshots, damage and balanced defaults passed.")
+
+-- Translate the rooftop crowd, then feed the imported actor options through
+-- the live AI loop at a distance that previously stopped all nine attackers.
+decoded.actors={}
+for i=1,9 do
+    local zombie=actor(24,0,0)
+    zombie.y=i-5
+    decoded.actors[i]=zombie
+end
+local mission=DyomLegacy.translate(decoded,"Rooftop")
+local W=dofile("tests/support/combat_world.lua")
+localPlayer.x=11
+for _,row in ipairs(mission.peds) do
+    assert(row.behaviour=="Legacy" and row.combatStyle=="balanced" and row.weapon==0)
+    local _,ai=W.ped(row.group,row.x,row.y,row.weapon,row.behaviour)
+    ai.attackRadius,ai.combatStyle,ai.imported=row.attackRadius,row.combatStyle,true
+end
+W.tick()
+assert(#W.peds==9)
+for _,ped in ipairs(W.peds) do ped.x=7.5 end
+W.tick()
+assert(DyomCombat.slots[localPlayer] and #DyomCombat.slots[localPlayer]==3,"lost the Legacy crowd at 7.5 m")
+for _,ped in ipairs(W.peds) do
+    local state=DyomCombat.engaged[ped]
+    assert(state.target==localPlayer and (state.action=="approach" or state.action=="waiting"))
+end
+print("Imported Legacy crowd keeps three active slots past the old pursuit boundary.")

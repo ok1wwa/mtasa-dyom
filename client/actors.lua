@@ -470,6 +470,16 @@ local function prepareJob(ped,group,ai,task,target,st,frame)
     st.style=enhanced and C.styles[ai.combatStyle] or C.styles.balanced
     local weapon=target and getPedWeapon(ped) or 0
     local armed=target and C.isGun(weapon,getPedTotalAmmo(ped))
+    -- GTA can select fists on the last round. Remember the fallback even
+    -- across a lost target or our own setPedWeaponSlot(0) in C.melee.
+    if target and enhanced and mode=="Legacy" then
+        if weapon~=0 then
+            st.emptyGun=weapon>=16 and C.profiles[weapon]~=nil and not armed
+        elseif st.hadGun then
+            st.emptyGun=true
+        end
+        st.hadGun=armed
+    end
     if not armed and weapon>=16 then weapon=0 end
     -- A wall deliberately breaks sight while ducking behind it. Keep
     -- only the claimed exit and the observation made before hiding.
@@ -487,7 +497,7 @@ local function prepareJob(ped,group,ai,task,target,st,frame)
     j.hold=j.glued or mode=="GUARD" or mode=="ALLY_HOLD"
     j.home=j.glued and {x,y} or (j.hold and ai.home or nil)
     j.radius=D.holdRadius-1
-    if mode=="Legacy" and enhanced and j.melee and not j.glued then
+    if mode=="Legacy" and enhanced and st.emptyGun and j.melee and not j.glued then
         j.home,j.radius=st.anchor,8
     end
     if not target then
@@ -518,10 +528,27 @@ local function prepareJob(ped,group,ai,task,target,st,frame)
     end
     if j.melee then
         local range=j.home and getDistanceBetweenPoints2D(x,y,j.home[1],j.home[2])
-        local chase=not j.glued and (not range or (distance<=st.style.reach and range<j.radius-1))
+        local inside=not range or range<j.radius
+        local canStep=not range or range<j.radius-1
+        if enhanced and range and not j.glued then
+            -- Slow down before the post boundary. Permit inward steps in
+            -- the outer band and finish outward swings standing still.
+            j.slow=range>=j.radius-1.6
+            local inward=(tx-x)*(x-j.home[1])+(ty-y)*(y-j.home[2])<0
+            canStep=range<j.radius-0.5 or inward
+            j.stay=not canStep
+            -- A collision can push a guard across the soft return line
+            -- during a windup. Finish the current attack within the post.
+            if not inside and j.hold and not j.retreat and range<D.holdRadius
+                and distance<=C.MELEE_REACH and st.entered
+                and (st.actionLast=="ready" or st.saw=="windup" or st.saw=="active") then
+                inside,j.finishSwing,j.stay=true,true,true
+            end
+        end
+        local chase=not j.glued and (not range or (distance<=st.style.reach and canStep))
         if mode=="ALLY_FOLLOW" and distance>=10 then chase=false end
         j.canReach=C.reachable(z,tz) and (chase or distance<=C.MELEE_REACH)
-            and (not range or range<j.radius) and not j.regroup
+            and inside and not j.regroup
     elseif enhanced then
         frame.load[target]=(frame.load[target] or 0)+1
         if st.actionLast=="toCover" then frame.moving[group]=ped end
@@ -547,12 +574,12 @@ local function fight(j,frame)
         followOnFoot(ped,x,y,z,4,math.huge)
         return
     end
-    if home and (not support or j.retreat) and getDistanceBetweenPoints2D(x,y,home[1],home[2])>=j.radius then
+    if home and not j.finishSwing and (not support or j.retreat) and getDistanceBetweenPoints2D(x,y,home[1],home[2])>=j.radius then
         st.action="return"
         st.cover=nil
         C.release(ped)
         C.crouch(ped,false)
-        C.moveTo(ped,st,x,y,home[1],home[2],true,false)
+        C.moveTo(ped,st,x,y,home[1],home[2],true,false,j.melee and st.enhanced)
         return
     end
     if j.retreat and j.melee then
@@ -571,7 +598,7 @@ local function fight(j,frame)
     if j.wait then return C.circle(j) end
     if j.melee then
         if j.canReach then
-            C.melee(ped,st,x,y,z,tx,ty,tz,{stay=j.glued,opening=j.opening})
+            C.melee(ped,st,x,y,z,tx,ty,tz,{stay=j.glued or j.stay,slow=j.slow,opening=j.opening})
         else
             st.action,st.entered="hold",nil
             C.crouch(ped,false)

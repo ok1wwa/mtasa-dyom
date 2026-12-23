@@ -95,18 +95,30 @@ function C.isGun(w,ammo)
 end
 
 C.styles={
-    balanced={memory=3000,reach=12,cover=1,rush=1,charge=16,approach=1,pause=1},
-    aggressive={memory=6000,reach=15,cover=0.6,rush=2,charge=20,approach=0.8,pause=0.85},
-    defensive={memory=4500,reach=8,cover=1.6,rush=0,charge=10,approach=1.25,pause=1.2,morale=true},
-    supportive={memory=5000,reach=10,cover=1.4,rush=0.5,charge=12,approach=1.1,pause=0.95,morale=true}
+    balanced={sprintAt=7,spacing=0.9,memory=3000,reach=12,cover=1,rush=1,charge=16,approach=1,pause=1},
+    aggressive={sprintAt=4,spacing=0.65,memory=6000,reach=15,cover=0.6,rush=2,charge=20,approach=0.8,pause=0.85},
+    defensive={sprintAt=12,spacing=1.3,memory=4500,reach=8,cover=1.6,rush=0,charge=10,approach=1.25,pause=1.2,morale=true},
+    supportive={sprintAt=9,spacing=1.1,memory=5000,reach=10,cover=1.4,rush=0.5,charge=12,approach=1.1,pause=0.95,morale=true}
 }
+
+-- Choose the fast/slow end of the weapon profile on the same tick grid.
+local function meleeDelay(pair,style)
+    if style==C.styles.aggressive then return 200*math.ceil(pair[1]/200) end
+    if style==C.styles.defensive then return 200*math.floor(pair[2]/200) end
+    return roll(pair)
+end
+
+local function clearTurn(st)
+    st.slot,st.entered,st.admitted,st.strikes=nil,nil,nil,nil
+    st.waitSince,st.sector=nil,nil
+end
 
 C.slots={}
 C.engaged={}
 local function rest(st,now)
     local p=C.profiles[9]
     st.saw="rest"
-    st.nextSwing=now+roll(st.hit and p.hit or p.miss)
+    st.nextSwing=now+meleeDelay(st.hit and p.hit or p.miss,st.style)
     st.cooldown,st.hit=st.nextSwing,nil
 end
 
@@ -123,9 +135,12 @@ function C.engage(ped,st,target,weapon,now,keepCover)
         st.nextSwing=st.saw=="rest" and st.cooldown or nil
         st.hit,st.triedBlock=nil,nil
         st.target,st.weapon,st.since=target,weapon,now
-        st.readyAt=target and st.enhanced and now+rnd(300,800) or nil
+        local reaction=target and st.enhanced and (weapon<16 and meleeDelay({400,800},st.style) or rnd(300,800))
+        st.readyAt=reaction and now+reaction or nil
         st.fire,st.punch,st.entered,st.rushUntil,st.blocked,st.step=nil,nil,nil,nil,nil,nil
-        st.action,st.slot,st.closing=nil,nil,nil
+        clearTurn(st)
+        st.action,st.closing=nil,nil
+        st.mvT,st.detour=nil,nil
         if not keepCover and (leavingCover or not target or weapon<16) then
             st.cover,st.coverWanted,st.expose,st.coverTrip=nil,nil,nil,nil
             C.release(ped)
@@ -289,14 +304,20 @@ function C.detourHeading(ped, x, y, z, heading, st)
 end
 
 -- st: the caller's per-ped state table (obstacle and stuck state)
-function C.moveTo(ped, st, x, y, tx, ty, walk, sprint)
+function C.moveTo(ped, st, x, y, tx, ty, walk, sprint, grounded)
     local now = getTickCount()
     local _, _, z = getElementPosition(ped)
     local heading = rotationTo(x, y, tx, ty)
     local away = dist2(x, y, tx, ty)
 
-    -- in front: hop over a low obstacle (kerb, fence, crate), jump at a chest-high one (GTA climbs it), walk
-    -- round a wall or a car, holding the detour a moment so it really gets round
+    -- A new order, a reversal or a pause starts a new progress sample.
+    -- Crowding and short corrective steps are never reasons to vault.
+    if not st.mvLast or now-st.mvLast>350 or st.mvGrounded~=grounded
+        or abs((heading-st.mvHeading+180)%360-180)>90 then
+        st.mvT,st.detour=nil,nil
+    end
+    st.mvLast,st.mvHeading,st.mvGrounded=now,heading,grounded
+    -- Hold a detour around a wall or car long enough to clear it.
     local detour = st.detour
     if detour and now > detour.untilT then st.detour, detour = nil, nil end
     if detour then
@@ -307,14 +328,14 @@ function C.moveTo(ped, st, x, y, tx, ty, walk, sprint)
         local low, element = probe(ped, x, y, z, heading, len, -0.55)
         if low then
             local isCar = isElement(element) and getElementType(element) == "vehicle"
-            if not isCar and not probe(ped, x, y, z, heading, len, 0.85) then
+            if not grounded and not isCar and not probe(ped, x, y, z, heading, len, 0.85) then
                 hop(ped, st, now)
             else
                 local h = C.detourHeading(ped, x, y, z, heading, st)
                 if h then
                     st.detour = { h = h, untilT = now + 900 }
                     heading = h
-                elseif not isCar then
+                elseif not grounded and not isCar then
                     hop(ped, st, now)
                 end
             end
@@ -328,20 +349,13 @@ function C.moveTo(ped, st, x, y, tx, ty, walk, sprint)
     C.control(ped, "sprint", sprint and true or false)
     C.control(ped, "forwards", true)
 
-    -- stuck: pressed forwards but hardly moved for ~1.6 s -> hop; stuck again right after -> go round
+    -- Without a detected obstacle prefer a sidestep to a blind jump.
+    if grounded then return end
     if not st.mvT or now - st.mvT > 1600 then
         if st.mvT and dist2(x, y, st.mvX, st.mvY) < 0.5 then
-            st.stuck = (st.stuck or 0) + 1
-            if st.stuck >= 2 then
-                local side = (st.side or (math.random() < 0.5 and 1 or -1))
-                st.side = -side
-                st.detour = { h = (rotationTo(x, y, tx, ty) + 90 * st.side) % 360, untilT = now + 1400 }
-                st.stuck = 0
-            else
-                hop(ped, st, now)
-            end
-        else
-            st.stuck = 0
+            local side = st.side or (math.random() < 0.5 and 1 or -1)
+            st.side = -side
+            st.detour = { h = (heading + 90 * side) % 360, untilT = now + 1400 }
         end
         st.mvT, st.mvX, st.mvY = now, x, y
     end
@@ -363,13 +377,13 @@ function C.melee(ped,st,x,y,z,tx,ty,tz,opts)
         w=0
     end
     local p=C.profile(w)
+    local style=st.enhanced and st.style
     C.crouch(ped,false)
     C.control(ped,"aim_weapon",false)
     C.control(ped,"fire",false)
     C.control(ped,"sprint",false)
     C.control(ped,"walk",false)
     C.control(ped,"forwards",false)
-    if st.saw=="active" and now>=st.activeUntil then rest(st,now) end
     local starting=st.saw=="windup" and now>=st.nextSwing
     if starting or st.saw=="active" then
         local _,_,rz=getElementRotation(ped)
@@ -380,26 +394,29 @@ function C.melee(ped,st,x,y,z,tx,ty,tz,opts)
         heading=(rz+max(-p.turn,math.min(p.turn,diff)))%360
     end
     setElementRotation(ped,0,0,heading,"default",true)
-    if st.saw=="rest" then
-        if now<st.nextSwing then return inReach end
-        st.saw,st.entered=nil,nil
-    end
+    if st.saw=="rest" then return inReach end
     if st.saw=="windup" and not inReach then
         rest(st,now)
         return false
     end
     if not inReach and st.saw~="active" then
-        st.entered=nil
+        -- A single tick at the edge should not restart a club swing.
+        -- Never fire out of reach, and keep saw dodges immediate.
+        if not st.entered or d>C.MELEE_REACH+0.3 or now>(st.lastContact or 0)+200 then
+            st.entered=nil
+        end
         if C.reachable(z,tz) and not opts.stay then
-            C.control(ped,"sprint",d>7)
+            C.control(ped,"walk",opts.slow)
+            C.control(ped,"sprint",not opts.slow and d>(style and style.sprintAt or 7))
             C.control(ped,"forwards",true)
             st.action="approach"
         end
         return false
     end
+    st.lastContact=now
     if st.enhanced and not st.entered then
         st.entered=now
-        local delay=opts.opening or (p.windup and roll(p.windup) or rnd(400,800))
+        local delay=opts.opening or meleeDelay(p.windup or {400,800},style)
         st.nextSwing=max(st.cooldown or 0,st.readyAt or 0,now+delay)
         if p.windup then st.saw="windup" end
     end
@@ -409,7 +426,7 @@ function C.melee(ped,st,x,y,z,tx,ty,tz,opts)
         st.contacts,st.accepted=0,0
     end
     C.control(ped,"walk",true)
-    C.control(ped,"forwards",not opts.stay and d>0.6)
+    C.control(ped,"forwards",not opts.stay and d>(style and style.spacing or 0.6))
     if st.saw=="active" then
         C.control(ped,"fire",true)
         return true
@@ -418,7 +435,8 @@ function C.melee(ped,st,x,y,z,tx,ty,tz,opts)
     if st.enhanced or opts.interval then
         swing=now>=(st.nextSwing or 0)
         if swing then
-            st.nextSwing=now+(opts.interval or roll(p.swing))
+            st.nextSwing=now+(opts.interval or meleeDelay(p.swing,style))
+            if st.slot then st.strikes=(st.strikes or 0)+1 end
             st.cooldown,st.hit=st.nextSwing,false
         elseif w==0 and st.style==C.styles.defensive and not st.triedBlock then
             -- One experimental unarmed guard input. GTA may ignore it.
@@ -963,12 +981,12 @@ local function stagger(queue,now)
     if #arrivals<2 then return end
     table.sort(arrivals,function(a,b) return a.state.slot<b.state.slot end)
     local first=C.profile(arrivals[1].weapon)
-    delay=max(200*math.ceil(delay/200),roll(first.windup or {400,800}))
+    delay=max(200*math.ceil(delay/200),meleeDelay(first.windup or {400,800},arrivals[1].state.style))
     local taken={}
     for i,j in ipairs(arrivals) do
         local offset=0
         if i>1 then
-            local interval=roll(C.profile(j.weapon).swing)
+            local interval=meleeDelay(C.profile(j.weapon).swing,j.state.style)
             offset=200*math.floor(interval/i/200+0.5)
         end
         local at=max(delay+offset,200*math.ceil(((j.state.cooldown or now)-now)/200))
@@ -977,23 +995,67 @@ local function stagger(queue,now)
     end
 end
 
--- Group by victim only after all targets are known, so iteration order never
--- lets a distant attacker displace a closer one. Keep a live swing stable.
+-- Keep a committed attack through small distance changes. After two blows
+-- (one active window for a saw), let a nearby waiter take the next turn.
+-- An approach reservation expires if the actor cannot close the gap.
+local function turnPriority(j,now)
+    local st=j.state
+    if st.saw=="rest" then return 5 end
+    if j.distance>6.5 then return 4 end
+    if (st.strikes or 0)>=2 then return 3 end
+    if st.slot then
+        if j.distance<=C.MELEE_REACH then return 0 end
+        if now-st.admitted<2000 then return 1 end
+    end
+    return 2
+end
+
+local function earlier(a,b)
+    if a.priority~=b.priority then return a.priority<b.priority end
+    if a.priority==2 and a.since~=b.since then return a.since<b.since end
+    if a.distance~=b.distance then return a.distance<b.distance end
+    return a.order<b.order
+end
+
+-- Keep the same direction when the queue changes. Use 16 directions, then
+-- stagger the overflow around the same 4-6 m perimeter.
+local sectors=16
+local arc=2*pi/sectors
+local function reserveSector(j,used)
+    local x,y=getElementPosition(j.ped)
+    local tx,ty=getElementPosition(j.target)
+    local nearest=math.floor(atan2(y-ty,x-tx)/arc+0.5)
+    for i=0,sectors-1 do
+        local offset=math.ceil(i/2)*(i%2==0 and 1 or -1)
+        local k=(nearest+offset)%sectors
+        if not used[k] then
+            used[k]=true
+            return k
+        end
+    end
+    local k=used.extra or sectors
+    while used[k] do k=k+1 end
+    used[k],used.extra=true,k+1
+    return k
+end
+
 function C.allocate(jobs,now)
     local queues={}
     C.slots={}
     for i,j in ipairs(jobs) do
-        if j.melee and j.state.enhanced and (not j.canReach or j.retreat) then
-            local st=j.state
-            if st.saw=="active" or st.saw=="windup" then rest(st,now) end
-            st.slot,st.entered=nil,nil
-        elseif j.melee and j.state.enhanced then
-            local queue=queues[j.target] or {}
-            queues[j.target]=queue
-            j.priority=j.distance
-            if j.distance<=C.MELEE_REACH and j.state.saw=="active" then j.priority=-1 end
-            j.order=i
-            queue[#queue+1]=j
+        local st=j.state
+        if j.melee and st.enhanced then
+            if st.saw=="active" and now>=st.activeUntil then rest(st,now) end
+            if st.saw=="rest" and now>=st.nextSwing then st.saw,st.entered=nil,nil end
+            if not j.canReach or j.retreat then
+                if st.saw=="active" or st.saw=="windup" then rest(st,now) end
+                clearTurn(st)
+            else
+                local queue=queues[j.target] or {}
+                queues[j.target]=queue
+                j.priority,j.since,j.order=turnPriority(j,now),st.waitSince or now,i
+                queue[#queue+1]=j
+            end
         end
     end
     for target,queue in pairs(queues) do
@@ -1001,25 +1063,30 @@ function C.allocate(jobs,now)
         if limit==0 then limit=#queue>=6 and 3 or 2 end
         local slots={limit=limit}
         C.slots[target]=slots
-        table.sort(queue,function(a,b)
-            if a.priority==b.priority then return a.order<b.order end
-            return a.priority<b.priority
-        end)
+        table.sort(queue,earlier)
         local saw
+        local used={}
         for i,j in ipairs(queue) do
             local st=j.state
             if #slots<limit and (j.weapon~=9 or not saw) then
                 slots[#slots+1]=j.ped
-                st.slot=#slots
+                st.slot,st.admitted=#slots,st.admitted or now
+                st.waitSince,st.sector=nil,nil
                 if j.weapon==9 then saw=j end
             else
                 if st.saw=="active" or st.saw=="windup" then rest(st,now) end
-                st.slot,st.entered=nil,nil
+                st.slot,st.entered,st.admitted,st.strikes=nil,nil,nil,nil
+                st.waitSince=st.waitSince or now
+                if st.sector and not used[st.sector] then used[st.sector]=true
+                else st.sector=nil end
                 j.wait=i
             end
         end
-        -- Admission is by distance. Once admitted, give the only saw the
-        -- first beat so that staggering never extends its warning phase.
+        for _,j in ipairs(queue) do
+            if j.wait and not j.state.sector then j.state.sector=reserveSector(j,used) end
+        end
+        -- Give the admitted saw the first beat so that staggering never
+        -- extends its warning phase.
         if saw and saw.state.slot~=1 and saw.distance<=C.MELEE_REACH then
             local index=saw.state.slot
             slots[1],slots[index]=slots[index],slots[1]
@@ -1030,14 +1097,23 @@ function C.allocate(jobs,now)
 end
 
 function C.circle(j)
+    local st=j.state
+    st.action="waiting"
+    if st.saw=="rest" then return end
     local x,y=getElementPosition(j.ped)
     local tx,ty=getElementPosition(j.target)
-    local a=atan2(y-ty,x-tx)+0.55
-    local r=4+j.wait%3
+    local angle=atan2(y-ty,x-tx)
+    local goal=st.sector*arc+math.floor(st.sector/sectors)*arc/2
+    local diff=(goal-angle+pi)%(2*pi)-pi
+    -- Follow an arc instead of cutting through the active fighters.
+    local a=angle+max(-0.75,math.min(diff,0.75))
+    local r=4+st.sector%3
     local gx,gy=tx+r*cos(a),ty+r*sin(a)
-    if not j.glued and (not j.home or dist2(gx,gy,j.home[1],j.home[2])<=j.radius) then
-        C.crouch(j.ped,false)
-        C.moveTo(j.ped,j.state,x,y,gx,gy,true,false)
+    C.crouch(j.ped,false)
+    if not j.glued and dist2(x,y,gx,gy)>0.55
+        and (not j.home or dist2(gx,gy,j.home[1],j.home[2])<=j.radius-0.5) then
+        C.moveTo(j.ped,st,x,y,gx,gy,j.distance<7 or j.slow,false,true)
+    else
+        setElementRotation(j.ped,0,0,rotationTo(x,y,tx,ty),"default",true)
     end
-    j.state.action="waiting"
 end

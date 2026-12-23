@@ -212,15 +212,17 @@ Use models from trusted sources and test them in game before sharing. File check
 
 In either editor open **Settings → Combat**. **Enhanced** is the default for new missions and older files without a mode. **Classic** restores the earlier timing and targeting rules, disables melee queues and ignores styles. Switch back to Enhanced to reuse the saved values. The choice of editor is independent of the combat mode.
 
-**Melee attackers** applies separately to each player or NPC. **Auto (2 / 3)** allows two attackers, rising to three when six or more can engage the same target. Choose 1–6 to set a fixed limit. Only one chainsaw can occupy a slot. The others circle the target where their post permits it.
+**Melee attackers** applies separately to each player or NPC. **Auto (2 / 3)** allows two attackers, rising to three when six or more can engage the same target. Choose 1–6 to set a fixed limit. Only one chainsaw can occupy a slot. Waiting actors spread out 4–6 m around the target where their post permits it. Nearby actors take turns after two strikes or one chainsaw attack. Small changes in distance preserve the current swing.
+
+In Enhanced, Legacy actors who start with fists or a melee weapon can chase visible targets beyond 8 m from their starting point. The 8 m limit applies when a Legacy gunman runs out of ammunition. Guards can finish a swing near the post boundary and pursue a target back inside it.
 
 Use **Actors → Combat settings → Combat style** or **Edit Actor** in the classic menu. Leave **Behaviour** set to the actor's actual assignment.
 
 | Style | What changes | Memory |
 | --- | --- | --- |
-| Balanced | Standard approach, charge and cover chances | 3 s |
-| Aggressive | Closes earlier in a fight, charges more often and pauses less | 6 s |
-| Defensive | Favours cover, avoids charges and stays near the post | 4.5 s |
+| Balanced | Standard approach, melee timing and cover chances | 3 s |
+| Aggressive | Sprints sooner, closes to a shorter distance and uses faster melee timing | 6 s |
+| Defensive | Favours cover, keeps more space and uses slower melee timing | 4.5 s |
 | Supportive | Favours cover and helps an Ally Hold protect the player during combat | 5 s |
 
 Defensive and supportive tactical actors below 30% health seek cover when at least half the group has fallen. After six seconds without a threat they resume their task. Legacy behaviour and imported DYOM 8.1 actors do not use morale. Imports receive balanced defaults in memory and leave the source file untouched.

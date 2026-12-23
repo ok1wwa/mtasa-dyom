@@ -6,16 +6,20 @@
 
 W obu edytorach wejdź w **Settings → Combat**. Domyślny **Enhanced** stosuje profile broni i koordynuje atak. **Classic** przywraca dawny rytm, wybór najbliższego widocznego NPC i brak kolejki. Zachowuje zapisane style oraz limit na wypadek powrotu do Enhanced. Poprawki dotyczące widoczności i przesyłania aktualizacji obowiązują w obu trybach.
 
-W **Melee attackers** wybierz **Auto (2 / 3)** lub stały limit 1–6. Każdy cel ma własną kolejkę. Przy ustawieniu Auto jest miejsce na dwóch napastników, od sześciu chętnych na trzech. Na jeden cel przypada najwyżej jedna piła. Pozostali krążą 4–6 m od celu, o ile pozwala na to posterunek.
+W **Melee attackers** wybierz **Auto (2 / 3)** lub stały limit 1–6. Każdy cel ma własną kolejkę. Przy ustawieniu Auto jest miejsce na dwóch napastników, od sześciu chętnych na trzech. Na jeden cel przypada najwyżej jedna piła. Pozostali zajmują oddzielne miejsca 4–6 m od celu, o ile pozwala na to posterunek. Po dwóch ciosach lub jednym ataku piłą pierwszeństwo dostają pobliscy oczekujący. Drobna zmiana kolejności według dystansu nie przerywa zamachu.
 
 W panelu **Actors → Combat settings → Combat style** lub w klasycznym **Edit Actor** wybierz styl niezależnie od zadania. Ustawienie **Behaviour → Legacy** dotyczy konkretnego aktora. Importowane pliki DYOM 8.1 otrzymują wartości domyślne w pamięci. Plik źródłowy pozostaje bez zmian.
 
-| Styl | Pamięć | Maksymalna odległość do celu przy wyjściu na cios | Zachowanie |
+| Styl | Pamięć | Odległość do celu przy wyjściu z posterunku | Zachowanie |
 | --- | ---: | ---: | --- |
 | Balanced | 3 s | 12 m | Podstawowe tempo i osłony |
 | Aggressive | 6 s | 15 m | Częstsze szarże, krótsze przerwy |
 | Defensive | 4,5 s | 8 m | Więcej osłon, bez szarż, jedna próba gardy przy walce pięściami |
 | Supportive | 5 s | 10 m | Więcej osłon, Ally Hold w walce osłania gracza jak Ally Follow |
+
+W Enhanced aktor Legacy walczący od początku pięściami lub bronią białą ściga widoczny cel w zasięgu wykrywania. Może oddalić się od startu o ponad 8 m, również w misjach z importu. Strażnik przy granicy posterunku zwalnia, może dokończyć cios w miejscu i ruszyć za celem w stronę środka.
+
+Przy pościgu pieszym z bronią białą lub pięściami próg sprintu wynosi 4 m dla Aggressive, 7 m dla Balanced, 9 m dla Supportive i 12 m dla Defensive. Przy większym dystansie aktor sprintuje, jeśli rola i granica posterunku na to pozwalają. Aggressive podchodzi bliżej i korzysta z krótszych czasów profilu broni, Defensive zostawia więcej miejsca i korzysta z dłuższych. Zamach piły trwa odpowiednio 600 i 800 ms przy kroku symulacji 200 ms.
 
 Odległość do celu nie powiększa posterunku. Strażnik pozostaje w obrębie 6 m, a aktor Legacy po utracie amunicji ma ograniczenie 8 m od kotwicy. Defensywny lub wspierający aktor taktyczny z mniej niż 30% zdrowia po śmierci co najmniej połowy grupy szuka osłony w obrębie promienia ataku. Po 6 s bez zagrożenia wraca do zadania. Morale jest wyłączone dla zachowania Legacy i misji z importu.
 
@@ -38,7 +42,7 @@ texlua tests/lua51_limits.lua
 lua5.1 tests/combat_benchmark.lua
 ```
 
-W środowisku testowym uruchomiono cały zestaw także przez `texlua`. Spośród 105 skryptów 102 przeszły, trzy pominęły próby z powodu braku powyższych plików. Były to `legacy_import.lua`, `legacy_leave_route.lua` i `legacy_passengers.lua`. Test tłumaczenia danych Legacy w `combat_legacy.lua` i `follower_vehicles.lua` przeszedł na danych syntetycznych. Sprawdzono składnię Lua 5.1, limity 143 skryptów z manifestu, pięć manifestów XML i jeden plik JSON.
+W środowisku testowym uruchomiono cały zestaw także przez `texlua`. Spośród 108 skryptów 105 przeszło, trzy pominęły próby z powodu braku powyższych plików. Były to `legacy_import.lua`, `legacy_leave_route.lua` i `legacy_passengers.lua`. Test `combat_legacy.lua` przekazuje ustawienia dziewięciu przeciwników z konwertera DYOM do pętli walki. Wykorzystuje syntetyczne rekordy odpowiadające sytuacji na dachu. Oryginalny plik misji #30178 nie był dostępny. Sprawdzono składnię Lua 5.1, limity 143 skryptów z manifestu, pięć manifestów XML i jeden plik JSON.
 
 Na lokalnie zbudowanym serwerze Linux MTA 1.7-custom x64 zasób `dyom_mta` uzyskał stan RUNNING. Polecenie `restart dyom_mta` zakończyło się pomyślnie, dziennik skryptów pozostał pusty. W konfiguracji testowej pozostawiono domyślne uprawnienia ACL i interwał synchronizacji 400 ms.
 
@@ -47,10 +51,13 @@ Na lokalnie zbudowanym serwerze Linux MTA 1.7-custom x64 zasób `dyom_mta` uzysk
 | 20 prób na broń, zasięg, brak amunicji, uniknięcie piły, odporność na powtórne naliczenie obrażeń | combat_weapons.lua |
 | 10 na 10, trzy frakcje i neutralny NPC, pięć pił i dwóch graczy, powrót do zadań, osłony i morale | combat_groups.lua |
 | Rozsunięcie pierwszych ciosów, utrata widoczności, walka zza osłony, granice alarmu i wznowienie zadań | combat_review.lua |
+| Pościg NPC uzbrojonego w łopatę, kij lub piłę, zmiana napastników, granice posterunku oraz grupy 1, 3, 5, 9 i 15 NPC | combat_melee.lua |
 | Flagi aktorów importowanych z DYOM 8.1 i profile ich broni | combat_legacy.lua |
 | Tryby misji, styl aktora, zapis i przekazanie ustawień do gry | combat_settings.lua, editor_actor_panel.lua, classic_menu.lua, actor_pickup.lua |
 | 30 aktorów i czterech graczy, wyjście gościa, pojedyncze naliczenie trafienia, kolejność pakietów | host_sync.lua, coop_runtime.lua, combat_packets.lua |
 | Dostęp hosta do nakładki i prezentacja pomiarów | combat_debug.lua |
+
+W symulacji z prostym modelem ruchu na płaskim terenie przed poprawką (`f877599`) aktor przerywał pościg przy dawnej granicy, a grupa z importu traciła wszystkie miejsca do ataku. Po poprawce dziewięciu przeciwników utrzymało trzy miejsca po oddaleniu się gracza i każdy wykonał co najmniej jedno polecenie ataku. Test mierzy sterowanie NPC. Skuteczność trafień i przebieg animacji wymagają klienta GTA.
 
 ## Pomiar pętli Lua
 
@@ -68,7 +75,9 @@ Przy 20 NPC czas wzrósł o 0,093 ms. Przy 50 i 100 NPC spadł. Pomiar obejmuje 
 
 ## Próby wymagające klienta MTA
 
-1. Na docelowym kliencie 1.6 uruchom tę samą misję w Enhanced i Classic. Sprawdź cios przy ścianie i na schodach, zejście z toru piły, serię za sojusznikiem oraz strzał snajpera z 55 m przy promieniu 60 m.
-2. Po zerwaniu kontaktu wzrokowego przejdź za inną przeszkodę. Patrol powinien wrócić na trasę, strażnik na posterunek, a eskorta do gracza. Sprawdź kontynuację celów i sekwencji.
-3. Dla 20, 50 i 100 NPC użyj u hosta `/dyomcombatdebug`. Nagłówek co 2 s podaje p95 czasu klatki i AI, liczbę sprawdzeń linii widzenia na tick oraz całkowity ruch klienta w KiB/s. Nad aktorem widać stan, cel, czas, miejsca i licznik przyjętych zdarzeń piły względem zgłoszonych. Porównaj kilka okien przy tej samej kamerze.
-4. W Co-op porównaj te same próby z udziałem gości. Przy 30 NPC i czterech graczach sprawdź właściciela przez `/dyomsyncdebug`, także po rozłączeniu gościa. Oceń rzeczywiste obrażenia, animacje i opóźnienie. Te próby oraz końcowy balans wymagają gry z klientami.
+1. Włącz `/dyomcombatdebug`. Ustaw aktora Legacy z łopatą w Aggressive około 9 m od gracza, z promieniem ataku co najmniej 15 m. Poczekaj na cios przy krawężniku, odejdź i sprawdź wznowienie pościgu bez naprzemiennych obrotów i skoków. Powtórz z kijem oraz piłą w trzech stylach. Dla GUARD sprawdź ponowne wejście gracza na posterunek.
+2. W misji Legacy z dziewięcioma nieuzbrojonymi przeciwnikami oddal się po pierwszym kontakcie, zachowując widoczność i zasięg wykrywania. Przy Auto powinny pozostać trzy miejsca do ataku, jeżeli co najmniej sześciu przeciwników może dosięgnąć celu.
+3. Na docelowym kliencie 1.6 uruchom tę samą misję w Enhanced i Classic. Sprawdź cios przy ścianie i na schodach, zejście z toru piły, serię za sojusznikiem oraz strzał snajpera z 55 m przy promieniu 60 m.
+4. Po zerwaniu kontaktu wzrokowego przejdź za inną przeszkodę. Patrol powinien wrócić na trasę, strażnik na posterunek, a eskorta do gracza. Sprawdź kontynuację celów i sekwencji.
+5. Dla 20, 50 i 100 NPC użyj u hosta `/dyomcombatdebug`. Nagłówek co 2 s podaje p95 czasu klatki i AI, liczbę sprawdzeń linii widzenia na tick oraz całkowity ruch klienta w KiB/s. Nad aktorem widać stan, cel, czas, miejsca i licznik przyjętych zdarzeń piły względem zgłoszonych. Porównaj kilka okien przy tej samej kamerze.
+6. W Co-op porównaj te same próby z udziałem gości. Przy 30 NPC i czterech graczach sprawdź właściciela przez `/dyomsyncdebug`, także po rozłączeniu gościa. Oceń rzeczywiste obrażenia, animacje i opóźnienie. Te próby oraz końcowy balans wymagają gry z klientami.
