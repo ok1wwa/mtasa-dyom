@@ -17,7 +17,11 @@ local walls={}            -- [heading] = true: blocked that way (from anywhere)
 local walled=nil          -- function(x,y,tx,ty) -> blocked
 local drop=false
 function getElementPosition(e) return e.x,e.y,e.z end
-function getPedOccupiedVehicle() return nil end
+function getPedOccupiedVehicle(ped) return ped.car end
+function getElementBoundingBox(v)
+    if not v.front then return false end
+    return -1,-v.rear,-0.5,1,v.front,1
+end
 function getElementVelocity(e) return unpack(e.vel) end
 function getElementRotation(e) return 0,0,e.h or 0 end
 function setElementRotation(e,_,_,h) e.h=h end
@@ -25,7 +29,11 @@ function setElementVelocity(e,x,y,z) e.vel={x,y,z} end
 function getElementAngularVelocity() return 0,0,0 end
 function setElementAngularVelocity() end
 function getElementType(e) return e.kind or "vehicle" end
-function getElementMatrix(e) return {{1,0,0},{0,1,e.nose},{0,0,e.up},{e.x,e.y,e.z}} end
+function getElementMatrix(e)
+    local rad=math.rad(e.h)
+    local c,s=math.cos(rad),math.sin(rad)
+    return {{c,s,0},{-s,c,e.nose},{0,0,e.up},{e.x,e.y,e.z}}
+end
 function isVehicleOnGround(v) return v.ground end
 function setPedControlState() end
 function setPedAnalogControlState() end
@@ -135,4 +143,55 @@ assert(car.h > 270 or car.h < 90,"still forward")
 assert(((car.h+180)%360)-180 < -5,"turning right toward the road round the block, "..car.h)
 DyomPaths=nil; walled=nil
 
-print("Mission drivers chase hard, keep a line, drive round blocks, back off posts and do not drive flipped.")
+-- 9. Stop behind a long vehicle, even when the player's seat is well ahead of its centre.
+local lead=vehicle(0,0)
+player.car,player.y=lead,3
+lead.front,lead.rear=3,5
+car=vehicle(0,-90)
+car.front,car.rear=2.5,2
+local function clearance() return lead.y-lead.rear-car.y-car.front end
+frames(250,{car},"follow")
+assert(math.abs(clearance()-2)<0.15 and kmh(car)==0,"bumper gap at rest: "..clearance())
+local parked=car.y
+lead.y=0.2
+frames(20,{car},"follow")
+assert(car.y==parked,"small position updates must not restart a parked escort")
+
+-- A rolling queue below the old minimum speed, then a sudden stop.
+lead.vel={0,5/180,0}
+for i=1,160 do
+    lead.y=lead.y+5/3.6*0.05
+    player.y=lead.y+3
+    frames(1,{car},"follow")
+    assert(clearance()>=1.99,"ran into slow traffic")
+end
+assert(car.y>parked and math.abs(kmh(car)-5)<0.1,"match a crawling player")
+lead.vel={0,0,0}
+frames(100,{car},"follow")
+assert(math.abs(clearance()-2)<0.15 and kmh(car)==0,"stop again after crawling")
+
+-- A player braking at close range can leave less room than normal braking requires.
+now=now+500 -- let the previous escort leave the convoy
+car=vehicle(0,lead.y-11)
+car.front,car.rear=2.5,2
+car.vel={0,100/180,0}
+frames(5,{car},"follow")
+assert(clearance()>=1.99 and kmh(car)==0,"emergency stop")
+frames(3,{car},"ram")
+assert(kmh(car)>0 and clearance()<2,"switching to attack still permits ramming")
+
+-- A sideways truck presents its side, not its long rear overhang.
+player.car=vehicle(0,0,90)
+player.car.front,player.car.rear=3,5
+player.y=0
+car=vehicle(0,-25)
+car.front,car.rear=2.5,2
+frames(200,{car},"follow")
+assert(math.abs(-car.y-car.front-1-2)<0.15 and kmh(car)==0,"stop beside a sideways truck")
+
+-- After the player gets out, leave room in front of the escort's bumper.
+player.car=nil
+frames(100,{car},"follow")
+assert(math.abs(-car.y-car.front-2)<0.15 and kmh(car)==0,"stop short of a pedestrian")
+
+print("Mission drivers chase, keep a line, stop behind the player and recover from obstacles.")

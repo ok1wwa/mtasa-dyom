@@ -392,6 +392,8 @@ local CHASE_ACCEL = 30          -- km/h per second
 local CHASE_BRAKE = 90          -- km/h per second
 local CHASE_DROP = 3.5          -- a fall this deep (m) ahead is a ledge, not a slope
 local CHASE_GAP = {follow = 11, ram = 8}   -- m behind the car ahead in the line
+local FOLLOW_CLEARANCE = 2      -- metres between bumpers at rest
+local FOLLOW_HEADWAY = 0.8      -- extra seconds of space while moving
 local CHASE_REVERSE = 14        -- km/h backing off an obstacle
 local chaseState = {}           -- [vehicle] = what this script wants of it (speed, side, route, recovery...)
 local lineup = {}               -- [target] = { [vehicle] = {d = distance to the target, t = when} }
@@ -498,6 +500,16 @@ local function routeAim(st, veh, targetRef, x, y, z, tx, ty, tz, now)
     return aim[1], aim[2]
 end
 
+-- Project the vehicle's local bounds towards the other vehicle. Front and rear
+-- overhangs can differ, especially on trucks, and either car can be turning.
+local function vehicleExtent(veh, matrix, dx, dy)
+    local left, rear, _, right, front = getElementBoundingBox(veh)
+    if not front or not matrix then return 2.4 end
+    local side = dx * matrix[1][1] + dy * matrix[1][2]
+    local forward = dx * matrix[2][1] + dy * matrix[2][2]
+    return side * (side > 0 and right or left) + forward * (forward > 0 and front or rear)
+end
+
 function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
     dt = clamp(dt or 16, 1, 100)
     local now = getTickCount()
@@ -568,9 +580,7 @@ function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
         aimX, aimY, aimZ, aimRef = ax + math.sin(ar) * gap, ay - math.cos(ar) * gap, az, ahead   -- just behind it
         local dAhead = math.sqrt((ax - vx) ^ 2 + (ay - vy) ^ 2)
         desired = clamp(aheadSpeed + (dAhead - gap) * 2.5, 0, CHASE_FAR_SPEED)
-    elseif mode == "follow" then
-        desired = (dist < 7 and theirs < 3) and 0 or clamp(theirs + (dist - 12) * 3, 15, CHASE_FAR_SPEED)
-    else
+    elseif mode ~= "follow" then
         desired = dist > 60 and CHASE_FAR_SPEED or (dist > 25 and (CHASE_RAM_SPEED + CHASE_FAR_SPEED) / 2 or CHASE_RAM_SPEED)
         desired = math.max(desired, math.min(CHASE_FAR_SPEED, theirs + 15))
         if getElementType(targetRef) == "vehicle" then
@@ -578,6 +588,27 @@ function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
             local lead = clamp(dist * 0.04, 0, 1.2)
             aimX, aimY = tx + tsx * 50 * lead, ty + tsy * 50 * lead
         end
+    end
+
+    local remaining
+    if mode == "follow" then
+        -- Use the vehicle centre, not the player's seat. Only motion away from
+        -- the escort opens up space (reversing or crossing its path does not).
+        local dx, dy = tx - vx, ty - vy
+        local distance = math.sqrt(dx * dx + dy * dy)
+        dx, dy = dx / math.max(distance, 0.001), dy / math.max(distance, 0.001)
+        remaining = distance - vehicleExtent(veh, m, dx, dy) - FOLLOW_CLEARANCE
+        if targetRef ~= target then
+            remaining = remaining - vehicleExtent(targetRef, getElementMatrix(targetRef), -dx, -dy)
+        end
+        local away = math.max(0, (tsx * dx + tsy * dy) * 180)
+        local followSpeed = away + (remaining - away / 3.6 * FOLLOW_HEADWAY) * 3
+        -- Keep the convoy spacing too, even if another driver takes the lead.
+        desired = clamp(followSpeed, 0, desired or CHASE_FAR_SPEED)
+        st.holding = remaining <= (st.holding and 0.5 or 0.1)
+        if st.holding then desired = 0 end
+    else
+        st.holding = nil
     end
 
     -- out of sight behind buildings: the road route there
@@ -596,6 +627,12 @@ function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
     local change = desired - speed
     local step = (change >= 0 and CHASE_ACCEL or CHASE_BRAKE) * dt / 1000
     speed = math.max(0, speed + clamp(change, -step, step))
+    if remaining then
+        -- A sudden stop can leave less than a full braking distance. Never
+        -- command more travel this frame than the space still available.
+        speed = math.min(speed, math.max(0, remaining) * 3600 / dt)
+        if st.holding then speed, diff = 0, 0 end
+    end
     st.speed = speed
 
     -- turn toward the aim while moving, never faster than the tyres allow at this speed
