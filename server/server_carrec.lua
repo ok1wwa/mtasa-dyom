@@ -290,6 +290,12 @@ local function dimensionPlayers(dim)
     return list
 end
 
+-- The playback clock accounts for speed changes and pauses while passengers board.
+function C.completedLap(vehicle)
+    local pb = activePlaybacks[vehicle]
+    return pb and pb.loop and ((pb.boardingAt or getTickCount()) - pb.startedAt) * pb.scale >= pb.decoded.duration
+end
+
 function C.stopPlayback(vehicle, brake, clearData)
     local pb = activePlaybacks[vehicle]
     if not pb then return false end

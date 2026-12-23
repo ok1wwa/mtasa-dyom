@@ -1,5 +1,6 @@
 -- Run from the repository root with Lua 5.1.
 dofile("modules/options.lua")
+assert(DyomOptions.read(DyomOptions.attackRadius,nil)==10)
 dofile("modules/objects.lua")
 dofile("client/editor_workflow.lua")
 local function element(kind,parent,text)

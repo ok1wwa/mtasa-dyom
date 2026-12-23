@@ -278,3 +278,79 @@ checkEntry(poll,car,runner,0,"LHS")
 assert(run.idx==6 and not runner["dyom:board"] and not car["dyom:boarding"])
 assert(run.vehicleRoutes[car] and not run.routeDrivers[car])
 print("Background boarding and deferred route driver passed.")
+
+-- Waiting starts before the background driver boards, and ends only at the finish.
+local drive={type="vehicleRoute"}
+assert(DyomOptions.apply(DyomOptions.objective("vehicleRoute"),mission.objectives[5],drive))
+assert(drive.waitForRoute==false)
+drive.waitForRoute=true
+mission.objectives[7],mission.objectives[8]=async,drive
+mission.objectives[9]={type="vehicleRoute",routeAction="drive",target=1,routeLoop=true,
+    waitForRoute=true,drivePath=drive.drivePath,routeSpeed=30,timeLimit=0}
+mission.objectives[10]={type="vehicleRoute",routeAction="stop",target=1,waitForRoute=true,timeLimit=0}
+mission.objectives[11]={type="countdown",timeLimit=0,seconds=10}
+car,ratios,states={},{},{}
+runner=atSeat(0)
+run.vehs,run.peds={car},{runner}
+DyomCore.advance(owner)
+local wait=timers[150]
+wait()
+assert(run.idx==8 and not run.vehicleRoutes[car])
+checkEntry(poll,car,runner,0,"LHS")
+wait()
+assert(run.idx==8 and run.vehicleRoutes[car])
+client,source=owner,resourceRoot
+events["dyom:robotFinished"](car,run.vehicleRoutes[car].startedAt)
+wait()
+assert(run.idx==8)
+car.x=20
+timers[100]()
+wait()
+assert(run.idx==9 and run.vehicleRoutes[car].reportLap)
+local lap=timers[150]
+events["dyom:robotFinished"](car,now-1)
+lap()
+assert(run.idx==9)
+events["dyom:robotFinished"](car,run.vehicleRoutes[car].startedAt)
+lap()
+assert(run.idx==10 and not run.vehicleRoutes[car])
+timers[150]()
+assert(run.idx==11)
+print("Drive route wait, first lap and explicit stop passed.")
+
+-- Replay the same recording once and then loop it at a different speed.
+dofile("modules/carrec.lua")
+dofile("server/server_carrec.lua")
+local encoded="cr1|0,10,20,30,0,0,90,0,0,0,0,0;1000,11,20,30,0,0,90,0,0,0,0,0"
+for i=12,13 do
+    mission.objectives[i]={type="vehicleRoute",routeAction="drive",target=1,routeLoop=i==13,
+        waitForRoute=true,drivePath=DyomCarrec.summaryWaypoints(encoded),routeRec=encoded,
+        routeScale=i==12 and 100 or 200,routeSpeed=30,timeLimit=0}
+end
+mission.objectives[14]={type="countdown",timeLimit=0,seconds=10}
+DyomCarrec._onMissionValidated(mission)
+car.kind="vehicle"
+local setData=setElementData
+function setElementData(e,key,value,...)
+    local result=setData(e,key,value,...)
+    if key=="dyom:vehiclePath" then
+        source=e
+        events.onElementDataChange(key,nil,value)
+    end
+    return result
+end
+DyomCore.advance(owner)
+now=now+999
+timers[150]()
+assert(run.idx==12)
+now=now+1
+timers[250]()
+timers[150]()
+assert(run.idx==13)
+now=now+499
+timers[150]()
+assert(run.idx==13)
+now=now+1
+timers[150]()
+assert(run.idx==14 and run.vehicleRoutes[car] and car[0]==runner)
+print("Recorded Drive route waits for the full recording or one scaled lap.")

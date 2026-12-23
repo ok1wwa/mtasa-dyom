@@ -1506,7 +1506,7 @@ local function publishVehicleSegment(vehicle,route)
     if route.robot then
         -- legacy missions: the vehicle itself is moved along the whole path by its syncer client
         return DyomData.set(vehicle,"dyom:vehiclePath",{robot=true,points=route.points,loop=route.loop,startedAt=route.startedAt,
-            limit=route.limit,air=route.air,drive=route.drive})
+            limit=route.limit,air=route.air,drive=route.drive,reportLap=route.reportLap})
     end
     return DyomData.set(vehicle,"dyom:vehiclePath",{
         from=route.from,goal=route.points[index],
@@ -1515,10 +1515,14 @@ local function publishVehicleSegment(vehicle,route)
     })
 end
 
-local function setVehicleRoute(s,vehicle,data)
+local function setVehicleRoute(s,vehicle,data,wait)
     if not data then
         stopVehicleRoute(s,vehicle,true)
         return true
+    end
+    -- Two objectives can reuse a recording with different loop and speed settings.
+    if data.routeRec and data.routeRec ~= "" and DyomCarrec and DyomCarrec.registerRoute then
+        DyomCarrec.registerRoute(data.drivePath,data.routeRec,data.routeScale,data.routeLoop)
     end
     local points = data.drivePoints or D.waypoints(data.drivePath)
     if not points or #points == 0 then return false end
@@ -1551,6 +1555,10 @@ local function setVehicleRoute(s,vehicle,data)
         robot=not (DyomCarrec and distinct[1][1]==DyomCarrec.SENTINEL_X and distinct[1][2]==DyomCarrec.SENTINEL_Y),
         -- Legacy cars driven like the traffic (velocity along the route, client/legacy_robot.lua)
         drive=data.drive and not D.isAircraft(getElementModel(vehicle)) or nil}
+    if wait then
+        wait.route = route
+        route.reportLap = route.loop and route.robot
+    end
     if route.robot then route.finish = distinct[#distinct] end
     route.startedAt = getTickCount()
     s.vehicleRoutes[vehicle] = route
@@ -1576,13 +1584,16 @@ DyomGame.on("dyom:robotFinished",resourceRoot,function(vehicle,startedAt)
     end
     if not s then return end
     local route=s.vehicleRoutes and s.vehicleRoutes[vehicle]
-    if route and route.robot and not route.chase and not route.loop and route.startedAt==startedAt then
-        route.finished=true
+    if route and route.robot and not route.chase and route.startedAt==startedAt then
+        if route.reportLap then route.completed=true
+        elseif not route.loop then route.finished=true end
     end
 end)
 
 -- Only natural completion triggers actor exits. Cancelling a route uses stopVehicleRoute directly.
 function DyomCore.finishVehicleRoute(s,vehicle)
+    local route = s.vehicleRoutes and s.vehicleRoutes[vehicle]
+    if route then route.completed = true end
     stopVehicleRoute(s,vehicle)
     if s.legacy then return DyomLegacy.routeEnded(s,vehicle) end
     for id,ped in pairs(s.peds) do
@@ -2036,7 +2047,7 @@ function DyomCore.pollBoarding(s)
             end
             DyomCore.updateBoarding(s)
             if board.route and isElement(car) and getVehicleOccupant(car,0) == ped then
-                if not setVehicleRoute(s,car,board.route) then return failMission(s,"Could not start the vehicle route.") end
+                if not setVehicleRoute(s,car,board.route,board.wait) then return failMission(s,"Could not start the vehicle route.") end
             end
         end
     end
@@ -3388,15 +3399,31 @@ function beginObjective(s)
         if not liveVehicle() then return end
         local route = o.routeAction == "drive" and o or nil
         -- A generated route driver would take the approaching actor's seat.
-        local driver
-        for _,board in pairs(s.pendingBoard or {}) do
-            if board.vehicle == car and board.seat == 0 then driver = board; break end
+        local driver,actor
+        for ped,board in pairs(s.pendingBoard or {}) do
+            if board.vehicle == car and board.seat == 0 then driver,actor = board,ped; break end
         end
-        if driver then driver.route = route end
-        if not (driver and route) and not setVehicleRoute(s,car,route) then
+        -- Track this specific run, including a start deferred until the driver boards.
+        local wait = route and o.waitForRoute and {}
+        if driver then driver.route,driver.wait = route,wait end
+        if not (driver and route) and not setVehicleRoute(s,car,route,wait) then
             return failMission(s,"Could not start the vehicle route.")
         end
-        after(s,150,function() advance(p) end,s.objTimers)
+        if wait then
+            monitor(s,o,function()
+                if not liveVehicle() then return false end
+                local active = wait.route
+                if active and active.completed then return true end
+                if not active and driver and s.pendingBoard[actor] == driver then return false end
+                if not active or s.vehicleRoutes[car] ~= active then
+                    failMission(s,"The vehicle route was interrupted.")
+                    return false
+                end
+                return not active.robot and DyomCarrec.completedLap(car)
+            end)
+        else
+            after(s,150,function() advance(p) end,s.objTimers)
+        end
     elseif kind == "changeEnvironment" then
         if o.weather >= 0 then s.env.weather = o.weather end
         if o.hour >= 0 then s.env.hour,s.env.minute = o.hour,o.minute end

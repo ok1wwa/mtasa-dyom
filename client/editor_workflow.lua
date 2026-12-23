@@ -195,7 +195,7 @@ W.objectiveDescriptions = {
     photo="A player must photograph the marked vehicle from within camera range. Provide a camera in the mission.",
     stalkVehicle="Follow the vehicle for the required time. Getting too close or falling too far behind raises suspicion.",
     modifyVehicle="Change the vehicle's integrity, paintjob, door locks or engine state. You can leave individual settings unchanged.",
-    vehicleRoute="Start or stop a vehicle driving along a route. Record a drive with Carrec Path or draw the route with the free camera.",
+    vehicleRoute="Start or stop a vehicle driving along a route. Record with Carrec Path or draw with the free camera. Wait for route completion starts the next objective after one full pass.",
     glue="Attach a player to a vehicle or release them. You can set the player's position, play an animation and lock controls.",
     race="Race through checkpoints on a recorded course. Choose rival drivers, the number of laps and the required finishing place.",
 

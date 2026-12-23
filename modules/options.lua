@@ -223,7 +223,7 @@ end
 
 -- an actor that keeps its route or animation first breaks off when a player comes this close (or shoots at it)
 D.routeBreakRadius = 9
-D.attackRadius = {key="attackRadius",label="Attack radius (m)",default=5,min=1,max=100,float=true,slider=true}
+D.attackRadius = {key="attackRadius",label="Attack radius (m)",default=10,min=1,max=100,float=true,slider=true}
 local function followDistance(mode, value)
     return {key="followDistance",label="Follow distance (1-50 m)",default=2,min=1,max=50,float=true,slider=true,
         enabledBy=mode,enabledValue=value}
@@ -560,7 +560,8 @@ local extra = {
         followDistance("task","drive follow player"),
         b("patrolLoop","Loop patrol",true),c("patrolSpeed","Patrol speed","run",patrolSpeeds),
         t("path","Waypoints X,Y,Z separated by ;","",D.maxPath)}),
-    vehicleRoute=fields(targetCar,{c("routeAction","Action","drive",{"drive","stop"})},vehicleRouteSettings,{vehiclePath}),
+    vehicleRoute=fields(targetCar,{c("routeAction","Action","drive",{"drive","stop"}),
+        b("waitForRoute","Wait for route completion",false)},vehicleRouteSettings,{vehiclePath}),
     changeEnvironment={c("weather","Weather",-1,weatherChoices),n("hour","Hour (-1 = unchanged)",-1,-1,23),
         n("minute","Minute",0,0,59)},
     modifyVehicle=fields(targetCar,{n("integrity","Integrity % (-1 = unchanged)",-1,-1,200),
