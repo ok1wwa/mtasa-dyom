@@ -48,11 +48,28 @@ Aggressive dąży do dolnej granicy, Balanced do środka przedziału, Defensive 
 
 W „Attack the Terrorist Base Ocean” około 18,9 s gracz ma około połowy paska zdrowia. Przy wejściu w bramę kilka postaci prowadzi ogień, a około 19,6 s zaczyna się ekran niepowodzenia. Z samego obrazu nie da się ustalić liczby przyjętych trafień ani zastosowanego mnożnika.
 
-Wartości dla obrażeń NPC przeciw graczowi wynoszą 0,3 dla importu Legacy i 0,5 dla edytora. Każde trafienie rozlicza się osobno, najpierw z pancerza. Przy 4 punktach pancerza dwa trafienia po 20 w Legacy zabierają łącznie 8 HP. Jeśli po przeliczeniu pozostałoby najwyżej 0,5 HP, zdarzenie kończy silnik gry.
+Wartości dla obrażeń NPC przeciw graczowi wynoszą 0,25 dla importu Legacy i 0,5 dla edytora, także przy ustawieniu zachowania aktora Legacy. Każde trafienie rozlicza się osobno, najpierw z pancerza. Przy 4 punktach pancerza dwa trafienia po 20 w Legacy zabierają łącznie 6 HP. Jeśli po przeliczeniu pozostałoby najwyżej 0,5 HP, zdarzenie kończy silnik gry.
 
 Host może włączyć `/dyomcombatdebug`. Nagłówek pokazuje liczbę zdarzeń trafień i zablokowanych ciosów sojuszniczych. Pole `raw` oznacza zgłoszoną wartość przed przeliczeniem. Osobny wiersz podaje ostatnie przeliczenie obrażeń hosta, broń, pancerz i część przypadającą na HP. Wiersz `Death` zachowuje ostatniego zabitego NPC i sprawcę zgłoszonego przez silnik. Przy aktywnej diagnostyce wpisy o przeliczeniach i śmierci NPC trafiają również do lokalnego dziennika debugowania z czasem w ms.
 
-## Audyt zaleceń po nagraniach
+## Ponowna kontrola zaleceń z nagrań Legacy
+
+Punktem wyjścia był commit `de189f8`. Tabela opisuje wyniki testów Lua. Serwer i klient w tych testach korzystają z symulowanych zdarzeń MTA.
+
+| Scena i zalecenie | Sprawdzone zachowanie | Testy w katalogu `tests` |
+| --- | --- | --- |
+| Dach, ciosy w sojuszników | W Enhanced cios nie odejmuje HP aktorowi z tej samej grupy, także gdy jest chroniony. Rywale nadal otrzymują obrażenia. | `combat_debug.lua` |
+| Dach, liczba napastników | Grupy 6–11 osób mają cztery miejsca, od 12 osób pięć. Sprawdzono granice 5/6 oraz 11/12, grupę mieszaną, limit ręczny i piłę. | `combat_melee.lua`, `combat_groups.lua`, `combat_legacy.lua` |
+| Dach, ruch oczekujących | Oddzielne sektory, zmienny promień 2,5–4 m i krok w tył przodem do celu. Po utracie celu sterowanie wraca do stanu spoczynku. | `combat_melee.lua` |
+| Dach, rotacja | Dwa zdarzenia w jednym zamachu liczą się jako jedno trafienie. Pudła oddają miejsce po upływie limitu. | `combat_melee.lua` |
+| Kill Sweet, dystans | Sprawdzono pierwszy strzał przy wejściu w zasięg wszystkich 11 ID z tabeli, cztery style, posterunek i podejście między strzałami. | `combat_weapons.lua` |
+| Odpowiedź na serię | Poprawiono reakcję po zmianie celu drugiego strzału po 100 ms. Ograniczenie 400 ms dotyczy tylko nasłuchiwania w okolicy. Aktor przerywa podejście, odpowiada ogniem i wznawia ruch. | `combat_review.lua` |
+| Strzelcy po drugiej stronie ulicy | Sprawdzono serię, ruch boczny w przerwie, wznowienie ognia, zmianę osłony i wstrzymanie strzału za sojusznikiem. | `combat_weapons.lua`, `combat_groups.lua` |
+| Brama, obrażenia od kilku aktorów | Sprawdzono mnożnik przypisany przez serwer, pancerz, zdrowie, ciosy, strzały, śmiertelne trafienie i odrębne ustawienie edytora. | `combat_legacy.lua`, `combat_debug.lua` |
+| Ochrona gracza | Poprawiono ręczne odejmowanie HP i pancerza podczas przerywnika, swobodnej kamery, obezwładnienia i oczekiwania na ponowienie. Po restarcie obrażenia wracają. | `combat_legacy.lua` |
+| Diagnostyka | Sprawdzono źródło śmierci NPC, blokady, broń, przeliczenie obrażeń oraz wyłączenie logowania. | `combat_debug.lua` |
+
+## Wcześniejszy audyt zaleceń po nagraniach
 
 Punktem odniesienia był commit `2bde567` na branchu `0.9.7`. W sześciu dodatkowych próbach ten kod nie spełniał zaleceń. Po poprawkach wszystkie sześć przypadków przeszło w `tests/combat_melee.lua`. Cały skrypt przeszedł też dla 50 różnych wartości początkowych generatora losowego.
 
@@ -67,7 +84,7 @@ Punktem odniesienia był commit `2bde567` na branchu `0.9.7`. W sześciu dodatko
 | Wznowienie ataku po powaleniu | NPC oddaje miejsce i wyłącza atak podczas upadku i wstawania. Po odzyskaniu miejsca piła ponownie wymaga przygotowania. | `knockdown and recovery`, `combat_debug.lua` |
 | Otaczanie celu | Poprawiono wybór miejsc dla oczekujących przy małym promieniu ataku i różnicy wysokości. | `short detection radius` |
 | Płynna zmiana napastników | Potwierdzono zachowanie limitu, osobną kolejkę dla każdego celu i dopuszczenie kolejnych napastników. | `combat_groups.lua`, `combat_melee.lua` |
-| Walka grupowa DYOM Legacy | W symulacji grup 1, 3, 5, 9 i 15 NPC każdy dostał co najmniej jedno polecenie ataku. Konwerter przekazał dziewięciu przeciwników do pętli AI. | `combat_melee.lua`, `combat_legacy.lua` |
+| Walka grupowa DYOM Legacy | W symulacji grup 1, 3, 5, 6, 9, 11, 12 i 15 NPC każdy dostał co najmniej jedno polecenie ataku. Konwerter przekazał dziewięciu przeciwników do pętli AI. | `combat_melee.lua`, `combat_legacy.lua` |
 
 W kliencie MTA przy włączonym `/dyomcombatdebug` podczas upadku i wstawania sprawdź stan `down`. Po odzyskaniu kontroli przez NPC sprawdź, czy kolejny atak piłą poprzedza `windup`. W symulacji stan zadania GTA podaje test. Animacje, kolizje i utrata zdrowia wymagają osobnej próby w grze.
 
@@ -91,7 +108,7 @@ Na lokalnie zbudowanym serwerze Linux MTA 1.7-custom x64 zasób `dyom_mta` uzysk
 | 20 prób na broń, zasięg otwarcia ognia, odpowiedź na ostrzał, ruch boczny, brak amunicji, uniknięcie piły, odporność na powtórne naliczenie obrażeń | combat_weapons.lua |
 | 10 na 10, trzy frakcje i neutralny NPC, pięć pił i dwóch graczy, powrót do zadań, osłony i morale | combat_groups.lua |
 | Rozsunięcie pierwszych ciosów, utrata widoczności, walka zza osłony, granice alarmu i wznowienie zadań | combat_review.lua |
-| Pościg NPC uzbrojonego w łopatę, kij lub piłę, zmiana napastników, granice posterunku oraz grupy 1, 3, 5, 9 i 15 NPC | combat_melee.lua |
+| Pościg NPC uzbrojonego w łopatę, kij lub piłę, zmiana napastników, granice posterunku oraz grupy 1, 3, 5, 6, 9, 11, 12 i 15 NPC | combat_melee.lua |
 | Flagi aktorów importowanych z DYOM 8.1 i profile ich broni | combat_legacy.lua |
 | Tryby misji, styl aktora, zapis i przekazanie ustawień do gry | combat_settings.lua, editor_actor_panel.lua, classic_menu.lua, actor_pickup.lua |
 | 30 aktorów i czterech graczy, wyjście gościa, pojedyncze naliczenie trafienia, kolejność pakietów | host_sync.lua, coop_runtime.lua, combat_packets.lua |

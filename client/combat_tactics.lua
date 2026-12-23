@@ -980,6 +980,7 @@ end
 
 local function damage(attacker,weapon,_,loss)
     rejected[source]=nil
+    if source==localPlayer and dyomMissionDamageBlocked and dyomMissionDamageBlocked() then return end
     if not isElement(attacker) or (tonumber(loss) or 0)<=0 then return end
     local st=C.engaged[attacker]
     if weapon and weapon<=15 and getElementType(source)=="ped" and getElementType(attacker)=="ped"

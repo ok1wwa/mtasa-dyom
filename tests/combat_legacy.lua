@@ -1,5 +1,5 @@
 -- Exercise the real DYOM 8.1 translator with decoded records. No .dat required.
-dofile("tests/support/coop_server.lua")
+local _,_,timers=dofile("tests/support/coop_server.lua")
 dofile("legacy/legacy_data.lua")
 dofile("vehicles/vehicle_colors.lua")
 dofile("server/server_legacy.lua")
@@ -15,7 +15,7 @@ local decoded={
 }
 local m,_,info=DyomLegacy.translate(decoded,"Combat")
 local p=m.peds
-assert(#p==5 and info.damageScale==0.3)
+assert(#p==5 and info.damageScale==0.25)
 assert(p[1].group=="enemy1" and p[1].behaviour=="GUARD" and p[1].attackRadius==60)
 assert(p[1].weapon==34 and p[1].headshot=="immune")
 assert(p[2].group=="enemy2" and p[2].behaviour=="PATROL" and p[2].attackRadius==45)
@@ -34,7 +34,36 @@ for i=1,9 do
     zombie.y=i-5
     decoded.actors[i]=zombie
 end
-local mission=DyomLegacy.translate(decoded,"Rooftop")
+local mission,_,rooftopInfo=DyomLegacy.translate(decoded,"Rooftop")
+
+-- Exercise the server constructor as well as the translator. Identical
+-- Legacy behaviour in an editor mission must still use the editor scale.
+utf8=utf8 or {len=string.len}
+local function noop() end
+DyomPedSync={initial=noop}
+triggerClientEvent=noop
+function setPedAnimation() return true end
+function getElementType(e) return e.kind or "player" end
+function getElementData(e,key) return e[key] end
+function setElementData(e,key,v) e[key]=v end
+function createPed() return {kind="ped"} end
+mission.objectives={{type="countdown",timeLimit=0,seconds=10}}
+local function spawn(imported)
+    local clean=assert(DyomCore.clean(mission,imported))
+    clean.legacy,clean.legacyInfo=imported,imported and rooftopInfo or nil
+    -- The fixture has no CJ clothing catalogue.
+    clean.player.skin=7
+    for _,row in ipairs(clean.peds) do row.model=7 end
+    local host={name=imported and "Legacy" or "Editor"}
+    DyomCore.start(host,clean,false)
+    local run=assert(DyomCore.running[host])
+    assert(not run.failed)
+    timers[1200]()
+    return assert(run.peds[1])
+end
+local imported,editor=spawn(true),spawn(false)
+assert(imported["dyom:damageScale"]==0.25 and editor["dyom:damageScale"]==0.5)
+
 local W=dofile("tests/support/combat_world.lua")
 localPlayer.x=11
 for _,row in ipairs(mission.peds) do
@@ -52,3 +81,40 @@ for _,ped in ipairs(W.peds) do
     assert(state.target==localPlayer and (state.action=="approach" or state.action=="waiting"))
 end
 print("Imported Legacy crowd keeps four active slots past the old pursuit boundary.")
+
+-- Use the spawned actors' server-assigned element data in the player damage path.
+function guiGetScreenSize() return 1920,1080 end
+function dxCreateTexture() return {} end
+function toggleControl() end
+function setElementHealth(e,hp) e.hp=hp end
+function getPedArmor(e) return e.armour end
+function setPedArmor(e,n) e.armour=n end
+dofile("client/hud.lua")
+dofile("client/legacy_player.lua")
+local function hit(ped,weapon)
+    assert(W.emit("onClientPlayerDamage",localPlayer,ped,weapon,3,20))
+end
+localPlayer.hp,localPlayer.armour=100,4
+hit(imported,31)
+assert(localPlayer.hp==99 and localPlayer.armour==0)
+hit(imported,0)
+assert(localPlayer.hp==94)
+hit(editor,31)
+assert(localPlayer.hp==84)
+localPlayer.armour=3
+dyomCutsceneActive=true
+hit(imported,31)
+dyomCutsceneActive=false
+function dyomFreeCamActive() return true end
+hit(imported,25)
+dyomFreeCamActive=nil
+localPlayer["dyom:incapacitated"]=true
+hit(imported,0)
+localPlayer["dyom:incapacitated"]=nil
+W.emit("dyom:banner",resourceRoot,"MISSION FAILED","",3000,localPlayer,1)
+hit(imported,31)
+assert(localPlayer.hp==84 and localPlayer.armour==3)
+W.emit("dyom:started",resourceRoot,localPlayer,{})
+hit(imported,31)
+assert(localPlayer.hp==82 and localPlayer.armour==0)
+print("Spawned Legacy and editor actors, armour, protected states and restart passed.")

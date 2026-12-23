@@ -147,8 +147,15 @@ addEventHandler("onClientKey",root,function(key,down)
     triggerServerEvent("dyom:retryDecision",resourceRoot,banner.ticket,key ~= "n",key == "t")
 end)
 
+-- Cancelling native damage does not stop other handlers from setting HP.
+-- Share the same protection with the manual damage and combat handlers.
+function dyomMissionDamageBlocked()
+    return (hud.banner and hud.banner.ticket) or getElementData(localPlayer,"dyom:incapacitated")
+        or dyomCutsceneActive or (dyomFreeCamActive and dyomFreeCamActive())
+end
+
 addEventHandler("onClientPlayerDamage",localPlayer,function()
-    if (hud.banner and hud.banner.ticket) or getElementData(localPlayer,"dyom:incapacitated") then cancelEvent() end
+    if dyomMissionDamageBlocked() then cancelEvent() end
 end)
 
 addEventHandler("dyom:subtitle", resourceRoot, function(text, ms, translations, prefix)

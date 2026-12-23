@@ -144,7 +144,7 @@ end
 
 -- The player backs away on an open roof. Active slots must survive the
 -- retreat and every nearby waiter must eventually get a turn.
-for _,count in ipairs({1,3,5,9,15}) do
+for _,count in ipairs({1,3,5,6,9,11,12,15}) do
     reset(9)
     for i=1,count do spawn(0,"balanced","Legacy",(i-(count+1)/2)*1.1) end
     local seen,after={},0

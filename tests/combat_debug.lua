@@ -62,18 +62,18 @@ assert(not W.emit("onClientPedDamage",b,a,0,3,20))
 a["dyom:group"],ai.combatMode="enemy1","Enhanced"
 -- Several shooters hit the same player at the gate. Apply armour once and
 -- record raw loss separately from the scaled portion that reaches health.
-a["dyom:damageScale"],b["dyom:damageScale"]=0.3,0.3
+a["dyom:damageScale"],b["dyom:damageScale"]=0.25,0.25
 b["dyom:group"]="enemy1"
 localPlayer.armour,localPlayer.hp=4,50
 assert(W.emit("onClientPlayerDamage",localPlayer,b,31,3,20))
-assert(localPlayer.hp==48 and localPlayer.armour==0)
+assert(localPlayer.hp==49 and localPlayer.armour==0)
 assert(W.emit("onClientPlayerDamage",localPlayer,a,31,3,20))
-assert(localPlayer.hp==42)
+assert(localPlayer.hp==44)
 W.emit("onClientPedWasted",b,a,31)
 labels={}
 W.emit("onClientRender",root)
 assert(labels[1]:find("Friendly blocked 5"))
-assert(labels[3]:find("enemy1 #47") and labels[3]:find("20.0 x 0.30") and labels[3]:find("HP 6.0"))
+assert(labels[3]:find("enemy1 #47") and labels[3]:find("20.0 x 0.25") and labels[3]:find("HP 5.0"))
 assert(labels[4]:find("Death") and labels[4]:find("w31"))
 assert(#log==3 and log[3]:find("Death"))
 localPlayer.hp=5
@@ -82,5 +82,5 @@ assert(log[4]:find("native finish"))
 toggle()
 localPlayer.hp=50
 W.emit("onClientPlayerDamage",localPlayer,a,31,3,20)
-assert(#log==4 and localPlayer.hp==44)
+assert(#log==4 and localPlayer.hp==45)
 print("Allied melee, hostile gangs, guarded health, scaled Legacy damage and source labels passed.")

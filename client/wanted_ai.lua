@@ -166,6 +166,7 @@ end)
 -------------------------------------------------------------------------------
 addEventHandler("onClientPlayerDamage", localPlayer, function(attacker, weapon, bodypart, loss)
     if DyomTools and DyomTools.invulnerable() then return end
+    if dyomMissionDamageBlocked and dyomMissionDamageBlocked() then return end
     if not missionActive or not isElement(attacker) or getElementType(attacker) ~= "ped" then return end
     local info = getElementData(attacker, "dyom:police")
     if type(info) ~= "table" or not loss or loss <= 0 then return end

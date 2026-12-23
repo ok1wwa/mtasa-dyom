@@ -94,14 +94,21 @@ local function missionPlayer(player)
     for _,partner in ipairs(partners) do if partner == player then return true end end
     return false
 end
+local function markIncomingFire(ped,player,now)
+    local st=ped and C and C.engaged[ped]
+    if st and st.target==player and st.enhanced then st.underFire=now+1200 end
+end
 local heardAt = setmetatable({},{__mode="k"})
 addEventHandler("onClientPlayerWeaponFire",root,function(weapon,_,_,_,_,_,hit)
     local player,now = source,getTickCount()
-    if not missionPlayer(player) or now-(heardAt[player] or 0) < 400 then return end
-    heardAt[player] = now
-    -- A visible player firing toward a gunner can pin it between bursts.
-    -- Do not grant a target or reveal an unseen player.
+    if not missionPlayer(player) then return end
+    -- Evaluate the direct threat for each round. Only the area-wide hearing
+    -- scan is throttled, since a burst can sweep across several actors.
     local aimed=getPedTarget and getPedTarget(player)
+    markIncomingFire(hit,player,now)
+    if aimed~=hit then markIncomingFire(aimed,player,now) end
+    if now-(heardAt[player] or 0) < 400 then return end
+    heardAt[player] = now
     local radius = weapon == 23 and 6 or weapon == 34 and 45 or 30
     local x,y,z = getElementPosition(player)
     local dim,int = getElementDimension(player),getElementInterior(player)
@@ -109,10 +116,6 @@ addEventHandler("onClientPlayerWeaponFire",root,function(weapon,_,_,_,_,_,hit)
         if isElementSyncer(ped) and not isPedDead(ped) and D.enemy(getElementData(ped,"dyom:group"))
             and getElementDimension(ped) == dim and getElementInterior(ped) == int then
             local px,py,pz = getElementPosition(ped)
-            local st=C and C.engaged[ped]
-            if st and st.target==player and (hit==ped or aimed==ped) then
-                st.underFire=now+1200
-            end
             if getDistanceBetweenPoints3D(x,y,z,px,py,pz) <= radius then
                 observations[ped]={at=now,point={x,y,z}}
                 dyomProvokePed(ped,player,true)

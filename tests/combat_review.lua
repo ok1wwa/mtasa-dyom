@@ -96,6 +96,35 @@ check("scripted task interrupts a hidden actor",function()
     assert(not C.claims[p] and not st.cover,"hidden actor kept a stale reservation")
 end)
 
+check("rapid fire across two gunners",function()
+    localPlayer.x=20
+    local gun,ai=W.ped("enemy1",0,0,27,"Legacy")
+    ai.imported=true
+    local second=W.ped("enemy1",0,3,27,"Legacy")
+    W.tick()
+    local st=C.engaged[gun]
+    st.kneels=false
+    for i=1,5 do W.tick(); if gun.fire then break end end
+    assert(gun.fire)
+    W.emit("onClientPlayerWeaponFire",localPlayer,31,20,10,0,3,1,second)
+    W.now=W.now+100
+    function getPedTarget() return gun end
+    W.emit("onClientPlayerWeaponFire",localPlayer,31,19,10,0,0,1,false)
+    getPedTarget=nil
+    W.tick(100)
+    assert(st.underFire==W.now+1100 and not gun.forwards,"second aimed shot was ignored")
+    assert(C.engaged[second].underFire==W.now+1000)
+    local fired,advanced=false,false
+    for i=1,12 do
+        W.tick()
+        if W.now<st.underFire then
+            assert(not gun.forwards)
+            fired=fired or gun.fire
+        elseif st.action=="advance" then advanced=true end
+    end
+    assert(fired and advanced,"missed return fire or failed to resume")
+end)
+
 check("gunshot radii",function()
     W.wall=function() return true end
     for weapon,radius in pairs({[23]=6,[31]=30,[34]=45}) do

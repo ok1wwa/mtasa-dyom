@@ -5,6 +5,9 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ## 0.9.7 - Combat AI
 
+- Imported DYOM Legacy actors now deal 25% of base damage to players, down from 30%. Missions made in the editor retain 50%. Cutscenes, free camera, incapacitation and retry prompts also protect against manually scaled damage.
+- Enhanced gunmen react to individual rounds in a burst even when the shooter switches targets within the 400 ms hearing interval.
+
 - Both editors expose **Combat** and **Melee attackers** in Settings. Each actor has a **Combat style**. Classic disables the new tactics without discarding the saved style.
 - Enhanced actors react to visible threats, prioritise recent attackers, share targets and remember where a player disappeared. A server assignment no longer reveals the current position through a wall.
 - Melee attackers take turns around each target. Chainsaws have a warning, limited turning, an active window and recovery. Each attacker can damage the same victim with a saw once per 250 ms.

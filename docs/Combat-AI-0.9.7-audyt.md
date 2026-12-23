@@ -40,7 +40,7 @@ Główne pliki to [pętla aktorów](../client/actors.lua), [taktyka](../client/c
 | B11 | Snajper | Zamiennik z PDF. Strzela do granicy promienia i pozostaje na pozycji po utracie widoku. Testy combat_weapons i combat_review. |
 | B12 | Profil w edytorze | Zgodnie z PDF pominięto osobny wybór profilu. `C.profile` dobiera go po ID, styl zmienia parametry. |
 | B13 | Profil po imporcie | Wspólna tabela broni. Test combat_legacy zachowuje ID piły i karabinu snajperskiego. |
-| B14 | Obrażenia misji | Skale 0,5 i 0,3 oraz tryby trafienia w głowę. Odporność działa też na chronionym aktorze. Testy combat_legacy, combat_weapons i friendly_ai. |
+| B14 | Obrażenia misji | Edytor zachowuje 0,5. Po kolejnej próbie w Legacy mnożnik importu zmniejszono do 0,25. Odporność działa też na chronionym aktorze. Testy combat_legacy, combat_debug, combat_weapons i friendly_ai. |
 
 ## 03. Grupy i NPC, strony 7–9
 

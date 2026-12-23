@@ -21,7 +21,7 @@ local LEGACY = {
     -- Enemy balance for DYOM missions (DYOM authors often use 250-500 health, which MTA peds take literally):
     HEALTH_EXTRA = 0.25,   -- health above 100 counts this much (250 -> 138, 500 -> 150)
     HEALTH_MAX = 150,      -- highest actor health
-    ENEMY_DAMAGE = 0.3,    -- damage legacy actors deal to players (1 = full)
+    ENEMY_DAMAGE = 0.25,    -- damage legacy actors deal to players (1 = full)
     SPAWN_SHIFT = 1,   -- DYOM objective j (0-based) = MTA objective j+1. Try 0 if actors show up one objective late.
     HIDE_SHIFT = 0,    -- extra shift for hide numbers
     Z_PED = 1.0,       -- DYOM stores ground level, MTA places the centre
