@@ -15,10 +15,13 @@ local function spawn(w,style,role,y)
     return p,ai
 end
 local function move(p)
-    if p.forwards then
+    local forward=p.forwards and 1 or p.backwards and -1 or 0
+    local left=p.left and 1 or p.right and -1 or 0
+    if forward~=0 or left~=0 then
         local step=p.walk and 0.26 or p.sprint and 1.08 or 0.78
-        p.x=p.x-step*math.sin(math.rad(p.rot))
-        p.y=p.y+step*math.cos(math.rad(p.rot))
+        local heading=math.rad(p.rot)+math.atan2(left,forward)
+        p.x=p.x-step*math.sin(heading)
+        p.y=p.y+step*math.cos(heading)
     end
 end
 
@@ -145,7 +148,7 @@ for _,count in ipairs({1,3,5,9,15}) do
     reset(9)
     for i=1,count do spawn(0,"balanced","Legacy",(i-(count+1)/2)*1.1) end
     local seen,after={},0
-    local expected=math.min(count,count>=6 and 3 or 2)
+    local expected=math.min(count,count>=12 and 5 or count>=6 and 4 or 2)
     for tick=0,150 do
         localPlayer.x=9+math.min(4,math.max(0,tick-18)*0.65)
         W.tick()
@@ -330,3 +333,54 @@ end)
 
 assert(#failures==0,table.concat(failures,"\n"))
 print("Guard pursuit, contested attacks, mixed styles, short detection and knockdown passed.")
+
+-- A missed input is not a hit. Two confirmed swings promote the waiter.
+local function queuePair()
+    reset(0)
+    local a,ai=spawn(0)
+    local b,bi=spawn(0)
+    a.x,b.x=1,1.2
+    ai.meleeLimit,bi.meleeLimit=1,1
+    repeat W.tick() until a.fire
+    return a,b,C.engaged[a]
+end
+local a,b,st=queuePair()
+local function hit(npc)
+    return W.emit("onClientPlayerDamage",localPlayer,npc,0,3,4)
+end
+hit(a); hit(a)
+assert(st.strikes==1)
+repeat W.tick() until a.fire
+W.tick()
+assert(st.slot and st.strikes==1)
+hit(a)
+W.tick()
+assert(not st.slot and C.engaged[b].slot)
+a,b,st=queuePair()
+W.tick(2800)
+assert(st.slot and not st.strikes)
+W.tick()
+assert(not st.slot and C.engaged[b].slot)
+reset(0)
+local zombies={}
+for i=1,12 do
+    zombies[i]=spawn(0)
+    zombies[i].x=i*0.1
+end
+W.tick()
+assert(#C.slots[localPlayer]==5)
+local npc=zombies[6]
+local wait=C.engaged[npc]
+assert(npc.backwards and not npc.fire and npc.rot==90)
+local original=wait.waitRadius
+local deadline=wait.shiftWait
+assert(original>=2.5 and original<=4 and deadline-W.now>=1500 and deadline-W.now<=3500)
+W.tick(deadline-W.now)
+assert(wait.waitRadius~=original and wait.sector)
+zombies[1].weapon=6
+W.tick()
+assert(#C.slots[localPlayer]==3,"mixed crowd must keep the armed limit")
+localPlayer.hp=0
+W.tick()
+assert(not npc.left and not npc.right and not npc.backwards)
+print("Confirmed contacts, timeout, unarmed spacing and mixed groups passed.")

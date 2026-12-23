@@ -78,7 +78,7 @@ function dyomProvokePed(ped,player,indirect)
     end
 end
 addEventHandler("onClientPedDamage",resourceRoot,function(attacker,weapon)
-    if C and C.sawRejected(source,attacker,weapon) then return end
+    if C and C.damageRejected(source,attacker,weapon) then return end
     if not isElementSyncer(source) or not isElement(attacker) then return end
     local player = getElementType(attacker) == "vehicle" and getVehicleController(attacker) or attacker
     if isElement(player) and getElementType(player)=="player" then
@@ -95,10 +95,13 @@ local function missionPlayer(player)
     return false
 end
 local heardAt = setmetatable({},{__mode="k"})
-addEventHandler("onClientPlayerWeaponFire",root,function(weapon)
+addEventHandler("onClientPlayerWeaponFire",root,function(weapon,_,_,_,_,_,hit)
     local player,now = source,getTickCount()
     if not missionPlayer(player) or now-(heardAt[player] or 0) < 400 then return end
     heardAt[player] = now
+    -- A visible player firing toward a gunner can pin it between bursts.
+    -- Do not grant a target or reveal an unseen player.
+    local aimed=getPedTarget and getPedTarget(player)
     local radius = weapon == 23 and 6 or weapon == 34 and 45 or 30
     local x,y,z = getElementPosition(player)
     local dim,int = getElementDimension(player),getElementInterior(player)
@@ -106,6 +109,10 @@ addEventHandler("onClientPlayerWeaponFire",root,function(weapon)
         if isElementSyncer(ped) and not isPedDead(ped) and D.enemy(getElementData(ped,"dyom:group"))
             and getElementDimension(ped) == dim and getElementInterior(ped) == int then
             local px,py,pz = getElementPosition(ped)
+            local st=C and C.engaged[ped]
+            if st and st.target==player and (hit==ped or aimed==ped) then
+                st.underFire=now+1200
+            end
             if getDistanceBetweenPoints3D(x,y,z,px,py,pz) <= radius then
                 observations[ped]={at=now,point={x,y,z}}
                 dyomProvokePed(ped,player,true)
@@ -260,6 +267,9 @@ local function idle(ped)
     setPedControlState(ped, "vehicle_look_left", false)
     setPedControlState(ped, "vehicle_look_right", false)
     setPedControlState(ped, "forwards", false)
+    setPedControlState(ped, "backwards", false)
+    setPedControlState(ped, "left", false)
+    setPedControlState(ped, "right", false)
     setPedControlState(ped, "sprint", false)
     setPedControlState(ped, "walk", false)
 end
@@ -638,7 +648,9 @@ local function fight(j,frame)
     local profile=C.profile(j.weapon)
     local distance=j.distance
     local approach=distance>(legacyMode and 28 or 16)*style.approach
-    if st.enhanced and profile.approach then
+    if st.enhanced and profile.near then
+        approach=distance>profile.range
+    elseif st.enhanced and profile.approach then
         st.closing=distance>profile.approach or (st.closing and distance>profile.stop)
         approach=st.closing
     end
@@ -667,7 +679,9 @@ local function fight(j,frame)
             end
         end
     end
+    o.advance=D.enemy(j.group) and not j.hold
     st.action=C.gunfight(ped,st,target,o)
+    if legacyMode and st.action=="advance" then st.anchor={x,y} end
     if st.action=="fire" then st.action=nil end
 end
 
@@ -737,6 +751,9 @@ local function resolve(frame)
             C.engage(ped,st,nil,0,frame.now)
             if isElement(ped) and isElementSyncer(ped) then
                 C.control(ped,"fire",false)
+                C.control(ped,"left",false)
+                C.control(ped,"right",false)
+                C.control(ped,"backwards",false)
                 if not isPedInVehicle(ped) then C.control(ped,"aim_weapon",false) end
             end
         end

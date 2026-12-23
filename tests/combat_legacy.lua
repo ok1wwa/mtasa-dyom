@@ -46,9 +46,9 @@ W.tick()
 assert(#W.peds==9)
 for _,ped in ipairs(W.peds) do ped.x=7.5 end
 W.tick()
-assert(DyomCombat.slots[localPlayer] and #DyomCombat.slots[localPlayer]==3,"lost the Legacy crowd at 7.5 m")
+assert(DyomCombat.slots[localPlayer] and #DyomCombat.slots[localPlayer]==4,"lost the Legacy crowd at 7.5 m")
 for _,ped in ipairs(W.peds) do
     local state=DyomCombat.engaged[ped]
     assert(state.target==localPlayer and (state.action=="approach" or state.action=="waiting"))
 end
-print("Imported Legacy crowd keeps three active slots past the old pursuit boundary.")
+print("Imported Legacy crowd keeps four active slots past the old pursuit boundary.")

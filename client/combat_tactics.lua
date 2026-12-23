@@ -48,7 +48,7 @@ end
 -- Timed releases and the independent police loop run outside this transaction.
 local actor,controls
 function C.beginControls(ped)
-    actor,controls=ped,{aim_weapon=false,fire=false,forwards=false,walk=false,sprint=false,
+    actor,controls=ped,{aim_weapon=false,fire=false,forwards=false,left=false,right=false,backwards=false,walk=false,sprint=false,
         vehicle_fire=false,vehicle_look_left=false,vehicle_look_right=false}
 end
 function C.control(ped,key,value)
@@ -74,17 +74,20 @@ end
 local fists={swing={700,1100}}
 local blade={swing={900,1300}}
 local club={swing={1100,1600}}
-local smg={automatic=true,burst={400,800},pause={700,1500},range=35}
+local smg={near=10,far=18,automatic=true,burst={400,800},pause={700,1500},range=35}
 local rifle={automatic=true,burst={500,1300},pause={400,1200},range=35}
-local shotgun={period=1000,approach=12,stop=3,range=35}
+local assault={automatic=true,burst=rifle.burst,pause=rifle.pause,near=15,far=25,range=45}
+local pistol={period=400,near=10,far=16,range=30}
 local special={period=1000,range=35}
 C.profiles={
     [0]=fists,[1]=fists,[2]=club,[3]=club,[4]=blade,[5]=club,[6]=club,[7]=club,[8]=blade,
     [9]={windup={600,900},active={500,800},hit={1000,1500},miss={1500,2000},turn=18},
     [16]=special,[17]=special,[18]=special,
-    [22]={period=400},[23]={period=400},[24]={period=600},
-    [25]=shotgun,[26]=shotgun,[27]={period=800,approach=12,stop=3,range=35},
-    [28]=smg,[29]=smg,[30]=rifle,[31]=rifle,[32]=smg,[33]={period=800},
+    [22]=pistol,[23]=pistol,[24]={period=600,near=10,far=16,range=30},
+    [25]={period=1000,near=7,far=10,range=22},
+    [26]={period=1000,near=4,far=7,range=16},
+    [27]={period=800,near=8,far=12,range=25},
+    [28]=smg,[29]=smg,[30]=assault,[31]=assault,[32]=smg,[33]={period=800},
     [34]={period=1400,fixed=true},
     [35]=special,[36]=special,[37]={automatic=true,range=10,approach=10,stop=6},[38]=rifle,[39]=special,
     [41]={automatic=true,range=5,approach=5,stop=3},[42]={automatic=true,range=5,approach=5,stop=3}
@@ -110,7 +113,7 @@ end
 
 local function clearTurn(st)
     st.slot,st.entered,st.admitted,st.strikes=nil,nil,nil,nil
-    st.waitSince,st.sector=nil,nil
+    st.waitSince,st.sector,st.turnStart,st.shiftWait=nil,nil,nil,nil
 end
 
 C.slots={}
@@ -139,7 +142,7 @@ function C.engage(ped,st,target,weapon,now,keepCover)
         st.readyAt=reaction and now+reaction or nil
         st.fire,st.punch,st.entered,st.rushUntil,st.blocked,st.step=nil,nil,nil,nil,nil,nil
         clearTurn(st)
-        st.action,st.closing=nil,nil
+        st.action,st.closing,st.shiftAt,st.underFire=nil,nil,nil,nil
         st.mvT,st.detour=nil,nil
         if not keepCover and (leavingCover or not target or weapon<16) then
             st.cover,st.coverWanted,st.expose,st.coverTrip=nil,nil,nil,nil
@@ -440,7 +443,7 @@ function C.melee(ped,st,x,y,z,tx,ty,tz,opts)
         swing=now>=(st.nextSwing or 0)
         if swing then
             st.nextSwing=now+(opts.interval or meleeDelay(p.swing,style))
-            if st.slot then st.strikes=(st.strikes or 0)+1 end
+            if st.slot then st.turnStart=st.turnStart or now end
             st.cooldown,st.hit=st.nextSwing,false
         elseif w==0 and st.style==C.styles.defensive and not st.triedBlock then
             -- One experimental unarmed guard input. GTA may ignore it.
@@ -685,7 +688,7 @@ end
 -- o.noCover  : never seek cover (police); o.coverChance : odds that this ped wants cover at all
 -- o.rush     : may rarely charge a target that is close by / hiding (o.rushOpen / o.rushHidden: the odds)
 -- o.spread, o.range, o.accuracy, o.pauseScale
--- Returns "approach", "rush", "toCover" or "fire".
+-- Returns "approach", "advance", "sidestep", "rush", "toCover" or "fire".
 function C.gunfight(ped, st, target, o)
     local now = getTickCount()
     local x, y, z = getElementPosition(ped)
@@ -701,6 +704,12 @@ function C.gunfight(ped, st, target, o)
         o.rushOpen=(o.rushOpen or 0.03)*style.rush
         o.rushRange=style.charge
         o.pauseScale=(o.pauseScale or 1)*style.pause
+        -- A clear shot takes priority over a random charge. Close the gap
+        -- between shots instead, and leave the last tick free to aim.
+        if profile.near then
+            o.rush,st.rushUntil=false,nil
+            if st.underFire and now<st.underFire and st.step and st.step.optional then st.step=nil end
+        end
         if profile.fixed then
             o.approach,o.rush,o.noCover=false,false,true
         end
@@ -852,6 +861,32 @@ function C.gunfight(ped, st, target, o)
 
     local bursting, f = false, nil
     if exposed then bursting, f = rhythm(st,weapon,o,now) end
+    local aimStep=false
+    if f and f.afterBurst and f.mode=="pause" and st.enhanced and o.advance
+        and profile.near and reachable and not spot and not o.noCover and not o.hold
+        and not o.retreat and not st.blocked and now>=(st.underFire or 0) and not isPedDucked(ped) then
+        local style=st.style or C.styles.balanced
+        local stop=style==C.styles.aggressive and profile.near
+            or style==C.styles.balanced and (profile.near+profile.far)/2 or profile.far
+        if distance>stop+0.5 then
+            if f.untilT-now>=400 then
+                C.crouch(ped,false)
+                C.control(ped,"aim_weapon",false)
+                C.control(ped,"fire",false)
+                C.moveTo(ped,st,x,y,tx,ty,distance<stop+2,false,true)
+                return "advance"
+            end
+            -- A pistol may have only a single tick between shots.
+            aimStep=profile.period==400
+        elseif f.untilT-now>=400 and distance>=profile.near and distance<=profile.range-1
+            and now>=(st.shiftAt or st.since+3600) then
+            st.shiftAt=now+rnd(3500,6500)
+            if stepAside(ped,st,x,y,z,tx,ty,o,now) then
+                st.step.expires,st.step.optional=f.untilT-200,true
+                return "sidestep"
+            end
+        end
+    end
     local aiming = bursting or (f and f.mode == "pause" and f.untilT - now < 400)
 
     -- Crouching is the exception, not the rhythm (ducking after every burst looked restless): behind low cover
@@ -904,6 +939,11 @@ function C.gunfight(ped, st, target, o)
         shoot=shoot and C.safeShot(ped,target,x,y,z+0.55,tx,ty,tz+0.35)
     end
     C.control(ped,"fire",shoot)
+    if aimStep and aiming and not st.blocked and not probe(ped,x,y,z,rotationTo(x,y,tx,ty),0.7,-0.55) then
+        C.control(ped,"walk",true)
+        C.control(ped,"forwards",true)
+        return "advance"
+    end
     return "fire"
 end
 
@@ -913,14 +953,42 @@ local sawHits=setmetatable({},{__mode="k"})
 -- MTA's wasEventCancelled() reports the last *completed* event. Share the
 -- verdict explicitly with later handlers that relay hits or edit health.
 local rejected=setmetatable({},{__mode="k"})
-function C.sawRejected(victim,attacker,weapon)
-    return weapon==9 and rejected[victim]~=nil and rejected[victim]==attacker
+function C.damageRejected(victim,attacker,weapon)
+    return weapon and weapon<=15 and rejected[victim]~=nil and rejected[victim]==attacker
+end
+
+local function sameSide(attacker,victim)
+    local ai=getElementData(attacker,"dyom:ai")
+    if type(ai)~="table" or ai.combatMode=="Classic" then return false end
+    local a,b=getElementData(attacker,"dyom:group"),getElementData(victim,"dyom:group")
+    local enemy=DyomOptions.enemy(a)
+    if enemy then return enemy==DyomOptions.enemy(b) end
+    return (a=="friend" or a=="follow") and (b=="friend" or b=="follow")
+end
+
+-- Count at most one contact per issued swing, even if several body parts
+-- report damage. A late hit on the old target cannot consume a new turn.
+local function contact(st,victim,weapon)
+    if not st or not weapon or st.weapon~=weapon or weapon>15 then return end
+    if weapon==9 then
+        if st.saw=="active" then st.hit=true end
+    elseif st.target==victim and st.slot and st.turnStart and not st.hit then
+        st.strikes=(st.strikes or 0)+1
+        st.hit=true
+    end
 end
 
 local function damage(attacker,weapon,_,loss)
     rejected[source]=nil
     if not isElement(attacker) or (tonumber(loss) or 0)<=0 then return end
     local st=C.engaged[attacker]
+    if weapon and weapon<=15 and getElementType(source)=="ped" and getElementType(attacker)=="ped"
+        and sameSide(attacker,source) then
+        rejected[source]=attacker
+        cancelEvent()
+        if C.metrics and C.recordDamage then C.recordDamage(attacker,source,weapon,loss,"friendly blocked") end
+        return
+    end
     if weapon==9 then
         local actorHit=getElementType(source)=="ped"
         local npc=getElementType(attacker)=="ped"
@@ -945,21 +1013,25 @@ local function damage(attacker,weapon,_,loss)
         if m then m.accepted=m.accepted+1 end
         if st and st.saw=="active" then st.accepted=st.accepted+1 end
     end
-    if st and weapon==st.weapon and weapon<=15 and (st.target==source or weapon==9) then st.hit=true end
+    contact(st,source,weapon)
+    if C.metrics and C.recordDamage then C.recordDamage(attacker,source,weapon,loss) end
 end
 addEventHandler("onClientPedDamage",resourceRoot,damage,true,"high+10")
 addEventHandler("onClientPlayerDamage",localPlayer,damage,false,"high+10")
 addEventHandler("onClientPlayerDamage",root,function(attacker,weapon,_,loss)
-    -- Only the host needs feedback on a partner's contact for saw recovery.
+    -- The host also needs feedback on a partner's melee contacts.
     local st=C.engaged[attacker]
-    if source~=localPlayer and st and st.target==source and st.weapon==weapon and weapon<=15
-        and (tonumber(loss) or 0)>0 and (weapon~=9 or st.saw=="active") then st.hit=true end
+    if source~=localPlayer and st and st.target==source and (tonumber(loss) or 0)>0 then
+        contact(st,source,weapon)
+    end
 end)
 
 -- hits make a ped re-think its cover immediately
 addEventHandler("onClientPedDamage", root, function(attacker,weapon)
-    if C.sawRejected(source,attacker,weapon) then return end
+    if C.damageRejected(source,attacker,weapon) then return end
     local now = getTickCount()
+    local st=C.engaged[source]
+    if st and attacker==st.target then st.underFire=now+1200 end
     local h = C.hurt[source]
     if h and now - h.at < 5000 then h.n, h.at = h.n + 1, now
     else C.hurt[source] = { n = 1, at = now } end
@@ -1007,7 +1079,8 @@ local function turnPriority(j,now)
     local st=j.state
     if st.saw=="rest" then return 5 end
     if j.distance>6.5 then return 4 end
-    if (st.strikes or 0)>=2 then return 3 end
+    -- Misses still yield a turn, including on clients without partner hit events.
+    if (st.strikes or 0)>=2 or (st.turnStart and now-st.turnStart>=3000) then return 3 end
     if st.slot then
         if j.distance<=C.MELEE_REACH or correctingRange(st,j.distance,now) then return 0 end
         if now-st.admitted<2000 then return 1 end
@@ -1023,7 +1096,7 @@ local function earlier(a,b)
 end
 
 -- Keep the same direction when the queue changes. Use 16 directions, then
--- stagger the overflow around the same 4-6 m perimeter.
+-- stagger the overflow around the same perimeter.
 local sectors=16
 local arc=2*pi/sectors
 local function reserveSector(j,used)
@@ -1065,7 +1138,16 @@ function C.allocate(jobs,now)
     end
     for target,queue in pairs(queues) do
         local limit=queue[1].ai.meleeLimit or 0
-        if limit==0 then limit=#queue>=6 and 3 or 2 end
+        local crowd=#queue>=6
+        if crowd then
+            for _,j in ipairs(queue) do
+                if j.weapon~=0 or j.state.emptyGun then crowd=false; break end
+            end
+        end
+        if limit==0 then
+            if crowd then limit=#queue>=12 and 5 or 4
+            else limit=#queue>=6 and 3 or 2 end
+        end
         local slots={limit=limit}
         C.slots[target]=slots
         table.sort(queue,earlier)
@@ -1076,15 +1158,15 @@ function C.allocate(jobs,now)
             if #slots<limit and (j.weapon~=9 or not saw) then
                 slots[#slots+1]=j.ped
                 st.slot,st.admitted=#slots,st.admitted or now
-                st.waitSince,st.sector=nil,nil
+                st.waitSince,st.sector,st.shiftWait=nil,nil,nil
                 if j.weapon==9 then saw=j end
             else
                 if st.saw=="active" or st.saw=="windup" then rest(st,now) end
-                st.slot,st.entered,st.admitted,st.strikes=nil,nil,nil,nil
+                st.slot,st.entered,st.admitted,st.strikes,st.turnStart=nil,nil,nil,nil,nil
                 st.waitSince=st.waitSince or now
                 if st.sector and not used[st.sector] then used[st.sector]=true
                 else st.sector=nil end
-                j.wait=i
+                j.wait,j.crowd=i,crowd
             end
         end
         for _,j in ipairs(queue) do
@@ -1109,16 +1191,42 @@ function C.circle(j)
     local tx,ty,tz=getElementPosition(j.target)
     local angle=atan2(y-ty,x-tx)
     local goal=st.sector*arc+math.floor(st.sector/sectors)*arc/2
+    local radius=4+st.sector%3
+    if j.crowd then
+        local now=getTickCount()
+        if not st.shiftWait or now>=st.shiftWait then
+            st.shiftWait=now+roll({1500,3500})
+            st.offset=rnd(-0.4,0.4)*arc
+            -- Alternate inner and outer positions within the assigned sector.
+            st.waitRadius=(st.waitRadius or 4)>3.25 and rnd(2.5,2.9) or rnd(3.6,4)
+        end
+        goal,radius=goal+st.offset,st.waitRadius
+    end
     local diff=(goal-angle+pi)%(2*pi)-pi
     -- Follow an arc instead of cutting through the active fighters.
     local a=angle+max(-0.75,math.min(diff,0.75))
     -- Waiting should not move an actor out of its own detection radius.
     local horizontal=sqrt(max(0,j.attackRadius^2-(tz-z)^2))
-    local r=math.min(4+st.sector%3,max(0,horizontal-0.5))
+    local r=math.min(radius,max(0,horizontal-0.5))
     local gx,gy=tx+r*cos(a),ty+r*sin(a)
     C.crouch(j.ped,false)
     if not j.glued and dist2(x,y,gx,gy)>0.55
         and (not j.home or dist2(gx,gy,j.home[1],j.home[2])<=j.radius-0.5) then
+        if j.crowd and j.distance<4.5 and not j.home and not st.detour then
+            -- Back away or sidestep without turning our back to the player.
+            local facing=rotationTo(x,y,tx,ty)
+            local heading=rotationTo(x,y,gx,gy)
+            local turn=math.rad(heading-facing)
+            if not probe(j.ped,x,y,z,heading,0.7,-0.55) then
+                setElementRotation(j.ped,0,0,facing,"default",true)
+                C.control(j.ped,"walk",true)
+                C.control(j.ped,"forwards",cos(turn)>0.38)
+                C.control(j.ped,"backwards",cos(turn)<-0.38)
+                C.control(j.ped,"left",sin(turn)>0.38)
+                C.control(j.ped,"right",sin(turn)<-0.38)
+                return
+            end
+        end
         C.moveTo(j.ped,st,x,y,gx,gy,j.distance<7 or j.slow,false,true)
     else
         setElementRotation(j.ped,0,0,rotationTo(x,y,tx,ty),"default",true)

@@ -36,7 +36,7 @@ Główne pliki to [pętla aktorów](../client/actors.lua), [taktyka](../client/c
 | B7 | Odpoczynek piły | Po trafieniu 1–1,5 s, po pudle 1,5–2 s. Ponowne wykrycie nie skraca odpoczynku. Testy combat_weapons i combat_review. |
 | B8 | Kontakt piły | Liczniki oraz odstęp 250 ms na parę, w tym piła gracza i przekazywanie obrażeń gościa. Testy combat_weapons i coop_runtime. |
 | B9 | Broń palna | Pojedyncze strzały, krótkie serie SMG i bazowe przerwy M4 400–1200 ms. Styl i osłanianie grupy modyfikują tempo. Test combat_weapons. |
-| B10 | Strzelba | Gdy zadanie dopuszcza ruch, zaczyna podejście powyżej 12 m i kończy przy 3 m. Test combat_weapons. |
+| B10 | Strzelba | Po nagraniach z Legacy zmieniono regułę 12/3 m z planu. Shotgun, Sawed-Off i Combat Shotgun otwierają ogień odpowiednio do 22, 16 i 25 m. Test combat_weapons. |
 | B11 | Snajper | Zamiennik z PDF. Strzela do granicy promienia i pozostaje na pozycji po utracie widoku. Testy combat_weapons i combat_review. |
 | B12 | Profil w edytorze | Zgodnie z PDF pominięto osobny wybór profilu. `C.profile` dobiera go po ID, styl zmienia parametry. |
 | B13 | Profil po imporcie | Wspólna tabela broni. Test combat_legacy zachowuje ID piły i karabinu snajperskiego. |
@@ -47,9 +47,9 @@ Główne pliki to [pętla aktorów](../client/actors.lua), [taktyka](../client/c
 | Nr | Sprawdzone wymaganie | Wynik i miejsce weryfikacji |
 | --- | --- | --- |
 | C1 | Kolejka na każdy cel | `C.allocate` odbudowuje `C.slots` na hoście co krok. Test combat_groups. |
-| C2 | Limity i oczekiwanie | Auto daje dwa miejsca, od sześciu chętnych trzy. Jedna piła na cel. `C.circle` wyznacza łuk 4–6 m w granicach zadania. Test combat_groups. |
+| C2 | Limity i oczekiwanie | Auto daje 2–3 miejsca, a grupom bez broni od 6 i 12 osób odpowiednio 4 i 5. Jedna piła na cel. Oczekiwanie w odległości 4–6 m lub 2,5–4 m dla dużych grup bez broni. Testy combat_groups i combat_melee. |
 | C3 | Rozsunięcie zamachów | Wspólny start i przesunięcia o połowę i jedną trzecią odstępu, z rozdzieleniem kolizji na siatce 200 ms. Po 100 prób pięści, noża i kija w combat_review. |
-| C4 | Zwolnienie miejsca | Śmierć, oddalenie i zmiana celu zwalniają miejsce dla najbliższego uprawnionego. Test combat_groups. |
+| C4 | Zwolnienie miejsca | Zmiana celu, śmierć, oddalenie, powalenie lub koniec tury zwalniają miejsce. Przy zwykłych ciosach tura kończy się po dwóch trafieniach lub po 3 s od pierwszego zamachu. Testy combat_groups i combat_melee. |
 | C5 | Podział celów | `frame.load` dolicza 2 m za przypisanego strzelca. Serwer rozdziela graczy. Testy combat_groups, combat_review i host_sync. |
 | C6 | Odstęp osłon | `C.spotTaken` pilnuje odstępu 1,8 m od zarezerwowanych miejsc. |
 | C7 | Osłanianie ruchu | `rhythm` jednorazowo skraca trwającą przerwę, gdy kolega biegnie do osłony. Test combat_groups. |

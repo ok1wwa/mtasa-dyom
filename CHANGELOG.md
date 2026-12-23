@@ -10,12 +10,13 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Melee attackers take turns around each target. Chainsaws have a warning, limited turning, an active window and recovery. Each attacker can damage the same victim with a saw once per 250 ms.
 - In Enhanced, Legacy brawlers can pursue a visible target beyond 8 m from their start, including in imported DYOM missions. Guards finish swings near their post and can pursue inward. Crowds spread out, rotate attackers and avoid jumping in place. Combat styles affect melee spacing and timing.
 - Guards can follow a target along and across their post. Downed melee attackers release their slots until they get up. Short-range attackers keep the target in sight while waiting, and a slower ally no longer delays a chainsaw warning.
-- Gunmen fire according to their weapon, move around blocked shots and replace failed cover. Snipers use their attack radius. Shotguns close to short range.
+- Gunmen fire according to their weapon, move around blocked shots and replace failed cover. Snipers use their attack radius. Shotguns can open fire before closing in. Mobile shooters adjust their distance between bursts and pause their advance under fire.
+- Enhanced unarmed crowds use up to five attack slots and reposition closer to the target. Turns depend on confirmed hits or a timeout. Friendly melee hits between allied actors are blocked, including in Legacy.
 - Large groups stagger target searches. Co-op reports stay within packet limits, including when 30 actors see four players. Busy actors share the movement channel with the rest of the group.
 - In **Vehicle settings → Driver AI → Follow player**, set **Follow distance** with the slider or type a value from 1 to 50 metres. The distance is measured between bumpers at rest and defaults to 2 metres. Drivers leave more room at speed. **Sequence → Drive follow player** can set a different distance for the task. **Attack player** still allows ramming.
 - Escorts form a convoy. The first driver follows the player and each subsequent driver keeps their own gap to the vehicle ahead, including its trailer. Drivers starting side by side yield to the lower actor ID.
 - Select a trailer in **Vehicles → General → Attach to** and choose a compatible towing vehicle. The editor immediately shows the hitched trailer and moves and rotates it with the truck. **None** restores its separate placement. In missions the trailer couples when both vehicles appear. Retry points preserve whether it was hitched.
-- Hosts can toggle `/dyomcombatdebug` to see actors' decisions, timing, slot counts, saw hits, frame times and traffic. [Test results and in-game checklist (PL)](docs/Combat-AI-0.9.7.md).
+- Hosts can toggle `/dyomcombatdebug` to see actors' decisions, timing, slot counts, saw hits, damage scaling, NPC deaths, frame times and traffic. [Test results and in-game checklist (PL)](docs/Combat-AI-0.9.7.md).
 
 ## 0.9.6 - Snow Mode and mission improvements
 

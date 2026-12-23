@@ -12,7 +12,7 @@ addEventHandler("dyom:ended",resourceRoot,function() roster(nil) end)
 addCommandHandler("dyomcombatdebug",function()
     if not host then return outputChatBox("Combat diagnostics require a mission hosted by you.") end
     if C.metrics then C.metrics=nil; return end
-    C.metrics={frames={},loops={},rays=0,actors={},contacts=0,accepted=0,at=getTickCount(),net=getNetworkStats()}
+    C.metrics={frames={},loops={},rays=0,actors={},contacts=0,accepted=0,hits=0,blocked=0,at=getTickCount(),net=getNetworkStats()}
 end)
 
 local function percentile(a)
@@ -41,16 +41,53 @@ end)
 local function name(e,ids)
     if not isElement(e) then return "-" end
     if getElementType(e)=="player" then return getPlayerName(e) end
-    return (getElementData(e,"dyom:group") or "NPC").." #"..(ids[e] or "?")
+    local ai=getElementData(e,"dyom:ai")
+    local id=(type(ai)=="table" and ai.actorId) or (ids and ids[e])
+    return (getElementData(e,"dyom:group") or "NPC").." #"..(id or "?")
 end
+
+-- Raw damage events are not HP deltas. Keep the last death separate so
+-- the next hit does not hide who killed a mission actor.
+function C.recordDamage(attacker,victim,weapon,loss,blocked)
+    local m=C.metrics
+    if not m then return end
+    if blocked then m.blocked=m.blocked+1 else m.hits=m.hits+1 end
+    m.lastHit=("%s > %s  w%s  raw %.1f  %s"):format(name(attacker,m.ids),name(victim,m.ids),
+        tostring(weapon),loss,blocked or "")
+end
+
+function C.recordScaled(attacker,weapon,loss,scale,absorbed,hpLoss,lethal)
+    local m=C.metrics
+    if not m then return end
+    m.playerHit=("%s > host  w%s  %.1f x %.2f  armour %.1f  HP %.1f"):format(
+        name(attacker,m.ids),tostring(weapon),loss,scale,absorbed,hpLoss)
+    if lethal then m.playerHit=m.playerHit.." (native finish)" end
+    outputDebugString(("[DYOM combat %d] %s"):format(getTickCount(),m.playerHit))
+end
+
+addEventHandler("onClientPedWasted",resourceRoot,function(killer,weapon)
+    local m=C.metrics
+    if not m or not getElementData(source,"dyom:group") then return end
+    m.death=("Death  %s > %s  w%s"):format(name(killer,m.ids),name(source,m.ids),tostring(weapon))
+    outputDebugString(("[DYOM combat %d] %s"):format(getTickCount(),m.death))
+end)
 
 addEventHandler("onClientRender",root,function()
     local m=C.metrics
     if not m then return end
     local now=getTickCount()
     local header=("%s    Saw %d/%d"):format(m.summary or "Sampling...",m.accepted,m.contacts)
-    dxDrawRectangle(8,8,dxGetTextWidth(header,1,"default-bold")+16,26,tocolor(0,0,0,190))
-    dxDrawText(header,16,13,0,0,tocolor(255,255,255),1,"default-bold")
+    local y=8
+    local function line(t)
+        if not t then return end
+        dxDrawRectangle(8,y,dxGetTextWidth(t,1,"default-bold")+16,22,tocolor(0,0,0,190))
+        dxDrawText(t,16,y+3,0,0,tocolor(255,255,255),1,"default-bold")
+        y=y+22
+    end
+    line(header..("    Hits %d    Friendly blocked %d"):format(m.hits,m.blocked))
+    line(m.lastHit)
+    line(m.playerHit)
+    line(m.death)
     for id,a in ipairs(m.actors) do
         if isElement(a.ped) and not isPedDead(a.ped) then
             local x,y,z=getElementPosition(a.ped)
@@ -61,7 +98,7 @@ addEventHandler("onClientRender",root,function()
                 local slots=C.slots[st.target]
                 local at=st.nextSwing or (f and f.mode=="pause" and f.untilT) or st.readyAt or now
                 local status=st.action or st.saw or (f and f.mode) or "idle"
-                local text=("#%d %s  %s > %s\n%d ms   slots %d/%d"):format(id,a.role,status,name(st.target,m.ids),
+                local text=("#%d %s  %s > %s\n%d ms   slots %d/%d"):format(a.ai.actorId or id,a.role,status,name(st.target,m.ids),
                     math.max(0,at-now),slots and #slots or 0,slots and slots.limit or 0)
                 if st.weapon==9 and st.contacts then
                     text=text..("   saw %d/%d"):format(st.accepted,st.contacts)

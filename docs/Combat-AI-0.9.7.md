@@ -6,7 +6,9 @@
 
 W obu edytorach wejdź w **Settings → Combat**. Domyślny **Enhanced** stosuje profile broni i koordynuje atak. **Classic** przywraca dawny rytm, wybór najbliższego widocznego NPC i brak kolejki. Zachowuje zapisane style oraz limit na wypadek powrotu do Enhanced. Poprawki dotyczące widoczności i przesyłania aktualizacji obowiązują w obu trybach.
 
-W **Melee attackers** wybierz **Auto (2 / 3)** lub stały limit 1–6. Każdy cel ma własną kolejkę. Przy ustawieniu Auto jest miejsce na dwóch napastników, od sześciu chętnych na trzech. Na jeden cel przypada najwyżej jedna piła. Pozostali zajmują oddzielne miejsca 4–6 m od celu, o ile pozwalają na to posterunek i zasięg wykrywania. Po dwóch ciosach lub jednym ataku piłą pierwszeństwo dostają pobliscy oczekujący. Drobna zmiana kolejności według dystansu nie przerywa zamachu.
+W **Melee attackers** wybierz **Auto (2-5)** lub stały limit 1–6. Każdy cel ma własną kolejkę. Auto dopuszcza dwóch napastników. Od sześciu chętnych dopuszcza trzech w grupie z bronią białą lub mieszanej. Gdy cała kolejka walczy gołymi rękami, 6–11 chętnych dostaje cztery miejsca, a od 12 chętnych jest pięć miejsc. Na jeden cel przypada najwyżej jedna piła.
+
+Grupy bez broni od sześciu osób zajmują sektory 2,5–4 m od celu i korygują położenie co 1,6–3,4 s. Przy ustępowaniu miejsca aktor może zrobić krok w bok lub w tył, pozostając zwrócony do celu. Dla pozostałych grup dystans oczekiwania wynosi 4–6 m. Ograniczenia posterunku i zasięgu wykrywania pozostają w mocy. Pobliskie postacie dostają pierwszeństwo po dwóch potwierdzonych trafieniach, po 3 s od pierwszego zamachu lub po jednym ataku piłą. Jeden zamach może dać najwyżej jedno potwierdzenie. W Enhanced przypadkowy cios NPC w członka własnej grupy nie zadaje obrażeń. Dotyczy to również pary Friend i Follow.
 
 W panelu **Actors → Combat settings → Combat style** lub w klasycznym **Edit Actor** wybierz styl niezależnie od zadania. Ustawienie **Behaviour → Legacy** dotyczy konkretnego aktora. Importowane pliki DYOM 8.1 otrzymują wartości domyślne w pamięci. Plik źródłowy pozostaje bez zmian.
 
@@ -28,8 +30,27 @@ Odległość do celu nie powiększa posterunku. Strażnik pozostaje w obrębie 6
 - Pętla hosta co 200 ms sprawdza aktualny cel, wybiera napastników i zatwierdza sterowanie. Od 20, 40 i 80 walczących postaci pełne przeszukiwanie możliwych celów NPC przypada odpowiednio na co drugi, trzeci lub czwarty tick. Utrata widoczności kończy celowanie w tym samym ticku. Widoczny cel NPC pozostaje wybrany przez minimum 2 s, później konkurent potrzebuje przewagi 30% po uwzględnieniu trafień i liczby strzelców.
 - Pierwszy cios wymaga wejścia w zasięg 2,3 m. Kolejne zależą od broni. Termin jest losowany na siatce 200 ms, żeby zaokrąglenie do kolejnego ticku mieściło się w granicach profilu. Opóźnienia klienta mogą wydłużyć rzeczywisty czas. Policja zachowuje osobny interwał 1700 ms.
 - Piła podczas zapowiedzi pozostaje wyłączona, podczas ataku pozwala tylko na chód i skręt do 18° na tick. Trafienie oznacza krótszy odpoczynek. Filtr dopuszcza jedno zdarzenie obrażeń na parę napastnik–ofiara co 250 ms, także dla piły gracza. Fazy dotyczą NPC.
-- Snajper trzyma pozycję i korzysta z promienia ataku. Strzelba zaczyna podejście powyżej 12 m i kończy je przy 3 m, jeżeli zadanie pozwala na ruch. Zablokowany strzał zatrzymuje serię. Po 1,5 s aktor szuka miejsca z boku. Poszukiwania osłon mają wspólny limit jednego na 200 ms.
+- Snajper trzyma pozycję i korzysta z promienia ataku. Po wejściu w zasięg ognia strzelec może oddać pierwszy strzał bez dalszego podejścia. Między seriami może zmniejszać dystans lub zejść w bok. Po trafieniu przez cel lub gdy gracz strzela w jego kierunku, aktor wstrzymuje dobrowolne podejście na 1,2 s. Zablokowany strzał zatrzymuje serię. Po 1,5 s aktor szuka miejsca z boku. Poszukiwania osłon mają wspólny limit jednego na 200 ms.
 - Silnik GTA może dokończyć animację po zwolnieniu przycisku. Próba gardy zależy od silnika i nie zapewnia odporności. Aktorzy poza streamingiem nie mają aktywnego AI. Serwer zamraża odległych aktorów powyżej 140 m od hosta. Wyjście hosta kończy sesję.
+
+## Zasięg i obrażenia po kolejnych próbach w Legacy
+
+| Broń | Preferowany dystans | Zasięg otwarcia ognia AI |
+| --- | --- | --- |
+| Shotgun | 7–10 m | 22 m |
+| Sawed-Off | 4–7 m | 16 m |
+| Combat Shotgun | 8–12 m | 25 m |
+| Pistolety | 10–16 m | 30 m |
+| SMG | 10–18 m | 35 m |
+| AK-47 i M4 | 15–25 m | 45 m |
+
+Aggressive dąży do dolnej granicy, Balanced do środka przedziału, Defensive do górnej. Nadal obowiązują widoczność, wybór celu, bezpieczna linia strzału, rola i ograniczenia ruchu. Zasięg dotyczy decyzji AI. Faktyczne trafienie zależy także od broni i silnika GTA. W próbie „Kill Sweet” sprawdź pierwszy strzał po wejściu z większej odległości w zasięg strzelby. Dla dwóch SMG po drugiej stronie ulicy sprawdź ostrzał i wznowienie serii po kroku w bok.
+
+W „Attack the Terrorist Base Ocean” około 18,9 s gracz ma około połowy paska zdrowia. Przy wejściu w bramę kilka postaci prowadzi ogień, a około 19,6 s zaczyna się ekran niepowodzenia. Z samego obrazu nie da się ustalić liczby przyjętych trafień ani zastosowanego mnożnika.
+
+Wartości dla obrażeń NPC przeciw graczowi wynoszą 0,3 dla importu Legacy i 0,5 dla edytora. Każde trafienie rozlicza się osobno, najpierw z pancerza. Przy 4 punktach pancerza dwa trafienia po 20 w Legacy zabierają łącznie 8 HP. Jeśli po przeliczeniu pozostałoby najwyżej 0,5 HP, zdarzenie kończy silnik gry.
+
+Host może włączyć `/dyomcombatdebug`. Nagłówek pokazuje liczbę zdarzeń trafień i zablokowanych ciosów sojuszniczych. Pole `raw` oznacza zgłoszoną wartość przed przeliczeniem. Osobny wiersz podaje ostatnie przeliczenie obrażeń hosta, broń, pancerz i część przypadającą na HP. Wiersz `Death` zachowuje ostatniego zabitego NPC i sprawcę zgłoszonego przez silnik. Przy aktywnej diagnostyce wpisy o przeliczeniach i śmierci NPC trafiają również do lokalnego dziennika debugowania z czasem w ms.
 
 ## Audyt zaleceń po nagraniach
 
@@ -67,7 +88,7 @@ Na lokalnie zbudowanym serwerze Linux MTA 1.7-custom x64 zasób `dyom_mta` uzysk
 
 | Scenariusz automatyczny | Skrypt w katalogu tests |
 | --- | --- |
-| 20 prób na broń, zasięg, brak amunicji, uniknięcie piły, odporność na powtórne naliczenie obrażeń | combat_weapons.lua |
+| 20 prób na broń, zasięg otwarcia ognia, odpowiedź na ostrzał, ruch boczny, brak amunicji, uniknięcie piły, odporność na powtórne naliczenie obrażeń | combat_weapons.lua |
 | 10 na 10, trzy frakcje i neutralny NPC, pięć pił i dwóch graczy, powrót do zadań, osłony i morale | combat_groups.lua |
 | Rozsunięcie pierwszych ciosów, utrata widoczności, walka zza osłony, granice alarmu i wznowienie zadań | combat_review.lua |
 | Pościg NPC uzbrojonego w łopatę, kij lub piłę, zmiana napastników, granice posterunku oraz grupy 1, 3, 5, 9 i 15 NPC | combat_melee.lua |
@@ -76,7 +97,7 @@ Na lokalnie zbudowanym serwerze Linux MTA 1.7-custom x64 zasób `dyom_mta` uzysk
 | 30 aktorów i czterech graczy, wyjście gościa, pojedyncze naliczenie trafienia, kolejność pakietów | host_sync.lua, coop_runtime.lua, combat_packets.lua |
 | Dostęp hosta do nakładki i prezentacja pomiarów | combat_debug.lua |
 
-W symulacji z prostym modelem ruchu na płaskim terenie przed poprawką (`f877599`) aktor przerywał pościg przy dawnej granicy, a grupa z importu traciła wszystkie miejsca do ataku. Po poprawce dziewięciu przeciwników utrzymało trzy miejsca po oddaleniu się gracza i każdy wykonał co najmniej jedno polecenie ataku. Test mierzy sterowanie NPC. Skuteczność trafień i przebieg animacji wymagają klienta GTA.
+W symulacji z prostym modelem ruchu na płaskim terenie przed poprawką (`f877599`) aktor przerywał pościg przy dawnej granicy, a grupa z importu traciła wszystkie miejsca do ataku. Po poprawce dziewięciu przeciwników utrzymało cztery miejsca po oddaleniu się gracza i każdy wykonał co najmniej jedno polecenie ataku. Test mierzy sterowanie NPC. Skuteczność trafień i przebieg animacji wymagają klienta GTA.
 
 ## Pomiar pętli Lua
 
@@ -95,7 +116,7 @@ Przy 20 NPC czas wzrósł o 0,093 ms. Przy 50 i 100 NPC spadł. Pomiar obejmuje 
 ## Próby wymagające klienta MTA
 
 1. Włącz `/dyomcombatdebug`. Ustaw aktora Legacy z łopatą w Aggressive około 9 m od gracza, z promieniem ataku co najmniej 15 m. Poczekaj na cios przy krawężniku, odejdź i sprawdź wznowienie pościgu bez naprzemiennych obrotów i skoków. Powtórz z kijem oraz piłą w trzech stylach. Dla GUARD sprawdź ponowne wejście gracza na posterunek.
-2. W misji Legacy z dziewięcioma nieuzbrojonymi przeciwnikami oddal się po pierwszym kontakcie, zachowując widoczność i zasięg wykrywania. Przy Auto powinny pozostać trzy miejsca do ataku, jeżeli co najmniej sześciu przeciwników może dosięgnąć celu.
+2. W misji Legacy z dziewięcioma nieuzbrojonymi przeciwnikami oddal się po pierwszym kontakcie, zachowując widoczność i zasięg wykrywania. Przy Auto powinny pozostać cztery miejsca do ataku, jeżeli co najmniej sześciu przeciwników może dosięgnąć celu.
 3. Na docelowym kliencie 1.6 uruchom tę samą misję w Enhanced i Classic. Sprawdź cios przy ścianie i na schodach, zejście z toru piły, serię za sojusznikiem oraz strzał snajpera z 55 m przy promieniu 60 m.
 4. Po zerwaniu kontaktu wzrokowego przejdź za inną przeszkodę. Patrol powinien wrócić na trasę, strażnik na posterunek, a eskorta do gracza. Sprawdź kontynuację celów i sekwencji.
 5. Dla 20, 50 i 100 NPC użyj u hosta `/dyomcombatdebug`. Nagłówek co 2 s podaje p95 czasu klatki i AI, liczbę sprawdzeń linii widzenia na tick oraz całkowity ruch klienta w KiB/s. Nad aktorem widać stan, cel, czas, miejsca i licznik przyjętych zdarzeń piły względem zgłoszonych. Porównaj kilka okien przy tej samej kamerze.

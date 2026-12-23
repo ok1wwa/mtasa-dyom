@@ -86,13 +86,15 @@ for _,w in ipairs({16,17,18,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,3
 end
 
 local p=reset(25,"ASSAULT")
-localPlayer.x=13
+localPlayer.x=23
 W.tick()
 assert(p.forwards and not p.fire)
+localPlayer.x=20
+W.tick()
+assert(not p.forwards)
+untilFire(p)
+assert(not p.forwards and p.aim_weapon)
 localPlayer.x=8
-W.tick()
-assert(p.forwards and not p.fire)
-localPlayer.x=3
 W.tick()
 assert(not p.forwards)
 p.ammo=0
@@ -185,3 +187,75 @@ function wasEventCancelled() return true end
 W.emit("onClientPedDamage",victim,saw,31,3,20)
 assert(victim.hp==93,"a prior cancellation changed this hit")
 print("Headshot immunity and guarded actor scaling remain independent.")
+
+-- Kill Sweet and the two shooters across Grove Street. A weapon's preferred
+-- distance must never prevent an opening shot from a clear position.
+local ranges={[22]=30,[23]=30,[24]=30,[25]=22,[26]=16,[27]=25,
+    [28]=35,[29]=35,[30]=45,[31]=45,[32]=35}
+for w,range in pairs(ranges) do
+    for _,mode in ipairs({"Legacy","ASSAULT"}) do
+        for _,style in ipairs({"balanced","defensive","aggressive","supportive"}) do
+            local gun,opts=reset(w,mode)
+            opts.imported,opts.combatStyle=mode=="Legacy",style
+            localPlayer.x=range+0.1
+            W.tick()
+            assert(gun.forwards and not gun.fire)
+            localPlayer.x=range
+            for i=1,5 do
+                W.tick()
+                assert(not gun.forwards,"charged inside range with "..w)
+                if gun.fire then break end
+            end
+            assert(gun.aim_weapon and gun.fire,"no return fire with "..w)
+        end
+    end
+end
+local function afterShot(style,role,distance)
+    local gun,opts=reset(27,role)
+    localPlayer.x=distance
+    opts.combatStyle=style
+    W.tick()
+    local state=C.engaged[gun]
+    state.kneels=false
+    untilFire(gun)
+    W.tick()
+    return gun,state
+end
+assert(afterShot("aggressive","ASSAULT",10).forwards)
+assert(not afterShot("defensive","ASSAULT",10).forwards)
+assert(not afterShot("balanced","GUARD",20).forwards)
+local gun,state=afterShot("balanced","Legacy",20)
+assert(gun.forwards and state.action=="advance" and not gun.fire)
+W.emit("onClientPlayerWeaponFire",localPlayer,31,20,10,0,0,1,gun,20,0,1)
+W.tick()
+assert(not gun.forwards and state.action~="advance")
+untilFire(gun)
+assert(not gun.forwards)
+localPlayer.x=2
+for i=1,16 do W.tick(); assert(not gun.forwards) end
+
+-- Check voluntary lateral movement and return to shooting between bursts.
+local smg=reset(28,"Legacy")
+localPlayer.x=14
+W.tick()
+state=C.engaged[smg]
+state.kneels=false
+local shifted,resumed=false,false
+for i=1,50 do
+    W.tick()
+    if state.action=="sidestep" then
+        assert(not smg.fire and state.fire.mode=="pause")
+        shifted=true
+    elseif smg.fire and shifted then resumed=true end
+end
+assert(shifted and resumed)
+print("Enhanced firing ranges, spacing, incoming fire and lateral movement passed.")
+local handgun=reset(22,"Legacy")
+localPlayer.x=20
+W.tick()
+C.engaged[handgun].kneels=false
+untilFire(handgun)
+W.tick()
+assert(handgun.aim_weapon and handgun.walk and handgun.forwards and not handgun.fire)
+W.tick()
+assert(handgun.fire and not handgun.forwards)

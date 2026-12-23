@@ -128,7 +128,7 @@ function D.hostile(group, other, fightRivals)
 end
 D.combatModes={"Enhanced","Classic"}
 D.meleeLimits={0,1,2,3,4,5,6}
-D.meleeLabels={[0]="Auto (2 / 3)"}
+D.meleeLabels={[0]="Auto (2-5)"}
 function D.meleeLabel(value) return D.meleeLabels[value] or tostring(value) end
 D.holdRadius = 6
 -- Cone of vision: true when the point (tx,ty) lies inside the cone in front of an actor at (ax,ay) facing rotation rz.
