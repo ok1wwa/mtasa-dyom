@@ -1,6 +1,6 @@
 # DYOM 0.9.7 — walka aktorów
 
-[Plan źródłowy](DYOM-0.9.7-Combat-AI.pdf) · [Instrukcja po angielsku](../GUIDE.md#combat-ai)
+[Plan źródłowy](DYOM-0.9.7-Combat-AI.pdf) · [Audyt 68 punktów planu](Combat-AI-0.9.7-audyt.md) · [Instrukcja po angielsku](../GUIDE.md#combat-ai)
 
 ## Jak włączyć i porównać tryby
 
@@ -38,7 +38,7 @@ texlua tests/lua51_limits.lua
 lua5.1 tests/combat_benchmark.lua
 ```
 
-W środowisku testowym uruchomiono cały zestaw także przez `texlua`. Spośród 103 skryptów 100 przeszło, trzy pominęły próby z powodu braku powyższych plików. Były to `legacy_import.lua`, `legacy_leave_route.lua` i `legacy_passengers.lua`. Test tłumaczenia danych Legacy w `follower_vehicles.lua` przeszedł na danych syntetycznych. Sprawdzono składnię Lua 5.1, limity 143 skryptów z manifestu, pięć manifestów XML i jeden plik JSON.
+W środowisku testowym uruchomiono cały zestaw także przez `texlua`. Spośród 105 skryptów 102 przeszły, trzy pominęły próby z powodu braku powyższych plików. Były to `legacy_import.lua`, `legacy_leave_route.lua` i `legacy_passengers.lua`. Test tłumaczenia danych Legacy w `combat_legacy.lua` i `follower_vehicles.lua` przeszedł na danych syntetycznych. Sprawdzono składnię Lua 5.1, limity 143 skryptów z manifestu, pięć manifestów XML i jeden plik JSON.
 
 Na lokalnie zbudowanym serwerze Linux MTA 1.7-custom x64 zasób `dyom_mta` uzyskał stan RUNNING. Polecenie `restart dyom_mta` zakończyło się pomyślnie, dziennik skryptów pozostał pusty. W konfiguracji testowej pozostawiono domyślne uprawnienia ACL i interwał synchronizacji 400 ms.
 
@@ -46,6 +46,8 @@ Na lokalnie zbudowanym serwerze Linux MTA 1.7-custom x64 zasób `dyom_mta` uzysk
 | --- | --- |
 | 20 prób na broń, zasięg, brak amunicji, uniknięcie piły, odporność na powtórne naliczenie obrażeń | combat_weapons.lua |
 | 10 na 10, trzy frakcje i neutralny NPC, pięć pił i dwóch graczy, powrót do zadań, osłony i morale | combat_groups.lua |
+| Rozsunięcie pierwszych ciosów, utrata widoczności, walka zza osłony, granice alarmu i wznowienie zadań | combat_review.lua |
+| Flagi aktorów importowanych z DYOM 8.1 i profile ich broni | combat_legacy.lua |
 | Tryby misji, styl aktora, zapis i przekazanie ustawień do gry | combat_settings.lua, editor_actor_panel.lua, classic_menu.lua, actor_pickup.lua |
 | 30 aktorów i czterech graczy, wyjście gościa, pojedyncze naliczenie trafienia, kolejność pakietów | host_sync.lua, coop_runtime.lua, combat_packets.lua |
 | Dostęp hosta do nakładki i prezentacja pomiarów | combat_debug.lua |
@@ -56,11 +58,13 @@ Bazą jest `f609f55` z main. Użyto tych samych plików `tests/combat_benchmark.
 
 | NPC | main p95 | Enhanced p95 | main LOS | Enhanced LOS |
 | ---: | ---: | ---: | ---: | ---: |
-| 20 | 0,759 ms | 1,045 ms | 97,1 | 42,2 |
-| 50 | 2,729 ms | 2,063 ms | 308,9 | 95,6 |
-| 100 | 13,637 ms | 4,630 ms | 677,4 | 189,7 |
+| 20 | 0,806 ms | 0,899 ms | 97,1 | 42,2 |
+| 50 | 3,283 ms | 2,315 ms | 308,9 | 95,6 |
+| 100 | 9,173 ms | 4,606 ms | 677,4 | 189,7 |
 
-Przy 20 NPC czas wzrósł o 0,286 ms. Przy 50 i 100 NPC spadł. Pomiar obejmuje kod Lua z symulacją funkcji silnika. Test nie mierzy czasu renderowania, kosztu kolizji w GTA ani rzeczywistej przepustowości sieci. W tym scenariuszu nie było zgłoszeń o widoczności graczy.
+Porównanie można powtórzyć z katalogu głównego repozytorium poleceniem `python3 tests/compare_combat.py > wyniki.csv`. Skrypt pobiera pliki wersji bazowej z lokalnej historii Git. Wymaga programu `lua5.1` w PATH lub bezwzględnej ścieżki do niego w zmiennej `LUA`.
+
+Przy 20 NPC czas wzrósł o 0,093 ms. Przy 50 i 100 NPC spadł. Pomiar obejmuje kod Lua z symulacją funkcji silnika. Test nie mierzy czasu renderowania, kosztu kolizji w GTA ani rzeczywistej przepustowości sieci. W tym scenariuszu nie było zgłoszeń o widoczności graczy.
 
 ## Próby wymagające klienta MTA
 

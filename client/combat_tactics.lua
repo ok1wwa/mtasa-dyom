@@ -112,22 +112,27 @@ end
 
 -- Detection and attack commands are specific to the current target and weapon.
 -- A switch cannot cancel the recovery time of a completed attack.
-function C.engage(ped,st,target,weapon,now)
-    if target~=st.target or weapon~=st.weapon then
+function C.engage(ped,st,target,weapon,now,keepCover)
+    local leavingCover=st.hidden and not keepCover and st.hidden~=target
+    st.hidden=keepCover and (st.target or st.hidden) or nil
+    if target~=st.target or weapon~=st.weapon or leavingCover then
         if st.saw=="active" then rest(st,now) end
-        if st.saw~="rest" or weapon~=9 then st.saw=nil end
+        -- A brief loss of sight clears the target and weapon. Reacquiring
+        -- one must still leave a full windup after the previous recovery.
+        st.saw=weapon==9 and st.enhanced and now<(st.cooldown or 0) and "rest" or nil
         st.nextSwing=st.saw=="rest" and st.cooldown or nil
         st.hit,st.triedBlock=nil,nil
         st.target,st.weapon,st.since=target,weapon,now
         st.readyAt=target and st.enhanced and now+rnd(300,800) or nil
         st.fire,st.punch,st.entered,st.rushUntil,st.blocked,st.step=nil,nil,nil,nil,nil,nil
         st.action,st.slot,st.closing=nil,nil,nil
-        if not target or weapon<16 then
+        if not keepCover and (leavingCover or not target or weapon<16) then
             st.cover,st.coverWanted,st.expose,st.coverTrip=nil,nil,nil,nil
             C.release(ped)
         end
     end
-    C.engaged[ped]=target and st or nil
+    -- Keep hidden actors in the cleanup pass for interrupted tasks.
+    C.engaged[ped]=(target or st.hidden) and st or nil
 end
 -- "crouch" toggles ducking (press one frame, release). MTA peds are fragile here (mtasa-blue #488): the duck
 -- is aborted when aim is pressed while GTA is still ducking, and a press held too long stands them up again.
@@ -394,9 +399,8 @@ function C.melee(ped,st,x,y,z,tx,ty,tz,opts)
     end
     if st.enhanced and not st.entered then
         st.entered=now
-        local delay=p.windup and roll(p.windup) or rnd(400,800)
-        local stagger=st.slot==2 and 0.5 or st.slot==3 and 1/3 or 0
-        st.nextSwing=max(st.cooldown or 0,st.readyAt or 0,now+delay+stagger*roll(p.swing or p.active))
+        local delay=opts.opening or (p.windup and roll(p.windup) or rnd(400,800))
+        st.nextSwing=max(st.cooldown or 0,st.readyAt or 0,now+delay)
         if p.windup then st.saw="windup" end
     end
     if st.saw=="windup" then
@@ -455,7 +459,7 @@ function C.coverValid(ped, c, tx, ty, tz)
     return C.clearPath(ped, c[1], c[2], c[3] + 1.55, tx, ty, tz + 0.4)
 end
 
-local function evaluateSpot(ped, cx, cy, gz, tx, ty, tz)
+local function evaluateSpot(ped, cx, cy, gz, tx, ty, tz, available)
     if C.clearPath(ped, cx, cy, gz + 0.65, tx, ty, tz + 0.4) then return nil end
     if C.clearPath(ped, cx, cy, gz + 1.55, tx, ty, tz + 0.4) then return { cx, cy, gz }, 0 end
     -- full cover: look for a spot beside it from which the target can be shot
@@ -466,7 +470,7 @@ local function evaluateSpot(ped, cx, cy, gz, tx, ty, tz)
     for _, off in ipairs(PEEK_OFFSETS) do
         local px, py = cx + ux * off, cy + uy * off
         local pgz = getGroundPosition(px, py, gz + 1.5)
-        if pgz and abs(pgz - gz) < 0.6
+        if pgz and abs(pgz - gz) < 0.6 and available(px,py)
             and C.clearPath(ped, cx, cy, gz + 1, px, py, pgz + 1)
             and C.clearPath(ped, px, py, pgz + 1.55, tx, ty, tz + 0.4) then
             return { cx, cy, gz, peek = { px, py, pgz } }, 1.5
@@ -532,7 +536,7 @@ function C.findCover(ped, x, y, z, tx, ty, tz, home, radius, avoid)
                     local gz = getGroundPosition(cx, cy, z + 1.5)
                     if gz and abs(gz - (z - 1)) < 0.8
                         and C.clearPath(ped, x, y, z, cx, cy, gz + 1) then
-                        local spot, penalty = evaluateSpot(ped, cx, cy, gz, tx, ty, tz)
+                        local spot, penalty = evaluateSpot(ped, cx, cy, gz, tx, ty, tz, available)
                         if spot then
                             -- editor objects are deliberate cover: favour them, nearest first
                             local score = dist2(x, y, cx, cy) * 0.5 + penalty - 3
@@ -558,7 +562,7 @@ function C.findCover(ped, x, y, z, tx, ty, tz, home, radius, avoid)
                 local gz = getGroundPosition(cx, cy, z + 1.5)
                 if gz and abs(gz - (z - 1)) < 0.8
                     and C.clearPath(ped, x, y, z, cx, cy, gz + 1) then
-                    local spot, penalty = evaluateSpot(ped, cx, cy, gz, tx, ty, tz)
+                    local spot, penalty = evaluateSpot(ped, cx, cy, gz, tx, ty, tz, available)
                     if spot then
                         -- prefer spots that do not bring us closer to the enemy
                         local score = max(0, base - dist2(cx, cy, tx, ty)) + penalty
@@ -944,6 +948,35 @@ addEventHandler("onClientElementDestroy", root, function()
     if C.hurt[source] then C.hurt[source] = nil end
 end)
 
+-- Share the initial reaction among simultaneous arrivals. Independent
+-- delays plus a fractional offset can round back onto the very same tick.
+local function stagger(queue,now)
+    local arrivals={}
+    local delay=0
+    for _,j in ipairs(queue) do
+        local st=j.state
+        if st.slot and not st.entered and not st.saw and j.distance<=C.MELEE_REACH then
+            arrivals[#arrivals+1]=j
+            delay=max(delay,(st.readyAt or now)-now)
+        end
+    end
+    if #arrivals<2 then return end
+    table.sort(arrivals,function(a,b) return a.state.slot<b.state.slot end)
+    local first=C.profile(arrivals[1].weapon)
+    delay=max(200*math.ceil(delay/200),roll(first.windup or {400,800}))
+    local taken={}
+    for i,j in ipairs(arrivals) do
+        local offset=0
+        if i>1 then
+            local interval=roll(C.profile(j.weapon).swing)
+            offset=200*math.floor(interval/i/200+0.5)
+        end
+        local at=max(delay+offset,200*math.ceil(((j.state.cooldown or now)-now)/200))
+        while taken[at] do at=at+200 end
+        j.opening,taken[at]=at,true
+    end
+end
+
 -- Group by victim only after all targets are known, so iteration order never
 -- lets a distant attacker displace a closer one. Keep a live swing stable.
 function C.allocate(jobs,now)
@@ -972,19 +1005,27 @@ function C.allocate(jobs,now)
             if a.priority==b.priority then return a.order<b.order end
             return a.priority<b.priority
         end)
-        local saw=false
+        local saw
         for i,j in ipairs(queue) do
             local st=j.state
             if #slots<limit and (j.weapon~=9 or not saw) then
                 slots[#slots+1]=j.ped
                 st.slot=#slots
-                if j.weapon==9 then saw=true end
+                if j.weapon==9 then saw=j end
             else
                 if st.saw=="active" or st.saw=="windup" then rest(st,now) end
                 st.slot,st.entered=nil,nil
                 j.wait=i
             end
         end
+        -- Admission is by distance. Once admitted, give the only saw the
+        -- first beat so that staggering never extends its warning phase.
+        if saw and saw.state.slot~=1 and saw.distance<=C.MELEE_REACH then
+            local index=saw.state.slot
+            slots[1],slots[index]=slots[index],slots[1]
+            saw.state.slot,queue[1].state.slot=1,index
+        end
+        if #slots>1 then stagger(queue,now) end
     end
 end
 

@@ -174,6 +174,7 @@ assert(not st.retreat and not st.action)
 reset(6)
 p=W.ped("enemy1",0,0,31,"ASSAULT")
 W.blocker={kind="ped"}
+local probe,coverValid,findCover=C.probe,C.coverValid,C.findCover
 C.probe=function() return false end
 W.tick()
 st=C.engaged[p]
@@ -192,6 +193,7 @@ assert(calls==1 and st.cover[1]==3 and C.claims[p][1]==3 and not C.takeBudget())
 localPlayer.hp=0
 W.tick()
 assert(not C.claims[p])
+C.probe,C.coverValid,C.findCover=probe,coverValid,findCover
 print("Combat factions, target memory, slots, assignments, task recovery, morale and cover passed.")
 
 -- A mover shortens a teammate's existing pause only once. An empty clip

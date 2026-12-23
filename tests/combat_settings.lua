@@ -1,4 +1,4 @@
-dofile("tests/support/coop_server.lua")
+local _,_,timers=dofile("tests/support/coop_server.lua")
 utf8=utf8 or {len=string.len}
 local m={name="Combat",start={},peds={{group="enemy1",behaviour="GUARD"}},objectives={{type="countdown",seconds=10}}}
 local saved=assert(DyomCore.clean(m))
@@ -14,3 +14,24 @@ assert(saved.combatMode=="Enhanced" and saved.meleeLimit==0)
 m.peds[1].combatStyle="arbitrary"
 assert(not DyomCore.clean(m))
 print("Combat mission settings and actor overrides round-trip through server validation.")
+
+-- The server's fallback for displaced guards must agree with the client's
+-- permission to cover the player beyond the editor position.
+local host,ped={},{}
+local data={x=0,y=0,group="friend",behaviour="ALLY_HOLD",combatStyle="supportive"}
+local mission={peds={ped},m={peds={data}},groupNow={},actorActions={},alerted={}}
+DyomCore.running[host]=mission
+function isElementAttached() return false end
+function getElementPosition() return 20,0,1 end
+local snaps=0
+function setElementPosition() snaps=snaps+1 end
+function setElementVelocity() end
+timers[150]()
+assert(snaps==0,"supportive hold ally teleported away from player")
+mission.m.combatMode="Classic"
+timers[150]()
+assert(snaps==1)
+mission.m.combatMode,data.combatStyle="Enhanced","balanced"
+timers[150]()
+assert(snaps==2)
+print("Server post enforcement honours Enhanced support and Classic hold.")

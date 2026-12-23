@@ -9,7 +9,7 @@
 local D = DyomOptions
 local C = DyomCombat
 local retaliation=setmetatable({},{__mode="k"})
-local sound=setmetatable({},{__mode="k"})
+local observations=setmetatable({},{__mode="k"})
 local alertUntil = setmetatable({},{__mode="k"})
 local alarmState = setmetatable({},{__mode="k"})
 local states = {}
@@ -64,9 +64,11 @@ local function serverTarget(ped)
 end
 local jumped = setmetatable({},{__mode="k"})        -- [ped] = id of the jump step already performed
 local routeBroken = setmetatable({},{__mode="k"})   -- [ped] = true once a route-first actor broke off its route / animation
-function dyomProvokePed(ped,player)
+function dyomProvokePed(ped,player,indirect)
     if isElement(ped) and isElement(player) and getElementType(player) == "player" then
-        provoked[ped] = {by=player,untilT=getTickCount()+PROVOKE_MS}
+        local now=getTickCount()
+        provoked[ped] = {by=player,untilT=now+PROVOKE_MS}
+        if not indirect then retaliation[ped]=provoked[ped] end
         local ai = getElementData(ped,"dyom:ai")
         if type(ai) == "table" and ai.routeFirst and not routeBroken[ped] then
             -- shot at: it stops its route or animation now (the server ends an action sequence)
@@ -105,8 +107,8 @@ addEventHandler("onClientPlayerWeaponFire",root,function(weapon)
             and getElementDimension(ped) == dim and getElementInterior(ped) == int then
             local px,py,pz = getElementPosition(ped)
             if getDistanceBetweenPoints3D(x,y,z,px,py,pz) <= radius then
-                sound[ped]={at=now,point={x,y,z}}
-                dyomProvokePed(ped,player)
+                observations[ped]={at=now,point={x,y,z}}
+                dyomProvokePed(ped,player,true)
             end
         end
     end
@@ -117,11 +119,18 @@ local function callFriends(ped,group,x,y,z,player,peds)
     local now = getTickCount()
     if now-(calledAt[ped] or 0) < 2000 then return end
     calledAt[ped] = now
+    local report={at=now,point={getElementPosition(player)}}
     for _,other in ipairs(peds) do
-        if other ~= ped and not provoked[other] and getElementData(other,"dyom:group") == group and isElementSyncer(other)
-            and not isPedDead(other) and getElementDimension(other) == getElementDimension(ped) then
+        if other ~= ped and getElementData(other,"dyom:group") == group and isElementSyncer(other)
+            and not isPedDead(other) and getElementDimension(other) == getElementDimension(ped)
+            and getElementInterior(other)==getElementInterior(ped) then
             local ox,oy,oz = getElementPosition(other)
-            if getDistanceBetweenPoints3D(x,y,z,ox,oy,oz) <= 15 then dyomProvokePed(other,player) end
+            if getDistanceBetweenPoints3D(x,y,z,ox,oy,oz) <= 15 then
+                -- Freeze a witnessed location. Never resolve a reported
+                -- position from the player's element on a later tick.
+                observations[other]=report
+                if not provoked[other] then dyomProvokePed(other,player,true) end
+            end
         end
     end
 end
@@ -462,7 +471,13 @@ local function prepareJob(ped,group,ai,task,target,st,frame)
     local weapon=target and getPedWeapon(ped) or 0
     local armed=target and C.isGun(weapon,getPedTotalAmmo(ped))
     if not armed and weapon>=16 then weapon=0 end
-    C.engage(ped,st,target,weapon,now)
+    -- A wall deliberately breaks sight while ducking behind it. Keep
+    -- only the claimed exit and the observation made before hiding.
+    local previous=st.target or st.hidden
+    local keepCover=enhanced and not target and st.cover and st.cover.peek
+        and now-st.lastSeen<st.style.memory and isElement(previous) and not isPedDead(previous)
+        and not getElementData(previous,"dyom:incapacitated")
+    C.engage(ped,st,target,weapon,now,keepCover)
     st.action=nil
     local j={ped=ped,state=st,group=group,role=mode,ai=ai,task=task,target=target,weapon=weapon,
         melee=target and not armed,attackRadius=ai.attackRadius or D.attackRadius.default,glued=isElementAttached(ped)}
@@ -556,7 +571,7 @@ local function fight(j,frame)
     if j.wait then return C.circle(j) end
     if j.melee then
         if j.canReach then
-            C.melee(ped,st,x,y,z,tx,ty,tz,{stay=j.glued})
+            C.melee(ped,st,x,y,z,tx,ty,tz,{stay=j.glued,opening=j.opening})
         else
             st.action,st.entered="hold",nil
             C.crouch(ped,false)
@@ -616,9 +631,21 @@ local function resume(j,now)
         crouch(ped,true)
         return
     end
+    if st.hidden and st.cover and not j.glued then
+        local peek=st.cover.peek
+        st.action="peek"
+        if st.expose and not st.expose.out and now<st.expose.untilT then
+            crouch(ped,st.expose.duck)
+        elseif getDistanceBetweenPoints2D(x,y,peek[1],peek[2])>0.6 then
+            crouch(ped,false)
+            C.moveTo(ped,st,x,y,peek[1],peek[2],true,false)
+        end
+        return
+    end
     if mode~="Legacy" and point and now-st.lastSeen<st.style.memory then
         st.action="search"
-        if not j.glued and (mode=="ASSAULT" or (st.enhanced and mode=="PATROL"))
+        local sniper=st.enhanced and C.profile(getPedWeapon(ped)).fixed
+        if not j.glued and not sniper and (mode=="ASSAULT" or (st.enhanced and mode=="PATROL"))
             and getDistanceBetweenPoints2D(x,y,point[1],point[2])>2 then
             crouch(ped,false)
             C.moveTo(ped,st,x,y,point[1],point[2],false,false)
@@ -720,7 +747,10 @@ setTimer(function()
                         or getElementDimension(other)~=dimension or getElementInterior(other)~=interior then return end
                     local tx,ty,tz = getElementPosition(other)
                     local distance = getDistanceBetweenPoints3D(x,y,z,tx,ty,tz)
-                    if distance<=attackRadius and distance<best then target,best=other,distance end
+                    if distance<=attackRadius and distance<best
+                        and C.lineOfFire(vehicle,other,x,y,z+0.7,tx,ty,tz+0.7) then
+                        target,best=other,distance
+                    end
                 end
                 if D.enemy(group) then
                     consider(lead)
@@ -735,7 +765,6 @@ setTimer(function()
             setPedDoingGangDriveby(ped,target~=nil)
             if target then
                 local tx,ty,tz=getElementPosition(target)
-                local clear=C.lineOfFire(vehicle,target,x,y,z+0.7,tx,ty,tz+0.7)
                 local matrix=getElementMatrix(vehicle)
                 local side=matrix and ((tx-x)*matrix[1][1]+(ty-y)*matrix[1][2]) or 0
                 local aim=dyomDrivebyAim(ped,vehicle,target,best,x,y,tx,ty,tz)
@@ -743,7 +772,7 @@ setTimer(function()
                 setPedControlState(ped,"aim_weapon",true)
                 setPedControlState(ped,"vehicle_look_left",side<0)
                 setPedControlState(ped,"vehicle_look_right",side>=0)
-                setPedControlState(ped,"vehicle_fire",clear and aim.fire)
+                setPedControlState(ped,"vehicle_fire",aim.fire)
             else
                 dyomDrivebyAim(ped)
                 setPedControlState(ped,"aim_weapon",false)
@@ -882,6 +911,10 @@ setTimer(function()
             end
             local target,best=nil,math.huge
             local assigned=serverTarget(ped)
+            local attacker=enhanced and retaliation[ped]
+            if attacker and frame.now>=attacker.untilT then retaliation[ped],attacker=nil,nil end
+            local direct=attacker
+            if not enhanced then direct=anger end
             local function considerPlayer(other)
                 if not isElement(other) or isPedDead(other) or getElementData(other,"dyom:incapacitated")
                     or getElementDimension(other)~=dimension or getElementInterior(other)~=interior
@@ -909,7 +942,7 @@ setTimer(function()
                     triggerServerEvent("dyom:actorNoticed",resourceRoot,ped)
                 end
                 reportSaw(ped,other)
-                local rank=anger and anger.by==other and d*0.5 or d
+                local rank=direct and direct.by==other and d*0.5 or d
                 if chosen or (rank<best and (not assigned or target~=assigned)) then
                     target,best=other,rank
                 end
@@ -921,9 +954,10 @@ setTimer(function()
                 end
             end
 
+            -- Honour the server's pick among visible players. When weighing
+            -- that player against NPCs, apply the same shooter load to both.
+            if enhanced and target then best=best+2*(frame.load[target] or 0) end
             local current=enhanced and frame.npc[st.target]
-            local attacker=enhanced and retaliation[ped]
-            if attacker and frame.now>=attacker.untilT then retaliation[ped],attacker=nil,nil end
             local previous
             local function considerNPC(row)
                 local other=row.ped
@@ -957,10 +991,10 @@ setTimer(function()
             end
             -- Only observations and the position of an audible shot enter memory.
             -- An assignment alone never reveals where a hidden player moved.
-            local heard=sound[ped]
-            if not target and enhanced and heard and (not st.lastSeen or heard.at>st.lastSeen)
+            local report=observations[ped]
+            if not target and enhanced and report and (not st.lastSeen or report.at>st.lastSeen)
                 and (not ai.routeFirst or routeBroken[ped]) then
-                st.lastSeen,st.lastPosition=heard.at,heard.point
+                st.lastSeen,st.lastPosition=report.at,report.point
             end
             prepareJob(ped,group,ai,task,target,st,frame)
         end

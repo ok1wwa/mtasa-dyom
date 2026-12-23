@@ -174,3 +174,14 @@ W.now=W.now+250
 W.emit("onClientPedDamage",victim,localPlayer,9,3,10)
 assert(packets==2)
 print("Partner saw filter shares its verdict with the damage relay.")
+
+-- Immunity and guarded health are both manual damage handlers. A previous
+-- cancelled event must neither suppress the next hit nor revive an immune one.
+victim.remote=false
+victim["dyom:headshot"],victim["dyom:guarded"],victim.hp="immune",true,100
+assert(W.emit("onClientPedDamage",victim,saw,31,9,20))
+assert(victim.hp==100,"immune headshot leaked into guarded damage")
+function wasEventCancelled() return true end
+W.emit("onClientPedDamage",victim,saw,31,3,20)
+assert(victim.hp==93,"a prior cancellation changed this hit")
+print("Headshot immunity and guarded actor scaling remain independent.")

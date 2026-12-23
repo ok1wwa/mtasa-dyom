@@ -851,7 +851,11 @@ setTimer(function()
                 end
                 -- (not an actor glued to a vehicle: it goes where the vehicle goes, and putting it back by its
                 -- editor position made it jump between there and the vehicle several times a second)
-                if (data.behaviour == "GUARD" or data.behaviour == "ALLY_HOLD")
+                -- A supportive ally may be covering the player far from its
+                -- post. The host walks it back when combat ends.
+                local support = data.behaviour == "ALLY_HOLD" and data.combatStyle == "supportive"
+                    and mission.m.combatMode ~= "Classic"
+                if (data.behaviour == "GUARD" or (data.behaviour == "ALLY_HOLD" and not support))
                     and isElement(actor) and not isPedDead(actor) and not isPedInVehicle(actor)
                     and not isElementAttached(actor) and not mission.actorActions[actor] then
                     local x,y,z = getElementPosition(actor)

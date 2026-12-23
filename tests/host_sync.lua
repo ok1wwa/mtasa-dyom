@@ -155,3 +155,18 @@ table.remove(mission.members,1)
 timers[500]()
 for _,p in ipairs(squad) do assert(p.owner==host) end
 print("30 actors, four players, balanced assignments and guest disconnect passed.")
+
+-- A partner that used to own a ped cannot queue delayed sightings or
+-- handovers. Out of proximity range, only the host's reports create a target.
+local scout={x=35,kind="ped",owner=host,["dyom:group"]="enemy",["dyom:ai"]={attackRadius=40}}
+getElementsByType=function() return {scout} end
+client,source=guest,resourceRoot
+events["dyom:pedSaw"]({scout,host})
+events["dyom:pedHandover"](scout,host)
+timers[500]()
+assert(not scout["dyom:target"])
+client=host
+events["dyom:pedSaw"]({scout,host})
+timers[500]()
+assert(scout["dyom:target"]==host)
+print("Late sightings and handovers from a non-owner are ignored.")
