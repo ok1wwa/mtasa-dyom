@@ -186,7 +186,7 @@ W.objectiveDescriptions = {
     photoDeadActor="A player must photograph the marked actor's body within the chosen range. Provide a camera in the mission.",
     stalkActor="Follow the actor for the required time. Stay between the distance limits to avoid being spotted or losing the target.",
     approach="The team must get close to the selected actor. Set the radius to decide how close everyone needs to be.",
-    board="Send an actor to a specific vehicle seat. The actor can walk, run or sprint to the door, or enter instantly.",
+    board="Send an actor to a specific vehicle seat. Disable Wait for actor to enter to start the next objective while the actor approaches.",
     dialogue="Show a line of dialogue above the selected actor's head. Set how long the line stays visible.",
     actorTask="Tell an actor to move, patrol, hold position or pursue the player by vehicle. You can also clear the current task.",
     actorAnimation="Play an animation on the selected actor for a set time. Enable looping to repeat the animation during that time.",
@@ -195,7 +195,7 @@ W.objectiveDescriptions = {
     photo="A player must photograph the marked vehicle from within camera range. Provide a camera in the mission.",
     stalkVehicle="Follow the vehicle for the required time. Getting too close or falling too far behind raises suspicion.",
     modifyVehicle="Change the vehicle's integrity, paintjob, door locks or engine state. You can leave individual settings unchanged.",
-    vehicleRoute="Start or stop a vehicle driving along a route. You can set its speed and loop the route while the mission continues.",
+    vehicleRoute="Start or stop a vehicle driving along a route. Record a drive with Carrec Path or draw the route with the free camera.",
     glue="Attach a player to a vehicle or release them. You can set the player's position, play an animation and lock controls.",
     race="Race through checkpoints on a recorded course. Choose rival drivers, the number of laps and the required finishing place.",
 

@@ -1607,7 +1607,7 @@ function editObjective(index, draft, pending)
             draft = {}
             for key,value in pairs(row) do draft[key] = value end
         end
-        cameraAction = {label="Draw route (free camera)",run=function(values)
+        local function startRoute(values,recordDrive)
             if values.routeAction ~= "drive" then return false,"Set the action to drive first." end
             local car = M.vehicles[values.target]
             if not car then return false,("Vehicle ID %d does not exist."):format(values.target or 0) end
@@ -1617,21 +1617,33 @@ function editObjective(index, draft, pending)
             return true,nil,function()
                 layout.setVisible(false)
                 showCursor(false)
-                local started = DyomVehicleDraw.draw(draft,car,("Objective %d route"):format(i),function(changes)
+                local label = ("Objective %d route"):format(i)
+                local function done(changes)
                     if changes then
                         markChanged()
                         for key,value in pairs(changes) do draft[key] = value end
                     end
                     showEditor(pending ~= nil)
                     reopen()
-                end)
+                end
+                local started
+                if recordDrive then
+                    started = dyomStartVehicleRecord(dyomObjectiveRecordingSpec(car),
+                        {label=label,owner=car,loop=draft.routeLoop,scale=draft.routeScale},function(encoded)
+                            done(encoded and {routeRec=encoded,routePoints="",drivePath=DyomCarrec.summaryWaypoints(encoded)})
+                        end)
+                else
+                    started = DyomVehicleDraw.draw(draft,car,label,done)
+                end
                 if not started then
                     showEditor(pending ~= nil)
                     say("Finish the current camera or route tool first.")
                     reopen()
                 end
             end
-        end}
+        end
+        cameraAction = {label="Draw route (free camera)",run=function(values) return startRoute(values,false) end,
+            second={label="Carrec Path",run=function(values) return startRoute(values,true) end}}
     end
     if row.type == "picture" then
         cameraAction = {label="Preview picture",run=function(values)

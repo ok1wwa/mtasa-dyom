@@ -9,7 +9,7 @@ local s={dim=0,enteredVehicles={},assignedCars={},player=host,followBoard={},fol
 DyomCore.running[host]=s
 function getTickCount() return now end
 function getElementData(e,k) return e[k] end
-function setElementData(e,k,v) e[k]=v end
+function setElementData(e,k,v) e[k]=v; return true end
 function removeElementData(e,k) e[k]=nil end
 function getElementPosition(e) return e.x or 0,e.y or 0,0 end
 function setElementPosition(e,x,y) e.x,e.y=x,y end
@@ -256,3 +256,25 @@ assert(run.idx==2 and car["dyom:boarding"] and npc["dyom:board"].speed=="walk")
 checkEntry(timers[150],car,npc,1,"RHS")
 assert(run.idx==3 and not car["dyom:boarding"])
 print("Enemy boarding in Legacy and standard missions passed.")
+
+-- A background driver keeps the seat even when Drive route starts immediately.
+assert(board.waitForBoarding==true)
+local async={type="board"}
+assert(DyomOptions.apply(DyomOptions.objective("board"),
+    {target=1,vehicle=1,seat=0,entrySpeed="sprint",waitForBoarding=false},async))
+assert(async.waitForBoarding==false)
+mission.objectives[4]=async
+mission.objectives[5]={type="vehicleRoute",target=1,routeAction="drive",drivePath="10,0,0;20,0,0",routeSpeed=30,timeLimit=0}
+mission.objectives[6]={type="countdown",timeLimit=0,seconds=10}
+car,ratios,states={},{},{}
+local runner=atSeat(0)
+run.vehs,run.peds={car},{runner}
+DyomCore.advance(owner)
+assert(run.idx==5 and not car[0] and runner["dyom:board"].speed=="sprint")
+assert(car["dyom:boarding"] and not run.vehicleRoutes[car])
+timers[150]()
+assert(run.idx==6)
+checkEntry(poll,car,runner,0,"LHS")
+assert(run.idx==6 and not runner["dyom:board"] and not car["dyom:boarding"])
+assert(run.vehicleRoutes[car] and not run.routeDrivers[car])
+print("Background boarding and deferred route driver passed.")

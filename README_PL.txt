@@ -554,6 +554,12 @@ Trasy aktorów i pojazdów
   Podpięcie lub odpięcie naczepy jest zapamiętywane w punkcie kontrolnym.
 - W Actors ustaw Patrol i wybierz Patrol waypoints. W Vehicles wybierz
   Record vehicle route albo Draw route (freecam), aby przygotować trasę.
+- W Objectives → Vehicles → Drive route wybierz pojazd i akcję Drive.
+  Carrec Path pozwala nagrać przejazd. R rozpoczyna lub wstrzymuje nagranie,
+  Enter je kończy. Zatwierdź trasę przyciskiem Apply changes.
+- W Enter vehicle dla aktora wyłącz Wait for actor to enter, aby kolejny
+  cel rozpoczął się już podczas podejścia do pojazdu. Domyślnie misja
+  czeka, aż aktor zajmie miejsce.
 - W Objectives dodaj Sequence dla aktora albo Drive route dla pojazdu,
   wybierz identyfikator celu i użyj Place waypoints. Cel uruchamia trasę
   i przepuszcza misję dalej. Kolejny Drive route z akcją Stop kończy jazdę.

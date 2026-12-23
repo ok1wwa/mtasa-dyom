@@ -417,14 +417,8 @@ end
 
 -- Recorded vehicle routes and the vehicle workshop, shared by the inspector window and the classic menu.
 -- fail(message) reports a problem; on success the form is closed (without its cancel action).
-function dyomInspectorRecordRoute(title,row,result,isRouteObj,onApply,fail)
- if not (C and dyomStartVehicleRecord) then return fail("Route recording is not available.") end
- local spec
- if isRouteObj then
-  if result.routeAction == "stop" then return fail("Set Action to Drive before recording a route.") end
-  local car = dyomGetTrackedVehicle and dyomGetTrackedVehicle(result.target)
-  if not car then return fail("Place Vehicle ID " .. tostring(result.target) .. " first.") end
-  spec = {
+function dyomObjectiveRecordingSpec(car)
+  local spec = {
    model=car.model, customModel=car.customModel, x=car.x, y=car.y, z=car.z, rot=car.rot,
    interior=car.interior, paintPrimary=car.paintPrimary,
    paintSecondary=car.paintSecondary, paintjob=car.paintjob, rims=car.rims,
@@ -435,6 +429,17 @@ function dyomInspectorRecordRoute(title,row,result,isRouteObj,onApply,fail)
   if prevInfo and prevInfo.finish then
    spec.x,spec.y,spec.z,spec.rot = prevInfo.finish[2],prevInfo.finish[3],prevInfo.finish[4],prevInfo.finish[7]
   end
+  return spec
+end
+
+function dyomInspectorRecordRoute(title,row,result,isRouteObj,onApply,fail)
+ if not (C and dyomStartVehicleRecord) then return fail("Route recording is not available.") end
+ local spec
+ if isRouteObj then
+  if result.routeAction == "stop" then return fail("Set Action to Drive before recording a route.") end
+  local car = dyomGetTrackedVehicle and dyomGetTrackedVehicle(result.target)
+  if not car then return fail("Place Vehicle ID " .. tostring(result.target) .. " first.") end
+  spec = dyomObjectiveRecordingSpec(car)
  else
   spec = {
    model=result.model or row.model, x=result.x or row.x, y=result.y or row.y,
@@ -993,7 +998,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    local shots = info.shots > 0 and (" | Shots: %d"):format(info.shots) or ""
    guiSetText(status,("Recorded route: %.1fs (%d frames, %.0fm)%s"):format(info.duration,info.frames,info.distance,shots))
   else
-   guiSetText(status,"No recorded route. Click Record route to drive & capture a path.")
+   guiSetText(status,isRouteObj and "Use Carrec Path to record a drive or draw a route." or "No recorded route. Click Record route to drive & capture a path.")
   end
  end
  local save = guiCreateButton(13,h-37,cameraPreview and 108 or 125,25,"Apply changes",false,frame)
