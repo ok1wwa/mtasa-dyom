@@ -33,18 +33,20 @@ for model,raw in pairs({[520]=jet,[425]=hunter,[447]=sea}) do
     now=now+2000
     timers[50]()
     timers[250]()
-    assert(#calls==0)
+    assert(#calls==0 and not C.completedLap(vehicle))
     vehicle["dyom:boarding"]=nil
     source=vehicle
     events.onElementDataChange("dyom:boarding",true,nil)
     now=now+500
     timers[50]()
     timers[50]()
+    assert(not C.completedLap(vehicle))
     assert(#calls==(model==447 and 1 or 2))
     assert(calls[1][5]==(model==520 and 2 or 0))
     now=now+1000
     timers[50]()
     assert(#calls==(model==447 and 2 or 4))
+    assert(C.completedLap(vehicle))
     C.stopPlayback(vehicle,false,false)
 end
 localPlayer=viewer

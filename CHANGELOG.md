@@ -3,6 +3,51 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.7 - Combat AI
+
+The 0.9.7 resource started and restarted successfully on a local MTA server. Gameplay still needs verification in the GTA client.
+
+### DYOM Legacy and player damage
+
+- Imported enemies from both hostile gangs and kill targets retain 60% of their original accuracy. Allies and neutral actors retain 80%.
+- Imported DYOM Legacy actors now deal 25% of base damage to players, down from 30%. Missions made in the editor retain 50%. Cutscenes, free camera, incapacitation and retry prompts also protect against manually scaled damage.
+
+### Combat settings and tactics
+
+- Enhanced is the default for new missions and older files without a combat setting. The default actor attack radius is now 10 m.
+- Balanced, Aggressive, Defensive and Supportive styles adjust approach distance, melee timing, cover use and target memory (3, 6, 4.5 and 5 seconds respectively).
+- Enhanced gunmen react to individual rounds in a burst even when the shooter switches targets within the 400 ms hearing interval.
+- Both editors expose **Combat** and **Melee attackers** in Settings. Each actor has a **Combat style**. Classic disables the new tactics without discarding the saved style.
+- Enhanced actors react to visible threats, prioritise recent attackers, share targets and remember where a player disappeared. A server assignment no longer reveals the current position through a wall.
+- Actors investigate last known positions, respond to gunfire and group alerts, and resume patrols when threats clear. Supportive allies can defend the player from a hold position.
+- Wounded Defensive and Supportive tactical actors below 30% health seek cover when at least half the group has fallen. They resume their task after six quiet seconds. Legacy behaviour and imported actors are exempt.
+- AI firing limits are 16 m for the Sawed-Off, 22 m for the Shotgun, 25 m for the Combat Shotgun, 30 m for pistols, 35 m for SMGs and 45 m for assault rifles.
+- Gunmen fire according to their weapon, move around blocked shots and replace failed cover. Snipers use their attack radius. Shotguns can open fire before closing in. Mobile shooters adjust their distance between bursts and pause their advance under fire.
+
+### Melee combat
+
+- Choose a fixed limit of 1–6 attackers per target or Auto. Auto starts at two slots. At six contenders, armed or mixed groups get three and unarmed groups get four. Twelve or more unarmed contenders get five.
+- Only one chainsaw can occupy a slot per target. Nearby waiters rotate in after two confirmed hits, three seconds from the first swing or one chainsaw attack. Waiting actors spread out at 4–6 m, or 2.5–4 m for large unarmed groups, where guard boundaries permit.
+- Melee attackers take turns around each target. Chainsaws have a warning, limited turning, an active window and recovery. Each attacker can damage the same victim with a saw once per 250 ms.
+- In Enhanced, Legacy brawlers can pursue a visible target beyond 8 m from their start, including in imported DYOM missions. Legacy gunmen who run out of ammunition retain the 8 m limit. Guards finish swings near their post and can pursue inward. Crowds spread out, rotate attackers and avoid jumping in place. Combat styles affect melee spacing and timing.
+- Guards can follow a target along and across their post. Downed melee attackers release their slots until they get up. Short-range attackers keep the target in sight while waiting, and a slower ally no longer delays a chainsaw warning.
+- Enhanced melee attacks no longer damage allied actors, including in Legacy.
+
+### Vehicles and objectives
+
+- **Drive route** now offers **Carrec Path** to record a drive alongside drawing waypoints with the free camera. Use **Stop** to end a running route.
+- **Wait for route completion** delays the next objective until the end of a pass. Looping vehicles continue after the first lap. The default starts the next objective immediately.
+- **Enter vehicle** waits for the actor to board by default. Turn off **Wait for actor to enter** to continue the mission while the actor approaches and boards.
+- In **Vehicle settings → Driver AI → Follow player**, set **Follow distance** with the slider or type a value from 1 to 50 metres. The distance is measured between bumpers at rest and defaults to 2 metres. Drivers leave more room at speed. **Sequence → Drive follow player** can set a different distance for the task. **Attack player** still allows ramming.
+- Escorts form a convoy. The first driver follows the player and each subsequent driver keeps their own gap to the vehicle ahead, including its trailer. Drivers starting side by side yield to the lower actor ID.
+- Select a trailer in **Vehicles → General → Attach to** and choose a compatible towing vehicle. The editor immediately shows the hitched trailer and moves and rotates it with the truck. **None** restores its separate placement. In missions the trailer couples when both vehicles appear. Retry points preserve whether it was hitched.
+
+### Co-op, diagnostics and testing
+
+- Large groups stagger target searches. Co-op reports stay within packet limits, including when 30 actors see four players. Busy actors share the movement channel with the rest of the group.
+- Added regression tests for combat, Legacy balance, co-op sync, editor controls, convoys, trailers and route completion. Added a combat benchmark, comparison script, updated guides and a [plan audit (PL)](docs/Combat-AI-0.9.7-audyt.md).
+- Hosts can toggle `/dyomcombatdebug` to see actors' decisions, timing, slot counts, saw hits, damage scaling, NPC deaths, frame times and traffic. [Test results and in-game checklist (PL)](docs/Combat-AI-0.9.7.md).
+
 ## 0.9.6 - Snow Mode and mission improvements
 
 ### Snow Mode and world settings

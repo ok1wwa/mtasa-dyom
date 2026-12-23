@@ -122,7 +122,7 @@ local GROUP_COLORS = { enemy = {255,90,90}, enemy1 = {255,90,90}, enemy2 = {255,
     follow = { 110, 220, 255 }, neutral = { 200, 200, 200 } }
 
 local function newMission()
-    return { name = "My mission", reward = 0, weather = 0, snowMode = "default", hour = 12, showMissionTime = false,
+    return { name = "My mission", combatMode = "Enhanced", meleeLimit = 0, reward = 0, weather = 0, snowMode = "default", hour = 12, showMissionTime = false,
              player = { skin = 0, clothes = D.defaultCJ, weapon = 0, ammo = 100, health = 100 },
              start = nil, peds = {}, vehicles = {}, pickups = {}, objectives = {} }
 end
@@ -281,6 +281,8 @@ local function groundPlacement(kind)
 end
 
 local function clearPlacementPreview()
+    if isElement(editor.placementTrailer) then destroyElement(editor.placementTrailer) end
+    editor.placementTrailer = nil
     if isElement(placementVehicle) then destroyElement(placementVehicle) end
     if DyomTrains then DyomTrains.clear() end
     if isElement(placementGlow) then destroyElement(placementGlow) end
@@ -348,11 +350,18 @@ local function beginEntityMove(group,index,draft,onFinish)
     if group == "peds" and (row.vehicle or 0) > 0 then
         return false,"Remove the actor from its vehicle seat before moving it."
     end
+    if group == "vehicles" and ((draft or row).trailerAttach or 0) > 0 then
+        return false,"Move the towing vehicle, or select Attach to → None before moving this trailer separately."
+    end
     if dyomCameraBusy() or dyomVehicleWorkshopOpen() then return false,"Close the camera preview first." end
     clearPlacementPreview()
     editor.tool,editor.placement = "moveEntity",nil
     editor.entityMove = {group=group,index=index,row=row,draft=draft or row,onFinish=onFinish or function(position)
         if not position then return end
+        if group=="vehicles" and position.interior~=(row.interior or 0) then
+            local valid,reason=W.checkTrailerChange(M.vehicles,index,position)
+            if not valid then return say(reason) end
+        end
         for key,value in pairs(position) do row[key] = value end
         refresh()
     end}
@@ -459,13 +468,14 @@ end
 -------------------------------------------------------------------------------
 -- Preview (client-side only copies of what you placed)
 -------------------------------------------------------------------------------
-editor.arrows = {}
+editor.arrows,editor.towed = {},{}
 function editor.previewArrow(group,element,row)
     if not isElement(element) then return end
     editor.arrows[element]=W.previewArrow(group,element,row,editor.arrows[element])
 end
 
 function clearPreview()
+    editor.towed = {}
     for _,marker in pairs(editor.arrows) do if isElement(marker) then destroyElement(marker) end end
     editor.arrows = {}
     for _, e in pairs(previewElements.pickups) do if isElement(e) then destroyElement(e) end end
@@ -476,6 +486,102 @@ function clearPreview()
     cameraGuides = {}
     previewPlayer = nil
     if dyomSyncCarrecPreviews then dyomSyncCarrecPreviews(nil,false) end
+end
+
+function gui.vehiclePreview(row)
+    local panel=gui.vehiclePanel
+    if panel and panel.dirty and panel.vehicle==row then return panel.draft end
+    return row
+end
+
+function gui.previewVehicleField(key,value,draft)
+    local id=selectedIndex(gui.vehicles)
+    local vehicle=M.vehicles[id]
+    if not vehicle or vehicle~=gui.vehiclePanel.vehicle then return end
+    local element=previewElements.vehicles[id]
+    if key:match("^arrow") then return editor.previewArrow("vehicles",element,draft) end
+    if key=="trailerAttach" then return editor.syncTrailers(id,draft) end
+    if key=="model" and isElement(element) and setElementModel(element,DyomMissionModels.id("vehicles",value,draft.customModel)) then
+        D.applyVehiclePaint(element,vehicle)
+        D.applyVehicleParts(element,draft)
+        editor.syncTrailers(id,draft)
+    end
+end
+
+-- Only the local copies move. The trailer keeps its independent placement for None/Cancel.
+function editor.syncTrailers(index,draft)
+    local elements=previewElements.vehicles
+    local function display(id)
+        if id==index and draft then return draft end
+        return gui.vehiclePreview(M.vehicles[id])
+    end
+    local links={}
+    for id in ipairs(M.vehicles) do
+        local row=display(id)
+        local front=row.trailerAttach or 0
+        local compatible=D.trailerTows[row.model]
+        -- A truck may have different trailers at different mission stages.
+        -- Show the one being edited when both are visible in the editor.
+        local selected=id==index or (not index and gui.vehiclePanel and gui.vehiclePanel.vehicle==M.vehicles[id])
+        if compatible and isElement(elements[id]) and isElement(elements[front])
+            and compatible[display(front).model] and (not links[front] or selected) then
+            links[front]=id
+        end
+    end
+    for front,id in pairs(editor.towed) do
+        local truck,trailer=elements[front],elements[id]
+        if links[front]~=id or front==index or id==index then
+            if isElement(truck) and isElement(trailer) then detachTrailerFromVehicle(truck,trailer) end
+            if links[front]~=id and isElement(trailer) and M.vehicles[id] then
+                local row=display(id)
+                setElementPosition(trailer,row.x,row.y,row.z)
+                setElementRotation(trailer,0,0,row.rot or 0)
+            end
+            editor.towed[front]=nil
+        end
+    end
+    for front,id in pairs(links) do
+        if not editor.towed[front] then
+            local truck,trailer=elements[front],elements[id]
+            D.placeTrailer(truck,trailer,display(id).model)
+            attachTrailerToVehicle(truck,trailer)
+        end
+    end
+    editor.towed=links
+end
+
+function editor.createPlacementVehicle(model,appearance,colors)
+    local vehicle=createVehicle(DyomMissionModels.id("vehicles",model,appearance and appearance.customModel),0,0,0)
+    if appearance and isElement(vehicle) then
+        if colors then setVehicleColor(vehicle,unpack(colors)) end
+        D.applyVehiclePaint(vehicle,appearance)
+        D.applyVehicleParts(vehicle,appearance)
+    end
+    return vehicle
+end
+
+-- Move uses a translucent copy. Keep the saved rig in place until the click
+-- is confirmed, and mirror its hitch offset even on large cursor jumps.
+function editor.previewMovingTrailer(move,truck)
+    local id=editor.towed[move.index]
+    if not id then return end
+    local row=M.vehicles[id]
+    if not D.trailerTows[row.model][move.draft.model] then return end
+    if not isElement(editor.placementTrailer) then
+        local trailer=editor.createPlacementVehicle(row.model,row,previewVehicleColors[row])
+        if not trailer then return end
+        editor.placementTrailer=trailer
+        setElementFrozen(trailer,true)
+        setElementCollisionsEnabled(trailer,false)
+        setElementAlpha(trailer,150)
+        local x,y,z=getElementPosition(previewElements.vehicles[move.index])
+        local tx,ty,tz=getElementPosition(previewElements.vehicles[id])
+        move.hitchLength=math.sqrt((tx-x)^2+(ty-y)^2)
+        move.hitchHeight=tz-z
+    end
+    setElementInterior(editor.placementTrailer,getElementInterior(truck))
+    setElementDimension(editor.placementTrailer,getElementDimension(truck))
+    D.placeTrailer(truck,editor.placementTrailer,row.model,move.hitchLength,move.hitchHeight)
 end
 
 -- Preview vehicle assignments without changing the saved actor position.
@@ -641,7 +747,7 @@ function rebuildPreview()
     end
     local function mapPoint(point,size,r,g,b,order)
         if point and point.x and point.y and point.z then
-            add(createBlip(point.x,point.y,point.z,0,size,r,g,b,255,order,65535),point.interior or point.int)
+            return add(createBlip(point.x,point.y,point.z,0,size,r,g,b,255,order,65535),point.interior or point.int)
         end
     end
     local function addWaypointRoute(row,path,interior,label,loop)
@@ -691,10 +797,9 @@ function rebuildPreview()
         end
     end
     for i, v in ipairs(M.vehicles) do
-        mapPoint(v,2,86,163,245,2)
+        local blip=mapPoint(v,2,86,163,245,2)
         addWaypointRoute(v,v.drivePath,v.interior,"Vehicle "..i,v.routeLoop)
-        local panel=gui.vehiclePanel
-        local display=panel and panel.dirty and panel.vehicle==v and panel.draft or v
+        local display=gui.vehiclePreview(v)
         local e = add(createVehicle(DyomMissionModels.id("vehicles",display.model,display.customModel), v.x, v.y, v.z, 0, 0, v.rot),v.interior)
         if e then
             local savedColor = previewVehicleColors[v]
@@ -706,12 +811,14 @@ function rebuildPreview()
             D.applyVehiclePaint(e,v)
             D.applyVehicleParts(e,v)
             previewElements.vehicles[i] = e
+            if blip then attachElements(blip,e) end
             editor.previewArrow("vehicles",e,display)
             if D.isTrain(display.model) then setTrainDirection(e,v.trainDirection ~= "backward") end
             setElementFrozen(e,true)
             setElementCollisionsEnabled(e,false)
         end
     end
+    editor.syncTrailers()
     for i,actor in ipairs(M.peds) do
         actor=gui.actorPreview(actor)
         if (actor.vehicle or 0)>0 or (actor.glue or 0)>0 then
@@ -879,13 +986,8 @@ addEventHandler("onClientRender", root, function()
             if placementKind == "vehicle" or move and move.group == "vehicles" then
                 local preset = placementKind == "vehicle" and editor.placement
                 local appearance = move and move.draft or preset and preset.row
-                placementVehicle = createVehicle(DyomMissionModels.id("vehicles",placementModel,appearance and appearance.customModel),0,0,0)
-                if appearance and isElement(placementVehicle) then
-                    local colors = move and previewVehicleColors[move.row] or preset and preset.palette
-                    if colors then setVehicleColor(placementVehicle,unpack(colors)) end
-                    D.applyVehiclePaint(placementVehicle,appearance)
-                    D.applyVehicleParts(placementVehicle,appearance)
-                end
+                local colors = move and previewVehicleColors[move.row] or preset and preset.palette
+                placementVehicle = editor.createPlacementVehicle(placementModel,appearance,colors)
             elseif placementKind ~= "patrolWaypoints" and groundPlacement(placementKind) then
                 local objective = move and move.draft or editor.placement
                 placementVehicle = createMarker(0,0,0,"cylinder",objective.size or 3,255,200,0,100)
@@ -946,6 +1048,9 @@ addEventHandler("onClientRender", root, function()
             local dimension,interior = getElementDimension(localPlayer),getElementInterior(localPlayer)
             setElementDimension(placementVehicle,dimension)
             setElementInterior(placementVehicle,interior)
+            if editor.entityMove and editor.entityMove.group=="vehicles" then
+                editor.previewMovingTrailer(editor.entityMove,placementVehicle)
+            end
             if teleport then
                 if not isElement(placementGlow) then
                     local objective = placementKind == "moveEntity" and editor.entityMove.draft or editor.placement
@@ -1107,12 +1212,24 @@ local function editEntity(group,index,title)
     local row = index and M[group][index]
     if not row then return say("Select a row first.") end
     local originalRotation = row.rot or 0
+    local vehicleDraft=group=="vehicles" and setmetatable({},{__index=row})
     local function previewRotation(rotation)
         local element = previewElements[group][index]
         if isElement(element) then setElementRotation(element,0,0,rotation,"default",group == "peds") end
+        if vehicleDraft then
+            vehicleDraft.rot=rotation
+            editor.syncTrailers(index,vehicleDraft)
+        end
     end
     local fields = {}
     for _,field in ipairs(D[group]) do
+        if field.key=="trailerAttach" then
+            field=W.copy(field)
+            field.hidden=not D.trailerTows[row.model]
+            local ids,labels=W.trailerChoices(M.vehicles,row.model,row.trailerAttach)
+            field.values=ids
+            field.optionLabel=function(id) return labels[id] end
+        end
         if field.key=="dropPickup" then
             field=W.copy(field)
             local ids,labels=W.dropChoices(M.peds,M.pickups,row)
@@ -1123,6 +1240,9 @@ local function editEntity(group,index,title)
     end
     local function apply(values)
         if group == "vehicles" then
+            if not D.trailerTows[values.model] then values.trailerAttach=0 end
+            local valid,err=W.checkTrailerChange(M.vehicles,index,values)
+            if not valid then return false,err end
             local ok, reason = DyomTrunk.validate(values)
             if not ok then return false,reason end
         end
@@ -1160,8 +1280,21 @@ local function editEntity(group,index,title)
         or group == "vehicles" and {title="Vehicle catalogue",kind="vehicle",rows=P.vehicles}
     dyomOpenInspector(title .. " ID " .. index,fields,row,apply,previewRotation,function()
         attackRadiusPreview = nil
+        if vehicleDraft then
+            local element=previewElements.vehicles[index]
+            if isElement(element) then setElementPosition(element,row.x,row.y,row.z) end
+            vehicleDraft=setmetatable({},{__index=row})
+        end
         previewRotation(originalRotation)
     end,queueButton,function(key,value)
+        if vehicleDraft and (key=="trailerAttach" or key=="x" or key=="y" or key=="z") and tonumber(value) then
+            vehicleDraft[key]=tonumber(value)
+            local element=previewElements.vehicles[index]
+            if key~="trailerAttach" and isElement(element) then
+                setElementPosition(element,vehicleDraft.x,vehicleDraft.y,vehicleDraft.z)
+            end
+            editor.syncTrailers(index,vehicleDraft)
+        end
         if not attackRadiusPreview or value == nil then return end
         if key == "attackRadius" then attackRadiusPreview.radius = value end
         if key == "showAttackRadius" then attackRadiusPreview.visible = value end
@@ -1474,7 +1607,7 @@ function editObjective(index, draft, pending)
             draft = {}
             for key,value in pairs(row) do draft[key] = value end
         end
-        cameraAction = {label="Draw route (free camera)",run=function(values)
+        local function startRoute(values,recordDrive)
             if values.routeAction ~= "drive" then return false,"Set the action to drive first." end
             local car = M.vehicles[values.target]
             if not car then return false,("Vehicle ID %d does not exist."):format(values.target or 0) end
@@ -1484,21 +1617,33 @@ function editObjective(index, draft, pending)
             return true,nil,function()
                 layout.setVisible(false)
                 showCursor(false)
-                local started = DyomVehicleDraw.draw(draft,car,("Objective %d route"):format(i),function(changes)
+                local label = ("Objective %d route"):format(i)
+                local function done(changes)
                     if changes then
                         markChanged()
                         for key,value in pairs(changes) do draft[key] = value end
                     end
                     showEditor(pending ~= nil)
                     reopen()
-                end)
+                end
+                local started
+                if recordDrive then
+                    started = dyomStartVehicleRecord(dyomObjectiveRecordingSpec(car),
+                        {label=label,owner=car,loop=draft.routeLoop,scale=draft.routeScale},function(encoded)
+                            done(encoded and {routeRec=encoded,routePoints="",drivePath=DyomCarrec.summaryWaypoints(encoded)})
+                        end)
+                else
+                    started = DyomVehicleDraw.draw(draft,car,label,done)
+                end
                 if not started then
                     showEditor(pending ~= nil)
                     say("Finish the current camera or route tool first.")
                     reopen()
                 end
             end
-        end}
+        end
+        cameraAction = {label="Draw route (free camera)",run=function(values) return startRoute(values,false) end,
+            second={label="Carrec Path",run=function(values) return startRoute(values,true) end}}
     end
     if row.type == "picture" then
         cameraAction = {label="Preview picture",run=function(values)
@@ -1809,6 +1954,8 @@ local function applyMissionToGui()
     guiSetText(gui.minute, tostring(pl.minute or 0))
     if gui.timerMode then
         gui.timerMode.set(M.timerMode or "off")
+        gui.combatMode.set(M.combatMode or "Enhanced")
+        gui.meleeLimit.set(M.meleeLimit or 0)
         guiSetText(gui.timerSeconds,tostring(M.timerSeconds or 600))
     end
     gui.syncArmour(pl.armour or 0)
@@ -1857,6 +2004,7 @@ local function describeHistoryChange(before,after)
     if not sameValue(before.player,after.player) then changes[#changes+1] = "Player settings changed" end
     for _, field in ipairs({{"name","Mission name"},{"description","Mission description"},{"weather","Weather"},
         {"passedText","Mission Passed text"},{"failedText","Mission Failed text"},
+        {"combatMode","Combat mode"},{"meleeLimit","Melee attackers"},
         {"snowMode","Snow Mode"},{"hour","Hour"},{"reward","Reward"},{"showMissionTime","Completion time display"}}) do
         if before[field[1]] ~= after[field[1]] then changes[#changes+1] = field[2] .. " changed" end
     end
@@ -1930,6 +2078,11 @@ local function goToRow(page,id)
     local row = group and missionRowsByGroup()[group][id]
     if not row then return say("Select a row first.") end
     local point = row
+    if group=="vehicles" and isElement(previewElements.vehicles[id]) then
+        local element=previewElements.vehicles[id]
+        local x,y,z=getElementPosition(element)
+        point={x=x,y=y,z=z,interior=getElementInterior(element)}
+    end
     if group == "objectives" then point = objectiveAnchor(id) end
     if not point then return say("Place the mission start or a spatial objective first.") end
     local interior = point.interior or point.int
@@ -2804,6 +2957,12 @@ local function buildGui()
     end,false)
     gui.timerMode = cycleButton(shell.settings,"Mission timer: ",{"off","countdown","stopwatch"},settingsPosition.right,settingsPosition.first,settingsPosition.menuWidth,
         {off="Off",countdown="Countdown (fail at 0)",stopwatch="Stopwatch (counts up)"})
+    gui.combatMode = cycleButton(shell.settings,"Combat: ",D.combatModes,
+        settingsPosition.right,settingsPosition.toggleY,settingsPosition.menuWidth,nil,
+        function(mode) M.combatMode=mode; record() end)
+    gui.meleeLimit = cycleButton(shell.settings,"Melee attackers: ",D.meleeLimits,
+        settingsPosition.right,settingsPosition.toggleY+44,settingsPosition.menuWidth,D.meleeLabels,
+        function(limit) M.meleeLimit=limit; record() end)
     gui.timerSeconds = edit(shell.settings,M.timerSeconds or 600,
         shell.settingsField("Countdown seconds",settingsPosition.right,settingsPosition.second,settingsPosition.menuWidth,editHeight))
     -- mission audio: music link, volume, preview and the objectives where the music is muted
@@ -2889,7 +3048,7 @@ local function buildGui()
         end)
         if not started then showEditor(); say("Finish the current camera or route tool first.") end
     end
-    vehiclePanel=DyomVehiclePanel.create(tVehicles,scale,{actions={
+    vehiclePanel=DyomVehiclePanel.create(tVehicles,scale,{vehicles=function() return M.vehicles end,actions={
         record=function()
             if not layout.vehicleDraftClean() then return end
             local index=selectedIndex(gui.vehicles); local vehicle=index and M.vehicles[index]
@@ -2938,17 +3097,7 @@ local function buildGui()
             if vehicle.trainMode=="ride" then vehicle.trainMode="still" end
             record(); say("Vehicle "..index.." ride cleared.")
         end,
-    },preview=function(key,value,draft)
-        local id=selectedIndex(gui.vehicles)
-        if key:match("^arrow") then return editor.previewArrow("vehicles",previewElements.vehicles[id],draft) end
-        if key~="model" then return end
-        local vehicle=M.vehicles[id]
-        local element=previewElements.vehicles[id]
-        if vehicle and vehicle==vehiclePanel.vehicle and isElement(element) and setElementModel(element,DyomMissionModels.id("vehicles",value,draft.customModel)) then
-            D.applyVehiclePaint(element,vehicle)
-            D.applyVehicleParts(element,draft)
-        end
-    end,browse=function(model,onPick,customModel)
+    },preview=gui.previewVehicleField,browse=function(model,onPick,customModel)
         P.browseVehicles(model,function(item,draft) onPick(item.model,item.customModel,draft) end,customModel)
     end,objectives=function()
         local rows={}; for i,objective in ipairs(M.objectives) do rows[i]=describe(objective) end
@@ -2979,6 +3128,8 @@ local function buildGui()
         if not vehicle then return end
         local changes,reason=vehiclePanel.read()
         if not changes then return say(reason) end
+        local valid,err=W.checkTrailerChange(M.vehicles,layout.rowSelection(tVehicles)[1],changes)
+        if not valid then return say(err) end
         vehicle.customModel=changes.customModel
         for key,value in pairs(changes) do vehicle[key]=value end
         vehiclePanel.dirty=false

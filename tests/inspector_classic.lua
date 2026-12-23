@@ -176,3 +176,28 @@ guiComboBoxSetSelected(skin,2)
 actions["Apply changes"].onClientGUIClick("left","up")
 assert(saved and saved.pagerSkin=="Sumo Wordman")
 print("Pager skin dropdown selection passed.")
+
+local slider,entry
+function guiCreateScrollBar() slider={}; return slider end
+function guiScrollBarSetScrollPosition(c,value) c.position=value end
+function guiScrollBarGetScrollPosition(c) return c.position end
+function guiSetText(c,value) c.value=value end
+function guiCreateEdit(x,y,w,h,value)
+    local edit={value=value}
+    if w==57 then entry=edit end
+    return edit
+end
+dyomOpenInspector("Sequence",DyomOptions.inspector("actorTask"),{type="actorTask",task="hold"},
+    function(values) saved=values end)
+local task=choices.Task
+assert(not slider.enabled and not entry.enabled)
+task.combo.index=4
+task.change()
+assert(slider.enabled and entry.enabled and tonumber(entry.value)==2)
+slider.position=100
+slider.onClientGUIScroll()
+assert(tonumber(entry.value)==50)
+entry.value="17.5"
+entry.onClientGUIChanged()
+actions["Apply changes"].onClientGUIClick("left","up")
+assert(saved.task=="drive follow player" and saved.followDistance==17.5)

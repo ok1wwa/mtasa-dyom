@@ -50,6 +50,10 @@ route.loop=true
 handlers.onClientResourceStart()
 frames(500)
 assert(reports==1)
+route.reportLap=true
+handlers.onClientResourceStart()
+frames(500)
+assert(reports==2, "only the first full lap should be reported")
 -- a boat on a route whose points lie on the sea bed (ground 0) rides on the water (surface 3)
 kind="Boat"
 frames(20)

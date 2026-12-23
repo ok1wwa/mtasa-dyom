@@ -2,7 +2,7 @@
 DyomVehiclePanel = {}
 local D = DyomOptions
 local groups = {
-    {name="General",keys={"name","model","spawn","hide","arrow","arrowSize","arrowColor","survive","bar","hp"}},
+    {name="General",keys={"name","model","trailerAttach","spawn","hide","arrow","arrowSize","arrowColor","survive","bar","hp"}},
     {name="Protection",keys={"locked","proof","bullets","explosions","tyres"}},
     {name="Trunk",keys={"trunkEnabled","trunkLocked","trunkMarker","trunkHideEmpty","trunkRefill","trunkItem1","trunkAmount1","trunkItem2","trunkAmount2","trunkItem3","trunkAmount3","trunkItem4","trunkAmount4","trunkItem5","trunkAmount5","trunkItem6","trunkAmount6"}},
     {name="Vehicle route",keys={"routeLoop","routeSpeed","routeScale","driverSkin","driverHidden"}},
@@ -60,7 +60,7 @@ function DyomVehiclePanel.create(parent,scale,options)
                     if value~=nil then
                         panel.draft[key]=value
                         if options.preview then options.preview(key,value,panel.draft) end
-                        if key=="model" then panel.layout() end
+                        if key=="model" then panel.refreshTrailer(); panel.layout() end
                     end
                     -- the same value again, or a field changed back, is not a change
                     panel.dirty=panel.differs()
@@ -72,7 +72,7 @@ function DyomVehiclePanel.create(parent,scale,options)
                 row.slotAmmo=slotAmmo~=nil
                 row.label=guiCreateLabel(4*scale,0,(row.slot and (row.slotAmmo and 43 or 111) or 165)*scale,(row.slot and (row.slotAmmo and 25 or 18) or row.height-3)*scale,label,false,pane)
                 guiLabelSetVerticalAlign(row.label,"center"); guiLabelSetHorizontalAlign(row.label,"left",true)
-                if field.values or key=="car" or key=="weapon" or key=="spawn" or key=="hide" or key=="survive" then
+                if field.values or key=="trailerAttach" or key=="car" or key=="weapon" or key=="spawn" or key=="hide" or key=="survive" then
                     row.values=field.values or {}
                     row.control=guiCreateComboBox(172*scale,0,(row.slot and 111 or 175)*scale,(row.slot and 130 or 150)*scale,"",false,pane)
                     for _,v in ipairs(row.values) do
@@ -188,6 +188,7 @@ function DyomVehiclePanel.create(parent,scale,options)
             for _,r in ipairs(s.rows) do
                 -- a carriage only has "attach behind": it follows what pulls it
                 local open=s.open and not (carriage and s.name=="Train" and r.field.key~="trainAttach")
+                if r.field.key=="trailerAttach" and not D.trailerTows[model] then open=false end
                 if open and s.actionBreak==r.field.key then
                     firstPairY=y+4
                     y=y+38
@@ -256,6 +257,22 @@ function DyomVehiclePanel.create(parent,scale,options)
     if options.fields==D.pickups and panel.fields.kind then
         addEventHandler("onClientGUIComboBoxAccepted",panel.fields.kind.control,updateWeaponFields,false)
     end
+    function panel.refreshTrailer()
+        local row=panel.fields.trailerAttach
+        if not row then return end
+        local model=panel.draft and panel.draft.model
+        local selected=panel.draft and panel.draft.trailerAttach or 0
+        local loading=panel.loading
+        panel.loading=true
+        guiComboBoxClear(row.control)
+        local labels
+        row.values,labels=DyomEditorWorkflow.trailerChoices(options.vehicles and options.vehicles() or {},model,selected)
+        for i,id in ipairs(row.values) do
+            guiComboBoxAddItem(row.control,labels[id])
+            if id==selected then guiComboBoxSetSelected(row.control,i-1) end
+        end
+        panel.loading=loading
+    end
     function panel.refreshTrunk()
         if not panel.vehicle then return end
         local loading=panel.loading
@@ -288,6 +305,7 @@ function DyomVehiclePanel.create(parent,scale,options)
             guiSetText(panel.fields.model.label,panel.customModel or "Vehicle")
         end
         panel.draft=vehicle and setmetatable({},{__index=vehicle})
+        panel.refreshTrailer()
         panel.refreshTrunk()
         for key,row in pairs(panel.fields) do
             local source=vehicle
@@ -310,6 +328,7 @@ function DyomVehiclePanel.create(parent,scale,options)
             else guiSetText(row.control,tostring(value)) end
         end
         updateWeaponFields()
+        panel.layout()
         panel.loading=false; panel.dirty=false
     end
     local function same(a,b)
@@ -363,6 +382,6 @@ function DyomVehiclePanel.create(parent,scale,options)
         local ok,reason=DyomTrunk.validate(candidate); if not ok then return nil,reason end
         return changes
     end
-    panel.layout(); panel.load(nil)
+    panel.load(nil)
     return panel
 end

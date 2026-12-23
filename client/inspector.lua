@@ -332,6 +332,33 @@ D.walkNames = {[0]="DEFAULT",[54]="PLAYER",[55]="PLAYER_FAT",[56]="PLAYER_MUSCUL
  [129]="WOMAN",[130]="SHOPPING",[131]="BUSYWOMAN",[132]="SEXYWOMAN",[133]="PRO",
  [134]="OLDWOMAN",[135]="FATWOMAN",[136]="JOGWOMAN",[137]="OLDFATWOMAN",[138]="SKATE"}
 
+-- Keep typed precision when moving the thumb programmatically.
+function dyomBindNumberSlider(field,slider,entry,onChange)
+ local span = field.max-field.min
+ local updating = false
+ local function sync(amount,writeText)
+  updating = true
+  if writeText then guiSetText(entry,tostring(amount)) end
+  guiScrollBarSetScrollPosition(slider,(amount-field.min)*100/span)
+  updating = false
+ end
+ addEventHandler("onClientGUIScroll",slider,function()
+  if updating then return end
+  local amount = math.floor((field.min+span*guiScrollBarGetScrollPosition(slider)/100)*10+0.5)/10
+  updating = true
+  guiSetText(entry,tostring(amount))
+  updating = false
+  onChange(amount)
+ end,false)
+ addEventHandler("onClientGUIChanged",entry,function()
+  if updating then return end
+  local amount = D.read(field,guiGetText(entry))
+  if amount then sync(amount,false) end
+  onChange(amount)
+ end,false)
+ return function(amount) sync(amount,true) end
+end
+
 function dyomBindClothingMenus(category,item,current,onChange)
  local outfit,choices = {},{}
  for slot=0,17 do guiComboBoxAddItem(category,getClothesTypeName(slot) or ("Slot "..slot)) end
@@ -390,14 +417,8 @@ end
 
 -- Recorded vehicle routes and the vehicle workshop, shared by the inspector window and the classic menu.
 -- fail(message) reports a problem; on success the form is closed (without its cancel action).
-function dyomInspectorRecordRoute(title,row,result,isRouteObj,onApply,fail)
- if not (C and dyomStartVehicleRecord) then return fail("Route recording is not available.") end
- local spec
- if isRouteObj then
-  if result.routeAction == "stop" then return fail("Set Action to Drive before recording a route.") end
-  local car = dyomGetTrackedVehicle and dyomGetTrackedVehicle(result.target)
-  if not car then return fail("Place Vehicle ID " .. tostring(result.target) .. " first.") end
-  spec = {
+function dyomObjectiveRecordingSpec(car)
+  local spec = {
    model=car.model, customModel=car.customModel, x=car.x, y=car.y, z=car.z, rot=car.rot,
    interior=car.interior, paintPrimary=car.paintPrimary,
    paintSecondary=car.paintSecondary, paintjob=car.paintjob, rims=car.rims,
@@ -408,6 +429,17 @@ function dyomInspectorRecordRoute(title,row,result,isRouteObj,onApply,fail)
   if prevInfo and prevInfo.finish then
    spec.x,spec.y,spec.z,spec.rot = prevInfo.finish[2],prevInfo.finish[3],prevInfo.finish[4],prevInfo.finish[7]
   end
+  return spec
+end
+
+function dyomInspectorRecordRoute(title,row,result,isRouteObj,onApply,fail)
+ if not (C and dyomStartVehicleRecord) then return fail("Route recording is not available.") end
+ local spec
+ if isRouteObj then
+  if result.routeAction == "stop" then return fail("Set Action to Drive before recording a route.") end
+  local car = dyomGetTrackedVehicle and dyomGetTrackedVehicle(result.target)
+  if not car then return fail("Place Vehicle ID " .. tostring(result.target) .. " first.") end
+  spec = dyomObjectiveRecordingSpec(car)
  else
   spec = {
    model=result.model or row.model, x=result.x or row.x, y=result.y or row.y,
@@ -708,33 +740,11 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  local entry = guiCreateEdit(inputX+width-57,y,57,24,tostring(amount),false,pane)
  guiEditSetMaxLength(entry,12)
  manualValues[i] = entry
- local span = field.max-field.min
- local updating = false
- local function previewAmount(number)
- if field.key == "rot" and onRotation then onRotation(number) end
- if onFieldChange then onFieldChange(field.key,number) end
- end
- guiScrollBarSetScrollPosition(control,(amount-field.min)*100/span)
- addEventHandler("onClientGUIScroll",control,function()
- if updating then return end
- local number = math.floor((field.min+span*guiScrollBarGetScrollPosition(control)/100)*10+0.5)/10
- updating = true
- guiSetText(entry,tostring(number))
- updating = false
- previewAmount(number)
- end,false)
- addEventHandler("onClientGUIChanged",entry,function()
- if updating then return end
- local number = D.read(field,guiGetText(entry))
- if not number then
-  if onFieldChange then onFieldChange(field.key,nil) end
-  return
- end
- updating = true
- guiScrollBarSetScrollPosition(control,(number-field.min)*100/span)
- updating = false
- previewAmount(number)
- end,false)
+ local load = dyomBindNumberSlider(field,control,entry,function(number)
+  if number and field.key == "rot" and onRotation then onRotation(number) end
+  if onFieldChange then onFieldChange(field.key,number) end
+ end)
+ load(amount)
  elseif field.key == "walk" then
  control = guiCreateComboBox(inputX,y,w-inputX-48,144,"",false,pane)
  weaponRows[i] = {}
@@ -858,6 +868,14 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   local function updateEnabled(mode)
    local enabled=mode==field.enabledValue
    if here then guiSetEnabled(here,enabled) end
+   local entry=manualValues[i]
+   if entry then
+    guiSetEnabled(entry,enabled)
+    guiSetAlpha(entry,enabled and 1 or 0.45)
+    if not enabled and not D.read(field,guiGetText(entry)) then
+     guiSetText(entry,tostring(row[field.key] or field.default))
+    end
+   end
    guiSetEnabled(visibleControl,enabled)
    guiSetAlpha(visibleControl,enabled and 1 or 0.45)
    guiSetAlpha(label,enabled and 1 or 0.45)
@@ -868,7 +886,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    if previous then previous(mode) end
    updateEnabled(mode)
   end
-  updateEnabled(field.initialMode)
+  updateEnabled(field.initialMode or row[field.enabledBy])
  end
  local modes = cutscene and D.cameraFieldModes[field.key]
  if modes then
@@ -980,7 +998,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    local shots = info.shots > 0 and (" | Shots: %d"):format(info.shots) or ""
    guiSetText(status,("Recorded route: %.1fs (%d frames, %.0fm)%s"):format(info.duration,info.frames,info.distance,shots))
   else
-   guiSetText(status,"No recorded route. Click Record route to drive & capture a path.")
+   guiSetText(status,isRouteObj and "Use Carrec Path to record a drive or draw a route." or "No recorded route. Click Record route to drive & capture a path.")
   end
  end
  local save = guiCreateButton(13,h-37,cameraPreview and 108 or 125,25,"Apply changes",false,frame)

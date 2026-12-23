@@ -33,6 +33,8 @@ local plays=0
 function getPedAnimation(e) return e.block,e.name end
 function setPedAnimation(e,b,a) e.block,e.name=b,a; plays=plays+1 end
 dofile("modules/options.lua")
+function isElementAttached() return false end
+dofile("client/combat_tactics.lua")
 dofile("client/actors.lua")
 dofile("client/anim_sync.lua")
 

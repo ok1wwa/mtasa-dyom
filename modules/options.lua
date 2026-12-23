@@ -126,6 +126,10 @@ function D.hostile(group, other, fightRivals)
     if enemy then return other == "friend" or other == "follow" or (fightRivals ~= false and rival and enemy ~= rival) end
     return (group == "friend" or group == "follow") and rival ~= nil
 end
+D.combatModes={"Enhanced","Classic"}
+D.meleeLimits={0,1,2,3,4,5,6}
+D.meleeLabels={[0]="Auto (2-5)"}
+function D.meleeLabel(value) return D.meleeLabels[value] or tostring(value) end
 D.holdRadius = 6
 -- Cone of vision: true when the point (tx,ty) lies inside the cone in front of an actor at (ax,ay) facing rotation rz.
 -- MTA heading: rotation 0 faces +Y and increases counter-clockwise, so the facing vector is (-sin, cos).
@@ -219,7 +223,12 @@ end
 
 -- an actor that keeps its route or animation first breaks off when a player comes this close (or shoots at it)
 D.routeBreakRadius = 9
-D.attackRadius = {key="attackRadius",label="Attack radius (m)",default=5,min=1,max=100,float=true,slider=true}
+D.attackRadius = {key="attackRadius",label="Attack radius (m)",default=10,min=1,max=100,float=true,slider=true}
+local function followDistance(mode, value)
+    return {key="followDistance",label="Follow distance (1-50 m)",default=2,min=1,max=50,float=true,slider=true,
+        enabledBy=mode,enabledValue=value}
+end
+D.followDistance = followDistance("driveMode","follow player")
 local patrolSpeeds = {"walk","run","sprint","crouch"}
 D.maxActorActions = 12
 -- every step can wait for an objective: it starts once that objective has begun (0 = right after the step before)
@@ -270,6 +279,7 @@ D.peds = fields(stage(true),position,{
     c("headshot","Headshot (instant kill / normal / immune)","instant",{"instant","normal","immune"}),
     c("group","Group","neutral",D.groups),
     c("driveMode","Driver AI (when driving a vehicle)","off",{"off","follow player","attack player"}),
+    D.followDistance,
     c("behaviour","Behaviour","Legacy",{"Legacy","GUARD","ASSAULT","PATROL","ALLY_HOLD","ALLY_FOLLOW"}),
     b("followVehicle","Follow into vehicle",true),
     D.attackRadius,
@@ -277,6 +287,7 @@ D.peds = fields(stage(true),position,{
     c("sightMode","Sight mode (enemies)","radius",{"radius","cone"}),
     n("coneAngle","Cone of vision width (degrees)",90,10,360),
     n("alertSeconds","Alert time after losing sight (seconds)",10,1,120),
+    c("combatStyle","Combat style","balanced",{"balanced","aggressive","defensive","supportive"}),
     b("fightRivals","Fight rival enemy groups",true),
     t("patrolPath","Patrol waypoints","",D.maxPath),
     b("patrolLoop","Loop patrol",true),
@@ -336,8 +347,17 @@ local trainFields = {trainMode,n("trainSpeed","Speed (km/h)",60,5,200),trainDire
     n("trainAttach","Attach behind vehicle ID (0 = none)",0,0,50),b("trainRideLoop","Repeat the recorded ride",false),
     {key="trainRide",label="Recorded ride",default="",length=70000,hidden=true}}
 
+-- trailer model -> models that can tow it
+D.trailerTows = {}
+for _,pair in ipairs({{{435,450,584,591},{403,514,515}},{{606,607,608},{485}},{{610},{531}},{{611},{552}}}) do
+    local tows = {}
+    for _,model in ipairs(pair[2]) do tows[model] = true end
+    for _,model in ipairs(pair[1]) do D.trailerTows[model] = tows end
+end
+
 D.vehicles = fields(stage(true),position,{
     t("name","Vehicle name","Vehicle"),n("model","Vehicle model ID",411,400,611),
+    n("trailerAttach","Attach to",0,0,50),
     b("bar","Show vehicle health"),
     c("hp","Starting integrity (%)",100,{20,50,100,200}),
     {key="openDoors",label="Open doors",default="",length=20,hidden=true},
@@ -537,9 +557,11 @@ local extra = {
     phoneCall=fields({t("caller","Caller name","",30)},seconds,{b("phoneLock","Lock player during call",false)}),
     approach=fields(targetActor,{{key="radius",label="Radius (m)",default=3,min=1,max=20,float=true,slider=true}}),
     actorTask=fields(targetActor,{c("task","Task","move",{"move","patrol","hold","clear","drive follow player","drive attack player"}),
+        followDistance("task","drive follow player"),
         b("patrolLoop","Loop patrol",true),c("patrolSpeed","Patrol speed","run",patrolSpeeds),
         t("path","Waypoints X,Y,Z separated by ;","",D.maxPath)}),
-    vehicleRoute=fields(targetCar,{c("routeAction","Action","drive",{"drive","stop"})},vehicleRouteSettings,{vehiclePath}),
+    vehicleRoute=fields(targetCar,{c("routeAction","Action","drive",{"drive","stop"}),
+        b("waitForRoute","Wait for route completion",false)},vehicleRouteSettings,{vehiclePath}),
     changeEnvironment={c("weather","Weather",-1,weatherChoices),n("hour","Hour (-1 = unchanged)",-1,-1,23),
         n("minute","Minute",0,0,59)},
     modifyVehicle=fields(targetCar,{n("integrity","Integrity % (-1 = unchanged)",-1,-1,200),
@@ -556,7 +578,8 @@ local extra = {
     stalkVehicle=fields(targetCar,tail,seconds),
     stalkActor=fields(targetActor,tail,seconds),
     board=fields(targetActor,{n("vehicle","Vehicle ID",1,1,50)},passengers,
-        {c("entrySpeed","Approach","walk",{"instant","walk","run","sprint"})}),
+        {c("entrySpeed","Approach","walk",{"instant","walk","run","sprint"}),
+         b("waitForBoarding","Wait for actor to enter",true)}),
     countdown=seconds, message=seconds, wait=seconds,
     missionTimer={c("timerAction","Action","add",{"add","remove","set","stopwatch","off"}),n("timerSeconds","Seconds (add / remove / set)",30,1,3600)},
     -- money is added to / subtracted from the mission payout; real money is only ever paid at the end of a rewarded mission
@@ -647,6 +670,7 @@ function D.read(field, value)
     elseif type(field.default) == "boolean" then
         if type(value) == "boolean" then return value end
     elseif field.min then
+        if field.key=="followDistance" and type(value)=="string" then value=value:gsub(",",".") end
         local number = tonumber(value)
         local position = field.key == "x" or field.key == "y" or field.key == "z" or field.key == "rot"
         if number and number == number and number >= field.min and number <= field.max
@@ -897,6 +921,39 @@ function D.vehicleHealth(percent)
     return 250 + percent * 7.5
 end
 
+-- Bring distant trailers into streaming range before GTA aligns the hitches.
+-- Frozen editor copies can also follow a moving preview with a measured offset.
+function D.placeTrailer(truck,trailer,model,length,height)
+    local x,y,z = getElementPosition(truck)
+    local _,_,heading = getElementRotation(truck)
+    local rad = math.rad(heading)
+    length = length or (model <= 591 and 9 or 4)
+    setElementRotation(trailer,0,0,heading)
+    setElementPosition(trailer,x+math.sin(rad)*length,y-math.cos(rad)*length,z+(height or 0))
+end
+
+-- A truck can be reused after the previous trailer disappears.
+function D.checkTrailer(vehicles, index, row)
+    local id = row.trailerAttach or 0
+    if id == 0 then return true end
+    local truck, compatible = vehicles[id], D.trailerTows[row.model]
+    if not truck or id == index or not compatible or not compatible[truck.model] then
+        return false, ("Choose a compatible towing vehicle for trailer #%d."):format(index)
+    end
+    local first = math.max(row.spawn or 0, truck.spawn or 0)
+    local function last(v) return (v.hide or 0)>0 and v.hide or math.huge end
+    local finish = math.min(last(row), last(truck))
+    if first > finish or (row.interior or 0) ~= (truck.interior or 0) then
+        return false, ("Trailer #%d and vehicle #%d must appear together in the same interior."):format(index,id)
+    end
+    for other,v in ipairs(vehicles) do
+        if other ~= index and v.trailerAttach == id and (v.spawn or 0) <= finish and last(v) >= first then
+            return false, ("Vehicle #%d cannot tow trailers #%d and #%d at once."):format(id,index,other)
+        end
+    end
+    return true
+end
+
 function D.checkMission(m)
     local function stageOkay(row)
         local count = #m.objectives
@@ -915,6 +972,8 @@ function D.checkMission(m)
         return cap ~= false and seat <= cap
     end
     for index, vehicle in ipairs(m.vehicles) do
+        local valid, reason = D.checkTrailer(m.vehicles,index,vehicle)
+        if not valid then return false,reason end
         if vehicle.drivePath and vehicle.drivePath~="" then
             local path = D.waypoints(vehicle.drivePath)
             if not D.canDriveRoute(vehicle.model) or not path or #path < (vehicle.routeLoop and 2 or 1) then

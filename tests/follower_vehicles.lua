@@ -9,7 +9,7 @@ local s={dim=0,enteredVehicles={},assignedCars={},player=host,followBoard={},fol
 DyomCore.running[host]=s
 function getTickCount() return now end
 function getElementData(e,k) return e[k] end
-function setElementData(e,k,v) e[k]=v end
+function setElementData(e,k,v) e[k]=v; return true end
 function removeElementData(e,k) e[k]=nil end
 function getElementPosition(e) return e.x or 0,e.y or 0,0 end
 function setElementPosition(e,x,y) e.x,e.y=x,y end
@@ -173,9 +173,20 @@ local imported,_,info=DyomLegacy.translate({
     cars={{model=411,x=0,y=0,z=0,a=0,interior=0,spawnWith=0,hideWith=99,props=0,
         health=1000,color1=1,color2=2,mustLive=0}}
 },"Boarding")
+assert(imported.peds[1].combatStyle=="balanced" and info.damageScale==0.25)
 assert(imported.peds[1].vehicle==0 and info.enter[1].seat==0 and info.chase[1].native)
 assert(imported.peds[2].vehicle==0 and info.enter[2].seat==1)
 assert(imported.peds[3].vehicle==1 and imported.peds[3].seat==2 and not info.enter[3])
+local convoy,_,tow=DyomLegacy.translate({
+    name="Convoy",intro={},weather=0,timeOfDay=12,timeLimit=0,properties=0,minWanted=0,maxWanted=0,
+    player=enemy(4,0,0),objectives={},pickups={},objects={},points={},actors={enemy(24,-6,-5)},
+    cars={{model=515,x=0,y=0,z=0,a=0,interior=0,spawnWith=0,hideWith=99,props=0,health=1000,color1=1,color2=2,mustLive=0},
+          {model=584,x=0,y=-9,z=0,a=0,interior=0,spawnWith=0,hideWith=99,props=0,health=1000,color1=1,color2=2,mustLive=0}}
+},"Convoy")
+local driver={}
+assert(tow.tow[2]==1 and tow.chase[1].native)
+assert(DyomOptions.apply(DyomOptions.peds,convoy.peds[1],driver))
+assert(driver.driveMode=="follow player" and driver.followDistance==2)
 function getElementMatrix() return {{1,0,0},{0,1,0},{0,0,1},{0,0,0}} end
 function setElementSyncer() end
 function setVehicleEngineState(v,on) v.engine=on end
@@ -245,3 +256,101 @@ assert(run.idx==2 and car["dyom:boarding"] and npc["dyom:board"].speed=="walk")
 checkEntry(timers[150],car,npc,1,"RHS")
 assert(run.idx==3 and not car["dyom:boarding"])
 print("Enemy boarding in Legacy and standard missions passed.")
+
+-- A background driver keeps the seat even when Drive route starts immediately.
+assert(board.waitForBoarding==true)
+local async={type="board"}
+assert(DyomOptions.apply(DyomOptions.objective("board"),
+    {target=1,vehicle=1,seat=0,entrySpeed="sprint",waitForBoarding=false},async))
+assert(async.waitForBoarding==false)
+mission.objectives[4]=async
+mission.objectives[5]={type="vehicleRoute",target=1,routeAction="drive",drivePath="10,0,0;20,0,0",routeSpeed=30,timeLimit=0}
+mission.objectives[6]={type="countdown",timeLimit=0,seconds=10}
+car,ratios,states={},{},{}
+local runner=atSeat(0)
+run.vehs,run.peds={car},{runner}
+DyomCore.advance(owner)
+assert(run.idx==5 and not car[0] and runner["dyom:board"].speed=="sprint")
+assert(car["dyom:boarding"] and not run.vehicleRoutes[car])
+timers[150]()
+assert(run.idx==6)
+checkEntry(poll,car,runner,0,"LHS")
+assert(run.idx==6 and not runner["dyom:board"] and not car["dyom:boarding"])
+assert(run.vehicleRoutes[car] and not run.routeDrivers[car])
+print("Background boarding and deferred route driver passed.")
+
+-- Waiting starts before the background driver boards, and ends only at the finish.
+local drive={type="vehicleRoute"}
+assert(DyomOptions.apply(DyomOptions.objective("vehicleRoute"),mission.objectives[5],drive))
+assert(drive.waitForRoute==false)
+drive.waitForRoute=true
+mission.objectives[7],mission.objectives[8]=async,drive
+mission.objectives[9]={type="vehicleRoute",routeAction="drive",target=1,routeLoop=true,
+    waitForRoute=true,drivePath=drive.drivePath,routeSpeed=30,timeLimit=0}
+mission.objectives[10]={type="vehicleRoute",routeAction="stop",target=1,waitForRoute=true,timeLimit=0}
+mission.objectives[11]={type="countdown",timeLimit=0,seconds=10}
+car,ratios,states={},{},{}
+runner=atSeat(0)
+run.vehs,run.peds={car},{runner}
+DyomCore.advance(owner)
+local wait=timers[150]
+wait()
+assert(run.idx==8 and not run.vehicleRoutes[car])
+checkEntry(poll,car,runner,0,"LHS")
+wait()
+assert(run.idx==8 and run.vehicleRoutes[car])
+client,source=owner,resourceRoot
+events["dyom:robotFinished"](car,run.vehicleRoutes[car].startedAt)
+wait()
+assert(run.idx==8)
+car.x=20
+timers[100]()
+wait()
+assert(run.idx==9 and run.vehicleRoutes[car].reportLap)
+local lap=timers[150]
+events["dyom:robotFinished"](car,now-1)
+lap()
+assert(run.idx==9)
+events["dyom:robotFinished"](car,run.vehicleRoutes[car].startedAt)
+lap()
+assert(run.idx==10 and not run.vehicleRoutes[car])
+timers[150]()
+assert(run.idx==11)
+print("Drive route wait, first lap and explicit stop passed.")
+
+-- Replay the same recording once and then loop it at a different speed.
+dofile("modules/carrec.lua")
+dofile("server/server_carrec.lua")
+local encoded="cr1|0,10,20,30,0,0,90,0,0,0,0,0;1000,11,20,30,0,0,90,0,0,0,0,0"
+for i=12,13 do
+    mission.objectives[i]={type="vehicleRoute",routeAction="drive",target=1,routeLoop=i==13,
+        waitForRoute=true,drivePath=DyomCarrec.summaryWaypoints(encoded),routeRec=encoded,
+        routeScale=i==12 and 100 or 200,routeSpeed=30,timeLimit=0}
+end
+mission.objectives[14]={type="countdown",timeLimit=0,seconds=10}
+DyomCarrec._onMissionValidated(mission)
+car.kind="vehicle"
+local setData=setElementData
+function setElementData(e,key,value,...)
+    local result=setData(e,key,value,...)
+    if key=="dyom:vehiclePath" then
+        source=e
+        events.onElementDataChange(key,nil,value)
+    end
+    return result
+end
+DyomCore.advance(owner)
+now=now+999
+timers[150]()
+assert(run.idx==12)
+now=now+1
+timers[250]()
+timers[150]()
+assert(run.idx==13)
+now=now+499
+timers[150]()
+assert(run.idx==13)
+now=now+1
+timers[150]()
+assert(run.idx==14 and run.vehicleRoutes[car] and car[0]==runner)
+print("Recorded Drive route waits for the full recording or one scaled lap.")

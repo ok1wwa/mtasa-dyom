@@ -134,3 +134,39 @@ do
     assert(watcher["dyom:target"]==guest,"alerted: the close player is")
 end
 print("Host ownership, guest threat, police priority, wake and car boarding passed.")
+
+-- A full lobby still has exactly one authority for all 30 combatants.
+host.x,guest.x=0,4
+mission.members={guest,{x=8},{x=12}}
+local squad={}
+for i=1,30 do squad[i]={kind="ped",x=i%12,owner=guest,["dyom:group"]="enemy"} end
+getElementsByType=function() return squad end
+for _=1,3 do now=now+500; timers[500]() end
+local counts={}
+for _,p in ipairs(squad) do
+    assert(p.owner==host and p.persistent)
+    local target=assert(p["dyom:target"])
+    counts[target]=(counts[target] or 0)+1
+end
+for _,player in ipairs({host,guest,mission.members[2],mission.members[3]}) do
+    assert(counts[player]>=7 and counts[player]<=8)
+end
+table.remove(mission.members,1)
+timers[500]()
+for _,p in ipairs(squad) do assert(p.owner==host) end
+print("30 actors, four players, balanced assignments and guest disconnect passed.")
+
+-- A partner that used to own a ped cannot queue delayed sightings or
+-- handovers. Out of proximity range, only the host's reports create a target.
+local scout={x=35,kind="ped",owner=host,["dyom:group"]="enemy",["dyom:ai"]={attackRadius=40}}
+getElementsByType=function() return {scout} end
+client,source=guest,resourceRoot
+events["dyom:pedSaw"]({scout,host})
+events["dyom:pedHandover"](scout,host)
+timers[500]()
+assert(not scout["dyom:target"])
+client=host
+events["dyom:pedSaw"]({scout,host})
+timers[500]()
+assert(scout["dyom:target"]==host)
+print("Late sightings and handovers from a non-owner are ignored.")

@@ -217,8 +217,10 @@ function isPedDucked() return false end
 function getDistanceBetweenPoints2D(x,y,a,b) return math.sqrt((x-a)^2+(y-b)^2) end
 getDistanceBetweenPoints3D=function(x,y,z,a,b,c) return getDistanceBetweenPoints2D(x,y,a,b) end
 function isLineOfSightClear(x,y,z,a,b) return b==0 end
-DyomOptions={attackRadius={default=30},enemy=function() return false end}
-DyomCombat={moveTo=function(_,_,_,_,x,y) goalX,goalY=x,y end}
+dofile("modules/options.lua")
+function isElementAttached() return false end
+dofile("client/combat_tactics.lua")
+DyomCombat.moveTo=function(_,_,_,_,x,y) goalX,goalY=x,y end
 dofile("client/actors.lua")
 host.x,host.y=6,0
 timers[200]()

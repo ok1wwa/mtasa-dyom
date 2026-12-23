@@ -318,6 +318,8 @@ local function cleanMission(m,legacyLimits)
         timerMode = (m.timerMode == "countdown" or m.timerMode == "stopwatch") and m.timerMode or "off",
         timerSeconds = clamp(int(m.timerSeconds, 600, 86400), 5, 86400),
         showMissionTime = m.showMissionTime == true,
+        combatMode = m.combatMode=="Classic" and "Classic" or "Enhanced",
+        meleeLimit = clamp(int(m.meleeLimit,0,6),0,6),
         peds = {}, vehicles = {}, pickups = {}, objectives = {},
     }
     if keyOf(c.name) == "" then return nil, "Give the mission a name." end
@@ -849,7 +851,11 @@ setTimer(function()
                 end
                 -- (not an actor glued to a vehicle: it goes where the vehicle goes, and putting it back by its
                 -- editor position made it jump between there and the vehicle several times a second)
-                if (data.behaviour == "GUARD" or data.behaviour == "ALLY_HOLD")
+                -- A supportive ally may be covering the player far from its
+                -- post. The host walks it back when combat ends.
+                local support = data.behaviour == "ALLY_HOLD" and data.combatStyle == "supportive"
+                    and mission.m.combatMode ~= "Classic"
+                if (data.behaviour == "GUARD" or (data.behaviour == "ALLY_HOLD" and not support))
                     and isElement(actor) and not isPedDead(actor) and not isPedInVehicle(actor)
                     and not isElementAttached(actor) and not mission.actorActions[actor] then
                     local x,y,z = getElementPosition(actor)
@@ -1365,7 +1371,10 @@ local function startActor(s, data, id)
     if data.dual then setPedStat(ped,D.dualStats[data.weapon],1000) end
     DyomData.set(ped,"dyom:group",data.group)
     DyomData.set(ped,"dyom:ai",{behaviour=data.behaviour,fightRivals=data.fightRivals,
-        attackRadius=data.attackRadius,sightMode=data.sightMode,coneAngle=data.coneAngle,alertSeconds=data.alertSeconds,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,driveMode=data.driveMode,
+        combatMode=s.m.combatMode or "Enhanced",meleeLimit=s.m.meleeLimit or 0,
+        combatStyle=data.combatStyle or "balanced",health=data.health,imported=s.m.legacy or nil,
+        attackRadius=data.attackRadius,sightMode=data.sightMode,coneAngle=data.coneAngle,alertSeconds=data.alertSeconds,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,
+        driveMode=data.driveMode,followDistance=data.followDistance,actorId=id,
         routeFirst=data.routeFirst or nil,routeSight=data.routeSight or nil,
         home={data.x,data.y,data.z},path=data.behaviour=="PATROL" and D.waypoints(data.patrolPath) or nil})
     DyomData.set(ped,"dyom:accuracy",data.accuracy)
@@ -1497,7 +1506,7 @@ local function publishVehicleSegment(vehicle,route)
     if route.robot then
         -- legacy missions: the vehicle itself is moved along the whole path by its syncer client
         return DyomData.set(vehicle,"dyom:vehiclePath",{robot=true,points=route.points,loop=route.loop,startedAt=route.startedAt,
-            limit=route.limit,air=route.air,drive=route.drive})
+            limit=route.limit,air=route.air,drive=route.drive,reportLap=route.reportLap})
     end
     return DyomData.set(vehicle,"dyom:vehiclePath",{
         from=route.from,goal=route.points[index],
@@ -1506,10 +1515,14 @@ local function publishVehicleSegment(vehicle,route)
     })
 end
 
-local function setVehicleRoute(s,vehicle,data)
+local function setVehicleRoute(s,vehicle,data,wait)
     if not data then
         stopVehicleRoute(s,vehicle,true)
         return true
+    end
+    -- Two objectives can reuse a recording with different loop and speed settings.
+    if data.routeRec and data.routeRec ~= "" and DyomCarrec and DyomCarrec.registerRoute then
+        DyomCarrec.registerRoute(data.drivePath,data.routeRec,data.routeScale,data.routeLoop)
     end
     local points = data.drivePoints or D.waypoints(data.drivePath)
     if not points or #points == 0 then return false end
@@ -1542,6 +1555,10 @@ local function setVehicleRoute(s,vehicle,data)
         robot=not (DyomCarrec and distinct[1][1]==DyomCarrec.SENTINEL_X and distinct[1][2]==DyomCarrec.SENTINEL_Y),
         -- Legacy cars driven like the traffic (velocity along the route, client/legacy_robot.lua)
         drive=data.drive and not D.isAircraft(getElementModel(vehicle)) or nil}
+    if wait then
+        wait.route = route
+        route.reportLap = route.loop and route.robot
+    end
     if route.robot then route.finish = distinct[#distinct] end
     route.startedAt = getTickCount()
     s.vehicleRoutes[vehicle] = route
@@ -1567,13 +1584,16 @@ DyomGame.on("dyom:robotFinished",resourceRoot,function(vehicle,startedAt)
     end
     if not s then return end
     local route=s.vehicleRoutes and s.vehicleRoutes[vehicle]
-    if route and route.robot and not route.chase and not route.loop and route.startedAt==startedAt then
-        route.finished=true
+    if route and route.robot and not route.chase and route.startedAt==startedAt then
+        if route.reportLap then route.completed=true
+        elseif not route.loop then route.finished=true end
     end
 end)
 
 -- Only natural completion triggers actor exits. Cancelling a route uses stopVehicleRoute directly.
 function DyomCore.finishVehicleRoute(s,vehicle)
+    local route = s.vehicleRoutes and s.vehicleRoutes[vehicle]
+    if route then route.completed = true end
     stopVehicleRoute(s,vehicle)
     if s.legacy then return DyomLegacy.routeEnded(s,vehicle) end
     for id,ped in pairs(s.peds) do
@@ -1739,6 +1759,7 @@ function DyomCore.updateBoarding(s,index)
     for _,entry in ipairs(s.legacyPending or {}) do
         expect(s.vehs[entry.veh],entry.ped)
     end
+    for ped,board in pairs(s.pendingBoard or {}) do expect(board.vehicle,ped) end
     for ped,board in pairs(s.followBoard or {}) do expect(board.vehicle,ped) end
     local objectives = s.m.objectives or {}
     for i=math.max(1,index or s.idx or 0),#objectives do
@@ -1768,6 +1789,29 @@ function DyomCore.updateBoarding(s,index)
     end
     s.boardingCars = waiting
     return waiting
+end
+
+-- Hook once when the second vehicle appears. A later objective must not
+-- undo a deliberate uncoupling. A retry restores the saved hitch instead.
+function DyomCore.coupleTrailers(s,index,saved)
+    for id,row in ipairs(s.m.vehicles) do
+        local front = row.trailerAttach or 0
+        local truck, trailer = s.vehs[front], s.vehs[id]
+        if front > 0 and isElement(truck) and isElement(trailer)
+            and ((saved and saved[id] and saved[id].hitched)
+                or (not saved and index == math.max(row.spawn,s.m.vehicles[front].spawn)))
+            and not isVehicleBlown(truck) and not isVehicleBlown(trailer) then
+            local towing = getVehicleTowedByVehicle(truck)
+            if not towing then
+                if not saved then D.placeTrailer(truck,trailer,row.model) end
+                if attachTrailerToVehicle(truck,trailer) then towing=trailer end
+            end
+            if towing ~= trailer then
+                return false,("Cannot attach trailer #%d to vehicle #%d."):format(id,front)
+            end
+        end
+    end
+    return true
 end
 
 local function updateStage(s,index,restored)
@@ -1834,6 +1878,10 @@ local function updateStage(s,index,restored)
     holdOnObjects(s,created)
     -- train carriages hook on behind their vehicle once both are there (server/server_trains.lua)
     if DyomTrains then DyomTrains.couple(s) end
+    if not restored then
+        local ok,reason=DyomCore.coupleTrailers(s,index)
+        if not ok then return false,reason end
+    end
     if not s.legacy then DyomCore.updateBoarding(s,index) end
     if restored then return true end
     for id,row in ipairs(s.m.vehicles) do
@@ -1912,6 +1960,11 @@ local function updateFollowerVehicles(s)
     if s.members and #s.members > 0 and not s.failed and not s.done then assignFollowers(s) end
     local hadFollowers = next(s.followBoard) ~= nil
     local targets, reserved, scripted = {}, {}, {}
+    for ped,board in pairs(s.pendingBoard or {}) do
+        scripted[ped] = true
+        reserved[board.vehicle] = reserved[board.vehicle] or {}
+        reserved[board.vehicle][board.seat] = true
+    end
     for _,entry in ipairs(s.legacyPending or {}) do
         scripted[entry.ped] = true
         local car = s.vehs[entry.veh]
@@ -1978,8 +2031,31 @@ local function updateFollowerVehicles(s)
     if hadFollowers or next(s.followBoard) then DyomCore.updateBoarding(s) end
 end
 
+-- Non-blocking entries outlive clearCur. Keep the vehicle waiting until the door animation ends.
+function DyomCore.pollBoarding(s)
+    for ped,board in pairs(s.pendingBoard) do
+        local car,seat = board.vehicle,board.seat
+        local valid = isElement(ped) and not isPedDead(ped) and isElement(car) and not isVehicleBlown(car)
+            and not isPedInVehicle(ped) and not getVehicleOccupant(car,seat)
+            and getElementInterior(ped) == getElementInterior(car)
+        if not valid or (DyomPedSync.atDoor(ped,car,seat) and DyomPedSync.readyToBoard(ped,car,seat)) then
+            s.pendingBoard[ped] = nil
+            if isElement(ped) then
+                DyomData.remove(ped,"dyom:board")
+                if valid then DyomPedSync.boardActor(ped,car,seat)
+                else DyomPedSync.cancelBoard(ped) end
+            end
+            DyomCore.updateBoarding(s)
+            if board.route and isElement(car) and getVehicleOccupant(car,0) == ped then
+                if not setVehicleRoute(s,car,board.route,board.wait) then return failMission(s,"Could not start the vehicle route.") end
+            end
+        end
+    end
+end
+
 setTimer(function()
     for _,s in pairs(running) do
+        if s.pendingBoard and not s.failed and not s.done then DyomCore.pollBoarding(s) end
         if s.followBoard then updateFollowerVehicles(s) end
     end
 end,350,0)
@@ -2682,7 +2758,15 @@ function beginObjective(s)
     local car = s.vehs[D.vehicleTargets[kind] and o.target or o.vehicle]
     local actor = s.peds[D.actorTargets[kind] and o.target or nil]
     if isElement(actor) and (kind=="actorTask" or kind=="actorAnimation" or kind=="board"
-        or (kind=="stalkActor" and o.route>0)) then stopActorActions(s,actor) end
+        or (kind=="stalkActor" and o.route>0)) then
+        stopActorActions(s,actor)
+        if s.pendingBoard and s.pendingBoard[actor] then
+            s.pendingBoard[actor] = nil
+            DyomPedSync.cancelBoard(actor)
+            DyomData.remove(actor,"dyom:board")
+            DyomCore.updateBoarding(s)
+        end
+    end
 
     local function cur(el, int)
         return track(s,s.cur,el,int or interior)
@@ -3053,8 +3137,14 @@ function beginObjective(s)
             if isPedInVehicle(subject) then return failMission(s,"Actor must leave their vehicle first.") end
             if getElementInterior(subject) ~= getElementInterior(car) then return failMission(s,"Actor and vehicle are in different interiors.") end
             if getVehicleOccupant(car,o.seat) then return failMission(s,"The selected seat is occupied.") end
+            local board = {vehicle=car,speed=o.entrySpeed,seat=o.seat}
+            DyomData.set(subject,"dyom:board",board)
+            if o.waitForBoarding == false then
+                s.pendingBoard = s.pendingBoard or {}
+                s.pendingBoard[subject] = {vehicle=car,seat=o.seat}
+                return advance(p)
+            end
             s.boardActor = subject
-            DyomData.set(subject,"dyom:board",{vehicle=car,speed=o.entrySpeed,seat=o.seat})
             monitor(s,o,function()
                 if not liveVehicle() then return false end
                 if subjectUnavailable() then return false end
@@ -3063,6 +3153,8 @@ function beginObjective(s)
                     and DyomPedSync.readyToBoard(subject,car,o.seat) then enterVehicle() end
                 return false
             end)
+        elseif o.waitForBoarding == false then
+            enterVehicle()
         else
             after(s,100,enterVehicle,s.objTimers)
         end
@@ -3276,7 +3368,7 @@ function beginObjective(s)
             end
             if o.task == "clear" then DyomData.remove(actor,"dyom:task")
             else DyomData.set(actor,"dyom:task",{mode=o.task,path=D.waypoints(o.path),objective=s.idx,
-                loop=o.patrolLoop,speed=o.patrolSpeed}) end
+                loop=o.patrolLoop,speed=o.patrolSpeed,followDistance=o.followDistance}) end
         end
         after(s,kind == "dialogue" and o.seconds*1000 or 150,function() advance(p) end,s.objTimers)
     elseif kind == "playerRoute" then
@@ -3306,8 +3398,32 @@ function beginObjective(s)
     elseif kind == "vehicleRoute" then
         if not liveVehicle() then return end
         local route = o.routeAction == "drive" and o or nil
-        if not setVehicleRoute(s,car,route) then return failMission(s,"Could not start the vehicle route.") end
-        after(s,150,function() advance(p) end,s.objTimers)
+        -- A generated route driver would take the approaching actor's seat.
+        local driver,actor
+        for ped,board in pairs(s.pendingBoard or {}) do
+            if board.vehicle == car and board.seat == 0 then driver,actor = board,ped; break end
+        end
+        -- Track this specific run, including a start deferred until the driver boards.
+        local wait = route and o.waitForRoute and {}
+        if driver then driver.route,driver.wait = route,wait end
+        if not (driver and route) and not setVehicleRoute(s,car,route,wait) then
+            return failMission(s,"Could not start the vehicle route.")
+        end
+        if wait then
+            monitor(s,o,function()
+                if not liveVehicle() then return false end
+                local active = wait.route
+                if active and active.completed then return true end
+                if not active and driver and s.pendingBoard[actor] == driver then return false end
+                if not active or s.vehicleRoutes[car] ~= active then
+                    failMission(s,"The vehicle route was interrupted.")
+                    return false
+                end
+                return not active.robot and DyomCarrec.completedLap(car)
+            end)
+        else
+            after(s,150,function() advance(p) end,s.objTimers)
+        end
     elseif kind == "changeEnvironment" then
         if o.weather >= 0 then s.env.weather = o.weather end
         if o.hour >= 0 then s.env.hour,s.env.minute = o.hour,o.minute end
@@ -3576,6 +3692,8 @@ captureRetryPoint = function(s,o)
     for id,car in pairs(s.vehs) do
         if isElement(car) then
             local state = entityState(car)
+            local front = s.vehs[s.m.vehicles[id].trailerAttach or 0]
+            if isElement(front) then state.hitched = getVehicleTowedByVehicle(front)==car end
             state.trunk = DyomTrunk.capture(car,now)
             state.blown,state.engine,state.locked = isVehicleBlown(car),getVehicleEngineState(car),isVehicleLocked(car)
             state.paintjob = getVehiclePaintjob(car)
@@ -3654,6 +3772,8 @@ restoreRetryPoint = function(s,point)
         setVehicleWheelStates(car,unpack(state.wheels))
         if state.blown then blowVehicle(car,false) else setVehicleEngineState(car,state.engine) end
     end
+    local coupled,err=DyomCore.coupleTrailers(s,s.idx,point.vehicles)
+    if not coupled then s.restoring=nil; return false,err end
     for id,state in pairs(point.peds) do
         local ped = s.peds[id]
         restoreEntity(ped,state)

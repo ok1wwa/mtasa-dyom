@@ -166,6 +166,7 @@ end)
 -------------------------------------------------------------------------------
 addEventHandler("onClientPlayerDamage", localPlayer, function(attacker, weapon, bodypart, loss)
     if DyomTools and DyomTools.invulnerable() then return end
+    if dyomMissionDamageBlocked and dyomMissionDamageBlocked() then return end
     if not missionActive or not isElement(attacker) or getElementType(attacker) ~= "ped" then return end
     local info = getElementData(attacker, "dyom:police")
     if type(info) ~= "table" or not loss or loss <= 0 then return end
@@ -391,10 +392,18 @@ local CHASE_FAR_SPEED = 125     -- km/h when far behind
 local CHASE_ACCEL = 30          -- km/h per second
 local CHASE_BRAKE = 90          -- km/h per second
 local CHASE_DROP = 3.5          -- a fall this deep (m) ahead is a ledge, not a slope
-local CHASE_GAP = {follow = 11, ram = 8}   -- m behind the car ahead in the line
+local RAM_GAP = 8              -- metres between attacking vehicles
+local FOLLOW_HEADWAY = 0.8      -- extra seconds of space while moving
 local CHASE_REVERSE = 14        -- km/h backing off an obstacle
 local chaseState = {}           -- [vehicle] = what this script wants of it (speed, side, route, recovery...)
-local lineup = {}               -- [target] = { [vehicle] = {d = distance to the target, t = when} }
+local lineup = {}               -- ramming drivers only
+local escorts = {}              -- ordered vehicles per target, independent of the frame iteration order
+addEventHandler("onClientElementDestroy",root,function()
+    chaseState[source], lineup[source], escorts[source] = nil, nil, nil
+end)
+addEventHandler("dyom:ended",resourceRoot,function()
+    chaseState, lineup, escorts = {}, {}, {}
+end)
 
 local function finite(v) return v == v and v ~= math.huge and v ~= -math.huge end
 
@@ -440,6 +449,40 @@ local function chaseHeading(st, veh, targetRef, x, y, z, wanted, reach, now)
             end
         end
     end
+end
+
+-- Insert only on joining. A bend or a momentary tie must not swap the order
+-- of two moving drivers. Remove departed drivers before looking up the next link.
+local function escortAhead(veh, targetRef, dist, now, id)
+    local line = escorts[targetRef]
+    if not line then line = {}; escorts[targetRef] = line end
+    local me = chaseState[veh]
+    local slot
+    local i = 1
+    while i <= #line do
+        local other = line[i]
+        local info = chaseState[other]
+        if not info or info.escortTarget ~= targetRef or now-info.seen > 400 or not isElement(other) then
+            table.remove(line,i)
+        else
+            if other == veh then slot = i end
+            i = i+1
+        end
+    end
+    if not slot then
+        slot = #line + 1
+        for i,other in ipairs(line) do
+            local info = chaseState[other]
+            local delta = dist - info.distance
+            if delta < -1 or (math.abs(delta) <= 1 and id and info.id and id < info.id) then
+                slot = i
+                break
+            end
+        end
+        table.insert(line,slot,veh)
+    end
+    me.escortTarget, me.seen, me.distance, me.id = targetRef, now, dist, id
+    return line[slot-1]
 end
 
 -- the car just ahead in the line after this target (nil: this one leads)
@@ -498,16 +541,23 @@ local function routeAim(st, veh, targetRef, x, y, z, tx, ty, tz, now)
     return aim[1], aim[2]
 end
 
-function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
+-- Project the vehicle's local bounds towards the other vehicle. Front and rear
+-- overhangs can differ, especially on trucks, and either car can be turning.
+local function vehicleExtent(veh, matrix, dx, dy)
+    local left, rear, _, right, front = getElementBoundingBox(veh)
+    if not front or not matrix then return 2.4 end
+    local side = dx * matrix[1][1] + dy * matrix[1][2]
+    local forward = dx * matrix[2][1] + dy * matrix[2][2]
+    return side * (side > 0 and right or left) + forward * (forward > 0 and front or rear)
+end
+
+function dyomPursuitDrive(ped, veh, target, dist, mode, dt, followDistance, actorId)
     dt = clamp(dt or 16, 1, 100)
     local now = getTickCount()
     local st = chaseState[veh]
     if not st then st = {}; chaseState[veh] = st end
     local vx, vy, vz = getElementPosition(veh)
     local targetRef = getPedOccupiedVehicle(target) or target
-    local tx, ty, tz = getElementPosition(targetRef)
-    local tsx, tsy, tsz = getElementVelocity(targetRef)
-    local theirs = math.sqrt(tsx * tsx + tsy * tsy + tsz * tsz) * 180
     local rx, ry, heading = getElementRotation(veh)
     local cvx, cvy, cvz = getElementVelocity(veh)
     local actual = math.sqrt(cvx * cvx + cvy * cvy) * 180
@@ -523,6 +573,25 @@ function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
         st.speed = actual
         return
     end
+    local ahead
+    if mode == "follow" then
+        if lineup[targetRef] then lineup[targetRef][veh]=nil end
+        ahead = escortAhead(veh,targetRef,dist,now,actorId)
+        targetRef = ahead or targetRef
+        if targetRef ~= target then
+            local trailer = getVehicleTowedByVehicle(targetRef)
+            if isElement(trailer) and trailer ~= veh then targetRef = trailer end
+        end
+        if st.following ~= targetRef then
+            st.following, st.holding, st.route = targetRef, nil, nil
+            st.merging = ahead ~= nil
+        end
+    else
+        st.escortTarget, st.following = nil, nil
+    end
+    local tx, ty, tz = getElementPosition(targetRef)
+    local tsx, tsy, tsz = getElementVelocity(targetRef)
+    local theirs = math.sqrt(tsx * tsx + tsy * tsy + tsz * tsz) * 180
     local speed = st.speed or actual
 
     -- hit something that did not give way: take the real speed, back off for a moment, then go round
@@ -553,30 +622,58 @@ function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
     end
     st.recoverUntil = nil
 
-    -- in line: follow the car just ahead instead of the player
-    local gapMode = mode == "follow" and "follow" or "ram"
-    local ahead = carAhead(veh, targetRef, dist, now)
     local desired
     local aimX, aimY, aimZ, aimRef = tx, ty, tz, targetRef
-    if ahead then
-        local ax, ay, az = getElementPosition(ahead)
-        local asx, asy = getElementVelocity(ahead)
-        local aheadSpeed = math.sqrt(asx * asx + asy * asy) * 180
-        local _, _, ah = getElementRotation(ahead)
-        local ar = math.rad(ah)
-        local gap = CHASE_GAP[gapMode]
-        aimX, aimY, aimZ, aimRef = ax + math.sin(ar) * gap, ay - math.cos(ar) * gap, az, ahead   -- just behind it
-        local dAhead = math.sqrt((ax - vx) ^ 2 + (ay - vy) ^ 2)
-        desired = clamp(aheadSpeed + (dAhead - gap) * 2.5, 0, CHASE_FAR_SPEED)
-    elseif mode == "follow" then
-        desired = (dist < 7 and theirs < 3) and 0 or clamp(theirs + (dist - 12) * 3, 15, CHASE_FAR_SPEED)
+    local remaining
+    if mode == "follow" then
+        -- Use the vehicle centre, not the player's seat. Only motion away from
+        -- the escort opens up space (reversing or crossing its path does not).
+        local dx, dy = tx - vx, ty - vy
+        local distance = math.sqrt(dx * dx + dy * dy)
+        dx, dy = dx / math.max(distance, 0.001), dy / math.max(distance, 0.001)
+        remaining = distance - vehicleExtent(veh, m, dx, dy) - (followDistance or DyomOptions.followDistance.default)
+        if targetRef ~= target then
+            local front = getElementMatrix(targetRef)
+            remaining = remaining - vehicleExtent(targetRef, front, -dx, -dy)
+            -- Side-by-side starts: wait until the predecessor's rear clears
+            -- our nose before turning into its lane.
+            if st.merging and front then
+                local fx, fy = front[2][1], front[2][2]
+                local room = (tx-vx)*fx + (ty-vy)*fy - vehicleExtent(veh,m,fx,fy)
+                    - vehicleExtent(targetRef,front,-fx,-fy)
+                -- Cars approaching from a different direction can join
+                -- from further away even if the front car has stopped.
+                if room < 0.5 and dist <= chaseState[ahead].distance + 4 then
+                    remaining = 0
+                else
+                    st.merging = nil
+                end
+            end
+        end
+        local away = math.max(0, (tsx * dx + tsy * dy) * 180)
+        local followSpeed = away + (remaining - away / 3.6 * FOLLOW_HEADWAY) * 3
+        desired = clamp(followSpeed, 0, CHASE_FAR_SPEED)
+        st.holding = remaining <= (st.holding and 0.5 or 0.1)
+        if st.holding then desired = 0 end
     else
-        desired = dist > 60 and CHASE_FAR_SPEED or (dist > 25 and (CHASE_RAM_SPEED + CHASE_FAR_SPEED) / 2 or CHASE_RAM_SPEED)
-        desired = math.max(desired, math.min(CHASE_FAR_SPEED, theirs + 15))
-        if getElementType(targetRef) == "vehicle" then
-            -- ram: aim a little ahead of a moving target
-            local lead = clamp(dist * 0.04, 0, 1.2)
-            aimX, aimY = tx + tsx * 50 * lead, ty + tsy * 50 * lead
+        st.holding = nil
+        local attacker = carAhead(veh, targetRef, dist, now)
+        if attacker then
+            local ax, ay, az = getElementPosition(attacker)
+            local asx, asy = getElementVelocity(attacker)
+            local aheadSpeed = math.sqrt(asx * asx + asy * asy) * 180
+            local _, _, ah = getElementRotation(attacker)
+            local ar = math.rad(ah)
+            aimX, aimY, aimZ, aimRef = ax + math.sin(ar) * RAM_GAP, ay - math.cos(ar) * RAM_GAP, az, attacker
+            local dAhead = math.sqrt((ax - vx) ^ 2 + (ay - vy) ^ 2)
+            desired = clamp(aheadSpeed + (dAhead - RAM_GAP) * 2.5, 0, CHASE_FAR_SPEED)
+        else
+            desired = dist > 60 and CHASE_FAR_SPEED or (dist > 25 and (CHASE_RAM_SPEED + CHASE_FAR_SPEED) / 2 or CHASE_RAM_SPEED)
+            desired = math.max(desired, math.min(CHASE_FAR_SPEED, theirs + 15))
+            if getElementType(targetRef) == "vehicle" then
+                local lead = clamp(dist * 0.04, 0, 1.2)
+                aimX, aimY = tx + tsx * 50 * lead, ty + tsy * 50 * lead
+            end
         end
     end
 
@@ -596,6 +693,12 @@ function dyomPursuitDrive(ped, veh, target, dist, mode, dt)
     local change = desired - speed
     local step = (change >= 0 and CHASE_ACCEL or CHASE_BRAKE) * dt / 1000
     speed = math.max(0, speed + clamp(change, -step, step))
+    if remaining then
+        -- A sudden stop can leave less than a full braking distance. Never
+        -- command more travel this frame than the space still available.
+        speed = math.min(speed, math.max(0, remaining) * 3600 / dt)
+        if st.holding then speed, diff = 0, 0 end
+    end
     st.speed = speed
 
     -- turn toward the aim while moving, never faster than the tyres allow at this speed

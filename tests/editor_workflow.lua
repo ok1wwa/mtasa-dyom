@@ -15,6 +15,12 @@ local function object()
 end
 
 local m = mission()
+m.vehicles={{model=411},{model=515},{model=584,trailerAttach=2}}
+assert(not W.checkTrailerChange(m.vehicles,2,{model=411}))
+assert(W.checkTrailerChange(m.vehicles,2,{model=514}))
+assert(W.reorder(m,"vehicles",{2,1,3}) and m.vehicles[3].trailerAttach==1)
+assert(not W.splice(m,"vehicles",1,{}, {[1]=true}))
+m=mission()
 m.peds={{dropPickup=2}}
 m.pickups={{},{}}
 assert(W.reorder(m,"pickups",{2,1}) and m.peds[1].dropPickup==1)

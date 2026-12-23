@@ -26,6 +26,7 @@ local function attackingPlayerOf(attacker)
 end
 
 addEventHandler("onClientPedDamage", resourceRoot, function(attacker, weapon, bodypart, loss)
+    if DyomCombat and DyomCombat.damageRejected(source,attacker,weapon) then return end
     if not isMissionPed(source) or isPedDead(source) then return end
     local shooter = attackingPlayerOf(attacker)
     if not shooter then return end -- NPC vs NPC or environment damage: leave to native syncer

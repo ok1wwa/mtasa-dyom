@@ -207,3 +207,26 @@ Run **Check mission files** before sharing. It can identify a missing texture, a
 Models and pictures share a limit of 128 files and 64 MiB per mission. Each DFF or TXD can be up to 12 MiB, and each picture can be up to 4 MiB. Audio has its own allowance of 128 files and 64 MiB.
 
 Use models from trusted sources and test them in game before sharing. File checks can't tell you whether a vehicle's seats line up or how it behaves when another player takes the wheel.
+
+## Combat AI
+
+In either editor open **Settings → Combat**. **Enhanced** is the default for new missions and older files without a mode. **Classic** restores the earlier timing and targeting rules, disables melee queues and ignores styles. Switch back to Enhanced to reuse the saved values. The choice of editor is independent of the combat mode.
+
+**Melee attackers** applies separately to each target. **Auto (2-5)** allows two attackers. At six contenders it allows three for armed or mixed groups, four for unarmed groups and five for unarmed groups of twelve or more. Choose 1–6 for a fixed limit. Only one chainsaw can occupy a slot. Waiting actors spread out 4–6 m around the target where their post permits it. Unarmed groups of six or more shift within 2.5–4 m. Nearby waiters take turns after two confirmed hits, three seconds from the first swing or one chainsaw attack. Enhanced actors cannot hurt members of their own faction with melee attacks.
+
+In Enhanced, Legacy actors who start with fists or a melee weapon can chase visible targets beyond 8 m from their starting point. The 8 m limit applies when a Legacy gunman runs out of ammunition. Guards can finish a swing near the post boundary and pursue a target back inside it.
+
+Use **Actors → Combat settings → Combat style** or **Edit Actor** in the classic menu. Leave **Behaviour** set to the actor's actual assignment.
+
+| Style | What changes | Memory |
+| --- | --- | --- |
+| Balanced | Standard approach, melee timing and cover chances | 3 s |
+| Aggressive | Sprints sooner, closes to a shorter distance and uses faster melee timing | 6 s |
+| Defensive | Favours cover, keeps more space and uses slower melee timing | 4.5 s |
+| Supportive | Favours cover and helps an Ally Hold protect the player during combat | 5 s |
+
+Defensive and supportive tactical actors below 30% health seek cover when at least half the group has fallen. After six seconds without a threat they resume their task. Legacy behaviour and imported DYOM 8.1 actors do not use morale. Imports receive balanced defaults in memory and leave the source file untouched.
+
+Enhanced shooters can open fire before reaching their preferred distance. Shotgun, Sawed-Off and Combat Shotgun have AI firing limits of 22, 16 and 25 m respectively. Pistols use 30 m, SMGs 35 m and assault rifles 45 m. Mobile enemies can adjust their position between bursts. Get out of a chainsaw's path as it winds up. A miss leaves a longer opening. Snipers hold position, so set **Attack radius** to cover the intended line of fire. Put mission-critical battles within 140 m of the host and keep the actors streamed in.
+
+During play the host can toggle `/dyomcombatdebug`. Actor labels show the role, state, target, time until the next attack and occupied slots. The header samples frame and AI time, visibility checks, total client network traffic and accepted versus observed saw contacts. The overlay also shows friendly melee blocks, raw damage events, damage scaling for the host and the last NPC death. Imported Legacy missions scale enemy damage to 25%. Editor missions use 50% even for actors with Legacy behaviour. Use `/dyomsyncdebug` for ownership and remote movement.

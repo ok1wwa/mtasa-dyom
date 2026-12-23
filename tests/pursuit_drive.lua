@@ -6,6 +6,7 @@ function guiGetScreenSize() return 1920,1080 end
 addEvent,addEventHandler,setTimer,addCommandHandler=noop,noop,noop,noop
 local now=0
 function getTickCount() return now end
+dofile("modules/options.lua")
 dofile("client/wanted_ai.lua")
 
 local elements={}
@@ -17,7 +18,12 @@ local walls={}            -- [heading] = true: blocked that way (from anywhere)
 local walled=nil          -- function(x,y,tx,ty) -> blocked
 local drop=false
 function getElementPosition(e) return e.x,e.y,e.z end
-function getPedOccupiedVehicle() return nil end
+function getPedOccupiedVehicle(ped) return ped.car end
+function getVehicleTowedByVehicle(v) return v.trailer end
+function getElementBoundingBox(v)
+    if not v.front then return false end
+    return -1,-v.rear,-0.5,1,v.front,1
+end
 function getElementVelocity(e) return unpack(e.vel) end
 function getElementRotation(e) return 0,0,e.h or 0 end
 function setElementRotation(e,_,_,h) e.h=h end
@@ -25,7 +31,11 @@ function setElementVelocity(e,x,y,z) e.vel={x,y,z} end
 function getElementAngularVelocity() return 0,0,0 end
 function setElementAngularVelocity() end
 function getElementType(e) return e.kind or "vehicle" end
-function getElementMatrix(e) return {{1,0,0},{0,1,e.nose},{0,0,e.up},{e.x,e.y,e.z}} end
+function getElementMatrix(e)
+    local rad=math.rad(e.h)
+    local c,s=math.cos(rad),math.sin(rad)
+    return {{c,s,0},{-s,c,e.nose},{0,0,e.up},{e.x,e.y,e.z}}
+end
 function isVehicleOnGround(v) return v.ground end
 function setPedControlState() end
 function setPedAnalogControlState() end
@@ -41,11 +51,11 @@ function getWaterLevel() return false end
 local function kmh(v) local vx,vy=unpack(v.vel); return math.sqrt(vx*vx+vy*vy)*180 end
 local function dist(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
 -- frames of 50 ms; `real` scales the speed the car really manages (a post in the way: 0)
-local function frames(n,cars,mode,real)
+local function frames(n,cars,mode,real,followDistance)
     for _=1,n do
         now=now+50
         for _,v in ipairs(cars) do
-            dyomPursuitDrive({},v,player,dist(v,player),mode or "ram",50)
+            dyomPursuitDrive({},v,player,dist(v,player),mode or "ram",50,followDistance)
             local k=real and real(v) or 1
             v.vel={v.vel[1]*k,v.vel[2]*k,v.vel[3]}
             v.x,v.y=v.x+v.vel[1]*50*0.05,v.y+v.vel[2]*50*0.05
@@ -135,4 +145,118 @@ assert(car.h > 270 or car.h < 90,"still forward")
 assert(((car.h+180)%360)-180 < -5,"turning right toward the road round the block, "..car.h)
 DyomPaths=nil; walled=nil
 
-print("Mission drivers chase hard, keep a line, drive round blocks, back off posts and do not drive flipped.")
+-- 9. Stop behind a long vehicle, even when the player's seat is well ahead of its centre.
+local lead=vehicle(0,0)
+player.car,player.y=lead,3
+lead.front,lead.rear=3,5
+car=vehicle(0,-90)
+car.front,car.rear=2.5,2
+local function clearance() return lead.y-lead.rear-car.y-car.front end
+frames(250,{car},"follow",nil,12.5)
+assert(math.abs(clearance()-12.5)<0.15 and kmh(car)==0,"custom distance between bumpers")
+frames(150,{car},"follow")
+assert(math.abs(clearance()-2)<0.15 and kmh(car)==0,"bumper gap at rest: "..clearance())
+local parked=car.y
+lead.y=0.2
+frames(20,{car},"follow")
+assert(car.y==parked,"small position updates must not restart a parked escort")
+
+-- A rolling queue below the old minimum speed, then a sudden stop.
+lead.vel={0,5/180,0}
+for i=1,160 do
+    lead.y=lead.y+5/3.6*0.05
+    player.y=lead.y+3
+    frames(1,{car},"follow")
+    assert(clearance()>=1.99,"ran into slow traffic")
+end
+assert(car.y>parked and math.abs(kmh(car)-5)<0.1,"match a crawling player")
+lead.vel={0,0,0}
+frames(100,{car},"follow")
+assert(math.abs(clearance()-2)<0.15 and kmh(car)==0,"stop again after crawling")
+
+-- A player braking at close range can leave less room than normal braking requires.
+now=now+500 -- let the previous escort leave the convoy
+car=vehicle(0,lead.y-11)
+car.front,car.rear=2.5,2
+car.vel={0,100/180,0}
+frames(5,{car},"follow")
+assert(clearance()>=1.99 and kmh(car)==0,"emergency stop")
+frames(3,{car},"ram")
+assert(kmh(car)>0 and clearance()<2,"switching to attack still permits ramming")
+
+-- A sideways truck presents its side, not its long rear overhang.
+player.car=vehicle(0,0,90)
+player.car.front,player.car.rear=3,5
+player.y=0
+car=vehicle(0,-25)
+car.front,car.rear=2.5,2
+frames(200,{car},"follow")
+assert(math.abs(-car.y-car.front-1-2)<0.15 and kmh(car)==0,"stop beside a sideways truck")
+
+-- After the player gets out, leave room in front of the escort's bumper.
+player.car=nil
+frames(100,{car},"follow")
+assert(math.abs(-car.y-car.front-2)<0.15 and kmh(car)==0,"stop short of a pedestrian")
+
+-- Mixed lengths and individual gaps. Run in reverse order on alternate frames.
+local function convoy(cars,n)
+    for i=1,n do
+        now=now+50
+        local lead=player.car
+        lead.y=lead.y+lead.vel[2]*2.5
+        player.y=lead.y
+        for j=1,#cars do
+            local v=cars[i%2==0 and j or #cars+1-j]
+            dyomPursuitDrive({},v,player,dist(v,player),"follow",50,v.gap,v.id)
+        end
+        for _,v in ipairs(cars) do
+            v.x,v.y=v.x+v.vel[1]*2.5,v.y+v.vel[2]*2.5
+        end
+    end
+end
+local function truck(x,y,front,rear,gap,id)
+    local v=vehicle(x,y)
+    v.front,v.rear,v.gap,v.id=front,rear,gap,id
+    return v
+end
+local function checkGap(front,back)
+    local gap=front.y-front.rear-back.y-back.front
+    assert(math.abs(gap-back.gap)<0.15 and kmh(back)==0,("expected %g m, got %g"):format(back.gap,gap))
+end
+player.car=truck(0,0,2,2)
+a,b,c=truck(0,-25,6,6,3,3),truck(0,-46,6,6,5.5,2),truck(0,-85,2,3,12,1)
+player.car.vel[2]=80/180
+convoy({a,b,c},250)
+player.car.vel[2]=0
+convoy({a,b,c},400)
+checkGap(player.car,a)
+checkGap(a,b)
+checkGap(b,c)
+elements[b]=nil
+convoy({a,c},200)
+checkGap(a,c)
+
+-- Tied drivers yield by actor ID. The second merges only after the first pulls ahead.
+player.car=truck(0,0,2,2)
+a,b=truck(-2,-40,2,2,2,1),truck(2,-40,2,2,5,2)
+for i=1,300 do
+    convoy({a,b},1)
+    assert(math.abs(a.x-b.x)>2 or a.y-b.y>=4,"side-by-side drivers cut into each other")
+end
+assert(a.y>b.y and math.abs(dist(a,b)-9)<0.5,"tied drivers must form one queue")
+
+-- Measure from a hitched trailer on both the player's truck and a mission truck.
+player.car=truck(0,0,2,2)
+player.car.trailer=truck(0,-9,4,6)
+a=truck(0,-50,3,3,4,1)
+convoy({a},240)
+checkGap(player.car.trailer,a)
+a.trailer=truck(0,a.y-10,5,6)
+b=truck(0,-90,2,2,3,2)
+convoy({a,b},240)
+checkGap(a.trailer,b)
+a.trailer=nil
+convoy({a,b},200)
+checkGap(a,b)
+
+print("Mission drivers chase, form a convoy, allow for trailers and recover from obstacles.")

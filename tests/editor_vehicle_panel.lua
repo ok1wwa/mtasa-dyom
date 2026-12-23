@@ -1,5 +1,7 @@
 -- Run from the repository root with Lua 5.1.
 dofile("modules/options.lua")
+dofile("modules/objects.lua")
+dofile("client/editor_workflow.lua")
 local function element(kind,parent,text)
     local e={kind=kind,parent=parent,text=text or "",visible=true,enabled=true,handlers={},children={}}
     if parent then parent.children[#parent.children+1]=e end
@@ -44,9 +46,22 @@ root=element("root")
 dofile("client/mission_weapons.lua")
 dofile("client/editor_vehicle_panel.lua")
 local recorded=false
-local panel=DyomVehiclePanel.create(element("parent"),1,{actions={record=function() recorded=true end},browse=function(_,pick) pick(458) end,objectives=function() return {"Checkpoint", "Reach car"} end})
+local fleet={{model=411},{model=515,name="Roadtrain"},{model=514,name="Tanker"},{model=584}}
+local panel=DyomVehiclePanel.create(element("parent"),1,{vehicles=function() return fleet end,actions={record=function() recorded=true end},browse=function(_,pick) pick(458) end,objectives=function() return {"Checkpoint", "Reach car"} end})
+panel.load(fleet[4])
+local hitch=panel.fields.trailerAttach.control
+assert(hitch.visible and #hitch.items==3 and hitch.items[2]=="2: Roadtrain [515]")
+guiComboBoxSetSelected(hitch,2)
+fire(hitch,"onClientGUIComboBoxAccepted")
+assert(panel.dirty and panel.read().trailerAttach==3 and not fleet[4].trailerAttach)
+fleet[4].trailerAttach=3
+panel.load(fleet[4])
+assert(hitch.selected==2 and not panel.dirty)
+fire(panel.fields.model.button,"onClientGUIClick","left","up")
+assert(not hitch.visible and panel.read().trailerAttach==0)
 local vehicle={name="Test car",model=405,spawn=1,hide=2,survive=0,trunkEnabled=true,trunkItem1="empty",trunkAmount1=50}
 panel.load(vehicle)
+assert(not hitch.visible and panel.read().trailerAttach==0)
 local v,reason=panel.read(); assert(v,reason)
 assert(v.name=="Test car" and v.spawn==1 and v.hide==2 and v.trunkEnabled and v.trunkItem1=="empty")
 assert(panel.fields.spawn.control.items[2]=="1: Checkpoint")

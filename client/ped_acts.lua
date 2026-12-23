@@ -61,12 +61,18 @@ local function control(ped, name) return getPedControlState(ped, name) and 1 or 
 local function round(v) return math.floor(v * 100 + 0.5) / 100 end
 local function angleGap(a, b) return math.abs((a - b + 180) % 360 - 180) end
 
+-- Resume after the last full packet. Otherwise 48 moving peds at the
+-- front of the list could starve every subsequent actor indefinitely.
+local cursor=0
 setTimer(function()
     if not partnersHere() then return end
     local now = getTickCount()
     local list = {}
     local dim = getElementDimension(localPlayer)
-    for _, ped in ipairs(getElementsByType("ped", resourceRoot, true)) do
+    local actors=getElementsByType("ped",resourceRoot,true)
+    for offset=1,#actors do
+        local index=(cursor+offset-1)%#actors+1
+        local ped=actors[index]
         if isElementSyncer(ped) and not isPedDead(ped)
             and getElementDimension(ped) == dim and missionPed(ped) then
             local gait = 0
@@ -106,12 +112,11 @@ setTimer(function()
                 entry[11], entry[12], entry[13], entry[14] = round(px), round(py), round(pz), round(rot)
             end
             if moved or key ~= lastKey[ped] or now - (lastSent[ped] or 0) >= KEEP_MS then
-                if #list < 96 then
-                    lastKey[ped], lastSent[ped] = key, now
-                    if not seated then sentAt[ped] = {px, py, pz, rot} end
-                    list[#list + 1] = ped
-                    list[#list + 1] = entry
-                end
+                lastKey[ped], lastSent[ped] = key, now
+                if not seated then sentAt[ped] = {px, py, pz, rot} end
+                list[#list + 1] = ped
+                list[#list + 1] = entry
+                if #list==96 then cursor=index; break end
             end
         end
     end

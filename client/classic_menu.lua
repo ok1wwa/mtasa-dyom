@@ -1079,6 +1079,8 @@ function pages.settings()
         link("Mission Audio",function() a.missionAudio() end),
         toggleItem("Snow Mode",function() return D.snowEnabled(mission().snowMode) end,
             function(on) a.setMission({snowMode=on and "enabled" or "default"}) end),
+        cycleItem("Combat",D.combatModes,function() return mission().combatMode or "Enhanced" end,set("combatMode")),
+        cycleItem("Melee attackers",D.meleeLimits,function() return mission().meleeLimit or 0 end,set("meleeLimit"),D.meleeLabel),
         separator("Editor"),
         toggleItem("Waypoint Guides",function() return a.guides() end,function(value) a.guides(value) end),
     }
@@ -1565,6 +1567,7 @@ addEventHandler("onClientCharacter",root,function(character)
     if not typing or not Menu.isOpen() then return end
     local byte = character:byte()
     if not byte or byte < 32 or byte == 127 then return end
+    if typing.numeric and character=="," then character="." end
     if typing.numeric and not character:match("^[%d%.%-]$") then return end
     if typing.fresh then typing.text = ""; typing.fresh = false end
     if (utf8.len(typing.text) or 0) < typing.max then typing.text = typing.text..character end

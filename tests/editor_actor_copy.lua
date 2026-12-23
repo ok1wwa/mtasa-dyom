@@ -48,10 +48,10 @@ function getPedAnimation(ped) return ped.block,ped.anim end
 local file=assert(io.open("client/editor.lua"))
 local code=file:read("*a")
 file:close()
-local gui,rows,copy,paste,duplicate,preview,move,place,stage,objectives=assert(loadstring(code..[[
+local gui,rows,copy,paste,duplicate,preview,move,place,stage,objectives,routeEditor=assert(loadstring(code..[[
 editor.active=true
 syncMeta,record,refreshStats,updatePlayerPortrait=function() end,function() end,function() end,function() end
-return gui,M.peds,copyRows,pasteRows,duplicateRows,function(i) return previewActors[i] end,beginEntityMove,placeObject,stepValue,M.objectives
+return gui,M.peds,copyRows,pasteRows,duplicateRows,function(i) return previewActors[i] end,beginEntityMove,placeObject,stepValue,M.objectives,function(car) refresh=function() end; M.vehicles[1]=car; editObjective(1) end
 ]]))()
 dofile("client/anim_sync.lua")
 local actor={name="Dancer",model=7,weapon=0,x=1,y=2,z=3,rot=90,block="PED",anim="IDLE"}
@@ -156,3 +156,34 @@ stage("peds",{1,2},"spawn")
 assert(not apply({spawn=2}) and rows[1].spawn==1 and rows[2].spawn==1)
 assert(apply({spawn=0}) and rows[1].spawn==0 and rows[2].spawn==0)
 print("Context menu objective choices and multi-selection passed.")
+
+-- Drive route keeps the recording in its draft until Apply, independently of the vehicle.
+dofile("modules/carrec.lua")
+dofile("client/inspector.lua")
+local actions,complete
+function getVehicleType() return "Automobile" end
+function getVehicleNameFromModel() return "Linerunner" end
+function dyomCameraBusy() return false end
+function dyomOpenInspector(_,_,draft,submit,_,_,extra)
+    actions,initial,apply=extra,draft,submit
+end
+local car={model=403,x=10,y=20,z=30,rot=90}
+function dyomStartVehicleRecord(spec,options,callback)
+    assert(spec.model==403 and spec.x==10 and options.owner==car)
+    complete=callback
+    return true
+end
+local route={type="vehicleRoute",routeAction="drive",target=1,routePoints="old"}
+objectives[1]=route
+routeEditor(car)
+assert(actions.label=="Draw route (free camera)" and actions.second.label=="Carrec Path")
+assert(not actions.second.run({routeAction="stop",target=1}))
+local ok,_,start=actions.second.run(route)
+assert(ok)
+start()
+local encoded="cr1|0,10,20,30,0,0,90,0,0,0,0,0;1000,11,20,30,0,0,90,0,0,0,0,0"
+complete(encoded)
+assert(initial.routeRec==encoded and not route.routeRec and not car.routeRec)
+apply({target=1,routeAction="drive"})
+assert(route.routeRec==encoded and route.routePoints=="" and route.drivePath~="")
+print("Drive route Carrec Path capture and apply passed.")

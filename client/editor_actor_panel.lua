@@ -4,9 +4,9 @@ local D = DyomOptions
 
 local groups = {
     {name="General", keys={"name","group","health","mustSurvive","survive","dropPickup","spawn","hide","arrow","arrowSize","arrowColor","bar","model","clothes"}},
-    {name="Combat settings", keys={"weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
+    {name="Combat settings", keys={"combatStyle","weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
     {name="Behaviour", keys={"behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","routeSight","follow"}},
-    {name="Vehicle settings", keys={"driveMode","followVehicle","vehicleFire","vehicle","seat","leaveAfterRoute","glue","glueX","glueY","glueZ","glueRx","glueRy","glueRz"}},
+    {name="Vehicle settings", keys={"driveMode","followDistance","followVehicle","vehicleFire","vehicle","seat","leaveAfterRoute","glue","glueX","glueY","glueZ","glueRx","glueRy","glueRz"}},
     {name="Animation", keys={"actionStart","block","anim"}},
 }
 
@@ -37,6 +37,7 @@ function DyomActorPanel.create(parent,scale,options)
     local function fieldChanged(key,row)
         onChange()
         updateDraft(key,row)
+        if key=="driveMode" and not panel.loading then panel.layout() end
         settle()
     end
     function updateDraft(key,row)
@@ -181,11 +182,16 @@ function DyomActorPanel.create(parent,scale,options)
                     local text = field.optionLabel and field.optionLabel(value) or tostring(value)
                     if key=="seat" then text=value==0 and "Driver" or ("Passenger "..value)
                     elseif key=="group" then text=D.groupLabels[value] or text
-                    elseif key=="arrowColor" or key=="sightMode" or key=="patrolSpeed" or key=="driveMode" or key=="shootPreset" or key=="headshot" then text=text:gsub("^%l",string.upper)
+                    elseif key=="combatStyle" or key=="arrowColor" or key=="sightMode" or key=="patrolSpeed" or key=="driveMode" or key=="shootPreset" or key=="headshot" then text=text:gsub("^%l",string.upper)
                     elseif key=="behaviour" then text=D.behaviourLabels[value] or text end
                     guiComboBoxAddItem(row.control,text)
                 end
                 addEventHandler("onClientGUIComboBoxAccepted",row.control,function() fieldChanged(key,row) end,false)
+            elseif key=="followDistance" then
+                row.slider=guiCreateScrollBar(172*scale,0,113*scale,25*scale,true,false,pane)
+                row.control=guiCreateEdit(290*scale,0,57*scale,25*scale,"",false,pane)
+                guiEditSetMaxLength(row.control,12)
+                row.load=dyomBindNumberSlider(field,row.slider,row.control,function() fieldChanged(key,row) end)
             elseif type(field.default)=="boolean" then
                 row.control=guiCreateCheckBox(172*scale,0,160*scale,25*scale,"Enabled",false,false,pane)
                 addEventHandler("onClientGUIClick",row.control,function() fieldChanged(key,row) end,false)
@@ -222,8 +228,19 @@ function DyomActorPanel.create(parent,scale,options)
             guiSetText(section.title,(section.open and "-  " or "+  ")..section.name)
             y=y+29
             for _,row in ipairs(section.rows) do
-                guiSetVisible(row.label,section.open)
-                guiSetVisible(row.control,section.open and row.field.key~="model")
+                local visible=section.open
+                if row.field.enabledBy and panel.value(row.field.enabledBy)~=row.field.enabledValue then
+                    visible=false
+                    if not D.read(row.field,guiGetText(row.control)) then
+                        row.load(panel.draft and panel.draft[row.field.key] or row.field.default)
+                    end
+                end
+                guiSetVisible(row.label,visible)
+                guiSetVisible(row.control,visible and row.field.key~="model")
+                if row.slider then
+                    guiSetVisible(row.slider,visible)
+                    guiSetPosition(row.slider,172*scale,visible and (y+(row.height-25)/2)*scale or 0,false)
+                end
                 if row.item then
                     guiSetVisible(row.item,section.open)
                     guiSetPosition(row.item,172*scale,section.open and (y+32)*scale or 0,false)
@@ -236,10 +253,10 @@ function DyomActorPanel.create(parent,scale,options)
                     guiSetPosition(row.extraStyle.background,173*scale,(extraY+1)*scale,false)
                     guiSetPosition(row.extraStyle.title,172*scale,extraY*scale,false)
                 end
-                if section.open then
+                if visible then
                     guiSetPosition(row.label,4*scale,y*scale,false)
                     local controlY = y+(row.item and 2 or (row.height-25)/2)
-                    guiSetPosition(row.control,172*scale,controlY*scale,false)
+                    guiSetPosition(row.control,(row.slider and 290 or 172)*scale,controlY*scale,false)
                     if row.extra then guiSetPosition(row.extra,172*scale,controlY*scale,false) end
                     y=y+row.height
                 else
@@ -339,6 +356,7 @@ function DyomActorPanel.create(parent,scale,options)
         end
         guiSetText(panel.fields.model.label,panel.customModel or "Skin")
         enableClothes(panel.value("model"))
+        panel.layout()
         panel.loading=false
         panel.dirty=false
     end
@@ -406,7 +424,6 @@ function DyomActorPanel.create(parent,scale,options)
         guiSetText(panel.fields.model.control,tostring(model))
         fieldChanged("model",panel.fields.model)
     end
-    panel.layout()
     panel.load(nil)
     return panel
 end

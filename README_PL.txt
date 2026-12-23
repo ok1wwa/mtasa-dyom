@@ -1,5 +1,26 @@
-DYOM MTA 0.9.6 – Tryb śniegu i usprawnienia misji
+DYOM MTA 0.9.7 – AI walki
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.7
+- W obu edytorach wybierz Settings → Combat → Enhanced lub Classic.
+  Enhanced jest domyślny. Classic wyłącza nowe taktyki bez kasowania ustawień.
+- Melee attackers pozwala wybrać od 1 do 6 napastników na cel. Auto daje
+  dwa miejsca. Od sześciu napastników daje trzy miejsca w grupach z bronią
+  lub cztery w grupach bez broni. Od dwunastu nieuzbrojonych daje pięć.
+  Tylko jedno miejsce może zająć piła. Gdy inni czekają w pobliżu, zmiana
+  następuje po dwóch trafieniach, 3 s od pierwszego zamachu lub ataku piłą.
+- W importowanych misjach Legacy wrogowie i cele do zabicia zachowują 60%
+  pierwotnej celności, pozostali aktorzy 80%. Aktorzy zadają graczom 25%
+  bazowych obrażeń. W misjach z edytora mnożnik pozostaje na poziomie 50%.
+- Domyślny promień ataku aktora wynosi 10 m. W Enhanced zasięg ostrzału
+  zależy od broni, a snajperzy korzystają z promienia ataku.
+- W Enhanced przeciwnicy Legacy walczący od początku wręcz mogą ścigać
+  gracza dalej niż 8 m od startu. Dotyczy to również importowanych misji.
+  Ograniczenie 8 m pozostaje dla strzelców Legacy po wyczerpaniu amunicji.
+- Actors → Combat settings → Combat style pozwala wybrać styl walki niezależnie
+  od zadania aktora. Dostępne są Balanced, Aggressive, Defensive i Supportive.
+- Host może włączyć i wyłączyć diagnostykę poleceniem /dyomcombatdebug.
+  Wyniki testów i opis ustawień znajdziesz w docs/Combat-AI-0.9.7.md.
 
 Zmiany w 0.9.6
 - Dodano śnieżne tekstury mapy w Legacy i edytorze oraz przeloty samolotów
@@ -521,11 +542,41 @@ Mapa w trybie edycji
 - Oznaczenia są widoczne na radarze i mapie także przy ukrytym panelu (U).
 
 Trasy aktorów i pojazdów
+- W Actors → Vehicle settings ustaw Driver AI na Follow player. Suwakiem
+  Follow distance lub w polu obok wybierz odstęp między zderzakami na postoju
+  (1–50 m, domyślnie 2 m). Możesz wpisać np. 7,5. W Classic użyj strzałek
+  albo naciśnij spację, wpisz liczbę i zatwierdź Enterem.
+  Przy większej prędkości kierowca zostawia dodatkowe miejsce na hamowanie.
+  Zadanie Sequence → Drive follow player ma własny odstęp. Po wyczyszczeniu
+  zadania kierowca wraca do ustawień aktora.
+- Gdy kilku kierowców jedzie za graczem, pierwszy mierzy odstęp od gracza,
+  a pozostali od poprzednika. Jeśli poprzednik ciągnie naczepę, odstęp
+  liczy się od jej tyłu. Przy starcie pierwszeństwo ma bliższy kierowca.
+  Przy różnicy do 1 m pierwszy rusza aktor z niższym ID. Kierowcy zachowują
+  kolejność na zakrętach. W DYOM Legacy domyślny odstęp na postoju to 2 m.
+- W Vehicles dodaj ciągnik (403, 514 lub 515) oraz naczepę (435, 450, 584
+  lub 591). Wybierz naczepę i w General → Attach to wskaż ciągnik po ID.
+  W Classic wybierz Edit Car → Attach to. Naczepa od razu pojawi się za
+  ciągnikiem. Wybierz Apply changes, a potem Move na ciągniku, żeby przesuwać
+  i obracać cały zestaw. PPM anuluje ruch. Cancel cofa zmianę podpięcia.
+  Wybierz None, aby przywrócić osobne ustawienie naczepy.
+  Gdy oba pojazdy pojawią się w misji, naczepa trafi za ciągnik i zostanie
+  podpięta. Zostaw za nim wolne miejsce. None wyłącza automatyczne podpięcie.
+  Podpięcie lub odpięcie naczepy jest zapamiętywane w punkcie kontrolnym.
 - W Actors ustaw Patrol i wybierz Patrol waypoints. W Vehicles wybierz
   Record vehicle route albo Draw route (freecam), aby przygotować trasę.
+- W Objectives → Vehicles → Drive route wybierz pojazd i akcję Drive.
+  Carrec Path pozwala nagrać przejazd. R rozpoczyna lub wstrzymuje nagranie,
+  Enter je kończy. Zatwierdź trasę przyciskiem Apply changes.
+  Domyślnie kolejny cel rusza od razu. Włącz Wait for route completion,
+  aby poczekać na koniec przejazdu. Przy Loop route kolejny cel ruszy
+  po pierwszym pełnym okrążeniu, a pojazd będzie dalej jeździł.
+- W Enter vehicle dla aktora wyłącz Wait for actor to enter, aby kolejny
+  cel rozpoczął się już podczas podejścia do pojazdu. Domyślnie misja
+  czeka, aż aktor zajmie miejsce.
 - W Objectives dodaj Sequence dla aktora albo Drive route dla pojazdu,
-  wybierz identyfikator celu i użyj Place waypoints. Cel uruchamia trasę
-  i przepuszcza misję dalej. Kolejny Drive route z akcją Stop kończy jazdę.
+  wybierz identyfikator celu i użyj Place waypoints. Kolejny Drive route
+  z akcją Stop kończy jazdę.
 - Lewy przycisk myszy dodaje punkt, Backspace usuwa ostatni, a prawy
   przycisk lub U kończy edycję. Pętle wymagają co najmniej dwóch punktów.
 - Pojazd zwalnia i zaczyna skręcać przed zakrętem. Wysokość pojazdu,

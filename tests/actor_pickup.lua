@@ -13,6 +13,7 @@ function getElementInterior(e) return e.int or 0 end
 function setElementInterior(e,int) e.int=int end
 function setElementDimension(e,dim) e.dim=dim end
 function getElementData(e,key) return e[key] end
+function setElementData(e,key,value) e[key]=value end
 function setElementVisibleTo(e,p,v) e[p]=v end
 function isPedDead(e) return e.dead end
 function killPed(e) e.dead=true; events.onPedWasted() end
@@ -52,6 +53,9 @@ local function start(host,guest)
     timers[1200]()
     assert(not s.pickups[1] and not s.marks.pickups[1])
     local ped=s.peds[1]
+    local ai=assert(ped["dyom:ai"])
+    assert(ai.combatMode==(m.combatMode or "Enhanced") and ai.meleeLimit==(m.meleeLimit or 0))
+    assert(ai.combatStyle==actor.combatStyle and ai.health==actor.health)
     ped.x,ped.y,ped.z,ped.int=10,20,30,4
     killPed(ped)
     return s
@@ -65,6 +69,7 @@ local function check(s)
 end
 for _,coop in ipairs({false,true}) do
     local host,guest={name="Host",int=4},coop and {name="Guest",int=4}
+    if coop then m.combatMode,m.meleeLimit,actor.combatStyle="Classic",2,"defensive" end
     local s=start(host,guest)
     local item=check(s)
     events.onPedWasted()

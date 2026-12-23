@@ -35,6 +35,8 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 
 ### Characters and Vehicles
 
+- **Combat AI** – Set a fighting style independently of the actor's job. Choose Enhanced or Classic combat for the whole mission and limit how many attackers can surround each target. See the [combat guide](GUIDE.md#combat-ai).
+
 - **Character customization** – Choose CJ's clothes, build and walk style. Give each actor who uses CJ's model a different outfit.
 - **Animated characters** – Search for an animation and preview it on your character before you pick one.
 - **Changing sides** – Choose the moment a rival joins your crew by tying the switch to a mission objective.
@@ -64,9 +66,9 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 
 ## Download and Documentation
 
-[What changed in 0.9.6](CHANGELOG.md#096---snow-mode-and-mission-improvements)
+[What changed in 0.9.7](CHANGELOG.md#097---combat-ai)
 
-[Download 0.9.6 from main (ZIP)](https://github.com/ok1wwa/mtasa-dyom/archive/refs/heads/main.zip) · [Server installation](GUIDE.md#install-or-update-a-server) · [Full changelog](CHANGELOG.md)
+[Download 0.9.7 (ZIP)](https://github.com/ok1wwa/mtasa-dyom/archive/refs/heads/main.zip) · [Server installation](GUIDE.md#install-or-update-a-server) · [Full changelog](CHANGELOG.md)
 
 [English guide](GUIDE.md) · [Polska instrukcja](README_PL.txt) · [Poradnik powtórek (PL)](REPLAY_PL.md)
 

@@ -230,6 +230,13 @@ local function driveChase(vehicle, r, dt)
     setElementAngularVelocity(vehicle, 0, 0, 0)
 end
 
+local function reportLap(vehicle,r)
+    if r.route.reportLap and not r.reportedLap then
+        r.reportedLap = true
+        triggerServerEvent("dyom:robotFinished",resourceRoot,vehicle,r.route.startedAt)
+    end
+end
+
 local function driveRoute(vehicle, r, dt)
     local route = r.route
     local limit = route.limit or 20
@@ -250,6 +257,7 @@ local function driveRoute(vehicle, r, dt)
     r.s = r.s + r.speed * dt
     if r.s >= r.total then
         if route.loop then
+            reportLap(vehicle,r)
             r.s = r.cum[2] + (r.s - r.total) -- jump back to the first route point
         else
             r.s = r.total
@@ -392,7 +400,10 @@ local function driveCar(vehicle, r, dt)
         r.s, lateral = project(r, x, y, r.s - 4, r.s + 16)
         if lateral > 10 then r.s, lateral = project(r, x, y, 0, r.total) end
     end
-    if route.loop and r.s >= r.total - 1 then r.s = r.cum[2] + (r.s - r.total) end
+    if route.loop and r.s >= r.total - 1 then
+        reportLap(vehicle,r)
+        r.s = r.cum[2] + (r.s - r.total)
+    end
 
     local limit = route.limit or 20
     local vt = plannedSpeed(r, limit)

@@ -44,7 +44,7 @@ local scoped=false
 function getTime() return 12,13 end
 function dxDrawImageSection(x,y,w,h,u,_,_,_,tex)
     assert(tex=="client/ui/hud-clock.png" and x+w<3440 and y>0)
-    digits=(u==560 and ":" or tostring(u/56))..digits
+    digits=(u==560 and ":" or string.format("%d",u/56))..digits
 end
 function dxDrawImage(x,y,w,h,tex)
     if tex=="client/ui/hud-sniper.svg" then rifles=rifles+1; return true end

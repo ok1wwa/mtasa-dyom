@@ -197,3 +197,33 @@ ped["dyom:missionModel"]=nil
 timers[1000]()
 assert(not ped.name,"standard syncer should be left alone")
 print("Custom actor animation recovery on the syncing client passed.")
+
+-- Replay the very same hit on the shooter's client, the syncer and the server.
+local guest=localPlayer
+local cancelled=false
+function cancelEvent() cancelled=true end
+function getElementPosition() return 1,1,1 end
+function getElementAlpha() return 255 end
+function getElementSyncer() return host end
+function getElementHealth(e) return e.hp end
+function setElementHealth(e,hp) e.hp=hp end
+function triggerClientEvent() end
+function getTickCount() return now end
+localPlayer,source,ped.hp=host,ped,100
+local before=#events
+emit("onClientPedDamage",guest,24,3,20)
+assert(cancelled and #events==before and ped.hp==100,"the syncer's copy must be cancelled")
+dofile("tests/support/session.lua")
+dofile("server/server_coop_combat.lua")
+client,source=guest,resourceRoot
+emit("dyom:coopPedHit",ped,24,3,20)
+assert(ped.hp==80,"a guest shot is applied only once")
+ped["dyom:ai"]={combatMode="Enhanced"}
+emit("dyom:coopPedHit",ped,9,3,10)
+now=now+249
+emit("dyom:coopPedHit",ped,9,3,10)
+assert(ped.hp==70)
+now=now+1
+emit("dyom:coopPedHit",ped,9,3,10)
+assert(ped.hp==60)
+print("Partner damage, cancellation and server saw interval passed.")

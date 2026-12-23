@@ -131,6 +131,7 @@ function isElementAttached() return false end
 function isElementFrozen() return false end
 function getPedWeapon() return 31 end
 function getPedTotalAmmo() return 100 end
+function getPedAmmoInClip() return 30 end
 function triggerServerEvent() end
 local aimedAt
 C.gunfight=function(_,_,victim) aimedAt=victim end
@@ -155,8 +156,8 @@ function isElementSyncer(e) return e==gunman or e==chaseCar end
 function getVehicleOccupant() return gunman end
 function setPedDoingGangDriveby() end
 function setPedAnalogControlState(_,key,value) controls[key]=value end
-local drives=0
-function dyomPursuitDrive() drives=drives+1 end
+local drives,mode,distance=0
+function dyomPursuitDrive(_,_,_,_,m,_,gap) drives,mode,distance=drives+1,m,gap end
 local frame=handlers.onClientPreRender[#handlers.onClientPreRender]
 aiTick()
 frame(16)
@@ -169,3 +170,40 @@ chaseCar["dyom:boarding"]=true
 frame(16)
 assert(drives==1 and controls.handbrake)
 print("Chase driver waits for boarding passengers and resumes pursuit.")
+chaseCar["dyom:boarding"]=nil
+localPlayer.x=50
+gunman["dyom:ai"]={driveMode="follow player",followDistance=7.5}
+aiTick()
+frame(16)
+assert(mode=="follow" and distance==7.5)
+gunman["dyom:task"]={mode="drive follow player",followDistance=14}
+aiTick()
+frame(16)
+assert(distance==14)
+gunman["dyom:task"]=nil
+aiTick()
+frame(16)
+assert(distance==7.5)
+
+-- Tail vehicles can be outside the player's 100 m radius while still close
+-- to their predecessor. An isolated car beyond the convoy stays put.
+local drivers,seen={},{}
+for i,x in ipairs({320,180,120,60}) do
+    local v={kind="vehicle",x=x,y=0,z=1}
+    local p={kind="ped",x=x,y=0,z=1,car=v,["dyom:group"]="friend",
+        ["dyom:ai"]={driveMode="follow player",actorId=10+i,followDistance=50}}
+    drivers[i],v.driver=p,p
+end
+localPlayer.x=0
+function getElementsByType() return drivers end
+function getVehicleOccupant(v) return v.driver end
+function getPedOccupiedVehicle(p) return p.car end
+function isPedInVehicle(p) return p.car~=nil end
+function isElementSyncer(e) return e.driver or e.car end
+function dyomPursuitDrive(p,_,_,_,m,_,gap,id)
+    assert(id==p["dyom:ai"].actorId and gap==50 and m=="follow")
+    seen[p]=true
+end
+aiTick()
+frame(16)
+assert(not seen[drivers[1]] and seen[drivers[2]] and seen[drivers[3]] and seen[drivers[4]])

@@ -24,7 +24,12 @@ end)
 -- still hurt them fully. Health is the syncer's to change; every game cancels its own copy of the hit.
 DYOM_GUARDED_DAMAGE = 0.35
 addEventHandler("onClientPedDamage", resourceRoot, function(attacker, weapon, bodypart, loss)
-    if (wasEventCancelled and wasEventCancelled()) or not getElementData(source, "dyom:guarded") or isPedDead(source) then return end
+    if DyomCombat and DyomCombat.damageRejected(source,attacker,weapon) then return end
+    if not getElementData(source, "dyom:guarded") or isPedDead(source) then return end
+    -- wasEventCancelled() describes the previous completed event. Honour
+    -- the current headshot rule before manually changing protected health.
+    if bodypart==9 and weapon and weapon>=22 and weapon<=34
+        and getElementData(source,"dyom:headshot")=="immune" then return end
     local who = attacker
     if isElement(who) and getElementType(who) == "vehicle" then who = getVehicleController(who) end
     if isElement(who) and getElementType(who) == "player" then return end

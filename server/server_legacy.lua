@@ -23,7 +23,7 @@ local LEGACY = {
     HEALTH_MAX = 150,      -- highest actor health
     ENEMY_ACCURACY = 0.6,  -- fraction of original accuracy for both enemy gangs and kill targets
     ACTOR_ACCURACY = 0.8,  -- friends and neutral actors
-    ENEMY_DAMAGE = 0.3,    -- damage legacy actors deal to players (1 = full)
+    ENEMY_DAMAGE = 0.25,    -- damage legacy actors deal to players (1 = full)
     SPAWN_SHIFT = 1,   -- DYOM objective j (0-based) = MTA objective j+1. Try 0 if actors show up one objective late.
     HIDE_SHIFT = 0,    -- extra shift for hide numbers
     Z_PED = 1.0,       -- DYOM stores ground level, MTA places the centre
@@ -277,13 +277,6 @@ local WALK_SPEED = {[-2]="walk",[-3]="run",[-9]="sprint",[-10]="crouch"}
 local CUTSCENE_MODES = {[0]="static","linear","linear","follow actor","actor first person","actor third person",
     "follow player","player first person","player third person"}
 local DRIVER_STYLES = {{lo=-1500,hi=-500,add=1000,kmh=72},{lo=-2500,hi=-1500,add=2000,kmh=108},{lo=-3500,hi=-2500,add=3000,kmh=144}}
--- trailer model -> models that can tow it
-local TRAILER_TOWS = {}
-for _,pair in ipairs({{{435,450,584,591},{403,514,515}},{{606,607,608},{485}},{{610},{531}},{{611},{552}}}) do
-    local tows = {}
-    for _,model in ipairs(pair[2]) do tows[model] = true end
-    for _,model in ipairs(pair[1]) do TRAILER_TOWS[model] = tows end
-end
 -- trains, trailers and RC toys cannot follow a route; boats can (client/legacy_robot.lua drives them on the water)
 local NON_ROUTE = {}
 for _,model in ipairs({449,537,538,569,570,590,435,450,591,606,607,608,610,611,
@@ -477,7 +470,7 @@ end
 local function pedRow(o)
     local row = {spawn=0,hide=0,survive=0,arrow=false,arrowSize=1.0,arrowColor="default",x=0,y=0,z=3,rot=0,interior=0,
         mustSurvive=false,name="Actor",bar=false,model=0,health=100,weapon=0,ammo=500,dropWeapon=true,accuracy=50,
-        group="neutral",behaviour="Legacy",followVehicle=true,attackRadius=45.0,showAttackRadius=true,fightRivals=true,
+        group="neutral",behaviour="Legacy",combatStyle="balanced",followVehicle=true,attackRadius=45.0,showAttackRadius=true,fightRivals=true,
         patrolPath="",patrolLoop=true,patrolSpeed="walk",shoot=500,shootPreset="manual",follow=20,vehicleFire=true,dual=false,
         vehicle=0,seat=0,block="",anim="",actions={},routeFirst=false,routeSight=false}
     for k,v in pairs(o) do row[k] = v end
@@ -865,7 +858,7 @@ function DyomLegacy.translate(m,fileKey)
     -- does not, so the truck drove off without it. Pair each trailer with the truck it was placed behind.
     info.tow = {}
     for i,c in ipairs(m.cars) do
-        local tows = TRAILER_TOWS[c.model]
+        local tows = D.trailerTows[c.model]
         if tows and vehicles[i].interior ~= 250 then   -- 250: never shown (hideForever)
             local best,bestDist
             for j,t in ipairs(m.cars) do

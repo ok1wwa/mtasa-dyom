@@ -1,5 +1,6 @@
 -- Run from the repository root with Lua 5.1.
 dofile("modules/options.lua")
+assert(DyomOptions.read(DyomOptions.attackRadius,nil)==10)
 dofile("modules/objects.lua")
 dofile("client/editor_workflow.lua")
 local function element(kind,parent,text)
@@ -15,6 +16,9 @@ function addEventHandler(event,target,callback)
     table.insert(target.handlers[event],callback)
 end
 function guiCreateScrollPane(x,y,w,h,relative,parent) return element("pane",parent) end
+function guiCreateScrollBar(x,y,w,h,horizontal,relative,parent) return element("slider",parent) end
+function guiScrollBarGetScrollPosition(e) return e.position end
+function guiScrollBarSetScrollPosition(e,value) e.position=value; fire(e,"onClientGUIScroll") end
 function guiCreateButton(x,y,w,h,text,relative,parent) return element("button",parent,text) end
 function guiCreateStaticImage(x,y,w,h,path,relative,parent) return element("image",parent) end
 function guiCreateLabel(x,y,w,h,text,relative,parent) return element("label",parent,text) end
@@ -184,3 +188,44 @@ guiComboBoxSetSelected(menu,menu.selected-2)
 fire(menu,"onClientGUIComboBoxAccepted")
 assert(not panel.read().customWeapon and panel.read().weapon==24)
 assert(actor.customWeapon=="24_red")
+
+panel.load(actor)
+assert(panel.read().combatStyle=="balanced")
+local style=panel.fields.combatStyle.control
+guiComboBoxSetSelected(style,3)
+fire(style,"onClientGUIComboBoxAccepted")
+assert(panel.dirty and panel.read().combatStyle=="supportive" and actor.combatStyle=="balanced")
+panel.load(panel.read())
+assert(panel.read().combatStyle=="supportive")
+
+local driver,gap=panel.fields.driveMode.control,panel.fields.followDistance
+local function chooseDriver(index)
+    guiComboBoxSetSelected(driver,index)
+    fire(driver,"onClientGUIComboBoxAccepted")
+end
+panel.load(actor)
+fire(panel.groups[4].header,"onClientGUIClick","left","up")
+assert(not gap.slider.visible and not gap.control.visible and panel.read().followDistance==2)
+local nextY=panel.fields.followVehicle.control.y
+chooseDriver(1)
+assert(gap.slider.visible and gap.control.visible and gap.control.y==gap.slider.y)
+assert(gap.control.y==nextY and panel.fields.followVehicle.control.y>nextY)
+guiScrollBarSetScrollPosition(gap.slider,50)
+assert(panel.read().followDistance==25.5 and panel.dirty and panel.draft.followDistance==25.5)
+guiSetText(gap.control,"8,25")
+assert(math.abs(gap.slider.position-7.25*100/49)<0.001 and panel.read().followDistance==8.25)
+assert(actor.followDistance==2,"edit a draft only")
+guiSetText(gap.control,"51")
+assert(not panel.read())
+chooseDriver(2)
+assert(not gap.slider.visible and not gap.control.visible and panel.fields.followVehicle.control.y==nextY)
+assert(panel.read().followDistance==8.25)
+chooseDriver(1)
+local escort=panel.read()
+panel.load(actor)
+assert(not gap.slider.visible and not panel.dirty)
+panel.load(escort)
+assert(gap.slider.visible and panel.read().followDistance==8.25 and not panel.dirty)
+fire(panel.groups[4].header,"onClientGUIClick","left","up")
+assert(not gap.slider.visible and not gap.control.visible)
+print("Driver distance slider, manual input and saved draft passed.")
