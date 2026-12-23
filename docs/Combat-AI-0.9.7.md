@@ -6,7 +6,7 @@
 
 W obu edytorach wejdź w **Settings → Combat**. Domyślny **Enhanced** stosuje profile broni i koordynuje atak. **Classic** przywraca dawny rytm, wybór najbliższego widocznego NPC i brak kolejki. Zachowuje zapisane style oraz limit na wypadek powrotu do Enhanced. Poprawki dotyczące widoczności i przesyłania aktualizacji obowiązują w obu trybach.
 
-W **Melee attackers** wybierz **Auto (2 / 3)** lub stały limit 1–6. Każdy cel ma własną kolejkę. Przy ustawieniu Auto jest miejsce na dwóch napastników, od sześciu chętnych na trzech. Na jeden cel przypada najwyżej jedna piła. Pozostali zajmują oddzielne miejsca 4–6 m od celu, o ile pozwala na to posterunek. Po dwóch ciosach lub jednym ataku piłą pierwszeństwo dostają pobliscy oczekujący. Drobna zmiana kolejności według dystansu nie przerywa zamachu.
+W **Melee attackers** wybierz **Auto (2 / 3)** lub stały limit 1–6. Każdy cel ma własną kolejkę. Przy ustawieniu Auto jest miejsce na dwóch napastników, od sześciu chętnych na trzech. Na jeden cel przypada najwyżej jedna piła. Pozostali zajmują oddzielne miejsca 4–6 m od celu, o ile pozwalają na to posterunek i zasięg wykrywania. Po dwóch ciosach lub jednym ataku piłą pierwszeństwo dostają pobliscy oczekujący. Drobna zmiana kolejności według dystansu nie przerywa zamachu.
 
 W panelu **Actors → Combat settings → Combat style** lub w klasycznym **Edit Actor** wybierz styl niezależnie od zadania. Ustawienie **Behaviour → Legacy** dotyczy konkretnego aktora. Importowane pliki DYOM 8.1 otrzymują wartości domyślne w pamięci. Plik źródłowy pozostaje bez zmian.
 
@@ -30,6 +30,25 @@ Odległość do celu nie powiększa posterunku. Strażnik pozostaje w obrębie 6
 - Piła podczas zapowiedzi pozostaje wyłączona, podczas ataku pozwala tylko na chód i skręt do 18° na tick. Trafienie oznacza krótszy odpoczynek. Filtr dopuszcza jedno zdarzenie obrażeń na parę napastnik–ofiara co 250 ms, także dla piły gracza. Fazy dotyczą NPC.
 - Snajper trzyma pozycję i korzysta z promienia ataku. Strzelba zaczyna podejście powyżej 12 m i kończy je przy 3 m, jeżeli zadanie pozwala na ruch. Zablokowany strzał zatrzymuje serię. Po 1,5 s aktor szuka miejsca z boku. Poszukiwania osłon mają wspólny limit jednego na 200 ms.
 - Silnik GTA może dokończyć animację po zwolnieniu przycisku. Próba gardy zależy od silnika i nie zapewnia odporności. Aktorzy poza streamingiem nie mają aktywnego AI. Serwer zamraża odległych aktorów powyżej 140 m od hosta. Wyjście hosta kończy sesję.
+
+## Audyt zaleceń po nagraniach
+
+Punktem odniesienia był commit `2bde567` na branchu `0.9.7`. W sześciu dodatkowych próbach ten kod nie spełniał zaleceń. Po poprawkach wszystkie sześć przypadków przeszło w `tests/combat_melee.lua`. Cały skrypt przeszedł też dla 50 różnych wartości początkowych generatora losowego.
+
+| Zalecenie | Wynik kontroli w Enhanced | Próba |
+| --- | --- | --- |
+| Pościg Legacy poza 8 m | Potwierdzono ponowny atak po odejściu gracza, z zachowaniem limitu po wyczerpaniu amunicji. | Kij, łopata i piła w trzech stylach, wariant edytora i importu |
+| Ograniczenia GUARD | Poprawiono podejście wzdłuż granicy. Punkt na trasie pomaga w ruchu, zasięg uderzenia nadal zależy od pozycji przeciwnika. | `moving along the post` |
+| Powrót gracza do wnętrza posterunku | Poprawiono reakcję strażnika Defensive, gdy cel przeszedł na przeciwną stronę posterunku. | `crossing the post` |
+| Obracanie przy krawędzi i przerywanie ciosu | Potwierdzono cios z miejsca, bez cyklu powrotów. Poprawiono zachowanie miejsca w kolejce podczas krótkiego wyjścia poza zasięg po długim podejściu. | `contested swing after a long approach`, wypchnięcie strażnika za linię powrotu |
+| Skoki przy pozornym utknięciu | Potwierdzono brak skoków w nieruchomym tłumie i przy korektach pozycji. Pozostawiono celową próbę gardy Defensive przy walce pięściami. | `combat_melee.lua`, `combat_review.lua`, `friendly_ai.lua` |
+| Style i rytm piły | Poprawiono wspólny start. Piła Aggressive zachowuje 600 ms przygotowania przy towarzyszu Defensive. | `mixed styles`, `combat_weapons.lua` |
+| Wznowienie ataku po powaleniu | NPC oddaje miejsce i wyłącza atak podczas upadku i wstawania. Po odzyskaniu miejsca piła ponownie wymaga przygotowania. | `knockdown and recovery`, `combat_debug.lua` |
+| Otaczanie celu | Poprawiono wybór miejsc dla oczekujących przy małym promieniu ataku i różnicy wysokości. | `short detection radius` |
+| Płynna zmiana napastników | Potwierdzono zachowanie limitu, osobną kolejkę dla każdego celu i dopuszczenie kolejnych napastników. | `combat_groups.lua`, `combat_melee.lua` |
+| Walka grupowa DYOM Legacy | W symulacji grup 1, 3, 5, 9 i 15 NPC każdy dostał co najmniej jedno polecenie ataku. Konwerter przekazał dziewięciu przeciwników do pętli AI. | `combat_melee.lua`, `combat_legacy.lua` |
+
+W kliencie MTA przy włączonym `/dyomcombatdebug` podczas upadku i wstawania sprawdź stan `down`. Po odzyskaniu kontroli przez NPC sprawdź, czy kolejny atak piłą poprzedza `windup`. W symulacji stan zadania GTA podaje test. Animacje, kolizje i utrata zdrowia wymagają osobnej próby w grze.
 
 ## Weryfikacja
 

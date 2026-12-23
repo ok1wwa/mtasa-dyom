@@ -215,3 +215,118 @@ assert(C.engaged[p].saw=="rest")
 W.tick(2200)
 assert(not C.engaged[p].saw and C.engaged[p].action=="hold")
 print("Swing continuity, guard boundaries and saw recovery passed.")
+
+-- Combinations missed by the single-attacker and straight-line replays.
+local failures={}
+local function check(name,run)
+    reset(0)
+    local ok,err=pcall(run)
+    if not ok then failures[#failures+1]=name.." "..err end
+end
+
+check("crossing the post",function()
+    local guard=spawn(6,"defensive","GUARD")
+    guard.x,localPlayer.x=4.85,-4.5
+    for _=1,25 do
+        W.tick()
+        if guard.fire then return end
+        move(guard)
+    end
+    error("visible target inside the post was ignored")
+end)
+
+check("moving along the post",function()
+    for _,weapon in ipairs({0,5,6,9}) do
+        reset(4.8)
+        local guard=spawn(weapon,"balanced","GUARD")
+        guard.x,localPlayer.y=4.8,3
+        local hit=false
+        for _=1,24 do
+            W.tick()
+            assert(not guard.jump)
+            if guard.fire then
+                assert(getDistanceBetweenPoints2D(guard.x,guard.y,4.8,3)<=C.MELEE_REACH)
+                hit=true
+            end
+            move(guard)
+            assert(guard.x^2+guard.y^2<25,"stepped through the return line")
+        end
+        assert(hit,"guard did not follow along the boundary")
+    end
+end)
+
+check("contested swing after a long approach",function()
+    local a,ai=spawn(6,"aggressive")
+    local b,bi=spawn(6)
+    ai.meleeLimit,bi.meleeLimit=1,1
+    a.x,b.x=3,4
+    for _=1,10 do W.tick() end
+    a.x=2.2
+    W.tick()
+    local due=C.engaged[a].nextSwing
+    a.x=2.45
+    W.tick()
+    assert(not a.fire and not b.fire)
+    a.x=2.2
+    W.tick()
+    assert(W.now==due and a.fire,"queue cancelled a one-tick range correction")
+end)
+
+check("mixed styles",function()
+    local saw=spawn(9,"aggressive")
+    local club=spawn(6,"defensive")
+    saw.x,club.x=1,1.1
+    W.tick()
+    assert(C.engaged[saw].nextSwing==W.now+600,"slower ally delayed the saw")
+    assert(C.engaged[club].nextSwing>=W.now+800)
+    W.tick(600)
+    assert(saw.fire and not club.fire)
+end)
+
+check("short detection radius",function()
+    localPlayer.x=500
+    local victim=W.ped("enemy2",0,0,24)
+    victim.z=2.5
+    local group={}
+    for i=1,3 do
+        local npc,ai=spawn(6)
+        npc.x,ai.attackRadius,ai.meleeLimit=i/2,3,1
+        group[i]=npc
+    end
+    local attacked={}
+    for _=1,80 do
+        W.tick()
+        for _,npc in ipairs(group) do
+            assert(C.engaged[npc] and C.engaged[npc].target==victim,"waiting ring lost the target")
+            if npc.fire then attacked[npc]=true end
+            move(npc)
+        end
+    end
+    for _,npc in ipairs(group) do assert(attacked[npc]) end
+end)
+
+check("knockdown and recovery",function()
+    local saw,ai=spawn(9,"aggressive")
+    local replacement,bi=spawn(6)
+    ai.meleeLimit,bi.meleeLimit=1,1
+    saw.x,replacement.x=1,1.5
+    W.tick()
+    W.tick(600)
+    assert(saw.fire)
+    saw.simpleTask="TASK_SIMPLE_FALL"
+    W.tick()
+    assert(not saw.fire and not saw.forwards and not C.engaged[saw].slot)
+    assert(C.slots[localPlayer][1]==replacement)
+    assert(W.emit("onClientPlayerDamage",localPlayer,saw,9,3,5))
+    saw.simpleTask="TASK_SIMPLE_GET_UP"
+    W.tick(2000)
+    assert(not saw.fire and not C.engaged[saw].slot)
+    replacement.hp,saw.simpleTask=0,nil
+    W.tick()
+    assert(C.engaged[saw].saw=="windup" and not saw.fire)
+    W.tick(600)
+    assert(saw.fire)
+end)
+
+assert(#failures==0,table.concat(failures,"\n"))
+print("Guard pursuit, contested attacks, mixed styles, short detection and knockdown passed.")

@@ -45,6 +45,7 @@ function getPedWeaponSlot(e) return e.weapon==0 and 0 or 1 end
 function setPedWeaponSlot(e,slot) if slot==0 then e.weapon=0 end end
 function getPedTotalAmmo(e) return e.ammo or 100 end
 function getPedAmmoInClip(e) return e.clip or 20 end
+function getPedSimplestTask(e) return e.simpleTask or false end
 function isPedDucked(e) return e.ducked end
 function getPedOccupiedVehicle() return false end
 function isPedInVehicle() return false end

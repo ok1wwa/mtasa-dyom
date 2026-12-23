@@ -460,6 +460,47 @@ addEventHandler("dyom:ended",resourceRoot,function()
     end
 end)
 
+-- Distinguish the direction we may walk from the real target of the
+-- swing. A projected point inside the post is never used for hit range.
+local function meleeReachable(j,x,y,tx,ty)
+    local st,home=j.state,j.home
+    local inReach=j.distance<=C.MELEE_REACH
+    if j.glued then return inReach end
+    if j.role=="ALLY_FOLLOW" and j.distance>=10 then return false end
+    if not home then return true end
+
+    local hx,hy=home[1],home[2]
+    local range=getDistanceBetweenPoints2D(x,y,hx,hy)
+    if not st.enhanced then
+        return range<j.radius and (inReach or (j.distance<=st.style.reach and range<j.radius-1))
+    end
+    if range>=j.radius then
+        -- A push across the soft return line may leave room for the
+        -- current swing, but the hard post boundary still takes priority.
+        j.finishSwing=j.hold and not j.retreat and range<D.holdRadius and inReach and st.entered
+            and (st.actionLast=="ready" or st.saw=="windup" or st.saw=="active")
+        j.stay=true
+        return j.finishSwing
+    end
+
+    local targetRange=getDistanceBetweenPoints2D(hx,hy,tx,ty)
+    -- A target crossing the post is reachable even from the far side.
+    if j.distance>st.style.reach and targetRange>=j.radius then return false end
+    j.slow=range>=j.radius-1.6
+    local inward=(tx-x)*(x-hx)+(ty-y)*(y-hy)<0
+    if range<j.radius-0.5 or inward then return true end
+    j.stay=true
+    if inReach then return true end
+
+    -- Follow a lateral target along the inside of the post. Never reverse
+    -- towards home to chase a target directly beyond the boundary.
+    local scale=(j.radius-0.5)/targetRange
+    local gx,gy=hx+(tx-hx)*scale,hy+(ty-hy)*scale
+    if (gx-x)*(tx-x)+(gy-y)*(ty-y)<=0 or getDistanceBetweenPoints2D(x,y,gx,gy)<=0.3 then return false end
+    j.stepX,j.stepY=gx,gy
+    return true
+end
+
 local function prepareJob(ped,group,ai,task,target,st,frame)
     local now=frame.now
     local x,y,z=getElementPosition(ped)
@@ -527,28 +568,14 @@ local function prepareJob(ped,group,ai,task,target,st,frame)
         j.regroup=false
     end
     if j.melee then
-        local range=j.home and getDistanceBetweenPoints2D(x,y,j.home[1],j.home[2])
-        local inside=not range or range<j.radius
-        local canStep=not range or range<j.radius-1
-        if enhanced and range and not j.glued then
-            -- Slow down before the post boundary. Permit inward steps in
-            -- the outer band and finish outward swings standing still.
-            j.slow=range>=j.radius-1.6
-            local inward=(tx-x)*(x-j.home[1])+(ty-y)*(y-j.home[2])<0
-            canStep=range<j.radius-0.5 or inward
-            j.stay=not canStep
-            -- A collision can push a guard across the soft return line
-            -- during a windup. Finish the current attack within the post.
-            if not inside and j.hold and not j.retreat and range<D.holdRadius
-                and distance<=C.MELEE_REACH and st.entered
-                and (st.actionLast=="ready" or st.saw=="windup" or st.saw=="active") then
-                inside,j.finishSwing,j.stay=true,true,true
+        if enhanced then
+            local motion=getPedSimplestTask(ped)
+            if motion=="TASK_SIMPLE_FALL" or motion=="TASK_SIMPLE_GET_UP" then
+                j.down=true
+                return
             end
         end
-        local chase=not j.glued and (not range or (distance<=st.style.reach and canStep))
-        if mode=="ALLY_FOLLOW" and distance>=10 then chase=false end
-        j.canReach=C.reachable(z,tz) and (chase or distance<=C.MELEE_REACH)
-            and inside and not j.regroup
+        j.canReach=C.reachable(z,tz) and not j.regroup and meleeReachable(j,x,y,tx,ty)
     elseif enhanced then
         frame.load[target]=(frame.load[target] or 0)+1
         if st.actionLast=="toCover" then frame.moving[group]=ped end
@@ -567,6 +594,7 @@ local function fight(j,frame)
     local home,style=j.home,st.style
     local legacyMode=mode=="Legacy"
     local support=j.support
+    if j.down then st.action="down"; return end
     if j.regroup then
         st.action="regroup"
         st.cover=nil
@@ -598,7 +626,8 @@ local function fight(j,frame)
     if j.wait then return C.circle(j) end
     if j.melee then
         if j.canReach then
-            C.melee(ped,st,x,y,z,tx,ty,tz,{stay=j.glued or j.stay,slow=j.slow,opening=j.opening})
+            C.melee(ped,st,x,y,z,tx,ty,tz,{stay=j.glued or j.stay,slow=j.slow,
+                stepX=j.stepX,stepY=j.stepY,opening=j.opening})
         else
             st.action,st.entered="hold",nil
             C.crouch(ped,false)

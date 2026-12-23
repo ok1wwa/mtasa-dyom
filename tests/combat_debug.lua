@@ -22,6 +22,11 @@ for i=1,10 do W.tick() end
 W.emit("onClientRender",root)
 assert(labels[1]:find("NPC 1") and labels[1]:find("p95 frame 16.0") and labels[1]:find("2.0/1.0"))
 assert(labels[2]:find("ASSAULT") and labels[2]:find("Host") and labels[2]:find("1/2"))
+W.peds[1].simpleTask="TASK_SIMPLE_FALL"
+W.tick()
+labels={}
+W.emit("onClientRender",root)
+assert(labels[2]:find("down") and labels[2]:find("0/0"),"saw rest masked knockdown")
 W.emit("dyom:ended",resourceRoot)
 assert(not C.metrics)
 print("Host-only combat overlay, frame percentiles, traffic, role, target and slots passed.")

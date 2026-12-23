@@ -60,7 +60,7 @@ addEventHandler("onClientRender",root,function()
                 local f=st.fire
                 local slots=C.slots[st.target]
                 local at=st.nextSwing or (f and f.mode=="pause" and f.untilT) or st.readyAt or now
-                local status=st.saw or st.action or (f and f.mode) or "idle"
+                local status=st.action or st.saw or (f and f.mode) or "idle"
                 local text=("#%d %s  %s > %s\n%d ms   slots %d/%d"):format(id,a.role,status,name(st.target,m.ids),
                     math.max(0,at-now),slots and #slots or 0,slots and slots.limit or 0)
                 if st.weapon==9 and st.contacts then

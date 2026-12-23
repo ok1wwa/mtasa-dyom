@@ -364,6 +364,11 @@ end
 -------------------------------------------------------------------------------
 -- Melee
 -------------------------------------------------------------------------------
+-- Keep the same grace period in the queue and the movement controller.
+local function correctingRange(st,d,now)
+    return st.entered and not st.saw and d<=C.MELEE_REACH+0.3 and now-(st.lastContact or 0)<=200
+end
+
 -- A single press for melee, a bounded stream for the active chainsaw phase.
 function C.melee(ped,st,x,y,z,tx,ty,tz,opts)
     opts=opts or {}
@@ -371,6 +376,9 @@ function C.melee(ped,st,x,y,z,tx,ty,tz,opts)
     local d=dist3(x,y,z,tx,ty,tz)
     local inReach=d<=(opts.reach or C.MELEE_REACH) and C.reachable(z,tz)
     local heading=rotationTo(x,y,tx,ty)
+    if opts.stepX and not inReach and not st.saw then
+        heading=rotationTo(x,y,opts.stepX,opts.stepY)
+    end
     local w=getPedWeapon(ped)
     if w>=16 and not C.isGun(w,getPedTotalAmmo(ped)) then
         if getPedWeaponSlot(ped)~=0 then setPedWeaponSlot(ped,0) end
@@ -400,12 +408,8 @@ function C.melee(ped,st,x,y,z,tx,ty,tz,opts)
         return false
     end
     if not inReach and st.saw~="active" then
-        -- A single tick at the edge should not restart a club swing.
-        -- Never fire out of reach, and keep saw dodges immediate.
-        if not st.entered or d>C.MELEE_REACH+0.3 or now>(st.lastContact or 0)+200 then
-            st.entered=nil
-        end
-        if C.reachable(z,tz) and not opts.stay then
+        if not correctingRange(st,d,now) then st.entered=nil end
+        if C.reachable(z,tz) and (not opts.stay or opts.stepX) then
             C.control(ped,"walk",opts.slow)
             C.control(ped,"sprint",not opts.slow and d>(style and style.sprintAt or 7))
             C.control(ped,"forwards",true)
@@ -970,18 +974,18 @@ end)
 -- delays plus a fractional offset can round back onto the very same tick.
 local function stagger(queue,now)
     local arrivals={}
-    local delay=0
     for _,j in ipairs(queue) do
         local st=j.state
         if st.slot and not st.entered and not st.saw and j.distance<=C.MELEE_REACH then
             arrivals[#arrivals+1]=j
-            delay=max(delay,(st.readyAt or now)-now)
         end
     end
     if #arrivals<2 then return end
     table.sort(arrivals,function(a,b) return a.state.slot<b.state.slot end)
     local first=C.profile(arrivals[1].weapon)
-    delay=max(200*math.ceil(delay/200),meleeDelay(first.windup or {400,800},arrivals[1].state.style))
+    -- Each fighter observes their own reaction deadline. A slower ally
+    -- must not stretch the warning of a faster saw in the first slot.
+    local delay=meleeDelay(first.windup or {400,800},arrivals[1].state.style)
     local taken={}
     for i,j in ipairs(arrivals) do
         local offset=0
@@ -989,7 +993,8 @@ local function stagger(queue,now)
             local interval=meleeDelay(C.profile(j.weapon).swing,j.state.style)
             offset=200*math.floor(interval/i/200+0.5)
         end
-        local at=max(delay+offset,200*math.ceil(((j.state.cooldown or now)-now)/200))
+        local ready=max(j.state.cooldown or now,j.state.readyAt or now)
+        local at=max(delay+offset,200*math.ceil((ready-now)/200))
         while taken[at] do at=at+200 end
         j.opening,taken[at]=at,true
     end
@@ -1004,7 +1009,7 @@ local function turnPriority(j,now)
     if j.distance>6.5 then return 4 end
     if (st.strikes or 0)>=2 then return 3 end
     if st.slot then
-        if j.distance<=C.MELEE_REACH then return 0 end
+        if j.distance<=C.MELEE_REACH or correctingRange(st,j.distance,now) then return 0 end
         if now-st.admitted<2000 then return 1 end
     end
     return 2
@@ -1100,14 +1105,16 @@ function C.circle(j)
     local st=j.state
     st.action="waiting"
     if st.saw=="rest" then return end
-    local x,y=getElementPosition(j.ped)
-    local tx,ty=getElementPosition(j.target)
+    local x,y,z=getElementPosition(j.ped)
+    local tx,ty,tz=getElementPosition(j.target)
     local angle=atan2(y-ty,x-tx)
     local goal=st.sector*arc+math.floor(st.sector/sectors)*arc/2
     local diff=(goal-angle+pi)%(2*pi)-pi
     -- Follow an arc instead of cutting through the active fighters.
     local a=angle+max(-0.75,math.min(diff,0.75))
-    local r=4+st.sector%3
+    -- Waiting should not move an actor out of its own detection radius.
+    local horizontal=sqrt(max(0,j.attackRadius^2-(tz-z)^2))
+    local r=math.min(4+st.sector%3,max(0,horizontal-0.5))
     local gx,gy=tx+r*cos(a),ty+r*sin(a)
     C.crouch(j.ped,false)
     if not j.glued and dist2(x,y,gx,gy)>0.55
