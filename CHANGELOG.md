@@ -12,7 +12,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Large groups stagger target searches. Co-op reports stay within packet limits, including when 30 actors see four players. Busy actors share the movement channel with the rest of the group.
 - In **Vehicle settings → Driver AI → Follow player**, set **Follow distance** with the slider or type a value from 1 to 50 metres. The distance is measured between bumpers at rest and defaults to 2 metres. Drivers leave more room at speed. **Sequence → Drive follow player** can set a different distance for the task. **Attack player** still allows ramming.
 - Escorts form a convoy. The first driver follows the player and each subsequent driver keeps their own gap to the vehicle ahead, including its trailer. Drivers starting side by side yield to the lower actor ID.
-- Select a trailer in **Vehicles → General → Attach to** and choose a compatible towing vehicle. The trailer couples when both vehicles appear. Retry points preserve whether the trailer was hitched.
+- Select a trailer in **Vehicles → General → Attach to** and choose a compatible towing vehicle. The editor immediately shows the hitched trailer and moves and rotates it with the truck. **None** restores its separate placement. In missions the trailer couples when both vehicles appear. Retry points preserve whether it was hitched.
 - Hosts can toggle `/dyomcombatdebug` to see actors' decisions, timing, slot counts, saw hits, frame times and traffic. [Test results and in-game checklist (PL)](docs/Combat-AI-0.9.7.md).
 
 ## 0.9.6 - Snow Mode and mission improvements

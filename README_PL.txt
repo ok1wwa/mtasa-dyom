@@ -545,7 +545,10 @@ Trasy aktorów i pojazdów
   kolejność na zakrętach. W DYOM Legacy domyślny odstęp na postoju to 2 m.
 - W Vehicles dodaj ciągnik (403, 514 lub 515) oraz naczepę (435, 450, 584
   lub 591). Wybierz naczepę i w General → Attach to wskaż ciągnik po ID.
-  W Classic wybierz Edit Car → Attach to. Zatwierdź przez Apply changes.
+  W Classic wybierz Edit Car → Attach to. Naczepa od razu pojawi się za
+  ciągnikiem. Wybierz Apply changes, a potem Move na ciągniku, żeby przesuwać
+  i obracać cały zestaw. PPM anuluje ruch. Cancel cofa zmianę podpięcia.
+  Wybierz None, aby przywrócić osobne ustawienie naczepy.
   Gdy oba pojazdy pojawią się w misji, naczepa trafi za ciągnik i zostanie
   podpięta. Zostaw za nim wolne miejsce. None wyłącza automatyczne podpięcie.
   Podpięcie lub odpięcie naczepy jest zapamiętywane w punkcie kontrolnym.

@@ -919,6 +919,17 @@ function D.vehicleHealth(percent)
     return 250 + percent * 7.5
 end
 
+-- Bring distant trailers into streaming range before GTA aligns the hitches.
+-- Frozen editor copies can also follow a moving preview with a measured offset.
+function D.placeTrailer(truck,trailer,model,length,height)
+    local x,y,z = getElementPosition(truck)
+    local _,_,heading = getElementRotation(truck)
+    local rad = math.rad(heading)
+    length = length or (model <= 591 and 9 or 4)
+    setElementRotation(trailer,0,0,heading)
+    setElementPosition(trailer,x+math.sin(rad)*length,y-math.cos(rad)*length,z+(height or 0))
+end
+
 -- A truck can be reused after the previous trailer disappears.
 function D.checkTrailer(vehicles, index, row)
     local id = row.trailerAttach or 0

@@ -1791,16 +1791,7 @@ function DyomCore.coupleTrailers(s,index,saved)
             and not isVehicleBlown(truck) and not isVehicleBlown(trailer) then
             local towing = getVehicleTowedByVehicle(truck)
             if not towing then
-                -- Bring a separately placed trailer into streaming range of
-                -- the live truck. GTA handles the exact hitch position.
-                if not saved then
-                    local x,y,z = getElementPosition(truck)
-                    local _,_,heading = getElementRotation(truck)
-                    local rad = math.rad(heading)
-                    local length = row.model <= 591 and 9 or 4
-                    setElementRotation(trailer,0,0,heading)
-                    setElementPosition(trailer,x+math.sin(rad)*length,y-math.cos(rad)*length,z)
-                end
+                if not saved then D.placeTrailer(truck,trailer,row.model) end
                 if attachTrailerToVehicle(truck,trailer) then towing=trailer end
             end
             if towing ~= trailer then
