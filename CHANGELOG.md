@@ -104,8 +104,15 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Attached object previews follow the vehicle, including offsets, rotation and interior. Cancel restores the saved placement. Invalid replacement models are rejected. Clearing an empty route or detaching an already detached object leaves the form unchanged. Go to and objective markers use the current position of seated actors, hitched trailers and attached objects. Move directs attached actors to Glue position.
 - Route recording uses vehicle IDs from the mission, independent of temporary workshop vehicles or missing preview elements. Replacing or clearing a recording updates its line immediately. Recorded routes no longer show an extra line through their simplified waypoints. Waypoint guides controls both the route lines and their waypoint markers.
 
+### Jetpacks, forklifts and cutscenes
+
+- Jetpack pick-ups now display model 370 as a separate object in solo and co-op. The server keeps the item available if it cannot equip the player. This covers the underground pick-up in Machinal rift.
+- In Legacy missions, a forklift can lift loose crates in front of its forks. Each client handles the physics locally. Scripted movements, attached cargo, breakable targets and editor freeze settings stay unchanged.
+- During cutscenes, armed actors facing another actor at point-blank range briefly step back or sideways to make room for a shot. They keep aiming and check for walls and drops before moving.
+
 ### Verification
 
+- Simulated objectives 91–94 of the original Machinal rift DAT in solo and co-op, including the jetpack, the following camera shot and the start of the helicopter fight. Added regressions for jetpack visibility and collection, forklift cargo and close-range shots in both combat modes.
 - Added binary Legacy mission fixtures and regression tests for vehicle selection, seating, camera timing, markers, pick-ups, editing, size limits, simultaneous sessions, checkpoint restoration, rejoining and race finishes.
 - Added regressions for successive drivers, delayed entry, linked vehicle copies, skipped objectives, personal progress across reconnects, sloped crossings and race timing. Checked 1,728 combinations of overlapping pick-up groups against all possible collection choices.
 - Added editor regressions for wheel bursts at five resolutions, text focus, document changes, pending saves, interrupted draft rotation, objective ordering, routes, object placement, Classic forms and vehicle compatibility.

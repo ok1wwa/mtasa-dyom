@@ -27,7 +27,7 @@ function busy() return session end
 function isPedInVehicle() return false end
 function isElementWithinColShape() return false end
 function after(s,ms,fn) timers[ms]=fn end
-pickupModels={}
+pickupModels={jetpack=370}
 function triggerClientEvent(player,name,root,...)
     if player==host then events[name](...) end
 end
@@ -119,3 +119,27 @@ row.customWeapon=nil
 editor.previewPickup(1,row)
 assert(custom.dead and previewElements.pickups[1].kind=="pickup")
 print("Native editor pick-ups, animated scale and weapon changes, and arrow cleanup passed.")
+
+-- A standard-size jetpack uses the object renderer even if native pickup
+-- creation succeeds. Personal visuals disappear on collection or cleanup.
+function isPedWearingJetpack(p) return p.jet end
+function setPedWearingJetpack(p,state) p.jet=state; return true end
+for _,coop in ipairs({false,true}) do
+    session={player=host,personalPickups=coop,marks={pickups={}},pickupPointers={},collected={},all={}}
+    host.jet=false
+    local zone=start(session,{kind="jetpack",model=370,scale=1,interior=0,respawn=0},1)
+    local jet=model
+    assert(jet.kind=="object" and jet.id==370 and jet.scale==1 and jet.frozen and jet.collisions==false)
+    events.onClientRender()
+    assert(jet.angle==180 and not host.jet)
+    events.onColShapeHit(host,true)
+    assert(host.jet and jet.dead)
+    events["dyom:personalPickup"](zone,true,3,370)
+    assert(model~=jet and not model.dead)
+    destroyElement(zone)
+    assert(model.dead)
+end
+function createObject() return false end
+local fallback=dyomCreatePickupVisual(370,1,2,3)
+assert(fallback.kind=="pickup" and fallback.id==370)
+print("Jetpack model, fallback, pickup and cleanup passed.")

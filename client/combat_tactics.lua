@@ -141,6 +141,7 @@ function C.engage(ped,st,target,weapon,now,keepCover)
         local reaction=target and st.enhanced and (weapon<16 and meleeDelay({400,800},st.style) or rnd(300,800))
         st.readyAt=reaction and now+reaction or nil
         st.fire,st.punch,st.entered,st.rushUntil,st.blocked,st.step=nil,nil,nil,nil,nil,nil
+        st.makeRoomUntil=nil
         clearTurn(st)
         st.action,st.closing,st.shiftAt,st.underFire=nil,nil,nil,nil
         st.mvT,st.detour=nil,nil

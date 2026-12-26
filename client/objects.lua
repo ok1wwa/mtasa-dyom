@@ -10,6 +10,7 @@ local sw, sh = guiGetScreenSize()
 local missionActive = false
 local activeObjective = nil -- { kind, el, stage, opts }
 local lastFireHit = 0
+local crates = {}
 
 -- Weapon damage table for shootable/breakable custom objects
 local WEAPON_DAMAGE = {
@@ -57,6 +58,7 @@ end)
 local function clearState()
     missionActive = false
     activeObjective = nil
+    crates = {}
 end
 addEventHandler("dyom:ended", resourceRoot, clearState)
 addEventHandler("dyom:banner", resourceRoot, clearState)
@@ -306,36 +308,72 @@ addEventHandler("onClientVehicleCollision", root, function(hitEl)
 end)
 
 -------------------------------------------------------------------------------
--- Doors in DYOM missions swing open when pushed: GTA's swing doors only do that when they are not frozen.
--- Each game lets go of its own copy (doors are not synced, as in single player).
+-- GTA handles swing doors and forklift cargo locally once the object is unfrozen.
 -------------------------------------------------------------------------------
-local swingModels = {}
-function dyomIsSwingDoor(model)
-    if swingModels[model] == nil then
-        local swing = false
+local responses = {}
+local function collisionResponse(model)
+    if responses[model] == nil then
+        responses[model] = false
         if engineGetModelPhysicalPropertiesGroup and engineGetObjectGroupPhysicalProperty then
             local ok, group = pcall(engineGetModelPhysicalPropertiesGroup, model)
             if ok and type(group) == "number" and group >= 0 then
                 local ok2, response = pcall(engineGetObjectGroupPhysicalProperty, group, "special_col_response")
-                swing = ok2 and response == "swingdoor"
+                if ok2 and response then responses[model] = response end
             end
         end
-        swingModels[model] = swing
     end
-    return swingModels[model]
+    return responses[model]
 end
 
-local function freeDoor(obj)
+function dyomIsSwingDoor(model)
+    return collisionResponse(model) == "swingdoor"
+end
+
+-- Ordinary cardboard, wooden and cargo boxes from DYOM's object list can also
+-- have no special collision response. Never release a whole stack at spawn.
+local crateModels = {[1220]=true,[1224]=true,[1230]=true,[1271]=true,[1558]=true,[2968]=true,[2991]=true}
+local function preparePhysics(obj)
     if getElementType(obj) ~= "object" then return end
+    crates[obj] = nil
     local info = getElementData(obj, "dyom:mapObj")
-    if type(info) == "table" and info.door and dyomIsSwingDoor(getElementModel(obj)) and isElementFrozen(obj) then
+    if type(info) ~= "table" or not isElementFrozen(obj) then return end
+    local model = getElementModel(obj)
+    if info.door and dyomIsSwingDoor(model) then
         setElementFrozen(obj, false)
+    elseif info.forklift then
+        local response = collisionResponse(model)
+        if response == "small_box" or response == "big_box" or crateModels[model] then crates[obj] = true end
     end
 end
-addEventHandler("onClientElementStreamIn", resourceRoot, function() freeDoor(source) end)
+addEventHandler("onClientElementStreamIn", resourceRoot, function() preparePhysics(source) end)
 addEventHandler("onClientElementDataChange", resourceRoot, function(key)
-    if key == "dyom:mapObj" and isElementStreamedIn(source) then freeDoor(source) end
+    if key == "dyom:mapObj" and isElementStreamedIn(source) then preparePhysics(source) end
 end)
+local function forgetCrate() crates[source] = nil end
+addEventHandler("onClientElementStreamOut", resourceRoot, forgetCrate)
+addEventHandler("onClientElementDestroy", resourceRoot, forgetCrate)
+
+-- Lowered forks can pass under cargo without a collision event. Free boxes
+-- ahead of a driver's forks before they rise, including for nearby partners.
+local function releaseCargo(vehicle)
+    local matrix = getElementMatrix(vehicle)
+    if not matrix then return end
+    local x, y, z = DyomDoors.toWorld(matrix, 0, 2)
+    local nearby = getElementsWithinRange(x, y, z, 1.5, "object", getElementInterior(vehicle), getElementDimension(vehicle))
+    for _, obj in ipairs(nearby) do
+        if crates[obj] and setElementFrozen(obj, false) then crates[obj] = nil end
+    end
+end
+
+setTimer(function()
+    if not missionActive or not next(crates) then return end
+    for _, player in ipairs(getElementsByType("player", root, true)) do
+        local vehicle = getPedOccupiedVehicle(player)
+        if vehicle and getElementModel(vehicle) == 530 and getVehicleController(vehicle) == player then
+            releaseCargo(vehicle)
+        end
+    end
+end, 150, 0)
 
 -- How far the point is from the object's box (its bounding box, turned with the object): 0 inside it.
 function dyomDistanceToObjectBox(el, x, y, z)
