@@ -31,13 +31,14 @@ assert(s.idx==1 and not relay)
 client=host
 skip("sequence",first.sequence)
 assert(s.idx==1 and not s.cutsceneSequence.committed)
+clock.now=clock.now+500 -- Start holding halfway through the first shot.
 skip("hold",first.sequence)
 assert(relay[1]==guest and relay[2]==first.sequence and relay[3])
 client=guest
 skip("cancel",first.sequence)
 skip("sequence",first.sequence)
 assert(relay[3] and not s.cutsceneSequence.committed)
-clock.now=clock.now+1000
+clock.now=clock.now+500
 tm[1000]()
 local second=shots[2]
 assert(second.sequence==first.sequence and second.loadFirst and s.cutsceneLoaded)
@@ -45,11 +46,11 @@ source=guest
 ev.onPlayerQuit("Timed out")
 local back={name=guest.name}
 cmd.dyomrejoin(back)
-assert(joined.sequence==first.sequence and joined.holdElapsed==1000 and joined.loadFirst)
+assert(joined.sequence==first.sequence and joined.holdElapsed==500 and joined.loadFirst)
 client,source=host,resourceRoot
 clock.now=clock.now+450
 skip("sequence",first.sequence)
-assert(s.idx==2,"A short interval between packets must still take 1.5 s")
+assert(s.idx==2,"A short interval between packets must still take one second")
 clock.now=clock.now+50
 tm[50]()
 assert(s.idx==5 and #shots==2 and sounds==0 and not s.cutsceneLoaded)
@@ -83,14 +84,14 @@ s=DyomCore.running[host]
 client=host
 local seq=s.lastObjective.shot.sequence
 skip("hold",seq)
-clock.now=clock.now+1500
+clock.now=clock.now+1000
 skip("sequence",seq)
 assert(s.done and not s.failed and not s.cutsceneElement)
 
 local noop=function() end
 local no=function() return false end
 local handlers,keys,sent={}, {}, {}
-local pressed,chat,arc,ring
+local pressed,chat,arc,ring,label,captionBottom
 localPlayer=host
 function addEventHandler(name,_,fn) handlers[name]=fn end
 function bindKey(name,state,fn) if name=="space" then keys[state]=fn end end
@@ -102,8 +103,13 @@ function triggerServerEvent(name,_,action,sequence,ticket)
     sent[#sent+1]={action,sequence,ticket}
 end
 function tocolor(r,g,b) return g end
-function dxDrawCircle(x,y,_,a,b,color)
-    assert(x==640 and y==360,"The skip ring must be centered on the screen")
+function dxGetTextWidth(text,scale) return #text*8*scale end
+function dxDrawCircle(x,y,r,a,b,color)
+    if not ring then
+        assert(label and label.right < x-r and label.y==y)
+        assert(math.abs((label.left+x+r)/2-640)<0.001,"Center the label and icon together")
+        assert(720-y-r>0 and 720-y-r<8,"Keep a small bottom margin")
+    end
     ring=true
     if color==199 then
         assert(a==(arc==0 and 180 or 0) and b<=360)
@@ -113,13 +119,24 @@ end
 dxDrawRectangle,dxDrawPrimitive,setPlayerHudComponentVisible,toggleAllControls=noop,noop,noop,noop
 isPlayerHudComponentVisible,isMTAWindowActive,isCursorShowing,guiGetInputEnabled=no,no,no,no
 DyomAudio={stop=noop}
-DyomText={draw=function() error("Unexpected skip text") end,clean=noop}
-DyomMissionAssets={translate=noop}
+DyomText={
+    draw=function(text,left,top,right,bottom,_,scale,font)
+        if text=="Dialogue" then captionBottom=bottom; return end
+        assert(text=="Skip cutscene")
+        assert(math.abs(right-left-dxGetTextWidth(text,scale*(DyomTextScale or 1),font))<0.001)
+        label={left=left,right=right,y=(top+bottom)/2}
+    end,
+    clean=function(text) return text end,
+    captionLayout=function(text) return {body=text,h=28,scale=1,font="default"} end,
+}
+DyomMissionAssets={translate=function(text) return text end}
+setCameraMatrix=noop
 dofile("client/cutscene.lua")
 local function render(ms)
     clock.now=clock.now+ms
-    arc,ring=0,false
+    arc,ring,label,captionBottom=0,false,nil,nil
     handlers.onClientRender()
+    assert(ring==(label~=nil),"The label and ring appear together")
     return arc
 end
 local function down() pressed=true; keys.down() end
@@ -135,7 +152,7 @@ handlers["dyom:cutsceneHold"](first.sequence,false)
 render(200)
 assert(not ring,"A partner should not see a flash after a tap")
 handlers["dyom:cutsceneHold"](first.sequence,true)
-assert(render(750)==180)
+assert(render(500)==180)
 render(800)
 assert(#sent==0,"A partner never completes the host's hold")
 handlers["dyom:objective"]("",0,5)
@@ -145,9 +162,9 @@ assert(not ring,"No skip UI at mission start")
 down()
 render(249)
 assert(not ring,"A tap must not flash the ring")
-assert(render(126)==90)
+assert(render(251)==180)
 up()
-assert(sent[#sent][1]=="cancel" and render(100)==45 and render(100)==0)
+assert(sent[#sent][1]=="cancel" and render(100)==90 and render(100)==0)
 assert(not ring)
 down(); render(80); up()
 assert(not ring and sent[#sent][1]=="tap" and sent[#sent][3]==first.ticket)
@@ -156,10 +173,10 @@ down(); up()
 assert(sent[#sent][1]=="tap" and sent[#sent][3]==shots[4].ticket)
 play(first,nil,host)
 down()
-assert(render(750)==180)
+assert(render(500)==180)
 handlers["dyom:objective"]("",0,2)
 play(second,nil,host)
-assert(render(375)==270 and render(374)<360 and sent[#sent][1]=="hold")
+assert(render(250)==270 and render(249)<360 and sent[#sent][1]=="hold")
 assert(render(1)==360 and sent[#sent][1]=="sequence" and sent[#sent][2]==first.sequence)
 local n=#sent
 render(50); up()
@@ -173,4 +190,17 @@ assert(sent[#sent][1]=="hold" and not dyomCutsceneActive)
 dyomStartCutscene(first,nil,{preview=true})
 down(); up()
 assert(not dyomCutsceneActive and sent[#sent][1]=="hold")
+for _,bars in ipairs({false,true}) do
+    first.bars,first.text=bars,"Dialogue"
+    DyomTextScale=1.4
+    play(first,nil,host)
+    handlers.onClientPreRender(500)
+    down()
+    render(500)
+    assert(ring and captionBottom<675,"Dialogue must clear the prompt with or without bars")
+    up()
+    render(250)
+    assert(not ring and (bars or captionBottom==702))
+    handlers["dyom:banner"]()
+end
 print("Cutscene taps, sequence timing, stage changes, host-only skips, rejoining and ring progress passed.")

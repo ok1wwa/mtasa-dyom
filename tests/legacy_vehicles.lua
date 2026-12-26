@@ -344,7 +344,7 @@ do
     assert(s.idx==2 and not s.cutsceneSequence.heldAt and h.rejectOnce)
     client=h
     ev["dyom:skipCutscene"]("hold",seq)
-    clock.now=clock.now+1500
+    clock.now=clock.now+1000
     ev["dyom:skipCutscene"]("sequence",seq)
     assert(s.idx==2 and s.shotEnding and not h.car)
     tm[150]()

@@ -306,9 +306,13 @@ local function dialogueLayout()
     return cut.dialogue
 end
 
--- Leave room for the animated lower bar and the shot's dialogue.
+-- Keep dialogue and the mission title above the skip prompt, even without bars.
+local function bottomInset()
+    return math.max(sh * 0.11 * barsAmount,cut and cut.skipInset or 0)
+end
+
 function dyomCutsceneTitleInset()
-    local inset = sh * 0.11 * barsAmount
+    local inset = bottomInset()
     if not cut then return inset end
     if cut.waitingLoad then return nil end
     local box = dialogueLayout()
@@ -651,7 +655,7 @@ local function drawSkip()
     if not hold then return end
     local now = getTickCount()
     local age = ((hold.released or now)-hold.at)%4294967296
-    -- Keep taps invisible without extending the 1.5 s hold.
+    -- Keep taps invisible without extending the hold.
     if age < TAP_MS then
         if hold.released then cut.hold = nil end
         return
@@ -665,11 +669,16 @@ local function drawSkip()
     end
     if opacity <= 0 or (DyomTools and DyomTools.cleanView()) then return end
     local scale = clamp(math.min(sw/1100,sh/800),0.8,1.7)
-    local x,y,r = sw/2,sh/2,22*scale
+    local label,font = "Skip cutscene","default-bold"
+    local width = dxGetTextWidth(label,scale*(DyomTextScale or 1),font)
+    local gap,r,margin = 8*scale,22*scale,6*scale
+    local left = (sw-width-gap-2*r)/2
+    local x,y = left+width+gap+r,sh-margin-r
     local grey = tocolor(130,130,130,220*opacity)
     local gold = tocolor(255,199,46,255*opacity)
     local black = tocolor(12,12,12,255*opacity)
     local white = tocolor(255,255,255,255*opacity)
+    outlined(label,left,y-r,left+width,y+r,white,scale,font,"left","center")
     dxDrawCircle(x,y,r,0,360,grey,grey,64)
     -- Clockwise from nine o'clock. Split the arc at the 360° boundary.
     if progress > 0 then dxDrawCircle(x,y,r,180,math.min(360,180+360*progress),gold,gold,64) end
@@ -678,6 +687,7 @@ local function drawSkip()
     local d = 8*scale
     dxDrawPrimitive("trianglelist",false,{x-d,y-d,white},{x,y,white},{x-d,y+d,white},
         {x,y-d,white},{x+d,y,white},{x,y+d,white})
+    return margin+2*r
 end
 
 addEventHandler("onClientRender", root, function()
@@ -701,9 +711,10 @@ addEventHandler("onClientRender", root, function()
                 cut.fadeMs = nil
             end
         end
+        if cut.o.sequence and not cut.preview then cut.skipInset = drawSkip() end
         local box = dialogueLayout()
         if box then
-            local bottom = sh - sh * 0.11 * barsAmount - 18
+            local bottom = sh - bottomInset() - 18
             outlined(box.body, sw * 0.15, bottom - box.h, sw * 0.85, bottom, white,
                 box.scale, box.font, "center", "bottom")
         end
@@ -716,8 +727,6 @@ addEventHandler("onClientRender", root, function()
             end
             outlined(hint.."  |  Backspace stops", 0, 24, sw, 50, tocolor(255, 215, 80, 255),
                 1.1, "default-bold", "center", "top")
-        elseif cut.o.sequence then
-            drawSkip()
         end
     end
 

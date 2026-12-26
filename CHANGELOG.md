@@ -7,7 +7,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Added
 
-- Tap Space to skip one cutscene or hold it for 1.5 seconds to skip consecutive cutscenes in MTA:SA DYOM and DYOM Legacy. In co-op only the host can skip. During a hold, everyone sees a progress ring in the center of the screen. It fills clockwise from the left.
+- Tap Space to skip one cutscene or hold it for one second to skip consecutive cutscenes in MTA:SA DYOM and DYOM Legacy. In co-op only the host can skip. During a hold, everyone sees “Skip cutscene” and a progress ring centered together at the bottom of the screen. The ring fills clockwise from the left.
 - New actors, vehicles, pick-ups and objects spawn at the objective placed last (the last objective after loading a mission, the mission start when there is none). Spawn at objective can still be changed before or after placing; a default that would come after the row's hide or protection objective falls back to the mission start.
 - F9 help window with tabs: Welcome (what MTA DYOM is, the Discord link discord.gg/HWQC9KeG9D and how to report bugs), Editor (current shortcut keys and the basics), Events, Player, Actors, Vehicles, Pick-ups & objects, Police & traffic and Playing. Each feature and every objective is explained in one or two sentences; the objective lists come from the editor, so new objectives appear by themselves.
 - The help opens on the first menu after signing in until "Don't show this at start" is ticked (saved in the private interface settings). F9 or /dyomhelp opens it any time; Escape or Close shuts it, and "Copy Discord link" copies the invite. If an editor shortcut is moved to F9, F9 stays with the editor and /dyomhelp still works.

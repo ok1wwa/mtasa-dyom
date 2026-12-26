@@ -726,7 +726,7 @@ Etapy i cele
 
 Cutscenki (cel Cutscene)
 - W MTA:SA DYOM i DYOM Legacy krótkie naciśnięcie spacji pomija jedno ujęcie.
-  Gdy po nim są kolejne cutscenki, przytrzymaj spację przez 1,5 sekundy,
+  Gdy po nim są kolejne cutscenki, przytrzymaj spację przez sekundę,
   aż wypełni się obwódka koła. Pominiesz całą serię do następnego celu.
   Puszczenie spacji w trakcie wypełniania anuluje pomijanie serii.
   W co-opie tylko host może pomijać ujęcia i serie. Pozostali widzą postęp.

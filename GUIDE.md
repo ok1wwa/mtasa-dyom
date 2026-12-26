@@ -8,7 +8,7 @@
 2. Open **Play missions** and search by title or author. **My missions** shows your own creations. If the library is empty, [create your first mission](#create-your-first-mission).
 3. Select a mission and start it. Follow the on-screen objectives. To leave early, press **F1** twice within eight seconds.
 
-In MTA:SA DYOM and DYOM Legacy, tap **Space** to skip one cutscene. When several play in a row, hold **Space** for 1.5 seconds until the ring fills to skip the rest of the sequence. Release it partway through the hold to cancel. The next objective starts normally.
+In MTA:SA DYOM and DYOM Legacy, tap **Space** to skip one cutscene. When several play in a row, hold **Space** for one second until the ring fills to skip the rest of the sequence. Release it partway through the hold to cancel. The next objective starts normally.
 
 ### Play with friends
 
