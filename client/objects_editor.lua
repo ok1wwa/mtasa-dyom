@@ -21,6 +21,7 @@ local E = DyomObjectsEditor
 local routeDraft
 local lastEncoded = ""       -- tracks undo/redo/load changes on M.player.mapObjects
 local previewObjs = {}       -- [i] = { el = object, blip = blip }
+local previewVehicles = {}
 local editorOpen = false
 local missionTesting = false
 
@@ -82,33 +83,78 @@ local function previewCollisions(el,obj)
     setElementCollisionsEnabled(el,obj.collisions~=false and not (obj.camera or obj.sound or obj.effect))
 end
 
+-- The server uses offsets on the vehicle. Stored world coordinates are
+-- only the fallback when the object has no vehicle to follow.
+local function previewAttachment(entry,obj)
+    if not entry or not isElement(entry.el) then return end
+    local el,car=entry.el,previewVehicles[obj.car]
+    if entry.attached and entry.attached~=car then
+        if isElement(entry.attached) then detachElements(el,entry.attached) end
+        entry.attached=nil
+        setElementPosition(el,obj.x,obj.y,obj.z)
+        setElementRotation(el,obj.rx,obj.ry,obj.rz)
+        setElementInterior(el,obj.interior)
+    end
+    if isElement(car) then
+        if entry.attached==car then
+            setElementAttachedOffsets(el,obj.ax,obj.ay,obj.az,obj.arx,obj.ary,obj.arz)
+        elseif attachElements(el,car,obj.ax,obj.ay,obj.az,obj.arx,obj.ary,obj.arz) then
+            entry.attached=car
+            setElementInterior(el,getElementInterior(car))
+        end
+    end
+    if isElement(entry.blip) then setElementInterior(entry.blip,getElementInterior(el)) end
+end
+
+function E.syncVehicles(elements)
+    previewVehicles=elements
+    for i,entry in pairs(previewObjs) do
+        local obj=itemPanel and itemPanel.draftRow(i) or objects[i]
+        if obj and (entry.attached or (obj.car or 0)>0) then previewAttachment(entry,obj) end
+    end
+end
+
+function E.anchor(id)
+    local entry=previewObjs[id]
+    if entry and isElement(entry.attached) and isElement(entry.el) then
+        local x,y,z=getElementPosition(entry.el)
+        return {x=x,y=y,z=z,interior=getElementInterior(entry.el)}
+    end
+    return objects[id]
+end
+
 local function rebuildObjectPreviews()
     clearObjectPreviews()
     if not previewsAllowed() or (dyomCarrecBusy and dyomCarrecBusy()) then return end
     local dim = getElementDimension(localPlayer)
     local fallbackInt = (liveMission and liveMission.start and liveMission.start.int) or getElementInterior(localPlayer)
 
-    for i, obj in ipairs(objects) do
+    for i, saved in ipairs(objects) do
         -- Skip object currently being grabbed/moved in Map Editor mode
         if not (mapEd and mapEd.editIndex == i) then
+            local obj=itemPanel and itemPanel.draftRow(i) or saved
             local intId = (obj.interior and obj.interior >= 0) and obj.interior or fallbackInt
             local el = createObject(obj.model, obj.x, obj.y, obj.z, obj.rx, obj.ry, obj.rz)
+            if not el and saved.model~=obj.model then
+                el=createObject(saved.model,obj.x,obj.y,obj.z,obj.rx,obj.ry,obj.rz)
+            end
             if el then
                 setElementInterior(el, intId)
                 setElementDimension(el, dim)
                 setObjectScale(el, obj.scale or 1.0)
                 setElementFrozen(el, true)
-                previewCollisions(el,itemPanel and itemPanel.draftRow(i) or obj)
+                previewCollisions(el,obj)
                 setElementDoubleSided(el, obj.doublesided == true)
             end
             local blip = createBlip(obj.x, obj.y, obj.z, 0, 2, 255, 165, 60, 255, 2, 65535)
             if blip then
                 setElementInterior(blip, intId)
                 setElementDimension(blip, dim)
+                if el then attachElements(blip,el) end
             end
-            local display=itemPanel and itemPanel.draftRow(i) or obj
-            local arrow=display.arrow and DyomEditorWorkflow.previewArrow("objects",el,display)
+            local arrow=obj.arrow and DyomEditorWorkflow.previewArrow("objects",el,obj)
             previewObjs[i] = { el = el, blip = blip, arrow = arrow }
+            if (obj.car or 0)>0 then previewAttachment(previewObjs[i],obj) end
         end
     end
 end
@@ -140,8 +186,17 @@ local function saveObject(index,raw)
     if type(liveMission) ~= "table" then return false,"No mission is open." end
     local obj = O.normalize(raw)
     if not obj then return false,"Check the object model and position." end
-    if obj.car > 0 and not O.inStage(liveMission.vehicles[obj.car],obj.spawn) then
-        return false,"The vehicle must be available when the object appears."
+    local saved=objects[index]
+    if saved and saved.model~=obj.model then
+        -- An in-range ID can still refer to a vehicle or a missing model.
+        local test=createObject(obj.model,0,0,-1000)
+        if not test then return false,"Choose a model that can be placed as an object." end
+        destroyElement(test)
+    end
+    if obj.car > 0 then
+        local car=liveMission.vehicles[obj.car]
+        if not O.inStage(car,obj.spawn) then return false,"The vehicle must be available when the object appears." end
+        obj.interior=car.interior and car.interior>=0 and car.interior or (liveMission.start and liveMission.start.int) or 0
     end
     if raw.move and raw.move.points and #raw.move.points > 0
         and (not obj.move or #obj.move.points ~= #raw.move.points) then
@@ -151,7 +206,14 @@ local function saveObject(index,raw)
     draft[index] = obj
     local enc,err = O.encode(draft)
     if not enc then return false,err end
-    objects[index] = obj
+    if saved then
+        -- Keep the selected row alive so Apply preserves the panel scroll.
+        -- Also remove optional fields discarded by normalization (e.g. move).
+        for key in pairs(saved) do saved[key]=nil end
+        for key,value in pairs(obj) do saved[key]=value end
+    else
+        objects[index]=obj
+    end
     liveMission.player.mapObjects = enc
     lastEncoded = enc
     if E.recordMission then E.recordMission() end
@@ -662,8 +724,9 @@ addEventHandler("onClientRender", root, function()
         local px, py, pz = getElementPosition(localPlayer)
         local interior = getElementInterior(localPlayer)
         for i, obj in ipairs(objects) do
-            local oint = (obj.interior and obj.interior >= 0) and obj.interior or interior
-            if oint == interior and getDistanceBetweenPoints3D(px, py, pz, obj.x, obj.y, obj.z) <= 100 then
+            local anchor=E.anchor(i)
+            local oint = (anchor.interior and anchor.interior >= 0) and anchor.interior or interior
+            if oint == interior and getDistanceBetweenPoints3D(px, py, pz, anchor.x, anchor.y, anchor.z) <= 100 then
                 local drawMove = obj.move
                 if routeDraft and routeDraft.object==obj and itemPanel.dirty then
                     local fields=itemPanel.fields
@@ -684,7 +747,7 @@ addEventHandler("onClientRender", root, function()
                         dxDrawLine3D(last[1], last[2], last[3], px0, py0, pz0, tocolor(255, 210, 90, 160), 2)
                     end
                 end
-                local sx, sy = getScreenFromWorldPosition(obj.x, obj.y, obj.z + 1.2)
+                local sx, sy = getScreenFromWorldPosition(anchor.x, anchor.y, anchor.z + 1.2)
                 if sx and not L.covers(sx,sy,85,12) then
                     local label = ("Object ID %d%s"):format(i, obj.breakable and " [BRK]" or "")
                     dxDrawText(label, sx - 70, sy - 10, sx + 70, sy + 10, tocolor(255, 185, 75, 255),
@@ -807,9 +870,9 @@ local function buildObjectsTab()
     moveAttached = function(idx,row)
         local car=liveMission.vehicles[row.car]
         if not car then return say("Choose a valid vehicle or detach the object first.") end
-        local obj=O.normalize(row)
+        local obj,before=O.normalize(row),lastEncoded
         runTool(idx,obj,nil,car,function(value)
-            if not value or objects[idx]~=row then return end
+            if not value or objects[idx]~=row or before~=lastEncoded then return end
             placeOnCar(obj,value)
             local ok,err=saveObject(idx,obj)
             if not ok then return say(err) end
@@ -1050,6 +1113,29 @@ local function buildObjectsTab()
         candidate.move=mv
         return candidate
     end
+    -- Route points and the world transform returned by freecam have no
+    -- corresponding field. Offsets and spin are compared by the form itself.
+    local function externalChange(draft)
+        local saved=draft.object
+        local points=saved.move and saved.move.points or {}
+        if #points~=#draft.points then return true end
+        for i,p in ipairs(points) do
+            for axis=1,6 do
+                if draft.points[i][axis]~=p[axis] then return true end
+            end
+        end
+        if draft.placement and draft.car==itemPanel.draft.car then
+            for _,key in ipairs({"x","y","z","rx","ry","rz"}) do
+                if draft.placement[key]~=saved[key] then return true end
+            end
+        end
+        return false
+    end
+    local function updateRoute(draft)
+        itemPanel.externalDirty=externalChange(draft)
+        itemPanel.dirty=itemPanel.differs()
+        previewAttachment(previewObjs[draft.id],itemPanel.draft)
+    end
     local function editRoute(vehicle)
         local draft=routeDraft
         if not draft or objects[draft.id]~=draft.object or L.blocked() then return end
@@ -1066,12 +1152,13 @@ local function buildObjectsTab()
                 draft.placement,draft.car=obj,obj.car
                 for i=2,#attachment do
                     local key=attachment[i]
+                    itemPanel.draft[key]=obj[key]
                     guiSetText(itemPanel.fields[key].control,tostring(obj[key]))
                 end
             else
                 draft.points=value
             end
-            itemPanel.externalDirty,itemPanel.dirty=true,true
+            updateRoute(draft)
         end)
     end
     local actions={
@@ -1080,15 +1167,21 @@ local function buildObjectsTab()
         clear=function()
             if not routeDraft or L.blocked() then return end
             routeDraft.points={}
+            itemPanel.draft.spin=0
             guiSetText(itemPanel.fields.spin.control,"0")
-            itemPanel.externalDirty,itemPanel.dirty=true,true
+            updateRoute(routeDraft)
         end,
         detach=function()
             if not routeDraft or L.blocked() then return end
             routeDraft.placement=nil
+            itemPanel.draft.car=0
             guiComboBoxSetSelected(itemPanel.fields.car.control,0)
-            for i=2,#attachment do guiSetText(itemPanel.fields[attachment[i]].control,"0") end
-            itemPanel.externalDirty,itemPanel.dirty=true,true
+            for i=2,#attachment do
+                local key=attachment[i]
+                itemPanel.draft[key]=0
+                guiSetText(itemPanel.fields[key].control,"0")
+            end
+            updateRoute(routeDraft)
         end,
     }
     placedGrid = L.createRightList(objectsPage,{draft=function(id)
@@ -1133,6 +1226,9 @@ local function buildObjectsTab()
             if key:match("^arrow") then entry.arrow=DyomEditorWorkflow.previewArrow("objects",entry.el,draft,entry.arrow)
             elseif key=="scale" then setObjectScale(entry.el,value)
             elseif key=="model" then setElementModel(entry.el,value)
+            elseif attached[key] then
+                if key=="car" and routeDraft then itemPanel.externalDirty=externalChange(routeDraft) end
+                previewAttachment(entry,draft)
             elseif key=="collisions" then previewCollisions(entry.el,draft)
             elseif key=="doublesided" then setElementDoubleSided(entry.el,value) end
         end,
@@ -1150,6 +1246,7 @@ local function buildObjectsTab()
                 setObjectScale(entry.el,item.scale or 1)
                 previewCollisions(entry.el,item)
                 setElementDoubleSided(entry.el,item.doublesided==true)
+                previewAttachment(entry,item)
             end
         end,
         apply=function(id,changes)
@@ -1159,7 +1256,8 @@ local function buildObjectsTab()
                 if not candidate then return false,err end
             else
                 candidate=O.normalize(objects[id])
-                for k,v in pairs(changes) do candidate[k]=v end
+                -- Special objects use their own Details form for every other property.
+                candidate.name,candidate.spawn,candidate.hide=changes.name,changes.spawn,changes.hide
             end
             local ok,reason=saveObject(id,candidate)
             if not ok then return false,reason end

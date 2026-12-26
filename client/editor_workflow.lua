@@ -85,16 +85,7 @@ end
 
 -- Check both sides when editing a truck's model, interior or lifetime.
 function W.checkTrailerChange(vehicles,index,changes)
-    local rows={unpack(vehicles)}
-    rows[index]=setmetatable({},{__index=vehicles[index]})
-    for key,value in pairs(changes) do rows[index][key]=value end
-    for i,row in ipairs(rows) do
-        if i==index or row.trailerAttach==index or row.trainAttach==index then
-            local ok,reason=D.checkTrailer(rows,i,row)
-            if not ok then return false,reason end
-        end
-    end
-    return true
+    return W.checkVehicleEdits({vehicles=vehicles},{index},changes)
 end
 
 function W.pickupCarrier(peds,id)
@@ -350,6 +341,69 @@ local function references(kind,row,visit)
             visit("vehicles", D.isTrain(row.model) and "trainAttach" or "trailerAttach")
         end
     end
+end
+
+-- Validate the final state of a single form or a batch change. A change to
+-- the car can invalidate a previously valid seat, stage or recorded drive.
+function W.checkVehicleEdits(groups,ids,changes)
+    local vehicles={unpack(groups.vehicles)}
+    local edited={}
+    for _,id in ipairs(ids) do
+        local saved=vehicles[id]
+        if not saved then return false,"Select a vehicle first." end
+        local car=setmetatable({},{__index=saved})
+        for key,value in pairs(changes) do car[key]=value end
+        vehicles[id],edited[id]=car,true
+    end
+    for i,car in ipairs(vehicles) do
+        if edited[i] or edited[car.trailerAttach] or edited[car.trainAttach] then
+            local ok,reason=D.checkTrailer(vehicles,i,car)
+            if not ok then return false,reason end
+        end
+    end
+
+    local function check(id,stage,seat)
+        if not edited[id] then return end
+        local before,after=groups.vehicles[id],vehicles[id]
+        if O.inStage(before,stage) and not O.inStage(after,stage) then
+            return ("Vehicle ID %d must be available at stage %d."):format(id,stage)
+        end
+        if seat and after.model~=before.model then
+            local capacity=getVehicleMaxPassengers(after.model)
+            if not capacity or seat>capacity then
+                return ("The new model of vehicle ID %d has no seat %d."):format(id,seat)
+            end
+        end
+    end
+    for i,ped in ipairs(groups.peds or {}) do
+        local reason=check(ped.vehicle,ped.spawn or 0,ped.seat or 0) or check(ped.glue,ped.spawn or 0)
+        if reason then return false,("Actor ID %d: %s"):format(i,reason) end
+    end
+    for i,obj in ipairs(groups.objects or {}) do
+        local reason=check(obj.car,obj.spawn or 0)
+        if reason then return false,("Object ID %d: %s"):format(i,reason) end
+    end
+    for i,o in ipairs(groups.objectives or {}) do
+        local problem
+        references("objectives",o,function(group,key)
+            local id=o[key]
+            if group~="vehicles" or not edited[id] or problem then return end
+            problem=check(id,i,o.seat)
+            if problem then return end
+            local car=vehicles[id]
+            if o.stay and (o.type=="warp" or o.type=="enter") and car.hide==i and groups.vehicles[id].hide~=i then
+                problem="This vehicle must remain available after the objective."
+            elseif o.type=="vehicleRoute" and o.routeAction=="drive" and car.model~=groups.vehicles[id].model then
+                local encoded=o.routeRec or ""
+                if (encoded~="" and (not DyomCarrec.canRecordModel(car.model) or not DyomCarrec.validate(encoded,car.model)))
+                    or (encoded=="" and not D.canDriveRoute(car.model)) then
+                    problem="The new model does not support this objective's route."
+                end
+            end
+        end)
+        if problem then return false,("Objective ID %d: %s"):format(i,problem) end
+    end
+    return true
 end
 
 -- Keep unavailable IDs visible on load, but require valid active references on Apply.

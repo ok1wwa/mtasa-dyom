@@ -1,5 +1,4 @@
--- Client-side interactive vehicle route recorder (carrec), 3D editor previews,
--- and automatic editor.lua / DyomLayout integration (zero edits to editor.lua).
+-- Client-side interactive vehicle route recorder and 3D editor previews.
 --
 -- Public API:
 --   dyomStartVehicleRecord(vehicleSpec, opts, onDone)
@@ -10,13 +9,10 @@
 --   dyomRemoveCarrecPreview(key)
 
 local C = DyomCarrec
-local D = DyomOptions
 local sw, sh = guiGetScreenSize()
 
 local session = nil          -- active recording session
-local previews = {}          -- [key] = { points, duration, frameCount, interior, label, loop }
-local trackedVehicles = {}   -- [i] = { element = previewVeh, row = M.vehicles[i] }
-local lastPreviewElement = nil
+local trackedVehicles,previewVehicles={},{}
 
 local function say(text)
     outputChatBox("[Route Recorder] " .. text, 120, 220, 255)
@@ -66,9 +62,13 @@ local function buildCarrecPreview(recString,interior,label,loop)
         label=label or "Route",loop=loop == true}
 end
 
-function dyomSyncCarrecPreviews(m,enabled)
+function dyomSyncCarrecPreviews(m,enabled,elements)
     synced = {}
     syncedEnabled = enabled == true and type(m) == "table"
+    -- Only the mission list defines vehicle IDs. Painting a workshop car
+    -- or failing to create one preview must never shift a recording target.
+    trackedVehicles=syncedEnabled and m.vehicles or {}
+    previewVehicles=syncedEnabled and elements or {}
     if not syncedEnabled then return 0 end
     local count = 0
     for i,v in ipairs(m.vehicles or {}) do
@@ -90,105 +90,33 @@ function dyomSyncCarrecPreviews(m,enabled)
 end
 
 function dyomCarrecPreviewStats()
-    local a,b = 0,0
-    for _ in pairs(synced) do a = a+1 end
-    for _ in pairs(previews) do b = b+1 end
-    return a,b,syncedEnabled,isElement(lastPreviewElement)
+    local count,live=0,false
+    for _ in pairs(synced) do count=count+1 end
+    for _,element in pairs(previewVehicles) do
+        if isElement(element) then live=true; break end
+    end
+    return count,#trackedVehicles,syncedEnabled,live
 end
 
 function dyomRemoveCarrecPreview(key)
-    if key ~= nil then previews[key] = nil end
+    if key then synced[key]=nil end
 end
 
-function dyomAddCarrecPreview(key, recString, interior, label, loop)
-    if key == nil then return end
-    local decoded = C.decode(recString)
-    if not decoded then
-        previews[key] = nil
-        return
+function dyomAddCarrecPreview(key,recString,interior,label,loop)
+    if not syncedEnabled or not key then return end
+    -- Inspector submissions may supply a detached draft after refreshing
+    -- the mission. Objective previews already belong to the committed row.
+    for _,vehicle in ipairs(trackedVehicles) do
+        if vehicle==key then
+            synced[key]=buildCarrecPreview(recString,interior,label,loop)
+            return
+        end
     end
-    local frames = decoded.frames
-    local step = math.max(1, math.floor(#frames / 140))
-    local pts = {}
-    for i = 1, #frames, step do
-        local f = frames[i]
-        pts[#pts + 1] = { f[2], f[3], f[4] }
-    end
-    local last = frames[#frames]
-    if pts[#pts][1] ~= last[2] or pts[#pts][2] ~= last[3] or pts[#pts][3] ~= last[4] then
-        pts[#pts + 1] = { last[2], last[3], last[4] }
-    end
-    previews[key] = {
-        points = pts,
-        duration = decoded.duration / 1000,
-        frameCount = #frames,
-        interior = interior,
-        label = label or "Route",
-        loop = loop == true,
-    }
 end
 
 function dyomGetTrackedVehicle(index)
-    local entry = trackedVehicles[index]
-    return entry and entry.row or nil
+    return trackedVehicles[index]
 end
-
--- Track live M.vehicles[i] references automatically via editor.lua's rebuildPreview()
-if D and type(D.applyVehiclePaint) == "function" then
-    local origApplyPaint = D.applyVehiclePaint
-    D.applyVehiclePaint = function(vehicle, data)
-        origApplyPaint(vehicle, data)
-        if isElement(vehicle) and type(data) == "table" then
-            if #trackedVehicles > 0 and not isElement(trackedVehicles[1].element) then
-                trackedVehicles = {}
-                previews = {}
-            end
-            local idx = #trackedVehicles + 1
-            trackedVehicles[idx] = { element = vehicle, row = data }
-            lastPreviewElement = vehicle
-            if data.routeRec and data.routeRec ~= "" then
-                dyomAddCarrecPreview(data, data.routeRec, data.interior, "Vehicle " .. idx, data.routeLoop)
-            end
-        end
-    end
-end
-
--- Also populate objective route previews whenever D.checkMission runs on the client
-C._onMissionValidated = function(m)
-    if type(m) ~= "table" then return end
-    for i, v in ipairs(m.vehicles or {}) do
-        if type(v) == "table" and v.routeRec and v.routeRec ~= "" then
-            dyomAddCarrecPreview(v, v.routeRec, v.interior, "Vehicle " .. i, v.routeLoop)
-        end
-    end
-    for i, o in ipairs(m.objectives or {}) do
-        if type(o) == "table" and o.type == "vehicleRoute" and o.routeAction ~= "stop"
-            and o.routeRec and o.routeRec ~= "" then
-            local car = m.vehicles and m.vehicles[o.target]
-            dyomAddCarrecPreview(o, o.routeRec, car and car.interior,
-                ("Obj %d · Veh %s"):format(i, tostring(o.target or 0)), o.routeLoop)
-        end
-    end
-end
-
--- Clean up tracked list if preview vehicles are destroyed (closing editor or starting test)
-addEventHandler("onClientElementDestroy", resourceRoot, function()
-    if source == lastPreviewElement then
-        lastPreviewElement = nil
-        local anyAlive = false
-        for _, entry in ipairs(trackedVehicles) do
-            if entry.element ~= source and isElement(entry.element) then
-                anyAlive = true
-                lastPreviewElement = entry.element
-                break
-            end
-        end
-        if not anyAlive then
-            trackedVehicles = {}
-            previews = {}
-        end
-    end
-end)
 
 -------------------------------------------------------------------------------
 -- Recording session lifecycle
@@ -316,7 +244,7 @@ addEventHandler("dyom:recAborted", resourceRoot, function(reason)
 end)
 
 addEventHandler("dyom:started", resourceRoot, function()
-    previews = {}
+    dyomSyncCarrecPreviews(nil,false)
     if session then finishSession(nil, true) end
 end, true, "high")
 
@@ -650,20 +578,16 @@ addEventHandler("onClientRender", root, function()
         return
     end
 
-    -- Draw 3D carrec previews in editor mode whenever preview vehicles are live
-    if not syncedEnabled and (not lastPreviewElement or not isElement(lastPreviewElement)) then return end
+    if not syncedEnabled or not next(synced) then return end
     if dyomCutsceneActive or (dyomCameraBusy and dyomCameraBusy()) then return end
-    if next(previews) == nil and next(synced) == nil then return end
+    if DyomEditorApi and not DyomEditorApi.guides() then return end
 
     local px, py, pz = getElementPosition(localPlayer)
     local interior = getElementInterior(localPlayer)
     local lineColor = tocolor(65, 235, 195, 225)
     local loopColor = tocolor(255, 215, 95, 195)
 
-    local drawn = {}
-    for key, p in pairs(synced) do drawn[#drawn+1] = p end
-    for key, p in pairs(previews) do if not synced[key] then drawn[#drawn+1] = p end end
-    for _, p in ipairs(drawn) do
+    for _,p in pairs(synced) do
         local routeInt = (p.interior and p.interior >= 0) and p.interior or interior
         if routeInt == interior and #p.points >= 2 then
             local pts = p.points

@@ -406,6 +406,9 @@ Przewijanie i edycja misji
   Prawy panel właściwości przesuwa się o 14 pikseli przed skalowaniem,
   a przy końcu i początku formularza o 9. Dłuższy odcinek możesz pokonać,
   przeciągając suwak. Jeśli lista rozwijana jest otwarta, kółko obsługuje ją.
+- Rozwinięcie sekcji i Apply changes zachowują pozycję w prawym panelu.
+  Po zaznaczeniu innego wpisu zobaczysz początek formularza. Zmiana misji
+  czyści pola wyszukiwania. Cofanie i ponawianie zmian zachowuje filtry.
 - W Classic kółko zmienia zaznaczoną pozycję. W obu stylach edytor pomija
   powtórzenia w tym samym kierunku przez 60 ms. Możesz od razu przewinąć
   w przeciwną stronę.
@@ -419,6 +422,14 @@ Przewijanie i edycja misji
 - Nowy cel wyścigu pojawia się po nagraniu trasy. Możesz przerwać nagranie
   bez dodawania celu. Aby zastąpić nagranie ręcznie ustawionymi punktami,
   wyczyść trasę w szczegółach celu i zatwierdź zmianę.
+- Przed zmianą modelu auta sprawdź miejsca aktorów i graczy w trybie
+  kooperacji. Jeśli nowy model ma za mało miejsc, edytor wskaże konflikt.
+  Aktora przyklejonego do auta przestawisz przez Glue position.
+- Go to uwzględnia aktualne położenie aktora w aucie, naczepy i obiektu
+  na pojeździe. Settings → World → Waypoint guides pozwala ukryć linie
+  nagranych tras oraz znaczniki punktów.
+- W panelu przedmiotów pole Model ID zależy od wybranego typu. Po powrocie
+  do Object odzyskasz ręcznie wpisany numer modelu.
 - Polecenie /dyomdraft wyświetla do pięciu ostatnich poprawnych szkiców.
   Wpisz /dyomdraft 1, aby otworzyć najnowszy szkic jako kopię.
 

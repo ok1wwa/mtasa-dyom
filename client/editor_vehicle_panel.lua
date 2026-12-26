@@ -51,10 +51,12 @@ function DyomVehiclePanel.create(parent,scale,options)
     local panel={pane=pane,fields={},groups={},dirty=false,loading=false}
     local specs={}
     for _,field in ipairs(options.fields or D.vehicles) do specs[field.key]=field end
-    local updateWeaponFields
+    local updatePickupFields,updateSlot
     local function readControl(row)
         local raw
-        if row.values then raw=row.values[guiComboBoxGetSelected(row.control)+1]
+        if row.values then
+            raw=row.values[guiComboBoxGetSelected(row.control)+1]
+            if raw==nil then return nil end
         elseif type(row.field.default)=="boolean" then raw=guiCheckBoxGetSelected(row.control)
         else raw=guiGetText(row.control) end
         return D.read(row.field,raw)
@@ -87,7 +89,6 @@ function DyomVehiclePanel.create(parent,scale,options)
                 local function dirty()
                     if panel.loading or not panel.vehicle then return end
                     panel.dirty=true
-                    if key=="kind" then updateWeaponFields() end
                     local value=readControl(row)
                     if row.variants then
                         panel.draft.customWeapon=row.variants[guiComboBoxGetSelected(row.control)] or false
@@ -97,6 +98,8 @@ function DyomVehiclePanel.create(parent,scale,options)
                     end
                     if value~=nil then
                         panel.draft[key]=value
+                        if key=="kind" or key=="weapon" then updatePickupFields() end
+                        if row.slot and not row.slotAmmo then updateSlot(row.slot) end
                         if options.preview then options.preview(key,value,panel.draft) end
                         if key=="model" then panel.refreshTrailer(); panel.layout() end
                     end
@@ -164,6 +167,8 @@ function DyomVehiclePanel.create(parent,scale,options)
                                 if not draft then return end
                                 options.browse(tonumber(guiGetText(row.control)),function(model,customModel,workshop)
                                     if panel.draft~=draft then return end
+                                    for k in pairs(panel.workshop or {}) do draft[k]=nil end
+                                    for k,v in pairs(workshop or {}) do draft[k]=v end
                                     panel.customModel,panel.workshop=customModel,workshop
                                     panel.draft.customModel=customModel or false
                                     panel.draft.model=nil
@@ -207,29 +212,28 @@ function DyomVehiclePanel.create(parent,scale,options)
             end
         end
     end
-    function panel.layout()
+    function panel.layout(resetScroll)
+        local restore=panel.captureScroll and panel.captureScroll(resetScroll)
         local y=0
         local model=panel.draft and panel.draft.model
+        local train=D.isTrain(model)
+        local carriage=D.TRAINS[tonumber(model)]=="carriage"
         for _,s in ipairs(panel.groups) do
-          -- the Train section only for a train or tram; trains have no car routes
-          local train=model and D.isTrain(model)
-          local carriage=model and D.TRAINS[tonumber(model)]=="carriage"
-          local shown=(s.name~="Train" or train) and not (s.name=="Vehicle route" and train)
-          for _,element in ipairs({s.border,s.background,s.title,s.button}) do guiSetVisible(element,shown) end
-          if not shown then
-            for _,r in ipairs(s.rows) do guiSetVisible(r.label,false); guiSetVisible(r.control,false) end
-            for _,action in ipairs(s.actions or {}) do
-                for _,element in ipairs({action.border,action.fill,action.title,action.button}) do guiSetVisible(element,false) end
-            end
-          else
-            guiSetPosition(s.border,2*scale,y*scale,false); guiSetPosition(s.background,3*scale,(y+1)*scale,false)
-            guiSetPosition(s.title,2*scale,y*scale,false); guiSetPosition(s.button,2*scale,y*scale,false)
-            guiSetText(s.title,(s.open and "-  " or "+  ")..s.name); y=y+29
+            -- the Train section only for a train or tram; trains have no car routes
+            local shown=(s.name~="Train" or train) and not (s.name=="Vehicle route" and train)
+            for _,element in ipairs({s.border,s.background,s.title,s.button}) do guiSetVisible(element,shown) end
+            -- Even hidden children can contribute to CEGUI's pane extent. Move
+            -- unused headers, fields and actions back to the top on every layout.
+            local header=shown and y or 0
+            guiSetPosition(s.border,2*scale,header*scale,false); guiSetPosition(s.background,3*scale,(header+1)*scale,false)
+            guiSetPosition(s.title,2*scale,header*scale,false); guiSetPosition(s.button,2*scale,header*scale,false)
+            if shown then guiSetText(s.title,(s.open and "-  " or "+  ")..s.name); y=y+29 end
             local firstPairY
             for _,r in ipairs(s.rows) do
                 -- a carriage only has "attach behind": it follows what pulls it
-                local open=s.open and not (carriage and s.name=="Train" and r.field.key~="trainAttach")
-                if r.field.key=="trailerAttach" and not D.trailerTows[model] then open=false end
+                r.unavailable=not shown or (carriage and s.name=="Train" and r.field.key~="trainAttach")
+                    or (r.field.key=="trailerAttach" and not D.trailerTows[model])
+                local open=s.open and not r.unavailable
                 if open and s.actionBreak==r.field.key then
                     firstPairY=y+4
                     y=y+38
@@ -259,8 +263,8 @@ function DyomVehiclePanel.create(parent,scale,options)
             end
             -- Balance the space before the next header with the space below
             -- this section's own header and keep the protection rows even.
-            if s.open and #s.rows>0 then y=y+4 end
-            local actionsOpen=s.open and not (carriage and s.name=="Train")
+            if shown and s.open and #s.rows>0 then y=y+4 end
+            local actionsOpen=shown and s.open and not (carriage and s.name=="Train")
             if s.actions then
                 for i,action in ipairs(s.actions) do
                     local x=2+((i-1)%2)*179
@@ -277,29 +281,62 @@ function DyomVehiclePanel.create(parent,scale,options)
                 end
                 if actionsOpen then y=y+(math.ceil(#s.actions/2)-(firstPairY and 1 or 0))*30 end
             end
-          end
         end
+        if restore then restore() end
     end
-    function updateWeaponFields()
-        local kind=panel.fields.kind
-        if options.fields~=D.pickups or not kind then return end
-        local enabled=kind.values[guiComboBoxGetSelected(kind.control)+1]=="weapon"
-        for _,key in ipairs({"weapon","ammo"}) do
-            local row=panel.fields[key]
-            if row then
-                row.inactive=not enabled
-                guiSetEnabled(row.control,enabled)
-                guiSetEnabled(row.label,enabled)
-                guiSetAlpha(row.label,enabled and 1 or 0.5)
-                guiSetAlpha(row.control,enabled and 1 or 0.5)
+    local function setActive(row,enabled)
+        if not row then return end
+        row.inactive=not enabled
+        guiSetEnabled(row.control,enabled)
+        guiSetEnabled(row.label,enabled)
+        guiSetAlpha(row.label,enabled and 1 or 0.5)
+        guiSetAlpha(row.control,enabled and 1 or 0.5)
+    end
+    function updatePickupFields()
+        local fields=panel.fields
+        if options.fields~=D.pickups or not fields.kind then return end
+        local kind=readControl(fields.kind)
+        setActive(fields.weapon,kind=="weapon")
+        setActive(fields.ammo,kind=="weapon")
+        setActive(fields.amount,kind=="health" or kind=="armour")
+        local model=fields.model
+        if not model then return end
+        local loading=panel.loading
+        panel.loading=true
+        if kind=="object" then
+            if model.inactive then
+                guiSetText(model.control,model.objectText)
+                panel.draft.model=readControl(model)
+            end
+        else
+            -- Preserve the typed object ID while previewing a type whose
+            -- in-game model is determined by the selected weapon or effect.
+            if not model.inactive then model.objectText=guiGetText(model.control) end
+            if panel.draft and options.pickupModel then
+                local weapon=fields.weapon and readControl(fields.weapon)
+                if kind=="weapon" then panel.draft.weapon=weapon end
+                local id=options.pickupModel({kind=kind,weapon=weapon})
+                if id then
+                    panel.draft.model=id
+                    guiSetText(model.control,tostring(id))
+                end
             end
         end
+        setActive(model,kind=="object")
+        panel.loading=loading
+    end
+    function updateSlot(slot)
+        local amount=panel.fields["trunkAmount"..slot]
+        if not amount then return end
+        local item=readControl(panel.fields["trunkItem"..slot])
+        setActive(amount,item~=nil and item~="empty")
+        guiSetText(amount.label,(item=="health" or item=="armour") and "Pts" or "Ammo")
     end
     function panel.refreshTrailer()
         local row=panel.fields.trailerAttach
         if not row then return end
         local model=panel.draft and panel.draft.model
-        local selected=panel.draft and panel.draft.trailerAttach or 0
+        local selected=D.trailerTows[model] and panel.draft.trailerAttach or 0
         local loading=panel.loading
         panel.loading=true
         guiComboBoxClear(row.control)
@@ -343,6 +380,7 @@ function DyomVehiclePanel.create(parent,scale,options)
         return value
     end
     function panel.load(vehicle)
+        local changed=vehicle~=panel.vehicle
         panel.externalDirty=false
         panel.vehicle=vehicle; panel.loading=true
         panel.customModel,panel.workshop=vehicle and vehicle.customModel,nil
@@ -353,6 +391,7 @@ function DyomVehiclePanel.create(parent,scale,options)
         panel.refreshTrailer()
         panel.refreshTrunk()
         for key,row in pairs(panel.fields) do
+            row.inactive,row.objectText=nil,nil
             local value=storedValue(vehicle,row)
             if key=="car" or key=="spawn" or key=="hide" or key=="survive" then
                 row.values={0}; guiComboBoxClear(row.control)
@@ -369,12 +408,20 @@ function DyomVehiclePanel.create(parent,scale,options)
             elseif type(row.field.default)=="boolean" then guiCheckBoxSetSelected(row.control,value==true)
             else guiSetText(row.control,tostring(value)) end
         end
-        updateWeaponFields()
-        panel.layout()
+        updatePickupFields()
+        if panel.fields.trunkEnabled then
+            for slot=1,DyomTrunk.slotCount do updateSlot(slot) end
+        end
+        panel.layout(changed)
         panel.loading=false; panel.dirty=false
     end
     local function same(a,b)
         if type(a)=="number" and type(b)=="number" then return math.abs(a-b) < 1e-6 end
+        if type(a)=="table" and type(b)=="table" then
+            if #a~=#b then return false end
+            for i,id in ipairs(a) do if b[i]~=id then return false end end
+            return true
+        end
         return a==b
     end
     -- whether the fields differ from the stored row (an invalid field counts as a change)
@@ -395,17 +442,24 @@ function DyomVehiclePanel.create(parent,scale,options)
         if not options.fields and (changes.customModel or false)~=(current.customModel or false) then return true end
         if changes.customWeapon~=nil and (changes.customWeapon or false)~=(current.customWeapon or false) then return true end
         for key,value in pairs(panel.workshop or {}) do
-            if type(value)=="table" or not same(value,current[key]) then return true end
+            local before=current[key]
+            if before==nil and specs[key] then before=specs[key].default end
+            if key=="upgrades" and not before then before={} end
+            if not same(value,before) then return true end
         end
         return false
     end
     function panel.read()
         local changes={}
         for key,row in pairs(panel.fields) do
-            -- An unfinished ammo edit must not block saving a different pickup type.
-            local value=readControl(row)
-            if row.inactive then value=D.read(row.field,panel.vehicle and panel.vehicle[key]) end
-            if key=="trainAttach" and not D.isTrain(panel.draft and panel.draft.model) then value=0 end
+            -- Hidden model-specific fields and inactive inputs keep their
+            -- stored settings. Collapsing a section does not disable its edits.
+            local value
+            if row.unavailable and (key=="trainAttach" or key=="trailerAttach") then value=0
+            elseif row.unavailable or (row.inactive and key~="model") then
+                value=D.read(row.field,storedValue(panel.vehicle,row))
+                if value==nil then value=row.field.default end
+            else value=readControl(row) end
             if value==nil then return nil,"Check "..row.field.label.."." end
             changes[key]=value
         end

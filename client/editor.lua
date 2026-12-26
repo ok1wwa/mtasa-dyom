@@ -358,6 +358,9 @@ end)
 local function beginEntityMove(group,index,draft,onFinish)
     local row = index and M[group][index]
     if not row then return false,"Select a placed row first." end
+    if group=="peds" and ((draft or row).glue or 0)>0 then
+        return false,"Use Glue position to move an attached actor, or detach the actor first."
+    end
     if group == "peds" and (row.vehicle or 0) > 0 then
         return false,"Remove the actor from its vehicle seat before moving it."
     end
@@ -499,6 +502,10 @@ function clearPreview()
     if dyomSyncCarrecPreviews then dyomSyncCarrecPreviews(nil,false) end
 end
 
+function editor.checkVehicleEdits(ids,changes)
+    return W.checkVehicleEdits(missionRowsByGroup(),ids,changes)
+end
+
 function gui.vehiclePreview(row)
     local panel=gui.vehiclePanel
     if panel and panel.dirty and panel.vehicle==row then return panel.draft end
@@ -513,7 +520,7 @@ function gui.previewVehicleField(key,value,draft)
     if key:match("^arrow") then return editor.previewArrow("vehicles",element,draft) end
     if key=="trailerAttach" then return editor.syncTrailers(id,draft) end
     if key=="model" and isElement(element) and setElementModel(element,DyomMissionModels.id("vehicles",value,draft.customModel)) then
-        D.applyVehiclePaint(element,vehicle)
+        D.applyVehiclePaint(element,draft)
         D.applyVehicleParts(element,draft)
         editor.syncTrailers(id,draft)
     end
@@ -655,6 +662,29 @@ local function cutscenePoints(o,visit)
     end
 end
 
+-- Actors in seats, hitched trailers and attached objects can be far from
+-- the coordinates saved for their detached state. Use the same position
+-- for Go to and for objectives pointing at the selected entity.
+function editor.entityPoint(group,id)
+    if not id then return end
+    if group=="objects" then
+        return DyomObjectsEditor.anchor and DyomObjectsEditor.anchor(id) or DyomObjectsEditor.rows()[id]
+    end
+    local row=M[group] and M[group][id]
+    if not row then return end
+    if group=="peds" then
+        local actor=gui.actorPreview(row)
+        if (actor.vehicle or 0)>0 then return editor.entityPoint("vehicles",actor.vehicle) or row end
+        if (actor.glue or 0)==0 then return row end
+    end
+    local element=previewElements[group] and previewElements[group][id]
+    if isElement(element) then
+        local x,y,z=getElementPosition(element)
+        return {x=x,y=y,z=z,interior=getElementInterior(element)}
+    end
+    return row
+end
+
 local function objectivePoint(o)
     if o.type == "cutscene" then
         local position
@@ -679,31 +709,30 @@ local function objectivePoint(o)
             return {x=points[1][1],y=points[1][2],z=points[1][3],interior=subject and subject.interior}
         end
     end
-    if O.OBJECTIVE_TYPES[o.type] then return DyomObjectsEditor.rows()[o.target] end
+    if O.OBJECTIVE_TYPES[o.type] then return editor.entityPoint("objects",o.target) end
     if o.type == "parallel" then
-        local groups = missionRowsByGroup()
         for _,suffix in ipairs({"A","B"}) do
             local task = D.parallelTasks[o["task"..suffix]]
             if task and task.action=="checkpoint" then return D.parallelPoint(o,suffix,M.start and M.start.int) end
-            local point = task and groups[task.group][o["ref"..suffix]]
+            local point = task and editor.entityPoint(task.group,o["ref"..suffix])
             if point then return point end
         end
     end
-    if o.type == "board" then return M.vehicles[o.vehicle] or M.peds[o.target] end
+    if o.type == "board" then return editor.entityPoint("vehicles",o.vehicle) or editor.entityPoint("peds",o.target) end
     if o.type == "kill" then
         local ids = D.ids(o.actors or "",100)
-        if ids and ids[1] then return M.peds[ids[1]] end
-        if o.target and o.target > 0 then return M.peds[o.target] end
-        for _, ped in ipairs(M.peds) do
-            if D.enemyMatch(ped.group,o.enemyGroup or "all") then return ped end
+        if ids and ids[1] then return editor.entityPoint("peds",ids[1]) end
+        if o.target and o.target > 0 then return editor.entityPoint("peds",o.target) end
+        for id, ped in ipairs(M.peds) do
+            if D.enemyMatch(ped.group,o.enemyGroup or "all") then return editor.entityPoint("peds",id) end
         end
         return
     end
-    if D.actorTargets[o.type] then return M.peds[o.target] end
-    if D.refsVehicle(o) then return M.vehicles[o.target] end
+    if D.actorTargets[o.type] then return editor.entityPoint("peds",o.target) end
+    if D.refsVehicle(o) then return editor.entityPoint("vehicles",o.target) end
     if o.type == "collectSet" then
         local ids = D.ids(o.pickups or "",20)
-        if ids and ids[1] then return M.peds[W.pickupCarrier(M.peds,ids[1])] or M.pickups[ids[1]] end
+        if ids and ids[1] then return editor.entityPoint("peds",W.pickupCarrier(M.peds,ids[1])) or M.pickups[ids[1]] end
     end
 end
 
@@ -748,7 +777,7 @@ function rebuildPreview()
     previewElements = {peds={},vehicles={},pickups={}}
     if not editor.active or editor.testing then return end
     -- Route lines first, so a failure while building the preview elements cannot hide them.
-    if dyomSyncCarrecPreviews then dyomSyncCarrecPreviews(M,true) end
+    if dyomSyncCarrecPreviews then dyomSyncCarrecPreviews(M,true,previewElements.vehicles) end
     local function add(e,int)
         if not e then return nil end
         preview[#preview + 1] = e
@@ -762,11 +791,19 @@ function rebuildPreview()
         end
     end
     local function addWaypointRoute(row,path,interior,label,loop)
+        -- The summary of a recording is only a fallback for playback.
+        -- Its straight lines cut across the actual recorded path.
+        if (row.routeRec or "")~="" and row.type~="race" then return end
         local points = D.waypoints(path or "")
         if not points or #points == 0 then return end
-        waypointRoutes[row] = {points=points,interior=interior,label=label,loop=loop}
+        local markers={}
+        waypointRoutes[row] = {points=points,interior=interior,label=label,loop=loop,markers=markers}
         for _, point in ipairs(points) do
-            add(createMarker(point[1],point[2],point[3]-1,"cylinder",0.7,70,200,255,140),interior)
+            local marker=add(createMarker(point[1],point[2],point[3]-1,"cylinder",0.7,70,200,255,140),interior)
+            if marker then
+                markers[#markers+1]=marker
+                if not showWaypointGuides then setMarkerColor(marker,70,200,255,0) end
+            end
         end
     end
     local function addPlayerPed(position,interior)
@@ -819,17 +856,18 @@ function rebuildPreview()
             else
                 previewVehicleColors[v] = {getVehicleColor(e,true)}
             end
-            D.applyVehiclePaint(e,v)
-            D.applyVehicleParts(e,v)
+            D.applyVehiclePaint(e,display)
+            D.applyVehicleParts(e,display)
             previewElements.vehicles[i] = e
             if blip then attachElements(blip,e) end
             editor.previewArrow("vehicles",e,display)
-            if D.isTrain(display.model) then setTrainDirection(e,v.trainDirection ~= "backward") end
+            if D.isTrain(display.model) then setTrainDirection(e,display.trainDirection ~= "backward") end
             setElementFrozen(e,true)
             setElementCollisionsEnabled(e,false)
         end
     end
     editor.syncTrailers()
+    if DyomObjectsEditor.syncVehicles then DyomObjectsEditor.syncVehicles(previewElements.vehicles) end
     for i,actor in ipairs(M.peds) do
         actor=gui.actorPreview(actor)
         if (actor.vehicle or 0)>0 or (actor.glue or 0)>0 then
@@ -1254,13 +1292,13 @@ local function editEntity(group,index,title)
             if not D.isTrain(values.model) then values.trainAttach=0 end
             local compatible,reason=DyomVehiclePanel.checkModelChange(row,values)
             if not compatible then return false,reason end
-            local valid,err=W.checkTrailerChange(M.vehicles,index,values)
+            local valid,err=editor.checkVehicleEdits({index},values)
             if not valid then return false,err end
             local ok, reason = DyomTrunk.validate(values)
             if not ok then return false,reason end
         end
         if group=="peds" then
-            local valid,err=DyomActorPanel.checkChange(row,values)
+            local valid,err=DyomActorPanel.checkChange(row,values,M)
             if not valid then return false,err end
         end
         if group == "peds" and values.special and values.special ~= "None" and values.special ~= (row.special or "None") then
@@ -1858,7 +1896,7 @@ function gui.pickupRow(pk,id)
     if kind == "weapon" then
         model = D.weaponModel(pk.weapon)
         if not name or name == "Pick-up" then name = pk.customWeapon or getWeaponNameFromID(pk.weapon) end
-    elseif kind == "armour" or (kind == "object" and model == 1242) then
+    elseif kind == "armour" then
         kind,model = "armour",1242
         if not name or name == "Pick-up" then name = "Armor" end
     elseif kind == "health" or kind == "bribe" or kind == "jetpack" then
@@ -2053,7 +2091,7 @@ local function history(goingBack)
     local previous = M
     M = fromJSON(snapshot)
     clipboard = nil
-    layout.resetRightLists()
+    layout.resetRightLists(true)
     editor.tool,editor.placement = nil,nil
     restoring = true
     applyMissionToGui()
@@ -2109,13 +2147,9 @@ local function goToRow(page,id)
     local group = rowGroups[page]
     local row = group and missionRowsByGroup()[group][id]
     if not row then return say("Select a row first.") end
-    local point = row
-    if group=="vehicles" and isElement(previewElements.vehicles[id]) then
-        local element=previewElements.vehicles[id]
-        local x,y,z=getElementPosition(element)
-        point={x=x,y=y,z=z,interior=getElementInterior(element)}
-    end
-    if group == "objectives" then point = objectiveAnchor(id) end
+    local point
+    if group=="objectives" then point=objectiveAnchor(id)
+    else point=editor.entityPoint(group,id) end
     if not point then return say("Place the mission start or a spatial objective first.") end
     local interior = point.interior or point.int
     if not interior or interior < 0 then interior = M.start and M.start.int or getElementInterior(localPlayer) end
@@ -2253,13 +2287,17 @@ local function setStage(group,ids,key,value)
         local spawn = key == "spawn" and value or row.spawn or 0
         local hide = key == "hide" and value or row.hide or 0
         local survive = row.survive or 0
-        if group=="peds" and key=="hide" then
-            local ok,reason=DyomActorPanel.checkChange(row,{hide=hide,actionStart=row.actionStart})
+        if group=="peds" and (key=="hide" or key=="spawn") then
+            local ok,reason=DyomActorPanel.checkChange(row,{[key]=value},M)
             if not ok then return false,("Actor ID %d: %s"):format(id,reason) end
         end
         if key ~= "timeLimit" and ((hide>0 and hide<math.max(spawn,survive)) or (survive>0 and survive<spawn)) then
             return false,("%s ID %d would have invalid spawn, hide or protection stages."):format(W.labels[group],id)
         end
+    end
+    if group=="vehicles" then
+        local ok,reason=editor.checkVehicleEdits(ids,{[key]=value})
+        if not ok then return false,reason end
     end
     syncMeta()
     record()
@@ -2544,6 +2582,7 @@ local function buildActorPanel(tActors,scale)
     end
     local actorOptions
     actorOptions = {
+        mission=function() return M end,
         validSkin=function(id) return validPlayerSkins[id] end,
         vehicles=function() return M.vehicles end,
         dropChoices=function(actor) return W.dropChoices(M.peds,M.pickups,actor) end,
@@ -2620,7 +2659,7 @@ local function buildActorPanel(tActors,scale)
     actorPanel = DyomActorPanel.create(tActors,scale,actorOptions)
     gui.actorOptions = actorOptions
     gui.actorPanel = actorPanel
-    layout.registerFormScrollPane(tActors,actorPanel.pane)
+    layout.registerFormScrollPane(tActors,actorPanel.pane,actorPanel)
     function gui.readActor()
         local changes,reason=actorPanel.read()
         if not changes then say(reason) end
@@ -2687,6 +2726,7 @@ local function buildActorPanel(tActors,scale)
     button(tActors,"Add actor",10,42,130,function()
         if not cleanActorDraft() then return end
         P.browseNewActor(M,actorPanel.actor,function(item)
+            layout.clearSearch(tActors)
             layout.selectRows(tActors,{})
             gui.showActor(true)
             actorSkin=item.model
@@ -2696,6 +2736,7 @@ local function buildActorPanel(tActors,scale)
     end)
     local search = guiCreateEdit(148,42,232,26,"",false,tActors)
     layout.styleInput(search,tActors,"Search actors")
+    layout.registerSearch(tActors,search)
     function gui.filterActors(reset)
         if reset and not cleanActorDraft() then return end
         local query = fieldText(search):lower()
@@ -2704,7 +2745,10 @@ local function buildActorPanel(tActors,scale)
             ids = {}
             for id,actor in ipairs(M.peds) do
                 local text = table.concat({id,actor.name or "Actor",actor.customModel or "",actor.model}," ")
-                if text:lower():find(query,1,true) then ids[#ids+1]=id end
+                -- A paste can change a numeric ID while this actor has a draft.
+                if (actorPanel.dirty and actorPanel.actor==actor) or text:lower():find(query,1,true) then
+                    ids[#ids+1]=id
+                end
             end
         end
         layout.filterRows(tActors,ids,reset)
@@ -2783,6 +2827,10 @@ local function buildPickups(page)
             {name="Contents",keys={"weapon","ammo","amount"}},
             {name="Marker",keys={"arrow","arrowSize","arrowColor"}}},
         say=say,rows=function() return M.pickups end,add=browse,
+        pickupModel=function(row)
+            if row.kind=="weapon" and not row.weapon then return end
+            return gui.pickupRow(row).model
+        end,
         caption=function(p)
             return table.concat({p.name or "",p.kind or "",p.model or "",p.customWeapon or "",p.kind=="weapon" and getWeaponNameFromID(p.weapon) or ""}," ")
         end,
@@ -3114,7 +3162,8 @@ local function buildGui()
             local index=selectedIndex(gui.vehicles); local vehicle=index and M.vehicles[index]
             if not vehicle then return say("Select a vehicle first.") end
             vehicle.routeRec=""; vehicle.drivePath=""; vehicle.routePoints=""
-            dyomRemoveCarrecPreview(vehicle); record(); say("Vehicle "..index.." route cleared.")
+            refresh()
+            say("Vehicle "..index.." route cleared.")
         end,
         draw=drawVehicleRoute,
         ghost=function() if dyomGhostToggle then dyomGhostToggle() end end,
@@ -3151,7 +3200,7 @@ local function buildGui()
         return rows
     end})
     gui.vehiclePanel=vehiclePanel
-    layout.registerFormScrollPane(tVehicles,vehiclePanel.pane)
+    layout.registerFormScrollPane(tVehicles,vehiclePanel.pane,vehiclePanel)
     function layout.vehicleDraftClean()
         if vehiclePanel.vehicle and vehiclePanel.dirty then
             say("Apply changes or cancel them before continuing."); return false
@@ -3175,7 +3224,7 @@ local function buildGui()
         if not vehicle then return end
         local changes,reason=vehiclePanel.read()
         if not changes then return say(reason) end
-        local valid,err=W.checkTrailerChange(M.vehicles,layout.rowSelection(tVehicles)[1],changes)
+        local valid,err=editor.checkVehicleEdits(layout.rowSelection(tVehicles),changes)
         if not valid then return say(err) end
         vehicle.customModel=changes.customModel
         for key,value in pairs(changes) do vehicle[key]=value end
@@ -3203,11 +3252,13 @@ local function buildGui()
     button(tVehicles,"Browse vehicles",10,42,130,function()
         if not layout.vehicleDraftClean() then return end
         P.browseNewVehicle(M,function(item,draft,palette)
+            layout.clearSearch(tVehicles)
             setTool("vehicle",{row=draft or {model=item.model,customModel=item.customModel},palette=palette})
         end)
     end)
     local vehicleSearch = guiCreateEdit(148,42,232,26,"",false,tVehicles)
     layout.styleInput(vehicleSearch,tVehicles,"Search vehicles")
+    layout.registerSearch(tVehicles,vehicleSearch)
     local lastVehicleQuery=""
     function gui.filterVehicles(reset)
         if reset and not layout.vehicleDraftClean() then
@@ -3637,7 +3688,7 @@ addCommandHandler("dyompreviews", function()
     outputChatBox(("[DYOM] editor active=%s testing=%s cameraBusy=%s cutscene=%s interior=%s"):format(
         tostring(editor.active),tostring(editor.testing),tostring(dyomCameraBusy()),
         tostring(dyomCutsceneActive),tostring(getElementInterior(localPlayer))),120,220,255)
-    outputChatBox(("[DYOM] actor/vehicle waypoint routes=%d, carrec previews=%d (+%d tracked), enabled=%s, live vehicle=%s, guides=%s"):format(
+    outputChatBox(("[DYOM] actor/vehicle waypoint routes=%d, carrec previews=%d, mission vehicles=%d, enabled=%s, live vehicle=%s, guides=%s"):format(
         routes,synced,tracked,tostring(enabled),tostring(live),tostring(showWaypointGuides)),120,220,255)
     if editor.active and not editor.testing then rebuildPreview(); outputChatBox("[DYOM] previews rebuilt.",120,220,255) end
 end)
@@ -3885,8 +3936,9 @@ addEventHandler("onClientKey",root,function(key,down)
     cancelEvent()
     local page = groupPages[nearby.group]
     showEditor()
-    layout.selectPage(page)
-    layout.selectRows(page,{nearby.index},nearby.index,true)
+    if not editor.panelsReady() or layout.selectPage(page)==false then return end
+    layout.clearSearch(page)
+    if layout.selectRows(page,{nearby.index},nearby.index,true)==false then return end
     editRow(nearby.group,nearby.index)
 end,true,"high")
 
@@ -4007,7 +4059,7 @@ end
 local function selectRow(group,index)
     local page = groupPages[group]
     if not page then return end
-    if (group == "peds" or group == "vehicles") and index then layout.filterRows(page,nil,false) end
+    if index then layout.clearSearch(page) end
     layout.selectRows(page,index and {index} or {},index,true)
 end
 local function selectedRow(group)
@@ -4279,6 +4331,11 @@ DyomEditorApi = {
     guides = function(value)
         if value ~= nil then
             showWaypointGuides = value and true or false
+            for _,route in pairs(waypointRoutes) do
+                for _,marker in ipairs(route.markers) do
+                    if isElement(marker) then setMarkerColor(marker,70,200,255,showWaypointGuides and 140 or 0) end
+                end
+            end
             if isElement(gui.waypointGuides) then
                 guiCheckBoxSetSelected(gui.waypointGuides,showWaypointGuides)
             end

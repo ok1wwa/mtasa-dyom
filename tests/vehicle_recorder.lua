@@ -170,3 +170,41 @@ cancelled=false
 events.onClientKey("F6",true)
 assert(cancelled and not bound and not dyomCarrecBusy())
 print("Carrec applies the selected variant to the recording car and releases it on cancel.")
+
+-- A failed preview element or a workshop model must never consume a
+-- mission ID. Clearing/replacing a recorded route updates the next frame.
+local recording=assert(DyomCarrec.encode({{0,1,2,3},{1000,4,5,6}}))
+local first,second={model=400},{model=411,routeRec=recording}
+local objective={type="vehicleRoute",routeAction="drive",target=1,routeRec=recording}
+local m={vehicles={first,second},objectives={objective}}
+assert(dyomSyncCarrecPreviews(m,true,{[2]=vehicle})==2)
+assert(dyomGetTrackedVehicle(1)==first and dyomGetTrackedVehicle(2)==second)
+local count,cars,active,live=dyomCarrecPreviewStats()
+assert(count==2 and cars==2 and active and live)
+local guides,lines=true,0
+DyomEditorApi={guides=function() return guides end}
+function getElementInterior() return 0 end
+function getDistanceBetweenPoints3D() return 200 end
+function dxDrawLine3D() lines=lines+1 end
+function tocolor() return 1 end
+local function render(expected)
+    lines=0
+    events.onClientRender()
+    assert(lines==expected,"Expected "..expected.." route lines, got "..lines)
+end
+render(2)
+guides=false
+render(0)
+guides=true
+dyomRemoveCarrecPreview(second)
+assert(dyomCarrecPreviewStats()==1)
+render(1)
+dyomAddCarrecPreview(second,recording,0,"Changed",true)
+dyomAddCarrecPreview({model=411},recording,0,"Workshop",true)
+render(3)
+m.vehicles={second,first}
+assert(dyomSyncCarrecPreviews(m,true)==2 and dyomGetTrackedVehicle(1)==second)
+dyomSyncCarrecPreviews(nil,false)
+assert(not dyomGetTrackedVehicle(1) and dyomCarrecPreviewStats()==0)
+render(0)
+print("Recording target IDs, replacement, clearing, guides and session reset passed.")

@@ -2,14 +2,67 @@
 DyomActorPanel = {}
 local D = DyomOptions
 
-function DyomActorPanel.checkChange(actor,changes)
-    if not D.validActorBehaviour(changes.group,changes.behaviour) then
+-- Context-menu changes contain just one field. Validate the resulting actor,
+-- keeping the saved row and any other actor in the same seat untouched.
+function DyomActorPanel.checkChange(actor,changes,mission)
+    local row=changes
+    if actor then
+        row=setmetatable({},{__index=actor})
+        for key,value in pairs(changes) do row[key]=value end
+    end
+    if not D.validActorBehaviour(row.group,row.behaviour) then
         return nil,"Choose a behaviour that matches the actor's group."
     end
-    if (changes.hide or 0)>0 then
-        if (changes.actionStart or 0)>changes.hide then return nil,"The sequence cannot start after the actor disappears." end
-        for i,step in ipairs(actor and actor.actions or {}) do
-            if (step.objective or 0)>changes.hide then return nil,"Sequence step "..i.." starts after the actor disappears." end
+    if ((row.block or "")=="") ~= ((row.anim or "")=="") then
+        return nil,"Enter both actor animation fields or clear them both."
+    end
+    if changes.customWeapon and select(2,D.weaponVariant(changes.customWeapon))~=row.weapon then
+        return nil,"Choose a weapon variant that matches the selected weapon."
+    end
+    if row.dual and not D.dualStats[row.weapon] then return nil,"Akimbo needs weapon 22, 26, 28 or 32." end
+    local spawn,hide,survive=row.spawn or 0,row.hide or 0,row.survive or 0
+    if hide>0 and hide<math.max(spawn,survive) or survive>0 and survive<spawn then
+        return nil,"Check spawn, hide and protection IDs."
+    end
+    if hide>0 then
+        if (row.actionStart or 0)>hide then return nil,"The sequence cannot start after the actor disappears." end
+        for i,step in ipairs(row.actions or {}) do
+            if (step.objective or 0)>hide then return nil,"Sequence step "..i.." starts after the actor disappears." end
+        end
+    end
+    if not mission then return true end
+    local vehicle,glue,seat=row.vehicle or 0,row.glue or 0,row.seat or 0
+    if vehicle>0 and glue>0 then return nil,"Choose either a vehicle seat or Glue to vehicle." end
+    local id=math.max(vehicle,glue)
+    if id>0 then
+        local car=mission.vehicles[id]
+        if not car or (car.spawn or 0)>spawn or ((car.hide or 0)>0 and car.hide<spawn) then
+            return nil,"Vehicle ID "..id.." must be available when the actor appears."
+        end
+        if vehicle>0 then
+            local capacity=getVehicleMaxPassengers(car.model)
+            if not capacity or seat>capacity then return nil,"Vehicle ID "..id.." has no such seat." end
+            for index,other in ipairs(mission.peds) do
+                if other~=actor and other.vehicle==vehicle and (other.seat or 0)==seat
+                    and (hide==0 or (other.spawn or 0)<=hide) and ((other.hide or 0)==0 or spawn<=other.hide) then
+                    return nil,"Actor ID "..index.." already uses this seat during those stages."
+                end
+            end
+        end
+    end
+    local drop=row.dropPickup or 0
+    if drop>0 then
+        local pickup=mission.pickups[drop]
+        if not pickup then return nil,"Select an existing pick-up to drop." end
+        for index,other in ipairs(mission.peds) do
+            if other~=actor and other.dropPickup==drop then
+                return nil,"Actor ID "..index.." already carries this pick-up."
+            end
+        end
+        -- Authors can place actors before adding the first objective.
+        local last=math.min(hide>0 and hide or math.huge,(pickup.hide or 0)>0 and pickup.hide or math.huge)
+        if row.mustSurvive or spawn>last or (survive>0 and survive>=last) then
+            return nil,"The actor cannot drop this pick-up during its active stages."
         end
     end
     return true
@@ -46,6 +99,30 @@ function DyomActorPanel.create(parent,scale,options)
     local function settle()
         if not panel.loading and panel.actor and panel.differs then panel.dirty = panel.differs() end
     end
+    local function readControl(row)
+        local raw
+        if row.read then raw=row.read()
+        elseif row.values then
+            raw=row.values[guiComboBoxGetSelected(row.control)+1]
+            -- D.read(nil) supplies a missing file field's default. An empty
+            -- GUI selection must instead ask the author to make a choice.
+            if raw==nil then return nil end
+        elseif type(row.field.default)=="boolean" then raw=guiCheckBoxGetSelected(row.control)
+        else raw=guiGetText(row.control) end
+        return D.read(row.field,raw)
+    end
+    -- Match the server's conversion of old groups when opening a local draft.
+    local function storedValue(actor,key,field)
+        local value=actor and actor[key]
+        if key=="group" and actor then
+            if value=="follow" then return "friend" end
+            if value=="enemy" or (value==nil and actor.hostile) then return "enemy1" end
+        elseif key=="behaviour" and actor and actor.group=="follow" and (not value or value=="Legacy") then
+            return "ALLY_FOLLOW"
+        end
+        if value==nil then return field.default end
+        return value
+    end
     local updateDraft
     local function fieldChanged(key,row)
         onChange()
@@ -55,18 +132,14 @@ function DyomActorPanel.create(parent,scale,options)
     end
     function updateDraft(key,row)
         if panel.loading or not panel.actor then return end
-        local raw
-        if row.read then raw=row.read()
-        elseif row.values then raw=row.values[guiComboBoxGetSelected(row.control)+1]
-        elseif type(row.field.default)=="boolean" then raw=guiCheckBoxGetSelected(row.control)
-        else raw=guiGetText(row.control) end
-        local value=D.read(row.field,raw)
+        local value=readControl(row)
+        if value==nil then return end
         if key=="weapon" then
             panel.customWeapon=row.variants[guiComboBoxGetSelected(row.control)]
             panel.draft.customWeapon=panel.customWeapon or false
             panel.draft.weapon=nil
         end
-        if value==nil or rawget(panel.draft,key)==value or (key=="model" and not options.validSkin(value)) then return end
+        if rawget(panel.draft,key)==value or (key=="model" and not options.validSkin(value)) then return end
         panel.draft[key]=value
         if options.preview then options.preview(key,value,panel.draft) end
     end
@@ -191,7 +264,19 @@ function DyomActorPanel.create(parent,scale,options)
                 row.height=60
                 row.control=guiCreateComboBox(172*scale,0,175*scale,150*scale,"",false,pane)
                 row.item=guiCreateComboBox(172*scale,0,175*scale,150*scale,"",false,pane)
-                row.read,row.load=dyomBindClothingMenus(row.control,row.item,"",function() fieldChanged(key,row) end)
+                local read,load=dyomBindClothingMenus(row.control,row.item,"",function() fieldChanged(key,row) end)
+                -- The clothing menus sort by slot, while older outfits can
+                -- store the same pieces in any order. Keep the original text
+                -- until the outfit itself is changed.
+                local original,initial
+                row.load=function(value)
+                    load(value)
+                    original,initial=value,read()
+                end
+                row.read=function()
+                    local outfit=read()
+                    return outfit==initial and original or outfit
+                end
             elseif field.values or key=="seat" or key=="weapon" or key=="vehicle" or key=="glue" or key=="dropPickup" or key=="spawn" or key=="hide" or key=="survive" or key=="actionStart" then
                 row.values=field.values or {}
                 if key=="seat" then for i=0,8 do row.values[#row.values+1]=i end end
@@ -238,7 +323,8 @@ function DyomActorPanel.create(parent,scale,options)
             section.extra,section.extraStyle=makeAction("Glue position...",168,options.glue)
         end
     end
-    function panel.layout()
+    function panel.layout(resetScroll)
+        local restore=panel.captureScroll and panel.captureScroll(resetScroll)
         local y=0
         for _,section in ipairs(panel.groups) do
             guiSetPosition(section.header,2*scale,y*scale,false)
@@ -298,6 +384,7 @@ function DyomActorPanel.create(parent,scale,options)
                 else guiSetPosition(section.extra,2*scale,0,false) end
             end
         end
+        if restore then restore() end
     end
     function panel.refreshTargets(actor)
         local drop=panel.fields.dropPickup
@@ -356,6 +443,7 @@ function DyomActorPanel.create(parent,scale,options)
         row.values,row.variants=DyomWeaponVariants.menu(row.control,base or 0,variant,1)
     end
     function panel.load(actor)
+        local changed=actor~=panel.actor
         panel.customModel=actor and actor.customModel
         panel.actor=actor
         panel.draft=actor and setmetatable({},{__index=actor})
@@ -363,12 +451,11 @@ function DyomActorPanel.create(parent,scale,options)
         panel.refreshTargets(actor)
         panel.refreshObjectives(actor)
         for key,row in pairs(panel.fields) do
-            local value=actor and actor[key]
-            if value==nil then value=row.field.default end
+            local value=storedValue(actor,key,row.field)
             if row.load then row.load(value)
             elseif key=="weapon" then panel.refreshWeapons(value,actor and actor.customWeapon)
             elseif row.values then
-                local found=0
+                local found=-1
                 for i,item in ipairs(row.values) do if item==value then found=i-1; break end end
                 guiComboBoxSetSelected(row.control,found)
             elseif type(row.field.default)=="boolean" then guiCheckBoxSetSelected(row.control,value==true)
@@ -376,7 +463,7 @@ function DyomActorPanel.create(parent,scale,options)
         end
         guiSetText(panel.fields.model.label,panel.customModel or "Skin")
         enableClothes(panel.value("model"))
-        panel.layout()
+        panel.layout(changed)
         panel.loading=false
         panel.dirty=false
     end
@@ -390,24 +477,18 @@ function DyomActorPanel.create(parent,scale,options)
     function panel.read()
         local changes={}
         for key,row in pairs(panel.fields) do
-            local raw
-            if row.read then raw=row.read()
-            elseif row.values then raw=row.values[guiComboBoxGetSelected(row.control)+1]
-            elseif type(row.field.default)=="boolean" then raw=guiCheckBoxGetSelected(row.control)
-            else raw=guiGetText(row.control) end
-            local value=D.read(row.field,raw)
+            local value=readControl(row)
             if value==nil then return nil,"Check "..row.field.label.."." end
             changes[key]=value
         end
         if not options.validSkin(changes.model) then return nil,"Choose a valid skin ID." end
-        local valid,err=DyomActorPanel.checkChange(panel.actor,changes)
+        local weapon=panel.fields.weapon
+        changes.customWeapon=weapon.variants[guiComboBoxGetSelected(weapon.control)]
+        local valid,err=DyomActorPanel.checkChange(panel.actor,changes,options.mission and options.mission())
         if not valid then return nil,err end
         -- Keep old special characters intact until their skin is changed explicitly.
         changes.customModel=panel.customModel
-        changes.customWeapon=panel.customWeapon
         if panel.actor and (changes.model~=panel.actor.model or panel.customModel~=panel.actor.customModel) then changes.special="None" end
-        if changes.hide>0 and changes.hide<math.max(changes.spawn,changes.survive)
-            or changes.survive>0 and changes.survive<changes.spawn then return nil,"Check spawn, hide and protection IDs." end
         return changes
     end
     local function same(a,b)
@@ -417,17 +498,18 @@ function DyomActorPanel.create(parent,scale,options)
     function panel.differs()
         local actor=panel.actor
         if not actor then return false end
-        local changes=panel.read()
-        if not changes then return true end
+        -- Mission-wide validation belongs to Apply. An unchanged imported
+        -- actor must not become dirty just because a link needs repair.
         for key,row in pairs(panel.fields) do
-            local before=actor[key]
-            if before==nil then before=row.field.default end
+            local before=storedValue(actor,key,row.field)
             local stored=D.read(row.field,before)
             if stored==nil then stored=before end
-            if not same(stored,changes[key]) then return true end
+            if not same(stored,readControl(row)) then return true end
         end
-        return (changes.customModel or false)~=(actor.customModel or false)
-            or (changes.customWeapon or false)~=(actor.customWeapon or false)
+        local weapon=panel.fields.weapon
+        local variant=weapon.variants[guiComboBoxGetSelected(weapon.control)]
+        return (panel.customModel or false)~=(actor.customModel or false)
+            or (variant or false)~=(actor.customWeapon or false)
     end
     function panel.value(key)
         local row=panel.fields[key]

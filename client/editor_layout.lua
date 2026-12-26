@@ -48,9 +48,6 @@ local iconAssets = {
 DyomLayout = {scale=scale}
 local L = DyomLayout
 L.formTop = formTop
-function L.registerFormScrollPane(page,pane)
-    formScrollPanes[page]=pane
-end
 local settingsGeometry = {x=20,right=417,menuWidth=350,first=56,second=100,third=144,toggleY=204,toggleStep=30,versionY=432}
 L.settingsGeometry = settingsGeometry
 L.window = guiCreateStaticImage(left+frame.x*scale,top+frame.y*scale,frame.w*scale,frame.h*scale,clearImage,false)
@@ -333,6 +330,19 @@ local function visibleCount(paper)
     return paper.ids and #paper.ids or guiGridListGetRowCount(paper.grid)
 end
 
+local searches={}
+function L.registerSearch(page,field)
+    searches[page]=field
+end
+
+function L.clearSearch(page)
+    local field=searches[page]
+    if field and guiGetText(field)~="" then guiSetText(field,"") end
+    -- GUI changes can be delivered after the explicit selection, so also
+    -- clear the index immediately when opening a different document.
+    if rightLists[page] then L.filterRows(page,nil,false) end
+end
+
 function L.filterRows(page,ids,reset)
     local paper = rightLists[page]
     paper.ids,paper.index = ids,nil
@@ -405,18 +415,16 @@ end
 function L.selectRows(page,rows,primary,reveal)
     local paper = rightLists[page]
     if not paper then return end
-    if L.beforeSelectRows and not L.beforeSelectRows(page,rows,primary) then return false end
-    paper.multi = {}
-    if paper.index then
-        local visible = {}
-        for _,id in ipairs(rows) do
-            if paper.index[id] then visible[#visible+1]=id end
+    local visible,multi,count = {},{},guiGridListGetRowCount(paper.grid)
+    for _,id in ipairs(rows) do
+        if id>=1 and id<=count and not multi[id] and (not paper.index or paper.index[id]) then
+            visible[#visible+1],multi[id]=id,true
         end
-        rows = visible
-        if not paper.index[primary] then primary=nil end
     end
-    for _,id in ipairs(rows) do paper.multi[id] = true end
-    primary = primary or rows[#rows]
+    rows=visible
+    if not multi[primary] then primary=rows[#rows] end
+    if L.beforeSelectRows and not L.beforeSelectRows(page,rows,primary) then return false end
+    paper.multi=multi
     if paper.primary~=primary and page==selected and wheel.pane then wheel={} end
     paper.primary = primary
     guiGridListSetSelectedItem(paper.grid,primary and primary-1 or -1,primary and 1 or -1)
@@ -437,9 +445,10 @@ function L.restoreRows(page)
     L.selectRows(page,ids,paper.primary and paper.multi[paper.primary] and paper.primary or nil)
 end
 
-function L.resetRightLists()
+function L.resetRightLists(keepFilters)
     wheel = {}
     for page,paper in pairs(rightLists) do
+        if not keepFilters then L.clearSearch(page) end
         paper.offset,paper.anchor = 0,nil
         L.selectRows(page,{})
     end
@@ -1023,20 +1032,63 @@ local function formExtent(pane,height)
     return extent,content
 end
 
--- Keep scrollbar drags and arrow clicks within the same bounds as the wheel.
+local function formRange(pane)
+    local _,height=guiGetSize(pane,false)
+    local extent,content=formExtent(pane,height)
+    return extent-height,content-height
+end
+
+local function scrollPercent(offset,range,limit)
+    if range<=0 then return 0 end
+    return 100*math.max(0,math.min(limit,offset))/range
+end
+
 local adjusting=false
+local function setPosition(pane,position)
+    adjusting=true
+    guiScrollPaneSetVerticalScrollPosition(pane,position)
+    adjusting=false
+end
+
+-- CEGUI retains a percentage when the content changes height. Preserve
+-- the pixel offset instead, so the clicked header stays under the cursor.
+function L.registerFormScrollPane(page,pane,panel)
+    formScrollPanes[page]=pane
+    if not panel then return end
+    function panel.captureScroll(reset)
+        if not reset and (not guiGetVisible(L.window) or page~=selected or L.classic) then return end
+        local offset=0
+        if not reset then
+            local range,limit=formRange(pane)
+            local position=wheel.pane==pane and wheel.pending or guiScrollPaneGetVerticalScrollPosition(pane) or 0
+            offset=math.min(limit,position*range/100)
+        end
+        return function()
+            local position=scrollPercent(offset,formRange(pane))
+            setPosition(pane,position)
+            if selected==page then
+                if reset then wheel={} end
+                wheel.pane,wheel.position,wheel.pending=pane,position,nil
+            end
+        end
+    end
+end
+
+-- Scrollbars are native child elements on some versions of CEGUI.
+-- The frame handler also checks changes which don't emit a pane event.
+local function clampPosition(pane,position)
+    local range,limit=formRange(pane)
+    local bottom=scrollPercent(limit,range,limit)
+    if position>bottom+0.001 then
+        setPosition(pane,bottom)
+        return bottom
+    end
+    return position
+end
 addEventHandler("onClientGUIScroll",root,function()
     local pane=formScrollPanes[selected]
     if adjusting or not pane or source~=pane or not guiGetVisible(pane) then return end
-    local _,height=guiGetSize(pane,false)
-    local extent,content=formExtent(pane,height)
-    if extent<=content then return end
-    local limit=100*(content-height)/(extent-height)
-    if (guiScrollPaneGetVerticalScrollPosition(pane) or 0)>limit+0.5 then
-        adjusting=true
-        guiScrollPaneSetVerticalScrollPosition(pane,limit)
-        adjusting=false
-    end
+    clampPosition(pane,guiScrollPaneGetVerticalScrollPosition(pane) or 0)
 end)
 
 function L.scrollStep(position,range,limit,up)
@@ -1044,7 +1096,7 @@ function L.scrollStep(position,range,limit,up)
     local offset=math.min(limit,position*range/100)
     local remaining=up and offset or limit-offset
     local step=math.min(remaining,remaining<=32*scale and 9*scale or 14*scale)
-    return math.max(0,math.min(100,100*(offset+(up and -step or step))/range))
+    return scrollPercent(offset+(up and -step or step),range,limit)
 end
 
 -- A native CEGUI pane can also move for the same wheel input. Use the
@@ -1056,10 +1108,14 @@ addEventHandler("onClientPreRender",root,function()
         wheel.pane,wheel.position,wheel.pending=nil,nil,nil
         return
     end
+    local position=guiScrollPaneGetVerticalScrollPosition(pane) or 0
     if wheel.pane==pane and wheel.pending and not getKeyState("mouse1") then
-        guiScrollPaneSetVerticalScrollPosition(pane,wheel.pending)
+        setPosition(pane,wheel.pending)
+        position=guiScrollPaneGetVerticalScrollPosition(pane) or 0
+    elseif wheel.pane~=pane or wheel.position~=position then
+        position=clampPosition(pane,position)
     end
-    wheel.pane,wheel.position,wheel.pending=pane,guiScrollPaneGetVerticalScrollPosition(pane) or 0,nil
+    wheel.pane,wheel.position,wheel.pending=pane,position,nil
 end)
 
 addEventHandler("onClientKey",root,function(key,down)
@@ -1083,7 +1139,7 @@ addEventHandler("onClientKey",root,function(key,down)
         paper.offset=math.max(0,math.min(limit,paper.offset+(up and -1 or 1)))
         return
     end
-    if not pane or not guiGetVisible(pane) then return end
+    if not pane or not guiGetVisible(pane) or not guiGetEnabled(pane) then return end
     local x,y=0,0
     local element=pane
     while element and element~=root do
@@ -1101,8 +1157,8 @@ addEventHandler("onClientKey",root,function(key,down)
             or guiScrollPaneGetVerticalScrollPosition(pane) or 0
         wheel.pane=pane
         if wheelStep(pane,up) then
-            local extent,content=formExtent(pane,height)
-            position=L.scrollStep(position,extent-height,content-height,up)
+            local range,limit=formRange(pane)
+            position=L.scrollStep(position,range,limit,up)
         end
         wheel.pending=position
     end

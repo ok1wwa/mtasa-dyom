@@ -350,3 +350,37 @@ for _,o in ipairs({
     assert(not W.checkObjectiveTargets(m,o,1) and not DyomOptions.checkMission(m))
 end
 print("Stage ranges and release objectives passed.")
+
+-- A model/stage edit in the vehicle panel must keep existing actors,
+-- objects, separate co-op seats and recorded objectives usable.
+function getVehicleMaxPassengers(model) return model==411 and 1 or 3 end
+m=mission()
+m.vehicles={{model=400,spawn=0,hide=0},{model=405,spawn=0,hide=0}}
+m.peds={{vehicle=1,seat=2,spawn=0}}
+local valid,reason=W.checkVehicleEdits(m,{1},{model=411})
+assert(not valid and reason:find("seat 2") and m.vehicles[1].model==400)
+assert(W.checkVehicleEdits(m,{1},{model=405}))
+assert(not W.checkVehicleEdits(m,{1,2},{spawn=1}) and m.vehicles[2].spawn==0)
+m.peds={{glue=1,spawn=2}}
+assert(not W.checkVehicleEdits(m,{1},{hide=1}))
+m.peds,m.objects={},{{car=2,spawn=1}}
+assert(not W.checkVehicleEdits(m,{1,2},{spawn=2}))
+m.objects={}
+m.objectives={{type="warp",target=1,seat=3,warpPlayer="separate",warpVehicle2=2,stay=true}}
+assert(not W.checkVehicleEdits(m,{2},{model=411}))
+assert(not W.checkVehicleEdits(m,{1},{hide=1}))
+assert(W.checkVehicleEdits(m,{1,2},{hide=2}))
+m.objectives={{type="gunner",target=2,gunnerAction="dismount"}}
+assert(W.checkVehicleEdits(m,{2},{spawn=2}))
+dofile("modules/carrec.lua")
+local rec=assert(DyomCarrec.encode({{0,1,2,3},{1000,4,5,6}}))
+m.objectives={{type="vehicleRoute",routeAction="drive",target=2,routeRec=rec}}
+assert(not W.checkVehicleEdits(m,{2},{model=538}))
+assert(W.checkVehicleEdits(m,{2},{model=411}))
+m.objectives[1].routeAction="stop"
+assert(W.checkVehicleEdits(m,{2},{model=538}))
+m=mission()
+m.vehicles={{model=515,spawn=0},{model=584,trailerAttach=1,spawn=0,hide=1}}
+assert(not W.checkVehicleEdits(m,{1},{spawn=2}))
+assert(W.checkVehicleEdits(m,{1,2},{spawn=1}))
+print("Vehicle edits guard the complete set of affected rows before Apply.")

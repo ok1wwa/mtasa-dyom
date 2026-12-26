@@ -265,3 +265,101 @@ actor.actions[1].objective=2
 changed,why=panel.read()
 assert(not changed and why:lower():find("step 1"))
 print("Actor draft ownership and stage/behaviour guards passed.")
+
+-- Unselected GUI combos are distinct from omitted file fields. Loading an
+-- old Follow actor must not turn it into the first enemy in the list.
+local old={name="Passenger",model=7,group="follow",behaviour="Legacy",weapon=24,customWeapon="24_red"}
+panel.load(old)
+assert(panel.read().group=="friend" and panel.read().behaviour=="ALLY_FOLLOW")
+guiSetText(panel.fields.name.control,"Renamed")
+guiSetText(panel.fields.name.control,"Passenger")
+assert(not panel.dirty and old.group=="follow" and old.behaviour=="Legacy")
+guiComboBoxSetSelected(group,-1)
+fire(group,"onClientGUIComboBoxAccepted")
+assert(not panel.read() and panel.dirty)
+panel.load(old)
+guiComboBoxSetSelected(menu,0)
+assert(panel.read().weapon==0 and not panel.read().customWeapon)
+panel.load({model=7,weapon=31,customWeapon="24_red"})
+assert(not panel.read())
+local cj={model=0,name="CJ",clothes="3,sneakerbincblk,sneaker;2,jeansdenim,jeans"}
+panel.load(cj)
+guiSetText(panel.fields.name.control,"Renamed")
+guiSetText(panel.fields.name.control,"CJ")
+assert(not panel.dirty and panel.read().clothes==cj.clothes)
+guiComboBoxSetSelected(clothes.item,1)
+fire(clothes.item,"onClientGUIComboBoxAccepted")
+assert(panel.dirty and panel.read().clothes:match("^0,tex0"))
+guiComboBoxSetSelected(clothes.item,0)
+fire(clothes.item,"onClientGUIComboBoxAccepted")
+assert(not panel.dirty and panel.read().clothes==cj.clothes)
+panel.load({model=7,hostile=true})
+assert(panel.read().group=="enemy1")
+panel.load({model=7,group="enemy"})
+assert(panel.read().group=="enemy1")
+panel.load({model=7,group="invalid"})
+assert(not panel.read())
+
+-- Check partial edits before changing the live actor. A pick-up or seat may
+-- be used in a draft before any objective is created.
+local lead={name="Pilot",model=7,group="friend",vehicle=1,seat=0,spawn=0,hide=1}
+local rider={name="Passenger",model=7,group="friend",vehicle=1,seat=1,spawn=1,hide=0}
+local mission={peds={lead,rider},vehicles={{model=411},{model=400,spawn=2,hide=4}},pickups={{name="Case",hide=2}},objectives={}}
+function getVehicleMaxPassengers(model) return model==411 and 1 or 3 end
+local function check(changes) return DyomActorPanel.checkChange(rider,changes,mission) end
+assert(check({}))
+assert(not check({seat=0}) and not check({seat=2}))
+assert(check({seat=0,spawn=2}))
+assert(not check({vehicle=2}) and check({vehicle=2,spawn=2}) and not check({vehicle=2,spawn=5}))
+assert(not check({glue=1}) and check({glue=1,vehicle=0}))
+assert(not check({vehicle=0,glue=2}) and check({vehicle=0,glue=2,spawn=4}))
+assert(not check({dropPickup=2}) and check({dropPickup=1}))
+assert(not check({dropPickup=1,mustSurvive=true}))
+assert(not check({dropPickup=1,survive=2}) and check({dropPickup=1,survive=1}))
+lead.dropPickup=1
+assert(not check({dropPickup=1}))
+assert(rider.vehicle==1 and rider.seat==1 and rider.spawn==1 and not rider.dropPickup)
+
+local nested=DyomActorPanel.create(element("parent"),1,{
+    validSkin=function() return true end,mission=function() return mission end,
+    vehicles=function() return mission.vehicles end,dropChoices=function(row)
+        return DyomEditorWorkflow.dropChoices(mission.peds,mission.pickups,row)
+    end})
+local captured,restored=0,0
+nested.captureScroll=function(reset)
+    if reset then captured=captured+1 end
+    return function() restored=restored+1 end
+end
+nested.load(rider)
+assert(captured==1 and restored==1)
+nested.load(rider)
+fire(nested.groups[4].header,"onClientGUIClick","left","up")
+assert(captured==1 and restored==3)
+local function selectChoice(key,index)
+    local control=nested.fields[key].control
+    guiComboBoxSetSelected(control,index)
+    fire(control,"onClientGUIComboBoxAccepted")
+end
+selectChoice("seat",0)
+local changes,err=nested.read()
+assert(not changes and err:find("Actor ID 1") and nested.dirty)
+selectChoice("seat",1)
+assert(nested.read() and not nested.dirty)
+guiSetText(nested.fields.block.control,"PED")
+assert(not nested.read())
+guiSetText(nested.fields.anim.control,"IDLE")
+assert(nested.read())
+guiCheckBoxSetSelected(nested.fields.dual.control,true)
+assert(not nested.read())
+for index,id in ipairs(nested.fields.weapon.values) do
+    if id==22 then selectChoice("weapon",index-1); break end
+end
+assert(nested.read().dual and nested.read().weapon==22)
+nested.load(lead)
+assert(captured==2 and restored==4 and not nested.dirty)
+mission.vehicles[1].spawn=2
+guiSetText(nested.fields.name.control,"Changed")
+assert(not nested.read())
+guiSetText(nested.fields.name.control,"Pilot")
+assert(not nested.dirty and lead.name=="Pilot")
+print("Actor combos, legacy groups, seat overlap, carrier limits and partial edits passed.")

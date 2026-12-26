@@ -69,11 +69,22 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Object saves check the complete list before replacing any row. Invalid entries cannot silently renumber later targets. Long names keep complete UTF-8 characters. Object objectives exclude cameras, effects and sounds, and check visibility of the object and its vehicle at the selected stage. Detach and dismount no longer require a vehicle ID.
 - Ground snapping accounts for object rotation and scale. Moving an attached object edits its offset on the vehicle. Route editing preserves waypoint orientation, previews rotation in place and discards cancelled changes in free camera and Classic.
 
+### Right panel and editor previews
+
+- Opening a section keeps its header in place when the form grows. Collapsing a section and dragging the scrollbar stop at the last visible field. Switching to a different actor, vehicle, pick-up or object starts at the top. Applying changes to the same entry preserves the scroll position. Hidden train and route controls no longer extend the pane or block Apply.
+- Changing missions clears previous search filters. Undo and redo retain them. Filtering or pasting above an edited actor keeps its draft with that actor. Selecting a nearby entity or adding one from the catalogue reveals it even after a search.
+- Actor forms and stage edits check vehicle availability, seat capacity and overlapping seat assignments. They also check glue and seat conflicts, pick-up carriers, protection stages, animation pairs, dual weapons and weapon variants. Existing outfits keep their stored order, and older actor groups use the same conversion as the server.
+- Vehicle model and stage edits check existing assignments, including actors, attached objects, trailer links, objective routes and separate co-op seats. The editor checks batch changes together before applying them. The preview keeps workshop colours and parts across model refreshes. Empty trunk slots disable the amount field, and health and armour use points.
+- The pick-up panel shows the model determined by the selected type or weapon. Returning to Object restores a manually entered ID. An object with model 1242 stays an object. Inactive ammo and amount fields no longer block Apply. Missing selections in the actor and vehicle panels no longer silently reset to default choices.
+- Attached object previews follow the vehicle, including offsets, rotation and interior. Cancel restores the saved placement. Invalid replacement models are rejected. Clearing an empty route or detaching an already detached object leaves the form unchanged. Go to and objective markers use the current position of seated actors, hitched trailers and attached objects. Move directs attached actors to Glue position.
+- Route recording uses vehicle IDs from the mission, independent of temporary workshop vehicles or missing preview elements. Replacing or clearing a recording updates its line immediately. Recorded routes no longer show an extra line through their simplified waypoints. Waypoint guides controls both the route lines and their waypoint markers.
+
 ### Verification
 
 - Added binary Legacy mission fixtures and regression tests for vehicle selection, seating, camera timing, markers, pick-ups, editing, size limits, simultaneous sessions, checkpoint restoration, rejoining and race finishes.
 - Added regressions for successive drivers, delayed entry, linked vehicle copies, skipped objectives, personal progress across reconnects, sloped crossings and race timing. Checked 1,728 combinations of overlapping pick-up groups against all possible collection choices.
 - Added editor regressions for wheel bursts at five resolutions, text focus, document changes, pending saves, interrupted draft rotation, objective ordering, routes, object placement, Classic forms and vehicle compatibility.
+- Extended the regression tests for expanded and collapsed forms, scrollbar drags, filtering, actor seats, workshop drafts, object attachments, recording targets and guide visibility.
 - 117 scripts passed in the simulated environment, including the compiler limit check. Three additional sample-based scripts were skipped because the original DAT files were unavailable. Set `DYOM_SAMPLES` to run them. Live client and server gameplay remains unverified.
 
 ## 0.9.7 - Combat AI

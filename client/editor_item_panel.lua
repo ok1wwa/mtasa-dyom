@@ -7,7 +7,7 @@ function DyomItemPanel.create(page,options)
     local scale = L.scale
     options.x=407
     local form=DyomVehiclePanel.create(page,scale,options)
-    L.registerFormScrollPane(page,form.pane)
+    L.registerFormScrollPane(page,form.pane,form)
     local current,index
     local function clean()
         if current and form.dirty then
@@ -41,9 +41,10 @@ function DyomItemPanel.create(page,options)
         if not current or options.rows()[index]~=current then return end
         local changes,reason=form.read()
         if not changes then return options.say(reason) end
+        local dirty=form.dirty
         form.dirty=false
         local ok,err=options.apply(index,changes)
-        if not ok then form.dirty=true; return options.say(err) end
+        if not ok then form.dirty=dirty; return options.say(err) end
         form.show(true)
     end)
     controls.cancel=button("Cancel",616,433,156,function() form.show(true) end)
@@ -57,7 +58,6 @@ function DyomItemPanel.create(page,options)
         for _,b in pairs(controls) do guiSetEnabled(b,item~=nil) end
         guiSetEnabled(controls.delete,#ids>0)
         if current==item and form.dirty and not force then return end
-        if current~=item then guiScrollPaneSetVerticalScrollPosition(form.pane,0) end
         current=item
         form.load(item)
         if options.onLoad then options.onLoad(index,item,form) end
@@ -69,6 +69,7 @@ function DyomItemPanel.create(page,options)
     end
     local search=guiCreateEdit(148*scale,42*scale,232*scale,26*scale,"",false,page)
     L.styleInput(search,page,"Search "..options.title)
+    L.registerSearch(page,search)
     local previous=""
     function form.filter(reset)
         local query=guiGetText(search)

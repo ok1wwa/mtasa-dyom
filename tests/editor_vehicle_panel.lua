@@ -23,7 +23,7 @@ function guiCreateComboBox(x,y,w,h,text,relative,parent) local e=element("combo"
 function guiCreateCheckBox(x,y,w,h,text,checked,relative,parent) local e=element("checkbox",parent,text);e.checked=checked;return e end
 function guiSetText(e,text) e.text=text; if e.kind=="edit" then fire(e,"onClientGUIChanged") end end
 function guiGetText(e) return e.text end
-function guiSetVisible(e,v) e.visible=v end
+function guiSetVisible(e,v) assert(type(v)=="boolean"); e.visible=v end
 function guiSetEnabled(e,v) e.enabled=v end
 function guiSetProperty(e,key,value) e[key]=value end
 function guiSetAlpha(e,value) e.alpha=value end
@@ -48,7 +48,15 @@ dofile("client/editor_vehicle_panel.lua")
 local recorded=false
 local fleet={{model=411},{model=515,name="Roadtrain"},{model=514,name="Tanker"},{model=584}}
 local panel=DyomVehiclePanel.create(element("parent"),1,{vehicles=function() return fleet end,actions={record=function() recorded=true end},browse=function(_,pick) pick(458) end,objectives=function() return {"Checkpoint", "Reach car"} end})
+local reset,restored
+panel.captureScroll=function(changed)
+    reset,restored=changed,false
+    return function() restored=true end
+end
 panel.load(fleet[4])
+assert(reset and restored)
+panel.load(fleet[4])
+assert(reset==false and restored)
 local hitch=panel.fields.trailerAttach.control
 assert(hitch.visible and #hitch.items==3 and hitch.items[2]=="2: Roadtrain [515]")
 guiComboBoxSetSelected(hitch,2)
@@ -73,6 +81,7 @@ local route=panel.groups[4]
 assert(route.name=="Vehicle route" and not route.actions[1].button.visible)
 fire(route.button,"onClientGUIClick","left","up")
 assert(route.actions[1].button.visible and route.actions[1].button.x==2 and route.actions[2].button.x==181)
+assert(not reset and restored)
 fire(route.actions[1].button,"onClientGUIClick","left","up")
 assert(recorded)
 fire(route.button,"onClientGUIClick","left","up")
@@ -117,6 +126,28 @@ fire(combo,"onClientGUIComboBoxAccepted")
 DyomMissionModels.rows=function() return {} end
 panel.refreshTrunk()
 assert(panel.read().trunkItem1=="30_blue")
+local amount=panel.fields.trunkAmount1
+assert(amount.control.enabled and amount.label.text=="Ammo")
+guiSetText(amount.control,"")
+assert(not panel.read())
+local function selectSlot(index)
+    guiComboBoxSetSelected(combo,index)
+    fire(combo,"onClientGUIComboBoxAccepted")
+end
+selectSlot(0)
+assert(not amount.control.enabled and panel.read().trunkAmount1==50 and not panel.dirty)
+selectSlot(1)
+assert(amount.control.enabled and amount.label.text=="Pts" and not panel.read())
+guiSetText(amount.control,"101")
+assert(not panel.read())
+guiSetText(amount.control,"100")
+assert(panel.read().trunkAmount1==100)
+selectSlot(2)
+assert(amount.label.text=="Pts")
+selectSlot(3)
+assert(amount.label.text=="Ammo")
+guiComboBoxSetSelected(panel.fields.spawn.control,-1)
+assert(not panel.read(),"A missing selection cannot reset a reference to its default")
 -- A replacement model cannot strand an old recording behind hidden controls
 -- or leave server-rejected upgrades on the saved mission row.
 dofile("vehicles/vehicle_customization.lua")
@@ -146,6 +177,11 @@ assert(replace(routeCar).model==458)
 routeCar.upgrades={1020}
 workshop={upgrades={1010},rims=0}
 assert(replace(routeCar).upgrades[1]==1010 and routeCar.upgrades[1]==1020)
+assert(replacement.draft.upgrades[1]==1010)
+choose=405
+workshop={model=405,upgrades={1020},rims=0}
+assert(replace(routeCar) and not replacement.dirty,"Unchanged workshop selections compare by value")
+choose=458
 workshop=nil
 result,err=replace({model=538,trainRide="ride"})
 assert(not result and err:find("ride"))
@@ -155,13 +191,43 @@ assert(not replacement.dirty and replacement.read().model==405)
 replacement.load(nil)
 pending(458)
 assert(not replacement.draft)
+-- The pane switches between train controls, the single carriage link
+-- and ordinary routes. A hidden edit must no longer prevent Apply.
+local rail=replacement.groups[5]
+local carRoute=replacement.groups[4]
+replacement.load({model=538,trainSpeed=80})
+fire(rail.button,"onClientGUIClick","left","up")
+assert(rail.actions[1].button.y>400)
+guiSetText(replacement.fields.trainSpeed.control,"")
+assert(not replacement.read())
+fire(rail.button,"onClientGUIClick","left","up")
+assert(not replacement.read(),"Collapsing a section must still validate its inputs")
+fire(rail.button,"onClientGUIClick","left","up")
+local function selectModel(id)
+    choose=id
+    fire(replacement.fields.model.button,"onClientGUIClick","left","up")
+end
+selectModel(569)
+assert(replacement.read().trainSpeed==80 and replacement.fields.trainAttach.control.visible)
+assert(not replacement.fields.trainSpeed.control.visible and not rail.actions[1].button.visible)
+selectModel(411)
+assert(replacement.read().trainSpeed==80 and not rail.button.visible)
+assert(rail.button.y==0 and rail.actions[1].button.y==0 and replacement.fields.trainAttach.control.y==0)
+fire(carRoute.button,"onClientGUIClick","left","up")
+guiSetText(replacement.fields.routeSpeed.control,"")
+assert(not replacement.read())
+selectModel(537)
+assert(carRoute.button.y==0 and carRoute.actions[4].button.y==0 and replacement.fields.routeSpeed.control.y==0)
+assert(guiGetText(replacement.fields.trainSpeed.control)=="")
+guiSetText(replacement.fields.trainSpeed.control,"60")
+assert(replacement.read().trainSpeed==60)
 print("Vehicle panel drafts, model compatibility, objectives and trunk passed.")
 
 -- The item tabs share the renderer, with separate staged edits and filters.
 function guiScrollPaneSetVerticalScrollPosition(pane,v) pane.offset=v end
 local selection,filtered={1}
 local function noop() end
-DyomLayout={scale=1,registerFormScrollPane=noop,styleButton=noop,styleInput=noop,
+DyomLayout={scale=1,registerFormScrollPane=noop,registerSearch=noop,styleButton=noop,styleInput=noop,
     blocked=function() return false end,rowSelection=function() return selection end,
     filterRows=function(_,ids) filtered=ids end}
 dofile("client/editor_item_panel.lua")
@@ -169,6 +235,10 @@ local page=element("parent")
 DyomMissionModels.rows=function() return {{id="30_blue",weapon=30}} end
 local items={{name="Aid",kind="health",model=1240},{name="Cash",kind="object",model=1212}}
 local form=DyomItemPanel.create(page,{title="pick-ups",fields=DyomOptions.pickups,
+    pickupModel=function(row)
+        if row.kind=="weapon" then return DyomOptions.weaponModel(row.weapon) end
+        return ({health=1240,armour=1242,bribe=1247,jetpack=370})[row.kind]
+    end,
     groups={{name="General",keys={"name","kind","model","scale","spawn","hide","respawn"}},
         {name="Contents",keys={"weapon","ammo","amount"}}},
     rows=function() return items end,caption=function(p) return p.name end,
@@ -213,7 +283,8 @@ local function checkContents(enabled)
     for _,key in ipairs({"weapon","ammo"}) do
         assert(form.fields[key].label.enabled==enabled and form.fields[key].control.enabled==enabled)
     end
-    assert(form.fields.amount.control.enabled)
+    assert(form.fields.amount.control.enabled==(kind.selected==2 or kind.selected==3))
+    assert(form.fields.model.control.enabled==(kind.selected==0))
 end
 local function chooseKind(index)
     guiComboBoxSetSelected(kind,index)
@@ -221,12 +292,36 @@ local function chooseKind(index)
     checkContents(index==1)
 end
 checkContents(false)
+local modelID=form.fields.model.control
+assert(modelID.text=="1240")
+guiSetText(form.fields.amount.control,"")
+assert(not form.read())
+chooseKind(0)
+assert(form.read().amount==50)
+guiSetText(modelID,"1210")
+chooseKind(4)
+assert(form.read().model==1247 and modelID.text=="1247" and form.draft.model==1247)
+chooseKind(5)
+assert(form.read().model==370)
+chooseKind(0)
+assert(form.read().model==1210 and form.draft.model==1210)
+guiSetText(modelID,"")
+assert(not form.read())
+chooseKind(3)
+assert(modelID.text=="1242" and not form.read())
+guiSetText(form.fields.amount.control,"99")
+assert(form.read().model==1242)
+chooseKind(0)
+assert(modelID.text=="" and not form.read())
+click("Cancel")
 chooseKind(1)
+assert(form.draft.weapon==28 and form.draft.model==DyomOptions.weaponModel(28))
 for i,name in ipairs(weapon.items) do
     if name=="Weapon 30 / 30_blue" then guiComboBoxSetSelected(weapon,i-1) end
 end
 fire(weapon,"onClientGUIComboBoxAccepted")
 assert(form.read().weapon==30 and form.read().customWeapon=="30_blue")
+assert(form.read().model==DyomOptions.weaponModel(30))
 form.refreshWeapons()
 assert(weapon.items[weapon.selected+1]=="Weapon 30 / 30_blue")
 guiComboBoxSetSelected(weapon,18)
@@ -494,3 +589,83 @@ DyomLayout.classic=true
 editor.edit(1)
 assert(inspectorFields.mv_speed and inspectorFields.car and tools and tools.second)
 print("Route actions are grouped with their fields and remain available in classic mode.")
+
+-- Changes in the right pane must follow the actual car through a preview
+-- rebuild. Applying to the same selection must not reset its scrollbar.
+do
+    DyomLayout.classic=false
+    local savedRow=editor.rows()[1]
+    local first={x=100,interior=3}
+    local second={x=200,interior=4}
+    mission.vehicles[1].interior,mission.vehicles[2].interior=3,4
+    function getElementInterior(el) return el and el.interior or 0 end
+    function setElementInterior(el,v) el.interior=v end
+    function setElementDoubleSided(el,v) el.doublesided=v end
+    function setElementAttachedOffsets(el,x,y,z,rx,ry,rz)
+        assert(el.car)
+        el.x,el.rz=el.car.x+x,rz
+    end
+    function attachElements(el,target,...)
+        el.car=target
+        setElementAttachedOffsets(el,...)
+        return true
+    end
+    function detachElements(el,target) assert(el.car==target); el.car=nil end
+    function setElementPosition(el,x) el.x=x end
+    function setElementRotation(el,_,_,rz) el.rz=rz end
+    function getElementPosition(el) return el.x,20,30 end
+    local function previewObject()
+        local result
+        editor.visitPreviews(function(_,id,el) if id==1 then result=el end end)
+        return assert(result)
+    end
+    local reset
+    form.captureScroll=function(changed) reset=changed; return noop end
+    editor.syncVehicles({first,second})
+    assert(editor.anchor(1).x==101 and editor.anchor(1).interior==3)
+    input("ax",5)
+    input("arz",90)
+    input("scale",2)
+    input("model",1228)
+    local sides=form.fields.doublesided.control
+    guiCheckBoxSetSelected(sides,true)
+    fire(sides,"onClientGUIClick","left","up")
+    guiComboBoxSetSelected(car,2)
+    fire(car,"onClientGUIComboBoxAccepted")
+    assert(editor.anchor(1).x==205 and editor.anchor(1).interior==4)
+    assert(savedRow.car==1 and savedRow.scale==1 and savedRow.ax==1)
+    editor.refreshPreviews()
+    local current=previewObject()
+    assert(current.car==second and current.x==205 and current.rz==90)
+    assert(current.scale==2 and current.model==1228 and current.doublesided)
+    click("Cancel")
+    assert(current.car==first and current.x==101 and current.rz==350 and not current.doublesided)
+    assert(current.model==1225 and current.scale==1 and not form.dirty)
+    action(2)
+    assert(not form.dirty,"Clearing an empty route is a no-op")
+    input("ax",4)
+    editor.syncVehicles({{x=300,interior=3},second})
+    assert(editor.anchor(1).x==304)
+    click("Apply changes")
+    assert(reset==false and editor.rows()[1]==savedRow and not form.dirty)
+    local attached=DyomObjects.decode(mission.player.mapObjects)[1]
+    assert(attached.car==1 and attached.interior==3 and attached.ax==4)
+    action(4)
+    assert(form.draftRow(1).car==0 and not previewObject().car and previewObject().x==attached.x)
+    click("Apply changes")
+    action(4)
+    assert(not form.dirty and not form.differs(),"Repeating Detach must not block switching rows")
+    local create=createObject
+    function createObject(model,...)
+        if model==411 then return false end
+        return create(model,...)
+    end
+    local before=mission.player.mapObjects
+    input("model",411)
+    editor.refreshPreviews()
+    click("Apply changes")
+    assert(form.dirty and savedRow.model==1225 and mission.player.mapObjects==before)
+    click("Cancel")
+    assert(not form.dirty and previewObject().model==1225)
+    print("Object attachment preview, draft refresh, scroll preservation and model checks passed.")
+end

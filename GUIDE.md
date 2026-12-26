@@ -33,6 +33,8 @@ To extend the route, add another checkpoint and use **Up** or **Down** to reorde
 
 In Modern, point at the list to move one row per wheel step. Point at the properties on the right to move the form in smaller steps. The form slows near the top and bottom. Drag the scrollbar for long jumps. When a drop-down is open, close it before scrolling the form. In Classic, the wheel moves the menu selection.
 
+Opening a section keeps the header in view. **Apply changes** keeps your place in the form. Selecting a different entry takes you to the top. Opening a new or saved mission clears the search boxes. Undo and redo preserve the filters.
+
 Use **Apply changes** or **Cancel** on the active panel before saving, testing or changing missions. While typing, Delete and clipboard shortcuts act on the text. To copy a row, leave the text field, hover over the list and press **Ctrl+C**. Point at the destination row and press **Ctrl+V** to paste below it. **Ctrl+Z** and **Ctrl+Y** undo and redo changes. Use `/dyomdraft` to list the five latest readable local drafts and `/dyomdraft 1` to restore the newest as a copy.
 
 Dragging objectives and using **Up** or **Down** both update stage references and music timing. If a move would hide an actor before a sequence step or resume music before it stops, adjust the corresponding stages first.
@@ -144,6 +146,8 @@ Edit [gamemode/config.lua](gamemode/config.lua) and restart DYOM. Set `registrat
 In a Legacy mission, **Telecar** creates the objective car and puts the host in the seat saved in the DAT. **Enter car** and **Sit in car** use an existing car. A passenger riding with an NPC can complete a Legacy car objective. The host must take the assigned car through the following markers. [The Legacy feature map](LEGACY_DYOM81.md#vehicles-and-seats) explains the search radius, reservations and timing.
 
 In an editor mission, **Enter vehicle** requires a confirmed driver. An actor assigned to enter a car walks to the door by default. Choose **instant** for immediate placement. When reordering objectives, the editor updates actor sequence and step numbers. An objective that depends on a group change may have to wait for the actor to finish preceding steps. A required pick-up that disappears must be guaranteed by earlier objectives. The validator considers all overlapping groups and ignores options that could not spawn in time.
+
+Before replacing a vehicle with a smaller model, reassign any actors and co-op objectives using seats the new model lacks. Use **Glue position** to reposition an attached actor. **Go to** follows the current placement of a seated actor, hitched trailer or attached object. Turn off **Settings → World → Waypoint guides** to hide waypoint markers and recorded route lines.
 
 Copy a towing vehicle and its trailers together to keep them attached to the copies. This also works for trains. If you duplicate a trailer alone while its hitch is occupied, the copy starts detached.
 

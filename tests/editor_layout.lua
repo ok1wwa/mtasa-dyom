@@ -206,7 +206,8 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     local field={kind="gui-combobox",x=0,y=680*k,w=320*k,h=220*k,visible=true}
     local pane={x=407*k,y=31*k,w=376*k,h=392*k,children={field},visible=true,parent=L.actors,percent=0}
     L.actors.parent=L.window
-    L.registerFormScrollPane(L.actors,pane)
+    local panel={}
+    L.registerFormScrollPane(L.actors,pane,panel)
     point(440,145)
     emit("onClientPreRender")
     local function spin(up)
@@ -250,6 +251,36 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     pane.percent=0
     emit("onClientPreRender")
     assert(pane.percent==0)
+    -- Same selection, different form height: 200 pixels must remain 200.
+    pane.percent=100*200/508
+    emit("onClientPreRender")
+    local restore=panel.captureScroll(false)
+    field.y=980*k
+    restore()
+    assert(math.abs(pane.percent*808/100-200)<0.001,"opening a section moved its header")
+    tick=tick+80
+    assert(math.abs(spin()*808/508-214)<0.001,"post-layout wheel used stale percentage")
+    -- Shrink the content even with a wheel event waiting for the next frame.
+    tick=tick+80
+    emit("onClientKey","mouse_wheel_down",true)
+    restore=panel.captureScroll(false)
+    field.y=480*k
+    restore()
+    emit("onClientPreRender")
+    assert(math.abs(pane.percent*308/100-113)<0.001,"clamp after collapse")
+    pane.percent=95 -- native scrollbar drag without a pane scroll event
+    emit("onClientPreRender")
+    assert(math.abs(pane.percent*308/100-113)<0.001)
+    restore=panel.captureScroll(true)
+    field.y=680*k
+    restore()
+    assert(pane.percent==0,"a different entity should start at the top")
+    pane.enabled=false
+    tick=tick+80
+    emit("onClientKey","mouse_wheel_down",true)
+    emit("onClientPreRender")
+    assert(pane.percent==0,"an unselected form scrolled")
+    pane.enabled=true
     point(40,117)
     L.filterRows(L.actors,{4,15,28},true)
     assert(L.hoveredRow()==4)
@@ -264,6 +295,15 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     assert(not labels["Draft name"] and not labels.Enemy1)
     L.filterRows(L.actors,{},true)
     assert(not L.hoveredRow() and not L.moveRowSelection("home"))
+    local query={text="missing"}
+    L.registerSearch(L.actors,query)
+    L.resetRightLists(true)
+    assert(query.text=="missing" and not L.hoveredRow(),"history should preserve search")
+    L.resetRightLists()
+    assert(query.text=="" and L.hoveredRow()==1,"old filter hid rows in a new mission")
+    L.selectRows(L.actors,{1,1,7,200},200)
+    assert(table.concat(L.rowSelection(L.actors),",")=="1,7")
+    assert(L.moveRowSelection("arrow_d") and L.rowSelection(L.actors)[1]==8)
     L.selectPage(L.objectives)
     local objectiveTab=tabs[4]
     mx,my=L.window.x+objectiveTab.x+objectiveTab.w/2,L.window.y+objectiveTab.y+objectiveTab.h/2
@@ -293,4 +333,4 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     L.setVisible(false)
     assert(not L.covers(L.window.x+5,L.window.y+5,1,1))
 end
-print("Editor tabs, preview headings, slider, list hit testing and native cursor passed at five resolutions.")
+print("Editor tabs, wheel input, panel reflow, selection and filters passed at five resolutions.")
