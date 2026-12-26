@@ -189,6 +189,8 @@ addEventHandler("dyom:screen",resourceRoot,function(state,name,host,port,rejoin,
         triggerServerEvent("dyom:garagesReady",resourceRoot)
     end
     showCursor(true)
+    -- the F9 help opens on the first menu after signing in, unless switched off (client/help_menu.lua)
+    if first and page~="login" and DyomHelp then DyomHelp.entered() end
     if slot then slot.at=getTickCount() end
 end)
 
@@ -333,6 +335,7 @@ local function preferenceResult(ok,saved)
 end
 
 addEventHandler("onClientKey",root,function(key,down)
+    if DyomHelp and DyomHelp.isOpen() then return end   -- the help window has the keyboard
     if not down and key==capturedHome then capturedHome=nil end
     if DyomCoop.skinsOpen() then
         if key=="escape" and down and not DyomCoop.previewing() and not isMTAWindowActive() then
@@ -607,6 +610,7 @@ end
 
 addEventHandler("onClientClick",root,function(buttonName,state,cx,cy)
     if buttonName~="left" and buttonName~="right" then return end
+    if DyomHelp and DyomHelp.isOpen() then return end   -- clicks on the help window are not menu clicks
     if buttonName=="left" and state=="up" and sliderDrag then
         if page==sliderDrag.page and not invitation then moveSlider(cx) end
         return finishSlider()

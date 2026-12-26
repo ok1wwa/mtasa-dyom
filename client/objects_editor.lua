@@ -472,8 +472,13 @@ end
 -- Used by the classic DYOM menu (client/classic_menu.lua).
 -- kind: "object" (needs model), "camera", "effect" or "sound"; spawn / hide are objective numbers.
 function E.placeNew(kind, model, spawn, hide, breakable, name, camera)
-    spawn = clamp(math.floor(tonumber(spawn) or 0), 0, 100)
     hide = clamp(math.floor(tonumber(hide) or 0), 0, 100)
+    if spawn == nil then
+        -- by default at the objective placed last (client/editor.lua)
+        spawn = DyomEditorDefaultSpawn and DyomEditorDefaultSpawn() or 0
+        if hide > 0 and hide < spawn then spawn = 0 end
+    end
+    spawn = clamp(math.floor(tonumber(spawn) or 0), 0, 100)
     if hide > 0 and hide < spawn then return say("Hide objective ID must be 0 or >= Spawn objective ID.") end
     local interior = getElementInterior(localPlayer)
     local spec
@@ -796,7 +801,7 @@ local function browseObjects()
             -- Restoring the camera target takes a frame after leaving the sky stage.
             local camera = {getCameraMatrix()}
             P.browse("Object catalogue","object",E.catalogue(choice),nil,function(item)
-                E.placeNew("object",item.model,0,0,item.breakable,(item.name:gsub("^%d+%.%s*","")),camera)
+                E.placeNew("object",item.model,nil,0,item.breakable,(item.name:gsub("^%d+%.%s*","")),camera)
             end)
         elseif choice=="custom" then
             dyomOpenInspector("Custom object",{{key="model",label="Model ID",default=1225,min=321,max=19999}}, {},

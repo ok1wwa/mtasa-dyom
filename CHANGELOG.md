@@ -7,6 +7,9 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Added
 
+- New actors, vehicles, pick-ups and objects spawn at the objective placed last (the last objective after loading a mission, the mission start when there is none). Spawn at objective can still be changed before or after placing; a default that would come after the row's hide or protection objective falls back to the mission start.
+- F9 help window with tabs: Welcome (what MTA DYOM is, the Discord link discord.com/invite/JTDVgEZYma and how to report bugs), Editor (current shortcut keys and the basics), Events, Player, Actors, Vehicles, Pick-ups & objects, Police & traffic and Playing. Each feature and every objective is explained in one or two sentences; the objective lists come from the editor, so new objectives appear by themselves.
+- The help opens on the first menu after signing in until "Don't show this at start" is ticked (saved in the private interface settings). F9 or /dyomhelp opens it any time; Escape or Close shuts it, and "Copy Discord link" copies the invite. If an editor shortcut is moved to F9, F9 stays with the editor and /dyomhelp still works.
 - Walking routes (actors and the player's own route): walkers hop over low obstacles, go round walls and parked cars, and sidestep when stuck. Tight indoor points still walk straight to the point. Ledges and water are unchanged.
 - Robotic waypoint routes and robotic chases lie on the ground: the car pitches and rolls with slopes (up to about 35°), boats stay upright on water and aircraft level out.
 - Robotic route cars give way to cars and people in front: they brake, pass beside them after 3 s and push through after 15 s. Carrec cars still push through as before.
@@ -26,7 +29,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Tests
 
-- route_obstacles, robot_tilt, legacy_flip, route_damage, police_rules and police_client; pursuit_drive covers the flip and escort recovery.
+- route_obstacles, robot_tilt, legacy_flip, route_damage, police_rules, police_client and help_menu; pursuit_drive covers the flip and escort recovery.
 
 ## 0.9.8 - Legacy vehicles and mission fixes
 

@@ -43,12 +43,18 @@ local previewVehicleColors = setmetatable({},{__mode="k"})
 local approachMarkers = {}
 local placementVehicle, placementRotation, placementModel, placementKind, placementGlow
 local actorSkin = 0
-local pickupDraft = {model=1274,weapon=0,ammo=500,spawn=0}
+local pickupDraft = {model=1274,weapon=0,ammo=500}   -- spawn nil: at the objective placed last
 local M
 local layout = DyomLayout
 local preferencePath = "@dyom-interface.xml"
 local keys = {menuKey="u",homeKey="f1",toolsKey="f2",testKey="f3",exitKey="f4"}
 function dyomEditorMenuKey() return keys.menuKey end
+-- the five editor shortcuts as bound now (the F9 help reads them: client/help_menu.lua)
+function dyomEditorShortcuts()
+    local copy = {}
+    for id,key in pairs(keys) do copy[id] = key end
+    return copy
+end
 -- read-only access for the route ghost preview (client/carrec_ghost.lua)
 function dyomEditorMission() return M end
 function dyomEditorPreviewing() return editor.active and not editor.testing end
@@ -95,6 +101,7 @@ local objectiveCategories = {
 for _,category in ipairs(objectiveCategories) do
     category.section,category.shortName=category.name:match("^([^:]+): (.+)$")
 end
+DyomObjectiveCategories = objectiveCategories   -- read by the F9 help (client/help_menu.lua)
 
 local function objectiveCategory(kind)
     for _, category in ipairs(objectiveCategories) do
@@ -300,6 +307,23 @@ local function clearPlacementPreview()
     placementVehicle,placementGlow = nil,nil
 end
 
+-- New actors, vehicles, pick-ups and objects appear at the objective placed last (the last one in the list
+-- after loading a mission, 0 = mission start when there is none). The author can still change it.
+function DyomEditorDefaultSpawn()
+    if not M or type(M.objectives) ~= "table" then return 0 end
+    for i,row in ipairs(M.objectives) do
+        if row == editor.latestObjective then return math.min(100,i) end
+    end
+    return math.min(100,#M.objectives)
+end
+-- the default spawn, unless it would come after the row's own hide / protection objective
+local function defaultSpawn(row)
+    local spawn = DyomEditorDefaultSpawn()
+    if (row.hide or 0) > 0 and row.hide < spawn then return 0 end
+    if (row.survive or 0) > 0 and row.survive < spawn then return 0 end
+    return spawn
+end
+
 local function insertObjective(objective,anchor,repeatPlacement)
     local index = #M.objectives+1
     local previous
@@ -310,6 +334,7 @@ local function insertObjective(objective,anchor,repeatPlacement)
     end
     local ids = spliceRows("objectives",index,{objective},{})
     if not ids then return end
+    editor.latestObjective = objective
     if repeatPlacement then
         editor.placementAnchor = objective
         refresh()
@@ -438,10 +463,10 @@ local function placeObject()
     elseif t == "vehicle" then
         if #M.vehicles >= 50 then return say("Vehicle limit reached.") end
         if not isElement(placementVehicle) then return end
-        local spawn = 0
         x,y,z = getElementPosition(placementVehicle)
         local model = placementModel
         local row = editor.placement and W.copy(editor.placement.row) or {}
+        local spawn = defaultSpawn(row)
         row.x,row.y,row.z,row.rot = x,y,z,placementRotation
         row.model,row.interior,row.spawn = model,interior,spawn
         if D.isTrain(model) then
@@ -454,7 +479,7 @@ local function placeObject()
     elseif t == "pickup" then
         if #M.pickups >= 20 then return say("Pick-up limit reached.") end
         if not isElement(placementVehicle) then return end
-        local spawn = pickupDraft.spawn
+        local spawn = pickupDraft.spawn or DyomEditorDefaultSpawn()
         if not spawn or spawn % 1 ~= 0 or spawn < 0 or spawn > 100 then return say("Spawn objective ID must be between 0 and 100.") end
         local weapon = pickupDraft.weapon
         x,y,z = getElementPosition(placementVehicle)
@@ -2729,6 +2754,7 @@ local function buildActorPanel(tActors,scale)
             layout.clearSearch(tActors)
             layout.selectRows(tActors,{})
             gui.showActor(true)
+            actorPanel.refreshObjectives({spawn=DyomEditorDefaultSpawn()})
             actorSkin=item.model
             actorPanel.setSkin(item.model,item.customModel)
             if gui.readActor() then actorPanel.dirty=false; setTool("actor") end
@@ -2806,7 +2832,7 @@ local function buildPickups(page)
     gui.refreshPickupChoices()
     function gui.setPickupDraft(choice,ammo,spawn)
         pickupDraft={model=choice.model,weapon=choice.weapon or 0,customWeapon=choice.customWeapon,ammo=ammo or 500,
-            spawn=spawn or 0,kind=choice.kind,name=choice.kind=="object" and choice.name or nil}
+            spawn=spawn,kind=choice.kind,name=choice.kind=="object" and choice.name or nil}
     end
     local function browse()
         local items,choices={},gui.pickupChoices
@@ -4195,6 +4221,7 @@ DyomEditorApi = {
         if not ready() then return end
         if #M.peds >= 100 then return say("Actor limit reached.") end
         selectRow("peds",nil)
+        if draft.spawn == nil then draft.spawn = defaultSpawn(draft) end
         gui.actorPanel.load(draft)
         gui.actorPanel.actor = nil
         actorSkin = draft.model or actorSkin

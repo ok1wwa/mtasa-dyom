@@ -154,6 +154,7 @@
  <script src="client/editor_drafts.lua" type="client" />
  <script src="client/trains.lua" type="client" />
  <script src="client/editor.lua" type="client" />
+ <script src="client/help_menu.lua" type="client" />
  <script src="client/textcolors.lua" type="client" />
  <script src="client/effects.lua" type="client" />
  <file src="client/missionpassed.mp3" />

@@ -1241,6 +1241,7 @@ end
 
 function pages.addActor()
     local actorDraft = P.actorChoice(mission())
+    actorDraft.spawn = DyomEditorDefaultSpawn and DyomEditorDefaultSpawn() or 0
     local fields = {}
     for _,field in ipairs(D.peds) do fields[field.key] = field end
     local function setValue(field,value) actorDraft[field.key] = value end
@@ -1321,6 +1322,7 @@ end
 
 local pickupDraft = {choice=2,ammo=500,spawn=0}
 function pages.addPickup()
+    pickupDraft.spawn = DyomEditorDefaultSpawn and DyomEditorDefaultSpawn() or 0   -- the objective placed last
     local choices = api().pickupChoices()
     local indices = {}
     for i in ipairs(choices) do indices[i] = i end
@@ -1369,6 +1371,7 @@ end
 
 local objectDraft = {category=1,item=1,spawn=0,hide=0,breakable=false}
 function pages.addObject()
+    objectDraft.spawn = DyomEditorDefaultSpawn and DyomEditorDefaultSpawn() or 0   -- the objective placed last
     local E = DyomObjectsEditor
     local categories = DyomObjects.CATEGORIES
     local rows = E.catalogue(objectDraft.category)
