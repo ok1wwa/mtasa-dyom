@@ -48,10 +48,10 @@ function getPedAnimation(ped) return ped.block,ped.anim end
 local file=assert(io.open("client/editor.lua"))
 local code=file:read("*a")
 file:close()
-local gui,rows,copy,paste,duplicate,preview,move,place,stage,objectives,routeEditor=assert(loadstring(code..[[
+local gui,rows,copy,paste,duplicate,preview,move,place,stage,objectives,routeEditor,vehicles=assert(loadstring(code..[[
 editor.active=true
 syncMeta,record,refreshStats,updatePlayerPortrait=function() end,function() end,function() end,function() end
-return gui,M.peds,copyRows,pasteRows,duplicateRows,function(i) return previewActors[i] end,beginEntityMove,placeObject,stepValue,M.objectives,function(car) refresh=function() end; M.vehicles[1]=car; editObjective(1) end
+return gui,M.peds,copyRows,pasteRows,duplicateRows,function(i) return previewActors[i] end,beginEntityMove,placeObject,stepValue,M.objectives,function(car) refresh=function() end; M.vehicles[1]=car; editObjective(1) end,M.vehicles
 ]]))()
 dofile("client/anim_sync.lua")
 local actor={name="Dancer",model=7,weapon=0,x=1,y=2,z=3,rot=90,block="PED",anim="IDLE"}
@@ -187,3 +187,30 @@ assert(initial.routeRec==encoded and not route.routeRec and not car.routeRec)
 apply({target=1,routeAction="drive"})
 assert(route.routeRec==encoded and route.routePoints=="" and route.drivePath~="")
 print("Drive route Carrec Path capture and apply passed.")
+
+-- Exercise the clipboard with references inside the same group.
+DyomObjectsEditor.commit=noop
+vehicles[2],vehicles[3]={model=584,trailerAttach=3},{model=515}
+duplicate("vehicles",{2,3},"Duplicated")
+assert(vehicles[2].trailerAttach==3 and vehicles[4].trailerAttach==5)
+duplicate("vehicles",{4},"Duplicated")
+assert(vehicles[5].trailerAttach==0 and vehicles[4].trailerAttach==6)
+copy("vehicles",{2},true)
+assert(#vehicles==5)
+paste("vehicles",0)
+assert(vehicles[1].trailerAttach==3 and vehicles[3].model==515)
+copy("vehicles",{1},true)
+duplicate("vehicles",{1},"Duplicated")
+paste("vehicles",5)
+assert(vehicles[6].trailerAttach==3 and vehicles[3].model==515)
+vehicles[7],vehicles[8],vehicles[9]={model=537},{model=569,trainAttach=7},{model=570,trainAttach=8}
+copy("vehicles",{7,8,9})
+paste("vehicles",1)
+paste("vehicles",2)
+assert(vehicles[4].trainAttach==3 and vehicles[5].trainAttach==4)
+assert(vehicles[6].trainAttach==2 and vehicles[7].trainAttach==6)
+assert(vehicles[14].trainAttach==13 and vehicles[15].trainAttach==14)
+copy("vehicles",{2,6,7},true)
+paste("vehicles",12)
+assert(vehicles[14].trainAttach==13 and vehicles[15].trainAttach==14)
+print("Vehicle clipboard links passed.")

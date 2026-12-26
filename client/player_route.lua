@@ -31,7 +31,7 @@ end
 addEventHandler("dyom:playerRoute", resourceRoot, function(data)
     stop()
     if type(data) ~= "table" or type(data.points) ~= "table" or #data.points == 0 then return end
-    route = { points = data.points, index = 1, speed = data.speed or "walk", lock = data.lock ~= false, objective = data.objective,
+    route = { ticket = data.ticket, points = data.points, index = 1, speed = data.speed or "walk", lock = data.lock ~= false, objective = data.objective,
         cutscene = data.cutscene, cinematic = data.cinematic, boardCar=data.boardCar, seat=data.seat }
     if route.lock then toggleAllControls(false, true, false) end
 end)
@@ -99,7 +99,7 @@ addEventHandler("onClientPreRender", root, function()
         for _, control in ipairs({ "forwards", "walk", "sprint" }) do setPedControlState(localPlayer, control, false) end
         if not route.cutscene and not route.arrived then
             route.arrived = true
-            triggerServerEvent("dyom:playerRouteArrived", resourceRoot, route.objective)
+            triggerServerEvent("dyom:playerRouteArrived", resourceRoot, route.objective, route.ticket)
         end
         return
     end

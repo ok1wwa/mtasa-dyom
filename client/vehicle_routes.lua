@@ -46,7 +46,7 @@ local function applyDriverControls(driver, steer, flags)
     setPedControlState(driver, "horn", C.hasFlag(flags, C.FLAG_HORN))
 end
 
-local function stopCarrecLocal(vehicle, brake, notifyServer)
+local function stopCarrecLocal(vehicle, brake)
     local pb = carrecActive[vehicle]
     if not pb then return end
     carrecActive[vehicle] = nil
@@ -54,9 +54,6 @@ local function stopCarrecLocal(vehicle, brake, notifyServer)
     if brake and isElement(vehicle) and not isVehicleBlown(vehicle) then
         local _, _, vz = getElementVelocity(vehicle)
         setElementVelocity(vehicle, 0, 0, vz)
-    end
-    if notifyServer and isElement(vehicle) and isElementSyncer(vehicle) then
-        triggerServerEvent("dyom:carrecClientStop", resourceRoot, vehicle, brake == true)
     end
 end
 
@@ -135,12 +132,12 @@ end)
 
 addEvent("dyom:carrecStop", true)
 addEventHandler("dyom:carrecStop", resourceRoot, function(vehicle, brake)
-    stopCarrecLocal(vehicle, brake, false)
+    stopCarrecLocal(vehicle, brake)
 end)
 
 addEventHandler("dyom:ended", resourceRoot, function()
     for vehicle in pairs(carrecActive) do
-        stopCarrecLocal(vehicle, false, false)
+        stopCarrecLocal(vehicle, false)
     end
     legacyRoutes = {}
 end)
@@ -365,21 +362,18 @@ addEventHandler("onClientPreRender", root, function(ms)
         if not isElement(vehicle) then
             carrecActive[vehicle] = nil
         elseif isVehicleBlown(vehicle) then
-            stopCarrecLocal(vehicle, false, true)
+            stopCarrecLocal(vehicle, false)
         elseif not pb.boardingAt and not isElementFrozen(vehicle) then
             local driver = getVehicleOccupant(vehicle, 0)
-            -- A car far from this player's camera is not streamed in: its occupants are not known here yet.
-            -- Keep its timeline running (it jumps to the right spot when it streams in) instead of ending
-            -- the recording for everyone, which left far-away cars and bikes standing still.
+            -- Vehicle and driver can stream in on different frames. Only the server
+            -- can tell a temporary missing occupant from a driver who left the car.
             local streamed = isElementStreamedIn(vehicle)
-            if streamed and (not driver or getElementType(driver) == "player" or isPedDead(driver)) then
-                stopCarrecLocal(vehicle, false, true)
-            else
+            if not streamed or (driver and getElementType(driver) == "ped" and not isPedDead(driver)) then
                 local rawElapsed = (now - pb.startedAt) * pb.scale
                 local dur = pb.decoded.duration
 
                 if not pb.loop and rawElapsed >= dur then
-                    if isElementStreamedIn(vehicle) then
+                    if streamed then
                         local f = pb.decoded.frames[#pb.decoded.frames]
                         setElementPosition(vehicle, f[2], f[3], routeHeight(vehicle,pb,f[2],f[3],f[4]), false)
                         setElementRotation(vehicle, f[5], f[6], f[7])
@@ -387,8 +381,8 @@ addEventHandler("onClientPreRender", root, function(ms)
                         elseif pb.decoded.rhino then setVehicleTurretPosition(vehicle, f[13], f[14]) end
                     end
                     -- The server clock finishes the route and runs actor exit actions.
-                    stopCarrecLocal(vehicle, true, false)
-                elseif isElementStreamedIn(vehicle) then
+                    stopCarrecLocal(vehicle, true)
+                elseif streamed then
                     local sampleT = pb.loop and (rawElapsed % dur) or rawElapsed
                     local x, y, z, rx, ry, rz, vx, vy, vz, steer, flags, nextCursor, yaw, pitch =
                         C.sample(pb.decoded, sampleT, pb.cursor)

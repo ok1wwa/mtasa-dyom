@@ -16,6 +16,9 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Subsequent markers keep the mission car assignment until the script changes or clears it. The host can ride with an NPC driver. Leaving prompts a return to the car and losing it during the marker fails the mission. Guests can share the ride.
 - Marker model 5 hides the world marker. Colour −1 suppresses the radar blip. Teleporting on foot updates both health and the maximum health stat.
 - Health, armour, jetpack and bribe objectives now apply their effects for each collecting player in co-op as they do in solo play.
+- DAT import skips seat reservations and routes for actors that never appear. This fixes a conversion error when a hidden actor and a visible actor share a seat.
+- Each driver keeps their own route or chase when several actors use the same car in sequence. A Leave car passenger never takes the wheel. A delayed exit affects only that actor.
+- Telecar waits for confirmation when a door is still opening. Approaching players change doors if the selected seat changes. A failed NPC placement keeps its reservation for up to one second with retries every 250 ms. Pending boarding stops when the mission ends or fails.
 
 ### Mission files, editor and validation
 
@@ -25,6 +28,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Enter vehicle and parallel entry tasks use the lock state established by earlier Modify vehicle objectives.
 - Validation checks how many hidden pick-ups earlier objectives actually guaranteed. An optional choice no longer makes every alternative count as collected.
 - Kill all enemies accounts for scheduled group changes and waits for pending changes on the current stage. Actors can change groups while seated and continue to the exit step. Temporary damage protection expires with Protect through objective, including after a retry.
+- Train links follow vehicle ID changes. Copying or cutting a group preserves the links between its trucks, trailers and rail vehicles. A separate duplicate detaches if the hitch is in use. Changing to a non-rail model clears the old train link.
+- The editor rejects train loops, overlapping attachments to one hitch and links between rail vehicles that cannot meet in the same interior and stage.
+- Validation considers overlapping pick-up choices together. Future spawns and items held by protected actors cannot satisfy a requirement too early.
+- Play from selected rebuilds persistent vehicle modifications, time of day, weather, police settings, active map objects, mission item ownership and prior required pick-ups. When several choices were possible, the test uses the first eligible IDs in the list. Skipped actions grant no pick-up effects or payouts.
 
 ### Mission progress, retries and co-op
 
@@ -35,11 +42,23 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Vehicle placement skips a guest whose rescue window has expired. A pending rescue still waits. Restarting with a disconnected guest preserves individual pick-ups. A delayed teleport correction cannot undo a later vehicle placement.
 - A route ending near its start waits for intermediate waypoints. Race checkpoints and finish lines use the segment travelled between samples for players and rivals, with the same time and speed bounds as ordinary checkpoints.
 - Updated the Legacy feature map, English guide and Polish instructions, including boarding defaults, stage references, retry keys and payouts.
+- Scripted placements verify the actual occupant, car and seat without waiting for a second entry event. Retry restores confirmed seats and guest car assignments. Late route or camera messages from an earlier attempt no longer advance the current one.
+- Guests keep their arrival at the current checkpoint, one-time objective pick-ups and personal respawn timers when reconnecting. A player absent or downed during a collection receives credit for missing prerequisites once those items disappear, without another reward.
+- Returning guests join the current cutscene at its elapsed time and receive remaining subtitles, dialogue, the music mute setting and looping objective audio. Old speech bubbles clear when the objective changes.
+
+### Routes and races
+
+- A temporary delay loading the NPC driver no longer stops Carrec for the whole mission. Returning to the mission dimension restores the full playback timeline, including loops.
+- Checkpoint samples belong to one run and reset on scripted teleports. The server checks crossings through the sides, top and bottom of the marker, including sloped roads. Travel over 90 m/s or gaps over one second only test the new position.
+- Race gates follow the recorded 3D path at the chosen spacing, including around bends. Recordings longer than 4,096 spacing intervals per lap are rejected to bound the number of generated markers.
+- Finish order within a single server update uses estimated entry times. Remaining parked at the finish cannot earn repeated laps. Standings use the distance to the next gate as soon as a gate is passed.
+- Rivals must stay in the driver's seat. Race checks respect interiors and differences in height. Rival IDs above 100 and recorded routes without a separate waypoint list are supported.
 
 ### Verification
 
 - Added binary Legacy mission fixtures and regression tests for vehicle selection, seating, camera timing, markers, pick-ups, editing, size limits, simultaneous sessions, checkpoint restoration, rejoining and race finishes.
-- 111 scripts passed in the simulated environment, including the compiler limit check. Three additional sample-based scripts were skipped because the original DAT files were unavailable. Set `DYOM_SAMPLES` to run them. Live client and server gameplay remains unverified.
+- Added regressions for successive drivers, delayed entry, linked vehicle copies, skipped objectives, personal progress across reconnects, sloped crossings and race timing. Checked 1,728 combinations of overlapping pick-up groups against all possible collection choices.
+- 114 scripts passed in the simulated environment, including the compiler limit check. Three additional sample-based scripts were skipped because the original DAT files were unavailable. Set `DYOM_SAMPLES` to run them. Live client and server gameplay remains unverified.
 
 ## 0.9.7 - Combat AI
 

@@ -20,7 +20,10 @@ s,h,g=start({type="playerRoute",path="30,0,0",waitForRoute=true,timeLimit=0,time
     {type="checkpoint",x=80,y=0,z=0,interior=0,marker="invisible",size=2,pickups="",timeLimit=0},true)
 assert(g.parent==h and not g.control)
 client,source=h,resourceRoot
-ev["dyom:playerRouteArrived"](1)
+ev["dyom:playerRouteArrived"](1,s.lastObjective.ticket-1)
+tm[150]()
+assert(s.idx==1 and not s.routeArrived,"A delayed arrival from an earlier run must be ignored")
+ev["dyom:playerRouteArrived"](1,s.lastObjective.ticket)
 tm[150]()
 assert(s.idx==2 and not g.parent and g.control)
 source=g

@@ -363,6 +363,7 @@ function DyomVehiclePanel.create(parent,scale,options)
             -- An unfinished ammo edit must not block saving a different pickup type.
             local value=readControl(row)
             if row.inactive then value=D.read(row.field,panel.vehicle and panel.vehicle[key]) end
+            if key=="trainAttach" and not D.isTrain(panel.draft and panel.draft.model) then value=0 end
             if value==nil then return nil,"Check "..row.field.label.."." end
             changes[key]=value
         end

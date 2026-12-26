@@ -27,4 +27,13 @@ local a,b = {x=200,y=0,z=10,size=2,interior=0},{x=300,y=0,z=10,size=2,interior=0
 car.x,car.y,car.z=196,0,10; now=now+150; at(s,car,a); at(s,car,b)
 car.x=204; now=now+150
 assert(at(s,car,a) and not at(s,car,b))
-print("Checkpoints count a car that crosses them between two checks.")
+now=now+150
+car.x=196
+assert(not at({dim=5},car,a),"A fresh run cannot inherit a crossing from a previous run")
+-- A ramp can enter through the top after the car has passed the centre.
+local entry=DyomOptions.markerEntry
+assert(entry({-4,0,5,1000},{4,0,0,1200},0,0,2,-2,2)==1120)
+assert(not entry({-4,0,10,1000},{4,0,0,1200},0,0,2,-2,2))
+assert(entry({0,0,4,1000},{0,0,-4,1200},0,0,2,-2,2)==1050)
+assert(not entry({0,0,40,1000},{0,0,-40,1200},0,0,2,-2,2))
+print("Checkpoint crossings, slopes, teleports and separate runs passed.")

@@ -17,12 +17,18 @@ DyomRace.course = DyomRaceCourse.checkpoints
 -- past `point` on the way to `following`
 function DyomRace.beyond(x,y,z,point,following)
     if not following then return false end
-    local span = (following[1]-point[1])^2+(following[2]-point[2])^2
-    return (x-following[1])^2+(y-following[2])^2 < span*0.36
+    local span = (following[1]-point[1])^2+(following[2]-point[2])^2+(following[3]-point[3])^2
+    return (x-following[1])^2+(y-following[2])^2+(z-following[3])^2 < span*0.36
 end
 
 local function crossed(last,sample,point,radius)
-    return D.crossedMarker(last,sample,point[1],point[2],radius,point[3]-radius-4,point[3]+radius+4)
+    return D.markerEntry(last,sample,point[1],point[2],radius,point[3]-radius-4,point[3]+radius+4)
+end
+
+local function driving(rival)
+    return isElement(rival.car) and not isVehicleBlown(rival.car)
+        and isElement(rival.ped) and not isPedDead(rival.ped)
+        and getPedOccupiedVehicle(rival.ped) == rival.car and getVehicleOccupant(rival.car,0) == rival.ped
 end
 
 local function distance(element,point)
@@ -49,7 +55,7 @@ end
 -- the vehicles of the rivals: each listed actor alive at the wheel of a car or train
 local function rivalsOf(s,o)
     local rivals = {}
-    for _,id in ipairs(D.ids(o.rivals or "",100) or {}) do
+    for _,id in ipairs(D.ids(o.rivals or "",math.max(100,#(s.m.peds or {}))) or {}) do
         local ped = s.peds[id]
         local car = isElement(ped) and not isPedDead(ped) and getPedOccupiedVehicle(ped)
         local row
@@ -138,40 +144,55 @@ DyomObjectiveKinds.race = function(s,o,p,cur)
         started = true
         for i=2,#racers do
             local rival = racers[i]
-            if isElement(rival.car) then
+            if driving(rival) then
                 -- the rival's own recording: a car's recorded route, a train's drive or recorded ride
                 if D.isTrain(rival.row.model) then DyomTrains.go(s,rival.car,rival.row)
-                elseif (rival.row.drivePath or "") ~= "" then DyomCore.setVehicleRoute(s,rival.car,rival.row) end
+                elseif (rival.row.routeRec or "") ~= "" or (rival.row.drivePath or "") ~= "" then
+                    DyomCore.setVehicleRoute(s,rival.car,rival.row)
+                end
             end
         end
     end)   -- (not an objective timer: the cars are let go even when the objective ends during the countdown)
+
+    -- Overlapping gates (or a lap with only a finish) must never credit
+    -- multiple laps to someone parked inside the finish cylinder.
+    local function ready(passed,previous)
+        return passed < lapLength or (passed+1)%lapLength ~= 0
+            or (previous and not crossed(nil,previous,course[lapLength],size))
+    end
 
     local samples = {}
     DyomCore.monitor(s,o,function()
         if not started then return false end
         local now = getTickCount()
-        local current = {}
+        local current, arrivals = {}, {}
+        local function arrive(racer,time)
+            arrivals[#arrivals+1]={racer=racer,time=time,order=#arrivals}
+        end
         -- rivals
         for i=2,#racers do
             local rival = racers[i]
             if not rival.out and not rival.finished then
-                if not isElement(rival.car) or isVehicleBlown(rival.car) or not isElement(rival.ped) or isPedDead(rival.ped)
-                    or getPedOccupiedVehicle(rival.ped) ~= rival.car then
+                if not driving(rival) then
                     rival.out = true
-                else
+                elseif getElementInterior(rival.car) == interior then
                     local x,y,z = getElementPosition(rival.car)
                     local sample = {x,y,z,now}
                     current[rival.car] = sample
                     -- a rival's recording is its own line: a wider gate, and a checkpoint counts as passed once the
                     -- rival is nearer the one after it than the two checkpoints are to each other
                     -- (the finish line is as wide for them as for the players)
-                    while course[rival.passed+1] and (crossed(samples[rival.car],sample,course[rival.passed+1],rival.passed+1 == #course and size or size*2.5)
-                        or DyomRace.beyond(x,y,z,course[rival.passed+1],course[rival.passed+2])) do
+                    local previous,entry = samples[rival.car]
+                    while course[rival.passed+1] and ready(rival.passed,previous) do
+                        local gate = course[rival.passed+1]
+                        local finish = (rival.passed+1)%lapLength == 0
+                        entry = crossed(previous,sample,gate,finish and size or size*2.5)
+                        if not entry and (finish or not DyomRace.beyond(x,y,z,gate,course[rival.passed+2])) then break end
                         rival.passed = rival.passed+1
+                        if finish then break end
                     end
                     if rival.passed >= #course then
-                        finishedCount = finishedCount+1
-                        rival.finished = finishedCount
+                        arrive(rival,entry)
                     else
                         rival.gap = distance(rival.car,course[rival.passed+1])
                     end
@@ -180,7 +201,7 @@ DyomObjectiveKinds.race = function(s,o,p,cur)
         end
         -- the players
         local point = course[team.passed+1]
-        local best
+        local best,nextBest,arrival
         DyomCore.eachParticipant(s,function(player)
             if not isElement(player) or isPedDead(player) or not DyomCore.active(s,player) then return end
             local vehicle = getPedOccupiedVehicle(player)
@@ -190,24 +211,34 @@ DyomObjectiveKinds.race = function(s,o,p,cur)
             local x,y,z = getElementPosition(subject)
             local sample = {x,y,z,now}
             current[subject] = sample
-            if crossed(samples[subject],sample,point,size) then best = 0
-            else
-                local gap = distance(subject,point)
-                if not best or gap < best then best = gap end
+            local previous = samples[subject]
+            local entry = ready(team.passed,previous) and crossed(previous,sample,point,size)
+            if entry then arrival = math.min(arrival or now,entry) end
+            best = math.min(best or math.huge,distance(subject,point))
+            if course[team.passed+2] then
+                nextBest = math.min(nextBest or math.huge,distance(subject,course[team.passed+2]))
             end
         end)
         samples = current
-        if best == 0 then
+        if arrival then
             team.passed = team.passed+1
             if team.passed >= #course then
-                finishedCount = finishedCount+1
-                team.finished = finishedCount
+                arrive(team,arrival)
             else
+                team.gap = nextBest
                 triggerClientEvent(DyomCore.audience(s),"dyom:raceCheckpoint",resourceRoot)
                 showCheckpoint()
             end
         elseif best then
             team.gap = best
+        end
+        table.sort(arrivals,function(a,b)
+            if a.time == b.time then return a.order < b.order end
+            return a.time < b.time
+        end)
+        for _,entry in ipairs(arrivals) do
+            finishedCount = finishedCount+1
+            entry.racer.finished = finishedCount
         end
         local place = report()
         if team.finished then

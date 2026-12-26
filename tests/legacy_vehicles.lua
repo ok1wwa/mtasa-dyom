@@ -12,7 +12,7 @@ local function float(x)
     local mantissa,exponent=math.frexp(math.abs(x))
     return int((x<0 and 2147483648 or 0)+(exponent+126)*8388608+math.floor((2*mantissa-1)*8388608+0.5))
 end
-local function binary(obj,cars,actors,px)
+local function binary(obj,cars,actors,px,points)
     local out={int(6),"Cars\0test\0\0\0\0\0",int(#obj),int(#actors),int(#cars),int(0),int(0),
         int(0),int(12),int(0),int(0),int(6),int(0),
         float(px or 100),float(0),float(10),float(0),int(0),int(7),int(0),int(0),int(100)}
@@ -26,7 +26,8 @@ local function binary(obj,cars,actors,px)
     out[#out+1]=string.rep("\0",100)
     columns(actors,100,"model gang x y z a interior weapon ammo props health accuracy spawn hide live anim dist")
     columns(cars,50,"model c1 c2 x y z a interior health props spawn hide live")
-    out[#out+1]=string.rep("\0",4*(8*50+10*100+4*400))
+    out[#out+1]=string.rep("\0",4*(8*50+10*100))
+    columns(points or {},400,"link x y z")
     return table.concat(out)
 end
 local function car(x,model,interior,spawn)
@@ -42,8 +43,8 @@ local function tele(x,model,interior)
     return t
 end
 local wait={type=8,data=60000}
-local function convert(obj,cars,actors)
-    local b=binary(obj,cars or {},actors or {})
+local function convert(obj,cars,actors,points)
+    local b=binary(obj,cars or {},actors or {},nil,points)
     local m,err,detail=DyomLegacy.convert(b,"Probe")
     assert(m,err)
     return m
@@ -88,6 +89,108 @@ tm[150]()
 assert(carRun.idx==3)
 local trip=tele(150,560)
 trip.ammo,trip.props=3,512
+-- A hidden actor must neither reserve the wheel nor break conversion when
+-- another actor has already claimed that seat.
+do
+    local hidden,visible=actor(150,-6,0),actor(150,-6,0)
+    hidden.hide=0
+    for _,pair in ipairs({{visible,hidden},{hidden,visible}}) do
+        local m=convert({trip,wait},{},pair)
+        local driver=pair[1]==visible and 1 or 2
+        assert(m.peds[driver].vehicle==1 and m.peds[3-driver].vehicle==0)
+    end
+    local m=convert({wait,wait},{car(100)},{actor(100,-5,3)})
+    assert(m.peds[1].vehicle==1 and m.peds[1].seat==1)
+end
+
+-- A chase belongs to the designated driver, not to an earlier occupant.
+do
+    local first=actor(101,-6,0)
+    first.hide=1
+    local s=run(convert({wait,wait},{car(101,560)},{first,actor(101,-6,-5,1)}))
+    assert(s.vehs[1][0]==s.peds[1] and not s.peds[1]["dyom:chaseFar"])
+    removePedFromVehicle(s.peds[1])
+    tm[60000]()
+    assert(s.vehs[1][0]==s.peds[2] and s.peds[2]["dyom:chaseFar"])
+end
+
+-- Reusing the car for a different driver must preserve both commands.
+do
+    local first=actor(101,-6,-4)
+    first.hide=1
+    local s=run(convert({wait,wait},{car(101,560)},{first,actor(101,-6,-5,1)}))
+    assert(s.peds[1]["dyom:chaseFar"] and s.m.peds[1].driveMode=="attack player")
+    removePedFromVehicle(s.peds[1])
+    tm[60000]()
+    assert(s.peds[2]["dyom:chaseFar"] and s.m.peds[2].driveMode=="follow player")
+    first.dist=-999
+    local points={{},{x=175,z=10},{x=275,z=10}}
+    for _,action in ipairs({-6,-5}) do
+        s=run(convert({wait,wait},{car(101,560)},{first,actor(101,action,-998,1)},points))
+        assert(s.vehicleRoutes[s.vehs[1]].points[1][1]==175)
+        removePedFromVehicle(s.peds[1])
+        tm[60000]()
+        assert(s.vehicleRoutes[s.vehs[1]].points[1][1]==275)
+    end
+end
+
+-- A delayed exit must not eject a later occupant from a reused car.
+do
+    local first=actor(101,-5,0)
+    first.hide=1
+    local s=run(convert({wait,wait},{car(101,560)},{first,actor(101,-5,0,1)}))
+    local firstExit=tm[1500]
+    removePedFromVehicle(s.peds[1])
+    tm[60000]()
+    local exit,leaving=DyomCore.exitActor,nil
+    DyomCore.exitActor=function(_,ped) leaving=ped end
+    firstExit()
+    assert(not leaving)
+    tm[1500]()
+    assert(leaving==s.peds[2])
+    DyomCore.exitActor=exit
+end
+
+-- MTA can report the host as occupant while the door is still opening.
+do
+    local s,h=run(convert({tele(130,560),wait}))
+    source=s.vehs[1]
+    assert(warpPedIntoVehicle(h,source,0))
+    ev.onVehicleStartEnter(h,0)
+    tm[150]()
+    assert(s.idx==1)
+    ev.onVehicleEnter(h,0)
+    tm[150]()
+    assert(s.idx==2)
+end
+
+-- A transient warp refusal must not give the driver's seat to the host
+-- or permanently strand the driver beside the mission vehicle.
+do
+    local spawn=createPed
+    function createPed(...)
+        local ped=spawn(...)
+        ped.rejectOnce=true
+        return ped
+    end
+    for _,action in ipairs({-6,-4}) do
+        local s,h=run(convert({tele(150,560),wait},{},{actor(150,action,0)}))
+        tm[150]()
+        assert(h.seat==1 and not s.peds[1].car)
+        clock.now=clock.now+(action==-4 and 12001 or 250)
+        tm[250]()
+        clock.now=clock.now+250
+        tm[250]()
+        assert(s.vehs[1][0]==s.peds[1])
+    end
+    createPed=spawn
+    local s=run(convert({trip,wait},{},{actor(150,-4,0)}))
+    s.failed=true
+    clock.now=clock.now+12001
+    tm[250]()
+    assert(not s.peds[1].car)
+end
+
 for _,action in ipairs({-4,-6}) do
     local m=convert({trip,wait,wait},{},{actor(150,action,0,0)})
     local s,h=run(m)
@@ -192,18 +295,21 @@ clock.now=clock.now+3000
 tm[150]()
 assert(s.failed and not h.car)
 
-local approached=false
+local approached,door=false,nil
 function triggerClientEvent(_,event,_,data)
-    if event=="dyom:playerRoute" then approached=data.boardCar end
+    if event=="dyom:playerRoute" then approached,door=data.boardCar,data.seat end
 end
-s,h=run(convert({sit(1,105,-4),wait},{car(105)}))
+s,h=run(convert({sit(1,105,-4),wait},{car(105,560)}))
 assert(not h.car and not approached)
 clock.now=clock.now+1100
 tm[150]()
-assert(not h.car and approached==s.vehs[1])
+assert(not h.car and approached==s.vehs[1] and door==1)
+assert(warpPedIntoVehicle({kind="player"},approached,1))
+tm[150]()
+assert(not h.car and door==2)
 DyomPedSync.atDoor=function() return true end
 tm[150]()
-assert(h.seat==1 and s.idx==2)
+assert(h.seat==2 and s.idx==2)
 -- Begin the action with the first camera shot. The seat action still uses
 -- the active mission car from the preceding stage.
 local shot={type=6,x=100,y=-20,a=15,data=4000}
@@ -258,6 +364,23 @@ for _,model in ipairs({1240,1242,370,1247}) do
             else assert(bribes==(coop and 2 or 1)) end
         end
     end
+end
+
+-- A late completion of the previous walk cannot finish the next one.
+do
+    local m=convert({wait,wait,wait})
+    for i=1,2 do m.objectives[i]={type="legacyWalk",path="10,0,0",gait=1,timeLimit=0} end
+    local s,h=run(m)
+    source,client=resourceRoot,h
+    local first=s.legacyWalkId
+    assert(first)
+    ev["dyom:legacyWalkDone"](first)
+    assert(s.idx==2 and s.legacyWalkId~=first)
+    ev["dyom:legacyWalkDone"](first)
+    assert(s.idx==2)
+    ev["dyom:legacyWalkDone"](s.legacyWalkId)
+    assert(s.idx==3)
+    client=nil
 end
 
 local hidden=marker(132)

@@ -27,7 +27,7 @@ Start with a short walk to a checkpoint. This example uses the Modern menu and d
 5. Press **F3** to test the draft. Walk to the marker and check that the mission ends. Press **F4** if you need to stop the test early and return to editing.
 6. Press **Ctrl+S** to save to the server library. Press **F1** to return to the main menu, then open **Play missions** and check **My missions** to find your work.
 
-To extend the route, add another checkpoint and use **Up** or **Down** to reorder objectives. Use **Play from selected objective** to test a later step. Earlier actions and inventory changes are skipped.
+To extend the route, add another checkpoint and use **Up** or **Down** to reorder objectives. Use **Play from selected objective** to test a later step. The test rebuilds persistent prerequisites, including mission items and vehicle locks. It skips earlier combat and animations.
 
 ### Customize the ending
 
@@ -112,7 +112,7 @@ Press **F2** while editing or testing your draft. In either editor style, drag t
 
 - **Movement** has Fly, No clip, Jetpack, Freecam, XYZ teleport, Go back and eight named locations. Press **2** on foot to toggle Fly mode in the world or from either F2 page showing **Fly mode [2]**. Fly automatically turns the character in the direction of travel and plays the skydive animation during movement. In Fly and No clip, W follows the camera up and down, S reverses and A/D strafe horizontally. Space/left Ctrl adjust altitude. Drag **Flight speed** to set 1–100 m/s (default 18). Release to save it locally for this account and server, or press Esc to cancel. Left Shift boosts speed up to 100 m/s and left Alt slows you down. Fly mode brakes near the ground. No clip passes through surfaces until you turn it off. Both modes soften the descent after you switch them off in midair. Fly and No clip automatically protect you from damage. If you switch off flight midair, fall protection lasts through landing. Your manual God mode setting stays unchanged. For map teleport, press F11 on foot, including with the editor menu or Developer Tools open, and click a spot. Esc or F11 cancels.
 - **World** previews time, weather, clouds, fog, visibility, interiors and traffic. **Player & vehicles** provides God mode, health, skins and one temporary vehicle. The editor removes this vehicle before a test or when you leave.
-- **Mission debug** shows IDs, routes, trigger radii and coordinates. During a test you can skip a step or rebuild the test from that objective. This uses the editor's Play from selected logic. Earlier actions and inventory changes are not replayed.
+- **Mission debug** shows IDs, routes, trigger radii and coordinates. During a test you can skip a step or rebuild the test from that objective. This uses the editor's Play from selected logic. The test restores active map objects, earlier vehicle modifications, weather, time of day, wanted settings, mission items and required pick-up progress. If a previous step allowed a choice, it takes the first available IDs in the list. You receive no health, weapons or money for skipped collections.
 - In **Camera tools → Freecam**, press **H** to toggle the HUD, chat and camera guides until you exit. Scroll for FOV, click to teleport, press Enter to capture a frame or Backspace to cancel. F2 → Camera tools lets you save up to eight frames. Add cutscenes through **Objectives**. Named frames and locations stay on your computer, separated by account and server.
 
 F3 suspends preview settings. Tools can be enabled separately during a draft test. F4 restores the editor settings. Neither Developer Tools nor the manual Jetpack switch requires Admin.
@@ -135,7 +135,11 @@ Edit [gamemode/config.lua](gamemode/config.lua) and restart DYOM. Set `registrat
 
 In a Legacy mission, **Telecar** creates the objective car and puts the host in the seat saved in the DAT. **Enter car** and **Sit in car** use an existing car. A passenger riding with an NPC can complete a Legacy car objective. The host must take the assigned car through the following markers. [The Legacy feature map](LEGACY_DYOM81.md#vehicles-and-seats) explains the search radius, reservations and timing.
 
-In an editor mission, **Enter vehicle** requires a confirmed driver. An actor assigned to enter a car walks to the door by default. Choose **instant** for immediate placement. When reordering objectives, the editor updates actor sequence and step numbers. An objective that depends on a group change may have to wait for the actor to finish preceding steps. A required pick-up that disappears must be guaranteed by earlier objectives.
+In an editor mission, **Enter vehicle** requires a confirmed driver. An actor assigned to enter a car walks to the door by default. Choose **instant** for immediate placement. When reordering objectives, the editor updates actor sequence and step numbers. An objective that depends on a group change may have to wait for the actor to finish preceding steps. A required pick-up that disappears must be guaranteed by earlier objectives. The validator considers all overlapping groups and ignores options that could not spawn in time.
+
+Copy a towing vehicle and its trailers together to keep them attached to the copies. This also works for trains. If you duplicate a trailer alone while its hitch is occupied, the copy starts detached.
+
+Race checkpoints follow the recorded route at the chosen spacing. The course can span up to 4,096 spacing intervals per lap. For a longer recording, increase the checkpoint spacing. Leave the finish area before crossing it again to complete another lap.
 
 After a failure, the host presses **R** to resume from the last checkpoint, **T** to restart from the beginning or **N** to leave. Without a checkpoint, **R** restarts the mission. When payouts are enabled, each remaining participant receives the full approved reward.
 
@@ -208,7 +212,7 @@ Before the mission starts, each player downloads the files the mission uses. The
 
 If one player can't load a custom model, everyone sees the original GTA model for that variant. In the example above, a problem with the red car leaves the blue car unchanged.
 
-If you disconnect, use `/dyomrejoin` to return. Your teammates can keep playing while your files load. You appear beside the host once you're ready. Five minutes without download progress ends the rejoin attempt. A slow transfer can continue as long as it keeps making progress.
+If you disconnect, use `/dyomrejoin` to return. Your teammates can keep playing while your files load. You normally appear beside the host. During a cutscene you join the current shot. You keep checkpoint arrivals, individual pick-ups and their respawn timers. If the team completed a collection while you were away, you can still take your copy while it is available. The mission credits missing prerequisites once they disappear. Five minutes without download progress ends the rejoin attempt. A slow transfer can continue as long as it keeps making progress.
 
 Recording is off by default. Enable **Auto-record** under **Replays** to record missions. Recording begins when you spawn, so loading time no longer counts towards the recording limit. Replays use the original GTA models.
 

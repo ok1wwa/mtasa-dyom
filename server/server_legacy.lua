@@ -683,7 +683,7 @@ function DyomLegacy.translate(m,fileKey)
     -- DYOM_mission_car survives successive markers, weather and timers. Keep the
     -- association in the converted mission, never in a global or a player slot.
     local objVehicle = {previous={}}
-    local info = {leave={},chase={},routes={},enter={},prox={},placed=#m.cars,
+    local info = {leave={},chase={},routes={},drivers={},enter={},prox={},placed=#m.cars,
         previous={},markerCars={},noBlip={},seatActions={}}
     do
         local vi,active = #m.cars,nil
@@ -706,10 +706,23 @@ function DyomLegacy.translate(m,fileKey)
             end
         end
     end
+    -- Hidden actors keep their indices for references, but cannot occupy
+    -- a seat or own a route. mapHide can be nil for those actors.
+    local function visibleActor(a)
+        return stageOf({},a.spawnWith,mapHide(a.hideWith))
+    end
     local carRoutes,actorCar,seatUse = {},{},{}
+    -- Keep every driver's instructions, including successive users of one
+    -- car. The vehicle index alone cannot distinguish their routes.
+    local function rememberRoute(veh,actor,pts,loop,kmh)
+        local path,count = routePath(pts)
+        local route={path=path,loop=loop and count>1,kmh=kmh,actor=actor,points=pts}
+        info.drivers[actor]={vehicle=veh,route=route}
+        carRoutes[veh]=carRoutes[veh] or route
+    end
     for i,a in ipairs(m.actors) do
         local an = a.anim
-        if an == -4 or an == -6 then
+        if (an == -4 or an == -6) and visibleActor(a) then
             local found = findActorCar(m,a,objVehicle)
             if not found then skip(("Actor %d: sits in a car but none was found within 999 m"):format(i-1))
             else
@@ -741,17 +754,19 @@ function DyomLegacy.translate(m,fileKey)
                         local head,kmh = driverInfo(d)
                         if d == -4 or d == -5 then
                             if NON_ROUTE[found.model] then skip(("Actor %d: vehicle model %d cannot chase"):format(i-1,found.model))
-                            else info.chase[found.index] = {mode = d == -4 and "attack" or "follow",actor=i,model=found.model} end
+                            else
+                                local chase={mode=d == -4 and "attack" or "follow",actor=i,model=found.model}
+                                info.drivers[i]={vehicle=found.index,chase=chase}
+                                info.chase[found.index]=info.chase[found.index] or chase
+                            end
                         elseif head then
                             if NON_ROUTE[found.model] then skip(("Actor %d: vehicle model %d cannot follow a route"):format(i-1,found.model))
                             else
                                 local pts,loop,truncated = followChain(m.points,head)
                                 if #pts == 0 then skip(("Actor %d: driver route point %d does not exist"):format(i-1,head))
-                                elseif carRoutes[found.index] then skip(("Actor %d: car %d already has a driver route"):format(i-1,found.index))
                                 else
                                     if truncated then skip(("Actor %d: driver route cut at %d points"):format(i-1,LEGACY.ROUTE_MAX_POINTS)) end
-                                    local path,count = routePath(pts)
-                                    carRoutes[found.index] = {path=path,loop=loop and count > 1,kmh=kmh,actor=i,points=pts}
+                                    rememberRoute(found.index,i,pts,loop,kmh)
                                 end
                             end
                         end
@@ -762,20 +777,19 @@ function DyomLegacy.translate(m,fileKey)
     end
     -- "leave car" actors (-5) drive their car's route too (distInt is a driver route, as for -6) and step out
     -- where it ends (routeEnded); ignoring it left them sitting where they spawned: the DYOM3 pizza boy who
-    -- rides off with the player in pursuit just stood still. Only when no other actor drives that car.
+    -- rides off with the player in pursuit just stood still. Only the seated driver can start a route.
     for i,a in ipairs(m.actors) do
         local head,kmh
-        if a.anim == -5 and a.distInt < 0 then head,kmh = driverInfo(a.distInt) end
+        if a.anim == -5 and a.distInt < 0 and visibleActor(a) then head,kmh = driverInfo(a.distInt) end
         local found = head and findActorCar(m,a,objVehicle)
-        if found and not carRoutes[found.index] and not seatUse[found.index .. ":0"] then
+        if found then
             if NON_ROUTE[found.model] then skip(("Actor %d: vehicle model %d cannot follow a route"):format(i-1,found.model))
             else
                 local pts,loop,truncated = followChain(m.points,head)
                 if #pts == 0 then skip(("Actor %d: driver route point %d does not exist"):format(i-1,head))
                 else
                     if truncated then skip(("Actor %d: driver route cut at %d points"):format(i-1,LEGACY.ROUTE_MAX_POINTS)) end
-                    local path,count = routePath(pts)
-                    carRoutes[found.index] = {path=path,loop=loop and count > 1,kmh=kmh,actor=i,points=pts}
+                    rememberRoute(found.index,i,pts,loop,kmh)
                 end
             end
         end
@@ -835,11 +849,10 @@ function DyomLegacy.translate(m,fileKey)
         for k,v in pairs(extra) do row[k] = v end
         -- DYOM "drive follow / attack player": the same driver AI as the editor's "Driver AI" property (real
         -- driving with the car's own physics); aircraft keep the robotic movement (startMovement)
-        for _,chase in pairs(info.chase) do
-            if chase.actor == i and not D.isAircraft(tonumber(chase.model) or 0) then
-                row.driveMode = chase.mode == "attack" and "attack player" or "follow player"
-                chase.native = true
-            end
+        local chase=info.drivers[i] and info.drivers[i].chase
+        if chase and not D.isAircraft(tonumber(chase.model) or 0) then
+            row.driveMode = chase.mode == "attack" and "attack player" or "follow player"
+            chase.native = true
         end
         -- DYOM actors walk their route or play their animation first; they only break off when a player
         -- comes close or shoots at them
@@ -1181,7 +1194,7 @@ function DyomLegacy.translate(m,fileKey)
     -- velocity and turn rate, wheels on the road, round turns, slower in bends (client/legacy_robot.lua,
     -- route.drive). Aircraft use the same deterministic recordings as the editor, raw points as fallback.
     local C = DyomCarrec
-    for vehId,route in pairs(carRoutes) do
+    local function prepareRoute(vehId,route)
         local v = vehicles[vehId]
         if v and not D.isAircraft(v.model) and #route.points > 0 then
             local points = {}
@@ -1198,6 +1211,9 @@ function DyomLegacy.translate(m,fileKey)
             end
         end
         route.points = nil
+    end
+    for _,action in pairs(info.drivers) do
+        if action.route then prepareRoute(action.vehicle,action.route) end
     end
     info.routes = carRoutes
     for i,p in ipairs(peds) do
@@ -1223,7 +1239,7 @@ function DyomLegacy.translate(m,fileKey)
     end
     -- actors whose action is "leave car" step out of their car when its route ends
     for i,a in ipairs(m.actors) do
-        if a.anim == -5 then
+        if a.anim == -5 and visibleActor(a) then
             -- the "leave car" actor is the driver of the car found for it
             local found = findActorCar(m,a,objVehicle)
             if found then
@@ -1255,16 +1271,16 @@ function DyomLegacy.translate(m,fileKey)
             end
             -- DYOM: a "leave car" actor with distInt 1..8 sits in that passenger seat, otherwise it drives
             local d = m.actors[pedSource[pi]].distInt
-            local wanted = (d > 0 and d <= seats) and d or 0
-            local order = {wanted}
-            for seat = 0,seats do if seat ~= wanted then order[#order+1] = seat end end
+            local wanted = (d > 0 and d <= 8) and d or 0
+            local order = wanted <= seats and {wanted} or {}
+            for seat = 1,seats do if seat ~= wanted then order[#order+1] = seat end end
             for _,seat in ipairs(order) do
                 if not taken(seat) then
                     p.vehicle,p.seat = veh,seat
                     break
                 end
             end
-            if p.vehicle == 0 then skip(("%s: every seat of car %d is taken, it starts next to it"):format(p.name,veh)) end
+            if p.vehicle == 0 then skip(("%s: no suitable seat in car %d, it starts next to it"):format(p.name,veh)) end
         end
     end
 
@@ -1551,6 +1567,7 @@ end
 DyomLegacy.objective = {}
 local GAIT_SPEED = {1.6,4.5,7,1.2}
 local GAIT_NAME = {"walk","run","sprint","crouch"}
+local walkSerial = 0
 
 DyomLegacy.objective.legacyWalk = function(s,o,p)
     local points = D and D.waypoints(o.path)
@@ -1564,22 +1581,16 @@ DyomLegacy.objective.legacyWalk = function(s,o,p)
         s.cinematicRoute = {points=points,speed=GAIT_NAME[o.gait],lock=true,objective=s.idx}
         return DyomCore.after(s,50,function() DyomCore.advance(p) end,s.objTimers)
     end
-    s.legacyWalkId = (s.legacyWalkId or 0)+1
-    local id = s.legacyWalkId
+    -- A completion packet can arrive after a timeout or mission retry.
+    walkSerial = walkSerial+1
+    local id = walkSerial
+    s.legacyWalkId = id
     local length,px,py = 0,getElementPosition(p)
     for _,point in ipairs(points) do
         length = length+math.sqrt((point[1]-px)^2+(point[2]-py)^2)
         px,py = point[1],point[2]
     end
     local timeout = math.floor(length/GAIT_SPEED[o.gait]*2500)+8000
-    -- DYOM plays a player walk with the cutscene that follows it: the walk starts together with that cutscene
-    -- (server.lua, cutscene objective) and this objective is done at once
-    local nextObjective = s.m.objectives[s.idx+1]
-    if nextObjective and nextObjective.type == "cutscene" then
-        s.legacyWalkId = nil
-        s.cinematicRoute = {legacyWalk={points=points,gait=o.gait,id=id,timeout=timeout}}
-        return DyomCore.after(s,50,function() DyomCore.advance(p) end,s.objTimers)
-    end
     triggerClientEvent(p,"dyom:legacyWalk",resourceRoot,points,o.gait,id,timeout)
     -- co-op: the other players are hidden and carried along with the host, like the player route
     if DyomCore.attachRouteFollowers then DyomCore.attachRouteFollowers(s) end
@@ -1629,7 +1640,7 @@ function DyomLegacy.actorSpec(s,row,id)
     local action = info and info.seatActions and info.seatActions[id]
     if not action then return row end
     if not s.legacyBindings then
-        local bindings = setmetatable({}, {__index=info})
+        local bindings = setmetatable({rebound={}}, {__index=info})
         for _,k in ipairs({"enter","leave","routes","chase"}) do
             bindings[k]={}
             for i,v in pairs(info[k]) do bindings[k][i]=v end
@@ -1659,6 +1670,7 @@ function DyomLegacy.actorSpec(s,row,id)
             if action.anim==-5 then bindings.leave[id]=selected end
         end
     end
+    bindings.rebound[id]=spec
     return spec
 end
 
@@ -1684,12 +1696,12 @@ function DyomLegacy.seatHost(s,car,requested)
             if isPedInVehicle(host) then removePedFromVehicle(host) end
             if not isPedInVehicle(host) then
                 setElementInterior(host,getElementInterior(car))
-                warpPedIntoVehicle(host,car,seat)
+                DyomCore.warpPlayer(s,host,car,seat)
             end
         end
-        if getPedOccupiedVehicle(host)==car and getPedOccupiedVehicleSeat(host)==seat
-            and getVehicleOccupant(car,seat)==host then
-            s.enteredVehicles[host]=car
+        -- A seat reported during a manual entrance is only reserved until
+        -- onVehicleEnter confirms it. A successful direct warp is immediate.
+        if DyomCore.seatedIn(s,host,car,seat) then
             s.seatDeadline=nil
             return seat
         end
@@ -1730,7 +1742,13 @@ function DyomLegacy.startSeat(s,o,p,shot)
         if o.seatAction==2 and not isPedInVehicle(p) and not finish then
             local now=getTickCount()
             start=start or now
-            seat=seat or freeSeat(s,car,o.seat)
+            -- Another player may take a seat during the walk. Redirect the
+            -- approach to the same door the final warp will actually use.
+            local selected=freeSeat(s,car,o.seat)
+            if selected~=seat then
+                seat,approaching=selected,nil
+                if seat then s.seatDeadline=nil end
+            end
             if seat and now-start<11000 then
                 if now-start<1000 then return false end
                 if not approaching then
@@ -1773,18 +1791,31 @@ addEvent("dyom:legacyWalkDone",true)
 DyomGame.on("dyom:legacyWalkDone",resourceRoot,function(id)
     if source ~= resourceRoot or not client then return end
     local s = DyomCore.running[client]
-    if not s or not s.legacy or s.legacyWalkId ~= id then return end
+    if not s or not s.legacy or s.failed or s.done or not id or s.legacyWalkId ~= id then return end
     local o = s.m.objectives[s.idx]
     if not o or o.type ~= "legacyWalk" then return end
     s.legacyWalkId = nil
     DyomCore.advance(client)
 end)
 
-local function startMovement(s,vehId)
+-- Resolve the current (or still boarding) driver before starting a route.
+local function driverMovement(s,vehId,driver)
+    if not driver then return end
     local info = s.legacyBindings or s.m.legacyInfo
+    for actor,action in pairs(info.drivers or {}) do
+        if s.peds[actor]==driver then return action.route,action.chase end
+    end
+    -- Older mission tables may only have a vehicle-level command.
+    local route,chase = info.routes[vehId],info.chase[vehId]
+    if route and route.actor and s.peds[route.actor]~=driver then route=nil end
+    if chase and chase.actor and s.peds[chase.actor]~=driver then chase=nil end
+    return route,chase
+end
+
+local function startMovement(s,vehId,driver)
     local vehicle = s.vehs[vehId]
     if not isElement(vehicle) then return end
-    local route,chase = info.routes[vehId],info.chase[vehId]
+    local route,chase = driverMovement(s,vehId,driver)
     if route then
         if route.drive then
             DyomCore.setVehicleRoute(s,vehicle,{drivePoints=route.drive,routeLoop=route.loop,routeSpeed=route.kmh,drive=true})
@@ -1798,7 +1829,6 @@ local function startMovement(s,vehId)
         -- player's game; DYOM drivers follow from any distance (they usually start far away).
         setVehicleEngineState(vehicle,true)
         local target = s.player
-        local driver = getVehicleOccupant(vehicle,0)
         if isElement(driver) and getElementType(driver) == "ped" then
             DyomData.set(driver,"dyom:chaseFar",true)
             if isElement(target) then setElementSyncer(driver,target,true) end
@@ -1822,6 +1852,15 @@ end
 local function releaseDrivers(s)
     local waiting = DyomCore.updateBoarding(s)
     s.legacyMoving = s.legacyMoving or {}
+    for id,driver in pairs(s.legacyMoving) do
+        local car=s.vehs[id]
+        if not isElement(car) or not isElement(driver) or isPedDead(driver) or getVehicleOccupant(car,0)~=driver then
+            s.legacyMoving[id]=nil
+            if isElement(car) and s.vehicleRoutes and s.vehicleRoutes[car] then
+                DyomCore.stopVehicleRoute(s,car,true)
+            end
+        end
+    end
     for id,driver in pairs(s.legacyWaiting or {}) do
         local car = s.vehs[id]
         if not waiting[car] then
@@ -1829,7 +1868,7 @@ local function releaseDrivers(s)
             if isElement(car) and not isVehicleBlown(car) and isElement(driver) and not isPedDead(driver)
                 and getVehicleOccupant(car,0) == driver and s.legacyMoving[id] ~= driver then
                 s.legacyMoving[id] = driver
-                startMovement(s,id)
+                startMovement(s,id,driver)
             end
         end
     end
@@ -1871,14 +1910,26 @@ function DyomLegacy.stageBuilt(s,index)
     end
     for pedId,row in ipairs(s.m.peds) do
         if row.spawn == index then
-            local car=isElement(s.peds[pedId]) and getPedOccupiedVehicle(s.peds[pedId])
-            if car and getVehicleOccupant(car,0)==s.peds[pedId] then
+            local ped=s.peds[pedId]
+            local car=isElement(ped) and getPedOccupiedVehicle(ped)
+            local spec=info.rebound and info.rebound[pedId] or row
+            if car and getVehicleOccupant(car,0)==ped then
                 for id,v in pairs(s.vehs) do if v==car then starting[id]=true; break end end
+            elseif isElement(ped) and not car and (spec.vehicle or 0)>0 then
+                -- A spawn warp may fail even when the seat is free. Keep it
+                -- reserved for a short retry before Telecar picks a seat.
+                local target=s.vehs[spec.vehicle]
+                if isElement(target) and not isVehicleBlown(target) and not getVehicleOccupant(target,spec.seat)
+                    and spec.seat<=(getVehicleMaxPassengers(target) or 0) then
+                    local now=getTickCount()
+                    s.legacyPending[#s.legacyPending+1]={ped=ped,veh=spec.vehicle,seat=spec.seat,
+                        deadline=now,retryUntil=now+1000}
+                end
             end
         end
     end
     for vehId in pairs(starting) do
-        if (info.routes[vehId] or info.chase[vehId]) and not s.legacyWaiting[vehId] then
+        if not s.legacyWaiting[vehId] then
             local vehicle = s.vehs[vehId]
             local driver = isElement(vehicle) and getVehicleOccupant(vehicle,0)
             if driver and getElementType(driver) == "ped" then
@@ -1890,10 +1941,16 @@ function DyomLegacy.stageBuilt(s,index)
     -- a "leave car" actor whose car has no route to drive gets out right away
     for pedId,vehId in pairs(info.leave or {}) do
         local row = s.m.peds[pedId]
-        if row and row.spawn == index and not info.routes[vehId] and not info.chase[vehId] then
-            local vehicle = s.vehs[vehId]
+        local vehicle = s.vehs[vehId]
+        local driver = s.legacyWaiting[vehId] or (isElement(vehicle) and getVehicleOccupant(vehicle,0))
+        local route,chase = driverMovement(s,vehId,driver)
+        if row and row.spawn == index and not route and not chase then
+            local ped=s.peds[pedId]
             setTimer(function()
-                if DyomCore.running[s.player] == s and isElement(vehicle) then DyomLegacy.routeEnded(s,vehicle) end
+                if DyomCore.running[s.player] == s and not s.failed and not s.done and isElement(vehicle)
+                    and isElement(ped) and not isPedDead(ped) and getPedOccupiedVehicle(ped)==vehicle then
+                    DyomCore.exitActor(s,ped,vehicle)
+                end
             end,1500,1)
         end
     end
@@ -1901,7 +1958,7 @@ end
 
 setTimer(function()
     for _,s in pairs(DyomCore.running) do
-        local list = s.legacyPending
+        local list = not s.failed and not s.done and s.legacyPending
         if s.legacy and list and #list > 0 then
             local now = getTickCount()
             for i=#list,1,-1 do
@@ -1940,8 +1997,14 @@ setTimer(function()
                                 end
                             end
                         end
-                        if not boarded then DyomPedSync.cancelBoard(entry.ped) end
-                        if boarded and seat == 0 then
+                        if not boarded then
+                            DyomPedSync.cancelBoard(entry.ped)
+                            entry.retryUntil=entry.retryUntil or now+1000
+                            if now<entry.retryUntil and not getVehicleOccupant(vehicle,seat) then
+                                entry.deadline=now
+                                list[#list+1]=entry
+                            end
+                        elseif seat == 0 then
                             s.legacyWaiting = s.legacyWaiting or {}
                             s.legacyWaiting[entry.veh] = entry.ped
                         end

@@ -198,6 +198,7 @@ function dyomStartCutscene(o, actor, opts)
         dyomStopCutscene()
     end
     cut = { o = o, actor = actor, lead = opts.lead or localPlayer, t0 = getTickCount(), preview = opts.preview, onFinish = opts.onFinish }
+    if not opts.preview and o.elapsed then cut.t0 = cut.t0 - o.elapsed end
     if o.mode == "linear" then
         local frames = DyomOptions.cameraPoints(o.cameraPath) or {}
         table.insert(frames,1,{o.cx,o.cy,o.cz,o.lx,o.ly,o.lz,o.fov or 70})
@@ -254,7 +255,7 @@ function dyomStartCutscene(o, actor, opts)
                 if isTimer(timer) then killTimer(timer) end
                 c.waitingLoad = false
                 c.t0 = getTickCount()
-                triggerServerEvent("dyom:cutsceneReady",resourceRoot,o.objective)
+                triggerServerEvent("dyom:cutsceneReady",resourceRoot,o.objective,o.ticket)
             end
         end,100,0)
         c.loadTimer=timer

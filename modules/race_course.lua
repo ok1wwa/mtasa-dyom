@@ -4,39 +4,53 @@
 DyomRaceCourse = {}
 local K = DyomRaceCourse
 
+local function distance(a,b)
+    return math.sqrt((b[1]-a[1])^2 + (b[2]-a[2])^2 + (b[3]-a[3])^2)
+end
+
 -- the recorded positions {x,y,z}, or nil
 function K.points(o)
     local data = o and o.routeRec
     if type(data) ~= "string" or data == "" then return nil end
-    local points = {}
-    if DyomTrainRide and DyomTrainRide.isRide(data) then
-        local ride = DyomTrainRide.decode(data)
-        if not ride then return nil end
-        for i, f in ipairs(ride.frames) do points[i] = {f[4], f[5], f[6]} end
-        return points, true
-    end
-    local decoded = DyomCarrec and DyomCarrec.decode(data)
+    local train = DyomTrainRide and DyomTrainRide.isRide(data) or false
+    local codec = train and DyomTrainRide or DyomCarrec
+    local decoded = codec and codec.decode(data)
     if not decoded or not decoded.frames or #decoded.frames < 2 then return nil end
-    for i, f in ipairs(decoded.frames) do points[i] = {f[2], f[3], f[4]} end
-    return points, false
+    local points, offset = {}, train and 4 or 2
+    -- Bound interpolation even for recordings that jump across the map on every frame.
+    local remaining = math.max(10,tonumber(o.raceSpacing) or 60)*4096
+    for i, f in ipairs(decoded.frames) do
+        points[i] = {f[offset], f[offset+1], f[offset+2]}
+        if i > 1 then
+            remaining = remaining - distance(points[i-1],points[i])
+            if remaining < 0 then
+                return nil,false,"Course too long for this spacing. Increase the checkpoint spacing or shorten the recording."
+            end
+        end
+    end
+    return points, train
 end
 
--- the checkpoints of one lap along the recording
+-- Interpolate every gate along the recorded line. Carry the remaining
+-- distance around bends instead of rounding every gate up to the next frame.
 function K.lap(points, spacing)
-    local lap, run = {}, 0
+    local lap = {}
     spacing = math.max(10, tonumber(spacing) or 60)
+    local nextGate = spacing
     for i = 2, #points do
         local a, b = points[i - 1], points[i]
-        run = run + math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2 + (b[3] - a[3]) ^ 2)
-        if run >= spacing then
-            lap[#lap + 1] = {b[1], b[2], b[3]}
-            run = 0
+        local length = distance(a,b)
+        while nextGate <= length do
+            local t = nextGate / length
+            lap[#lap+1] = {a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t, a[3]+(b[3]-a[3])*t}
+            nextGate = nextGate + spacing
         end
+        nextGate = nextGate - length
     end
     local last = points[#points]
     local previous = lap[#lap]
     -- the finish is the end of the recording (a checkpoint just before it makes way)
-    if previous and (previous[1] - last[1]) ^ 2 + (previous[2] - last[2]) ^ 2 < (spacing * 0.4) ^ 2 then lap[#lap] = nil end
+    if previous and distance(previous,last) < spacing * 0.4 then lap[#lap] = nil end
     lap[#lap + 1] = {last[1], last[2], last[3]}
     return lap
 end

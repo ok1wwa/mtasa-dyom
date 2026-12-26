@@ -763,20 +763,39 @@ function D.clothing(value)
     return list
 end
 
--- Check both the current position and the segment travelled since the last
--- sample. Gaps over one second or speeds above 90 m/s can be teleports.
-function D.crossedMarker(last,sample,cx0,cy0,radius,low,high)
+-- First entry into the checkpoint cylinder. Clip the segment against the
+-- horizontal circle and the height interval, including sloped approaches.
+-- Gaps over one second or jumps over 90 m/s only test the new position.
+function D.markerEntry(last,sample,cx,cy,radius,low,high)
     local x,y,z,now = unpack(sample)
-    if getDistanceBetweenPoints2D(x,y,cx0,cy0) <= radius and z >= low and z <= high then return true end
-    if not last or now - last[4] > 1000 or now <= last[4] then return false end
-    local dx,dy,dz = x-last[1], y-last[2], z-last[3]
-    local length2 = dx*dx + dy*dy
-    local reach = 90 * (now - last[4]) / 1000
-    if length2 == 0 or length2 > reach*reach then return false end
-    -- the point of that line nearest to the checkpoint's centre
-    local k = math.max(0, math.min(1, ((cx0-last[1])*dx + (cy0-last[2])*dy) / length2))
-    local cx, cy, cz = last[1]+dx*k, last[2]+dy*k, last[3]+dz*k
-    return getDistanceBetweenPoints2D(cx,cy,cx0,cy0) <= radius and cz >= low and cz <= high
+    local inside = z >= low and z <= high and (x-cx)^2+(y-cy)^2 <= radius^2
+    local dt = last and now-last[4]
+    if not dt or dt <= 0 or dt > 1000 then return inside and now or nil end
+    local dx,dy,dz = x-last[1],y-last[2],z-last[3]
+    local length2 = dx*dx+dy*dy
+    if length2+dz*dz > (90*dt/1000)^2 then return inside and now or nil end
+    local first,final = 0,1
+    if dz ~= 0 then
+        local a,b = (low-last[3])/dz,(high-last[3])/dz
+        first,final = math.max(0,math.min(a,b)),math.min(1,math.max(a,b))
+        if first > final then return end
+    elseif z < low or z > high then return end
+    local ox,oy = last[1]-cx,last[2]-cy
+    local c = ox*ox+oy*oy-radius*radius
+    if length2 > 0 then
+        local dot = ox*dx+oy*dy
+        local discriminant = dot*dot-length2*c
+        if discriminant < 0 then return end
+        local root = math.sqrt(discriminant)
+        first = math.max(first,(-dot-root)/length2)
+        final = math.min(final,(-dot+root)/length2)
+        if first > final then return end
+    elseif c > 0 then return end
+    return last[4]+dt*first
+end
+
+function D.crossedMarker(...)
+    return D.markerEntry(...) ~= nil
 end
 
 function D.inStage(row, index)
@@ -960,26 +979,94 @@ function D.placeTrailer(truck,trailer,model,length,height)
     setElementPosition(trailer,x+math.sin(rad)*length,y-math.cos(rad)*length,z+(height or 0))
 end
 
--- A truck can be reused after the previous trailer disappears.
+-- A truck or rail vehicle can be reused after the previous trailer disappears.
 function D.checkTrailer(vehicles, index, row)
-    local id = row.trailerAttach or 0
-    if id == 0 then return true end
-    local truck, compatible = vehicles[id], D.trailerTows[row.model]
-    if not truck or id == index or not compatible or not compatible[truck.model] then
-        return false, ("Choose a compatible towing vehicle for trailer #%d."):format(index)
+    local train = D.isTrain(row.model)
+    local key = train and "trainAttach" or "trailerAttach"
+    local id = row[key] or 0
+    if train and (row.trailerAttach or 0)>0 then
+        return false, ("Train #%d cannot be attached as a road trailer."):format(index)
     end
-    local first = math.max(row.spawn or 0, truck.spawn or 0)
+    if id == 0 then return true end
+    local front = vehicles[id]
+    if train then
+        if not front or not D.isTrain(front.model) or index==id then
+            return false, ("Choose another rail vehicle in front of train #%d."):format(index)
+        end
+        local seen = {[index]=true}
+        local nextId = id
+        while vehicles[nextId] and D.isTrain(vehicles[nextId].model) do
+            if seen[nextId] then return false, "Train attachments cannot form a loop." end
+            seen[nextId] = true
+            nextId = vehicles[nextId].trainAttach
+        end
+    else
+        local compatible = D.trailerTows[row.model]
+        if not front or id == index or not compatible or not compatible[front.model] then
+            return false, ("Choose a compatible towing vehicle for trailer #%d."):format(index)
+        end
+    end
+    local first = math.max(row.spawn or 0, front.spawn or 0)
     local function last(v) return (v.hide or 0)>0 and v.hide or math.huge end
-    local finish = math.min(last(row), last(truck))
-    if first > finish or (row.interior or 0) ~= (truck.interior or 0) then
-        return false, ("Trailer #%d and vehicle #%d must appear together in the same interior."):format(index,id)
+    local finish = math.min(last(row), last(front))
+    if first > finish or (row.interior or 0) ~= (front.interior or 0) then
+        return false, ("Vehicles #%d and #%d must appear together in the same interior."):format(index,id)
     end
     for other,v in ipairs(vehicles) do
-        if other ~= index and v.trailerAttach == id and (v.spawn or 0) <= finish and last(v) >= first then
-            return false, ("Vehicle #%d cannot tow trailers #%d and #%d at once."):format(id,index,other)
+        if other ~= index and v[key] == id and D.isTrain(v.model)==train and (v.spawn or 0) <= finish and last(v) >= first then
+            return false, ("Vehicle #%d cannot tow vehicles #%d and #%d at once."):format(id,index,other)
         end
     end
     return true
+end
+
+-- Can enough expired pick-ups be missing to block this objective?
+-- A previous collection of K out of N allows at most N-K omissions in
+-- its set. Search for a single choice of omissions satisfying *all* sets,
+-- since overlapping objectives may guarantee more than any set alone.
+local function canMissPickups(collections,expired,needed)
+    if needed>#expired then return false end
+    local limits,budget={},0
+    for _,id in ipairs(expired) do limits[id]={} end
+    for _,previous in ipairs(collections) do
+        local limit={left=#previous.ids-previous.needed}
+        local overlap=0
+        for _,id in ipairs(previous.ids) do
+            if limits[id] then overlap=overlap+1 end
+        end
+        if limit.left+#expired-overlap<needed then return false end
+        if limit.left<overlap then
+            budget=budget+limit.left
+            for _,id in ipairs(previous.ids) do
+                local list=limits[id]
+                if list then list[#list+1]=limit end
+            end
+        end
+    end
+    -- Each omission spends one unit in every set containing that ID.
+    -- If even the cheapest choices exceed the total, skip the search.
+    table.sort(expired,function(a,b) return #limits[a]<#limits[b] end)
+    for i=1,needed do budget=budget-#limits[expired[i]] end
+    if budget<0 then return false end
+    -- At most 20 editor pick-ups. Legacy collections require all IDs.
+    local function choose(first,count)
+        for i=first,#expired-count+1 do
+            local list=limits[expired[i]]
+            local allowed=true
+            for _,limit in ipairs(list) do
+                if limit.left==0 then allowed=false; break end
+            end
+            if allowed then
+                if count==1 then return true end
+                for _,limit in ipairs(list) do limit.left=limit.left-1 end
+                if choose(i+1,count-1) then return true end
+                for _,limit in ipairs(list) do limit.left=limit.left+1 end
+                if #list==0 then return false end
+            end
+        end
+        return false
+    end
+    return choose(1,needed)
 end
 
 function D.checkMission(m)
@@ -1160,7 +1247,9 @@ function D.checkMission(m)
             if not path or #path < 1 then return invalid("Place the route waypoints (Place waypoints button).") end
         end
         if o.type == "race" then
-            if not (DyomRaceCourse and DyomRaceCourse.points(o)) then return invalid("Record the race course (Record course button).") end
+            if not DyomRaceCourse then return invalid("The race module is unavailable.") end
+            local points,_,courseError = DyomRaceCourse.points(o)
+            if not points then return invalid(courseError or "Record the race course (Record course button).") end
             local rivals = D.ids(o.rivals or "",math.max(100,#m.peds))
             if not rivals then return invalid("Use rival actor numbers separated by commas.") end
             for _,id in ipairs(rivals) do
@@ -1201,50 +1290,25 @@ function D.checkMission(m)
         if o.pickups then
             local ids = D.ids(o.pickups,math.max(20,#m.pickups))
             if not ids or (#ids == 0 and o.type == "collectSet") then return invalid("Enter pick-up numbers separated by commas.") end
-            local hidden,available={},0
+            local eligible,expired={},{}
             local needed=o.type=="collectSet" and (o.needed or 0)>0 and math.min(o.needed,#ids) or #ids
             for _, id in ipairs(ids) do
-                local carrier = m.peds[carriers[id]]
+                local pickup,carrier = m.pickups[id],m.peds[carriers[id]]
+                if not pickup then return invalid("A pick-up does not exist.") end
+                -- A future spawn (or protected carrier) cannot count as a
+                -- choice now, even when it will be available later.
                 if carrier and (carrier.spawn > i or (carrier.survive or 0) >= i) then
-                    return invalid(("Actor #%d cannot drop pick-up #%d yet."):format(carriers[id],id))
+                    if needed==#ids then return invalid(("Actor #%d cannot drop pick-up #%d yet."):format(carriers[id],id)) end
+                elseif pickup.spawn<=i then
+                    eligible[#eligible+1]=id
+                    if not D.inStage(pickup,i) then expired[#expired+1]=id end
                 end
-                if not m.pickups[id] then return invalid("A pick-up does not exist.") end
-                if D.inStage(m.pickups[id],i) then available=available+1 else hidden[id]=true end
             end
-            -- Count only guarantees. Requiring one of A/B twice is safe even if
-            -- both disappear. Requiring A alone the second time is not.
-            if available<needed then
-                local guaranteed={}
-                -- Process compulsory items first, then count the minimum
-                -- contribution of each optional set outside earlier sets.
-                for _,previous in ipairs(collections) do
-                    if previous.needed==#previous.ids then
-                        for _,id in ipairs(previous.ids) do
-                            if hidden[id] and not guaranteed[id] then
-                                guaranteed[id]=true
-                                available=available+1
-                            end
-                        end
-                    end
-                end
-                local base,best=available,available
-                local counted={}
-                for _,previous in ipairs(collections) do
-                    local minimum,overlap=previous.needed,0
-                    for _,id in ipairs(previous.ids) do
-                        if not hidden[id] or guaranteed[id] then minimum=minimum-1
-                        elseif counted[id] then overlap=overlap+1 end
-                    end
-                    best=math.max(best,base+minimum)
-                    if minimum>overlap then
-                        available=available+minimum-overlap
-                        for _,id in ipairs(previous.ids) do counted[id]=true end
-                    end
-                end
-                available=math.max(available,best)
-                if available<needed then return invalid("A required pick-up may disappear before this stage.") end
+            if #eligible<needed then return invalid("Too few pick-ups can appear by this stage.") end
+            if canMissPickups(collections,expired,#eligible-needed+1) then
+                return invalid("A required pick-up may disappear before this stage.")
             end
-            if #ids>0 then collections[#collections+1]={ids=ids,needed=needed} end
+            if #eligible>0 then collections[#collections+1]={ids=eligible,needed=needed} end
         end
         if o.minimum and o.maximum <= o.minimum then return invalid("Maximum distance must exceed minimum distance.") end
         if (o.type == "animation" or o.type == "actorAnimation") and (o.block == "" or o.anim == "") then

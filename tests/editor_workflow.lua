@@ -21,6 +21,21 @@ assert(W.checkTrailerChange(m.vehicles,2,{model=514}))
 assert(W.reorder(m,"vehicles",{2,1,3}) and m.vehicles[3].trailerAttach==1)
 assert(not W.splice(m,"vehicles",1,{}, {[1]=true}))
 m=mission()
+m.vehicles={{model=537},{model=411},{model=569,trainAttach=1},{model=570,trainAttach=3}}
+assert(W.reorder(m,"vehicles",{2,1,3,4}) and m.vehicles[3].trainAttach==2)
+assert(not W.splice(m,"vehicles",2,{}, {[2]=true}))
+assert(W.splice(m,"vehicles",2,{{model=411}},{}) and m.vehicles[4].trainAttach==3 and m.vehicles[5].trainAttach==4)
+assert(W.checkTrailerChange(m.vehicles,3,{model=538}))
+assert(not W.checkTrailerChange(m.vehicles,3,{model=411}))
+assert(not W.checkTrailerChange(m.vehicles,3,{trainAttach=5}),"cycle")
+assert(not W.checkTrailerChange(m.vehicles,4,{trainAttach=4}),"self-link")
+assert(not W.checkTrailerChange(m.vehicles,4,{trainAttach=6}),"missing train")
+assert(not W.checkTrailerChange(m.vehicles,5,{trainAttach=3}),"two cars behind one engine")
+assert(not W.checkTrailerChange(m.vehicles,5,{interior=1}))
+m.vehicles[4].hide=1
+assert(W.checkTrailerChange(m.vehicles,5,{spawn=2,trainAttach=3}),"reuse after previous carriage disappears")
+assert(not W.checkTrailerChange(m.vehicles,5,{spawn=2}),"unavailable leader")
+m=mission()
 m.peds={{dropPickup=2}}
 m.pickups={{},{}}
 assert(W.reorder(m,"pickups",{2,1}) and m.peds[1].dropPickup==1)

@@ -320,7 +320,7 @@ local function spawnObjectEntry(s, id, spec, noMove)
     return entry
 end
 
-local function updateObjectStage(s, stageIdx)
+local function updateObjectStage(s, stageIdx, previous)
     if not s or not s.objectSpecs then return end
     for id, spec in ipairs(s.objectSpecs) do
         local entry = s.objects[id]
@@ -332,7 +332,8 @@ local function updateObjectStage(s, stageIdx)
                 if isElement(entry.el) then destroyElement(entry.el) end
                 s.objects[id] = nil
             end
-        elseif spec.spawn == stageIdx and not entry then
+        -- Play from selected can jump from stage zero straight to a later stage.
+        elseif not entry and (spec.spawn == stageIdx or (previous and spec.spawn > previous and spec.spawn < stageIdx)) then
             spawnObjectEntry(s, id, spec)
         end
     end
@@ -708,9 +709,10 @@ O._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
         end
         local idx = tonumber(a3)
         if not idx then return end
+        local previous = s.idx
         s.idx = idx
         clearCurrentObjective(s)
-        updateObjectStage(s, idx)
+        updateObjectStage(s, idx, previous)
         local o = s.m and s.m.objectives and s.m.objectives[idx]
         if o and O.OBJECTIVE_TYPES[o.type] then
             beginObjectObjective(s, idx, o)

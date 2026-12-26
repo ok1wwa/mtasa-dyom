@@ -131,6 +131,12 @@ check(2000,12,65)
 check(3000,18,52.5)
 check(4500,24,40)
 dyomStopCutscene()
+-- A late co-op join starts on the current frame of the original path.
+clean.elapsed=2000
+events["dyom:cutscene"](clean,nil,localPlayer)
+check(4500,12,65)
+dyomStopCutscene()
+clean.elapsed=nil
 clean.smooth=true
 assert(dyomStartCutscene(clean,nil,{preview=true}))
 check(5000,1.875,69.21875)

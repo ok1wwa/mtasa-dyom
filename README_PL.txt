@@ -24,6 +24,20 @@ Zmiany w 0.9.8
 - Po ponownym dołączeniu wracają informacje o zadaniach równoległych,
   obiektach, wyścigu i przedmiotach. Zakończona trasa nie blokuje sterowania.
   Gra zalicza też szybkie przejazdy przez metę między odczytami pozycji.
+- Import DAT pomija rezerwacje miejsc niewidocznych aktorów. Kolejni
+  kierowcy tego samego samochodu zachowują własne trasy i pościgi.
+  Przy chwilowym błędzie gra ponawia próbę posadzenia NPC co 250 ms
+  przez sekundę. Pasażer z akcją Leave car nie przejmuje kierownicy.
+- Po powrocie do misji gracz zachowuje zaliczony punkt, zebrane przedmioty
+  i czas ich odnowienia. Jeśli drużyna wykonała zbiórkę pod jego nieobecność,
+  po zniknięciu przedmiotu gra zalicza wymaganie bez przyznawania nagrody.
+  Powrót w trakcie przerywnika przywraca bieżące ujęcie, napisy i dźwięk.
+- Edytor zachowuje połączenia przyczep i wagonów kopiowanych razem z pojazdem
+  ciągnącym. Sprawdza też nakładające się grupy przedmiotów do zebrania.
+- Kolejność na mecie zależy od chwili przekroczenia linii między odczytami.
+  Postój na mecie nie zalicza kolejnych okrążeń. Gra uwzględnia nachylenie
+  trasy i odstępy między bramkami, także na zakrętach. Opóźnione wczytanie
+  kierowcy nie zatrzymuje nagrania Carrec pozostałym graczom.
 - Serwer sprawdza rozmiar gotowego mission.json przed zapisem i kopiowaniem.
   Jeśli plik przekracza 1 MiB, skróć nagrania lub zmniejsz misję. Poprzedni
   zapis pozostaje dostępny. Zasoby w osobnych plikach mają własne limity.
@@ -211,8 +225,11 @@ Narzędzia twórcy
   i przywołać jeden pojazd tymczasowy. Znika on przed testem i po wyjściu.
 - Diagnostyka pokazuje identyfikatory, trasy, strefy i współrzędne.
   W teście możesz pominąć cel lub uruchomić test od bieżącego celu.
-  Restart korzysta z mechanizmu Play from selected i nie odtwarza całej
-  historii misji ani przedmiotów zdobytych we wcześniejszych etapach.
+  Restart i Play from selected odtwarzają aktywne obiekty, modyfikacje aut,
+  pogodę, porę dnia, ustawienia policji, przedmioty misji i wymagane zbiórki.
+  Przy wyborze z grupy test przyjmuje pierwsze dostępne numery z listy.
+  Pominięte zbiórki nie dodają zdrowia, broni ani pieniędzy. Test nie
+  odtwarza wcześniejszych walk ani animacji.
 - Otwórz F2 i przeciągnij okno za tytuł lewym przyciskiem myszy. Jeśli masz
   włączony panel diagnostyczny, możesz osobno przeciągnąć pasek z XYZ.
   Esc anuluje przesuwanie. Położenie zapisuje się lokalnie dla danego

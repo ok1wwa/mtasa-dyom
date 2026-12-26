@@ -559,6 +559,28 @@ local function cleanupSession(host)
     end
 end
 
+function W.applyObjective(host,o)
+    local s = sessions[host]
+    if not s then return end
+    if o.type == "setWantedLevel" then
+        s.disabled = false
+        local stars, minStars, maxStars = W.starRange(o)
+        s.minStars, s.maxStars = minStars, maxStars
+        setWantedStars(s, stars, o.lockWanted == true)
+    elseif o.type == "clearWantedLevel" then
+        s.locked = false
+        s.minStars = 0
+        s.maxStars = 6
+        setWantedStars(s, 0, false)
+    elseif o.type == "disableWantedLevel" then
+        s.disabled = true
+        s.locked = false
+        s.minStars = 0
+        s.maxStars = 6
+        setWantedStars(s, 0, false)
+    end
+end
+
 W._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
     if eventName == "dyom:started" then
         local host = isElement(a1) and a1 or extractHost(sendTo)
@@ -607,24 +629,7 @@ W._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
         local o = idx and s.m and s.m.objectives and s.m.objectives[idx]
         if not o or not W.OBJECTIVE_TYPES[o.type] then return end
 
-        if o.type == "setWantedLevel" then
-            s.disabled = false
-            local stars, minStars, maxStars = W.starRange(o)
-            s.minStars, s.maxStars = minStars, maxStars
-            setWantedStars(s, stars, o.lockWanted == true)
-        elseif o.type == "clearWantedLevel" then
-            s.locked = false
-            s.minStars = 0
-            s.maxStars = 6
-            setWantedStars(s, 0, false)
-        elseif o.type == "disableWantedLevel" then
-            s.disabled = true
-            s.locked = false
-            s.minStars = 0
-            s.maxStars = 6
-            setWantedStars(s, 0, false)
-        end
-
+        W.applyObjective(host,o)
         if s.run.idx==idx then DyomCore.finishStage(s.run,idx,150) end
 
     elseif eventName == "dyom:partnerJoined" then

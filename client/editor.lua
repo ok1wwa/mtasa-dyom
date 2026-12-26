@@ -1241,6 +1241,7 @@ local function editEntity(group,index,title)
     local function apply(values)
         if group == "vehicles" then
             if not D.trailerTows[values.model] then values.trailerAttach=0 end
+            if not D.isTrain(values.model) then values.trainAttach=0 end
             local valid,err=W.checkTrailerChange(M.vehicles,index,values)
             if not valid then return false,err end
             local ok, reason = DyomTrunk.validate(values)
@@ -2112,15 +2113,17 @@ local function captureRows(group,ids)
             captured[#captured+1]=copy
         end
     end
-    return captured
+    return captured,group=="vehicles" and W.captureVehicleLinks(captured,ids)
 end
 
 local function copyRows(group,ids,cut)
-    local captured = captureRows(group,ids)
+    local captured,links = captureRows(group,ids)
     if not captured then return end
     if #captured == 0 then return say("Select a row first.") end
-    if cut and not removeRows(group,ids) then return end
-    clipboard = {group=group,rows=captured,cut=cut}
+    -- Let the removal splice renumber external links in the new clipboard.
+    local previous=clipboard
+    clipboard = {group=group,rows=captured,cut=cut,links=links}
+    if cut and not removeRows(group,ids) then clipboard=previous; return end
     say(("%s %d row(s) from %s."):format(cut and "Cut" or "Copied",#captured,W.labels[group]))
 end
 
@@ -2147,15 +2150,17 @@ local function prepareObjectiveCopies(rows)
     return true
 end
 
-local function insertCopies(group,anchor,rows,verb)
+local function insertCopies(group,anchor,rows,verb,links)
     if #rows == 0 then return say("Select a row first.") end
     syncMeta()
     record()
     if group == "objectives" and not prepareObjectiveCopies(rows) then
         return say("No free mission item ID is available.")
     end
-    local detached,removedDrop
-    if group == "peds" then
+    local detached,removedDrop,unhitched
+    if group == "vehicles" then
+        unhitched=W.prepareVehicleCopies(M.vehicles,anchor,rows,links)
+    elseif group == "peds" then
         for _,copy in ipairs(rows) do
             if W.pickupCarrier(M.peds,copy.dropPickup) then
                 copy.dropPickup,removedDrop=0,true
@@ -2184,6 +2189,7 @@ local function insertCopies(group,anchor,rows,verb)
     end
     local location = anchor > 0 and ("below ID %d"):format(anchor) or "into the empty list"
     say(("%s %d row(s) %s."):format(verb,#ids,location))
+    if unhitched then say("A copied vehicle starts detached. Select the towing vehicle as well to copy the link.") end
     if detached then say("A copied actor starts on foot because its vehicle seat is already occupied.") end
     if removedDrop then say("The original actor keeps the pick-up. Choose another one for the copy.") end
     return true
@@ -2193,13 +2199,13 @@ local function pasteRows(group,anchor)
     if not clipboard then return say("The mission clipboard is empty.") end
     if clipboard.group ~= group then return say("Paste into the matching mission tab.") end
     local cut = clipboard.cut
-    if insertCopies(group,anchor,W.copy(clipboard.rows),"Pasted") and cut then clipboard = nil end
+    if insertCopies(group,anchor,W.copy(clipboard.rows),"Pasted",clipboard.links) and cut then clipboard = nil end
 end
 
 local function duplicateRows(group,ids,verb)
     if #ids == 0 then return say("Select a row first.") end
-    local captured=captureRows(group,ids)
-    if captured then insertCopies(group,ids[#ids],captured,verb) end
+    local captured,links=captureRows(group,ids)
+    if captured then insertCopies(group,ids[#ids],captured,verb,links) end
 end
 
 local function cloneSelected(group)

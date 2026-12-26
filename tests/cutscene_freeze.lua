@@ -7,6 +7,8 @@ local function cut(from, to)
     return src:sub(a, b - 1)
 end
 local chunk = "local running, HOST_PARK_RANGE = ...\n"
+    .. "local DyomCore = {}\n"
+    .. cut("function DyomCore.warpPlayer", "local function seatGuests")
     .. cut("local HOST_PARK_RANGE", "local function returnParkedGuests")
     .. cut("local function releaseCutsceneMotion", "local function failForActor")
     .. "\nreturn parkHostAtCamera, returnHost, stopCutsceneMotion, releaseCutsceneMotion"

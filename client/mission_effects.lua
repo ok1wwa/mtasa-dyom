@@ -71,16 +71,16 @@ local explosive = {[16]=true,[35]=true,[36]=true,[39]=true,[51]=true}
 
 addEventHandler("dyom:started",resourceRoot,function()
     clearPersonalPickups()
-    active,photo,tail = true,nil,nil
+    active,photo,tail,dialogue = true,nil,nil,nil
 end)
 
 addEventHandler("dyom:objective",resourceRoot,function()
-    tail,photo = nil,nil
+    tail,photo,dialogue = nil,nil,nil
 end)
 
 local function clear()
     clearPersonalPickups()
-    active,photo,tail = nil,nil,nil
+    active,photo,tail,dialogue = nil,nil,nil,nil
 end
 addEventHandler("dyom:ended",resourceRoot,clear)
 addEventHandler("dyom:banner",resourceRoot,clear)

@@ -112,8 +112,9 @@ function setMarkerIcon(m, icon) m.icon = icon end
 function isElement(e) return type(e) == "table" and not e.dead end
 function destroyElement(e) e.dead = true end
 function getElementType(e) return e.kind end
-function getElementInterior() return 0 end
-function getTickCount() return 1000 end
+function getElementInterior(e) return e.interior or 0 end
+local now=1000
+function getTickCount() return now end
 function getDistanceBetweenPoints2D(x,y,a,b) return math.sqrt((x-a)^2+(y-b)^2) end
 function getPedOccupiedVehicle(p) return p.car end
 function getVehicleOccupant(car) return car.driver end
@@ -123,7 +124,8 @@ function isElementFrozen(e) return frozen[e] end
 function setElementFrozen(e, on) frozen[e] = on or nil end
 DyomCore.setVehicleRoute = function(_, car, route) routes[car] = route; return true end
 DyomCore.eachParticipant = function(session, fn) fn(session.player) end
-local function race(place)
+local function race(place,laps,length,spacing,id)
+    id=id or 1
     events, monitors, made, routes, failed, advanced = {}, {}, {}, {}, nil, 0
     local player = {kind="player", x=0, y=-5, z=0}
     local car = {kind="vehicle", x=0, y=-5, z=0, driver=player}
@@ -132,8 +134,11 @@ local function race(place)
     local rivalCar = {kind="vehicle", x=5, y=-5, z=0, driver=rival}
     rival.car = rivalCar
     local row = {model=411, drivePath="rec", routeRec="cr1|..."}
-    local session = {player=player, peds={rival}, vehs={rivalCar}, m={vehicles={row}}, idx=4, objTimers={}}
-    local o = {type="race", routeRec=recording(100), raceSpacing=50, rivals="1", laps=1, racePlace=place, raceCountdown=3, size=8}
+    local actors={}
+    for i=1,id do actors[i]={} end
+    if id > 100 then row.drivePath=nil end
+    local session = {player=player, peds={[id]=rival}, vehs={rivalCar}, m={peds=actors,vehicles={row}}, idx=4, objTimers={}}
+    local o = {type="race", routeRec=recording(length or 100), raceSpacing=spacing or 50, rivals=tostring(id), laps=laps or 1, racePlace=place, raceCountdown=3, size=8}
     DyomObjectiveKinds.race(session, o, player, function(e) return e end)
     return session, o, player, car, rival, rivalCar
 end
@@ -165,4 +170,66 @@ rival.car = nil                                     -- the rival is out of the r
 car.y = 50; tick(); car.y = 100
 assert(tick() == true and not failed)
 player.car = nil; car.driver = nil
+local spaced=DyomRaceCourse.lap({{0,0,0},{0,30,0},{145,30,0}},50)
+assert(#spaced==4 and spaced[1][1]==20 and spaced[2][1]==70 and spaced[3][1]==120 and spaced[4][1]==145,
+    "sparse frames keep the configured spacing, including around bends")
+assert(not DyomRace.beyond(0,95,100,{0,50,0},{0,100,0}),"a different level does not pass the gate")
+session, o, player, car, rival, rivalCar = race(1)
+tick=monitors[1]
+rivalCar.driver=player
+rivalCar.y=100
+car.y=50
+assert(not tick() and not failed and events[#events].args[1].racers==1,"a rival in a passenger seat cannot race")
+
+session, o, player, car, rival, rivalCar = race(1)
+tick=monitors[1]
+car.y,rivalCar.x,rivalCar.y=50,0,55
+tick()
+assert(events[#events].args[1].place==2,"standings use distance to the new gate")
+car.y,rivalCar.y=90,90
+now=now+1000
+tick()
+car.y,rivalCar.y=105,95
+now=now+200
+assert(tick() and not failed,"first over the line wins even if both finish on the same tick")
+
+session, o, player, car, rival, rivalCar = race(1,2,20)
+tick=monitors[1]
+car.y,rivalCar.y=20,20
+assert(not tick() and not failed)
+assert(not tick() and not failed,"parking on a one-checkpoint finish must not earn extra laps")
+car.y=0
+tick()
+car.y=20
+assert(tick() and not failed,"returning to the finish completes the next lap")
+session, o, player, car, rival, rivalCar = race(1,2,40,20)
+tick=monitors[1]
+rivalCar.x,rivalCar.y=0,40
+assert(not tick() and not failed,"a rival cannot take two laps through overlapping gates")
+assert(not tick() and not failed,"a stationary rival must leave the finish before scoring again")
+rivalCar.y=20
+tick()
+rivalCar.y=40
+assert(not tick() and failed=="You lost the race.","an actual second lap counts")
+session, o, player, car, rival, rivalCar = race(1,1,100,50,101)
+assert(routes[rivalCar] and routes[rivalCar].routeRec,"high actor IDs and Carrec without a waypoint path")
+tick=monitors[1]
+car.y=50
+tick()
+player.car=nil
+tick()
+player.car=car
+car.y=100
+assert(tick() and not failed,"returning to the car resumes at the next checkpoint")
+
+-- Reversing along a track and passing the same gate on the way back is valid.
+local frames={{0,-0.5,100,0,100,0},{5000,-0.5,0,0,0,0},{10000,0.5,100,0,100,0}}
+course,lap=DyomRace.course({routeRec=DyomTrainRide.encode(false,frames),raceSpacing=50,laps=9})
+assert(lap==4 and #course==36 and course[1][2]==50 and course[2][2]==0 and course[3][2]==50 and course[36][2]==100)
+local jumps={}
+for i=0,10 do jumps[#jumps+1]={i*200,0.5,0,0,(i%2==0 and 8000 or -8000),0} end
+local tooLong={type="race",routeRec=DyomTrainRide.encode(false,jumps),raceSpacing=20,laps=9}
+assert(not DyomRace.course(tooLong),"malformed jumps cannot create an unbounded course")
+local ok,why=D.checkMission({objectives={tooLong},peds={},vehicles={},pickups={}})
+assert(not ok and why:find("spacing",1,true))
 print("Race: course, standings, countdown, checkpoints, winning and losing.")

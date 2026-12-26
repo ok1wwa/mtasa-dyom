@@ -33,7 +33,10 @@ function getVehicleType() return "Automobile" end
 function getElementData() return nil end
 function getElementVelocity() return 0,0,0 end
 setVehicleEngineState,setElementVelocity=noop,noop
+local synced={}
+function getElementSyncer() return false end
 function triggerClientEvent(audience,name,_,car,x,y,z)
+    if name=="dyom:carrecStart" and audience==guest then synced[#synced+1]=y.elapsed end
     if name~="dyom:carrecShot" then return end
     assert(#audience==2 and audience[1]==host and audience[2]==guest)
     assert(car==tank and x==0 and z==2)
@@ -52,6 +55,12 @@ now=660; tick()
 assert(#shots==3 and shots[2]==30 and shots[3]==20 and hits==3)
 local saved=assert(C.capturePlayback(tank))
 assert(saved.elapsed==1320 and saved.routeLoop and saved.routeScale==200 and saved.shotIndex==2)
+guest.dim=2
+timers[250]()
+guest.dim=1
+timers[250]()
+timers[250]()
+assert(#synced==1 and synced[1]==1320,"a returning viewer resumes once, with the full loop clock")
 C.stopPlayback(tank,false,false)
 now=900
 assert(C.startPlayback(tank,saved))
@@ -69,6 +78,8 @@ assert(C.startPlayback(tank,route))
 tank[0]=host
 now=1900; tick()
 assert(#shots==5)
+timers[250]()
+assert(not C.capturePlayback(tank),"the server ends playback when a player takes over")
 
 -- Exercise a viewer, including the last blast arriving after local completion.
 localPlayer=host
@@ -90,7 +101,19 @@ function createExplosion(x,y,z,kind)
     blasts=blasts+1
 end
 dofile("client/vehicle_routes.lua")
-events["dyom:carrecStart"](tank,raw,{elapsed=150})
+local stops=0
+function isElementSyncer() return true end
+function triggerServerEvent() stops=stops+1 end
+yaw,pitch=nil,nil
+tank[0]=nil -- vehicle streamed before its driver
+events["dyom:carrecStart"](tank,raw,{elapsed=100})
+events.onClientPreRender(16)
+assert(stops==0 and not yaw,"a missing local occupant cannot cancel a route")
+tank[0]=host
+events.onClientPreRender(16)
+assert(not yaw,"do not move a human driver's vehicle")
+tank[0]=driver
+now=now+50
 events.onClientPreRender(16)
 assert(math.abs(math.abs(yaw)-math.pi)<0.001 and pitch==0)
 now=now+850

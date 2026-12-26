@@ -331,15 +331,6 @@ addEventHandler("onVehicleStartEnter", root, function()
     end
 end)
 
--- Client notifies server when the driver died, was jacked, or vehicle finished/wrecked
-addEvent("dyom:carrecClientStop", true)
-DyomGame.on("dyom:carrecClientStop", resourceRoot, function(vehicle, brake)
-    if source ~= resourceRoot or not client or not isElement(vehicle) then return end
-    if not activePlaybacks[vehicle] then return end
-    if getElementSyncer(vehicle) ~= client or getElementDimension(client) ~= getElementDimension(vehicle) then return end
-    C.stopPlayback(vehicle, brake == true, true)
-end)
-
 -- Shots are discrete events on the unwrapped playback clock. Neither
 -- rendering a frame twice nor adding a co-op viewer can replay an impact.
 local function playShots(vehicle, pb, elapsed)
@@ -426,23 +417,27 @@ setTimer(function()
                 else
                     local sampleT = pb.loop and (elapsed % dur) or elapsed
 
-                    -- Catch any co-op player who entered the mission dimension right after spawn
-                    local aud = dimensionPlayers(getElementDimension(vehicle))
-                    for _, p in ipairs(aud) do
+                    -- A player who leaves clears local playback and needs a fresh
+                    -- timeline when returning, even with the same player element.
+                    local audience = {}
+                    for _, p in ipairs(dimensionPlayers(getElementDimension(vehicle))) do
+                        audience[p] = true
                         if not pb.sentTo[p] then
-                            pb.sentTo[p] = true
                             triggerClientEvent(p, "dyom:carrecStart", resourceRoot, vehicle, pb.raw, {
                                 loop = pb.loop,
                                 scale = pb.scale,
                                 groundRoute = pb.groundRoute,
-                                elapsed = sampleT,
+                                elapsed = elapsed,
                             })
                         end
                     end
 
+                    pb.sentTo = audience
+
                     -- Advance authoritative position when streamed out from all players
                     local syncer = getElementSyncer(vehicle)
-                    local loaded = isElement(syncer) and getElementInterior(syncer) == getElementInterior(vehicle)
+                    local loaded = isElement(syncer) and getElementDimension(syncer) == getElementDimension(vehicle)
+                        and getElementInterior(syncer) == getElementInterior(vehicle)
                     if loaded then
                         local x,y,z = getElementPosition(syncer)
                         loaded = getDistanceBetweenPoints3D(x,y,z,getElementPosition(vehicle)) <= 150

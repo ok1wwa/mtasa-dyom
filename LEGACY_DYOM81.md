@@ -50,7 +50,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | -4 enter car / -6 sit in car | Nearest eligible car within 999 m in the same interior. Actors approach the door for -4 and start seated for -6 | Done |
 | -4/-6 driver route (distance -500 to -3500 → 72 / 108 / 144 km/h) | Road vehicles and boats follow the DYOM points. Aircraft use a Carrec recording when supported | Done |
 | Driver distance -4 / -5: attack / follow the player | Driver AI or a scripted chase targeting the host | Done |
-| -5 leave car | Driver steps out when the route ends | Done |
+| -5 leave car | Driver or passenger steps out when the route ends | Done |
 | -7 dies | Lying "dead" animation | Approx. |
 | -8 jump | One jump forward when the actor appears ("Jump" action step) | Done |
 | -11 hide | Starts at a random point of its route, facing where it was placed | Done |
@@ -137,6 +137,8 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 **Enter car and Sit in car (22)** use an existing car. The search starts at the character and excludes destroyed cars, other interiors, other dimensions and distances of 999 m or more. Placed cars are compared at their authored coordinates. The active objective car is compared at its current position. A later actor can therefore board a car that has moved. The stored mission remains unchanged when two hosts play it at once.
 
 For **-4**, the host pauses for one second, then has up to ten seconds to approach the door. MTA places the player in the car at the door, on timeout or at the end of a shorter shot. **-6** seats the host immediately. **-5** makes only the host leave. An incapacitated host must be revived first. The server honours NPC reservations and can substitute a free passenger seat in the same car. It retries a failed placement for up to 2.5 seconds and reports a failure if it cannot confirm the seat. A missing car fails the action immediately.
+
+Hidden actors never reserve seats. If the server temporarily cannot seat an NPC, it retries every 250 ms for up to one second. A driver starts their own route or chase once boarding finishes. The next driver can follow different instructions in the same vehicle. A passenger with **Leave car** may switch to a spare passenger seat and never takes the wheel.
 
 Markers after **Car** or **Telecar** require the host to be in that specific car until the mission changes or clears the assignment. Leaving prompts the host to return. Losing the required car during a marker fails the mission. Guests can ride with the host or reach the checkpoint separately. A scripted exit or vehicle change releases the drive-by lock.
 

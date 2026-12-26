@@ -89,7 +89,7 @@ function W.checkTrailerChange(vehicles,index,changes)
     rows[index]=setmetatable({},{__index=vehicles[index]})
     for key,value in pairs(changes) do rows[index][key]=value end
     for i,row in ipairs(rows) do
-        if i==index or row.trailerAttach==index then
+        if i==index or row.trailerAttach==index or row.trainAttach==index then
             local ok,reason=D.checkTrailer(rows,i,row)
             if not ok then return false,reason end
         end
@@ -343,7 +343,9 @@ local function references(kind,row,visit)
             visit("pickups","dropPickup")
         end
         if kind == "objects" then visit("vehicles","car") end
-        if kind == "vehicles" then visit("vehicles","trailerAttach") end
+        if kind == "vehicles" then
+            visit("vehicles", D.isTrain(row.model) and "trainAttach" or "trailerAttach")
+        end
     end
 end
 
@@ -406,6 +408,38 @@ local function remap(kind,row,group,map,limit)
         end
     end
     return not invalid and updates or nil
+end
+
+-- Links inside a selection refer to clipboard slots. Only external links
+-- should follow changes to mission IDs while the clipboard is in use.
+function W.captureVehicleLinks(rows,ids)
+    local slots,links={},{}
+    for slot,id in ipairs(ids) do slots[id]=slot end
+    for i,row in ipairs(rows) do
+        local key=D.isTrain(row.model) and "trainAttach" or "trailerAttach"
+        local slot=slots[row[key]]
+        if slot then links[i],row[key]=slot,0 end
+    end
+    return links
+end
+
+function W.prepareVehicleCopies(vehicles,anchor,rows,links)
+    local detached=false
+    for i,row in ipairs(rows) do
+        local key=D.isTrain(row.model) and "trainAttach" or "trailerAttach"
+        if links[i] then
+            row[key]=anchor+links[i]
+        elseif (row[key] or 0)>0 then
+            -- A cut trailer can rejoin its original truck. A duplicate cannot
+            -- use a hitch already occupied by the original.
+            if not D.checkTrailer(vehicles,#vehicles+1,row) then
+                row[key],detached=0,true
+            elseif row[key]>anchor then
+                row[key]=row[key]+#rows
+            end
+        end
+    end
+    return detached
 end
 
 function W.splice(groups,group,at,insert,remove,clipboard)
