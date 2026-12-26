@@ -66,12 +66,6 @@ addEventHandler("dyom:objObjective", resourceRoot, function(kind, el, stage, opt
     activeObjective = { kind = kind, el = el, stage = stage, opts = opts or {} }
 end)
 
--- Atomic bounce back to server.lua's dyom:skipCutscene when an object objective completes
-addEvent("dyom:objAdvance", true)
-addEventHandler("dyom:objAdvance", resourceRoot, function(stageIdx)
-    triggerServerEvent("dyom:skipCutscene", resourceRoot, stageIdx)
-end)
-
 -- Play GTA break animation / explosion / debris FX when a breakable mission object dies
 addEvent("dyom:objBroken", true)
 addEventHandler("dyom:objBroken", resourceRoot, function(el, x, y, z, model, explosive)

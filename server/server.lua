@@ -172,8 +172,14 @@ local function loadIndex()
     return DyomLibrary.load(readFile)
 end
 
-local function writeLibraryJSON(path,data)
-    return writeFile(path,toJSON(data,false,"spaces"))
+local MAX_MISSION_FILE = 1024*1024
+local function encodeMission(data)
+    local manifest=toJSON(data,false,"spaces")
+    if type(manifest)~="string" or manifest=="" then return nil,"Could not encode the mission." end
+    if #manifest>MAX_MISSION_FILE then
+        return nil,("Mission file is too large (%d bytes, limit %d). Shorten recordings before saving."):format(#manifest,MAX_MISSION_FILE)
+    end
+    return manifest
 end
 
 local saveIndex = DyomLibrary.save
@@ -517,7 +523,6 @@ end
 
 DyomCore = {clean=cleanMission}
 
-local MAX_MISSION_FILE = 1024*1024
 local function decodeMissionFile(path)
     local data,reason = readFile(path,MAX_MISSION_FILE)
     if not data or data == "" then return nil,reason or "The mission file could not be read." end
@@ -751,7 +756,7 @@ local function updateActorActions(mission,actor,state,now)
     end
     if isPedInVehicle(actor) then
         local nextStep = state.steps[state.index+1]
-        if state.current or not nextStep or nextStep.kind ~= "exitVehicle" then return end
+        if state.current or not nextStep or (nextStep.kind ~= "exitVehicle" and nextStep.kind ~= "group") then return end
     end
     if state.deadline and now>=state.deadline then clearActorStep(actor,state) end
     if state.points then
@@ -910,6 +915,7 @@ end
 
 local function clearCur(s)
     s.cutsceneLoaded=nil
+    s.seatDeadline,s.shotSeat,s.shotEnding=nil,nil,nil
     s.pickupPointers, s.markDrop, s.objectiveInteract = {}, nil, nil
     if isElement(s.animationActor) then
         actorAnimation(s.animationActor)
@@ -1508,11 +1514,13 @@ local function publishVehicleSegment(vehicle,route)
         return DyomData.set(vehicle,"dyom:vehiclePath",{robot=true,points=route.points,loop=route.loop,startedAt=route.startedAt,
             limit=route.limit,air=route.air,drive=route.drive,reportLap=route.reportLap})
     end
-    return DyomData.set(vehicle,"dyom:vehiclePath",{
-        from=route.from,goal=route.points[index],
-        nextPoint=route.points[index+1] or (route.loop and route.points[1]),
-        limit=route.limit,air=route.air,
-    })
+    -- The sentinel excludes recorded routes from the legacy waypoint
+    -- controller. Bind the actual playback directly to this vehicle.
+    if not route.recording then return false end
+    if not DyomData.set(vehicle,"dyom:vehiclePath",{
+        goal={DyomCarrec.SENTINEL_X,DyomCarrec.SENTINEL_Y,0},limit=route.limit,air=route.air
+    }) then return false end
+    return DyomCarrec.startPlayback(vehicle,route.recording)
 end
 
 local function setVehicleRoute(s,vehicle,data,wait)
@@ -1520,12 +1528,12 @@ local function setVehicleRoute(s,vehicle,data,wait)
         stopVehicleRoute(s,vehicle,true)
         return true
     end
-    -- Two objectives can reuse a recording with different loop and speed settings.
-    if data.routeRec and data.routeRec ~= "" and DyomCarrec and DyomCarrec.registerRoute then
-        DyomCarrec.registerRoute(data.drivePath,data.routeRec,data.routeScale,data.routeLoop)
+    local recording
+    if data.routeRec and data.routeRec~="" then
+        recording={routeRec=data.routeRec,routeScale=data.routeScale,routeLoop=data.routeLoop,groundRoute=data.groundRoute}
     end
-    local points = data.drivePoints or D.waypoints(data.drivePath)
-    if not points or #points == 0 then return false end
+    local points = recording and {} or data.drivePoints or D.waypoints(data.drivePath)
+    if not recording and (not points or #points == 0) then return false end
     local distinct = {}
     for _,point in ipairs(points) do
         local previous = distinct[#distinct]
@@ -1548,11 +1556,11 @@ local function setVehicleRoute(s,vehicle,data,wait)
         if data.driverHidden then setElementAlpha(driver,0) end
         s.routeDrivers[vehicle] = driver
     end
-    local route = {points=distinct,index=1,from={x,y,z},loop=data.routeLoop and #distinct>1,limit=data.routeSpeed/3.6,
+    if DyomCarrec and DyomCarrec.stopPlayback then DyomCarrec.stopPlayback(vehicle,false,false) end
+    local route = {points=distinct,index=1,from={x,y,z},loop=data.routeLoop and (recording~=nil or #distinct>1),limit=data.routeSpeed/3.6,
         driverSkin=tonumber(data.driverSkin) or 7,driverHidden=data.driverHidden and true or false,
         air=D.isAircraft(getElementModel(vehicle)) or nil,
-        -- Registered recordings use server_carrec's sentinel. Only raw points need the robot.
-        robot=not (DyomCarrec and distinct[1][1]==DyomCarrec.SENTINEL_X and distinct[1][2]==DyomCarrec.SENTINEL_Y),
+        robot=not recording,recording=recording,
         -- Legacy cars driven like the traffic (velocity along the route, client/legacy_robot.lua)
         drive=data.drive and not D.isAircraft(getElementModel(vehicle)) or nil}
     if wait then
@@ -1834,6 +1842,9 @@ local function updateStage(s,index,restored)
                 if isElement(s.marks[key][id]) then destroyElement(s.marks[key][id]) end
             elseif (restored and restored[key][id]) or (not restored and row.spawn == index) then
                 local spec = row
+                if s.legacy and not restored and key=="peds" and DyomLegacy.actorSpec then
+                    spec = DyomLegacy.actorSpec(s,row,id)
+                end
                 if restored and key == "peds" then
                     spec = copyFields(row)
                     spec.vehicle = 0
@@ -1864,6 +1875,12 @@ local function updateStage(s,index,restored)
                     end)
                 end
             end
+        end
+    end
+    for id,row in ipairs(s.m.peds) do
+        if not row.mustSurvive and (row.survive or 0)>0 and index>row.survive
+            and (restored or index==row.survive+1) and isElement(s.peds[id]) then
+            DyomData.remove(s.peds[id],"dyom:guarded")
         end
     end
     for id,row in ipairs(s.m.pickups) do
@@ -1897,6 +1914,16 @@ end
 
 local function isCurrent(s, o)
     return running[s.player] == s and not s.failed and not s.done and s.m.objectives[s.idx] == o
+end
+
+-- Completion from a module belongs only to the run and stage it observed.
+-- Keep it asynchronous so all listeners finish processing the current event.
+function DyomCore.finishStage(s,index,delay)
+    if s.idx~=index then return end
+    local o=s.m.objectives[index]
+    after(s,delay,function()
+        if s.idx==index and isCurrent(s,o) then advance(s.player) end
+    end,s.objTimers)
 end
 
 local function targetsDead(s, o)
@@ -2063,7 +2090,6 @@ end,350,0)
 -- where each player / car was at the last check: a fast car can be before a checkpoint at one check and past it at
 -- the next (150 ms apart, 6 m at 150 km/h), so the line between the two checks counts too
 local lastSeen = setmetatable({}, {__mode = "k"})
-local SWEEP_MS, SWEEP_SPEED = 1000, 90   -- older samples or faster moves (m/s) are a teleport, not a drive
 
 local function atDestination(s, element, o)
     if getElementDimension(element) ~= s.dim or getElementInterior(element) ~= o.interior then
@@ -2083,16 +2109,7 @@ local function atDestination(s, element, o)
     local last = seen[o] or seen.any
     local sample = {x,y,z,now}
     seen[o], seen.any = sample, sample
-    if getDistanceBetweenPoints2D(x,y,o.x,o.y) <= o.size and z >= low and z <= high then return true end
-    if not last or now - last[4] > SWEEP_MS or now <= last[4] then return false end
-    local dx,dy,dz = x-last[1], y-last[2], z-last[3]
-    local length2 = dx*dx + dy*dy
-    local reach = SWEEP_SPEED * (now - last[4]) / 1000
-    if length2 == 0 or length2 > reach*reach then return false end
-    -- the point of that line nearest to the checkpoint's centre
-    local k = math.max(0, math.min(1, ((o.x-last[1])*dx + (o.y-last[2])*dy) / length2))
-    local cx, cy, cz = last[1]+dx*k, last[2]+dy*k, last[3]+dz*k
-    return getDistanceBetweenPoints2D(cx,cy,o.x,o.y) <= o.size and cz >= low and cz <= high
+    return D.crossedMarker(last,sample,o.x,o.y,o.size,low,high)
 end
 DyomCore.atDestination = atDestination   -- tests
 
@@ -2121,27 +2138,31 @@ local function watchVehicle(s,o,vehicle,carry,driver)
         rule = {vehicle=vehicle}
         s.vehicleRules[driver] = rule
     end
-    if o.stay then rule.stay = true end
+    if o.stay or (s.legacy and o.driveby) then rule.stay = true end
     if o.driveby then
         setPedDoingGangDriveby(driver,true)
         rule.driveby = true
     end
-    rule.expires = carry and s.idx + 1 or s.idx
+    rule.expires = s.legacy and o.driveby and math.huge or (carry and s.idx + 1 or s.idx)
 end
 
 -- Build the complete move before touching any seat. Assigned players may swap
 -- cars, but a passenger assignment must never displace an NPC or become a driver.
 local function warpPlayers(s,o)
     if s.legacy then
-        if not activeMember(s,s.player) then return false end
+        if not activeMember(s,s.player) then s.seatDeadline=nil; return false end
         local car = s.vehs[o.target]
         if not isElement(car) or isVehicleBlown(car) then return failMission(s,"The required vehicle was destroyed.") end
-        if DyomLegacy.seatHost(s,car,o.seat) then watchVehicle(s,o,car,true,s.player) end
+        if not DyomLegacy.seatHost(s,car,o.seat) then return false end
+        watchVehicle(s,o,car,true,s.player)
         return true
     end
     local mode = o.warpPlayer or 0
     local moves,leaving = {},{}
     eachParticipant(s,function(player)
+        -- A guest whose rescue window has closed cannot board until a retry.
+        local rescue = s.rescues and s.rescues[player]
+        if player ~= s.player and s.downed[player] and rescue and not rescue.deadline then return end
         local number = s.playerNumbers[player]
         local id
         if mode == "separate" then
@@ -2257,11 +2278,13 @@ end
 
 local function releaseRouteFollowers(s)
     for guest in pairs(s.routeFollowers or {}) do releaseRouteFollower(s,guest) end
+    s.routeFollowers = nil
 end
 
 local function attachRouteFollowers(s)
     local host = s.player
-    if not isElement(host) or not s.members or #s.members == 0 then return end
+    -- Keep an empty table only while the host is on a route, even if everyone disconnected.
+    if not isElement(host) or not s.members then return end
     s.routeFollowers = s.routeFollowers or {}
     for i,guest in ipairs(s.members) do
         if activeMember(s,guest) and not s.routeFollowers[guest] then
@@ -2301,7 +2324,7 @@ local function parkGuestsAtCamera(s, x, y, z, interior)
                 if isElement(hidden.body) and hidden.body ~= guest then setElementFrozen(hidden.body,hidden.frozen) end
                 local vehicle = getPedOccupiedVehicle(guest)
                 local park = {}
-                if vehicle and vehicle == s.assignedCars[guest] then
+                if vehicle and (s.legacy or vehicle == s.assignedCars[guest]) then
                     park.vehicle,park.seat = vehicle,getPedOccupiedVehicleSeat(guest)
                 end
                 s.parked[guest] = park
@@ -2338,7 +2361,10 @@ local function parkHostAtCamera(s, x, y, z, interior)
         s.hostPark = {x=hx,y=hy,z=hz,rot=rz,int=getElementInterior(p),vehicle=vehicle,
             seat=vehicle and getPedOccupiedVehicleSeat(p),alpha=getElementAlpha(p),nametag=isPlayerNametagShowing(p),
             frozen=isElementFrozen(p),slot=getPedWeaponSlot(p),at={x,y,z}}
-        if vehicle then removePedFromVehicle(p) end
+        if vehicle then
+            s.hostPark.rule=s.vehicleRules and s.vehicleRules[p]
+            removePedFromVehicle(p)
+        end
         setPedWeaponSlot(p,0)
         setElementAlpha(p,0)
         setPlayerNametagShowing(p,false)
@@ -2371,7 +2397,15 @@ local function returnHost(s)
     local vehicle = park.vehicle
     if isElement(vehicle) and not isVehicleBlown(vehicle) and park.seat and not getVehicleOccupant(vehicle,park.seat) then
         setElementFrozen(p,false)
-        warpPedIntoVehicle(p,vehicle,park.seat)
+        if warpPedIntoVehicle(p,vehicle,park.seat) and getPedOccupiedVehicle(p)==vehicle then
+            s.enteredVehicles[p]=vehicle
+            if park.rule and park.rule.expires>=s.idx then
+                s.vehicleRules[p]=park.rule
+                if park.rule.driveby then setPedDoingGangDriveby(p,true) end
+            end
+        else
+            setElementPosition(p,park.x,park.y,park.z,true)
+        end
     else
         setElementPosition(p,park.x,park.y,park.z,true)
         setElementRotation(p,0,0,park.rot,"default",true)
@@ -2396,7 +2430,9 @@ local function returnParkedGuests(s)
             local vehicle = park.vehicle
             if isElement(vehicle) and not isVehicleBlown(vehicle) and not getVehicleOccupant(vehicle,park.seat) then
                 setElementInterior(guest,getElementInterior(vehicle))
-                warpPedIntoVehicle(guest,vehicle,park.seat)
+                if warpPedIntoVehicle(guest,vehicle,park.seat) and getPedOccupiedVehicle(guest)==vehicle then
+                    s.enteredVehicles[guest]=vehicle
+                end
             end
             if not isPedInVehicle(guest) and isElement(host) then
                 local x,y,z = getElementPosition(host)
@@ -2540,6 +2576,7 @@ local function startParallel(s,o,mark,destination)
         for i,task in ipairs(tasks) do
             lines[i] = ("%s  %s"):format(task.done and "[Done]" or "[  ]",task.label)
         end
+        s.lastObjective.parallel = lines
         triggerClientEvent(audience(s),"dyom:parallelStatus",resourceRoot,lines)
     end
     for _,suffix in ipairs({"A","B"}) do
@@ -2609,13 +2646,26 @@ local function startParallel(s,o,mark,destination)
     end)
 end
 
-local function reportInventory(s)
+-- Legacy collect objectives encode their effect in the model, in both solo and co-op.
+function DyomCore.collectEffect(s,player,model)
+    if model == 1240 then
+        setElementHealth(player,math.max(getElementHealth(player),D.healthLimit(player)))
+    elseif model == 1242 then
+        setPedArmor(player,100)
+    elseif model == 1247 then
+        pickupEffect(s,player,"bribe")
+    elseif model == 370 then
+        pickupEffect(s,player,"jetpack")
+    end
+end
+
+local function reportInventory(s,recipient)
     local lines = {}
     for id,item in pairs(s.items) do
         lines[#lines+1] = {id=id,name=item.name,carrier=isElement(item.carrier) and getPlayerName(item.carrier) or false}
     end
     table.sort(lines,function(a,b) return a.id < b.id end)
-    triggerClientEvent(audience(s),"dyom:inventory",resourceRoot,lines)
+    triggerClientEvent(recipient or audience(s),"dyom:inventory",resourceRoot,lines)
 end
 
 local function clearItemDrop(item)
@@ -2773,6 +2823,7 @@ function beginObjective(s)
     end
     local function mark(el,r,g,b,height,size)
         if not isElement(el) then return end
+        if m.legacyInfo and m.legacyInfo.noBlip and m.legacyInfo.noBlip[s.idx] then return end
         local color = D.arrowColors[o.markerColor]
         if color then r,g,b = unpack(color) end
         local blip
@@ -2787,7 +2838,14 @@ function beginObjective(s)
     end
     local function destination(point)
         local o=point or o
-        if o.marker == "invisible" then return end
+        local legacy = m.legacyInfo
+        local hidden = legacy and legacy.noBlip and legacy.noBlip[s.idx]
+        if o.marker == "invisible" then
+            if legacy and not hidden then
+                return cur(createBlip(o.x,o.y,o.z,0,2,255,200,0,255,0,99999,p),o.interior)
+            end
+            return
+        end
         local marker = o.marker or "cylinder"
         local z = o.z - (marker == "cylinder" and 1 or 0)
         local color = D.arrowColors[o.markerColor] or {255,200,0}
@@ -2796,6 +2854,7 @@ function beginObjective(s)
             s.snapObjective = s.snapObjective or {}
             s.snapObjective[made] = {o=o,z=z}
         end
+        if hidden then return nil,made end
         return cur(createBlip(o.x,o.y,o.z,0,2,color[1],color[2],color[3],255,0,99999,p),o.interior),made
     end
     local function liveVehicle()
@@ -2857,6 +2916,7 @@ function beginObjective(s)
         if #waiting == 0 then return arrived > 0 end
         local text = arrived > 0 and ("Waiting for: " .. table.concat(waiting,", ")) or ""
         if text ~= lastWaiting and (lastWaiting or text ~= "") then
+            s.lastObjective.waiting=text
             triggerClientEvent(audience(s),"dyom:teamWaiting",resourceRoot,text)
         end
         lastWaiting = text
@@ -2906,18 +2966,39 @@ function beginObjective(s)
         local ids = D.ids(o.pickups,s.legacy and 50 or MAX_PICKUPS)
         markPickups(ids)
         local arrived = {}
+        local required = m.legacyInfo and m.legacyInfo.markerCars and m.legacyInfo.markerCars[s.idx]
+        local returnBlip,returnArrow,away
         monitor(s,o,function()
+            if required and (not isElement(s.vehs[required]) or isVehicleBlown(s.vehs[required])) then
+                return failMission(s,"The mission vehicle was destroyed.")
+            end
+            if required and activeMember(s,p) and not arrived[p] then
+                if not DyomCore.seatedIn(s,p,s.vehs[required]) then
+                    if not away then
+                        away=true
+                        msg(p,"Return to the mission vehicle.")
+                        returnBlip,returnArrow=mark(s.vehs[required],100,255,120,2.4)
+                    end
+                elseif away then
+                    away=false
+                    if isElement(returnBlip) then destroyElement(returnBlip) end
+                    if isElement(returnArrow) then destroyElement(returnArrow) end
+                end
+            end
             local function reached(player)
                 if arrived[player] then return true end
                 if not hasPickups(s,ids,player) then return false end
                 local subject = getPedOccupiedVehicle(player)
-                if o.inVehicle then
+                if required and (player==p or subject==s.vehs[required]) then
+                    if subject~=s.vehs[required] or not DyomCore.seatedIn(s,player,subject) then return false end
+                elseif o.inVehicle then
                     local driver = subject and getVehicleController(subject)
                     if not driver or busy(driver) ~= s then return false end
                 end
                 arrived[player] = atDestination(s,subject or player,o)
                 return arrived[player]
             end
+            if required and not activeMember(s,p) then return false end
             if not teamReady(reached) then return false end
             if o.saveRetryPoint then captureRetryPoint(s,o) end
             return true
@@ -2944,7 +3025,10 @@ function beginObjective(s)
         local collected = {}
         local shape = personalPickup(s,s.cur,{x=o.x,y=o.y,z=o.z,interior=interior,
             kind=o.weapon > 0 and "weapon" or "object",model=o.model,weapon=o.weapon,ammo=o.ammo},
-            function(player) collected[player] = true end)
+            function(player)
+                if o.weapon <= 0 then DyomCore.collectEffect(s,player,o.model) end
+                collected[player] = true
+            end)
         if not shape then return failMission(s,"Could not create the objective pick-up.") end
         local blip,pointer = mark(shape,0,200,255,0.9,0.35)
         s.pickupPointers[shape] = {}
@@ -2983,18 +3067,7 @@ function beginObjective(s)
             end
             if allowed(player) then
                 claimed = true
-                -- health, armour, bribe and jetpack pick-up models do what they show
-                if o.weapon <= 0 then
-                    if o.model == 1240 then
-                        setElementHealth(player,math.max(getElementHealth(player),D.healthLimit and D.healthLimit(player) or 100))
-                    elseif o.model == 1242 then
-                        setPedArmor(player,100)
-                    elseif o.model == 1247 then
-                        pickupEffect(s,player,"bribe")
-                    elseif o.model == 370 then
-                        pickupEffect(s,player,"jetpack")
-                    end
-                end
+                DyomCore.collectEffect(s,player,o.model)
                 after(s,100,function() if isCurrent(s,o) then advance(p) end end,s.objTimers)
             else
                 cancelEvent()
@@ -3019,16 +3092,20 @@ function beginObjective(s)
         end)
     elseif kind == "kill" then
         s.targets = D.ids(o.actors,s.legacy and 200 or MAX_PEDS)
+        local pending={}
         if #s.targets == 0 then
             if o.target > 0 then
                 s.targets[1] = o.target
             else
-                for i, ped in ipairs(m.peds) do
-                    if D.enemyMatch(actorGroup(s,i),o.enemyGroup) and D.inStage(ped,s.idx) then s.targets[#s.targets+1] = i end
+                for i,row in ipairs(m.peds) do
+                    if D.inStage(row,s.idx) then
+                        if D.enemyMatch(actorGroup(s,i),o.enemyGroup) then s.targets[#s.targets+1] = i
+                        elseif s.actorActions[s.peds[i]] then pending[i]=true end
+                    end
                 end
             end
         end
-        for _, id in ipairs(s.targets) do
+        local function markTarget(id)
             local ped = s.peds[id]
             if isElement(ped) and not isPedDead(ped) then
                 local blip, pointer = mark(ped,255,40,40,2.4)
@@ -3038,13 +3115,34 @@ function beginObjective(s)
                 end)
             end
         end
-        monitor(s,o,function() return targetsDead(s,o) end)
+        for _,id in ipairs(s.targets) do markTarget(id) end
+        monitor(s,o,function()
+            -- A delayed change on this very objective must happen before the
+            -- empty target list can count as a victory.
+            for id in pairs(pending) do
+                local state=s.actorActions[s.peds[id]]
+                if D.enemyMatch(actorGroup(s,id),o.enemyGroup) then
+                    pending[id]=nil
+                    s.targets[#s.targets+1]=id
+                    markTarget(id)
+                elseif not state or (state.startAt or 0)>s.idx or not D.queuedEnemy(state.steps,
+                    state.index+(state.current and 0 or 1),o.enemyGroup,s.idx) then
+                    pending[id]=nil
+                end
+            end
+            return not next(pending) and targetsDead(s,o)
+        end)
     elseif kind == "enter" or kind == "deliver" then
         if not liveVehicle() then return end
         mark(car,100,255,120,2.4)
         if kind == "deliver" then destination() end
         monitor(s,o,function()
             if not liveVehicle() then return false end
+            if s.legacy and kind=="enter" then
+                if not activeMember(s,p) or not DyomCore.seatedIn(s,p,car) then return false end
+                watchVehicle(s,o,car,true,p)
+                return true
+            end
             local driver = getVehicleController(car)
             if not activeMember(s,driver) or not DyomCore.seatedIn(s,driver,car,0) then return false end
             watchVehicle(s,o,car,kind == "enter",driver)
@@ -3141,7 +3239,7 @@ function beginObjective(s)
             DyomData.set(subject,"dyom:board",board)
             if o.waitForBoarding == false then
                 s.pendingBoard = s.pendingBoard or {}
-                s.pendingBoard[subject] = {vehicle=car,seat=o.seat}
+                s.pendingBoard[subject] = {vehicle=car,seat=o.seat,speed=o.entrySpeed}
                 return advance(p)
             end
             s.boardActor = subject
@@ -3258,13 +3356,16 @@ function beginObjective(s)
                     if o.skin==0 then dressPlayer(s,player) end
                 end
                 if (o.teleportWeapon or 0) > 0 then giveWeapon(player,o.teleportWeapon,o.teleportAmmo or 100,true) end
-                if (o.teleportHealth or 0) > 0 then setElementHealth(player,o.teleportHealth) end
+                if (o.teleportHealth or 0) > 0 then setStartHealth(player,o.teleportHealth) end
             end)
             -- a second pass for anyone the first one missed (a player leaving a car can ignore a move
             -- sent in the same moment)
+            local following = s.idx+1
             after(s,450,function()
+                if s.idx~=following or s.failed or s.done then return end
                 for i,guest in ipairs(s.members or {}) do
-                    if isElement(guest) and activeMember(s,guest) then
+                    if isElement(guest) and activeMember(s,guest) and not isPedInVehicle(guest)
+                        and not isElementAttached(guest) and not s.hidden[guest] then
                         local x,y,z = spot(i)
                         local gx,gy,gz = getElementPosition(guest)
                         if getElementInterior(guest) ~= interior or getDistanceBetweenPoints3D(x,y,z,gx,gy,gz) > 6 then
@@ -3392,6 +3493,7 @@ function beginObjective(s)
             if timedOut then return true end
             if isPedInVehicle(p) then return true end
             if s.routeArrived == s.idx then return true end   -- the player's game walked the whole route
+            if #points > 1 then return false end  -- only the client has seen the intermediate waypoints
             local x,y,z = getElementPosition(p)
             return getDistanceBetweenPoints2D(x,y,last[1],last[2]) <= 2 and math.abs(z-(last[3] or z)) < 3
         end)
@@ -3437,6 +3539,14 @@ function beginObjective(s)
         if o.engine ~= "unchanged" then setVehicleEngineState(car,o.engine == "on") end
         after(s,150,function() advance(p) end,s.objTimers)
     elseif kind == "cutscene" then
+        if s.cinematicSeat then
+            local action=s.cinematicSeat
+            s.cinematicSeat=nil
+            s.filmedWalk=true
+            releaseCutsceneMotion(s)
+            DyomLegacy.startSeat(s,action,p,o)
+            if s.failed then return end
+        end
         -- a filmed walk must not freeze the player (also in the cutscenes after the one it started with)
         if s.cinematicRoute or s.filmedWalk then releaseCutsceneMotion(s) else stopCutsceneMotion(s) end
         hideGuests(s)
@@ -3524,6 +3634,10 @@ end
 function advance(p)
     local s = running[p]
     if not s or s.failed or s.done then return end
+    if s.shotSeat and not s.shotSeat(true) then
+        s.shotEnding=true
+        return
+    end
     DyomTrunk.closeMission(s)
     clearCur(s)
     clearVehicleRules(s,nil,s.idx)
@@ -3686,6 +3800,7 @@ captureRetryPoint = function(s,o)
     local now = getTickCount()
     local point = {name=o.retryName ~= "" and o.retryName or ("Objective %d"):format(s.idx),
         index=s.idx,teleportSkin=s.teleportSkin,moneyNet=s.moneyNet,personalPickups=s.personalPickups,players={},vehicles={},peds={},pickups={},items={},collected={},env=copyFields(s.env),
+        wanted=DyomWanted and DyomWanted.capture and DyomWanted.capture(s.player),
         pickupDrops=copyFields(s.pickupDrops),objects=DyomObjects.captureRunState(s.player),
         playMs=s.playStart and (now-s.playStart)%4294967296,
         clock=s.clock and {elapsed=clockElapsed(s,now),total=s.clock.total,off=s.clock.off,mode=s.clock.mode} or nil}
@@ -3702,7 +3817,13 @@ captureRetryPoint = function(s,o)
             for panel=0,6 do state.panels[panel] = getVehiclePanelState(car,panel) end
             for door=0,5 do state.doors[door] = getVehicleDoorState(car,door) end
             local route = s.vehicleRoutes[car]
-            if route then state.route = copyFields(route) end
+            if route then
+                state.route = copyFields(route)
+                if route.recording then
+                    state.route.recording=DyomCarrec.capturePlayback(car)
+                    if not state.route.recording then state.route=nil end
+                end
+            end
             point.vehicles[id] = state
         end
     end
@@ -3711,6 +3832,15 @@ captureRetryPoint = function(s,o)
             local state = entityState(ped)
             state.dead,state.armour = isPedDead(ped),getPedArmor(ped)
             state.task = getElementData(ped,"dyom:task")
+            local board = s.pendingBoard and s.pendingBoard[ped]
+            if board then
+                for carId,car in pairs(s.vehs) do
+                    if board.vehicle==car then
+                        state.board={car=carId,seat=board.seat,speed=board.speed,route=board.route}
+                        break
+                    end
+                end
+            end
             state.actions = DyomRetry.captureAction(s.actorActions[ped],now)
             state.group = s.groupNow[id]
             state.weapon,state.ammo = getPedWeapon(ped),getPedTotalAmmo(ped)
@@ -3788,13 +3918,25 @@ restoreRetryPoint = function(s,point)
             if type(state.task) == "table" then DyomData.set(ped,"dyom:task",state.task) end
             if state.actions then
                 s.actorActions[ped] = DyomRetry.resumeAction(state.actions,now)
+                if s.actorActions[ped].points then
+                    s.walkSerial=(s.walkSerial or 0)+1
+                    s.actorActions[ped].stepId=now*1000+s.walkSerial%1000
+                end
             else
                 s.actorActions[ped] = nil
             end
             setActorGroup(s,ped,state.group or s.m.peds[id].group)
             restoreSeat(ped,state)
+            local board=state.board
+            if board and isElement(s.vehs[board.car]) and not isPedInVehicle(ped) then
+                local car=s.vehs[board.car]
+                s.pendingBoard=s.pendingBoard or {}
+                s.pendingBoard[ped]={vehicle=car,seat=board.seat,speed=board.speed,route=board.route}
+                DyomData.set(ped,"dyom:board",{vehicle=car,seat=board.seat,speed=board.speed})
+            end
         end
     end
+    DyomCore.updateBoarding(s)
     eachParticipant(s,function(player)
         local saved = point.players[player]
         if not saved then return end
@@ -3816,8 +3958,14 @@ restoreRetryPoint = function(s,point)
                 elseif driver then destroyElement(driver); driver = nil end
             end
             if driver and getElementType(driver) == "ped" then
+                route.startedAt=now
                 s.vehicleRoutes[car] = route
-                publishVehicleSegment(car,route)
+                DyomPedSync.initial(driver,s)
+                DyomPedSync.initial(car,s)
+                if not publishVehicleSegment(car,route) then
+                    s.restoring=nil
+                    return false,"Could not restore the vehicle route."
+                end
             end
         end
     end
@@ -3833,6 +3981,7 @@ restoreRetryPoint = function(s,point)
         s.restoring = nil
         return false,"Could not restore the mission objects."
     end
+    if point.wanted then DyomWanted.restore(s.player,point.wanted) end
     reportInventory(s)
     s.restoring = nil
     return true
@@ -4160,7 +4309,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
         legacy=m.legacy,player=p,m=m,package=package or Packages.prepare(m,guestSkins),dim=nextDim(),idx=0,prev=prev or snapshot(p),pays=pays,
         members=participants,playerNumbers=playerNumbers,assignedCars={},guestPrevious=guestPrevious or {},guestSkins=guestSkins or {},
         hidden={},enteredVehicles={},movementTick={},downed={},pickupDrops={},
-        personalPickups=#participants > 0 or (point and point.personalPickups),pickupPointers={},followBoard={},followPassengers={},
+        personalPickups=#participants > 0 or (dropped and next(dropped)~=nil) or (point and point.personalPickups),pickupPointers={},followBoard={},followPassengers={},
         moneyNet=point and point.moneyNet or 0,items={},rescues={},env=point and copyFields(point.env) or {weather=m.weather,hour=m.hour,minute=m.player.minute},
         all={},cur={},timers={},objTimers={},peds={},vehs={},pickups={},collected={},routeDrivers={},vehicleRoutes={},actorActions={},alerted={},groupNow={},
         marks={peds={},vehicles={},pickups={}},dropped=dropped}   -- a retry keeps the rejoin slots
@@ -4181,11 +4330,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
         s.guestPrevious[guest] = s.guestPrevious[guest] or snapshot(guest)
         guests[guest] = s
     end
-    -- The traffic, wanted, object and carrec modules learn which mission starts from the last validation. Legacy
-    -- missions are cached (and the /dyomlegacy list validates all of them), so validate this one again right here.
-    if m.legacy then D.checkMission(m) end
     DyomPictures.prefetch(m,audience(s))
-    DyomObjects.prepareRun(p,m)
     if DyomEnex then DyomEnex.start(s) end   -- single-player entrances inside the mission's dimension
     eachParticipant(s,DyomGame.loading)
     triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members,m.name,s.snowMode)
@@ -4489,7 +4634,6 @@ function Assets.admit(s,p,entry,serial)
         end
     end
     for _,hook in ipairs(s.joinHooks or {}) do hook(p) end
-    if DyomObjects.syncPlayer then DyomObjects.syncPlayer(s.player,p) end
     if DyomCameras and DyomCameras.syncPlayer then DyomCameras.syncPlayer(s,p) end
     local last = s.lastObjective
     if last and last.idx == s.idx then
@@ -4499,12 +4643,22 @@ function Assets.admit(s,p,entry,serial)
         if isElement(last.photoTarget) then
             triggerClientEvent(p,"dyom:photoTarget",resourceRoot,last.photoTarget,last.idx,last.maximum)
         end
+        if last.parallel then triggerClientEvent(p,"dyom:parallelStatus",resourceRoot,last.parallel) end
+        if last.waiting then triggerClientEvent(p,"dyom:teamWaiting",resourceRoot,last.waiting) end
+        if last.race then
+            local race=copyFields(last.race)
+            if race.countdown then race.countdown=math.max(0,race.countdown-(getTickCount()-last.raceAt)/1000) end
+            triggerClientEvent(p,"dyom:race",resourceRoot,race)
+        end
         if last.input then triggerClientEvent(p,"dyom:keyInput",resourceRoot,last.input) end
         if last.pager then
             triggerClientEvent(p,"dyom:pager",resourceRoot,last.pager,getTickCount()-last.at)
         end
     end
+    -- The objective message resets the client's active object.
+    if DyomObjects.syncPlayer then DyomObjects.syncPlayer(s.player,p) end
     sendClock(s)
+    reportInventory(s,p)
     local o = s.m.objectives[s.idx]
     if o and o.type == "cutscene" then hideGuests(s) end
     if s.routeFollowers then attachRouteFollowers(s) end
@@ -4859,9 +5013,11 @@ DyomGame.on("dyom:save", resourceRoot, function(m,request)
         return msg(p,"Restore the mission folder before saving, or use Save copy.")
     end
     local oldPath = info and not info.folder and libraryMissionPath(info,key)
-    local previous = readFile(path)
     c.formatVersion = 1
-    if not writeLibraryJSON(path,c) then return msg(p,"Could not write mission file.") end
+    local manifest,problem=encodeMission(c)
+    if not manifest then return msg(p,problem) end
+    local previous = readFile(path)
+    if not writeFile(path,manifest) then return msg(p,"Could not write mission file.") end
     if not (info and info.folder) then
         local rows,reason = Packages.refresh(folder)
         if not rows then
@@ -5068,7 +5224,8 @@ DyomGame.on("dyom:copyMissionPackage",resourceRoot,function(draft,request)
         return msg(p,"Choose a different name for the copy.")
     end
     mission.author,mission.formatVersion = author,1
-    local manifest = toJSON(mission,false,"spaces")
+    local manifest,problem=encodeMission(mission)
+    if not manifest then return msg(p,problem) end
     local files,err = {},nil
     if info and validLibraryKey(info.folder) then files,err = Packages.files(info.folder,manifest,mission) end
     if not files then return msg(p,err) end

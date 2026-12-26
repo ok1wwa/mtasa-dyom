@@ -1,5 +1,33 @@
-DYOM MTA 0.9.7 – AI walki
+DYOM MTA 0.9.8 – Pojazdy w DYOM Legacy i poprawki misji
 Samodzielny tryb gry dla MTA: San Andreas 1.6.0, build 22864 lub nowszy.
+
+Zmiany w 0.9.8
+- W Legacy cel Telecar tworzy własny pojazd. Gospodarz zajmuje miejsce
+  zapisane w polu ammo pliku DAT. 0 oznacza kierowcę, 1 i kolejne numery
+  oznaczają pasażerów. Kierowca NPC może prowadzić już od pierwszego celu.
+- Aby umieścić gracza w aucie, które już istnieje, użyj akcji gracza
+  Enter car (-4) lub Sit in car (-6). Pierwsza prowadzi gracza do drzwi,
+  druga od razu umieszcza go na siedzeniu. Jeśli kolejny cel jest ujęciem
+  kamery, akcja rozpoczyna się wraz z nim. Leave car (-5) wysadza gospodarza.
+  Goście zachowują własne miejsca, jeśli pojazd i fotel są nadal dostępne.
+- Wyszukiwanie obejmuje auta w tym samym wnętrzu i wymiarze, bliżej niż
+  999 m od postaci. Dla aut ustawionych na mapie liczy się pozycja z DAT,
+  dla aktywnego auta misji jego aktualne położenie. Gra uwzględnia miejsca
+  zarezerwowane dla NPC. Gdy wybrany fotel jest zajęty lub go nie ma,
+  może użyć innego wolnego miejsca pasażera w tym samym aucie. Jeśli przez
+  2,5 s nie uda się posadzić gracza, misja kończy się z komunikatem.
+- Po Telecar lub wejściu do samochodu misji gospodarz musi pokonać powiązane
+  markery właśnie tym autem. Może siedzieć obok kierowcy NPC. Gdy wysiądzie,
+  gra przypomni mu o powrocie. Zniszczenie wymaganego auta oznacza porażkę.
+- Wznowienie przywraca postęp nagrania Carrec, przydział kierowcy,
+  trasę pieszego i ustawienia pościgu. Łapówka zachowuje limit gwiazdek.
+- Po ponownym dołączeniu wracają informacje o zadaniach równoległych,
+  obiektach, wyścigu i przedmiotach. Zakończona trasa nie blokuje sterowania.
+  Gra zalicza też szybkie przejazdy przez metę między odczytami pozycji.
+- Serwer sprawdza rozmiar gotowego mission.json przed zapisem i kopiowaniem.
+  Jeśli plik przekracza 1 MiB, skróć nagrania lub zmniejsz misję. Poprzedni
+  zapis pozostaje dostępny. Zasoby w osobnych plikach mają własne limity.
+- Pełną listę poprawek i zakres testów znajdziesz w CHANGELOG.md.
 
 Zmiany w 0.9.7
 - W obu edytorach wybierz Settings → Combat → Enhanced lub Classic.
@@ -620,16 +648,22 @@ Etapy i cele
 - Spawn on objective = 0 umieszcza element przed pierwszym celem. Wyższy
   numer pojawia się na początku wskazanego celu, licząc od 1.
 - Hide after objective i Protect through objective odnoszą się do końca
-  wskazanego celu. 0 wyłącza warunek. Przy przestawieniu celów numery etapów
-  w ustawieniach elementów dalej oznaczają te same miejsca na liście.
+  wskazanego celu. 0 wyłącza warunek. Po upływie ochrony aktor znów otrzymuje
+  zwykłe obrażenia. Must survive chroni aktora przez całą misję.
+- Przy zmianie kolejności, wstawianiu i usuwaniu celów edytor przelicza
+  numery etapów, również początek sekwencji aktora i jej poszczególne kroki.
+  Przed usunięciem używanego celu zmień odwołania do niego.
 - Cele odwołują się do numerów widocznych w zakładkach aktorów, pojazdów
   i pick-upów. Wpisz np. 1,3, żeby wymagać dwóch pick-upów.
 - Przedmiot z odnowieniem nadal liczy się do celu po pierwszym podniesieniu.
-  Checkpoint z opcją Require driver wymaga, żeby gracz prowadził pojazd.
-- W celach Enter i Warp opcje pozostania w pojeździe i drive-by obowiązują
-  przez kolejny cel. W Deliver obowiązują od zajęcia miejsca kierowcy do
-  dostarczenia pojazdu. Actor boards vehicle umieszcza aktora w wybranym
-  fotelu od razu.
+  W misji z edytora Checkpoint z opcją Require driver zalicza się też
+  pasażerom, jeśli prowadzi uczestnik misji.
+- W celach Enter i Warp z edytora opcje pozostania w pojeździe i drive-by
+  obowiązują przez kolejny cel. W Deliver obowiązują od zajęcia miejsca
+  kierowcy do dostarczenia pojazdu. W Legacy tryb drive-by blokuje ręczne
+  wysiadanie do czasu opuszczenia pojazdu przez skrypt lub końca misji.
+- W celu wsiadania aktora domyślnie podchodzi on do drzwi pieszo, a misja
+  czeka na wejście. Wybierz instant, żeby umieścić go na fotelu od razu.
 - W Optional: Actors wybierz Photograph dead actor, ustaw ID aktora i zasięg
   aparatu. Ciało musi pozostać na mapie do końca tego celu. Ustaw Hide after
   objective na 0 lub numer celu ze zdjęciem. Zdjęcie żywego aktora nie liczy się.
@@ -738,9 +772,11 @@ Kooperacja dla 2–4 graczy
    Spacja u hosta pomija ujęcie dla wszystkich.
 6. /exitmission u hosta kończy sesję. Jeśli gość wyjdzie, rozłączy się
    lub zginie podczas gry, pozostali mogą grać dalej.
-7. Po porażce host naciska R, aby rozpocząć misję od początku dla drużyny,
-   albo N, aby zakończyć sesję. Te skróty działają też w trybie solo.
-   Zatwierdzoną nagrodę otrzymuje host.
+7. Po porażce gospodarz naciska R, aby wznowić grę od punktu zapisu,
+   T, aby zacząć od początku, lub N, aby wyjść. Bez punktu zapisu R
+   rozpoczyna misję od nowa. Skróty działają też w trybie solo.
+   Przy włączonej wypłacie każdy uczestnik, który pozostał w misji do końca,
+   otrzymuje pełną kwotę zatwierdzonej nagrody.
 
 
 

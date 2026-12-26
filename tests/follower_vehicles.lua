@@ -328,7 +328,6 @@ for i=12,13 do
         routeScale=i==12 and 100 or 200,routeSpeed=30,timeLimit=0}
 end
 mission.objectives[14]={type="countdown",timeLimit=0,seconds=10}
-DyomCarrec._onMissionValidated(mission)
 car.kind="vehicle"
 local setData=setElementData
 function setElementData(e,key,value,...)

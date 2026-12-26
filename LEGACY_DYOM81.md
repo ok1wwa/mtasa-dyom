@@ -41,15 +41,15 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | Prop bit 1 hold | GUARD (enemy) / ALLY_HOLD (friend) | Done |
 | Prop bit 2 aware | Larger attack radius (60 m) | Approx. |
 | Prop bit 3 follow | ALLY_FOLLOW | Done |
-| Prop bit 4 headshot | Headshot: instant kill | Done |
+| Prop bit 4 headshot | Immunity to instant headshot kills | Done |
 | Prop bit 6 health bar | Show name and health | Done |
 | Animation ≥ 0 | Actor animation (DYOM animation table) | Done |
 | Routes and animations come first | "Keep route / animation until a player is close or shoots": the actor only breaks off when a player is within 9 m or shoots at it | Done |
 | -2 walk / -3 run / -9 sprint route | Enemies: PATROL route; others: "move" action (loops when the route loops) | Done |
 | -10 crouched walk route | Crouched route (patrol / move speed "crouch") | Done |
-| -4 enter car / -6 sit in car | Nearest car (< 999 m) like DYOM; all groups run to the door and board for -4, start seated for -6 | Done |
-| -4/-6 driver route (distance -500 to -3500 → 72 / 108 / 144 km/h) | **Robotic recorded route** (carrec built from the DYOM points, same as routes drawn in the editor) | Done |
-| Driver distance -4 / -5: attack / follow the player | Robotic chase toward the player | Done |
+| -4 enter car / -6 sit in car | Nearest eligible car within 999 m in the same interior. Actors approach the door for -4 and start seated for -6 | Done |
+| -4/-6 driver route (distance -500 to -3500 → 72 / 108 / 144 km/h) | Road vehicles and boats follow the DYOM points. Aircraft use a Carrec recording when supported | Done |
+| Driver distance -4 / -5: attack / follow the player | Driver AI or a scripted chase targeting the host | Done |
 | -5 leave car | Driver steps out when the route ends | Done |
 | -7 dies | Lying "dead" animation | Approx. |
 | -8 jump | One jump forward when the actor appears ("Jump" action step) | Done |
@@ -95,11 +95,11 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 
 | # | DYOM 8.1 | MTA DYOM | Status |
 |---|---|---|---|
-| 1 | Car (enter) / prop bit 8 must destroy | Enter vehicle (drive-by from bit 9) / Destroy vehicle | Done |
-| 2 | Marker | Checkpoint | Done |
-| 3 | Pick-up | Placed pick-up (weapon models give the weapon, health heals, armour gives armour) | Done |
+| 1 | Car (enter) / prop bit 8 must destroy | Host enters the target vehicle in any confirmed seat, or destroys it when bit 8 is set | Done |
+| 2 | Marker | Checks the active mission car when assigned. Model 5 hides the marker and colour −1 hides the radar blip | Done |
+| 3 | Pick-up | Weapon, health, armour, jetpack or bribe for each collecting player | Done |
 | 3 | Pick-up, prop bit 1 "pick all", bit 2 counter | Collect pick-ups: this one + all with the same model, optional counter | Done |
-| 4 | Checkpoint (in a vehicle) | Checkpoint, driver in a vehicle | Done |
+| 4 | Checkpoint (in a vehicle) | Checkpoint in the assigned car, including a passenger riding with an NPC driver. Without an assigned car a participant must drive | Done |
 | 5 | Actor (kill), prop bit 5 all enemies | Kill (target actor or every enemy); target gets the actor props and route | Done |
 | 6 | Cutscene static | Cutscene static | Done |
 | 6 | Cutscene linear / smooth | Cutscene linear from the previous cutscene's camera (static when none) | Done |
@@ -108,9 +108,9 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | 6 | Bit 9 shake / 10 no fade / 11 no widescreen | Shake / (no fade: the black fade between cutscenes is not used) / cinematic bars off | Done |
 | 6 | Player animation before a cutscene | Keeps playing through the cutscenes that follow until the cutscenes end or another player animation starts | Done |
 | 6 | Bit 8 slow motion | — | Missing |
-| 7 | Teleport | Teleport player | Done |
+| 7 | Teleport | Move on foot and apply the requested health and health cap | Done |
 | 8 | Countdown | Countdown | Done |
-| 9 | Telecar | Use the objective vehicle. Keep seats reserved for boarding NPCs and move only the host | Done |
+| 9 | Telecar | Create an objective vehicle and seat the host using the ammo field. Bit 9 enables drive-by and blocks manual exit | Done |
 | 10 | Timeout | Timeout | Done |
 | 11 | Weather | Change environment (weather) | Done |
 | 12 | Time | Change environment (hour) | Done |
@@ -126,9 +126,19 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | 21 | Subtract money | Take money (taken from the payout) | Done |
 | 22 | Player animation | Player animation | Done |
 | 22 | -2 / -3 / -9 / -10 walk, run, sprint, crouched walk route | Walk route (legacy-only objective); in co-op the other players are hidden and carried with the host | Done |
-| 22 | -4 enter car / -6 sit in car / -5 leave car | Use the nearest car in the host’s interior and the seat from the route field. Reserve seats for boarding NPCs. Guests keep their own positions | Done |
+| 22 | -4 enter car / -6 sit in car / -5 leave car | Approach the door, sit immediately or leave. Uses the distance field and starts with the following shot when present | Approx. |
 | 22 | -11 hide | Teleport to a random route point | Done |
 | 22 | -12 aim | Aim animation | Done |
+
+## Vehicles and seats
+
+**Telecar (9)** creates a new mission car even if an identical car was placed at the same spot. Seat 0 is the driver. Positive seats are passengers. A driver assigned to the first objective spawns with the car. A passenger can complete **Car (1)** after MTA confirms entry. Editor missions still require a driver for **Enter vehicle**.
+
+**Enter car and Sit in car (22)** use an existing car. The search starts at the character and excludes destroyed cars, other interiors, other dimensions and distances of 999 m or more. Placed cars are compared at their authored coordinates. The active objective car is compared at its current position. A later actor can therefore board a car that has moved. The stored mission remains unchanged when two hosts play it at once.
+
+For **-4**, the host pauses for one second, then has up to ten seconds to approach the door. MTA places the player in the car at the door, on timeout or at the end of a shorter shot. **-6** seats the host immediately. **-5** makes only the host leave. An incapacitated host must be revived first. The server honours NPC reservations and can substitute a free passenger seat in the same car. It retries a failed placement for up to 2.5 seconds and reports a failure if it cannot confirm the seat. A missing car fails the action immediately.
+
+Markers after **Car** or **Telecar** require the host to be in that specific car until the mission changes or clears the assignment. Leaving prompts the host to return. Losing the required car during a marker fails the mission. Guests can ride with the host or reach the checkpoint separately. A scripted exit or vehicle change releases the drive-by lock.
 
 ## Entrances
 
@@ -136,8 +146,8 @@ The single-player entrances are built into DYOM (modules/enex_data.lua, taken fr
 
 ## Co-op
 
-All players take part: player animations play on everyone, a chasing driver hunts a random player, walk routes carry the
-other players along hidden, followers are shared out, and the Random button starts the mission for the whole lobby.
+Ordinary player animations play on everyone. Scripted vehicle actions affect the host. A chasing driver follows the host.
+Walk routes carry guests along hidden, followers are shared out, and the Random button starts the mission for the whole lobby.
 
 ## Limits
 

@@ -4,7 +4,7 @@ local R = DyomRetry
 
 function R.captureAction(state,now)
     if not state then return end
-    return {steps=state.steps,index=state.index,point=state.point,points=state.points,
+    return {steps=state.steps,index=state.index,point=state.point,points=state.points,passed=state.passed,
         current=state.current,remaining=state.deadline and math.max(0,state.deadline-now),
         startAt=state.startAt,idle=state.idle}
 end
@@ -25,7 +25,7 @@ function R.resumeAction(saved,now)
     end
     if not step or saved.remaining == 0 then return state end
     if saved.points and saved.points[saved.point] then
-        state.current,state.points,state.point = step,saved.points,saved.point
+        state.current,state.points,state.point,state.passed = step,saved.points,saved.point,saved.passed
         if saved.remaining then state.deadline=now+saved.remaining end
         -- updateActorActions publishes the saved point with a fresh watchdog.
     elseif step.kind == "animation" then

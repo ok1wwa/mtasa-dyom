@@ -35,7 +35,6 @@ end
 -------------------------------------------------------------------------------
 -- Lifecycle
 -------------------------------------------------------------------------------
-addEvent("dyom:trafficAdvance", true)
 addEvent("dyom:trafficFindSpawn", true)
 
 local function resetTrafficClient()
@@ -55,10 +54,6 @@ end
 addEventHandler("dyom:started", resourceRoot, function() dyomTrafficPreview(true) end)
 addEventHandler("dyom:ended", resourceRoot, resetTrafficClient)
 addEventHandler("dyom:banner", resourceRoot, resetTrafficClient)
-
-addEventHandler("dyom:trafficAdvance", resourceRoot, function(stageIdx)
-    triggerServerEvent("dyom:skipCutscene", resourceRoot, stageIdx)
-end)
 
 -------------------------------------------------------------------------------
 -- Spawn finder

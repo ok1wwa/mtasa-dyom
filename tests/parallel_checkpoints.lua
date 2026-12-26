@@ -72,7 +72,7 @@ timers[150]()
 assert(s.idx==2)
 print("Checkpoint combined with vehicle entry passed.")
 
--- Both the Legacy importer and native missions use the driver-only enter objective.
+-- Legacy accepts confirmed passenger entry. Native missions still require the driver.
 function getVehicleController(vehicle) return vehicle[0] end
 function getElementData() return false end
 function getMarkerType() return "arrow" end
@@ -91,8 +91,19 @@ for _,legacy in ipairs({false,true}) do
     warpPedIntoVehicle(player,target,1)
     events.onVehicleEnter(player,1)
     timers[150]()
-    assert(s.idx==1,"passenger counted as driver")
-    removePedFromVehicle(player)
+    if legacy then
+        assert(s.idx==2,"Legacy passenger did not complete entry")
+        removePedFromVehicle(player)
+        DyomCore.start(player,m,false)
+        s=DyomCore.running[player]
+        target={dim=s.dim,x=20}
+        s.vehs[1]=target
+        timers[1200]()
+        source=target
+    else
+        assert(s.idx==1,"passenger counted as driver")
+    end
+    if player.car then removePedFromVehicle(player) end
     for attempt=1,2 do
         -- MTA already reports the controller and seat while opening the door.
         player.car,player.seat,target[0]=target,0,player

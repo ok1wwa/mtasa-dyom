@@ -17,21 +17,15 @@ dofile("server/server_objects.lua")
 local O=DyomObjects
 local host={kind="player"}
 local old,new={objs={"old"}},{objs={"new"}}
--- the server just started (tick 50): nothing validated yet, the start prepares its own mission
-O.prepareRun(host,new)
+local other={kind="player"}
+DyomCore={running={[host]={m=new},[other]={m=old}}}
 O._onServerBroadcast(host,"dyom:started",nil,host,{})
-assert(O._session(host).m == new)
--- validated a moment ago (another mission), then this host starts "new": the prepared one wins
-now = 5000
-O._onMissionValidated(old,old.objs)
-O.prepareRun(host,new)
+O._onServerBroadcast(other,"dyom:started",nil,other,{})
+assert(O._session(host).m==new and O._session(host).objectSpecs==new.objs)
+assert(O._session(other).m==old and O._session(other).objectSpecs==old.objs)
+DyomCore.running[host]={m=old}
 O._onServerBroadcast(host,"dyom:started",nil,host,{})
-assert(O._session(host).m == new)
--- a start without O.prepareRun right after a validation: the validated mission, not the earlier prepared one
-now = 9000
-O._onMissionValidated(old,old.objs)
-O._onServerBroadcast(host,"dyom:started",nil,host,{})
-assert(O._session(host).m == old)
+assert(O._session(host).m==old and O._session(host).run==DyomCore.running[host])
 print("Object sessions use the mission being started.")
 
 -- A recorded shot damages mission props once, independently of co-op size.

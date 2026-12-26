@@ -113,6 +113,8 @@ function isElement(e) return type(e) == "table" and not e.dead end
 function destroyElement(e) e.dead = true end
 function getElementType(e) return e.kind end
 function getElementInterior() return 0 end
+function getTickCount() return 1000 end
+function getDistanceBetweenPoints2D(x,y,a,b) return math.sqrt((x-a)^2+(y-b)^2) end
 function getPedOccupiedVehicle(p) return p.car end
 function getVehicleOccupant(car) return car.driver end
 function getVehicleController(car) return car.driver end

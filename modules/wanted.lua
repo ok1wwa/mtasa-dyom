@@ -144,17 +144,6 @@ if D then
         end
     end
 
-    if type(D.checkMission) == "function" then
-        local origCheckMission = D.checkMission
-        D.checkMission = function(m)
-            local ok, reason = origCheckMission(m)
-            if not ok then return ok, reason end
-            if type(m) == "table" and type(W._onMissionValidated) == "function" then
-                W._onMissionValidated(m)
-            end
-            return true
-        end
-    end
 end
 
 -------------------------------------------------------------------------------

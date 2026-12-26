@@ -7,9 +7,6 @@ local T = DyomTraffic
 local rawTriggerClient = T._rawTriggerClientEvent or triggerClientEvent
 
 local sessions = {}        -- [host] = traffic session state
-local missionByHost = {}   -- [host] = last validated mission
-local recentValidated = nil
-local pendingAdvance = {}  -- [host] = { obj = o, origType = str, idx = n }
 local savedGlobalDensity = nil
 local spawnReqId = 0
 local pendingSpawns = {}   -- [reqId] = { host, kind, expires }
@@ -323,56 +320,6 @@ setTimer(function()
 end, 900, 0)
 
 -------------------------------------------------------------------------------
--- Atomic mission objective advancement (chains with server.lua dyom:skipCutscene)
--------------------------------------------------------------------------------
-local function restorePendingAdvance(host)
-    local p = pendingAdvance[host]
-    if p and p.obj and p.origType then
-        p.obj.type = p.origType
-    end
-    pendingAdvance[host] = nil
-end
-
-local function advanceTrafficObjective(s, stageIdx)
-    if not s or not isElement(s.host) then return end
-    local o = s.m and s.m.objectives and s.m.objectives[stageIdx]
-    if not o or not T.OBJECTIVE_TYPES[o.type] then return end
-
-    pendingAdvance[s.host] = { obj = o, origType = o.type, idx = stageIdx }
-    rawTriggerClient(s.host, "dyom:trafficAdvance", resourceRoot, stageIdx)
-    setTimer(function()
-        local p = pendingAdvance[s.host]
-        if p and p.idx == stageIdx and isElement(s.host) then
-            rawTriggerClient(s.host, "dyom:trafficAdvance", resourceRoot, stageIdx)
-        end
-    end, 400, 1)
-end
-
-addEvent("dyom:skipCutscene", true)
-DyomGame.on("dyom:skipCutscene", resourceRoot, function(index)
-    if source ~= resourceRoot or not client then return end
-    local p = pendingAdvance[client]
-    if p and p.idx == index and p.obj then
-        p.obj.type = "cutscene"
-    end
-end, false, "high")
-
-DyomGame.on("dyom:skipCutscene", resourceRoot, function()
-    if source ~= resourceRoot or not client then return end
-    restorePendingAdvance(client)
-end, false, "low")
-
--------------------------------------------------------------------------------
--- Mission lifecycle hooks (from traffic.lua)
--------------------------------------------------------------------------------
-T._onMissionValidated = function(m)
-    local rec = { m = m, tick = getTickCount() }
-    recentValidated = rec
-    if isElement(client) then
-        missionByHost[client] = rec
-    end
-end
-
 local function extractHost(sendTo)
     if isElement(sendTo) and getElementType(sendTo) == "player" then return sendTo end
     if type(sendTo) == "table" and isElement(sendTo[1]) then return sendTo[1] end
@@ -380,7 +327,6 @@ local function extractHost(sendTo)
 end
 
 local function cleanupSession(host)
-    restorePendingAdvance(host)
     local s = sessions[host]
     if not s then return end
     sessions[host] = nil
@@ -445,17 +391,16 @@ T._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
         if not host then return end
         cleanupSession(host)
 
-        local rec = (recentValidated and (getTickCount() - recentValidated.tick) <= 100) and recentValidated
-            or missionByHost[host]
-        if not rec then return end
-        missionByHost[host] = rec
+        local run = DyomCore.running[host]
+        if not run then return end
 
         setElementData(host,"dyom:trafficHost",true,false,"deny")
         sessions[host] = {
             host = host,
             members = type(a2) == "table" and a2 or {},
             dim = nil,
-            m = rec.m,
+            run = run,
+            m = run.m,
             enabled = true,
             carDensity = 1.0,
             pedDensity = 0.5,
@@ -477,7 +422,6 @@ T._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
         if not s then return end
         local dim = getElementDimension(host)
         if dim and dim ~= 0 then s.dim = dim end
-        restorePendingAdvance(host)
 
         local idx = tonumber(a3)
         -- every objective (a retry from a checkpoint too): the traffic the mission has set by now
@@ -485,11 +429,7 @@ T._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
         local o = idx and s.m and s.m.objectives and s.m.objectives[idx]
         if not o or not T.OBJECTIVE_TYPES[o.type] then return end
 
-        setTimer(function()
-            if sessions[host] == s then
-                advanceTrafficObjective(s, idx)
-            end
-        end, 150, 1)
+        if s.run.idx==idx then DyomCore.finishStage(s.run,idx,150) end
 
     elseif eventName == "dyom:partnerJoined" then
         local s=sessions[extractHost(sendTo)]
@@ -510,7 +450,6 @@ end
 
 addEventHandler("onPlayerQuit", root, function()
     cleanupSession(source)
-    missionByHost[source] = nil
 end)
 
 addEventHandler("onResourceStop", resourceRoot, function()

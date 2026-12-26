@@ -5,6 +5,7 @@ addEvent("dyom:playerRoute", true)
 addEvent("dyom:objective", true)
 addEvent("dyom:started", true)
 addEvent("dyom:ended", true)
+addEvent("dyom:banner", true)
 
 local D = DyomOptions
 local route          -- {points=, index=, speed=, lock=, watch=}
@@ -31,7 +32,7 @@ addEventHandler("dyom:playerRoute", resourceRoot, function(data)
     stop()
     if type(data) ~= "table" or type(data.points) ~= "table" or #data.points == 0 then return end
     route = { points = data.points, index = 1, speed = data.speed or "walk", lock = data.lock ~= false, objective = data.objective,
-        cutscene = data.cutscene, cinematic = data.cinematic }
+        cutscene = data.cutscene, cinematic = data.cinematic, boardCar=data.boardCar, seat=data.seat }
     if route.lock then toggleAllControls(false, true, false) end
 end)
 
@@ -49,6 +50,7 @@ addEventHandler("dyom:objective", resourceRoot, function()
 end)
 addEventHandler("dyom:started", resourceRoot, stop)
 addEventHandler("dyom:ended", resourceRoot, stop)
+addEventHandler("dyom:banner", resourceRoot, stop)
 addEventHandler("onClientPlayerWasted", localPlayer, stop)
 addEventHandler("onClientResourceStop", resourceRoot, stop)
 
@@ -63,10 +65,31 @@ addEventHandler("onClientPreRender", root, function()
     end
     local x, y, z = getElementPosition(localPlayer)
     local points = route.points
+    if route.boardCar then
+        if not isElement(route.boardCar) then return stop() end
+        local matrix=getElementMatrix(route.boardCar)
+        if matrix then
+            local kind=getVehicleType(route.boardCar)
+            if kind=="Automobile" and route.seat<=3 then
+                local minX,rear,_,maxX,front=getElementBoundingBox(route.boardCar)
+                local width=minX and (maxX-minX)/2 or 1
+                points[1]={DyomDoors.approach(matrix,route.seat,x,y,rear or -2.5,front or 2.5,width)}
+            else
+                local ox,oy=DyomDoors.offset(route.seat,kind)
+                points[1]={DyomDoors.toWorld(matrix,ox,oy)}
+            end
+        end
+        route.index=1
+    end
     local point = points[route.index]
     local _, _, rot = getElementRotation(localPlayer)
     route.watch = route.watch or {}
-    while point and (D.waypointReached(x, y, z, point, route.speed, rot)
+    if route.boardCar and getDistanceBetweenPoints3D(x,y,z,point[1],point[2],point[3])<0.4 then
+        setPedControlState(localPlayer,"forwards",false)
+        setPedControlState(localPlayer,"sprint",false)
+        return
+    end
+    while not route.boardCar and point and (D.waypointReached(x, y, z, point, route.speed, rot)
         or D.waypointStuck(route.watch, point, getDistanceBetweenPoints2D(x, y, point[1], point[2]), getTickCount(), 6000)) do
         route.index = route.index + 1
         point = points[route.index]

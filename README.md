@@ -66,9 +66,9 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 
 ## Download and Documentation
 
-[What changed in 0.9.7](CHANGELOG.md#097---combat-ai)
+[What changed in 0.9.8](CHANGELOG.md#098---legacy-vehicles-and-mission-fixes)
 
-[Download 0.9.7 (ZIP)](https://github.com/ok1wwa/mtasa-dyom/archive/refs/heads/main.zip) · [Server installation](GUIDE.md#install-or-update-a-server) · [Full changelog](CHANGELOG.md)
+[Download 0.9.8 (ZIP)](https://github.com/ok1wwa/mtasa-dyom/archive/refs/heads/main.zip) · [Server installation](GUIDE.md#install-or-update-a-server) · [Full changelog](CHANGELOG.md)
 
 [English guide](GUIDE.md) · [Polska instrukcja](README_PL.txt) · [Poradnik powtórek (PL)](REPLAY_PL.md)
 

@@ -21,8 +21,8 @@ function DyomRace.beyond(x,y,z,point,following)
     return (x-following[1])^2+(y-following[2])^2 < span*0.36
 end
 
-local function near(x,y,z,point,radius)
-    return (x-point[1])^2+(y-point[2])^2 <= radius*radius and math.abs(z-point[3]) <= radius+4
+local function crossed(last,sample,point,radius)
+    return D.crossedMarker(last,sample,point[1],point[2],radius,point[3]-radius-4,point[3]+radius+4)
 end
 
 local function distance(element,point)
@@ -103,6 +103,7 @@ DyomObjectiveKinds.race = function(s,o,p,cur)
         local key = ("%d/%d/%d/%d"):format(place,#order,team.passed,state.lap)
         if countdown or key ~= lastSent then
             lastSent = key
+            if s.lastObjective then s.lastObjective.race,s.lastObjective.raceAt=state,getTickCount() end
             triggerClientEvent(DyomCore.audience(s),"dyom:race",resourceRoot,state)
         end
         return place
@@ -145,8 +146,11 @@ DyomObjectiveKinds.race = function(s,o,p,cur)
         end
     end)   -- (not an objective timer: the cars are let go even when the objective ends during the countdown)
 
+    local samples = {}
     DyomCore.monitor(s,o,function()
         if not started then return false end
+        local now = getTickCount()
+        local current = {}
         -- rivals
         for i=2,#racers do
             local rival = racers[i]
@@ -156,10 +160,12 @@ DyomObjectiveKinds.race = function(s,o,p,cur)
                     rival.out = true
                 else
                     local x,y,z = getElementPosition(rival.car)
+                    local sample = {x,y,z,now}
+                    current[rival.car] = sample
                     -- a rival's recording is its own line: a wider gate, and a checkpoint counts as passed once the
                     -- rival is nearer the one after it than the two checkpoints are to each other
                     -- (the finish line is as wide for them as for the players)
-                    while course[rival.passed+1] and (near(x,y,z,course[rival.passed+1],rival.passed+1 == #course and size or size*2.5)
+                    while course[rival.passed+1] and (crossed(samples[rival.car],sample,course[rival.passed+1],rival.passed+1 == #course and size or size*2.5)
                         or DyomRace.beyond(x,y,z,course[rival.passed+1],course[rival.passed+2])) do
                         rival.passed = rival.passed+1
                     end
@@ -180,13 +186,17 @@ DyomObjectiveKinds.race = function(s,o,p,cur)
             local vehicle = getPedOccupiedVehicle(player)
             if o.inVehicle ~= false and not vehicle then return end
             local subject = vehicle or player
+            if getElementInterior(subject) ~= interior then return end
             local x,y,z = getElementPosition(subject)
-            if near(x,y,z,point,size) then best = 0
+            local sample = {x,y,z,now}
+            current[subject] = sample
+            if crossed(samples[subject],sample,point,size) then best = 0
             else
                 local gap = distance(subject,point)
                 if not best or gap < best then best = gap end
             end
         end)
+        samples = current
         if best == 0 then
             team.passed = team.passed+1
             if team.passed >= #course then

@@ -48,8 +48,8 @@ C.FLAG_HANDBRAKE = 4
 C.FLAG_HORN = 8
 C.FLAG_GEAR_UP = 16     -- planes: landing gear retracted
 
--- Sentinel coordinates returned by server-side D.waypoints() for carrec routes
--- so server.lua's legacy 100ms waypoint timer never completes/cancels them early.
+-- A recorded route publishes this goal so client/vehicle_routes.lua skips
+-- its waypoint controller. Playback and retries use the recording itself.
 C.SENTINEL_X = 7990
 C.SENTINEL_Y = 7990
 

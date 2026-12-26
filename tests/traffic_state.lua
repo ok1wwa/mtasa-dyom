@@ -46,7 +46,7 @@ e,c = T.trafficStateAt(m,6)
 assert(e and c==1,"back on at objective 6")
 
 local host,guest={x=200},{x=2}
-T._onMissionValidated(m)
+DyomCore={running={[host]={m=m}}}
 triggerClientEvent(host,"dyom:started",resourceRoot,host,{guest})
 local function traffic(i,expected)
     requests={}

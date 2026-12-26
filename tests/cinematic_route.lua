@@ -72,3 +72,19 @@ local other={}
 target=other
 events["dyom:ended"]()
 assert(target==other)
+
+-- The player runs around the bodywork to a passenger door on the far side.
+dofile("vehicles/vehicle_doors.lua")
+local car,points={},{{0,0,0}}
+function getElementPosition() return -2,0,0 end
+function getElementMatrix() return {{1,0,0},{0,1,0},{0,0,1},{0,0,0}} end
+function getVehicleType() return "Automobile" end
+function getElementBoundingBox() return -1,-2,0,1,2,1 end
+function isElement(v) return v==car end
+function getDistanceBetweenPoints3D(x,y,z,a,b,c) return math.sqrt((x-a)^2+(y-b)^2+(z-c)^2) end
+events["dyom:playerRoute"]({points=points,boardCar=car,seat=1,speed="run"})
+frames[1](16)
+assert(forward and points[1][1]<0 and math.abs(points[1][2])>2)
+function isPedInVehicle() return true end
+frames[1](16)
+assert(not forward)

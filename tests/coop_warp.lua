@@ -197,12 +197,15 @@ for i=1,3 do warpPedIntoVehicle({},full,i) end
 local npcDriver={}
 s.legacyPending={{ped=npcDriver,veh=1,seat=0,deadline=30000}}
 timers[150]()
-assert(s.idx==2 and not single.car and not full[0])
+assert(s.idx==1 and not single.car and not full[0])
 timers[250]()
 assert(full[0]==npcDriver and routed==full)
+removePedFromVehicle(full[3])
+timers[150]()
+assert(s.idx==2 and full[3]==single and full[0]==npcDriver)
 print("Legacy Telecar, nearest-car seating, NPC reservations and route start passed.")
 
--- A failed forced exit must not let the next objective start with a guest still seated.
+-- Leave only affects the host, and must retry a transient exit failure.
 do
     local host,guest={name="Exit host"},{name="Exit guest"}
     invite(host,guest)
@@ -213,21 +216,21 @@ do
     warpPedIntoVehicle(guest,car,1)
     local remove=removePedFromVehicle
     function removePedFromVehicle(player)
-        if player==guest then return false end
+        if player==host then return false end
         return remove(player)
     end
     timers[150]()
-    assert(run.idx==2 and not host.car and guest.car==car)
+    assert(run.idx==2 and host.car==car and guest.car==car)
     local check=timers[150]
     check()
-    assert(run.idx==2,"advanced before the guest left")
+    assert(run.idx==2,"advanced before the host left")
     removePedFromVehicle=remove
     check()
-    assert(run.idx==3 and not guest.car)
+    assert(run.idx==3 and guest.car==car and not host.car)
     check()
     assert(run.idx==3,"stale exit check advanced twice")
 end
-print("Legacy Leave car waits for all exits and retries failed removal.")
+print("Legacy Leave car retries the host exit and preserves guest seats.")
 
 -- Wait for the correct participants in this run, even on stale, duplicate or
 -- out-of-order acknowledgements.

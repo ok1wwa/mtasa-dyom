@@ -1,18 +1,12 @@
 -- Server-side carrec orchestration (self-integrating with server.lua):
 -- 1. Editor recording vehicle lifecycle (spawn, reset, cleanup, player restore)
--- 2. Automatic interception of server.lua vehicle route starts/stops via DyomOptions
---    & onElementDataChange, with full co-op dimension sync & streamed-out progression.
+-- 2. Explicit per-vehicle playback, checkpoint resume and streamed-out progression.
 
 local C = DyomCarrec
 local D = DyomOptions
 
 local activeSessions = {}   -- [player] = { vehicle, restore, startSpec }
 local activePlaybacks = {}  -- [vehicle] = { decoded, raw, loop, scale, startedAt, cursor, sentTo }
-local recRegistry = {}      -- [drivePathSummary] = { routeRec, routeScale, routeLoop }
-local recRegistryKeys = {}  -- FIFO cap to prevent unbounded memory growth
-local MAX_REGISTRY = 512
-
-local pendingMatch = nil    -- { entry = ..., tick = ms }
 local inMission = {}        -- [player] = true while player is running/testing a mission
 
 local function clamp(v, lo, hi)
@@ -32,63 +26,6 @@ end
 local function setJetpack(p, state)
     if setPedWearingJetpack and isElement(p) then
         setPedWearingJetpack(p, state == true)
-    end
-end
-
-local function registerCarrecEntry(drivePath, routeRec, routeScale, routeLoop)
-    if type(drivePath) ~= "string" or drivePath == "" then return end
-    if type(routeRec) ~= "string" or routeRec == "" then return end
-    if not recRegistry[drivePath] then
-        recRegistryKeys[#recRegistryKeys + 1] = drivePath
-        if #recRegistryKeys > MAX_REGISTRY then
-            local oldest = table.remove(recRegistryKeys, 1)
-            recRegistry[oldest] = nil
-        end
-    end
-    recRegistry[drivePath] = {
-        groundRoute = drivePath:find("^legacyrec:") ~= nil,
-        routeRec = routeRec,
-        routeScale = clamp(tonumber(routeScale) or 100, 25, 200),
-        routeLoop = routeLoop == true,
-    }
-end
-
--- The legacy player registers recordings it builds from DYOM route points (keyed by a unique path string).
-function C.registerRoute(drivePath, routeRec, routeScale, routeLoop)
-    registerCarrecEntry(drivePath, routeRec, routeScale, routeLoop)
-end
-
--- Called automatically whenever D.checkMission(m) succeeds (save, test, playSaved, import)
-C._onMissionValidated = function(m)
-    if type(m) ~= "table" then return end
-    for _, v in ipairs(m.vehicles or {}) do
-        if type(v) == "table" and v.routeRec and v.routeRec ~= "" and v.drivePath and v.drivePath ~= "" then
-            registerCarrecEntry(v.drivePath, v.routeRec, v.routeScale, v.routeLoop)
-        end
-    end
-    for _, o in ipairs(m.objectives or {}) do
-        if type(o) == "table" and o.type == "vehicleRoute" and o.routeAction == "drive"
-            and o.routeRec and o.routeRec ~= "" and o.drivePath and o.drivePath ~= "" then
-            registerCarrecEntry(o.drivePath, o.routeRec, o.routeScale, o.routeLoop)
-        end
-    end
-end
-
--- Wrap D.waypoints on the server so when server.lua calls setVehicleRoute(s, veh, data)
--- for a carrec route, we stash the recording and return far-off sentinel waypoints
--- (7990, 7990) so server.lua's legacy 100ms timer never prematurely ends the route.
-if D and type(D.waypoints) == "function" then
-    local origWaypoints = D.waypoints
-    D.waypoints = function(path)
-        local entry = type(path) == "string" and recRegistry[path]
-        if entry then
-            pendingMatch = { entry = entry, tick = getTickCount() }
-            return {
-                { C.SENTINEL_X, C.SENTINEL_Y, 0 },
-                { C.SENTINEL_X + 5, C.SENTINEL_Y + 5, 0 },
-            }
-        end
-        return origWaypoints(path)
     end
 end
 
@@ -317,6 +254,16 @@ function C.stopPlayback(vehicle, brake, clearData)
     return true
 end
 
+-- Keep the unwrapped clock and the next impact across retries. The
+-- recording itself is immutable and shared with the mission definition.
+function C.capturePlayback(vehicle)
+    local pb=activePlaybacks[vehicle]
+    if not pb then return end
+    return {routeRec=pb.raw,routeLoop=pb.loop,routeScale=pb.scale*100,groundRoute=pb.groundRoute,
+        elapsed=math.max(0,((pb.boardingAt or getTickCount())-pb.startedAt)*pb.scale),
+        shotIndex=pb.shotIndex,shotOffset=pb.shotOffset,lastShot=pb.lastShot}
+end
+
 function C.startPlayback(vehicle, entry)
     if not isElement(vehicle) or isVehicleBlown(vehicle) then return false end
     local ok, decoded = C.validate(entry.routeRec, getElementModel(vehicle))
@@ -327,17 +274,20 @@ function C.startPlayback(vehicle, entry)
     local scale = clamp(tonumber(entry.routeScale) or 100, 25, 200) / 100
     local loop = entry.routeLoop == true
     local now = getTickCount()
+    local elapsed=entry.elapsed or 0
     local pb = {
         decoded = decoded,
         groundRoute = entry.groundRoute,
         raw = entry.routeRec,
         loop = loop,
         scale = scale,
-        startedAt = now,
+        startedAt = now-elapsed/scale,
         cursor = 1,
         sentTo = {},
     }
-    if decoded.shots and #decoded.shots > 0 then
+    if entry.elapsed then
+        pb.shotIndex,pb.shotOffset,pb.lastShot=entry.shotIndex,entry.shotOffset,entry.lastShot
+    elseif decoded.shots and #decoded.shots > 0 then
         pb.shotIndex, pb.shotOffset = 1, 0
     end
     C.pauseForBoarding(pb,getElementData(vehicle,"dyom:boarding"))
@@ -352,27 +302,19 @@ function C.startPlayback(vehicle, entry)
             loop = loop,
             scale = scale,
             groundRoute = pb.groundRoute,
-            elapsed = 0,
+            elapsed = elapsed,
         })
     end
     return true
 end
 
--- Intercept server.lua setting or removing "dyom:vehiclePath"
+-- A cancelled vehicle path must also cancel playback.
 addEventHandler("onElementDataChange", resourceRoot, function(key, _, newValue)
     if key == "dyom:boarding" then return C.pauseForBoarding(activePlaybacks[source],newValue) end
     if key ~= "dyom:vehiclePath" or getElementType(source) ~= "vehicle" then return end
     if newValue == nil then
         C.stopPlayback(source, true, false)
         return
-    end
-    if type(newValue) == "table" and type(newValue.goal) == "table"
-        and newValue.goal[1] == C.SENTINEL_X and newValue.goal[2] == C.SENTINEL_Y then
-        if pendingMatch and (getTickCount() - pendingMatch.tick) <= 100 then
-            local entry = pendingMatch.entry
-            pendingMatch = nil
-            C.startPlayback(source, entry)
-        end
     end
 end)
 

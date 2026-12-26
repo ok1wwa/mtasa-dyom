@@ -131,15 +131,27 @@ In **Add objective → Optional → Events → Key input**, choose **Press key**
 
 Edit [gamemode/config.lua](gamemode/config.lua) and restart DYOM. Set `registration = false` for a closed group. The panel limits attempts to five per 30 seconds by default. Menu language follows MTA, with `pl` and `en` overrides. Configure the editor spawn point, first dimension, panorama duration and fade there. For optional music, supply your own local file, add it as a `<file>` in `meta.xml` and set `music` to its path. No music is bundled for the menu.
 
+## Vehicles and retry points
+
+In a Legacy mission, **Telecar** creates the objective car and puts the host in the seat saved in the DAT. **Enter car** and **Sit in car** use an existing car. A passenger riding with an NPC can complete a Legacy car objective. The host must take the assigned car through the following markers. [The Legacy feature map](LEGACY_DYOM81.md#vehicles-and-seats) explains the search radius, reservations and timing.
+
+In an editor mission, **Enter vehicle** requires a confirmed driver. An actor assigned to enter a car walks to the door by default. Choose **instant** for immediate placement. When reordering objectives, the editor updates actor sequence and step numbers. An objective that depends on a group change may have to wait for the actor to finish preceding steps. A required pick-up that disappears must be guaranteed by earlier objectives.
+
+After a failure, the host presses **R** to resume from the last checkpoint, **T** to restart from the beginning or **N** to leave. Without a checkpoint, **R** restarts the mission. When payouts are enabled, each remaining participant receives the full approved reward.
+
 ## Verification
 
 Run the Lua 5.1 tests from the project root with `for t in tests/*.lua; do lua5.1 "$t" || exit 1; done`. The tests simulate MTA. Before deploying, connect two real clients with `debugscript 3`, check registration and login, switch panorama, test simultaneous editors at the same location, play and retry an F3 test, invite a partner and reconnect as the guest. Check camera, cursor, character visibility and return location after leaving each mode.
+
+The binary fixtures in `tests/legacy_vehicles.lua` run without external missions. For the three sample-based tests, set `DYOM_SAMPLES` to a directory containing the original `DYOM1.dat`, `DYOM2.dat`, `DYOM3.dat` and `DYOM5.dat`. Run `tests/lua51_limits.lua` with Lua 5.3 to check the Lua 5.1 compiler limits.
 
 ## Mission assets
 
 Imagine a mission where a detective hands you a photograph and asks you to find the car in the background. You can now give the detective a custom skin, show the photograph on screen and put that particular car on the street alongside ordinary GTA traffic. The mission folder keeps those files together with your dialogue, music and translations.
 
 ### Getting started
+
+The server accepts a `mission.json` of up to 1 MiB. If a save or copy exceeds this limit, shorten recordings or reduce the mission size. The previous file stays intact.
 
 Save your mission, then open its folder under `missions/` on the server. You'll find `mission.json` and a set of optional folders. Each folder contains a short `README.txt` with examples. The editor leaves your notes intact when you save again and keeps these guides out of the file pickers.
 

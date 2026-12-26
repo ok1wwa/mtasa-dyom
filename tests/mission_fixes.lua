@@ -31,8 +31,8 @@ dofile("tests/support/session.lua")
 dofile("server/server_data.lua")
 dofile("server/server_traffic.lua")
 local host,guest={x=200},{x=2}
-DyomTraffic._onMissionValidated({objectives={{type="wait"},{type="setTraffic",trafficEnabled=false},
-    {type="setTraffic",trafficEnabled=true,pedDensity=0}}})
+DyomCore={running={[host]={m={objectives={{type="wait"},{type="setTraffic",trafficEnabled=false},
+    {type="setTraffic",trafficEnabled=true,pedDensity=0}}}}}}
 triggerClientEvent(host,"dyom:started",resourceRoot,host,{guest})
 local function traffic(i,expected)
     requests={}

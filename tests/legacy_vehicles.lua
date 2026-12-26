@@ -1,0 +1,271 @@
+-- Synthetic binary fixtures exercise the real parser, converter, validator
+-- and server mission loop without depending on external DYOM samples.
+local ev,cmd,tm,clock=dofile("tests/support/mission_sim.lua")
+dofile("server/server_legacy.lua")
+-- little-endian 32-bit numbers for finite coordinates in these probes
+local function int(n)
+    n=(n or 0)%4294967296
+    return string.char(n%256,math.floor(n/256)%256,math.floor(n/65536)%256,math.floor(n/16777216)%256)
+end
+local function float(x)
+    if not x or x==0 then return int(0) end
+    local mantissa,exponent=math.frexp(math.abs(x))
+    return int((x<0 and 2147483648 or 0)+(exponent+126)*8388608+math.floor((2*mantissa-1)*8388608+0.5))
+end
+local function binary(obj,cars,actors,px)
+    local out={int(6),"Cars\0test\0\0\0\0\0",int(#obj),int(#actors),int(#cars),int(0),int(0),
+        int(0),int(12),int(0),int(0),int(6),int(0),
+        float(px or 100),float(0),float(10),float(0),int(0),int(7),int(0),int(0),int(100)}
+    local function columns(rows,n,fields)
+        for key in fields:gmatch("%S+") do
+            local write=(key=="x" or key=="y" or key=="z" or key=="a") and float or int
+            for i=1,n do out[#out+1]=write(rows[i] and rows[i][key]) end
+        end
+    end
+    columns(obj,100,"x y z a interior type model data ammo color props health accuracy timeLimit anim dist")
+    out[#out+1]=string.rep("\0",100)
+    columns(actors,100,"model gang x y z a interior weapon ammo props health accuracy spawn hide live anim dist")
+    columns(cars,50,"model c1 c2 x y z a interior health props spawn hide live")
+    out[#out+1]=string.rep("\0",4*(8*50+10*100+4*400))
+    return table.concat(out)
+end
+local function car(x,model,interior,spawn)
+    return {x=x,model=model or 411,interior=interior or 0,z=10,health=1000,hide=-1,spawn=spawn}
+end
+local function actor(x,anim,seat,spawn)
+    return {x=x,z=10,model=7,gang=4,health=100,anim=anim,dist=seat,spawn=spawn,hide=-1}
+end
+local function sit(seat,x,anim) return {type=22,x=x or 100,z=10,anim=anim or -6,dist=seat} end
+local function tele(x,model,interior)
+    local t=car(x,model,interior)
+    t.type=9
+    return t
+end
+local wait={type=8,data=60000}
+local function convert(obj,cars,actors)
+    local b=binary(obj,cars or {},actors or {})
+    local m,err,detail=DyomLegacy.convert(b,"Probe")
+    assert(m,err)
+    return m
+end
+local id=0
+local function run(m,guest,failOnce)
+    id=id+1
+    local host={name="host"..id,kind="player",rejectOnce=failOnce}
+    DyomCore.start(host,m,false,guest and {guest} or {})
+    tm[1200]()
+    local s=DyomCore.running[host]
+    assert(s.idx==1)
+    return s,host
+end
+local function marker(x) return {type=2,x=x,z=10,a=3,model=1} end
+for seat=0,3 do
+    local obj=tele(150,560)
+    obj.ammo=seat
+    local m=convert({obj,wait})
+    local bytes=binary({obj,wait},{},{})
+    local s,h=run(m)
+    tm[150]()
+    assert(DyomLegacy.parse(bytes).objectives[1].ammo==seat)
+    assert(m.objectives[1].seat==seat and h.seat==seat and h.car==s.vehs[1] and s.idx==2)
+end
+-- Car (type 1) waits for completed entry. A confirmed passenger is valid
+-- in Legacy and the next marker still requires the objective vehicle.
+local entry=tele(136,560)
+entry.type=1
+local carRun,rider=run(convert({entry,marker(185),wait},{},{actor(136,-6,0)}))
+local objectiveCar=carRun.vehs[1]
+assert(warpPedIntoVehicle(rider,objectiveCar,2))
+source=objectiveCar
+ev.onVehicleStartEnter(rider,2)
+tm[150]()
+assert(carRun.idx==1)
+ev.onVehicleEnter(rider,2)
+tm[150]()
+assert(carRun.idx==2 and carRun.m.legacyInfo.markerCars[2]==1)
+objectiveCar.x=185
+tm[150]()
+assert(carRun.idx==3)
+local trip=tele(150,560)
+trip.ammo,trip.props=3,512
+for _,action in ipairs({-4,-6}) do
+    local m=convert({trip,wait,wait},{},{actor(150,action,0,0)})
+    local s,h=run(m)
+    tm[150]()
+    assert(h.seat==3 and h.driveby and s.idx==2)
+    if action==-4 then
+        assert(DyomLegacy.reservedSeats(s,h.car)[0])
+    else
+        assert(h.car[0]==s.peds[1])
+    end
+    local blocked=false
+    function cancelEvent() blocked=true end
+    source=h.car
+    ev.onVehicleStartExit(h)
+    assert(blocked)
+    tm[60000]()
+    assert(h.driveby and s.idx==3)
+end
+
+-- Keep the mission vehicle even across several markers, passengers included.
+local m=convert({trip,marker(200),marker(210),wait},{car(200)},{actor(150,-6,0),actor(150,-6,1,1)})
+local s,h=run(m)
+tm[150]()
+local target=h.car
+assert(target==s.vehs[2] and target[1]==s.peds[2] and h.seat==3)
+removePedFromVehicle(h)
+h.x=200
+tm[150]()
+assert(s.idx==2)
+warpPedIntoVehicle(h,s.vehs[1],0)
+tm[150]()
+assert(s.idx==2)
+removePedFromVehicle(h)
+warpPedIntoVehicle(h,target,3)
+source=target
+ev.onVehicleEnter(h)
+target.x=200
+tm[150]()
+assert(s.idx==3)
+target.blown=true
+tm[150]()
+assert(s.failed)
+
+-- Re-evaluate the live objective car when an actor spawns. Two hosts
+-- sharing the same converted mission can pick different cars.
+local shared=convert({trip,marker(240),wait},{car(200,560)},{actor(202,-6,1,1)})
+local moved,driver=run(shared)
+moved.vehs[2].x=202
+tm[150]()
+assert(moved.peds[1].car==moved.vehs[2] and driver.car==moved.vehs[2])
+local still=run(shared)
+tm[150]()
+assert(still.peds[1].car==still.vehs[1] and shared.peds[1].vehicle==1)
+
+-- Guests may ride with the host and a non-player driver.
+local passenger={kind="player",name="Rider"}
+local gate=marker(195)
+gate.type=4
+s,h=run(convert({trip,gate,wait},{},{actor(150,-6,0)}),passenger)
+tm[150]()
+assert(warpPedIntoVehicle(passenger,h.car,2))
+source=h.car
+ev.onVehicleEnter(passenger,2)
+h.car.x=195
+tm[150]()
+assert(s.idx==3 and passenger.car==h.car)
+
+-- One transient refusal should succeed on retry. Do not select unrelated
+-- objective cars, cars in other interiors, or vehicles outside the 999 m radius.
+for _,o in ipairs({sit(1),tele(120)}) do
+    s,h=run(convert({o,wait},{car(120)}),nil,true)
+    if o.type==9 then tm[150]() end
+    assert(not h.car and s.idx==1)
+    tm[150]()
+    assert(h.car and s.idx==2)
+end
+for _,row in ipairs({car(2100),car(101,411,1)}) do
+    s,h=run(convert({sit(1),wait},{row}))
+    assert(s.failed and not h.car)
+end
+s,h=run(convert({sit(0),wait},{car(101,411,1),car(103,411,0)},{actor(101,-6,0)}))
+assert(s.peds[1].car==s.vehs[2] and h.car==s.vehs[2] and h.seat==1)
+s,h=run(convert({wait,sit(1),wait},{car(101),car(150)}))
+s.vehs[1].x,s.vehs[2].x=240,105
+tm[60000]()
+assert(h.car==s.vehs[1])
+s,h=run(convert({tele(112),tele(155),{type=7,x=113,z=10,model=7,health=200},sit(1),wait},{car(119)}))
+tm[150]();tm[150]();tm[150]()
+assert(h.car==s.vehs[1] and h.hp==200 and DyomOptions.healthLimit(h)==200)
+
+-- Disabling a slot cannot silently skip a seat action. A missing passenger
+-- slot cannot convert the player to a driver.
+s,h=run(convert({wait,sit(1),wait},{car(105)}),{kind="player",name="guest"})
+s.downed[h]=true
+tm[60000]();tm[150]()
+assert(s.idx==2 and not h.car)
+s.downed[h]=nil
+tm[150]()
+assert(s.idx==3 and h.seat==1)
+s,h=run(convert({sit(1),wait},{car(105)},{actor(105,-6,1)}))
+clock.now=clock.now+3000
+tm[150]()
+assert(s.failed and not h.car)
+
+local approached=false
+function triggerClientEvent(_,event,_,data)
+    if event=="dyom:playerRoute" then approached=data.boardCar end
+end
+s,h=run(convert({sit(1,105,-4),wait},{car(105)}))
+assert(not h.car and not approached)
+clock.now=clock.now+1100
+tm[150]()
+assert(not h.car and approached==s.vehs[1])
+DyomPedSync.atDoor=function() return true end
+tm[150]()
+assert(h.seat==1 and s.idx==2)
+-- Begin the action with the first camera shot. The seat action still uses
+-- the active mission car from the preceding stage.
+local shot={type=6,x=100,y=-20,a=15,data=4000}
+for _,anim in ipairs({-4,-6}) do
+    s,h=run(convert({sit(1,100,anim),shot,wait},{car(103)}))
+    assert(not h.car)
+    tm[50]()
+    assert(s.idx==2)
+    if anim==-4 then
+        assert(not h.car)
+        clock.now=clock.now+1100
+        tm[150]()
+    end
+    assert(h.car==s.vehs[1] and h.seat==1)
+    DyomCore.advance(h)
+    assert(s.idx==3)
+end
+s,h=run(convert({tele(105,560),sit(1),shot,wait}))
+tm[150]();tm[50]()
+assert(h.car==s.vehs[1] and h.seat==1 and s.idx==3)
+
+-- A cutscene can temporarily park a guest at its camera. Leaving the
+-- host's vehicle must not cost the guest their separate car.
+local guest={name="Guest driver",kind="player"}
+s,h=run(convert({tele(130,560),sit(0,130,-5),shot,wait},{car(200)}),guest)
+assert(warpPedIntoVehicle(guest,s.vehs[1],0))
+tm[150]();tm[50]()
+assert(s.idx==3 and not h.car)
+DyomCore.advance(h)
+assert(s.idx==4 and guest.car==s.vehs[1] and guest.seat==0)
+
+-- Model-based collect effects apply to each player.
+for _,model in ipairs({1240,1242,370,1247}) do
+    for _,coop in ipairs({false,true}) do
+        local bribes,guest=0,{name="guest",kind="player"}
+        DyomWanted={bribe=function() bribes=bribes+1 end}
+        s,h=run(convert({{type=3,model=model,x=100,z=10},wait}),coop and guest)
+        h.hp,guest.hp=25,25
+        if coop then
+            ev.onColShapeHit(h,true)
+            ev.onColShapeHit(guest,true)
+            tm[150]()
+        else
+            ev.onPickupHit(h)
+            tm[100]()
+        end
+        assert(s.idx==2)
+        for _,player in ipairs(coop and {h,guest} or {h}) do
+            if model==1240 then assert(player.hp==100)
+            elseif model==1242 then assert(player.armor==100)
+            elseif model==370 then assert(player.jet)
+            else assert(bribes==(coop and 2 or 1)) end
+        end
+    end
+end
+
+local hidden=marker(132)
+hidden.model,hidden.color=5,-1
+function createMarker() error("unexpected visible marker") end
+function createBlip() error("unexpected blip") end
+s,h=run(convert({hidden,wait}))
+h.x=132
+tm[150]()
+assert(s.idx==2)
+print("Binary Legacy Telecar, occupants, marker continuity, health and player seat actions passed.")

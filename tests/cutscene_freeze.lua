@@ -54,7 +54,10 @@ local function flush()
     for _, t in ipairs(list) do for _ = 1, t.times or 1 do t.fn() end end
 end
 
-local s = {player = player, objTimers = {}}
+local s = {player=player,idx=2,objTimers={},enteredVehicles={},vehicleRules={}}
+local driveby=false
+function setPedDoingGangDriveby(_,value) driveby=value end
+s.vehicleRules[player]={vehicle=bike,driveby=true,stay=true,expires=math.huge}
 local running = {[player] = s}
 local park, returnHost, stop, release = assert((loadstring or load)(chunk, "server/server.lua parts", "t", _G))(running, 80)
 
@@ -63,9 +66,11 @@ local function finish() returnHost(s); release(s) end
 -- 1. on a bike, two cutscenes filmed 500 m away
 warpPedIntoVehicle(player, bike)
 stop(s); flush(); park(s, 500, 0, 10, 0)
+s.vehicleRules[player]=nil -- onVehicleExit clears this when parking
 stop(s); flush(); park(s, 520, 0, 10, 0)
 finish()
-assert(inVehicle[player] == bike, "back on the bike")
+assert(inVehicle[player] == bike and s.enteredVehicles[player]==bike, "back on the bike")
+assert(driveby and s.vehicleRules[player].stay,"parking cannot cancel a Legacy drive-by")
 assert(not frozen[player] and not frozen[bike], "the host and the bike can move after the cutscenes")
 removePedFromVehicle(player)
 assert(not frozen[player], "can walk away from the bike")

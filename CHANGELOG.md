@@ -3,6 +3,44 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## 0.9.8 - Legacy vehicles and mission fixes
+
+### DYOM 8.1 vehicles and player actions
+
+- Telecar (type 9) reads the seat from the DAT ammo field. Seat 0 is the driver and positive values select passengers. The objective creates its own car even when a placed car has the same model and position.
+- A driver or passenger assigned to the first objective can spawn with its vehicle, keeping the route or chase. Actors at later stages can find the active car at its current position. Vehicle assignments and any redirected routes stay local to each run.
+- Enter car and Sit in car (type 22) look for an existing car within 999 m of the character. Placed cars use their saved coordinates. The active mission car uses its live coordinates. The search excludes stale objective vehicles, destroyed cars and other interiors or dimensions.
+- Enter car (-4) pauses for a second and approaches the correct door for up to ten seconds. Sit in car (-6) seats the host immediately. A following camera shot starts the action and a short shot finishes boarding before play resumes. Leave car (-5) affects only the host. Guests can return to their own seats after a camera move.
+- Telecar and seat actions wait for a downed host, respect NPC reservations and verify the actual vehicle and seat before advancing. An unavailable seat can fall back to another passenger seat in that car. Missing cars and failed placement or exit attempts now give a failure reason. Transient failures are retried for up to 2.5 seconds.
+- A confirmed passenger counts for Legacy Car (type 1). The editor's Enter vehicle objective still requires a confirmed driver. A Legacy drive-by blocks manual exit and survives objective changes and temporary camera parking.
+- Subsequent markers keep the mission car assignment until the script changes or clears it. The host can ride with an NPC driver. Leaving prompts a return to the car and losing it during the marker fails the mission. Guests can share the ride.
+- Marker model 5 hides the world marker. Colour −1 suppresses the radar blip. Teleporting on foot updates both health and the maximum health stat.
+- Health, armour, jetpack and bribe objectives now apply their effects for each collecting player in co-op as they do in solo play.
+
+### Mission files, editor and validation
+
+- Save and Save copy check the final JSON byte count against the same 1 MiB limit used for loading. Oversized files are rejected before replacing the previous mission or copying assets.
+- Reordering or deleting vehicles updates the serialized map objects, preserving the vehicle attached to each object on reload.
+- Inserting, moving or removing objectives updates actor sequence starts and individual step references. Zero keeps its special meaning. The editor blocks removal of referenced stages, and validation flags steps outside the actor's available stages.
+- Enter vehicle and parallel entry tasks use the lock state established by earlier Modify vehicle objectives.
+- Validation checks how many hidden pick-ups earlier objectives actually guaranteed. An optional choice no longer makes every alternative count as collected.
+- Kill all enemies accounts for scheduled group changes and waits for pending changes on the current stage. Actors can change groups while seated and continue to the exit step. Temporary damage protection expires with Protect through objective, including after a retry.
+
+### Mission progress, retries and co-op
+
+- Police, traffic and map objects use the running host's mission. These objectives advance on the server without a client round trip or temporarily changing a shared objective into a cutscene.
+- Carrec playback is bound directly to the routed vehicle. Retry restores the recording, elapsed playback time, speed, loop and recorded shot progress. Pending boarding orders retain the assigned driver and any deferred route.
+- Actor walks resume with their passed waypoint count and a fresh movement ID. Checkpoints restore wanted stars, heat, limits, lock, police status and pursuit timing. Bribes and Pay ’n’ Spray preserve the mission's star ceiling.
+- Rejoining after a completed player route leaves guest controls and visibility intact. Returning guests receive current parallel tasks, interaction prompts, object targets, inventory, waiting status, race progress and wanted state.
+- Vehicle placement skips a guest whose rescue window has expired. A pending rescue still waits. Restarting with a disconnected guest preserves individual pick-ups. A delayed teleport correction cannot undo a later vehicle placement.
+- A route ending near its start waits for intermediate waypoints. Race checkpoints and finish lines use the segment travelled between samples for players and rivals, with the same time and speed bounds as ordinary checkpoints.
+- Updated the Legacy feature map, English guide and Polish instructions, including boarding defaults, stage references, retry keys and payouts.
+
+### Verification
+
+- Added binary Legacy mission fixtures and regression tests for vehicle selection, seating, camera timing, markers, pick-ups, editing, size limits, simultaneous sessions, checkpoint restoration, rejoining and race finishes.
+- 111 scripts passed in the simulated environment, including the compiler limit check. Three additional sample-based scripts were skipped because the original DAT files were unavailable. Set `DYOM_SAMPLES` to run them. Live client and server gameplay remains unverified.
+
 ## 0.9.7 - Combat AI
 
 The 0.9.7 resource started and restarted successfully on a local MTA server. Gameplay still needs verification in the GTA client.

@@ -337,6 +337,7 @@ local function references(kind,row,visit)
     else
         for _,field in ipairs({"spawn","hide","survive"}) do visit("objectives",field) end
         if kind == "peds" then
+            visit("objectives","actionStart")
             visit("vehicles","vehicle")
             visit("vehicles","glue")
             visit("pickups","dropPickup")
@@ -395,6 +396,15 @@ local function remap(kind,row,group,map,limit)
             if nextId ~= value then updates[key] = nextId end
         end
     end)
+    if kind=="peds" and group=="objectives" then
+        for i,step in ipairs(row.actions or {}) do
+            local mapped=id(step.objective)
+            if mapped~=step.objective then
+                updates.actions=updates.actions or W.copy(row.actions)
+                updates.actions[i].objective=mapped
+            end
+        end
+    end
     return not invalid and updates or nil
 end
 
@@ -453,7 +463,7 @@ function W.splice(groups,group,at,insert,remove,clipboard)
         end
     end
     local encoded
-    if group == "objects" or group == "objectives" then
+    if group == "objects" or group == "objectives" or (group=="vehicles" and groups.objects) then
         local objectDrafts = {}
         for i,row in ipairs(group == "objects" and output or groups.objects) do
             local copy = W.copy(row)
@@ -490,7 +500,7 @@ function W.reorder(groups,group,order)
         end
     end
     local encoded
-    if group == "objects" or group == "objectives" then
+    if group == "objects" or group == "objectives" or (group=="vehicles" and groups.objects) then
         local objectDrafts = {}
         local source = {}
         if group == "objects" then for i,old in ipairs(order) do source[i] = rows[old] end else source = groups.objects end

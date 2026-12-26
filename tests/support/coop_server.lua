@@ -5,9 +5,27 @@ local function noop() end
 local function no() return false end
 local function zero() return 0 end
 local function empty() return {} end
-function addEventHandler(name,element,fn) events[name]=fn end
+-- Keep independent listeners on the same element. Expose the latest
+-- registration for older tests that call a specific element directly.
+local listeners,scheduled={},{}
+function addEventHandler(name,element,fn,_,priority)
+    listeners[name]=listeners[name] or {}
+    local list=listeners[name][element] or {}
+    listeners[name][element]=list
+    table.insert(list,priority=="high" and 1 or #list+1,fn)
+    events[name]=function(...)
+        for _,callback in ipairs(list) do callback(...) end
+    end
+end
 function addCommandHandler(name,fn) commands[name]=fn end
-function setTimer(fn,ms) timers[ms]=fn; return fn end
+function setTimer(fn,ms,repeats,...)
+    local args={...}
+    local callback=function() return fn(unpack(args)) end
+    scheduled[ms]=scheduled[ms] or {}
+    table.insert(scheduled[ms],{callback=callback,repeats=repeats})
+    timers[ms]=callback
+    return callback
+end
 function getElementPosition() return 0,0,0 end
 getElementRotation=getElementPosition
 function isElement(e) return type(e)=="table" end
@@ -30,6 +48,7 @@ function removePedFromVehicle(p)
     p.car,p.seat=nil,nil
     events.onVehicleExit(p)
     source=old
+    return true
 end
 function warpPedIntoVehicle(p,car,seat)
     assert(not p.car and not car[seat])
@@ -39,7 +58,7 @@ end
 function setPedDoingGangDriveby(p,on) p.driveby=on end
 getPedArmor,getPedStat,getPedWeaponSlot,getPedTotalAmmo,getPedWeapon=zero,zero,zero,zero,zero
 getPedRotation,getElementInterior,getPedWalkingStyle,getElementHealth,getTickCount=zero,zero,zero,zero,zero
-getValidPedModels,getElementsByType=empty,empty
+getValidPedModels,getElementsByType=getValidPedModels or empty,empty
 isPedDead,isElementFrozen,isPedWearingJetpack,isTimer,getPlayerTeam=no,no,no,no,no
 addEvent,getResourceInfo,getThisResource,outputChatBox,getCameraTarget=noop,noop,noop,noop,noop
 setElementData,removeElementData,setElementFrozen,setElementHealth=noop,noop,noop,noop
@@ -68,4 +87,4 @@ dofile("server/server_mission_packages.lua")
 dofile("server/server_library.lua")
 dofile("server/server_retry.lua")
 dofile("server/server.lua")
-return events,commands,timers
+return events,commands,timers,listeners,scheduled

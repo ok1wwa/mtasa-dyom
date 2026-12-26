@@ -825,9 +825,6 @@ if D then
                         end
                     end
                 end
-                if type(O._onMissionValidated) == "function" then
-                    O._onMissionValidated(m, objs)
-                end
             end
             return true
         end

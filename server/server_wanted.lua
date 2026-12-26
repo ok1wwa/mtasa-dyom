@@ -5,9 +5,6 @@ local W = DyomWanted
 local rawTriggerClient = W._rawTriggerClientEvent or triggerClientEvent
 
 local sessions = {}        -- [host] = wanted session state
-local missionByHost = {}   -- [host] = last validated mission
-local recentValidated = nil
-local pendingAdvance = {}  -- [host] = { obj = o, origType = str, idx = n }
 local copToSession = {}    -- [ped] = session
 local crimeTick = {}       -- [player][kind] = last tick a crime report counted
 local spawnReqId = 0
@@ -122,8 +119,7 @@ local function setWantedStars(s, stars, locked)
         s.lastSightAt = getTickCount()
     else
         s.locked = false
-        s.minStars = 0
-        s.maxStars = 6
+        -- Keep the mission limits when a bribe or evasion ends a pursuit.
         clearAllPolice(s)
     end
     if changed or locked ~= nil then
@@ -153,46 +149,6 @@ local function addCrimeHeat(s, amount, minStars)
         syncWantedToClients(s)
     end
 end
-
--------------------------------------------------------------------------------
--- Atomic mission objective advancement (chains with server.lua dyom:skipCutscene)
--------------------------------------------------------------------------------
-local function restorePendingAdvance(host)
-    local p = pendingAdvance[host]
-    if p and p.obj and p.origType then
-        p.obj.type = p.origType
-    end
-    pendingAdvance[host] = nil
-end
-
-local function advanceWantedObjective(s, stageIdx)
-    if not s or not isElement(s.host) then return end
-    local o = s.m and s.m.objectives and s.m.objectives[stageIdx]
-    if not o or not W.OBJECTIVE_TYPES[o.type] then return end
-
-    pendingAdvance[s.host] = { obj = o, origType = o.type, idx = stageIdx }
-    rawTriggerClient(s.host, "dyom:wantedAdvance", resourceRoot, stageIdx)
-    setTimer(function()
-        local p = pendingAdvance[s.host]
-        if p and p.idx == stageIdx and isElement(s.host) then
-            rawTriggerClient(s.host, "dyom:wantedAdvance", resourceRoot, stageIdx)
-        end
-    end, 400, 1)
-end
-
-addEvent("dyom:skipCutscene", true)
-DyomGame.on("dyom:skipCutscene", resourceRoot, function(index)
-    if source ~= resourceRoot or not client then return end
-    local p = pendingAdvance[client]
-    if p and p.idx == index and p.obj then
-        p.obj.type = "cutscene"
-    end
-end, false, "high")
-
-DyomGame.on("dyom:skipCutscene", resourceRoot, function()
-    if source ~= resourceRoot or not client then return end
-    restorePendingAdvance(client)
-end, false, "low")
 
 -------------------------------------------------------------------------------
 -- Police unit spawning (Vehicles, Foot Officers, Police Maverick)
@@ -567,12 +523,24 @@ end, 1000, 0)
 -------------------------------------------------------------------------------
 -- Mission lifecycle hooks (from wanted.lua)
 -------------------------------------------------------------------------------
-W._onMissionValidated = function(m)
-    local rec = { m = m, tick = getTickCount() }
-    recentValidated = rec
-    if isElement(client) then
-        missionByHost[client] = rec
-    end
+function W.capture(host)
+    local s=sessions[host]
+    if not s then return end
+    local now=getTickCount()
+    return {stars=s.stars,minStars=s.minStars,maxStars=s.maxStars,heat=s.heat,
+        disabled=s.disabled,locked=s.locked,unseen=now-s.lastSightAt,
+        sinceRaise=s.lastRaise and now-s.lastRaise}
+end
+
+function W.restore(host,saved)
+    local s=sessions[host]
+    if not s or not saved then return end
+    s.stars,s.minStars,s.maxStars,s.heat=saved.stars,saved.minStars,saved.maxStars,saved.heat
+    s.disabled,s.locked=saved.disabled,saved.locked
+    local now=getTickCount()
+    s.lastSightAt=now-saved.unseen
+    s.lastRaise=saved.sinceRaise and now-saved.sinceRaise
+    syncWantedToClients(s)
 end
 
 local function extractHost(sendTo)
@@ -582,7 +550,6 @@ local function extractHost(sendTo)
 end
 
 local function cleanupSession(host)
-    restorePendingAdvance(host)
     local s = sessions[host]
     if not s then return end
     sessions[host] = nil
@@ -598,16 +565,15 @@ W._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
         if not host then return end
         cleanupSession(host)
 
-        local rec = (recentValidated and (getTickCount() - recentValidated.tick) <= 100) and recentValidated
-            or missionByHost[host]
-        if not rec then return end
-        missionByHost[host] = rec
+        local run = DyomCore.running[host]
+        if not run then return end
 
         local s = {
             host = host,
             members = type(a2) == "table" and a2 or {},
             dim = nil,
-            m = rec.m,
+            run = run,
+            m = run.m,
             stars = 0,
             minStars = 0,
             maxStars = 6,
@@ -636,7 +602,6 @@ W._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
         if not s then return end
         local dim = getElementDimension(host)
         if dim and dim ~= 0 then s.dim = dim end
-        restorePendingAdvance(host)
 
         local idx = tonumber(a3)
         local o = idx and s.m and s.m.objectives and s.m.objectives[idx]
@@ -660,12 +625,11 @@ W._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
             setWantedStars(s, 0, false)
         end
 
-        setTimer(function()
-            if sessions[host] == s then
-                advanceWantedObjective(s, idx)
-            end
-        end, 150, 1)
+        if s.run.idx==idx then DyomCore.finishStage(s.run,idx,150) end
 
+    elseif eventName == "dyom:partnerJoined" then
+        local s=sessions[extractHost(sendTo)]
+        if s then syncWantedToClients(s) end
     elseif eventName == "dyom:ended" then
         local host = extractHost(sendTo)
         if host then cleanupSession(host) end
@@ -708,7 +672,6 @@ end
 addEventHandler("onPlayerQuit", root, function()
     crimeTick[source] = nil
     cleanupSession(source)
-    missionByHost[source] = nil
 end)
 
 addEventHandler("onResourceStop", resourceRoot, function()

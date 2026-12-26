@@ -108,9 +108,11 @@ for i=1,W.limits.pickups do m.pickups[i] = {} end
 assert(not W.splice(m,"pickups",2,{{}},{}))
 assert(#m.pickups == W.limits.pickups)
 m.objects = {object()}
+local savedLimit=O.MAX_STRING_LEN
 O.MAX_STRING_LEN = 4
 assert(not W.splice(m,"objects",1,{object()},{}))
 assert(#m.objects == 1)
+O.MAX_STRING_LEN=savedLimit
 
 print("Mission workflow reference and transaction checks passed.")
 
@@ -198,3 +200,27 @@ assert(W.placementOffset({kind="vehicle",base=0.3},false,452)==1)
 assert(W.placementOffset({kind="ped"},false)==1)
 assert(W.placementOffset({kind="marker"},true)==0)
 print("Vehicle placement uses live model clearance and preserves other placement offsets.")
+
+-- The mapObjects payload handed back to the editor must follow vehicle IDs.
+m=mission()
+m.vehicles={{model=411},{model=515}}
+m.objects={object()}
+m.objects[1].car=2
+local changed,why,payload=W.reorder(m,"vehicles",{2,1})
+assert(changed,why)
+assert(m.vehicles[O.decode(payload)[1].car].model==515)
+local edited,msg,_,encoded=W.splice(m,"vehicles",1,{}, {[2]=true})
+assert(edited,msg)
+assert(O.decode(encoded)[1].car==1)
+
+local actor={actionStart=2,actions={{kind="group",objective=2},{kind="exitVehicle",objective=0}}}
+m=mission()
+m.peds={actor}
+m.objectives={{type="wait"},{type="wait"}}
+assert(W.reorder(m,"objectives",{2,1}))
+assert(actor.actionStart==1 and actor.actions[1].objective==1 and actor.actions[2].objective==0)
+assert(W.splice(m,"objectives",1,{{type="wait"}},{}))
+assert(actor.actionStart==2 and actor.actions[1].objective==2)
+assert(not W.splice(m,"objectives",1,{}, {[2]=true}))
+assert(W.splice(m,"objectives",1,{}, {[1]=true}))
+assert(actor.actionStart==1 and actor.actions[1].objective==1)

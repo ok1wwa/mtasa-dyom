@@ -11,9 +11,6 @@ local D = DyomOptions
 local rawTriggerClient = O._rawTriggerClientEvent or triggerClientEvent
 
 local sessions = {}          -- [host] = session state
-local missionByHost = {}     -- [host] = last mission validated for this host (retry support)
-local recentValidated = {}   -- { m = mission, objs = list, tick = ms, player = client }
-local pendingAdvance = {}    -- [host] = { obj = o, origType = str, idx = n }
 
 local function clamp(v, lo, hi)
     if v < lo then return lo end
@@ -129,14 +126,6 @@ local function clearCurrentObjective(s)
     s.touchTimer = nil
 end
 
-local function restorePendingAdvance(host)
-    local p = pendingAdvance[host]
-    if p and p.obj and p.origType then
-        p.obj.type = p.origType
-    end
-    pendingAdvance[host] = nil
-end
-
 local function destroySessionObjects(s)
     clearCurrentObjective(s)
     if isTimer(s.attachWatch) then killTimer(s.attachWatch) end
@@ -151,50 +140,21 @@ local function destroySessionObjects(s)
 end
 
 local function cleanupSession(host)
-    restorePendingAdvance(host)
     local s = sessions[host]
     if not s then return end
     sessions[host] = nil
     destroySessionObjects(s)
 end
 
--- Request server.lua to advance cleanly via atomic dyom:skipCutscene bounce
+-- Finish after the current event has applied damage and published its effects.
 local function completeObjectObjective(s, stageIdx)
-    if not s or s.curAdvancing or s.idx ~= stageIdx then return end
-    local o = s.m and s.m.objectives and s.m.objectives[stageIdx]
+    if not s or s.curAdvancing or s.idx ~= stageIdx or sessions[s.host]~=s then return end
+    local o = s.m.objectives[stageIdx]
     if not o or not O.OBJECTIVE_TYPES[o.type] then return end
-    if not isElement(s.host) then return end
-
-    s.curAdvancing = true
     clearCurrentObjective(s)
-
-    pendingAdvance[s.host] = { obj = o, origType = o.type, idx = stageIdx }
-    rawTriggerClient(s.host, "dyom:objAdvance", resourceRoot, stageIdx)
-
-    -- Retry bounce once if packet is delayed
-    setTimer(function()
-        local p = pendingAdvance[s.host]
-        if p and p.idx == stageIdx and isElement(s.host) then
-            rawTriggerClient(s.host, "dyom:objAdvance", resourceRoot, stageIdx)
-        end
-    end, 400, 1)
+    s.curAdvancing = true
+    DyomCore.finishStage(s.run,stageIdx,50)
 end
-
--- High-priority handler runs right BEFORE server.lua's dyom:skipCutscene handler
-addEvent("dyom:skipCutscene", true)
-DyomGame.on("dyom:skipCutscene", resourceRoot, function(index)
-    if source ~= resourceRoot or not client then return end
-    local p = pendingAdvance[client]
-    if p and p.idx == index and p.obj then
-        p.obj.type = "cutscene"
-    end
-end, false, "high")
-
--- Low-priority handler restores original type in the exact same tick right AFTER server.lua
-DyomGame.on("dyom:skipCutscene", resourceRoot, function()
-    if source ~= resourceRoot or not client then return end
-    restorePendingAdvance(client)
-end, false, "low")
 
 -------------------------------------------------------------------------------
 -- Object spawning, hiding, and breakable damage / destruction
@@ -448,10 +408,6 @@ function O.syncPlayer(host, player)
     end
 end
 
-function O.prepareRun(host,mission)
-    missionByHost[host] = {m=mission,objs=O.getMissionObjects(mission),tick=getTickCount(),prepared=true}
-end
-
 function O._session(host) return sessions[host] end   -- tests
 
 function O.runEntry(host,id)
@@ -698,16 +654,8 @@ DyomGame.on("dyom:objTouched", resourceRoot, function(el, stageIdx)
 end)
 
 -------------------------------------------------------------------------------
--- Lifecycle hooks from objects.lua (D.checkMission + triggerClientEvent)
+-- Lifecycle hooks from objects.lua
 -------------------------------------------------------------------------------
-O._onMissionValidated = function(m, objs)
-    local rec = { m = m, objs = objs, tick = getTickCount() }
-    recentValidated = rec
-    if isElement(client) then
-        missionByHost[client] = rec
-    end
-end
-
 local function extractHost(sendTo)
     if isElement(sendTo) and getElementType(sendTo) == "player" then return sendTo end
     if type(sendTo) == "table" and isElement(sendTo[1]) then return sendTo[1] end
@@ -720,25 +668,16 @@ O._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
         if not host then return end
         cleanupSession(host)
 
-        -- the mission being started (O.prepareRun, called by the start itself) wins; otherwise the one validated
-        -- right before this start, then the host's last validated one
-        local rec = missionByHost[host]
-        local fresh = recentValidated and recentValidated.m and recentValidated.tick
-            and getTickCount() - recentValidated.tick <= 100
-        if not (rec and rec.prepared) and fresh and (not rec or (rec.tick or 0) <= recentValidated.tick) then
-            rec = recentValidated
-        end
-        if not rec then return end
-        rec.prepared = nil             -- used up: a later start that skips O.prepareRun does not reuse it
-        missionByHost[host] = rec
-
+        local run = DyomCore.running[host]
+        if not run then return end
         local s = {
             host = host,
             members = type(a2) == "table" and a2 or {},
             dim = nil, -- populated on dyom:env (after spawnParticipant moves host to mission dim)
-            defaultInt = rec.m.start and rec.m.start.int or getElementInterior(host),
-            m = rec.m,
-            objectSpecs = rec.objs or O.getMissionObjects(rec.m),
+            defaultInt = run.m.start and run.m.start.int or getElementInterior(host),
+            run = run,
+            m = run.m,
+            objectSpecs = O.getMissionObjects(run.m),
             objects = {},
             curElements = {},
             idx = 0,
@@ -767,7 +706,6 @@ O._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
             s.stage0Spawned = true
             updateObjectStage(s, 0)
         end
-        restorePendingAdvance(host)
         local idx = tonumber(a3)
         if not idx then return end
         s.idx = idx
@@ -781,7 +719,6 @@ O._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
     elseif eventName == "dyom:banner" then
         local host = extractHost(sendTo)
         if host then
-            restorePendingAdvance(host)
             local s = sessions[host]
             if s then clearCurrentObjective(s) end
         end
@@ -794,7 +731,6 @@ end
 
 addEventHandler("onPlayerQuit", root, function()
     cleanupSession(source)
-    missionByHost[source] = nil
 end)
 
 addEventHandler("onResourceStop", resourceRoot, function()

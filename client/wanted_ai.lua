@@ -26,7 +26,7 @@ end
 -------------------------------------------------------------------------------
 -- Lifecycle & Sync Events
 -------------------------------------------------------------------------------
-for _, ev in ipairs({ "dyom:wantedSync", "dyom:wantedAdvance", "dyom:wantedFindSpawn" }) do
+for _, ev in ipairs({ "dyom:wantedSync", "dyom:wantedFindSpawn" }) do
     addEvent(ev, true)
 end
 
@@ -51,10 +51,6 @@ addEventHandler("dyom:wantedSync", resourceRoot, function(stars, locked, disable
     wantedState.locked = locked == true
     wantedState.disabled = disabled == true
     wantedState.evade = tonumber(evade) or 0
-end)
-
-addEventHandler("dyom:wantedAdvance", resourceRoot, function(stageIdx)
-    triggerServerEvent("dyom:skipCutscene", resourceRoot, stageIdx)
 end)
 
 -------------------------------------------------------------------------------

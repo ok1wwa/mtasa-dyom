@@ -591,13 +591,13 @@ local function findActorCar(m,a,objVehicle)
     local cur = a.spawnWith
     local best,min = nil,999
     for i,c in ipairs(m.cars) do
-        if not (c.spawnWith > cur) and c.hideWith > cur then
+        if c.interior == a.interior and c.spawnWith <= cur and c.hideWith > cur then
             local d = math.sqrt((a.x-c.x)^2+(a.y-c.y)^2+(a.z-c.z)^2)
             if d < min then min,best = d,{index=i,model=c.model,x=c.x,y=c.y,z=c.z} end
         end
     end
     for i,o in ipairs(m.objectives) do
-        if (o.type == 1 or o.type == 9) and i-1 == cur and objVehicle[i] then
+        if o.interior == a.interior and objVehicle[i] and (i-1 == cur or objVehicle.previous[cur+1] == i) then
             local d = math.sqrt((a.x-o.x)^2+(a.y-o.y)^2+(a.z-o.z)^2)
             if d < min then min,best = d,{index=objVehicle[i],model=o.model,x=o.x,y=o.y,z=o.z} end
         end
@@ -635,7 +635,6 @@ function DyomLegacy.translate(m,fileKey)
     end
 
     -- objective numbering: skipped objective types are removed
-    -- the header's wanted limits become a first objective that sets or disables the wanted level
     -- (the header's wanted limits are applied when the mission starts, see stageBuilt: no extra objective, so a
     -- 100-objective DYOM mission stays at 100 and DYOM objective numbers equal MTA objective numbers)
     local oldToNew,kept = {},0
@@ -681,15 +680,32 @@ function DyomLegacy.translate(m,fileKey)
         if row.vehicle then row.vehicle,row.seat = 0,0 end
     end
 
-    local objVehicle = {}
+    -- DYOM_mission_car survives successive markers, weather and timers. Keep the
+    -- association in the converted mission, never in a global or a player slot.
+    local objVehicle = {previous={}}
+    local info = {leave={},chase={},routes={},enter={},prox={},placed=#m.cars,
+        previous={},markerCars={},noBlip={},seatActions={}}
     do
-        local vi = #m.cars
+        local vi,active = #m.cars,nil
+        local clears = {[3]=true,[5]=true,[6]=true,[7]=true,[19]=true,[22]=true}
         for i,o in ipairs(m.objectives) do
-            if (o.type == 1 or o.type == 9) and oldToNew[i] then vi = vi+1; objVehicle[i] = vi end
+            local stage = oldToNew[i]
+            if stage then
+                objVehicle.previous[i] = active
+                info.previous[stage] = objVehicle[active]
+                if o.type==1 or o.type==2 or o.type==4 then info.noBlip[stage]=o.markerColor==-1 end
+                if o.type == 1 or o.type == 9 then
+                    vi = vi+1
+                    objVehicle[i] = vi
+                    active = (o.type == 9 or not bit(o.props,8)) and i or nil
+                elseif clears[o.type] then
+                    active = nil
+                elseif o.type == 2 or o.type == 4 then
+                    info.markerCars[stage] = objVehicle[active]
+                end
+            end
         end
     end
-
-    local info = {leave={},chase={},routes={},enter={},prox={}}
     local carRoutes,actorCar,seatUse = {},{},{}
     for i,a in ipairs(m.actors) do
         local an = a.anim
@@ -834,6 +850,15 @@ function DyomLegacy.translate(m,fileKey)
         if an == -8 then row.actions = {{kind="jump",forward=true}} end
         if hidePoint then row.x,row.y,row.z,row.rot = hidePoint.x,hidePoint.y,hidePoint.z,hidePoint.rot end
         if stageOf(row,a.spawnWith,mapHide(a.hideWith)) then
+            -- Stage zero is built before objective vehicles exist. The first
+            -- objective and its car occupants have to be constructed together.
+            if row.spawn==0 and objVehicle[1] and (an==-4 or an==-5 or an==-6) then
+                local found=findActorCar(m,a,objVehicle)
+                if found and found.index==objVehicle[1] then row.spawn=1 end
+            end
+            if (an==-4 or an==-5 or an==-6) and info.previous[row.spawn] then
+                info.seatActions[#peds+1]={anim=an,seat=(a.distInt>0 and a.distInt<=8) and a.distInt or 0}
+            end
             peds[#peds+1] = row
             pedSource[#peds] = i
             if enterCar then pendingEnter[#peds] = enterCar end
@@ -948,7 +973,7 @@ function DyomLegacy.translate(m,fileKey)
                 if not flag8 then vehicles[#vehicles].locked = false end   -- the player has to get in
             elseif t == 2 or t == 4 then
                 objectives[#objectives+1] = {type="checkpoint",text=text,timeLimit=limit,x=round(o.x),y=round(o.y),z=round(o.z),
-                    size=math.max(1,math.floor((o.a or 3)+0.5)),interior=o.interior,marker="cylinder",inVehicle=t == 4,pickups="",markerColor=color}
+                    size=math.max(1,math.floor((o.a or 3)+0.5)),interior=o.interior,marker=o.model==5 and "invisible" or "cylinder",inVehicle=t == 4,pickups="",markerColor=color}
             elseif t == 3 then
                 -- the pick-up gives what it shows: a weapon model with ammo gives that weapon
                 local what = pickupKind(o.model,o.ammo) or {kind="object",model=1274}
@@ -1047,7 +1072,12 @@ function DyomLegacy.translate(m,fileKey)
                 vehicles[#vehicles+1] = carTraits(props,vehRow({spawn=newNum,x=round(o.x),y=round(o.y),z=round(o.z+LEGACY.Z_CAR),rot=round(o.a),
                     interior=o.interior,name="Telecar Obj " .. newNum,model=validCar(o.model),hp=carIntegrity(o.health)}))
                 carColors(vehicles[#vehicles],o.data,o.accuracy)
-                objectives[#objectives+1] = {type="warp",text=text,timeLimit=limit,target=#vehicles,seat=0,stay=false,driveby=bit(props,9)}
+                -- Telecar stores the seat in the ammo column. MTA uses 0 for
+                -- the driver and 1..n for passengers, just like the DAT file.
+                local seat = math.max(0,math.min(8,o.ammo or 0))
+                local driveby = bit(props,9)
+                objectives[#objectives+1] = {type="warp",text=text,timeLimit=limit,target=#vehicles,
+                    seat=seat,stay=driveby,driveby=driveby}
                 vehicles[#vehicles].locked = false
             elseif t == 10 then
                 objectives[#objectives+1] = {type="wait",text=text,timeLimit=limit,seconds=math.max(1,math.floor((o.data > 0 and o.data or 5000)/1000+0.5))}
@@ -1133,7 +1163,7 @@ function DyomLegacy.translate(m,fileKey)
                 -- is not used: the player drives himself), n > 0 = passenger seat n. Only the driver choice
                 -- puts a player behind the wheel (see legacySeat).
                 objectives[#objectives+1] = {type="legacySeat",text=text,timeLimit=limit,
-                    seatAction=o.anim == -5 and 0 or 1,seat=o.distInt > 0 and math.min(8,o.distInt) or 0}
+                    seatAction=o.anim == -5 and 0 or (o.anim == -4 and 2 or 1),seat=o.distInt > 0 and math.min(8,o.distInt) or 0}
             elseif t == 22 and PLAYER_POSE[o.anim] then
                 local pose = PLAYER_POSE[o.anim]
                 objectives[#objectives+1] = {type="animation",text=text,timeLimit=limit,block=pose.block,anim=pose.anim,
@@ -1162,7 +1192,7 @@ function DyomLegacy.translate(m,fileKey)
             for _,p in ipairs(route.points) do points[#points+1] = {p.x,p.y,p.z} end
             local rec,reason = C.encodeRoute({x=v.x,y=v.y,z=v.z,rz=v.rot},points,{speed=route.kmh/3.6,loop=route.loop,tilt=true})
             if rec and #rec <= C.MAX_STRING_LEN then
-                route.rec,route.path = rec,("legacyrec:%s:%d"):format(fileKey or "",vehId)
+                route.rec = rec
             else
                 skip(("Car %d: route could not be recorded (%s), simple robotic movement used"):format(vehId,tostring(reason or "too long")))
             end
@@ -1175,7 +1205,8 @@ function DyomLegacy.translate(m,fileKey)
             local v = vehicles[p.vehicle]
             if not v or not (v.spawn <= p.spawn and (v.hide == 0 or p.spawn <= v.hide)) then
                 skip(("Actor %d: vehicle %d is not available when the actor spawns, placed on foot"):format(pedSource[i]-1,p.vehicle))
-                if v then info.routes[p.vehicle],info.chase[p.vehicle] = nil,nil end
+                if info.routes[p.vehicle] and info.routes[p.vehicle].actor==pedSource[i] then info.routes[p.vehicle]=nil end
+                if info.chase[p.vehicle] and info.chase[p.vehicle].actor==pedSource[i] then info.chase[p.vehicle]=nil end
                 p.vehicle,p.seat = 0,0
             end
         end
@@ -1185,7 +1216,8 @@ function DyomLegacy.translate(m,fileKey)
         if v and v.spawn <= p.spawn and (v.hide == 0 or p.spawn <= v.hide) then info.enter[pi] = {veh=e.veh,seat=e.seat}
         else
             p.actions = {}
-            info.routes[e.veh],info.chase[e.veh] = nil,nil
+            if info.routes[e.veh] and info.routes[e.veh].actor==pedSource[pi] then info.routes[e.veh]=nil end
+            if info.chase[e.veh] and info.chase[e.veh].actor==pedSource[pi] then info.chase[e.veh]=nil end
             skip(("Actor %d: its car is not there when it spawns, stays on foot"):format(pedSource[pi]-1))
         end
     end
@@ -1471,7 +1503,7 @@ end)
 
 -- Called by the runtime when a robotic route ends: actors with the "leave car" animation step out.
 function DyomLegacy.routeEnded(s,vehicle)
-    local info = s.m and s.m.legacyInfo
+    local info = s.legacyBindings or (s.m and s.m.legacyInfo)
     if not info then return end
     for pedId,vehId in pairs(info.leave) do
         local ped,car = s.peds[pedId],s.vehs[vehId]
@@ -1498,7 +1530,7 @@ if D then
     local seatFields = {
         {key="text",label="Objective text",default="",length=100},
         {key="timeLimit",label="Time limit",default=0,min=0,max=3600},
-        {key="seatAction",label="Action (0 leave, 1 sit in the nearest car)",default=1,min=0,max=1},
+        {key="seatAction",label="Action (0 leave, 1 sit, 2 approach)",default=1,min=0,max=2},
         {key="seat",label="Seat (0 driver)",default=0,min=0,max=8},
     }
     local legacyFields = {legacyWalk=walkFields,legacySeat=seatFields}
@@ -1568,75 +1600,173 @@ function DyomLegacy.reservedSeats(s,car)
     return reserved
 end
 
--- Shared by Telecar (objective 9) and the player actions in objective 22.
-function DyomLegacy.seatHost(s,car,requested)
-    local host = s.player
+-- A placed car is measured at its authored position, the active mission
+-- vehicle at its live position. Ignore stale vehicles from earlier objectives.
+local function nearestCar(s,x,y,z,interior,stage,actor)
+    local info = s.m.legacyInfo or {}
+    local active = info.previous and info.previous[stage]
+    local o = s.m.objectives[stage]
+    local target = actor and o and (o.type=="warp" or o.type=="enter" or o.type=="destroy") and o.target
+    local best,range = nil,999
+    for id,car in pairs(s.vehs) do
+        local row = s.m.vehicles[id]
+        local placed = not info.placed or id<=info.placed
+        if (placed or id==active or id==target) and isElement(car) and not isVehicleBlown(car)
+            and getElementDimension(car)==s.dim and getElementInterior(car)==interior then
+            local vx,vy,vz = getElementPosition(car)
+            if row and placed then vx,vy,vz = row.x,row.y,row.z-LEGACY.Z_CAR end
+            local d = getDistanceBetweenPoints3D(x,y,z,vx,vy,vz)
+            if d<range or (best and d==range and id<best) then best,range=id,d end
+        end
+    end
+    return best
+end
+
+-- An earlier objective car may have moved since conversion. Rebind the
+-- actor and its route for this run only (the parsed DAT is shared by hosts).
+function DyomLegacy.actorSpec(s,row,id)
+    local info = s.m.legacyInfo
+    local action = info and info.seatActions and info.seatActions[id]
+    if not action then return row end
+    if not s.legacyBindings then
+        local bindings = setmetatable({}, {__index=info})
+        for _,k in ipairs({"enter","leave","routes","chase"}) do
+            bindings[k]={}
+            for i,v in pairs(info[k]) do bindings[k][i]=v end
+        end
+        s.legacyBindings=bindings
+    end
+    local bindings=s.legacyBindings
+    local old = info.enter[id] and info.enter[id].veh or info.leave[id] or row.vehicle
+    local selected=nearestCar(s,row.x,row.y,row.z-LEGACY.Z_PED,row.interior,row.spawn,true)
+    if old==selected then return row end
+    local spec={}
+    for k,v in pairs(row) do spec[k]=v end
+    spec.vehicle,spec.seat=0,0
+    bindings.enter[id],bindings.leave[id]=nil,nil
+    for _,k in ipairs({"routes","chase"}) do
+        local route=bindings[k][old]
+        if route and route.actor==id then
+            bindings[k][old]=nil
+            if selected then bindings[k][selected]=route end
+        end
+    end
+    if selected then
+        if action.anim==-4 then
+            bindings.enter[id]={veh=selected,seat=action.seat}
+        else
+            spec.vehicle,spec.seat=selected,action.seat
+            if action.anim==-5 then bindings.leave[id]=selected end
+        end
+    end
+    return spec
+end
+
+local function freeSeat(s,car,requested)
     local reserved = DyomLegacy.reservedSeats(s,car)
     local capacity = getVehicleMaxPassengers(car) or 0
     local function available(seat)
         if seat > capacity or reserved[seat] then return false end
         local occupant = getVehicleOccupant(car,seat)
-        return not occupant or occupant == host
+        return not occupant or occupant == s.player
     end
-    local seat = requested
-    if not available(seat) then
-        seat = nil
-        for i=1,capacity do
-            if available(i) then seat = i; break end
-        end
-    end
-    if not seat or getPedOccupiedVehicle(host) ~= car or getPedOccupiedVehicleSeat(host) ~= seat then
-        if isPedInVehicle(host) then removePedFromVehicle(host) end
-        setElementInterior(host,getElementInterior(car))
-        if not seat or not warpPedIntoVehicle(host,car,seat) then
-            local x,y,z = getElementPosition(car)
-            setElementPosition(host,x+2,y,z+0.5)
-            seat = nil
-        end
-    end
-    return seat
+    if available(requested) then return requested end
+    for i=1,capacity do if available(i) then return i end end
 end
 
--- Player actions use the host's nearest live mission vehicle in this interior.
-DyomLegacy.objective.legacySeat = function(s,o,p)
-    local function done() DyomCore.after(s,150,function() DyomCore.advance(p) end,s.objTimers) end
-    if o.seatAction == 0 then
-        -- Retry only unfinished exits. A player who has since boarded another
-        -- vehicle should not be pulled out while waiting for a teammate.
-        local pending = {}
-        local function leave(player,vehicle)
-            removePedFromVehicle(player)
-            pending[player] = getPedOccupiedVehicle(player) == vehicle and vehicle or nil
+-- Shared by Telecar and the player actions. A temporary MTA refusal must
+-- neither advance the mission nor eject the player onto the pavement.
+function DyomLegacy.seatHost(s,car,requested)
+    local host = s.player
+    local seat = freeSeat(s,car,requested)
+    if seat then
+        if getPedOccupiedVehicle(host)~=car or getPedOccupiedVehicleSeat(host)~=seat then
+            if isPedInVehicle(host) then removePedFromVehicle(host) end
+            if not isPedInVehicle(host) then
+                setElementInterior(host,getElementInterior(car))
+                warpPedIntoVehicle(host,car,seat)
+            end
         end
-        DyomCore.eachParticipant(s,function(player)
-            local vehicle = isElement(player) and getPedOccupiedVehicle(player)
-            if vehicle then leave(player,vehicle) end
-        end)
-        return DyomCore.monitor(s,o,function()
-            for player,vehicle in pairs(pending) do
-                if DyomCore.active(s,player) and getPedOccupiedVehicle(player) == vehicle then
-                    leave(player,vehicle)
-                else
-                    pending[player] = nil
+        if getPedOccupiedVehicle(host)==car and getPedOccupiedVehicleSeat(host)==seat
+            and getVehicleOccupant(car,seat)==host then
+            s.enteredVehicles[host]=car
+            s.seatDeadline=nil
+            return seat
+        end
+    end
+    local now=getTickCount()
+    s.seatDeadline=s.seatDeadline or now+2500
+    if now>=s.seatDeadline then
+        DyomCore.fail(s,seat and "Cannot enter the mission vehicle." or "No free seat in the mission vehicle.")
+    end
+end
+
+-- A shot following a player action films the approach. A short shot may
+-- finish first, in which case finish boarding before the next objective.
+function DyomLegacy.startSeat(s,o,p,shot)
+    local car,start,seat,approaching
+    local function attempt(finish)
+        if not DyomCore.active(s,p) then
+            s.seatDeadline,start,approaching=nil,nil,nil
+            return false
+        end
+        if o.seatAction==0 then
+            if isPedInVehicle(p) then removePedFromVehicle(p) end
+            if not isPedInVehicle(p) then return true end
+            local now=getTickCount()
+            s.seatDeadline=s.seatDeadline or now+2500
+            if now>=s.seatDeadline then DyomCore.fail(s,"Cannot leave the mission vehicle.") end
+            return false
+        end
+        if not car then
+            local x,y,z=getElementPosition(p)
+            local id=nearestCar(s,x,y,z,getElementInterior(p),shot and s.idx-1 or s.idx)
+            car=id and s.vehs[id]
+        end
+        if not isElement(car) or isVehicleBlown(car) then
+            DyomCore.fail(s,"No mission vehicle in this interior within 999 m.")
+            return false
+        end
+        if o.seatAction==2 and not isPedInVehicle(p) and not finish then
+            local now=getTickCount()
+            start=start or now
+            seat=seat or freeSeat(s,car,o.seat)
+            if seat and now-start<11000 then
+                if now-start<1000 then return false end
+                if not approaching then
+                    approaching=true
+                    triggerClientEvent(p,"dyom:playerRoute",resourceRoot,{points={{getElementPosition(car)}},
+                        boardCar=car,seat=seat,speed="run",lock=true,objective=s.idx,cutscene=shot and s.idx or nil})
                 end
-            end
-            return not next(pending)
-        end)
-    end
-    local x,y,z = getElementPosition(p)
-    local best,range,bestId
-    for id,vehicle in pairs(s.vehs) do
-        if isElement(vehicle) and not isVehicleBlown(vehicle) and getElementDimension(vehicle) == s.dim
-            and getElementInterior(vehicle) == getElementInterior(p) then
-            local vx,vy,vz = getElementPosition(vehicle)
-            local d = getDistanceBetweenPoints3D(x,y,z,vx,vy,vz)
-            if not range or d < range or (d == range and id < bestId) then
-                best,range,bestId = vehicle,d,id
+                if not DyomPedSync.atDoor(p,car,seat) then return false end
             end
         end
+        return DyomLegacy.seatHost(s,car,o.seat)~=nil
     end
-    if best and DyomCore.active(s,p) then DyomLegacy.seatHost(s,best,o.seat) end
-    done()
+    if shot then
+        if attempt(false) or s.failed then return end
+        s.shotSeat=attempt
+        DyomCore.monitor(s,shot,function()
+            if s.shotSeat and attempt(s.shotEnding) then
+                s.shotSeat=nil
+                return s.shotEnding
+            end
+        end)
+    elseif attempt(false) then
+        DyomCore.after(s,150,function() if s.m.objectives[s.idx]==o then DyomCore.advance(p) end end,s.objTimers)
+    elseif not s.failed then
+        DyomCore.monitor(s,o,function() return attempt(false) end)
+    end
+end
+
+DyomLegacy.objective.legacySeat = function(s,o,p)
+    local following=s.m.objectives[s.idx+1]
+    if following and following.type=="cutscene" then
+        s.cinematicSeat=o
+        DyomCore.after(s,50,function() DyomCore.advance(p) end,s.objTimers)
+    else
+        DyomLegacy.startSeat(s,o,p)
+    end
 end
 
 addEvent("dyom:legacyWalkDone",true)
@@ -1651,16 +1781,15 @@ DyomGame.on("dyom:legacyWalkDone",resourceRoot,function(id)
 end)
 
 local function startMovement(s,vehId)
-    local info = s.m.legacyInfo
+    local info = s.legacyBindings or s.m.legacyInfo
     local vehicle = s.vehs[vehId]
     if not isElement(vehicle) then return end
     local route,chase = info.routes[vehId],info.chase[vehId]
     if route then
         if route.drive then
             DyomCore.setVehicleRoute(s,vehicle,{drivePoints=route.drive,routeLoop=route.loop,routeSpeed=route.kmh,drive=true})
-        elseif route.rec and DyomCarrec.registerRoute then
-            DyomCarrec.registerRoute(route.path,route.rec,100,route.loop)
-            DyomCore.setVehicleRoute(s,vehicle,{drivePath=route.path,routeLoop=route.loop,routeSpeed=route.kmh,carrec=true})
+        elseif route.rec then
+            DyomCore.setVehicleRoute(s,vehicle,{routeRec=route.rec,routeLoop=route.loop,routeSpeed=route.kmh,groundRoute=true})
         else
             DyomCore.setVehicleRoute(s,vehicle,{drivePath=route.path,routeLoop=route.loop,routeSpeed=route.kmh})
         end
@@ -1708,7 +1837,7 @@ end
 
 -- called by the runtime after a stage's entities exist
 function DyomLegacy.stageBuilt(s,index)
-    local info = s.m.legacyInfo
+    local info = s.legacyBindings or s.m.legacyInfo
     if not info then return end
     if index == 0 and DyomWanted and DyomWanted.legacyLimits then
         DyomWanted.legacyLimits(s.player,info.minWanted or 0,info.maxWanted or 6)
@@ -1741,7 +1870,12 @@ function DyomLegacy.stageBuilt(s,index)
         if row.spawn == index then starting[vehId] = true end
     end
     for pedId,row in ipairs(s.m.peds) do
-        if row.spawn == index and row.vehicle > 0 and row.seat == 0 then starting[row.vehicle] = true end
+        if row.spawn == index then
+            local car=isElement(s.peds[pedId]) and getPedOccupiedVehicle(s.peds[pedId])
+            if car and getVehicleOccupant(car,0)==s.peds[pedId] then
+                for id,v in pairs(s.vehs) do if v==car then starting[id]=true; break end end
+            end
+        end
     end
     for vehId in pairs(starting) do
         if (info.routes[vehId] or info.chase[vehId]) and not s.legacyWaiting[vehId] then

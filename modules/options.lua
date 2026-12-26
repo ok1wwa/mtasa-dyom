@@ -121,6 +121,18 @@ function D.enemyMatch(group, filter)
     local enemy = D.enemy(group)
     return enemy and (filter == "all" or filter == enemy)
 end
+-- Group changes can be delayed by movement. Only consider reachable
+-- steps, stopping at a future objective or an indefinite patrol.
+function D.queuedEnemy(steps,first,filter,stage)
+    for i=first,#steps do
+        local step=steps[i]
+        if (step.objective or 0)>stage then break end
+        if step.kind=="group" and D.enemyMatch(step.group,filter) then return true end
+        if step.kind=="move" and step.loop and step.timeout==0 and #(D.waypoints(step.path) or {})>1 then break end
+    end
+    return false
+end
+
 function D.hostile(group, other, fightRivals)
     local enemy, rival = D.enemy(group),D.enemy(other)
     if enemy then return other == "friend" or other == "follow" or (fightRivals ~= false and rival and enemy ~= rival) end
@@ -751,6 +763,22 @@ function D.clothing(value)
     return list
 end
 
+-- Check both the current position and the segment travelled since the last
+-- sample. Gaps over one second or speeds above 90 m/s can be teleports.
+function D.crossedMarker(last,sample,cx0,cy0,radius,low,high)
+    local x,y,z,now = unpack(sample)
+    if getDistanceBetweenPoints2D(x,y,cx0,cy0) <= radius and z >= low and z <= high then return true end
+    if not last or now - last[4] > 1000 or now <= last[4] then return false end
+    local dx,dy,dz = x-last[1], y-last[2], z-last[3]
+    local length2 = dx*dx + dy*dy
+    local reach = 90 * (now - last[4]) / 1000
+    if length2 == 0 or length2 > reach*reach then return false end
+    -- the point of that line nearest to the checkpoint's centre
+    local k = math.max(0, math.min(1, ((cx0-last[1])*dx + (cy0-last[2])*dy) / length2))
+    local cx, cy, cz = last[1]+dx*k, last[2]+dy*k, last[3]+dz*k
+    return getDistanceBetweenPoints2D(cx,cy,cx0,cy0) <= radius and cz >= low and cz <= high
+end
+
 function D.inStage(row, index)
     return row and row.spawn <= index and (row.hide == 0 or index <= row.hide)
 end
@@ -983,6 +1011,12 @@ function D.checkMission(m)
     end
     local occupied, carriers = {}, {}
     for index, ped in ipairs(m.peds) do
+        for step,action in ipairs(ped.actions or {}) do
+            local stage=action.objective or 0
+            if stage>#m.objectives or ((ped.hide or 0)>0 and math.max(ped.actionStart or 0,stage)>ped.hide) then
+                return false,("Actor #%d step %d starts on an unavailable objective."):format(index,step)
+            end
+        end
         local id = ped.dropPickup or 0
         if id > 0 then
             local pickup = m.pickups[id]
@@ -1022,7 +1056,8 @@ function D.checkMission(m)
             occupied[key][#occupied[key]+1] = ped
         end
     end
-    local missionItems, mayHaveCollected = {}, {}
+    local missionItems,collections,locks = {},{},{}
+    for id,car in ipairs(m.vehicles) do locks[id]=car.locked end
     for i, o in ipairs(m.objectives) do
         local function invalid(reason) return false, ("Objective #%d. %s"):format(i,reason) end
         if o.type == "missionItemCollect" then
@@ -1050,7 +1085,7 @@ function D.checkMission(m)
                     if spec.action == "destroy" and (row.mustSurvive or row.survive >= i) then
                         return invalid("Task "..suffix.." actor must survive this stage.")
                     end
-                    if spec.action == "enter" and row.locked then return invalid("Task "..suffix.." vehicle is locked.") end
+                    if spec.action == "enter" and locks[id] then return invalid("Task "..suffix.." vehicle is locked.") end
                 end
             end
         end
@@ -1061,8 +1096,11 @@ function D.checkMission(m)
         end
         if (D.vehicleTargets[o.type] or o.type == "board") and not groundGunner then
             if not D.inStage(car,i) then return invalid("Vehicle is unavailable on this stage.") end
-            if o.seat and not seatExists(car,o.seat) then return invalid("Vehicle has no such seat.") end
-            if o.type == "enter" and car.locked then return invalid("Vehicle is locked.") end
+            if o.seat and not (m.legacy and o.type=="warp") and not seatExists(car,o.seat) then return invalid("Vehicle has no such seat.") end
+            if o.type=="modifyVehicle" and (o.lockState=="locked" or o.lockState=="unlocked") then
+                locks[o.target]=o.lockState=="locked"
+            end
+            if o.type == "enter" and locks[o.target] then return invalid("Vehicle is locked.") end
             if (o.type == "destroy" or o.type == "damage") and car.proof then return invalid("Vehicle is invulnerable.") end
             if o.type == "destroy" and car.survive >= i then return invalid("The vehicle must survive this stage.") end
             if o.stay and (o.type == "enter" or o.type == "warp") and car.hide == i then
@@ -1091,7 +1129,8 @@ function D.checkMission(m)
                     targets[1] = o.target
                 else
                     for j, ped in ipairs(m.peds) do
-                        if D.enemyMatch(ped.group,o.enemyGroup) and D.inStage(ped,i) then
+                        if D.inStage(ped,i) and (D.enemyMatch(ped.group,o.enemyGroup)
+                            or ((ped.actionStart or 0)<=i and D.queuedEnemy(ped.actions or {},1,o.enemyGroup,i))) then
                             targets[#targets+1] = j
                         end
                     end
@@ -1162,16 +1201,50 @@ function D.checkMission(m)
         if o.pickups then
             local ids = D.ids(o.pickups,math.max(20,#m.pickups))
             if not ids or (#ids == 0 and o.type == "collectSet") then return invalid("Enter pick-up numbers separated by commas.") end
+            local hidden,available={},0
+            local needed=o.type=="collectSet" and (o.needed or 0)>0 and math.min(o.needed,#ids) or #ids
             for _, id in ipairs(ids) do
                 local carrier = m.peds[carriers[id]]
                 if carrier and (carrier.spawn > i or (carrier.survive or 0) >= i) then
                     return invalid(("Actor #%d cannot drop pick-up #%d yet."):format(carriers[id],id))
                 end
-                if not mayHaveCollected[id] and not D.inStage(m.pickups[id],i) then
-                    return invalid("A pick-up is unavailable and was not required on an earlier stage.")
-                end
-                mayHaveCollected[id] = true
+                if not m.pickups[id] then return invalid("A pick-up does not exist.") end
+                if D.inStage(m.pickups[id],i) then available=available+1 else hidden[id]=true end
             end
+            -- Count only guarantees. Requiring one of A/B twice is safe even if
+            -- both disappear. Requiring A alone the second time is not.
+            if available<needed then
+                local guaranteed={}
+                -- Process compulsory items first, then count the minimum
+                -- contribution of each optional set outside earlier sets.
+                for _,previous in ipairs(collections) do
+                    if previous.needed==#previous.ids then
+                        for _,id in ipairs(previous.ids) do
+                            if hidden[id] and not guaranteed[id] then
+                                guaranteed[id]=true
+                                available=available+1
+                            end
+                        end
+                    end
+                end
+                local base,best=available,available
+                local counted={}
+                for _,previous in ipairs(collections) do
+                    local minimum,overlap=previous.needed,0
+                    for _,id in ipairs(previous.ids) do
+                        if not hidden[id] or guaranteed[id] then minimum=minimum-1
+                        elseif counted[id] then overlap=overlap+1 end
+                    end
+                    best=math.max(best,base+minimum)
+                    if minimum>overlap then
+                        available=available+minimum-overlap
+                        for _,id in ipairs(previous.ids) do counted[id]=true end
+                    end
+                end
+                available=math.max(available,best)
+                if available<needed then return invalid("A required pick-up may disappear before this stage.") end
+            end
+            if #ids>0 then collections[#collections+1]={ids=ids,needed=needed} end
         end
         if o.minimum and o.maximum <= o.minimum then return invalid("Maximum distance must exceed minimum distance.") end
         if (o.type == "animation" or o.type == "actorAnimation") and (o.block == "" or o.anim == "") then
