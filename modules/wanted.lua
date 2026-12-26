@@ -70,6 +70,13 @@ W.TIERS = {
 -- Heat thresholds for gaining stars naturally during mission gameplay (gradual buildup)
 W.STAR_HEAT = { 55, 140, 260, 420, 620, 860 }
 
+-- Heat for killing mission actors (police kills are separate). Mild: about 8 enemy kills for the first star, and
+-- enemy kills alone never take the player past 2 stars. Friends cost more; bystanders a little.
+W.KILL_HEAT = { enemy = 7, friend = 18, neutral = 10, enemyMaxStars = 2 }
+
+-- Officers on foot pull a player out of the driver's seat of a car that stands still, up to 4 stars
+W.COP_DRAG = { maxStars = 4, maxSpeed = 3, reach = 4.5, coolMs = 8000, lockMs = 3000 }
+
 -- Resolve the effective star range of a setWantedLevel objective.
 -- A locked level behaves like a minimum equal to the set level (older missions).
 function W.starRange(o)

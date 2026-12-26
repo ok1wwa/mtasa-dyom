@@ -47,14 +47,19 @@ end
 local function syncWantedToClients(s)
     local aud = sessionAudience(s)
     if #aud == 0 then return end
-    for _, p in ipairs(aud) do
-        setPlayerWantedLevel(p, s.stars)
-    end
     local tier = W.TIERS[s.stars]
     local evadeFrac = 0
     if s.stars > (s.minStars or 0) and not s.locked and not s.disabled and tier then
         local sinceSight = (getTickCount() - s.lastSightAt) / 1000
         evadeFrac = clamp(sinceSight / tier.evadeSec, 0, 1)
+    end
+    -- the 1 s director loop calls this every second: only send what changed (evasion in 5% steps)
+    evadeFrac = math.floor(evadeFrac * 20 + 0.5) / 20
+    local key = table.concat({ s.stars, tostring(s.locked), tostring(s.disabled), evadeFrac, #aud }, "|")
+    if key == s.syncKey then return end
+    s.syncKey = key
+    for _, p in ipairs(aud) do
+        setPlayerWantedLevel(p, s.stars)
     end
     rawTriggerClient(aud, "dyom:wantedSync", resourceRoot, s.stars, s.locked, s.disabled, evadeFrac)
 end
@@ -357,11 +362,59 @@ addEventHandler("onPedWasted", root, function(_, killer)
         -- the first cop killed gives 1 star; after that each kill adds heat (about 4 kills for the next star)
         if s.stars == 0 then addCrimeHeat(s, W.STAR_HEAT[1], 1) else addCrimeHeat(s, 22, nil) end
     else
-        -- mission enemies and friends are part of the mission: no heat. Bystanders (neutral actors, traffic) a little.
+        -- mission actors cost a little heat (W.KILL_HEAT); enemy kills alone stop short of 3 stars
+        local k = W.KILL_HEAT
         local group = getElementData(source, "dyom:group")
-        if group and group ~= "neutral" then return end
-        addCrimeHeat(s, 8, nil)
+        if group == "enemy" then
+            local cap = W.STAR_HEAT[k.enemyMaxStars + 1] - 1
+            if s.stars > k.enemyMaxStars or (s.heat or 0) >= cap then return end
+            addCrimeHeat(s, math.min(k.enemy, cap - (s.heat or 0)), nil)
+        else
+            addCrimeHeat(s, group == "friend" and k.friend or k.neutral, nil)
+        end
     end
+end)
+
+-- An officer on foot pulls a player out of the driver's seat (client/wanted_ai.lua asks; the checks are here)
+addEvent("dyom:copDrag", true)
+DyomGame.on("dyom:copDrag", resourceRoot, function(ped, target)
+    if source ~= resourceRoot or not client or not isElement(ped) or not isElement(target) then return end
+    local s = copToSession[ped]
+    local rule = W.COP_DRAG
+    if not s or s.disabled or s.stars <= 0 or s.stars > rule.maxStars or playerSession(target) ~= s then return end
+    if getElementSyncer(ped) ~= client or isPedDead(ped) or getPedOccupiedVehicle(ped) or not isLivingPlayer(target) then return end
+    local car = getPedOccupiedVehicle(target)
+    if not car or getPedOccupiedVehicleSeat(target) ~= 0 or getVehicleType(car) ~= "Automobile" then return end
+    local vx, vy, vz = getElementVelocity(car)
+    if math.sqrt(vx * vx + vy * vy + vz * vz) * 50 > rule.maxSpeed then return end
+    local px, py, pz = getElementPosition(ped)
+    local cx, cy, cz = getElementPosition(car)
+    if getDistanceBetweenPoints3D(px, py, pz, cx, cy, cz) > rule.reach then return end
+    local now = getTickCount()
+    s.dragAt = s.dragAt or {}
+    if now - (s.dragAt[target] or 0) < rule.coolMs then return end
+    s.dragAt[target] = now
+
+    local m = getElementMatrix(car)
+    setElementVelocity(car, 0, 0, 0)
+    removePedFromVehicle(target)
+    if m then
+        -- beside the driver's door, facing away from the car
+        setElementPosition(target, cx - m[1][1] * 1.9, cy - m[1][2] * 1.9, cz + 0.2)
+        setElementRotation(target, 0, 0, (math.deg(math.atan2(-m[2][1], m[2][2])) + 90) % 360)
+    end
+    setPedAnimation(target, "ped", "CAR_jackedLHS", -1, false, false, false, false)
+    setPedAnimation(ped, "ped", "CAR_pullout_LHS", -1, false, false, false, false)
+    local wasLocked = isVehicleLocked(car)
+    setVehicleLocked(car, true)
+    setTimer(function()
+        if isElement(target) then setPedAnimation(target) end
+        if isElement(ped) then setPedAnimation(ped) end
+    end, 1600, 1)
+    setTimer(function()
+        if isElement(car) then setVehicleLocked(car, wasLocked) end
+    end, rule.lockMs, 1)
+    s.lastSightAt = now
 end)
 
 addEventHandler("onVehicleExplode", root, function()
@@ -463,9 +516,14 @@ setTimer(function()
                             ux, uy, uz = getElementPosition(ped)
                         end
                     end
-                    local tooFar = anyAlive and ux and getDistanceBetweenPoints3D(tx, ty, tz, ux, uy, uz) > 215
+                    local d = anyAlive and ux and getDistanceBetweenPoints3D(tx, ty, tz, ux, uy, uz)
+                    local tooFar = d and d > 215
+                    -- a car that never got within 60 m in 45 s is stuck somewhere: make room for a new one
+                    u.bornAt = u.bornAt or now
+                    if d and d < 60 then u.near = true end
+                    local stale = not u.near and now - u.bornAt > 45000
                     local blown = isElement(u.vehicle) and isVehicleBlown(u.vehicle) and not anyAlive
-                    if not anyAlive or tooFar or blown then
+                    if not anyAlive or tooFar or blown or stale then
                         destroyUnit(s, u)
                         table.remove(s.units, i)
                     end
@@ -476,9 +534,13 @@ setTimer(function()
                     local fc = s.footCops[i]
                     local alive = isElement(fc.ped) and not isPedDead(fc.ped)
                     local tooFar = false
+                    fc.bornAt = fc.bornAt or now
                     if alive then
                         local fx, fy, fz = getElementPosition(fc.ped)
-                        tooFar = getDistanceBetweenPoints3D(tx, ty, tz, fx, fy, fz) > 145
+                        local d = getDistanceBetweenPoints3D(tx, ty, tz, fx, fy, fz)
+                        tooFar = d > 145
+                        if d < 40 then fc.near = true end
+                        if not fc.near and now - fc.bornAt > 45000 then tooFar = true end
                     end
                     if not alive or tooFar then
                         destroyFootCop(fc)
@@ -634,7 +696,7 @@ W._onServerBroadcast = function(sendTo, eventName, _, a1, a2, a3)
 
     elseif eventName == "dyom:partnerJoined" then
         local s=sessions[extractHost(sendTo)]
-        if s then syncWantedToClients(s) end
+        if s then s.syncKey = nil; syncWantedToClients(s) end
     elseif eventName == "dyom:ended" then
         local host = extractHost(sendTo)
         if host then cleanupSession(host) end

@@ -3,6 +3,31 @@
 All notable changes to the DYOM-style mission creator for MTA:SA.
 Versions match `meta.xml`. Changes below are untested in MTA unless stated otherwise.
 
+## Unreleased
+
+### Added
+
+- Walking routes (actors and the player's own route): walkers hop over low obstacles, go round walls and parked cars, and sidestep when stuck. Tight indoor points still walk straight to the point. Ledges and water are unchanged.
+- Robotic waypoint routes and robotic chases lie on the ground: the car pitches and rolls with slopes (up to about 35°), boats stay upright on water and aircraft level out.
+- Robotic route cars give way to cars and people in front: they brake, pass beside them after 3 s and push through after 15 s. Carrec cars still push through as before.
+- Burst tyres slow route cars down (carrec and robotic): one tyre 75%, two 55%, and so on. A burning wreck stops.
+- Police rebuild:
+  - Killing mission actors gives stars again, but mildly: about 8 enemy kills for the first star, and enemy kills alone never go past 2 stars. Killing friends costs more; bystanders a little.
+  - Police cars are driven every frame by the same pursuit driver as the mission's chasing cars (road routes out of sight, feelers for walls, grip-limited turns), instead of the old whisker driver that often ran into walls.
+  - Up to 4 stars, officers on foot walk to the driver's door of a car that stands still and pull the driver out. The server checks the officer, the distance and the speed.
+  - Police helicopters fire at players above 3 stars: each player's own game fires a gun under the helicopter at them, in bursts, when it can see them.
+
+### Fixed
+
+- Legacy driven cars on their roof stay that way while an enemy is inside. Friendly followers flip back upright once out of everyone's sight and carry on.
+- Pursuit and escort cars that end up on their roof, or far behind for 8 s, flip back, or are placed on the road behind the player out of sight. Police cars only flip back.
+- The police only track their own officers (no scan of every ped five times a second), the wanted state is only sent when it changes, and police units that never got close in 45 s make room for new ones.
+- Removed the unused legacy waypoint fallback from the vehicle route player and the old police whisker driver.
+
+### Tests
+
+- route_obstacles, robot_tilt, legacy_flip, route_damage, police_rules and police_client; pursuit_drive covers the flip and escort recovery.
+
 ## 0.9.8 - Legacy vehicles and mission fixes
 
 ### DYOM 8.1 vehicles and player actions

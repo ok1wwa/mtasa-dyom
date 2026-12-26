@@ -7,8 +7,10 @@ local missionActive = false
 local wantedState = { stars = 0, locked = false, disabled = false, evade = 0 }
 local lastShootReport = 0
 local lastSpotReport = 0
-local stuckTimers = {}   -- [vehicle] = tick when speed was near zero
-local reverseUntil = {}  -- [vehicle] = { untilTick, steerDir }
+local copDrivers = setmetatable({}, { __mode = "k" })  -- [ped] = {veh=, target=, dist=, expire=}: driven every frame
+local cops = setmetatable({}, { __mode = "k" })        -- [ped] = true: police officers streamed in on this game
+local stoppedSince = setmetatable({}, { __mode = "k" }) -- [vehicle] = tick its speed fell under 8 km/h
+local dragAt = setmetatable({}, { __mode = "k" })      -- [ped] = tick of this officer's last drag attempt
 local copState = setmetatable({}, { __mode = "k" })   -- [ped] = tactical state (cover, burst phase)
 local lastExit = setmetatable({}, { __mode = "k" }) -- [ped] = tick of the last exit-vehicle press
 
@@ -33,15 +35,13 @@ end
 addEventHandler("dyom:started", resourceRoot, function()
     missionActive = true
     wantedState = { stars = 0, locked = false, disabled = false, evade = 0 }
-    stuckTimers = {}
-    reverseUntil = {}
 end)
 
 local function resetWantedClient()
     missionActive = false
     wantedState = { stars = 0, locked = false, disabled = false, evade = 0 }
-    stuckTimers = {}
-    reverseUntil = {}
+    copDrivers = setmetatable({}, { __mode = "k" })
+    if DyomHeliGuns then DyomHeliGuns.clear() end
 end
 addEventHandler("dyom:ended", resourceRoot, resetWantedClient)
 addEventHandler("dyom:banner", resourceRoot, resetWantedClient)
@@ -163,12 +163,18 @@ end)
 addEventHandler("onClientPlayerDamage", localPlayer, function(attacker, weapon, bodypart, loss)
     if DyomTools and DyomTools.invulnerable() then return end
     if dyomMissionDamageBlocked and dyomMissionDamageBlocked() then return end
-    if not missionActive or not isElement(attacker) or getElementType(attacker) ~= "ped" then return end
-    local info = getElementData(attacker, "dyom:police")
-    if type(info) ~= "table" or not loss or loss <= 0 then return end
-
-    local tier = tonumber(info.tier) or 1
-    local mult = tier <= 2 and 0.42 or (tier <= 4 and 0.52 or 0.62)
+    if not missionActive or not isElement(attacker) then return end
+    local mult
+    if getElementType(attacker) == "weapon" and getElementData(attacker, "dyom:heliGun") then
+        mult = 0.45   -- the police helicopter's gun (DyomHeliGuns)
+    else
+        if getElementType(attacker) ~= "ped" then return end
+        local info = getElementData(attacker, "dyom:police")
+        if type(info) ~= "table" then return end
+        local tier = tonumber(info.tier) or 1
+        mult = tier <= 2 and 0.42 or (tier <= 4 and 0.52 or 0.62)
+    end
+    if not loss or loss <= 0 then return end
     local reduced = loss * mult
     local armour = getPedArmor(localPlayer)
     local hp = getElementHealth(localPlayer)
@@ -251,118 +257,6 @@ local function clearCopControls(ped)
     setPedControlState(ped, "sprint", false)
     setPedControlState(ped, "walk", false)
     setPedControlState(ped, "vehicle_fire", false)
-end
-
--- Cast a whisker ray that detects buildings & static objects ONLY (ignores vehicles & peds so cops ram players)
-local function castObstacleWhisker(veh, vx, vy, vz, headingDeg, offsetDeg, length)
-    local rad = math.rad(headingDeg + offsetDeg)
-    local fx, fy = -math.sin(rad), math.cos(rad)
-    local sx, sy, sz = vx + fx * 2.4, vy + fy * 2.4, vz + 0.55
-    local ex, ey, ez = sx + fx * length, sy + fy * length, sz
-    local hit, hx, hy = processLineOfSight(sx, sy, sz, ex, ey, ez,
-        true, false, false, true, false, false, false, false, veh)
-    if not hit then return 1.0 end
-    local d = getDistanceBetweenPoints2D(sx, sy, hx, hy)
-    return clamp(d / length, 0, 1)
-end
-
-local function drivePoliceVehicle(ped, veh, target, dist, follow)
-    local vx, vy, vz = getElementPosition(veh)
-    local targetRef = getPedOccupiedVehicle(target) or target
-    local tx, ty, tz = getElementPosition(targetRef)
-
-    -- Lead moving targets slightly to intercept & ram them effectively
-    if getElementType(targetRef) == "vehicle" then
-        local tvx, tvy = getElementVelocity(targetRef)
-        local lead = clamp(dist * 0.04, 0, 1.2)
-        tx = tx + tvx * 50 * lead
-        ty = ty + tvy * 50 * lead
-    end
-
-    local _, _, heading = getElementRotation(veh)
-    local desired = findRotation(vx, vy, tx, ty)
-    local diff = ((desired - heading + 180) % 360) - 180
-
-    local svx, svy, svz = getElementVelocity(veh)
-    local speed = math.sqrt(svx * svx + svy * svy + svz * svz) * 180
-    local now = getTickCount()
-
-    -- 5-whisker building/object avoidance (center, ±25°, ±55°)
-    local cClear  = castObstacleWhisker(veh, vx, vy, vz, heading,   0, 14)
-    local l1Clear = castObstacleWhisker(veh, vx, vy, vz, heading,  25, 11)
-    local r1Clear = castObstacleWhisker(veh, vx, vy, vz, heading, -25, 11)
-    local l2Clear = castObstacleWhisker(veh, vx, vy, vz, heading,  55,  8)
-    local r2Clear = castObstacleWhisker(veh, vx, vy, vz, heading, -55,  8)
-
-    local leftOpen  = (l1Clear + l2Clear) * 0.5
-    local rightOpen = (r1Clear + r2Clear) * 0.5
-
-    -- Check if currently executing a reverse-unstuck maneuver
-    local rev = reverseUntil[veh]
-    if rev and now < rev.untilTick then
-        setPedAnalogControlState(ped, "accelerate", 0)
-        setPedAnalogControlState(ped, "brake_reverse", 0.85)
-        setPedControlState(ped, "handbrake", false)
-        setPedAnalogControlState(ped, "vehicle_left",  rev.steerDir < 0 and 1.0 or 0)
-        setPedAnalogControlState(ped, "vehicle_right", rev.steerDir >= 0 and 1.0 or 0)
-        return
-    elseif rev then
-        reverseUntil[veh] = nil
-    end
-
-    -- Trigger reverse-and-turn immediately if nose is blocked by a building or wedged
-    local noseBlocked = (cClear < 0.25 and l1Clear < 0.35 and r1Clear < 0.35)
-    if (speed < 4 and dist > 14) or noseBlocked then
-        stuckTimers[veh] = stuckTimers[veh] or now
-        if noseBlocked or (now - stuckTimers[veh]) > 1300 then
-            local steerDir = (leftOpen >= rightOpen) and 1 or -1
-            reverseUntil[veh] = { untilTick = now + 1350, steerDir = steerDir }
-            stuckTimers[veh] = nil
-            return
-        end
-    else
-        stuckTimers[veh] = nil
-    end
-
-    -- Combine pursuit heading with building-avoidance steering
-    local steerAngle = diff
-    local avoiding = false
-    local rammingPlayer = (not follow and dist <= 20 and math.abs(diff) <= 30 and cClear > 0.35)
-
-    if not rammingPlayer then
-        if cClear < 0.85 or l1Clear < 0.7 or r1Clear < 0.7 then
-            avoiding = true
-            local avoidBias = (leftOpen - rightOpen) * 95
-            if math.abs(avoidBias) < 18 and cClear < 0.65 then
-                avoidBias = (diff >= 0 and 55 or -55)
-            end
-            steerAngle = clamp(diff * 0.35 + avoidBias, -90, 90)
-        end
-    end
-
-    local steerScale = math.min(1.0, math.abs(steerAngle) / 34)
-    setPedAnalogControlState(ped, "vehicle_left",  steerAngle > 2.5 and steerScale or 0)
-    setPedAnalogControlState(ped, "vehicle_right", steerAngle < -2.5 and steerScale or 0)
-
-    local targetSpeed
-    if rammingPlayer then
-        targetSpeed = 95 -- full ram into the player!
-    elseif avoiding then
-        targetSpeed = 26 * math.max(0.45, cClear)
-    else
-        targetSpeed = dist > 45 and 82 or (dist > 22 and 58 or 36)
-        if math.abs(steerAngle) > 55 then targetSpeed = 24 end
-    end
-
-    if follow and not avoiding then
-        -- escort: keep roughly 10 m behind the target, matching its speed
-        local tsx, tsy, tsz = getElementVelocity(targetRef)
-        local theirs = math.sqrt(tsx * tsx + tsy * tsy + tsz * tsz) * 180
-        targetSpeed = dist < 7 and 0 or clamp(theirs + (dist - 10) * 2.2, 0, 75)
-    end
-    setPedAnalogControlState(ped, "accelerate", speed < targetSpeed and 0.9 or 0)
-    setPedAnalogControlState(ped, "brake_reverse", speed > targetSpeed + 18 and 0.55 or 0)
-    setPedControlState(ped, "handbrake", not avoiding and math.abs(steerAngle) > 78 and speed > 32)
 end
 
 -- Mission driver AI ("attack player" / "follow player"): the vehicle is moved by script, like a moving object.
@@ -809,11 +703,78 @@ local function flyPoliceHeli(veh, target)
     local heading = findRotation(hx, hy, tx, ty)
     setElementRotation(veh, 0, 0, heading)
 
-    local speed = horiz > 26 and 0.32 or 0.08
+    -- circle about 25 m off the player so the gunner has a clear line (it used to hover right overhead)
+    local speed = horiz > 30 and 0.32 or (horiz < 18 and -0.05 or 0.06)
     local vx = horiz > 4 and (dx / horiz) * speed or 0
     local vy = horiz > 4 and (dy / horiz) * speed or 0
     local vz = clamp((desiredZ - hz) * 0.03, -0.15, 0.15)
     setElementVelocity(veh, vx, vy, vz)
+end
+
+-------------------------------------------------------------------------------
+-- The police officers this game has streamed in (kept up to date instead of scanning every ped five times a second)
+-------------------------------------------------------------------------------
+local function trackCop(ped)
+    if isElement(ped) and getElementType(ped) == "ped" and type(getElementData(ped, "dyom:police")) == "table" then
+        cops[ped] = true
+    else
+        cops[ped] = nil
+    end
+end
+addEventHandler("onClientElementStreamIn", root, function() if getElementType(source) == "ped" then trackCop(source) end end)
+addEventHandler("onClientElementStreamOut", root, function() cops[source], copDrivers[source] = nil, nil end)
+addEventHandler("onClientElementDestroy", root, function() cops[source], copDrivers[source] = nil, nil end)
+addEventHandler("onClientElementDataChange", root, function(key)
+    if key == "dyom:police" and getElementType(source) == "ped" and isElementStreamedIn(source) then trackCop(source) end
+end)
+addEventHandler("onClientResourceStart", resourceRoot, function()
+    for _, ped in ipairs(getElementsByType("ped", resourceRoot, true)) do trackCop(ped) end
+end)
+DyomPoliceAI = {cops = cops, trackCop = trackCop}
+
+-- How long the target's car has stood (nearly) still; nil while it moves
+local function standingFor(vehicle, now)
+    local vx, vy, vz = getElementVelocity(vehicle)
+    if (vx * vx + vy * vy + vz * vz) * 180 * 180 > 8 * 8 then
+        stoppedSince[vehicle] = nil
+        return nil
+    end
+    stoppedSince[vehicle] = stoppedSince[vehicle] or now
+    return now - stoppedSince[vehicle]
+end
+
+-- Up to 4 stars, officers on foot pull the driver out of a car that stands still (as in single player); the
+-- server checks the distances and does it (server_wanted.lua). They walk to the driver's door first.
+local DRAG = {maxStars = (DyomWanted and DyomWanted.COP_DRAG or {}).maxStars or 4, standMs = 1200, reach = 1.6,
+    coolMs = 4000, approach = 30}
+DyomPoliceAI.DRAG = DRAG
+local function tryDrag(ped, st, target, x, y, z, now)
+    if wantedState.stars > DRAG.maxStars then return false end
+    local car = getPedOccupiedVehicle(target)
+    if not car or getPedOccupiedVehicleSeat(target) ~= 0 or getVehicleType(car) ~= "Automobile" then return false end
+    local still = standingFor(car, now)
+    if not still or still < DRAG.standMs then return false end
+    local matrix = getElementMatrix(car)
+    if not matrix then return false end
+    local minX, rear, _, maxX, front = getElementBoundingBox(car)
+    local width = minX and (maxX - minX) / 2 or 1
+    local doorX, doorY = DyomDoors.toWorld(matrix, DyomDoors.offset(0, "Automobile", width))
+    local d = math.sqrt((doorX - x) ^ 2 + (doorY - y) ^ 2)
+    if d > DRAG.approach then return false end
+    if d > DRAG.reach then
+        -- round the bumper first when on the far side (DyomDoors.approach)
+        local wx, wy = DyomDoors.approach(matrix, 0, x, y, rear or -2.5, front or 2.5, width)
+        C.moveTo(ped, st, x, y, wx, wy, d < 4, d > 6, false)
+        return true
+    end
+    local tx, ty = getElementPosition(target)
+    setElementRotation(ped, 0, 0, findRotation(x, y, tx, ty), "default", true)
+    setPedControlState(ped, "forwards", false)
+    if now - (dragAt[ped] or 0) > DRAG.coolMs then
+        dragAt[ped] = now
+        triggerServerEvent("dyom:copDrag", resourceRoot, ped, target)
+    end
+    return true
 end
 
 setTimer(function()
@@ -822,9 +783,10 @@ setTimer(function()
     local intId = getElementInterior(localPlayer)
     if dim == 0 then return end
 
+    local now = getTickCount()
     local spotted = false
-    for _, ped in ipairs(getElementsByType("ped", resourceRoot, true)) do
-        local info = getElementData(ped, "dyom:police")
+    for ped in pairs(cops) do
+        local info = isElement(ped) and getElementData(ped, "dyom:police")
         if type(info) == "table" and not isPedDead(ped) and isElementSyncer(ped)
             and getElementDimension(ped) == dim and getElementInterior(ped) == intId then
 
@@ -847,31 +809,28 @@ setTimer(function()
                 local veh = getPedOccupiedVehicle(ped)
                 if veh then
                     if info.isHeli then
-                        if getVehicleOccupant(veh, 0) == ped then
-                            flyPoliceHeli(veh, target)
-                        elseif clear and dist <= 75 then
-                            setPedAimTarget(ped, tx, ty, tz + 0.3)
-                            setPedControlState(ped, "vehicle_fire", math.random(100) <= 26)
-                        else
-                            setPedControlState(ped, "vehicle_fire", false)
-                        end
+                        -- the gunfire is each player's own game (DyomHeliGuns below)
+                        if getVehicleOccupant(veh, 0) == ped then flyPoliceHeli(veh, target) end
                     else
-                        local targetInVeh = isPedInVehicle(target)
-                        local shouldExit = (not targetInVeh and dist <= 18)
-                            or (dist <= 10 and not targetInVeh)
+                        local targetCar = getPedOccupiedVehicle(target)
+                        local still = targetCar and standingFor(targetCar, now)
+                        local shouldExit = (not targetCar and dist <= 18)
+                            or (still and still > 800 and dist <= 16)   -- the player's car has stopped: get out
                             or isVehicleBlown(veh)
                             or getElementHealth(veh) < 320
                         if shouldExit then
+                            copDrivers[ped] = nil
                             -- stop the car first, then press exit once (repeated presses can re-enter)
                             if getVehicleOccupant(veh, 0) == ped then
                                 setPedAnalogControlState(ped, "accelerate", 0)
                                 setPedAnalogControlState(ped, "vehicle_left", 0)
                                 setPedAnalogControlState(ped, "vehicle_right", 0)
                                 setPedControlState(ped, "handbrake", true)
+                                local vx, vy = getElementVelocity(veh)
+                                setElementVelocity(veh, vx * 0.6, vy * 0.6, select(3, getElementVelocity(veh)))
                             end
-                            local tickNow = getTickCount()
-                            if tickNow - (lastExit[ped] or 0) > 1500 then
-                                lastExit[ped] = tickNow
+                            if now - (lastExit[ped] or 0) > 1500 then
+                                lastExit[ped] = now
                                 setPedControlState(ped, "enter_exit", true)
                                 setTimer(function()
                                     if isElement(ped) and isElementSyncer(ped) then
@@ -880,12 +839,18 @@ setTimer(function()
                                 end, 120, 1)
                             end
                         else
-                            if getVehicleOccupant(veh, 0) == ped then drivePoliceVehicle(ped, veh, target, dist) end
+                            -- the driver is driven every frame (below) by the mission drivers' pursuit: road routes
+                            -- out of sight, feelers for walls, grip-limited turns, a line of cars behind the player
+                            if getVehicleOccupant(veh, 0) == ped then
+                                copDrivers[ped] = {veh = veh, target = target, dist = dist, expire = now + 450}
+                            end
                             copDriveby(ped, veh, target, x, y, z, tx, ty, tz, dist, info.accuracy)
                         end
                     end
                 else
-                    -- On-foot police combat: gunmen use cover and fire in bursts, others close in and strike
+                    copDrivers[ped] = nil
+                    -- On-foot police combat: gunmen use cover and fire in bursts, others close in and strike;
+                    -- a driver standing still is pulled out of the car
                     clearCopControls(ped)
                     local st = copState[ped]
                     if not st then
@@ -893,7 +858,9 @@ setTimer(function()
                         copState[ped] = st
                     end
                     local acc = info.accuracy or 25
-                    if C.isGun(getPedWeapon(ped), getPedTotalAmmo(ped)) then
+                    if tryDrag(ped, st, target, x, y, z, now) then
+                        -- walking to the door / pulling the driver out
+                    elseif C.isGun(getPedWeapon(ped), getPedTotalAmmo(ped)) then
                         C.gunfight(ped, st, target, {
                             approach = (dist > 26 or not clear), sprintFrom = 14,
                             hold = false, noCover = true, rush = false,
@@ -910,9 +877,95 @@ setTimer(function()
         end
     end
 
-    if spotted and (getTickCount() - lastSpotReport) >= 1200 then
-        lastSpotReport = getTickCount()
+    if spotted and (now - lastSpotReport) >= 1200 then
+        lastSpotReport = now
         triggerServerEvent("dyom:wantedSpotted", resourceRoot)
+    end
+end, 200, 0)
+
+-- police drivers: every frame, like the mission's chasing drivers
+addEventHandler("onClientPreRender", root, function(timeSlice)
+    if not missionActive then return end
+    local now = getTickCount()
+    for ped, job in pairs(copDrivers) do
+        if not isElement(ped) or not isElement(job.veh) or not isElement(job.target) or now > job.expire
+            or isPedDead(ped) or getPedOccupiedVehicle(ped) ~= job.veh or not isElementSyncer(job.veh)
+            or dyomCutsceneActive then
+            copDrivers[ped] = nil
+        else
+            local x, y, z = getElementPosition(job.veh)
+            local tx, ty, tz = getElementPosition(job.target)
+            dyomPursuitDrive(ped, job.veh, job.target, getDistanceBetweenPoints3D(x, y, z, tx, ty, tz), "ram", timeSlice)
+        end
+    end
+end)
+
+-------------------------------------------------------------------------------
+-- Police helicopter gunfire (above 3 stars). Each player's own game fires at that player from the helicopters
+-- near them, so everyone in co-op is shot at and the hits count where they land: an M4 attached under the
+-- helicopter, in bursts, while the gunner can see the player.
+-------------------------------------------------------------------------------
+local HELI = {minStars = 4, range = 90, burstMs = {1200, 2000}, pauseMs = {2200, 3600}, damage = 6}
+local heliGuns = setmetatable({}, { __mode = "k" })   -- [heli] = {weapon=, fireUntil=, nextAt=}
+DyomHeliGuns = {HELI = HELI, guns = heliGuns}
+
+local function dropGun(heli)
+    local g = heliGuns[heli]
+    heliGuns[heli] = nil
+    if g and isElement(g.weapon) then destroyElement(g.weapon) end
+end
+function DyomHeliGuns.clear()
+    for heli in pairs(heliGuns) do dropGun(heli) end
+end
+
+local function heliGun(heli)
+    local g = heliGuns[heli]
+    if g and isElement(g.weapon) then return g end
+    local x, y, z = getElementPosition(heli)
+    local weapon = createWeapon and createWeapon("m4", x, y, z - 1.2)
+    if not weapon then return nil end
+    setElementDimension(weapon, getElementDimension(heli))
+    setElementInterior(weapon, getElementInterior(heli))
+    setElementAlpha(weapon, 0)
+    attachElements(weapon, heli, 0, 1.3, -1.2)
+    setElementData(weapon, "dyom:heliGun", true, false)
+    pcall(setWeaponProperty, weapon, "damage", HELI.damage)
+    pcall(setWeaponFlags, weapon, "shoot_if_target_out_of_range", false)
+    local now = getTickCount()
+    g = {weapon = weapon, fireUntil = 0, nextAt = now + math.random(900, 2000)}
+    heliGuns[heli] = g
+    return g
+end
+
+setTimer(function()
+    local live = {}
+    if missionActive and wantedState.stars >= HELI.minStars and not dyomCutsceneActive
+        and not isPedDead(localPlayer) and not getElementData(localPlayer, "dyom:incapacitated") then
+        local px, py, pz = getElementPosition(localPlayer)
+        local now = getTickCount()
+        for ped in pairs(cops) do
+            local info = isElement(ped) and getElementData(ped, "dyom:police")
+            local heli = type(info) == "table" and info.isHeli and getPedOccupiedVehicle(ped)
+            if heli and getVehicleOccupant(heli, 0) == ped and not isPedDead(ped) and not isVehicleBlown(heli) then
+                local hx, hy, hz = getElementPosition(heli)
+                local d = getDistanceBetweenPoints3D(hx, hy, hz, px, py, pz)
+                local g = d <= HELI.range and heliGun(heli)
+                if g then
+                    live[heli] = true
+                    if now >= g.nextAt then
+                        g.fireUntil = now + math.random(HELI.burstMs[1], HELI.burstMs[2])
+                        g.nextAt = g.fireUntil + math.random(HELI.pauseMs[1], HELI.pauseMs[2])
+                    end
+                    local sight = isLineOfSightClear(hx, hy, hz - 1.6, px, py, pz + 0.5, true, false, false, true,
+                        false, false, false, heli)
+                    setWeaponTarget(g.weapon, localPlayer, 3)
+                    setWeaponState(g.weapon, (now < g.fireUntil and sight) and "firing" or "ready")
+                end
+            end
+        end
+    end
+    for heli in pairs(heliGuns) do
+        if not live[heli] then dropGun(heli) end
     end
 end, 200, 0)
 
