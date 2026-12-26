@@ -90,7 +90,7 @@ assert(s.done and not s.failed and not s.cutsceneElement)
 local noop=function() end
 local no=function() return false end
 local handlers,keys,sent={}, {}, {}
-local pressed,chat,arc,hint
+local pressed,chat,arc,ring
 localPlayer=host
 function addEventHandler(name,_,fn) handlers[name]=fn end
 function bindKey(name,state,fn) if name=="space" then keys[state]=fn end end
@@ -102,7 +102,9 @@ function triggerServerEvent(name,_,action,sequence,ticket)
     sent[#sent+1]={action,sequence,ticket}
 end
 function tocolor(r,g,b) return g end
-function dxDrawCircle(_,_,_,a,b,color)
+function dxDrawCircle(x,y,_,a,b,color)
+    assert(x==640 and y==360,"The skip ring must be centered on the screen")
+    ring=true
     if color==199 then
         assert(a==(arc==0 and 180 or 0) and b<=360)
         arc=arc+b-a
@@ -111,13 +113,12 @@ end
 dxDrawRectangle,dxDrawPrimitive,setPlayerHudComponentVisible,toggleAllControls=noop,noop,noop,noop
 isPlayerHudComponentVisible,isMTAWindowActive,isCursorShowing,guiGetInputEnabled=no,no,no,no
 DyomAudio={stop=noop}
-DyomMenuUI={tr=function(en) return en end}
-DyomText={draw=function(text) hint=text end,clean=noop}
+DyomText={draw=function() error("Unexpected skip text") end,clean=noop}
 DyomMissionAssets={translate=noop}
 dofile("client/cutscene.lua")
 local function render(ms)
     clock.now=clock.now+ms
-    arc,hint=0,nil
+    arc,ring=0,false
     handlers.onClientRender()
     return arc
 end
@@ -126,21 +127,30 @@ local function up() pressed=false; keys.up() end
 local play=handlers["dyom:cutscene"]
 play(first,nil,guest)
 down(); render(1600); up()
-assert(#sent==0 and not hint)
+assert(#sent==0 and not ring)
 handlers["dyom:cutsceneHold"](first.sequence,true)
-assert(render(750)==180 and not hint)
+render(100)
+assert(not ring)
+handlers["dyom:cutsceneHold"](first.sequence,false)
+render(200)
+assert(not ring,"A partner should not see a flash after a tap")
+handlers["dyom:cutsceneHold"](first.sequence,true)
+assert(render(750)==180)
 render(800)
 assert(#sent==0,"A partner never completes the host's hold")
 handlers["dyom:objective"]("",0,5)
 play(first,nil,host)
-render(5100)
-assert(not hint,"The idle hint fades out even on long sequences")
+render(300)
+assert(not ring,"No skip UI at mission start")
 down()
-assert(render(375)==90 and hint:find("(4)",1,true))
+render(249)
+assert(not ring,"A tap must not flash the ring")
+assert(render(126)==90)
 up()
 assert(sent[#sent][1]=="cancel" and render(100)==45 and render(100)==0)
+assert(not ring)
 down(); render(80); up()
-assert(sent[#sent][1]=="tap" and sent[#sent][3]==first.ticket)
+assert(not ring and sent[#sent][1]=="tap" and sent[#sent][3]==first.ticket)
 play(shots[4],nil,host)
 down(); up()
 assert(sent[#sent][1]=="tap" and sent[#sent][3]==shots[4].ticket)

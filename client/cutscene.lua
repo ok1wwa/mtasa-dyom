@@ -191,11 +191,11 @@ local FADE_IN_MS = 600
 function dyomStartCutscene(o, actor, opts)
     if free or type(o) ~= "table" then return false end
     opts = opts or {}
-    local hold,hintAt
+    local hold
     if cut then
         if opts.preview then return false end
         if o.sequence and cut.o.sequence == o.sequence and cut.lead == opts.lead then
-            hold,hintAt = cut.hold,cut.hintAt
+            hold = cut.hold
         end
         -- The new mission shot owns the camera. Do not reopen the editor.
         cut.onFinish=nil
@@ -204,7 +204,6 @@ function dyomStartCutscene(o, actor, opts)
     cut = { o = o, actor = actor, lead = opts.lead or localPlayer, t0 = getTickCount(), preview = opts.preview, onFinish = opts.onFinish }
     if not opts.preview and o.sequence then
         cut.canSkip = opts.lead == localPlayer
-        cut.hintAt = hintAt or cut.t0
         cut.hold = o.holdElapsed and {at=cut.t0-o.holdElapsed} or hold
     end
     if not opts.preview and o.elapsed then cut.t0 = cut.t0 - o.elapsed end
@@ -307,14 +306,9 @@ local function dialogueLayout()
     return cut.dialogue
 end
 
--- Leave room for the skip controls even on shots without cinematic bars.
-local function bottomInset()
-    if cut and cut.o.sequence then return sh * 0.11 end
-    return sh * 0.11 * barsAmount
-end
-
+-- Leave room for the animated lower bar and the shot's dialogue.
 function dyomCutsceneTitleInset()
-    local inset = bottomInset()
+    local inset = sh * 0.11 * barsAmount
     if not cut then return inset end
     if cut.waitingLoad then return nil end
     local box = dialogueLayout()
@@ -653,37 +647,25 @@ end
 
 local function drawSkip()
     updateHold(false)
-    if not cut.canSkip and not cut.hold then return end
-    local now = getTickCount()
     local hold = cut.hold
-    local progress,opacity = 0,0
-    if hold then
-        local age = ((hold.released or now)-hold.at)%4294967296
-        progress = math.min(1,age/DyomOptions.cutsceneSkipMs)
-        opacity = math.min(1,age/120)
-        if hold.released then
-            local rewind = math.max(0,1-(now-hold.released)%4294967296/REWIND_MS)
-            progress,opacity = progress*rewind,opacity*rewind
-            if rewind == 0 then cut.hold = nil end
-        end
+    if not hold then return end
+    local now = getTickCount()
+    local age = ((hold.released or now)-hold.at)%4294967296
+    -- Keep taps invisible without extending the 1.5 s hold.
+    if age < TAP_MS then
+        if hold.released then cut.hold = nil end
+        return
     end
-    -- Show the controls once per sequence, then only while holding Space.
-    if cut.canSkip then
-        local age = (now-cut.hintAt)%4294967296
-        opacity = math.max(opacity,math.min(1,age/150,(5000-age)/400))
+    local progress = math.min(1,age/DyomOptions.cutsceneSkipMs)
+    local opacity = math.min(1,(age-TAP_MS)/120)
+    if hold.released then
+        local rewind = math.max(0,1-(now-hold.released)%4294967296/REWIND_MS)
+        progress,opacity = progress*rewind,opacity*rewind
+        if rewind == 0 then cut.hold = nil end
     end
     if opacity <= 0 or (DyomTools and DyomTools.cleanView()) then return end
     local scale = clamp(math.min(sw/1100,sh/800),0.8,1.7)
-    local x,y,r = sw-46*scale,sh*0.945,22*scale
-    if cut.canSkip then
-        local tr = DyomMenuUI.tr
-        local hint = tr("Space   Skip shot","Spacja   Pomiń ujęcie")
-        local count = cut.o.lastShot-cut.o.objective+1
-        if count > 1 then
-            hint = hint.."\n"..tr("Hold   Skip sequence","Przytrzymaj   Pomiń serię").." ("..count..")"
-        end
-        outlined(hint,0,y-r,x-r-10*scale,y+r,tocolor(255,255,255,215*opacity),scale,"default-bold","right","center")
-    end
+    local x,y,r = sw/2,sh/2,22*scale
     local grey = tocolor(130,130,130,220*opacity)
     local gold = tocolor(255,199,46,255*opacity)
     local black = tocolor(12,12,12,255*opacity)
@@ -721,7 +703,7 @@ addEventHandler("onClientRender", root, function()
         end
         local box = dialogueLayout()
         if box then
-            local bottom = sh - bottomInset() - 18
+            local bottom = sh - sh * 0.11 * barsAmount - 18
             outlined(box.body, sw * 0.15, bottom - box.h, sw * 0.85, bottom, white,
                 box.scale, box.font, "center", "bottom")
         end
