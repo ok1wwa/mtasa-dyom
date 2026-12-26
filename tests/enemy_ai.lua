@@ -105,17 +105,34 @@ local gunman = {kind="ped",x=0,y=0,z=1,weapon=31}
 assert(C.gunfight(gunman,{},roof,{approach=true,range=35,accuracy=50}) ~= "approach","no approach to a roof")
 assert(C.gunfight(gunman,{},street,{approach=true,range=35,accuracy=50}) == "approach","approaches on the street")
 
--- 3. cover it never gets closer to is given up after 3 seconds (no running around the spot)
-local st = {cover={6,0,0},coverWanted=true,nextCover=1e12}
+-- 3. to cover quickly: sprint from afar, run, only the last step at a walk, straight at the spot at the end;
+--    cover it never gets closer to is given up after 3 seconds (no running around the spot)
+local st = {cover={12,0,0},coverWanted=true,nextCover=1e12}
 local soldier = {kind="ped",x=0,y=0,z=1,weapon=31}
-local result = C.gunfight(soldier,st,street,{range=35,accuracy=50})
-assert(result == "toCover" and soldier.controls.forwards,"moves to cover")
-soldier.x = 3.5
+local result = C.gunfight(soldier,st,street,{range=35,accuracy=50,hold=true})
+assert(result == "toCover" and soldier.controls.forwards and soldier.controls.sprint and not soldier.controls.walk,
+    "sprints to cover from afar (a guard too)")
+soldier.x = 8.5
+now = now+500; C.gunfight(soldier,st,street,{range=35,accuracy=50,hold=true})
+assert(soldier.controls.forwards and not soldier.controls.sprint and not soldier.controls.walk,"runs the middle stretch")
+soldier.x = 10.5
 now = now+500; C.gunfight(soldier,st,street,{range=35,accuracy=50})
-assert(soldier.controls.walk,"walks the last metres to the spot")
+assert(not soldier.controls.walk and not st.detour,"still runs at 1.5 m, straight at the spot")
+soldier.x = 11
+now = now+500; C.gunfight(soldier,st,street,{range=35,accuracy=50})
+assert(soldier.controls.walk,"only the last step at a walk")
 now = now+3500
 result = C.gunfight(soldier,st,street,{range=35,accuracy=50})
 assert(result == "fire" and st.cover == nil and st.noCoverUntil,"gives up a spot it cannot reach and fights")
+
+-- once in cover it stays put: a small drift does not send it back and forth to the spot
+local settledState = {cover={3,0,0},coverWanted=true,nextCover=1e12}
+local crouched = {kind="ped",x=2.7,y=0,z=1,weapon=31}
+assert(C.gunfight(crouched,settledState,street,{range=35,accuracy=50}) ~= "toCover","in its spot")
+crouched.x = 1.8
+assert(C.gunfight(crouched,settledState,street,{range=35,accuracy=50}) ~= "toCover","a 1.2 m drift: stays")
+crouched.x = 1.0
+assert(C.gunfight(crouched,settledState,street,{range=35,accuracy=50}) == "toCover","pushed 2 m away: goes back")
 
 -- 4. Legacy DYOM: headshots kill at once unless the actor has the headshot (immunity) bit;
 --    actors on routes / animations break off when they see the player in their attack radius

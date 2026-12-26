@@ -12,6 +12,8 @@ local sqrt, abs, max = math.sqrt, math.abs, math.max
 local sin, cos, pi, deg, atan2 = math.sin, math.cos, math.pi, math.deg, math.atan2
 
 C.MELEE_REACH = 2.3
+C.COVER_SPRINT = 6     -- metres: sprint to cover from further than this
+C.COVER_WALK = 1.4     -- metres: only the last step to the spot at a walk
 C.claims = setmetatable({}, { __mode = "k" })   -- [ped] = {x, y} cover spot reserved by that ped
 C.hurt = setmetatable({}, { __mode = "k" })     -- [ped] = { n = recent hit count, at = tick of the last hit }
 C.budget = 1                                   -- cover searches allowed per 200 ms (ray budget)
@@ -308,7 +310,9 @@ function C.detourHeading(ped, x, y, z, heading, st)
 end
 
 -- st: the caller's per-ped state table (obstacle and stuck state)
-function C.moveTo(ped, st, x, y, tx, ty, walk, sprint, grounded)
+-- direct: the last metres to a spot (cover): straight there, no probing, detours, hops or sidesteps (the cover
+-- itself is right beside the spot, and probing it sent the ped round it and back: the shuffle before taking cover)
+function C.moveTo(ped, st, x, y, tx, ty, walk, sprint, grounded, direct)
     local now = getTickCount()
     local _, _, z = getElementPosition(ped)
     local heading = rotationTo(x, y, tx, ty)
@@ -323,10 +327,10 @@ function C.moveTo(ped, st, x, y, tx, ty, walk, sprint, grounded)
     st.mvLast,st.mvHeading,st.mvGrounded=now,heading,grounded
     -- Hold a detour around a wall or car long enough to clear it.
     local detour = st.detour
-    if detour and now > detour.untilT then st.detour, detour = nil, nil end
+    if direct or (detour and now > detour.untilT) then st.detour, detour = nil, nil end
     if detour then
         heading = detour.h
-    elseif away > 1.2 and now >= (st.probeAt or 0) then
+    elseif not direct and away > 1.2 and now >= (st.probeAt or 0) then
         st.probeAt = now + 200
         local len = math.min(away, sprint and 2.2 or 1.5)
         local low, element = probe(ped, x, y, z, heading, len, -0.55)
@@ -354,7 +358,7 @@ function C.moveTo(ped, st, x, y, tx, ty, walk, sprint, grounded)
     C.control(ped, "forwards", true)
 
     -- Without a detected obstacle prefer a sidestep to a blind jump.
-    if grounded then return end
+    if grounded or direct then st.mvT = nil return end
     if not st.mvT or now - st.mvT > 1600 then
         if st.mvT and dist2(x, y, st.mvX, st.mvY) < 0.5 then
             local side = st.side or (math.random() < 0.5 and 1 or -1)
@@ -828,7 +832,10 @@ function C.gunfight(ped, st, target, o)
             if e.out then goalX, goalY = spot.peek[1], spot.peek[2] end
         end
         local away = dist2(x, y, goalX, goalY)
-        if away > 0.9 then
+        -- once there it stays put: small drifts (a nudge, the crouch) do not send it walking back and forth
+        local settled = st.coverAt and st.coverAt[1] == goalX and st.coverAt[2] == goalY
+        if away > (settled and 1.6 or 0.9) then
+            st.coverAt = nil
             -- watch the trip: a spot it does not get closer to (a fence, a car in the way) is given up
             local trip = st.coverTrip
             if not trip or trip.goalX ~= goalX or trip.goalY ~= goalY then
@@ -852,11 +859,14 @@ function C.gunfight(ped, st, target, o)
                 C.control(ped, "aim_weapon", false)
                 C.control(ped, "fire", false)
                 -- walk the last metres: running at a spot a metre away made peds circle around it
-                C.moveTo(ped, st, x, y, goalX, goalY, (o.hold and not spot.peek) or away < 4, false)
+                -- quickly: sprint from afar, run, and only the last step at a walk (it used to walk the last 4 m,
+                -- and guards the whole way); the last 2.5 m straight to the spot
+                C.moveTo(ped, st, x, y, goalX, goalY, away < C.COVER_WALK, away > C.COVER_SPRINT, away < 2.5, away < 2.5)
                 return "toCover"
             end
         else
             st.coverTrip = nil
+            st.coverAt = {goalX, goalY}
         end
     end
 

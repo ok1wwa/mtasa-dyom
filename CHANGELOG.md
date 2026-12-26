@@ -22,6 +22,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixed
 
+- Enemies move to cover quickly, in editor and Legacy missions: they sprint from more than 6 m, run, and walk only the last step (they used to walk the last 4 m, and guards the whole way). The last 2.5 m go straight to the spot without probing, detours, hops or sidesteps; probing the cover right beside the spot sent them round it and back, the shuffle before they took it. Once in cover, a drift of up to 1.6 m no longer sends them back to the spot.
 - Legacy driven cars on their roof stay that way while an enemy is inside. Friendly followers flip back upright once out of everyone's sight and carry on.
 - Pursuit and escort cars that end up on their roof, or far behind for 8 s, flip back, or are placed on the road behind the player out of sight. Police cars only flip back.
 - The police only track their own officers (no scan of every ped five times a second), the wanted state is only sent when it changes, and police units that never got close in 45 s make room for new ones.
@@ -29,6 +30,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Tests
 
+- enemy_ai: sprinting, running and the last step to cover, and staying in cover after a small drift.
 - route_obstacles, robot_tilt, legacy_flip, route_damage, police_rules, police_client and help_menu; pursuit_drive covers the flip and escort recovery.
 
 ## 0.9.8 - Legacy vehicles and mission fixes
