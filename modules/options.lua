@@ -726,7 +726,9 @@ function D.legacyFields(list)
         if field.max == 100 and label:find("^Actor ID") then wider = 200
         elseif field.max == 50 and (label:find("^Vehicle ID") or field.key == "vehicle" or field.key == "glue") then wider = 100
         -- placed objects plus the objects of DYOM's object objectives (DyomObjects.MAX_LEGACY_OBJECTS)
-        elseif field.max == 100 and label:find("^Object ID") then wider = 200 end
+        elseif field.max == 100 and label:find("^Object ID") then wider = 200
+        -- DYOM checkpoints and delivery points can be much bigger than the editor's 20 m
+        elseif field.key == "size" and field.max == 20 then wider = 60 end
         if wider then
             copy = {}
             for k, v in pairs(field) do copy[k] = v end

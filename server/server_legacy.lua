@@ -394,7 +394,10 @@ end
 local function mtaObject(model)
     local n = tonumber(model)
     if not n then return nil,"invalid model ID" end
-    if n > 0 then return n,"MTA_" .. n end
+    if n > 0 then
+        if n < 321 or n > 19999 then return nil,nil,"model " .. n .. " is not an object" end
+        return n,"MTA_" .. n
+    end
     -- -1 to -15 are the script's own objects (money bag, briefcase, health, money...); -16 is the cigar glow effect
     if SCRIPT_PICKUP[n] then return SCRIPT_PICKUP[n],"script object " .. n end
     if n == -16 or n <= -388 then return nil,nil,"effect (" .. n .. ") is not a physical object" end
@@ -642,6 +645,10 @@ function DyomLegacy.translate(m,fileKey)
         if MTA_SKIPPED[o.type] then skip(("Objective %d: %s (type %d) is not implemented"):format(i,MTA_SKIPPED[o.type],o.type))
         elseif o.type == 22 and not (mtaAnim(o.anim) or PLAYER_WALK[o.anim] or PLAYER_POSE[o.anim] or PLAYER_SEAT[o.anim] or o.anim == -11) then
             skip(("Objective %d: player action %d has no equivalent, skipped"):format(i,o.anim))
+        elseif type(o.type) ~= "number" or o.type < 1 or o.type > 22 or o.type % 1 ~= 0 then
+            -- not a DYOM 1-8.1 objective (an empty slot, a newer type): it gets no objective, so it must not take a
+            -- number either (every later spawn / hide stage pointed one objective too far: "Invalid spawn/hide stage")
+            skip(("Objective %d: unknown objective type %s, skipped"):format(i,tostring(o.type)))
         else kept = kept+1; oldToNew[i] = kept end
     end
     -- DYOM current objective j (0-based) is MTA objective j+1.
@@ -1364,6 +1371,86 @@ local function readBinary(path)
     return data
 end
 
+-- A DYOM file can hold values outside the editor's ranges (a 35 m checkpoint, an actor with 0 accuracy, a speed of
+-- 999, a text longer than the field): one such value used to reject the whole mission ("Objective #35. Invalid
+-- Radius (m)."). Before the mission is checked, every value the check would refuse is brought into range: numbers
+-- are clamped (and rounded where the field takes whole numbers), texts are cut to the field's length, an unknown
+-- choice or a non-boolean switch gets the field's default. Each change is noted with the mission's other skipped
+-- features (/dyomlegacycheck). Values the check accepts are never touched.
+local SPECIAL = {inputLetters=true,cameraPath=true}
+local function fitRow(row,list,where,note)
+    if type(row) ~= "table" or type(list) ~= "table" then return end
+    local D = DyomOptions
+    for _,field in ipairs(list) do
+        local value = row[field.key]
+        if value ~= nil and not SPECIAL[field.key] and not field.trunk and D.read(field,value) == nil then
+            local fixed
+            if field.values then
+                fixed = field.default
+            elseif type(field.default) == "boolean" then
+                fixed = value and true or false
+            elseif field.min then
+                local number = tonumber(value)
+                if number and number == number then
+                    fixed = math.max(field.min,math.min(field.max,number))
+                    if not field.float and field.key ~= "x" and field.key ~= "y" and field.key ~= "z" and field.key ~= "rot" then
+                        fixed = math.floor(fixed + 0.5)
+                        if fixed > field.max then fixed = fixed - 1 end
+                        if fixed < field.min then fixed = fixed + 1 end
+                    end
+                else
+                    fixed = field.default
+                end
+            elseif type(value) == "string" and field.length then
+                fixed = value:gsub("%c"," "):sub(1,field.length)
+                -- do not cut a UTF-8 character in half
+                while #fixed > 0 and fixed:byte(#fixed) >= 128 and D.read(field,fixed) == nil do fixed = fixed:sub(1,-2) end
+            else
+                fixed = field.default
+            end
+            if fixed ~= nil and D.read(field,fixed) ~= nil then
+                row[field.key] = fixed
+                note(("%s: %s %s changed to %s (outside the editor's range)"):format(where,field.label or field.key,
+                    tostring(value),tostring(fixed)))
+            end
+        end
+    end
+end
+function DyomLegacy.fitRanges(mission,note)
+    local D = DyomOptions
+    for i,o in ipairs(mission.objectives or {}) do
+        if type(o) == "table" and D.names[o.type] then
+            fitRow(o,D.legacyFields(D.objective(o.type)),"Objective " .. i,note)
+            -- a weather change with a weather DYOM's list does not have: the first weather
+            if o.type == "changeEnvironment" and o.weather == -1 and o.hour == -1 then
+                o.weather = 0
+                note(("Objective %d: unknown weather, weather 0 used"):format(i))
+            end
+            -- a car to destroy or damage that cannot be damaged: the mission could never be finished
+            local car = (o.type == "destroy" or o.type == "damage") and mission.vehicles and mission.vehicles[o.target]
+            if type(car) == "table" and car.proof then
+                car.proof = false
+                note(("Objective %d: the car to destroy was invulnerable, made vulnerable"):format(i))
+            end
+        end
+    end
+    for i,row in ipairs(mission.peds or {}) do fitRow(row,D.legacyFields(D.peds),"Actor " .. i,note) end
+    for i,row in ipairs(mission.vehicles or {}) do fitRow(row,D.vehicles,"Vehicle " .. i,note) end
+    for i,row in ipairs(mission.pickups or {}) do fitRow(row,D.pickups,"Pick-up " .. i,note) end
+end
+
+-- "3 feature(s) of this mission are not supported yet, 2 value(s) adjusted": the notes of fitRanges start with
+-- "Adjusted: ", the others are features MTA DYOM does not have.
+function DyomLegacy.summary(skipped)
+    local adjusted = 0
+    for _,line in ipairs(skipped or {}) do if line:find("^Adjusted: ") then adjusted = adjusted + 1 end end
+    local missing = #(skipped or {}) - adjusted
+    local parts = {}
+    if missing > 0 then parts[#parts+1] = ("%d feature(s) of this mission are not supported yet"):format(missing) end
+    if adjusted > 0 then parts[#parts+1] = ("%d value(s) were brought into range"):format(adjusted) end
+    return #parts > 0 and table.concat(parts,", ") or nil
+end
+
 -- Validate downloaded bytes before replacing any local copy.
 function DyomLegacy.convert(data,key)
     if type(data)~="string" or #data>2*1024*1024 then return nil,"Invalid mission size." end
@@ -1371,6 +1458,7 @@ function DyomLegacy.convert(data,key)
     if not ok then return nil,"Could not read " .. key .. ".dat: " .. tostring(parsed) end
     local ok2,raw,skipped,info = pcall(DyomLegacy.translate,parsed,key)
     if not ok2 then return nil,"Could not convert " .. key .. ".dat: " .. tostring(raw) end
+    pcall(DyomLegacy.fitRanges,raw,function(text) skipped[#skipped+1] = "Adjusted: " .. text end)
     local valid,clean,err = pcall(DyomCore.clean,raw,true)
     if not valid then return nil,key .. ".dat: validation failed: " .. tostring(clean) end
     if not clean then return nil,key .. ".dat: " .. tostring(err) end
@@ -1512,7 +1600,7 @@ DyomGame.on("dyom:legacyPlay",resourceRoot,function(key)
     local mission,reason,entry = DyomLegacy.load(name)
     if not mission then return outputChatBox("[Legacy] " .. tostring(reason),client,255,220,120) end
     if entry and #entry.skipped > 0 then
-        outputChatBox(("[Legacy] %d feature(s) of this mission are not supported yet (see the server log)."):format(#entry.skipped),client,255,220,120)
+        outputChatBox(("[Legacy] %s (see the server log)."):format(DyomLegacy.summary(entry.skipped)),client,255,220,120)
     end
     ;(DyomCore.startForLobby or DyomCore.start)(client,mission,false)
 end)

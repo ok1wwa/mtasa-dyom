@@ -22,6 +22,9 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixed
 
+- Legacy DYOM missions no longer fail to load over one value the editor does not allow ("Objective #35. Invalid Radius (m)."): before the check, every such value is brought into range (numbers clamped, texts cut, unknown choices set to the default) and noted for /dyomlegacycheck. DYOM checkpoints and delivery points keep their size up to 60 m (the editor's limit is 20 m).
+- Legacy DYOM objective types MTA DYOM does not know (an empty slot, a newer type) are skipped without taking an objective number: every later spawn and hide stage pointed one objective too far ("Invalid spawn/hide/protect stage on Actor ...", "Vehicle is unavailable on this stage").
+- Legacy DYOM: a weather change to a weather that does not exist uses weather 0, a car to destroy or damage that was invulnerable can be destroyed, and object objectives or placed objects whose model is not an object (a ped or car ID) are skipped instead of rejecting the mission. The chat says how many features are missing and how many values were brought into range.
 - Mission actors (enemies, friends, bystanders; editor and Legacy missions) get out of a burning car (under 250 health, a few seconds before it blows up) by their own doors, beside the car where it is now, and fight or flee on foot; they used to stay in until it exploded. A route the driver was on ends, followers do not climb back into a burning car, and nobody jumps out of a plane or helicopter in the air.
 - A rider shot dead falls beside the bike where it is, not wherever the server last had the rider.
 - Traffic only spawns on roads GTA itself puts traffic on: dirt tracks, forest and mountain roads and abandoned towns (GTA's path density about 0.003 there) get none, and Las Brujas and Aldea Malvada are off limits like the airports. In missions and in Legacy DYOM missions alike.
@@ -36,6 +39,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Tests
 
+- legacy_known_errors: big checkpoints, unknown objective types, an unknown weather, an invulnerable car to destroy, a model that is not an object, values out of range. A run of 7,500 random DYOM files leaves only files with no usable objective.
 - vehicle_bailout: actors leave a burning car beside it, by their own doors; not out of a blown car or an aircraft in the air.
 - enemy_ai: sprinting, running and the last step to cover, and staying in cover after a small drift.
 - route_obstacles, robot_tilt, legacy_flip, route_damage, police_rules, police_client, help_menu, traffic_walls and air_routes; pursuit_drive covers the flip and escort recovery.

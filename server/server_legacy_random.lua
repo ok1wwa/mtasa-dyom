@@ -156,7 +156,7 @@ local function useMission(p,id,data)
     say(p,("%s DYOM mission #%s: %s by %s"):format(busy[p] == "chosen" and "Online" or "Random",id,mission.name,
         tostring(entry.author or "?")),120,255,120)
     if #entry.skipped > 0 then
-        say(p,("%d feature(s) of this mission are not supported yet (/dyomlegacycheck lists them)."):format(#entry.skipped))
+        say(p,("%s (/dyomlegacycheck lists them)."):format(DyomLegacy.summary(entry.skipped)))
     end
     -- a co-op lobby plays the random mission together
     launch(p,mission)
