@@ -1032,6 +1032,54 @@ function DyomLegacy.translate(m,fileKey)
                         target.routeFirst,target.routeSight = true,true
                     end
                 end
+                -- a target that "sits in car" / "enters car" (DYOM2's Ballas bomber pilot): it gets its car, seat
+                -- and the car's route or chase like any other actor (it used to stand on foot where the car was,
+                -- in mid-air for a plane, with the car left without a pilot)
+                local tid = #peds + 1
+                if o.anim == -4 or o.anim == -6 then
+                    local found = findActorCar(m,{x=o.x,y=o.y,z=o.z,interior=o.interior,spawnWith=i-1},objVehicle)
+                    if not found then skip(("Objective %d: the target sits in a car but none was found within 999 m"):format(i))
+                    else
+                        local d = o.distInt
+                        local seat = (d > 0 and d <= 8) and d or 0
+                        -- the same seat rules as the actors: a seat an actor has at the same time is not free
+                        local function clashes(at)
+                            for _,other in ipairs(seatUse[found.index .. ":" .. at] or {}) do
+                                if other.hd == 0 or newNum <= other.hd then return true end
+                            end
+                            return false
+                        end
+                        if clashes(seat) then
+                            local wanted = seat
+                            seat = nil
+                            for other = 1,maxPassengers(found.model) do if not clashes(other) then seat = other; break end end
+                            if seat then skip(("Objective %d: seat %d of car %d is taken, the target takes seat %d"):format(i,wanted,found.index,seat))
+                            else skip(("Objective %d: no free seat in car %d, the target stays on foot"):format(i,found.index)) end
+                        end
+                        if seat then
+                            seatUse[found.index .. ":" .. seat] = seatUse[found.index .. ":" .. seat] or {}
+                            table.insert(seatUse[found.index .. ":" .. seat],{sp=newNum,hd=0})
+                            if o.anim == -6 then target.vehicle,target.seat = found.index,seat
+                            else pendingEnter[tid] = {veh=found.index,seat=seat} end
+                        end
+                        if seat == 0 and d < 0 then
+                            local head,kmh = driverInfo(d)
+                            if NON_ROUTE[found.model] then skip(("Objective %d: vehicle model %d cannot move"):format(i,found.model))
+                            elseif d == -4 or d == -5 then
+                                local chase = {mode=d == -4 and "attack" or "follow",actor=tid,model=found.model}
+                                info.drivers[tid] = {vehicle=found.index,chase=chase}
+                                info.chase[found.index] = info.chase[found.index] or chase
+                            elseif head then
+                                local pts,loop,truncated = followChain(m.points,head)
+                                if #pts == 0 then skip(("Objective %d: the target's route point %d does not exist"):format(i,head))
+                                else
+                                    if truncated then skip(("Objective %d: route cut at %d points"):format(i,LEGACY.ROUTE_MAX_POINTS)) end
+                                    rememberRoute(found.index,tid,pts,loop,kmh)
+                                end
+                            end
+                        end
+                    end
+                end
                 peds[#peds+1] = target
                 objectives[#objectives+1] = {type="kill",text=text,timeLimit=limit,target=flag5 and 0 or #peds,actors="",enemyGroup="all",markerColor=color}
             elseif t == 6 then
@@ -1227,9 +1275,12 @@ function DyomLegacy.translate(m,fileKey)
         if p.vehicle ~= 0 then
             local v = vehicles[p.vehicle]
             if not v or not (v.spawn <= p.spawn and (v.hide == 0 or p.spawn <= v.hide)) then
-                skip(("Actor %d: vehicle %d is not available when the actor spawns, placed on foot"):format(pedSource[i]-1,p.vehicle))
-                if info.routes[p.vehicle] and info.routes[p.vehicle].actor==pedSource[i] then info.routes[p.vehicle]=nil end
-                if info.chase[p.vehicle] and info.chase[p.vehicle].actor==pedSource[i] then info.chase[p.vehicle]=nil end
+                skip(("%s: vehicle %d is not available when it spawns, placed on foot"):format(p.name,p.vehicle))
+                -- actors are numbered like their DYOM actor; an objective's target by its place in the list
+                local source = pedSource[i] or i
+                if info.routes[p.vehicle] and info.routes[p.vehicle].actor==source then info.routes[p.vehicle]=nil end
+                if info.chase[p.vehicle] and info.chase[p.vehicle].actor==source then info.chase[p.vehicle]=nil end
+                if info.drivers[source] then info.drivers[source]=nil end
                 p.vehicle,p.seat = 0,0
             end
         end
@@ -1239,9 +1290,10 @@ function DyomLegacy.translate(m,fileKey)
         if v and v.spawn <= p.spawn and (v.hide == 0 or p.spawn <= v.hide) then info.enter[pi] = {veh=e.veh,seat=e.seat}
         else
             p.actions = {}
-            if info.routes[e.veh] and info.routes[e.veh].actor==pedSource[pi] then info.routes[e.veh]=nil end
-            if info.chase[e.veh] and info.chase[e.veh].actor==pedSource[pi] then info.chase[e.veh]=nil end
-            skip(("Actor %d: its car is not there when it spawns, stays on foot"):format(pedSource[pi]-1))
+            local source = pedSource[pi] or pi
+            if info.routes[e.veh] and info.routes[e.veh].actor==source then info.routes[e.veh]=nil end
+            if info.chase[e.veh] and info.chase[e.veh].actor==source then info.chase[e.veh]=nil end
+            skip(("%s: its car is not there when it spawns, stays on foot"):format(p.name))
         end
     end
     -- actors whose action is "leave car" step out of their car when its route ends

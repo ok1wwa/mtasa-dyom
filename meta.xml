@@ -209,6 +209,7 @@
  <script src="client/glue_editor.lua" type="client" />
  <script src="client/glued_actors.lua" type="client" />
  <script src="client/legacy_robot.lua" type="client" />
+ <script src="client/air_streaming.lua" type="client" />
  <script src="client/legacy_player.lua" type="client" />
  <script src="client/legacy_ui.lua" type="client" />
  <script src="client/legacy_random.lua" type="client" />
