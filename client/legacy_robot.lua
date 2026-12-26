@@ -17,6 +17,63 @@ local function boatZ(vehicle, x, y, z)
     return water and water + 0.5 or nil
 end
 
+-------------------------------------------------------------------------------
+-- Standing on the ground: robotic cars are placed every frame, so their tilt has to be set too. It used to be
+-- kept from the car (zero angular speed): a car that was tipped over when its route started drove the whole route
+-- on its side or roof, and one climbing a hill stayed level with its nose in the slope. The ground is probed under
+-- the front, back, left and right of the car and the car is laid on it (smoothed, so kerbs do not jolt it).
+-------------------------------------------------------------------------------
+local function groundAt(vehicle, px, py, gz)
+    local hit, _, _, hz = processLineOfSight(px, py, gz + 1.5, px, py, gz - 3, true, false, false, true, false,
+        false, false, false, vehicle)
+    if hit then return hz end
+end
+
+local function norm(x, y, z)
+    local l = math.sqrt(x * x + y * y + z * z)
+    if l < 1e-6 then return 0, 0, 1 end
+    return x / l, y / l, z / l
+end
+
+local function cross(ax, ay, az, bx, by, bz)
+    return ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
+end
+
+local MAX_SLOPE = 0.7   -- tan(35 degrees): steeper readings are a wall or a kerb edge, not the road
+
+-- put the car's centre at (x, y, z) facing heading, laid on the ground under it
+local function layOnGround(vehicle, r, x, y, z, heading, dt)
+    if not r.half then
+        local minX, minY, _, maxX, maxY = getElementBoundingBox(vehicle)
+        r.half = minX and {math.max(0.6, (maxY - minY) * 0.4), math.max(0.4, (maxX - minX) * 0.4)} or {1.8, 0.8}
+    end
+    local L, W = r.half[1], r.half[2]
+    local h = math.rad(heading)
+    local fx, fy, rx, ry = -math.sin(h), math.cos(h), math.cos(h), math.sin(h)
+    local gz = z - (r.base or 0.6)
+    local zf = groundAt(vehicle, x + fx * L, y + fy * L, gz) or gz
+    local zb = groundAt(vehicle, x - fx * L, y - fy * L, gz) or gz
+    local zr = groundAt(vehicle, x + rx * W, y + ry * W, gz) or gz
+    local zl = groundAt(vehicle, x - rx * W, y - ry * W, gz) or gz
+    local pitch = clamp((zf - zb) / (2 * L), -MAX_SLOPE, MAX_SLOPE)
+    local roll = clamp((zr - zl) / (2 * W), -MAX_SLOPE, MAX_SLOPE)
+    local k = math.min(1, (dt or 0.016) * 10)
+    r.tilt = r.tilt or {pitch, roll}
+    r.tilt[1] = r.tilt[1] + (pitch - r.tilt[1]) * k
+    r.tilt[2] = r.tilt[2] + (roll - r.tilt[2]) * k
+    local Fx, Fy, Fz = norm(fx, fy, r.tilt[1])
+    local Rx, Ry, Rz = norm(rx, ry, r.tilt[2])
+    local Ux, Uy, Uz = norm(cross(Rx, Ry, Rz, Fx, Fy, Fz))
+    Rx, Ry, Rz = cross(Fx, Fy, Fz, Ux, Uy, Uz)
+    if setElementMatrix then
+        setElementMatrix(vehicle, {{Rx, Ry, Rz, 0}, {Fx, Fy, Fz, 0}, {Ux, Uy, Uz, 0}, {x, y, z, 1}})
+    else
+        setElementPosition(vehicle, x, y, z, false)
+        setElementRotation(vehicle, math.deg(math.asin(Fz)), 0, heading)
+    end
+end
+DyomLegacyRobot = {layOnGround = layOnGround}
+
 -- DYOM route points are joined by straight lines with a hard corner at each point; GTA's drivers (and cars)
 -- take such a corner as a curve. Each corner becomes a curve of about ROUND_RADIUS (less when the legs are
 -- short), so a car keeps its speed through gentle bends and only slows properly for tight ones.
@@ -171,6 +228,13 @@ local function freeHeading(vehicle, x, y, z, wanted)
     end
 end
 
+-- aircraft on a robotic route or chase: the tilt eases back to level (it was kept as it was)
+local function levelAir(vehicle, heading)
+    local pitch, roll = getElementRotation(vehicle)
+    pitch, roll = (pitch + 180) % 360 - 180, (roll + 180) % 360 - 180
+    setElementRotation(vehicle, pitch * 0.9, roll * 0.9, heading)
+end
+
 local function driveChase(vehicle, r, dt)
     local route = r.route
     local target = route.target
@@ -205,10 +269,10 @@ local function driveChase(vehicle, r, dt)
     r.speed = r.speed + clamp(want - r.speed, -10 * dt, 6 * dt)
     local rad = math.rad(r.heading)
     local nx, ny = x - math.sin(rad) * r.speed * dt, y + math.cos(rad) * r.speed * dt
-    local pitch, roll = getElementRotation(vehicle)
     if route.air then
         local nz = z + clamp((tz + 25 - z) * 0.8, -8, 8) * dt
         setElementPosition(vehicle, nx, ny, nz, false)
+        levelAir(vehicle, r.heading)
         if getVehicleType(vehicle) == "Helicopter" then setVehicleRotorSpeed(vehicle, 0.2) end
     else
         -- on the ground it follows the ground; over a drop it falls under gravity instead of hovering in the air
@@ -223,9 +287,15 @@ local function driveChase(vehicle, r, dt)
             nz = z - r.fall * dt
             if ground and ground ~= 0 and nz - (r.base or 0.6) < ground then nz, r.fall = ground + (r.base or 0.6) + 0.05, 0 end
         end
-        setElementPosition(vehicle, nx, ny, boatZ(vehicle, nx, ny, z) or nz, false)
+        local water = boatZ(vehicle, nx, ny, z)
+        if water or r.fall > 0 then
+            -- on the water, or falling off a ledge: upright, no ground to lie on
+            setElementPosition(vehicle, nx, ny, water or nz, false)
+            setElementRotation(vehicle, 0, 0, r.heading)
+        else
+            layOnGround(vehicle, r, nx, ny, nz, r.heading, dt)
+        end
     end
-    setElementRotation(vehicle, pitch, roll, r.heading)
     setElementVelocity(vehicle, -math.sin(rad) * r.speed / 50, math.cos(rad) * r.speed / 50, 0)
     setElementAngularVelocity(vehicle, 0, 0, 0)
 end
@@ -236,6 +306,59 @@ local function reportLap(vehicle,r)
         triggerServerEvent("dyom:robotFinished",resourceRoot,vehicle,r.route.startedAt)
     end
 end
+
+-- Robotic route cars give way: a car, a player or an actor on the route just ahead stops them (they used to drive
+-- straight through, pushing everything aside). Held up for a while, they try to pass beside it (up to 3 m off the
+-- route, to a free side); still held up after 15 s, they carry on regardless so the mission never stalls.
+local YIELD = {checkMs = 150, sidestepMs = 3000, giveUpMs = 15000, offset = 3, offsetSpeed = 1.5, brake = 12}
+DyomLegacyRobot.YIELD = YIELD
+
+local function blockedAhead(vehicle, r, x, y, z, heading, reach)
+    local h = math.rad(heading)
+    local fx, fy = -math.sin(h), math.cos(h)
+    local nose = (r.half and r.half[1] or 1.8) / 0.8 + 0.4   -- just past the front bumper (r.half is 80% of it)
+    local sx, sy = x + fx * nose, y + fy * nose
+    local hit, _, _, _, element = processLineOfSight(sx, sy, z + 0.2, sx + fx * reach, sy + fy * reach, z + 0.2,
+        false, true, true, false, false, false, false, false, vehicle)
+    if hit and isElement(element) and element ~= vehicle then
+        local kind = getElementType(element)
+        if kind == "vehicle" or kind == "ped" or kind == "player" then return element end
+    end
+end
+
+local function giveWay(vehicle, r, x, y, z, now)
+    local reach = 3 + r.speed * 0.4 + r.speed * r.speed / (2 * YIELD.brake)
+    if r.pushUntil and now < r.pushUntil then return false end
+    if not r.yieldAt or now >= r.yieldAt then
+        r.yieldAt = now + YIELD.checkMs
+        r.blocker = blockedAhead(vehicle, r, x, y, z, r.heading, reach)
+    end
+    if not r.blocker then
+        r.blockedSince = nil
+        if r.sideUntil and now > r.sideUntil then r.sideTarget, r.sideUntil = 0, nil end
+        return false
+    end
+    r.blockedSince = r.blockedSince or now
+    local held = now - r.blockedSince
+    if held > YIELD.giveUpMs then
+        r.blockedSince, r.pushUntil = nil, now + 3000
+        return false
+    end
+    if held > YIELD.sidestepMs and (r.sideTarget or 0) == 0 then
+        local h = math.rad(r.heading)
+        local rx, ry = math.cos(h), math.sin(h)
+        for _, side in ipairs({1, -1}) do
+            local ox, oy = x + rx * YIELD.offset * side, y + ry * YIELD.offset * side
+            if not blockedAhead(vehicle, r, ox, oy, z, r.heading, reach + 4)
+                and not processLineOfSight(x, y, z + 0.2, ox, oy, z + 0.2, true, true, true, true, false, false, false, false, vehicle) then
+                r.sideTarget, r.sideUntil = YIELD.offset * side, now + 6000
+                break
+            end
+        end
+    end
+    return (r.sideTarget or 0) == 0
+end
+DyomLegacyRobot.giveWay = giveWay
 
 local function driveRoute(vehicle, r, dt)
     local route = r.route
@@ -253,7 +376,17 @@ local function driveRoute(vehicle, r, dt)
         local remaining = r.total - r.s
         want = math.min(want, math.sqrt(2 * 7 * math.max(0, remaining)) + 0.5)
     end
-    r.speed = r.speed + clamp(want - r.speed, -9 * dt, 6 * dt)
+    local now = getTickCount()
+    if not route.air then
+        local cx, cy, cz = getElementPosition(vehicle)
+        if giveWay(vehicle, r, cx, cy, cz, now) then want, r.yielding = 0, true else r.yielding = nil end
+        if (r.sideTarget or 0) ~= 0 then want = math.min(want, 8) end   -- passing beside: slowly
+    end
+    if DyomCarrec and DyomCarrec.damageFactor and (not r.damageAt or now >= r.damageAt) then
+        r.damageAt, r.damage = now + 250, DyomCarrec.damageFactor(vehicle)
+    end
+    want = want * (r.damage or 1)
+    r.speed = r.speed + clamp(want - r.speed, -(r.yielding and YIELD.brake or 9) * dt, 6 * dt)
     r.s = r.s + r.speed * dt
     if r.s >= r.total then
         if route.loop then
@@ -268,18 +401,32 @@ local function driveRoute(vehicle, r, dt)
             end
         end
     end
-    x, y, z = sample(r, r.s)
-    local pitch, roll = getElementRotation(vehicle)
+    local sdx, sdy
+    x, y, z, sdx, sdy = sample(r, r.s)
+    -- beside the route while passing something (eases out and back)
+    local target = r.sideTarget or 0
+    r.side = (r.side or 0) + clamp(target - (r.side or 0), -YIELD.offsetSpeed * dt, YIELD.offsetSpeed * dt)
+    if r.side ~= 0 then
+        local l = math.sqrt(sdx * sdx + sdy * sdy)
+        if l > 0.001 then x, y = x + sdy / l * r.side, y - sdx / l * r.side end
+    end
     if route.air then
         setElementPosition(vehicle, x, y, z, false)
+        levelAir(vehicle, r.heading)
         if getVehicleType(vehicle) == "Helicopter" then setVehicleRotorSpeed(vehicle, 0.2) end
     else
         -- the route's Z is ground level; use the real ground when it is known and close
         local ground = getGroundPosition(x, y, z + 3)
         local gz = (ground and ground ~= 0 and math.abs(ground - z) < 6) and ground or z
-        setElementPosition(vehicle, x, y, boatZ(vehicle, x, y, z) or (gz + r.base + 0.05), false)
+        local water = boatZ(vehicle, x, y, z)
+        if water then
+            setElementPosition(vehicle, x, y, water, false)
+            setElementRotation(vehicle, 0, 0, r.heading)
+        else
+            -- upright and laid on the ground (a car tipped over before its route starts drives the right way up)
+            layOnGround(vehicle, r, x, y, gz + r.base + 0.05, r.heading, dt)
+        end
     end
-    setElementRotation(vehicle, pitch, roll, r.heading)
     local rad = math.rad(r.heading)
     setElementVelocity(vehicle, -math.sin(rad) * r.speed / 50, math.cos(rad) * r.speed / 50, 0)
     setElementAngularVelocity(vehicle, 0, 0, 0)
@@ -298,8 +445,20 @@ local DRIVE = {
     turnAccel = 3.5,   -- rad/s^2: the steering eases into and out of a bend
     crashMs = 1600,    -- left to physics after a ram, a shot or an explosion
     stuckMs = 5000,    -- not moving while it should: put back on the route a little further on
+    flipMs = 3000,     -- on its roof or side this long (no enemy aboard, nobody looking): turned back over
 }
-DyomLegacyRobot = {DRIVE = DRIVE}
+DyomLegacyRobot.DRIVE = DRIVE
+
+-- is anyone of an enemy group in the car
+local function enemyAboard(vehicle)
+    for _, occupant in pairs(getVehicleOccupants(vehicle) or {}) do
+        if isElement(occupant) and DyomOptions and DyomOptions.enemy(getElementData(occupant, "dyom:group")) then
+            return true
+        end
+    end
+    return false
+end
+DyomLegacyRobot.enemyAboard = enemyAboard
 
 local function accelFor(limit)
     if limit >= 35 then return 6.0 elseif limit >= 25 then return 4.8 end
@@ -389,7 +548,22 @@ local function driveCar(vehicle, r, dt)
         r.v, r.w, r.far = math.sqrt(vx * vx + vy * vy) * 50, 0, true
     end
     local upright = not (math.abs(rx) > 60 and math.abs(rx) < 300 or math.abs(ry) > 60 and math.abs(ry) < 300)
-    if not upright then controls(driver, 0, 0, 0) return end
+    if not upright then
+        controls(driver, 0, 0, 0)
+        -- On its roof or side. With an enemy inside it stays that way (a car the player wrecked); with friends or
+        -- bystanders it is turned back over once nobody sees it, and drives on.
+        r.flippedSince = r.flippedSince or now
+        if now - r.flippedSince > DRIVE.flipMs and not enemyAboard(vehicle)
+            and not (DyomPursuitRecover and DyomPursuitRecover.seen(x, y, z)) then
+            setElementPosition(vehicle, x, y, z + 1.2)
+            setElementRotation(vehicle, 0, 0, h)
+            setElementVelocity(vehicle, 0, 0, 0)
+            setElementAngularVelocity(vehicle, 0, 0, 0)
+            r.flippedSince, r.v, r.w, r.far = nil, 0, 0, true
+        end
+        return
+    end
+    r.flippedSince = nil
 
     -- where it is on the route (anywhere after a crash or when taken over from another player)
     local lateral

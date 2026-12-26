@@ -104,14 +104,21 @@ addEventHandler("onClientPreRender", root, function()
         return
     end
     local speed = route.speed
-    setPedRotation(localPlayer, findRotation(x, y, point[1], point[2]))
     local now = getTickCount()
     if (speed == "crouch") ~= isPedDucked(localPlayer) and now - lastDuckTap > 500 then
         lastDuckTap = now
         setPedControlState(localPlayer, "crouch", true)
         setTimer(function() setPedControlState(localPlayer, "crouch", false) end, 80, 1)
     end
-    setPedControlState(localPlayer, "walk", speed == "walk" or speed == "crouch")
-    setPedControlState(localPlayer, "sprint", speed == "sprint")
-    setPedControlState(localPlayer, "forwards", true)
+    -- like the actors' routes: hop over a low obstacle, walk round a wall or a car (client/actors.lua)
+    local walk, sprint = speed == "walk" or speed == "crouch", speed == "sprint"
+    if DyomWalkToward then
+        DyomWalkToward(localPlayer, x, y, z, point, walk, sprint, speed == "crouch",
+            D.tightActorPoint(points, route.index, false, getElementInterior(localPlayer)))
+    else
+        setPedRotation(localPlayer, findRotation(x, y, point[1], point[2]))
+        setPedControlState(localPlayer, "walk", walk)
+        setPedControlState(localPlayer, "sprint", sprint)
+        setPedControlState(localPlayer, "forwards", true)
+    end
 end)

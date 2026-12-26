@@ -26,6 +26,7 @@ function getDistanceBetweenPoints2D(x,y,a,b) return math.sqrt((x-a)^2+(y-b)^2) e
 function getTickCount() return 1000 end
 function getElementData(e,key) return e[key] end
 function setElementRotation() end
+function processLineOfSight() return false end
 function isPedDead() return false end
 isPedInVehicle,isPedDucked,isElementFrozen,getPedOccupiedVehicle=isPedDead,isPedDead,isPedDead,isPedDead
 function setPedControlState(e,key,on) e[key]=on end

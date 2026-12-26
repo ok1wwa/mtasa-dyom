@@ -42,6 +42,19 @@ C.MAX_FRAMES = 1200       -- up to 2 minutes at 10 Hz
 C.MAX_DURATION_MS = 180000
 C.MAX_STRING_LEN = 90000  -- safely fits multiple recordings within 1 MB mission JSON cap
 
+-- A route car slows down with each burst tyre and stops when it is wrecked (it burns and blows up below 250
+-- health). 1 = full speed, 0 = stop. Shared: the server times recordings, the syncer drives robotic routes.
+C.TYRE_SPEED = {1, 0.75, 0.55, 0.45, 0.35}
+function C.damageFactor(vehicle)
+    if (getElementHealth and getElementHealth(vehicle) or 1000) < 250 then return 0 end
+    if not getVehicleWheelStates then return 1 end
+    local burst = 0
+    for _, state in ipairs({getVehicleWheelStates(vehicle)}) do
+        if state and state ~= 0 then burst = burst + 1 end
+    end
+    return C.TYRE_SPEED[burst + 1] or C.TYRE_SPEED[#C.TYRE_SPEED]
+end
+
 C.FLAG_ACCEL = 1
 C.FLAG_BRAKE = 2
 C.FLAG_HANDBRAKE = 4

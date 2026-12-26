@@ -547,6 +547,87 @@ local function vehicleExtent(veh, matrix, dx, dy)
     return side * (side > 0 and right or left) + forward * (forward > 0 and front or rear)
 end
 
+-------------------------------------------------------------------------------
+-- Recovery: a pursuit car on its side or roof (or an escort left far behind) is put right where nobody sees it.
+-- Police cars are only turned back onto their wheels. Mission drivers (escorts and attackers) that are far from
+-- the player are put back on the road behind the player instead, so the escort or the chase goes on.
+-------------------------------------------------------------------------------
+local RECOVER = {flippedMs = 3000, lostMs = 8000, lostAt = 150, teleportAt = 60, seenRadius = 30}
+DyomPursuitRecover = RECOVER
+
+-- could a player see this spot: a player close by, or on this game's screen with nothing in the way
+local function seen(x, y, z)
+    for _, p in ipairs(getElementsByType("player", root, true)) do
+        local px, py, pz = getElementPosition(p)
+        if (px - x) ^ 2 + (py - y) ^ 2 + (pz - z) ^ 2 < RECOVER.seenRadius ^ 2 then return true end
+    end
+    if getScreenFromWorldPosition(x, y, z + 0.5, 0.05) then
+        local cx, cy, cz = getCameraMatrix()
+        if cx and isLineOfSightClear(cx, cy, cz, x, y, z + 1, true, false, false, true, false) then return true end
+    end
+    return false
+end
+RECOVER.seen = seen
+
+local function placeUpright(veh, x, y, z, heading)
+    setElementPosition(veh, x, y, z)
+    setElementRotation(veh, 0, 0, heading)
+    setElementVelocity(veh, 0, 0, 0)
+    setElementAngularVelocity(veh, 0, 0, 0)
+end
+
+-- a road spot 50-80 m behind the target that nobody sees and no car stands on (nil: none)
+local function spotBehind(veh, targetRef)
+    local tx, ty, tz = getElementPosition(targetRef)
+    local _, _, th = getElementRotation(targetRef)
+    local r = math.rad(th)
+    local fx, fy = -math.sin(r), math.cos(r)
+    for _, back in ipairs({50, 65, 80}) do
+        local sx, sy, sz = tx - fx * back, ty - fy * back, tz
+        local node = DyomPaths and DyomPaths.isReady and DyomPaths.nearestCarNode(sx, sy, 25)
+        if node then sx, sy, sz = DyomPaths.nodePos(node) end
+        local ground = getGroundPosition(sx, sy, sz + 3)
+        if ground and ground ~= 0 and math.abs(ground - sz) < 6 then sz = ground end
+        if not seen(sx, sy, sz) and not processLineOfSight(sx, sy, sz + 3, sx, sy, sz - 1, false, true, true, false, false,
+            false, false, false, veh) then
+            return sx, sy, sz, findRotation(sx, sy, tx, ty)
+        end
+    end
+end
+
+-- true when it took care of the car this frame
+local function recoverPursuit(ped, veh, st, targetRef, flipped, now)
+    local police = getElementData(ped, "dyom:police")
+    local vx, vy, vz = getElementPosition(veh)
+    local tx, ty, tz = getElementPosition(targetRef)
+    local far = (vx - tx) ^ 2 + (vy - ty) ^ 2 > RECOVER.lostAt ^ 2
+    if flipped then st.flippedSince = st.flippedSince or now else st.flippedSince = nil end
+    if far and not police then st.lostSince = st.lostSince or now else st.lostSince = nil end
+    local due = (st.flippedSince and now - st.flippedSince > RECOVER.flippedMs)
+        or (st.lostSince and now - st.lostSince > RECOVER.lostMs)
+    if not due or (st.recoverTry and now - st.recoverTry < 1000) then return flipped end
+    st.recoverTry = now
+    if seen(vx, vy, vz) then return flipped end
+    local _, _, heading = getElementRotation(veh)
+    local close = (vx - tx) ^ 2 + (vy - ty) ^ 2 <= RECOVER.teleportAt ^ 2
+    if not police and not close then
+        local sx, sy, sz, rot = spotBehind(veh, targetRef)
+        if sx then
+            placeUpright(veh, sx, sy, sz + (getElementDistanceFromCentreOfMassToBaseOfModel(veh) or 0.6) + 0.3, rot)
+            st.flippedSince, st.lostSince, st.speed, st.route = nil, nil, 0, nil
+            return true
+        end
+    end
+    if flipped then
+        -- turned back over where it lies
+        placeUpright(veh, vx, vy, vz + 1.2, heading)
+        st.flippedSince, st.speed = nil, 0
+        return true
+    end
+    return false
+end
+RECOVER.run = recoverPursuit
+
 function dyomPursuitDrive(ped, veh, target, dist, mode, dt, followDistance, actorId)
     dt = clamp(dt or 16, 1, 100)
     local now = getTickCount()
@@ -558,9 +639,11 @@ function dyomPursuitDrive(ped, veh, target, dist, mode, dt, followDistance, acto
     local cvx, cvy, cvz = getElementVelocity(veh)
     local actual = math.sqrt(cvx * cvx + cvy * cvy) * 180
 
-    -- on its side, upside down or standing on end: no driving (it used to carry on chasing while flipped)
+    -- on its side, upside down or standing on end: no driving (it used to carry on chasing while flipped); after a
+    -- while it is put right out of sight (recoverPursuit)
     local m = getElementMatrix and getElementMatrix(veh)
-    if m and (m[3][3] < 0.55 or math.abs(m[2][3]) > 0.6) then
+    local flipped = m and (m[3][3] < 0.55 or math.abs(m[2][3]) > 0.6)
+    if recoverPursuit(ped, veh, st, getPedOccupiedVehicle(target) or target, flipped, now) then
         st.speed, st.recoverUntil = 0, nil
         return
     end

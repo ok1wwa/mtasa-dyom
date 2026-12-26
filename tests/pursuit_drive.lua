@@ -48,6 +48,15 @@ function processLineOfSight(x1,y1,_,x2,y2)
 end
 function getGroundPosition() return drop and 0.5 or 9.4 end
 function getWaterLevel() return false end
+function getElementData(e,key) return type(e)=="table" and e[key] or nil end
+local watchers={}
+function getElementsByType() return watchers end
+local onScreen=false
+function getScreenFromWorldPosition() return onScreen and 1 or false end
+function getCameraMatrix() return 0,0,0 end
+function isLineOfSightClear() return true end
+function getElementDistanceFromCentreOfMassToBaseOfModel() return 0.6 end
+function setElementPosition(e,x,y,z) e.x,e.y,e.z=x,y,z end
 local function kmh(v) local vx,vy=unpack(v.vel); return math.sqrt(vx*vx+vy*vy)*180 end
 local function dist(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
 -- frames of 50 ms; `real` scales the speed the car really manages (a post in the way: 0)
@@ -260,3 +269,22 @@ convoy({a,b},200)
 checkGap(a,b)
 
 print("Mission drivers chase, form a convoy, allow for trailers and recover from obstacles.")
+
+-- Recovery: on its roof for 3 s where nobody sees it, an escort far behind is put back on the road behind the
+-- player, a police car is only turned back over where it lies; seen by the player, nothing happens.
+local function upside(v) v.up, v.nose = -1, 0 end
+local escort = vehicle(0, -400, 0)
+upside(escort)
+player.h = 0
+onScreen = true
+frames(80, {escort}, "follow")
+assert(escort.up == -1 and escort.y == -400, "not while the player can see it")
+onScreen = false
+frames(30, {escort}, "follow")
+assert(escort.h ~= nil and math.abs(escort.y - (player.y - 50)) < 1, "an escort far away is put behind the player: " .. escort.y)
+local cop = vehicle(10, 150, 90)
+upside(cop)
+local copPed = {["dyom:police"] = {tier = 2}}
+for _ = 1, 80 do now = now + 50; dyomPursuitDrive(copPed, cop, player, dist(cop, player), "ram", 50) end
+assert(cop.x == 10 and cop.y == 150 and cop.z > 10, "police: turned back over where it lies, " .. cop.x .. "," .. cop.y)
+print("Flipped pursuit cars are put right out of sight; escorts far behind come back behind the player.")

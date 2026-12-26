@@ -353,6 +353,23 @@ local function clearPath(ped,x,y,z,tx,ty,tz)
 end
 
 local walkWatch = setmetatable({},{__mode="k"})   -- [ped] = progress watch (D.waypointStuck)
+local walkMove = setmetatable({},{__mode="k"})    -- [ped] = C.moveTo state: detours round walls and cars, hops
+-- Walk towards a route point: a low obstacle (a kerb wall, a bench, a fence) is hopped over, a wall or a car is
+-- walked round (C.moveTo). Tight points (indoors, or close together) are walked to directly: the feelers would
+-- take a corridor's walls for obstacles.
+local function walkToward(ped,x,y,z,point,walk,sprint,crouched,tight)
+    if tight then
+        setElementRotation(ped,0,0,findRotation(x,y,point[1],point[2]),"default",true)
+        C.control(ped,"walk",walk)
+        C.control(ped,"sprint",sprint)
+        C.control(ped,"forwards",true)
+        return
+    end
+    local st = walkMove[ped] or {}
+    walkMove[ped] = st
+    C.moveTo(ped,st,x,y,point[1],point[2],walk,sprint,crouched)
+end
+DyomWalkToward = walkToward
 local routeWalk = setmetatable({},{__mode="k"})   -- [ped] = {id = the server's walk, passed = points passed}
 local function followWaypoints(ped,path,index,loop,speed,x,y,z,continues,serverTight)
     if not path or not path[index] then return index end
@@ -369,14 +386,12 @@ local function followWaypoints(ped,path,index,loop,speed,x,y,z,continues,serverT
             and not D.waypointStuck(watch,point,horizontal,getTickCount(),6000) then
             -- Directly above or below the target, there is no horizontal heading.
             if tight and horizontal < 0.1 then return index end
-            setElementRotation(ped,0,0,findRotation(x,y,point[1],point[2]),"default",true)
             crouch(ped,speed=="crouch")
             -- Brake close to tight turns so a sprint does not overshoot the smaller radius.
             local arriving = not continues and index == #path and not loop and horizontal <= 2.5
             arriving = arriving or (tight and horizontal <= 1.7)
-            C.control(ped,"walk",speed=="walk" or speed=="crouch" or arriving)
-            C.control(ped,"sprint",speed=="sprint" and not arriving)
-            C.control(ped,"forwards",true)
+            walkToward(ped,x,y,z,point,speed=="walk" or speed=="crouch" or arriving,speed=="sprint" and not arriving,
+                speed=="crouch",tight)
             return index
         end
         index = index + 1

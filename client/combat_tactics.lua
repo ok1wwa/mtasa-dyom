@@ -288,7 +288,7 @@ local function hop(ped, st, now)
     st.jumpAt = now
     C.control(ped, "jump", true)
     setTimer(function()
-        if isElement(ped) and isElementSyncer(ped) then C.control(ped, "jump", false) end
+        if isElement(ped) and (ped == localPlayer or isElementSyncer(ped)) then C.control(ped, "jump", false) end
     end, 160, 1)
 end
 

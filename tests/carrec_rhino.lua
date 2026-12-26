@@ -1,5 +1,6 @@
 -- Lua 5.1, from the repository root.
 local events,_,timers=dofile("tests/support/coop_server.lua")
+function getElementHealth() return 1000 end   -- a healthy tank (the shared stub reports 0)
 dofile("modules/carrec.lua")
 dofile("server/server_carrec.lua")
 local C=DyomCarrec

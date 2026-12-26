@@ -414,6 +414,20 @@ setTimer(function()
                         setElementFrozen(vehicle, true)
                         setElementData(vehicle, "dyom:airHold", true, false)
                     end
+                elseif C.damageFactor(vehicle) ~= (pb.damage or 1) then
+                    -- a burst tyre slows the replay (the clock goes on from the same point); wrecked: it stops
+                    local factor = C.damageFactor(vehicle)
+                    if factor <= 0 then
+                        C.stopPlayback(vehicle, true, true)
+                    else
+                        local entry = C.capturePlayback(vehicle)
+                        local base = pb.baseScale or pb.scale
+                        entry.routeScale = base * factor * 100
+                        if C.startPlayback(vehicle, entry) then
+                            local fresh = activePlaybacks[vehicle]
+                            fresh.baseScale, fresh.damage = base, factor
+                        end
+                    end
                 else
                     local sampleT = pb.loop and (elapsed % dur) or elapsed
 

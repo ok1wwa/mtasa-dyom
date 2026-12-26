@@ -21,6 +21,8 @@ function isVehicleBlown() return false end
 isElementFrozen=isVehicleBlown
 function getVehicleOccupant() end
 function getGroundPosition() return 0 end
+function processLineOfSight() return false end
+function getElementBoundingBox() end
 local kind="Automobile"
 function getVehicleType() return kind end
 function getWaterLevel() return 3 end

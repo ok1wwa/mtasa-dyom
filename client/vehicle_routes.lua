@@ -1,12 +1,10 @@
 -- Client-side vehicle route playback engine.
--- Primary: GTA:SA carrec-style pre-recorded path playback (60+ FPS Hermite spline,
---          3D pitch/roll/yaw, velocity sync, live ped steering/brake/gas/horn controls).
--- Fallback: Fixed legacy waypoint steering for older saved missions using drivePath.
+-- GTA:SA carrec-style pre-recorded path playback (60+ FPS Hermite spline, 3D pitch/roll/yaw, velocity sync,
+-- live ped steering/brake/gas/horn controls). Waypoint routes (robot=true) are driven by client/legacy_robot.lua.
 
 local C = DyomCarrec
 
 local carrecActive = {} -- [vehicle] = playback state
-local legacyRoutes = {} -- [vehicle] = legacy dyom:vehiclePath table
 
 local BLEND_IN_MS = 350
 local LOOP_BLEND_MS = 400
@@ -83,7 +81,6 @@ addEventHandler("dyom:carrecStart", resourceRoot, function(vehicle, rawRec, opts
         end
     end
 
-    legacyRoutes[vehicle] = nil
     carrecActive[vehicle] = {
         groundRoute = opts.groundRoute,
         decoded = decoded,
@@ -139,130 +136,13 @@ addEventHandler("dyom:ended", resourceRoot, function()
     for vehicle in pairs(carrecActive) do
         stopCarrecLocal(vehicle, false)
     end
-    legacyRoutes = {}
 end)
-
--------------------------------------------------------------------------------
--- Legacy waypoint fallback (backwards compatibility for older saved missions)
--------------------------------------------------------------------------------
-local function isCarrecSentinel(route)
-    return type(route) == "table" and type(route.goal) == "table"
-        and route.goal[1] == C.SENTINEL_X and route.goal[2] == C.SENTINEL_Y
-end
-
-local function refreshLegacyRoute(vehicle)
-    local route = getElementData(vehicle, "dyom:vehiclePath")
-    if type(route) == "table" and not isCarrecSentinel(route) then
-        legacyRoutes[vehicle] = route
-    else
-        legacyRoutes[vehicle] = nil
-    end
-end
 
 addEventHandler("onClientElementDataChange", resourceRoot, function(key)
-    if key == "dyom:boarding" then
-        C.pauseForBoarding(carrecActive[source],getElementData(source,key))
-    elseif key == "dyom:vehiclePath" and getElementType(source) == "vehicle" then
-        refreshLegacyRoute(source)
-    end
+    if key == "dyom:boarding" then C.pauseForBoarding(carrecActive[source],getElementData(source,key)) end
 end)
 
-addEventHandler("onClientElementStreamIn", resourceRoot, function()
-    if getElementType(source) == "vehicle" then
-        refreshLegacyRoute(source)
-    end
-end)
-
-for _, name in ipairs({ "onClientElementStreamOut", "onClientElementDestroy" }) do
-    addEventHandler(name, resourceRoot, function()
-        legacyRoutes[source] = nil
-        if name == "onClientElementDestroy" then
-            carrecActive[source] = nil
-        end
-    end)
-end
-
-local function onWheels(vehicle)
-    for wheel = 0, 3 do
-        if isVehicleWheelOnGround(vehicle, wheel) then return true end
-    end
-    return false
-end
-
-local function driveLegacy(vehicle, route, dt)
-    local x, y = getElementPosition(vehicle)
-    local vx, vy, vz = getElementVelocity(vehicle)
-    local speed = math.sqrt(vx * vx + vy * vy) * 50
-    local goal, nextPoint = route.goal, route.nextPoint
-    local dx, dy = goal[1] - x, goal[2] - y
-    local distance = math.sqrt(dx * dx + dy * dy)
-    local sx, sy = goal[1] - route.from[1], goal[2] - route.from[2]
-    local length = math.sqrt(sx * sx + sy * sy)
-    local look = clamp(2.5 + speed * 0.55, 2.5, 9)
-    local targetX, targetY = goal[1], goal[2]
-    local desired = route.limit
-
-    if nextPoint and length > 0.1 then
-        local nx, ny = nextPoint[1] - goal[1], nextPoint[2] - goal[2]
-        local outgoing = math.sqrt(nx * nx + ny * ny)
-        if outgoing > 0.1 then
-            local projection = ((x - route.from[1]) * sx + (y - route.from[2]) * sy) / length
-            local ahead = clamp(projection, 0, length) + look
-            local dot = clamp((sx * nx + sy * ny) / (length * outgoing), -1, 1)
-            local bend = math.deg(math.acos(dot))
-            local cornerSpeed = math.min(desired, clamp(9 - bend * 0.055, 2.3, 9))
-            local remaining = math.max(0, length - projection - look * 0.5)
-            desired = math.min(desired, math.sqrt(cornerSpeed ^ 2 + 2 * 3.5 * remaining))
-            if ahead < length then
-                targetX, targetY = route.from[1] + sx * ahead / length, route.from[2] + sy * ahead / length
-            elseif dot > -0.75 then
-                local fraction = math.min(1, (ahead - length) / outgoing)
-                targetX, targetY = goal[1] + nx * fraction, goal[2] + ny * fraction
-            end
-        end
-    elseif not nextPoint then
-        desired = math.min(desired, math.sqrt(2 * 3.5 * math.max(0, distance - 1.6)))
-    end
-
-    local pitch, roll, heading = getElementRotation(vehicle)
-    local errorAngle = 0
-    if desired > 0.1 then
-        local bearing = -math.deg(math.atan2(targetX - x, targetY - y))
-        errorAngle = (bearing - heading + 180) % 360 - 180
-        if math.abs(errorAngle) > 42 then desired = math.min(desired, 2.7) end
-    end
-
-    if desired > 0.1 then
-        local turnRate = math.min(95, 32 + speed * 16)
-        local step = clamp(errorAngle * 4, -turnRate, turnRate) * dt
-        if math.abs(step) > 0.001 then
-            heading = (heading + step) % 360
-            setElementRotation(vehicle, pitch, roll, heading)
-        end
-    end
-
-    local radians = math.rad(heading)
-    local fx, fy = -math.sin(radians), math.cos(radians)
-    local forward = (vx * fx + vy * fy) * 50
-    -- stuck against a wall or a car (the points of a legacy route are joined by straight lines): back off for a
-    -- moment while turning towards the route, then drive on
-    local now = getTickCount()
-    if route.reverseUntil and now < route.reverseUntil then
-        desired = -4
-    elseif desired > 1.5 and math.abs(forward) < 1 then
-        route.slowSince = route.slowSince or now
-        if now - route.slowSince > 2500 then
-            route.reverseUntil, route.slowSince = now + 1600, nil
-            desired = -4
-        end
-    else
-        route.slowSince = nil
-    end
-    local targetSpeed = forward + clamp(desired - forward, -5 * dt, 3.5 * dt)
-    local sidewaysX, sidewaysY = vx - forward * fx / 50, vy - forward * fy / 50
-    local grip = math.exp(-7 * dt)
-    setElementVelocity(vehicle, fx * targetSpeed / 50 + sidewaysX * grip, fy * targetSpeed / 50 + sidewaysY * grip, vz)
-end
+addEventHandler("onClientElementDestroy", resourceRoot, function() carrecActive[source] = nil end)
 
 -- Boats ride on the water: a route drawn with the free camera often has its points on the sea bed (the surface
 -- is not something the camera ray hits), and the boat was driven along the bottom. Its height is the water's
@@ -289,66 +169,6 @@ local function routeHeight(vehicle, pb, x, y, z)
     local hit, _, _, floorZ = processLineOfSight(x,y,z+0.25,x,y,z-base-1.6,true,false,false,true,false)
     if hit and math.abs(floorZ+base-z) <= 1.5 then return floorZ+base end
     return z
-end
-
--- Helicopters and planes follow route points in 3D (the point's Z is the altitude to fly at).
--- Like DYOM, a point counts as reached when the aircraft is close to it horizontally; the server advances the
--- route, so this only has to steer, climb and set the speed.
-local function isAircraft(vehicle)
-    local kind = getVehicleType(vehicle)
-    return kind == "Helicopter" or kind == "Plane"
-end
-
-local function driveAir(vehicle, route, dt)
-    local x, y, z = getElementPosition(vehicle)
-    local vx, vy, vz = getElementVelocity(vehicle)
-    local goal, nextPoint = route.goal, route.nextPoint
-    if not goal then return end
-    local dx, dy, dz = goal[1] - x, goal[2] - y, goal[3] - z
-    local distance = math.sqrt(dx * dx + dy * dy)
-    local heli = getVehicleType(vehicle) == "Helicopter"
-    local desired = route.limit
-
-    if not nextPoint then
-        desired = math.min(desired, heli and (0.8 + math.sqrt(8 * math.max(0, distance - 4))) or 22)
-    elseif route.from then
-        local ix, iy = goal[1] - route.from[1], goal[2] - route.from[2]
-        local ox, oy = nextPoint[1] - goal[1], nextPoint[2] - goal[2]
-        local il, ol = math.sqrt(ix * ix + iy * iy), math.sqrt(ox * ox + oy * oy)
-        if il > 1 and ol > 1 then
-            local dot = clamp((ix * ox + iy * oy) / (il * ol), -1, 1)
-            local bend = math.deg(math.acos(dot))
-            local cornerSpeed = clamp(route.limit * (1 - bend / 200), heli and 6 or 14, route.limit)
-            desired = math.min(desired, math.sqrt(cornerSpeed ^ 2 + 2 * 5 * math.max(0, distance - 8)))
-        end
-    end
-    if not heli then desired = math.max(desired, math.min(route.limit, 22)) end
-
-    local pitch, roll, heading = getElementRotation(vehicle)
-    pitch, roll = (pitch + 180) % 360 - 180, (roll + 180) % 360 - 180
-    local bearing = distance > 1 and -math.deg(math.atan2(dx, dy)) or heading
-    local errorAngle = (bearing - heading + 180) % 360 - 180
-    local turnRate = heli and 70 or 28
-    heading = (heading + clamp(errorAngle * 2.5, -turnRate, turnRate) * dt) % 360
-    setElementRotation(vehicle, pitch * 0.92, roll * 0.92, heading)
-
-    local currentX, currentY = vx * 50, vy * 50
-    local aimX, aimY
-    if heli then
-        local scale = distance > 0.01 and desired / distance or 0
-        aimX, aimY = dx * scale, dy * scale
-    else
-        local radians = math.rad(heading)
-        aimX, aimY = -math.sin(radians) * desired, math.cos(radians) * desired
-    end
-    local accel = (heli and 6 or 9) * dt
-    local newX = currentX + clamp(aimX - currentX, -accel, accel)
-    local newY = currentY + clamp(aimY - currentY, -accel, accel)
-    local climbLimit = heli and 8 or 12
-    local aimZ = clamp(dz * 0.6, -climbLimit, climbLimit)
-    local newZ = vz * 50 + clamp(aimZ - vz * 50, -6 * dt, 6 * dt)
-    setElementVelocity(vehicle, newX / 50, newY / 50, newZ / 50)
-    if heli then setVehicleRotorSpeed(vehicle, 0.2) end
 end
 
 -------------------------------------------------------------------------------
@@ -431,21 +251,6 @@ addEventHandler("onClientPreRender", root, function(ms)
                     if getVehicleType(vehicle) == "Plane" then
                         setVehicleLandingGearDown(vehicle, not C.hasFlag(flags, C.FLAG_GEAR_UP))
                     end
-                end
-            end
-        end
-    end
-
-    for vehicle, route in pairs(legacyRoutes) do
-        if not route.robot and not carrecActive[vehicle] and isElement(vehicle) and isElementStreamedIn(vehicle)
-            and isElementSyncer(vehicle) and not isVehicleBlown(vehicle) and not isElementFrozen(vehicle)
-            and not getElementData(vehicle,"dyom:boarding") then
-            local driver = getVehicleOccupant(vehicle, 0)
-            if not driver or getElementType(driver) ~= "player" then
-                if route.air or isAircraft(vehicle) then driveAir(vehicle, route, dt)
-                -- a boat on the water steers the same way (it has no wheels on the ground)
-                elseif onWheels(vehicle) or (getVehicleType(vehicle) == "Boat" and isElementInWater(vehicle)) then
-                    driveLegacy(vehicle, route, dt)
                 end
             end
         end
