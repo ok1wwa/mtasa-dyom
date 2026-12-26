@@ -20,12 +20,13 @@ local function clearPersonalPickups()
     for shape in pairs(personalPickups) do removePersonalPickup(shape) end
 end
 
--- Use MTA's native size and spin in both the editor and co-op. Only
--- custom weapons and explicit scales need a manually animated object.
+-- Load the jetpack as a regular object so it does not depend on native
+-- pickup streaming. Its collection zone stays on the server.
 local spinningObjects = {}
 function dyomCreatePickupVisual(model,x,y,z,scale,variant)
     local pickup
-    if variant or scale and scale ~= 1 then
+    local canUseNative = not variant and (scale or 1) == 1
+    if model == 370 or not canUseNative then
         pickup = createObject(model or 1274,x,y,z)
         if pickup then
             setElementCollisionsEnabled(pickup,false)
@@ -34,7 +35,8 @@ function dyomCreatePickupVisual(model,x,y,z,scale,variant)
             setObjectScale(pickup,scale or 1)
             spinningObjects[pickup] = true
         end
-    else
+    end
+    if not pickup and canUseNative then
         pickup = createPickup(x,y,z,3,model or 1274)
     end
     return pickup

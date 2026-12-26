@@ -288,6 +288,8 @@ local function spawnObjectEntry(s, id, spec, noMove)
     }
     s.objects[id] = entry
 
+    local legacyProp = s.m and s.m.legacy and not spec.move and (spec.car or 0) == 0
+    local prox = legacyProp and s.m.legacyInfo and s.m.legacyInfo.prox
     DyomData.set(el, "dyom:mapObj", {
         id = id,
         name = spec.name,
@@ -295,9 +297,10 @@ local function spawnObjectEntry(s, id, spec, noMove)
         hp = entry.hp,
         maxHp = entry.maxHp,
         explosive = O.EXPLOSIVE_MODELS[spec.model] == true,
-        -- DYOM missions: a door model swings open when pushed, as in DYOM (client/objects.lua); not one that
-        -- moves along a route or rides on a car
-        door = (s.m and s.m.legacy and not spec.move and (spec.car or 0) == 0) or nil,
+        -- The client checks the model's GTA physics. Keep scripted lifts and
+        -- breakable targets under server control when a forklift approaches.
+        door = legacyProp or nil,
+        forklift = (legacyProp and not (prox and prox[id]) and not spec.breakable and spec.collisions ~= false) or nil,
     })
 
     if spec.breakable and spec.bar then

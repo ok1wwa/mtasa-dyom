@@ -1066,7 +1066,7 @@ end)
 addEventHandler("onElementDestroy",root,function() weaponOffers[source] = nil end)
 local function pickupEffect(s,player,dataKind)
     if dataKind == "jetpack" then
-        setPedWearingJetpack(player,true)
+        return isPedWearingJetpack(player) or setPedWearingJetpack(player,true)
     elseif dataKind == "bribe" and DyomWanted and DyomWanted.bribe then
         DyomWanted.bribe(s.player)
     end
@@ -1103,10 +1103,11 @@ local function personalPickup(s,list,data,onCollect)
             local maxHealth = D.healthLimit(player)
             setElementHealth(player,math.max(getElementHealth(player),math.min(maxHealth,getElementHealth(player)+amount)))
         end
-        pickupEffect(s,player,data.kind)
+        -- Keep the item available if the game refused to equip it.
+        if pickupEffect(s,player,data.kind) == false then return end
+        if onCollect and onCollect(player) == false then return end
         claimed[number] = true
         visuals(player,false)
-        if onCollect then onCollect(player) end
         if data.respawn and data.respawn > 0 then
             after(s,data.respawn*1000,function()
                 if not isElement(shape) or s.failed or s.done then return end
@@ -1150,8 +1151,8 @@ local function personalPickup(s,list,data,onCollect)
 end
 
 local function startPickup(s, data, index)
-    -- Native pickups cannot be scaled. Reuse the co-op collection zone with a client-side model.
-    if s.personalPickups or data.customWeapon or (data.scale or 1) ~= 1 then
+    -- Jetpacks, scaled pickups and custom weapons use a separate visual and collection zone even in solo.
+    if s.personalPickups or data.kind == "jetpack" or data.customWeapon or (data.scale or 1) ~= 1 then
         local row = {scale=data.scale,x=data.x,y=data.y,z=data.z,interior=data.interior,kind=data.kind,model=data.model,
             weapon=data.weapon,customWeapon=data.customWeapon,amount=data.amount,ammo=data.ammo,rot=data.rot,respawn=data.respawn,index=index}
         return personalPickup(s,s.all,row,function(player)
@@ -2702,8 +2703,8 @@ function DyomCore.collectEffect(s,player,model)
         setPedArmor(player,100)
     elseif model == 1247 then
         pickupEffect(s,player,"bribe")
-    elseif model == 370 then
-        pickupEffect(s,player,"jetpack")
+    elseif model == pickupModels.jetpack then
+        return pickupEffect(s,player,"jetpack")
     end
 end
 
@@ -3094,12 +3095,12 @@ function beginObjective(s)
             DyomCore.creditAbsent(s,ids,need)
             return true
         end)
-    elseif kind == "collect" and s.personalPickups then
+    elseif kind == "collect" and (s.personalPickups or (o.weapon <= 0 and o.model == pickupModels.jetpack)) then
         local collected = {}
         local shape = personalPickup(s,s.cur,{claimed=collected,x=o.x,y=o.y,z=o.z,interior=interior,
             kind=o.weapon > 0 and "weapon" or "object",model=o.model,weapon=o.weapon,ammo=o.ammo},
             function(player)
-                if o.weapon <= 0 then DyomCore.collectEffect(s,player,o.model) end
+                if o.weapon <= 0 then return DyomCore.collectEffect(s,player,o.model) end
             end)
         if not shape then return failMission(s,"Could not create the objective pick-up.") end
         local blip,pointer = mark(shape,0,200,255,0.9,0.35)

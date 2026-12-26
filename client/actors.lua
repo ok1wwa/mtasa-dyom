@@ -615,6 +615,33 @@ local function prepareJob(ped,group,ai,task,target,st,frame)
     end
 end
 
+-- Within a horizontal metre GTA can interpret fire as a blow with the gun,
+-- even while aiming. Keep facing the other actor and make room for the shot.
+local function makeRoomForShot(j,x,y,z,tx,ty,tz)
+    local ped,st=j.ped,j.state
+    local facing=findRotation(x,y,tx,ty)
+    st.cover,st.coverTrip,st.expose,st.step,st.rushUntil=nil,nil,nil,nil,nil
+    C.release(ped)
+    st.action="sidestep"
+    if C.crouch(ped,false) then return end
+    setElementRotation(ped,0,0,facing,"default",true)
+    setPedAimTarget(ped,tx,ty,tz+0.35)
+    C.control(ped,"aim_weapon",true)
+    -- Check a short step behind us first, then either side at walls or drops.
+    for _,turn in ipairs({180,90,-90}) do
+        local heading=facing+turn
+        local px,py=x-math.sin(math.rad(heading))*0.6,y+math.cos(math.rad(heading))*0.6
+        local ground=getGroundPosition(px,py,z+0.5)
+        if ground and math.abs(z-ground-1)<0.6
+            and (not j.home or getDistanceBetweenPoints2D(px,py,j.home[1],j.home[2])<j.radius)
+            and not C.probe(ped,x,y,z,heading,0.6,-0.55) and not C.probe(ped,x,y,z,heading,0.6,0.25) then
+            C.control(ped,"walk",true)
+            C.control(ped,turn==180 and "backwards" or turn==90 and "left" or "right",true)
+            return
+        end
+    end
+end
+
 local function fight(j,frame)
     local ped,st,target,mode=j.ped,j.state,j.target,j.role
     local x,y,z=getElementPosition(ped)
@@ -663,6 +690,14 @@ local function fight(j,frame)
         end
         return
     end
+    if dyomCutsceneActive and not j.glued and (j.weapon>=22 and j.weapon<=34 or j.weapon==38)
+        and (tx-x)^2+(ty-y)^2<1.15^2 and math.abs(tz-z)<1
+        and getElementType(target)=="ped" and not isPedInVehicle(target) then
+        -- A pinned shooter or a target pressing forward cannot keep the
+        -- actor retreating for the entire shot.
+        st.makeRoomUntil=st.makeRoomUntil or frame.now+1400
+        if frame.now<st.makeRoomUntil then return makeRoomForShot(j,x,y,z,tx,ty,tz) end
+    else st.makeRoomUntil=nil end
     local profile=C.profile(j.weapon)
     local distance=j.distance
     local approach=distance>(legacyMode and 28 or 16)*style.approach

@@ -348,9 +348,9 @@ for _,model in ipairs({1240,1242,370,1247}) do
         DyomWanted={bribe=function() bribes=bribes+1 end}
         s,h=run(convert({{type=3,model=model,x=100,z=10},wait}),coop and guest)
         h.hp,guest.hp=25,25
-        if coop then
+        if coop or model==370 then
             ev.onColShapeHit(h,true)
-            ev.onColShapeHit(guest,true)
+            if coop then ev.onColShapeHit(guest,true) end
             tm[150]()
         else
             ev.onPickupHit(h)
@@ -364,6 +364,60 @@ for _,model in ipairs({1240,1242,370,1247}) do
             else assert(bribes==(coop and 2 or 1)) end
         end
     end
+end
+
+-- Machinal rift (DYOM8.dat): a jetpack below ground is followed by a
+-- four-second shot. The server zone must work even without a native pickup.
+do
+    local create,send,equip,sphere=createPickup,triggerClientEvent,setPedWearingJetpack,createColSphere
+    local visible={}
+    function createPickup() error("jetpack depends on a native pickup") end
+    function createColSphere(x,y,z,r) return {kind="colshape",x=x,y=y,z=z,r=r} end
+    function triggerClientEvent(p,event,_,shape,show,kind,model)
+        if event=="dyom:personalPickup" then
+            assert(kind==3 and model==370)
+            visible[p]=show and shape or false
+        end
+    end
+    function setPedWearingJetpack(p,state)
+        if state and p.reject then return false end
+        equip(p,state)
+        return true
+    end
+    local m=convert({{type=3,model=370,ammo=9999,x=268.846,y=1883.664,z=-30.094,color=1},
+        {type=6,x=266.12,y=1885.58,a=-30.791,data=4005},wait})
+    for _,coop in ipairs({false,true}) do
+        local guest=coop and {name="guest",kind="player"}
+        local s,h=run(m,guest)
+        local shape=assert(visible[h])
+        assert(shape.x==268.846 and shape.y==1883.664 and shape.z==-30.094)
+        assert(shape.dim==s.dim and shape.int==0 and #s.pickupPointers[shape]==2)
+        setElementPosition(h,shape.x,shape.y,shape.z)
+        h.reject=true
+        ev.onColShapeHit(h,true)
+        tm[150]()
+        assert(visible[h]==shape and not h.jet and s.idx==1)
+        h.reject=nil
+        ev.onColShapeHit(h,true)
+        tm[150]()
+        assert(h.jet and visible[h]==false)
+        if guest then
+            assert(s.idx==1 and visible[guest]==shape and not guest.jet)
+            setElementPosition(guest,shape.x,shape.y,shape.z)
+            guest.int=1
+            ev.onColShapeHit(guest,true)
+            guest.int=0
+            ev.onColShapeHit(guest,false)
+            assert(visible[guest]==shape and not guest.jet)
+            ev.onColShapeHit(guest,true)
+            tm[150]()
+            assert(guest.jet and visible[guest]==false)
+        end
+        assert(s.idx==2 and not isElement(shape))
+        tm[4000]()
+        assert(s.idx==3 and h.jet and (not guest or guest.jet))
+    end
+    createPickup,triggerClientEvent,setPedWearingJetpack,createColSphere=create,send,equip,sphere
 end
 
 -- A late completion of the previous walk cannot finish the next one.
