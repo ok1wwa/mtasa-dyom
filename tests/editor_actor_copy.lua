@@ -3,6 +3,7 @@ dofile("modules/options.lua")
 dofile("vehicles/vehicle_customization.lua")
 dofile("modules/objects.lua")
 dofile("client/editor_workflow.lua")
+dofile("client/editor_actor_panel.lua")
 dofile("modules/wanted.lua")
 dofile("modules/traffic.lua")
 
@@ -151,6 +152,9 @@ assert(apply({spawn=DyomOptions.read(field,1)}))
 assert(rows[1].spawn==1 and rows[2].spawn==1)
 stage("peds",{1,2},"hide")
 assert(field.optionLabel(0)=="Never" and initial.hide==0)
+rows[2].actionStart=2
+assert(not apply({hide=1}) and rows[1].hide==nil and rows[2].hide==nil)
+rows[2].actionStart=0
 assert(apply({hide=1}))
 stage("peds",{1,2},"spawn")
 assert(not apply({spawn=2}) and rows[1].spawn==1 and rows[2].spawn==1)

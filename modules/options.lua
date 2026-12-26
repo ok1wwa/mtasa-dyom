@@ -497,6 +497,13 @@ function D.refsActor(o)
     return D.actorTargets[o.type] or (o.type == "cutscene" and D.cameraActorModes[o.mode]) or false
 end
 
+-- Detach and dismount release the current attachment regardless of its ID.
+function D.refsVehicle(o)
+    if o.type=="glue" then return o.glueAction~="detach" end
+    if o.type=="gunner" then return o.gunnerAction~="dismount" and o.gunnerAnchor~="ground" end
+    return D.vehicleTargets[o.type] or false
+end
+
 -- True when the start (or end) camera frame has been set: position and look point must differ.
 function D.framed(o, ending)
     local x,y,z,lx,ly,lz = o.cx,o.cy,o.cz,o.lx,o.ly,o.lz
@@ -1069,6 +1076,18 @@ local function canMissPickups(collections,expired,needed)
     return choose(1,needed)
 end
 
+-- Only the leading engine or tram plays a ride. Attached vehicles follow it.
+function D.checkTrainRide(row,changes)
+    changes=changes or {}
+    local kind=D.TRAINS[tonumber(changes.model or row.model)]
+    if not kind or kind=="carriage" or (changes.trainAttach or row.trainAttach or 0)>0
+        or (changes.trainMode or row.trainMode)~="ride" then return true end
+    if not DyomTrainRide.decode(changes.trainRide or row.trainRide or "") then
+        return false,"Record a train ride first or choose a different Train mode."
+    end
+    return true
+end
+
 function D.checkMission(m)
     local function stageOkay(row)
         local count = #m.objectives
@@ -1089,6 +1108,8 @@ function D.checkMission(m)
     for index, vehicle in ipairs(m.vehicles) do
         local valid, reason = D.checkTrailer(m.vehicles,index,vehicle)
         if not valid then return false,reason end
+        valid,reason=D.checkTrainRide(vehicle)
+        if not valid then return false,("Vehicle ID %d: %s"):format(index,reason) end
         if vehicle.drivePath and vehicle.drivePath~="" then
             local path = D.waypoints(vehicle.drivePath)
             if not D.canDriveRoute(vehicle.model) or not path or #path < (vehicle.routeLoop and 2 or 1) then
@@ -1181,7 +1202,7 @@ function D.checkMission(m)
         if groundGunner and o.gunnerAction == "mount" and o.gunnerGX == 0 and o.gunnerGY == 0 and o.gunnerGZ == 0 then
             return invalid("Set the ground position of the mounted gunner (Place visually button).")
         end
-        if (D.vehicleTargets[o.type] or o.type == "board") and not groundGunner then
+        if D.refsVehicle(o) or o.type == "board" then
             if not D.inStage(car,i) then return invalid("Vehicle is unavailable on this stage.") end
             if o.seat and not (m.legacy and o.type=="warp") and not seatExists(car,o.seat) then return invalid("Vehicle has no such seat.") end
             if o.type=="modifyVehicle" and (o.lockState=="locked" or o.lockState=="unlocked") then

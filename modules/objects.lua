@@ -197,15 +197,25 @@ function O.hasFlag(flags, bit)
     return math.floor((flags or 0) / bit) % 2 == 1
 end
 
+-- The editor's single-line fields use a byte limit. Keep the last complete
+-- UTF-8 character when a catalogue name or an imported label is too long.
+local function objectName(s)
+    s = tostring(s or "Object"):gsub("%c"," ")
+    local n = 40
+    if #s <= n then return s end
+    while n > 0 and s:byte(n+1) >= 128 and s:byte(n+1) < 192 do n=n-1 end
+    return s:sub(1,n)
+end
+
 local function toHexStr(s)
-    s = tostring(s or "Object"):gsub("%c", " "):sub(1, 40)
+    s = objectName(s)
     return (s:gsub(".", function(ch) return ("%02X"):format(ch:byte()) end))
 end
 
 local function fromHexStr(h)
     if type(h) ~= "string" or h == "" or (#h % 2) ~= 0 then return "Object" end
     if not h:match("^%x+$") then return "Object" end
-    return (h:gsub("%x%x", function(pair) return string.char(tonumber(pair, 16)) end)):gsub("%c", " "):sub(1, 40)
+    return objectName((h:gsub("%x%x", function(pair) return string.char(tonumber(pair, 16)) end)))
 end
 
 -- Security camera properties (a placed object with a `camera` table is a stealth camera).
@@ -499,7 +509,7 @@ function O.normalize(raw)
         arrowColor = "default"
     end
     return {
-        name = tostring(raw.name or ("Object " .. model)):gsub("%c", " "):sub(1, 40),
+        name = objectName(raw.name or ("Object " .. model)),
         model = model,
         x = x, y = y, z = z,
         rx = rx, ry = ry, rz = rz,
@@ -530,38 +540,37 @@ end
 function O.encode(list)
     if type(list) ~= "table" or #list == 0 then return "" end
     local parts = {}
-    local count = math.min(#list, O.MAX_OBJECTS)
-    for i = 1, count do
+    if #list > O.MAX_OBJECTS then return nil, ("Object limit reached (%d)."):format(O.MAX_OBJECTS) end
+    for i = 1, #list do
+        -- Skipping a row would redirect every higher numbered objective.
         local obj = O.normalize(list[i])
-        if obj then
-            local flags = 0
-            if obj.breakable   then flags = flags + O.FLAG_BREAKABLE end
-            if obj.bar         then flags = flags + O.FLAG_BAR end
-            if obj.collisions  then flags = flags + O.FLAG_COLLISIONS end
-            if obj.doublesided then flags = flags + O.FLAG_DOUBLESIDED end
-            if obj.frozen      then flags = flags + O.FLAG_FROZEN end
-            if obj.arrow       then flags = flags + O.FLAG_ARROW end
-            local token = ("%d,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.2f,%d,%d,%d,%d,%d,%.2f,%s,%s"):format(
-                obj.model, obj.x, obj.y, obj.z, obj.rx, obj.ry, obj.rz,
-                obj.scale, obj.interior, obj.spawn, obj.hide, flags, obj.hp,
-                obj.arrowSize, obj.arrowColor, toHexStr(obj.name)
-            )
-            if obj.car > 0 then
-                token = token .. ",,," .. "," .. ("%d:%.3f:%.3f:%.3f:%.2f:%.2f:%.2f"):format(
-                    obj.car, obj.ax, obj.ay, obj.az, obj.arx, obj.ary, obj.arz)
-            elseif obj.sound then
-                token = token .. ",,," .. encodeSound(obj.sound)
-            elseif obj.effect then
-                token = token .. ",,," .. encodeEffect(obj.effect)
-            elseif obj.move then
-                token = token .. "," .. (obj.camera and encodeCamera(obj.camera) or "") .. "," .. encodeMove(obj.move)
-            elseif obj.camera then
-                token = token .. "," .. encodeCamera(obj.camera)
-            end
-            parts[#parts + 1] = token
+        if not obj then return nil, ("Check the model and position of object #%d."):format(i) end
+        local flags = 0
+        if obj.breakable   then flags = flags + O.FLAG_BREAKABLE end
+        if obj.bar         then flags = flags + O.FLAG_BAR end
+        if obj.collisions  then flags = flags + O.FLAG_COLLISIONS end
+        if obj.doublesided then flags = flags + O.FLAG_DOUBLESIDED end
+        if obj.frozen      then flags = flags + O.FLAG_FROZEN end
+        if obj.arrow       then flags = flags + O.FLAG_ARROW end
+        local token = ("%d,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.2f,%d,%d,%d,%d,%d,%.2f,%s,%s"):format(
+            obj.model, obj.x, obj.y, obj.z, obj.rx, obj.ry, obj.rz,
+            obj.scale, obj.interior, obj.spawn, obj.hide, flags, obj.hp,
+            obj.arrowSize, obj.arrowColor, toHexStr(obj.name)
+        )
+        if obj.car > 0 then
+            token = token .. ",,," .. "," .. ("%d:%.3f:%.3f:%.3f:%.2f:%.2f:%.2f"):format(
+                obj.car, obj.ax, obj.ay, obj.az, obj.arx, obj.ary, obj.arz)
+        elseif obj.sound then
+            token = token .. ",,," .. encodeSound(obj.sound)
+        elseif obj.effect then
+            token = token .. ",,," .. encodeEffect(obj.effect)
+        elseif obj.move then
+            token = token .. "," .. (obj.camera and encodeCamera(obj.camera) or "") .. "," .. encodeMove(obj.move)
+        elseif obj.camera then
+            token = token .. "," .. encodeCamera(obj.camera)
         end
+        parts[#parts + 1] = token
     end
-    if #parts == 0 then return "" end
     local encoded = O.HEADER .. table.concat(parts, ";")
     if #encoded > O.MAX_STRING_LEN then return nil, "Object data exceeds size limit." end
     return encoded
@@ -641,6 +650,14 @@ end
 function O.inStage(obj, stageIdx)
     if not obj then return false end
     return (obj.spawn or 0) <= stageIdx and ((obj.hide or 0) == 0 or obj.hide >= stageIdx)
+end
+
+-- Sound, effect and security camera models only exist in the editor.
+-- When a vehicle disappears, its attached objects disappear with it.
+function O.isTarget(spec,stage,vehicles)
+    if type(spec) ~= "table" or spec.camera or spec.sound or spec.effect then return false end
+    if not stage then return true end
+    return O.inStage(spec,stage) and ((spec.car or 0) == 0 or O.inStage(vehicles and vehicles[spec.car],stage))
 end
 
 function O.getMissionObjects(m)
@@ -796,8 +813,8 @@ if D then
                         if not car then
                             return false, ("Object #%d (%s) is attached to vehicle ID %d, which does not exist."):format(i, obj.name, obj.car)
                         end
-                        if (car.spawn or 0) > obj.spawn then
-                            return false, ("Object #%d (%s) spawns before its vehicle ID %d does."):format(i, obj.name, obj.car)
+                        if not O.inStage(car,obj.spawn) then
+                            return false, ("Vehicle #%d must be available when object #%d (%s) appears."):format(obj.car, i, obj.name)
                         end
                     end
                 end
@@ -806,7 +823,7 @@ if D then
                         for _, suffix in ipairs({"A","B"}) do
                             local task = D.parallelTasks[o["task"..suffix]]
                             local obj = objs[o["ref"..suffix]]
-                            if task.group == "objects" and (not O.inStage(obj,i)
+                            if task.group == "objects" and (not O.isTarget(obj,i,m.vehicles)
                                 or (task.action == "destroy" and not obj.breakable)) then
                                 return false, ("Objective #%d. Task %s needs an available object (Breakable for Destroy)."):format(i,suffix)
                             end
@@ -817,7 +834,10 @@ if D then
                         if not targetObj then
                             return false, ("Objective #%d. Object ID %s does not exist."):format(i, tostring(o.target))
                         end
-                        if not O.inStage(targetObj, i) then
+                        if not O.isTarget(targetObj) then
+                            return false, ("Objective #%d. Select a physical object instead of a camera, effect or sound."):format(i)
+                        end
+                        if not O.isTarget(targetObj,i,m.vehicles) then
                             return false, ("Objective #%d. Object ID %d is unavailable on this stage."):format(i, o.target)
                         end
                         if o.type == "destroyObject" and not targetObj.breakable then

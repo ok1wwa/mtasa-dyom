@@ -256,6 +256,7 @@ local function startStage(portrait)
     end
     local ped = P.model(portrait,"ped",subject().model)
     if not ped then return false end
+    if animation then animation.applied = false end
     portrait.started = getTickCount()
     return true
 end

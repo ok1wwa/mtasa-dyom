@@ -3,6 +3,7 @@ local D = DyomOptions
 local C = DyomCarrec
 local active
 local cancelActive
+local pendingRoute
 
 -- The classic DYOM menu shows these forms as menu pages (client/classic_menu.lua).
 local function classicForms()
@@ -10,6 +11,7 @@ local function classicForms()
 end
 
 function dyomCloseInspector()
+ pendingRoute = nil
  if DyomClassicMenu then DyomClassicMenu.closeForms() end
  if not active then return end
  if DyomAnimationBrowser then DyomAnimationBrowser.close() end
@@ -455,36 +457,53 @@ function dyomInspectorRecordRoute(title,row,result,isRouteObj,onApply,fail)
   if spec.customModel==nil and spec.model==row.model then spec.customModel=row.customModel end
  end
  if not C.canRecordModel(spec.model) then return fail("This vehicle model does not support route recording.") end
- cancelActive = nil
- if DyomClassicMenu then DyomClassicMenu.formDone() end
- dyomCloseInspector()
+ -- Keep the draft and its cancel handler until both recording and validation succeed.
+ local frame = active
+ local request = {}
+ local started = dyomStartVehicleRecord(spec,{label=title,loop=result.routeLoop,scale=result.routeScale,
+  owner=isRouteObj and dyomGetTrackedVehicle(result.target) or row},function(encoded)
+  if pendingRoute ~= request then return end -- the form closed while the recorder was open
+  pendingRoute = nil
+  if DyomLayout then DyomLayout.setVisible(true) end
+  showCursor(not classicForms() or DyomClassicMenu.wantsCursor())
+  local ok,reason,onFinish
+  if encoded then
+   result.routeRec,result.routePoints,result.drivePath = encoded,"",C.summaryWaypoints(encoded)
+   ok,reason,onFinish = onApply(result)
+  end
+  if not encoded or ok == false then
+   if frame then
+    guiSetVisible(frame,true)
+    guiBringToFront(frame)
+   end
+   if ok == false then fail(reason or "Check the selected options.") end
+   return
+  end
+  cancelActive = nil
+  if DyomClassicMenu then DyomClassicMenu.formDone() end
+  dyomCloseInspector()
+  if dyomAddCarrecPreview then
+   dyomAddCarrecPreview(row,encoded,spec.interior,title,result.routeLoop)
+  end
+  if onFinish then onFinish() end
+ end)
+ if not started then
+  fail("Finish the current camera or route session first.")
+  return false
+ end
+ pendingRoute = request
+ if frame then guiSetVisible(frame,false) end
  if DyomLayout then DyomLayout.setVisible(false) end
  showCursor(false)
- dyomStartVehicleRecord(spec,{label=title,loop=result.routeLoop,scale=result.routeScale,
-  owner=isRouteObj and dyomGetTrackedVehicle(result.target) or row},function(encoded)
-  if encoded then
-   row.routeRec = encoded
-   row.routePoints = ""
-   result.routePoints = ""
-   row.drivePath = C.summaryWaypoints(encoded)
-   result.routeRec = encoded
-   result.drivePath = row.drivePath
-   onApply(result)
-   if dyomAddCarrecPreview then
-    dyomAddCarrecPreview(row,encoded,spec.interior,title,result.routeLoop)
-   end
-  end
-  if DyomLayout then DyomLayout.setVisible(true) end
-  showCursor(true)
- end)
  return true
 end
 
-function dyomInspectorClearRoute(row)
- row.routeRec = ""
- row.drivePath = ""
- row.routePoints = ""
- if dyomRemoveCarrecPreview then dyomRemoveCarrecPreview(row) end
+local function applyChanges(row,result,onApply)
+ local ok,reason,onFinish = onApply(result)
+ if ok ~= false and result.routeRec == "" and dyomRemoveCarrecPreview then
+  dyomRemoveCarrecPreview(row)
+ end
+ return ok,reason,onFinish
 end
 
 -- onShown(true) after the changes were applied (the form is closed), onShown(false) when the workshop was left
@@ -496,7 +515,7 @@ function dyomInspectorWorkshop(row,result,onApply,onShown)
  local onFinish
  return dyomOpenVehicleWorkshop(draft,nil,function(changes)
   for key,value in pairs(changes) do result[key] = value end
-  local ok,reason,callback = onApply(result)
+  local ok,reason,callback = applyChanges(row,result,onApply)
   if ok == false then return false,reason end
   onFinish = callback
   return true
@@ -579,12 +598,12 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end
  local hasCarrec,isVehicleRow,isRouteObj,hasTrunk = false,false,false,false
  for _,field in ipairs(fields) do
-  if field.key == "routeRec" then hasCarrec = true end
+  if field.key == "routeRec" and row.type ~= "race" then hasCarrec = true end
   if field.key == "model" then isVehicleRow = true end
   if field.key == "routeAction" then isRouteObj = true end
   if field.trunk then hasTrunk = true end
  end
- local hasRecData = C and type(row.routeRec) == "string" and row.routeRec ~= ""
+ local hasRecData = hasCarrec and C and type(row.routeRec) == "string" and row.routeRec ~= ""
  local visibleFields = {}
  for _,field in ipairs(fields) do
   if not field.hidden and not (hasRecData and field.key == "drivePath") then
@@ -1010,6 +1029,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  addEventHandler("onClientGUIClick",cancel,function(button,state)
   if leftClick(button,state) then dyomCloseInspector() end
  end,false)
+ local clearRoute
  local function readValues(ignorePosition)
  local result = {}
  local block,clip
@@ -1055,13 +1075,14 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   result.customModel=result.model==customBase and customModel or false
  end
  if variants then result.customWeapon=variants[guiComboBoxGetSelected(variantControl)] or false end
+ if clearRoute then result.routeRec,result.routePoints,result.drivePath = "","","" end
  return result
  end
  addEventHandler("onClientGUIClick",save,function(button,state)
  if not leftClick(button,state) then return end
  local result = readValues()
  if not result then return end
- local ok, err, onClose = onApply(result)
+ local ok, err, onClose = applyChanges(row,result,onApply)
  if ok == false then
   guiLabelSetColor(status,255,190,110)
   guiSetText(status,err or "Check the selected options.")
@@ -1073,7 +1094,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  end,false)
  if onMoveVehicle then
  local move = guiCreateButton(13,h-105,w-26,26,"Move vehicle",false,frame)
- addEventHandler("onClientGUIClick",move,function()
+ addEventHandler("onClientGUIClick",move,function(button,state)
+  if not leftClick(button,state) then return end
   local result = readValues(true)
   if not result then return end
   local draft = {}
@@ -1083,7 +1105,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    if not isElement(frame) then return end
    if position then
     for key,value in pairs(position) do result[key] = value end
-    local saved,err,onClose = onApply(result)
+    local saved,err,onClose = applyChanges(row,result,onApply)
     if saved ~= false then
      cancelActive = nil
      dyomCloseInspector()
@@ -1146,7 +1168,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  local recBtn = guiCreateButton(144,h-37,recW,25,"Record route",false,frame)
  local clrBtn = guiCreateButton(144+recW+4,h-37,clrW,25,"Clear",false,frame)
  if colBtn then
-  addEventHandler("onClientGUIClick",colBtn,function()
+  addEventHandler("onClientGUIClick",colBtn,function(button,state)
+   if not leftClick(button,state) then return end
    local result = readValues()
    if not result then return end
    if dyomInspectorWorkshop(row,result,onApply,function(applied)
@@ -1157,7 +1180,8 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    end) then guiSetVisible(frame,false) end
   end,false)
  end
- addEventHandler("onClientGUIClick",recBtn,function()
+ addEventHandler("onClientGUIClick",recBtn,function(button,state)
+  if not leftClick(button,state) then return end
   local result = readValues()
   if not result then return end
   dyomInspectorRecordRoute(title,row,result,isRouteObj,onApply,function(message)
@@ -1165,10 +1189,11 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    guiSetText(status,message)
   end)
  end,false)
- addEventHandler("onClientGUIClick",clrBtn,function()
-  dyomInspectorClearRoute(row)
+ addEventHandler("onClientGUIClick",clrBtn,function(button,state)
+  if not leftClick(button,state) then return end
+  clearRoute = true
   guiLabelSetColor(status,255,210,110)
-  guiSetText(status,"Recorded route cleared.")
+  guiSetText(status,"Apply changes to clear the route.")
  end,false)
  end
  guiBringToFront(frame)

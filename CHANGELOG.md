@@ -54,11 +54,27 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Finish order within a single server update uses estimated entry times. Remaining parked at the finish cannot earn repeated laps. Standings use the distance to the next gate as soon as a gate is passed.
 - Rivals must stay in the driver's seat. Race checks respect interiors and differences in height. Rival IDs above 100 and recorded routes without a separate waypoint list are supported.
 
+### Mission editor
+
+- In Modern, the right-hand properties pane scrolls 14 pixels per step before interface scaling, down from 26. The step drops to 9 pixels near either end. A single target per frame prevents the native pane and the editor from adding their movements together. Dragging the scrollbar still works, and an open combo box keeps the wheel.
+- Modern lists and Classic move one row at a time. Both menus ignore repeat wheel events in the same direction for 60 ms and allow an immediate reversal. Classic keeps the keyboard or wheel selection under a stationary mouse pointer.
+- Up, Down and dragging now use the same objective order. Stage references, music mute and resume points, attached objects and clipboard references follow their targets. The editor rejects incomplete orders, reversed stage ranges, sequences after an actor disappears and ID lists that would exceed their field length.
+- Text fields keep Delete, navigation and clipboard shortcuts. Row shortcuts support both Ctrl keys and leave AltGr available for typing. A blocked row change preserves the start of the next Shift selection. Unapplied changes to actors, vehicles, pick-ups and objects are protected when testing, saving, undoing or switching missions. Finish placement before starting a test.
+- Undo and redo tolerate the GUI restoring defaults or changing JSON key order. New and recovered missions clear the old selection, placement and clipboard. A delayed save response cannot switch a new document back to the previous package.
+- Local recovery verifies a temporary file before rotating the five newest drafts. It checks the newest copy on disk before skipping a duplicate write. Interrupted writes, damaged files and failed cleanup no longer displace the last good drafts. Automatic snapshots skip open inspector forms.
+- Creating a race waits for a successful course recording. Cancelling leaves the objective list alone. Race courses use their own recorder. Clear route in either inspector takes effect on Apply. A refused, cancelled or invalid vehicle recording preserves the previous route and form. Manual waypoints require clearing the active recording first.
+- A leading train or tram set to Recorded ride requires valid frames. Attached trains and carriages follow their leader. Train recording blocks conflicting editor tools, and clearing a ride updates the displayed train mode.
+- Changing a vehicle model checks its existing route, recorded ride and workshop parts. Actor changes check group, behaviour and action timing. Late catalogue and animation callbacks cannot edit a different selection. Animation previews recover when the game window returns. Corrected the Reset appearance label.
+- Classic preserves equipment slot 0, prevents conflicts with the primary weapon, accepts health from 1 to 200 and handles dependent fields and typed values consistently. Mission actions follow the selected file across list refreshes. Changing selection cancels pending confirmations.
+- Object saves check the complete list before replacing any row. Invalid entries cannot silently renumber later targets. Long names keep complete UTF-8 characters. Object objectives exclude cameras, effects and sounds, and check visibility of the object and its vehicle at the selected stage. Detach and dismount no longer require a vehicle ID.
+- Ground snapping accounts for object rotation and scale. Moving an attached object edits its offset on the vehicle. Route editing preserves waypoint orientation, previews rotation in place and discards cancelled changes in free camera and Classic.
+
 ### Verification
 
 - Added binary Legacy mission fixtures and regression tests for vehicle selection, seating, camera timing, markers, pick-ups, editing, size limits, simultaneous sessions, checkpoint restoration, rejoining and race finishes.
 - Added regressions for successive drivers, delayed entry, linked vehicle copies, skipped objectives, personal progress across reconnects, sloped crossings and race timing. Checked 1,728 combinations of overlapping pick-up groups against all possible collection choices.
-- 114 scripts passed in the simulated environment, including the compiler limit check. Three additional sample-based scripts were skipped because the original DAT files were unavailable. Set `DYOM_SAMPLES` to run them. Live client and server gameplay remains unverified.
+- Added editor regressions for wheel bursts at five resolutions, text focus, document changes, pending saves, interrupted draft rotation, objective ordering, routes, object placement, Classic forms and vehicle compatibility.
+- 117 scripts passed in the simulated environment, including the compiler limit check. Three additional sample-based scripts were skipped because the original DAT files were unavailable. Set `DYOM_SAMPLES` to run them. Live client and server gameplay remains unverified.
 
 ## 0.9.7 - Combat AI
 

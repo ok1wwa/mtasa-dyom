@@ -2,6 +2,19 @@
 DyomActorPanel = {}
 local D = DyomOptions
 
+function DyomActorPanel.checkChange(actor,changes)
+    if not D.validActorBehaviour(changes.group,changes.behaviour) then
+        return nil,"Choose a behaviour that matches the actor's group."
+    end
+    if (changes.hide or 0)>0 then
+        if (changes.actionStart or 0)>changes.hide then return nil,"The sequence cannot start after the actor disappears." end
+        for i,step in ipairs(actor and actor.actions or {}) do
+            if (step.objective or 0)>changes.hide then return nil,"Sequence step "..i.." starts after the actor disappears." end
+        end
+    end
+    return true
+end
+
 local groups = {
     {name="General", keys={"name","group","health","mustSurvive","survive","dropPickup","spawn","hide","arrow","arrowSize","arrowColor","bar","model","clothes"}},
     {name="Combat settings", keys={"combatStyle","weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
@@ -86,7 +99,8 @@ function DyomActorPanel.create(parent,scale,options)
         return button,{border=border,background=background,title=title}
     end
     local function animationBrowser()
-        if not DyomAnimationBrowser then return end
+        local draft=panel.draft
+        if not draft or not DyomAnimationBrowser then return end
         local blocks,originals = {},DyomOriginalAnimations or {}
         for block in pairs(DyomAnimations or {}) do blocks[#blocks+1]=block end
         table.sort(blocks,function(a,b) return a:lower()<b:lower() end)
@@ -102,8 +116,12 @@ function DyomActorPanel.create(parent,scale,options)
             return rows
         end
         DyomAnimationBrowser.open{blocks=blocks,clipsOf=clipsOf,block=guiGetText(panel.fields.block.control),clip=guiGetText(panel.fields.anim.control),
-            onSelect=function(block,clip) DyomPlayerPreview.animation(DyomMissionModels.id("actors",panel.value("model"),panel.customModel),block,clip) end,
+            onSelect=function(block,clip)
+                if panel.draft~=draft then return end
+                DyomPlayerPreview.animation(DyomMissionModels.id("actors",panel.value("model"),panel.customModel),block,clip)
+            end,
             onPick=function(block,clip)
+                if panel.draft~=draft then return end
                 if block==original then
                     for _,entry in ipairs(originals) do
                         if entry[3]==clip then block=entry[2]; break end
@@ -200,9 +218,11 @@ function DyomActorPanel.create(parent,scale,options)
                 guiEditSetMaxLength(row.control,field.length or 16)
                 addEventHandler("onClientGUIChanged",row.control,function() fieldChanged(key,row) end,false)
                 if key=="model" then
-                row.extra,row.extraStyle=makeAction("Select skin",175,function()
+                    row.extra,row.extraStyle=makeAction("Select skin",175,function()
+                        local draft=panel.draft
+                        if not draft then return end
                         DyomAssetPreview.browseActorSkins(tonumber(guiGetText(row.control)) or 0,function(item)
-                            panel.setSkin(item.model,item.customModel)
+                            if panel.draft==draft then panel.setSkin(item.model,item.customModel) end
                         end,panel.customModel)
                     end)
                 end
@@ -380,6 +400,8 @@ function DyomActorPanel.create(parent,scale,options)
             changes[key]=value
         end
         if not options.validSkin(changes.model) then return nil,"Choose a valid skin ID." end
+        local valid,err=DyomActorPanel.checkChange(panel.actor,changes)
+        if not valid then return nil,err end
         -- Keep old special characters intact until their skin is changed explicitly.
         changes.customModel=panel.customModel
         changes.customWeapon=panel.customWeapon

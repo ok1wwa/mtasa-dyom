@@ -141,13 +141,26 @@ for page,group in pairs(rowGroups) do groupPages[group] = page end
 
 local function missionRowsByGroup()
     return {peds=M.peds,vehicles=M.vehicles,pickups=M.pickups,objectives=M.objectives,
-        objects=DyomObjectsEditor.rows()}
+        objects=DyomObjectsEditor.rows(),settings={M}}
 end
 
 -------------------------------------------------------------------------------
 -- Small helpers
 -------------------------------------------------------------------------------
 local function say(text) outputChatBox("[Editor] " .. text, 120, 220, 255) end
+
+-- Inline panels keep edits outside M until Apply. Check them before
+-- snapshotting, switching documents or replacing the selected rows.
+function editor.panelsReady(allowActorCopy)
+    local panel
+    if not allowActorCopy and gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then panel="actor"
+    elseif gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then panel="vehicle"
+    elseif gui.pickupForm and gui.pickupForm.dirty then panel="pick-up"
+    elseif DyomObjectsEditor.dirty and DyomObjectsEditor.dirty() then panel="object" end
+    if not panel then return true end
+    say("Apply or cancel "..panel.." changes first.")
+    return false
+end
 
 local combos = {}
 local function fieldNum(edit, default)
@@ -254,9 +267,7 @@ local function crosshairPos()
 end
 
 local function spliceRows(group,index,insert,remove)
-    if group=="pickups" and gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then
-        return say("Apply or cancel actor changes first.")
-    end
+    if not editor.panelsReady(group=="peds" and not next(remove)) then return end
     local ids,err,nextClipboard,encoded = W.splice(missionRowsByGroup(),group,index,insert,remove,clipboard)
     if not ids then say(err); return end
     if clipboard and not nextClipboard then say("Clipboard cleared because a referenced row was removed.") end
@@ -689,7 +700,7 @@ local function objectivePoint(o)
         return
     end
     if D.actorTargets[o.type] then return M.peds[o.target] end
-    if D.vehicleTargets[o.type] then return M.vehicles[o.target] end
+    if D.refsVehicle(o) then return M.vehicles[o.target] end
     if o.type == "collectSet" then
         local ids = D.ids(o.pickups or "",20)
         if ids and ids[1] then return M.peds[W.pickupCarrier(M.peds,ids[1])] or M.pickups[ids[1]] end
@@ -1189,8 +1200,7 @@ end)
 -- Editing operations
 -------------------------------------------------------------------------------
 local function removeRows(group,ids)
-    if group=="peds" and gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
-    if group=="vehicles" and gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
+    if not editor.panelsReady() then return end
     if #ids == 0 then return say("Select a row first.") end
     syncMeta()
     record()
@@ -1242,10 +1252,16 @@ local function editEntity(group,index,title)
         if group == "vehicles" then
             if not D.trailerTows[values.model] then values.trailerAttach=0 end
             if not D.isTrain(values.model) then values.trainAttach=0 end
+            local compatible,reason=DyomVehiclePanel.checkModelChange(row,values)
+            if not compatible then return false,reason end
             local valid,err=W.checkTrailerChange(M.vehicles,index,values)
             if not valid then return false,err end
             local ok, reason = DyomTrunk.validate(values)
             if not ok then return false,reason end
+        end
+        if group=="peds" then
+            local valid,err=DyomActorPanel.checkChange(row,values)
+            if not valid then return false,err end
         end
         if group == "peds" and values.special and values.special ~= "None" and values.special ~= (row.special or "None") then
             -- a new special character: take its skin, use its name (unless a custom one was typed) and show the caption
@@ -1274,7 +1290,8 @@ local function editEntity(group,index,title)
         if group == "peds" and gui.showActor then gui.showActor(true) end
     end
     local queueButton = group=="peds" and {label="Action queue",run=function(values)
-        apply(values)
+        local ok,err=apply(values)
+        if ok==false then return false,err end
         return true,nil,function() openActionQueue(index,row) end
     end}
     local catalogue = group == "peds" and {title="Actor skins",kind="ped",rows=P.skins}
@@ -1322,6 +1339,9 @@ end
 
 local function beginWaypoints(row,key,subject,onFinish)
     if dyomCameraBusy() then return end
+    if key=="drivePath" and (row.routeRec or "")~="" then
+        return say("Clear the recording in objective details before placing manual waypoints.")
+    end
     editor.tool,editor.patrolRow,editor.patrolField = "patrolWaypoints",row,key
     editor.patrolInterior = (subject and subject.interior) or (M.start and M.start.int) or getElementInterior(localPlayer)
     editor.onWaypointsDone = onFinish
@@ -1332,7 +1352,8 @@ end
 
 -- Race course: the author drives it (in the vehicle they sit in, else the first rival's vehicle, else an Infernus);
 -- a train records a ride, anything else a car recording. The checkpoints are laid along it.
-local function recordRaceCourse(row)
+local function recordRaceCourse(row,onRecorded)
+    local mission=M
     if dyomCameraBusy() then return say("Finish the current camera session first.") end
     local spec
     local current = getPedOccupiedVehicle(localPlayer)
@@ -1353,12 +1374,12 @@ local function recordRaceCourse(row)
         end
     end
     local function done(encoded)
-        if encoded then
-            row.routeRec = encoded
-            refresh()
-            say("Race course recorded.")
-        end
-        showEditor()
+        if M~=mission or not editor.active or editor.testing then return end
+        if not encoded or encoded=="" then return showEditor(true) end
+        row.routeRec = encoded
+        showEditor(onRecorded~=nil)
+        if onRecorded then onRecorded() end
+        say("Race course recorded.")
     end
     layout.setVisible(false); showCursor(false)
     local started
@@ -1523,6 +1544,9 @@ function editObjective(index, draft, pending)
         end
         local gunner = row.type == "gunner"
         cameraAction = {label="Place visually (camera)",run=function(values)
+            if values.glueAction=="detach" or values.gunnerAction=="dismount" then
+                return false,"Select Attach or Mount to place the player."
+            end
             if gunner and values.gunnerAnchor == "ground" then
                 if dyomCameraBusy() then return false,"Finish the current camera session first." end
                 for key,value in pairs(values) do draft[key] = value end
@@ -1709,12 +1733,18 @@ local function addObjective(kind)
         local objects = DyomObjectsEditor.rows()
         if #objects == 0 then return say("Place at least one object in the Objects tab first.") end
         local preferred = layout.rowSelection(layout.objects)[1] or 1
-        if kind == "destroyObject" and not objects[preferred].breakable then
+        local function eligible(object)
+            return O.isTarget(object) and (kind~="destroyObject" or object.breakable)
+        end
+        if not eligible(objects[preferred]) then
             preferred = nil
             for id,object in ipairs(objects) do
-                if object.breakable then preferred = id; break end
+                if eligible(object) then preferred = id; break end
             end
-            if not preferred then return say("Destroy object requires a placed object with the Breakable flag enabled.") end
+            if not preferred then
+                return say(kind=="destroyObject" and "Destroy object requires a placed object with the Breakable flag enabled."
+                    or "Place a physical object in the Objects tab first.")
+            end
         end
         o.target = preferred
     end
@@ -1749,8 +1779,8 @@ local function addObjective(kind)
         local ids=layout.rowSelection(layout.actors)
         local list=table.concat(ids,",")
         if #list<=120 then o.rivals=list end
-        insertObjective(o,anchor)
-        return recordRaceCourse(o)
+        -- A cancelled or refused recording must never insert a provisional race.
+        return recordRaceCourse(o,function() insertObjective(o,anchor) end)
     end
     insertObjective(o,anchor)
 end
@@ -1762,9 +1792,7 @@ local function moveObjective(dir)
     if not i then return end
     local j = i + dir
     if j < 1 or j > #M.objectives then return end
-    M.objectives[i], M.objectives[j] = M.objectives[j], M.objectives[i]
-    refresh()
-    layout.selectRows(layout.objectives,{j},j,true)
+    layout.onRowMove(layout.objectives,i,dir>0 and j or j-1)
 end
 
 local function clockField(control, default, maximum)
@@ -2013,8 +2041,7 @@ local function describeHistoryChange(before,after)
 end
 
 local function history(goingBack)
-    if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
-    if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
+    if not editor.panelsReady() then return end
     syncMeta()
     record()
     local source,destination = undo,redo
@@ -2030,6 +2057,11 @@ local function history(goingBack)
     editor.tool,editor.placement = nil,nil
     restoring = true
     applyMissionToGui()
+    -- Restoring a snapshot may reorder JSON keys and fill in GUI defaults.
+    -- Rebase here so that the next Ctrl+Y does not discard the redo stack.
+    syncMeta()
+    last=toJSON(M,true)
+    if snapshot==DyomDrafts.saved then DyomDrafts.saved=last end
     restoring = false
     say((goingBack and "Undo: " or "Redo: ") .. describeHistoryChange(previous,M) .. ".")
 end
@@ -2044,8 +2076,7 @@ end
 -- Mouse drag in a mission list: move the dragged rows so they sit after `boundary` rows.
 local movableGroups = {objectives=true,peds=true,vehicles=true,pickups=true}
 layout.onRowMove = function(page,row,boundary)
-    if (page==layout.actors or page==layout.pickups) and gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
-    if page==layout.vehicles and gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
+    if not editor.panelsReady() then return end
     local group = rowGroups[page]
     if not group or not movableGroups[group] or editor.testing then return end
     local ids = affectedRows(page,row)
@@ -2062,10 +2093,10 @@ layout.onRowMove = function(page,row,boundary)
     if same or #order ~= #rows then return end
     syncMeta()
     record()
-    local newId,err,encoded = W.reorder(missionRowsByGroup(),group,order)
+    local newId,err,encoded,nextClipboard = W.reorder(missionRowsByGroup(),group,order,clipboard)
     if not newId then say(err); return end
     if encoded then DyomObjectsEditor.commit(M,encoded) end
-    clipboard = nil
+    clipboard = nextClipboard
     refresh()
     local selection = {}
     for _,id in ipairs(ids) do selection[#selection+1] = newId[id] end
@@ -2214,6 +2245,7 @@ end
 
 -- spawn / hide / timeLimit of several rows; returns false,reason when a row would become invalid
 local function setStage(group,ids,key,value)
+    if not editor.panelsReady() then return false end
     local rows = missionRowsByGroup()[group]
     for _,id in ipairs(ids) do
         local row = rows[id]
@@ -2221,6 +2253,10 @@ local function setStage(group,ids,key,value)
         local spawn = key == "spawn" and value or row.spawn or 0
         local hide = key == "hide" and value or row.hide or 0
         local survive = row.survive or 0
+        if group=="peds" and key=="hide" then
+            local ok,reason=DyomActorPanel.checkChange(row,{hide=hide,actionStart=row.actionStart})
+            if not ok then return false,("Actor ID %d: %s"):format(id,reason) end
+        end
         if key ~= "timeLimit" and ((hide>0 and hide<math.max(spawn,survive)) or (survive>0 and survive<spawn)) then
             return false,("%s ID %d would have invalid spawn, hide or protection stages."):format(W.labels[group],id)
         end
@@ -2242,6 +2278,7 @@ local function setStage(group,ids,key,value)
 end
 
 local function stepValue(group,ids,key)
+    if not editor.panelsReady() then return end
     local rows = missionRowsByGroup()[group]
     local label = key == "spawn" and "Spawn at objective"
         or key == "hide" and "Hide after objective" or "Time limit (seconds, 0 = off)"
@@ -2269,6 +2306,7 @@ local function stepValue(group,ids,key)
 end
 
 local function editRow(group,id)
+    if not editor.panelsReady() then return end
     if #layout.rowSelection(groupPages[group]) > 1 then return end
     if layout.classic and (group == "peds" or group == "vehicles") then
         -- the classic menu edits actors and vehicles as menu pages instead of the side panels
@@ -2300,6 +2338,7 @@ function layout.rowSelectionChanged(page,count)
 end
 
 local function moveRow(group,index)
+    if not editor.panelsReady() then return end
     if group == "objects" then return DyomObjectsEditor.move(index) end
     if group == "objectives" then
         local objective = M.objectives[index]
@@ -2414,18 +2453,18 @@ function updatePlayerPortrait(direction)
 end
 
 testMission = function(startAt)
-    if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
-    if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
+    if not editor.panelsReady() then return end
+    if not editor.active or editor.testing then return end
+    if editor.tool then return say("Finish placement before starting the test.") end
     if DyomTools then DyomTools.beforeTest() end
-    if not editor.active or editor.testing or layout.blocked() or dyomCameraBusy() then return end
+    if layout.blocked() or dyomCameraBusy() then return end
     syncMeta()
     record()
     triggerServerEvent("dyom:test",resourceRoot,M,type(startAt) == "number" and startAt or nil)
 end
 
 local function saveMission()
-    if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then say("Apply or cancel actor changes first."); return false end
-    if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then say("Apply or cancel vehicle changes first."); return false end
+    if not editor.panelsReady() then return false end
     if not editor.active or editor.testing or layout.blocked() or dyomCameraBusy() then return false end
     syncMeta()
     triggerServerEvent("dyom:save",resourceRoot,M,DyomDrafts.request(M))
@@ -3087,13 +3126,14 @@ local function buildGui()
             if D.TRAINS[vehicle.model]=="carriage" then return say("Carriages follow the train they are attached to.") end
             if dyomCameraBusy() then return say("Finish the current camera session first.") end
             layout.setVisible(false); showCursor(false)
-            DyomTrains.record(vehicle,function(encoded)
+            local started=DyomTrains.record(vehicle,function(encoded)
                 if encoded and M.vehicles[index]==vehicle then
                     vehicle.trainRide=encoded; vehicle.trainMode="ride"; record()
                     say(("Vehicle %d: ride recorded, the train is set to Recorded ride."):format(index))
                 end
                 showEditor()
             end)
+            if not started then showEditor(); say("Finish the current recording first.") end
         end,
         trainClear=function()
             if not layout.vehicleDraftClean() then return end
@@ -3101,6 +3141,7 @@ local function buildGui()
             if not vehicle then return say("Select a vehicle first.") end
             vehicle.trainRide=""
             if vehicle.trainMode=="ride" then vehicle.trainMode="still" end
+            gui.showVehicle(true)
             record(); say("Vehicle "..index.." ride cleared.")
         end,
     },preview=gui.previewVehicleField,browse=function(model,onPick,customModel)
@@ -3303,6 +3344,7 @@ function editor.snapshot()
 end
 
 function editor.guard(action,confirmed)
+    if not editor.panelsReady() then return false end
     if not isElement(gui.window) then return true end
     local data=editor.snapshot()
     if not confirmed and not DyomDrafts.confirm(data,action) then
@@ -3317,18 +3359,21 @@ function editor.guard(action,confirmed)
 end
 
 function editor.autosave()
-    if not editor.active or editor.testing or editor.entityMove or not isElement(gui.window) then return end
+    if not editor.active or editor.testing or editor.entityMove or not isElement(gui.window) or dyomInspectorOpen() then return end
     local data=editor.snapshot()
     if data~=DyomDrafts.saved and not DyomDrafts.write(data) then say("Could not save local draft.") end
 end
 setTimer(editor.autosave,30000,0)
 
 local function startNewMission(recovered)
-    editor.tool,editor.placement = nil,nil
+    editor.tool,editor.placement,editor.placementAnchor,editor.entityMove = nil,nil,nil,nil
+    clearPlacementPreview()
+    clipboard=nil
     PackageEditor.setMission()
     triggerServerEvent("dyom:newMissionPackage",resourceRoot)
     M = recovered or newMission()
     if not editor.active then executeCommandHandler("dyom") end
+    layout.resetRightLists()
     applyMissionToGui()
     editor.resetHistory(recovered)
 end
@@ -3336,9 +3381,7 @@ end
 addCommandHandler("dyomdraft",function(_,arg)
     if not DyomHome.loggedIn() or DyomHome.legacyOpen() or DyomReplay.playing then return end
     if editor.testing or layout.blocked() or dyomCameraBusy() or editor.tool then return say("Finish the current tool or mission first.") end
-    if (gui.actorPanel and gui.actorPanel.dirty) or (gui.vehiclePanel and gui.vehiclePanel.dirty) then
-        return say("Apply or cancel panel changes first.")
-    end
+    if not editor.panelsReady() then return end
     local rows=DyomDrafts.list()
     if #rows==0 then return say("No local drafts available.") end
     local row=rows[tonumber(arg)]
@@ -3512,7 +3555,7 @@ end)
 
 addEvent("dyom:missionPackageSaved",true)
 addEventHandler("dyom:missionPackageSaved",resourceRoot,function(key,folder,request)
-    DyomDrafts.acknowledge(request)
+    if key and request and not DyomDrafts.acknowledge(request) then return end
     -- Deleting the current mission also sends this event with a false key.
     if key then dyomPlayEffect("missionSaved") end
     PackageEditor.setMission(key,folder)
@@ -3607,8 +3650,7 @@ function editor.toggle(confirmed)
     if editor.entityMove then return finishEntityMove() end
     if editor.testing then return say("Use /exitmission to return to the editor.") end
     if dyomCameraBusy() then return say("Finish or cancel the camera session first (Enter / Backspace).") end
-    if editor.active and gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
-    if editor.active and gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
+    if editor.active and dyomInspectorOpen() then return say("Finish editing the current details first.") end
     if not gui.window then
         buildGui()
         editor.resetHistory()
@@ -3657,8 +3699,7 @@ addCommandHandler("missions", function()
     if DyomHome.inMenu() then return DyomHome.showLibrary("missions") end
     if not DyomHome.loggedIn() or DyomHome.legacyOpen() or DyomReplay.playing then return end
     if P.isOpen() or dyomVehicleWorkshopOpen() or editor.entityMove then return end
-    if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then return say("Apply or cancel actor changes first.") end
-    if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then return say("Apply or cancel vehicle changes first.") end
+    if not editor.panelsReady() then return end
     triggerServerEvent("dyom:requestList", resourceRoot)
 end)
 
@@ -3849,8 +3890,9 @@ addEventHandler("onClientKey",root,function(key,down)
     editRow(nearby.group,nearby.index)
 end,true,"high")
 
+local focusedEditorField
 bindKey("delete","down",function()
-    if not editor.active or editor.testing or not isElement(gui.window)
+    if not editor.active or editor.testing or layout.classic or isElement(focusedEditorField) or not isElement(gui.window)
         or editor.entityMove or dyomCameraBusy() or layout.blocked() or isMTAWindowActive() or guiGetInputEnabled() then return end
     if guiGetVisible(gui.window) then
         if layout.rowMenuOpen() then return end
@@ -3863,7 +3905,6 @@ bindKey("delete","down",function()
     end
 end)
 
-local focusedEditorField
 addEventHandler("onClientGUIFocus",resourceRoot,function()
     local kind = getElementType(source)
     if kind == "gui-edit" or kind == "gui-memo" then focusedEditorField = source end
@@ -3875,6 +3916,7 @@ end)
 addEventHandler("onClientKey",root,function(key,down)
     if not down or not editor.active or editor.testing or not isElement(gui.window) or not guiGetVisible(gui.window)
         or layout.blocked() or dyomCameraBusy() or isMTAWindowActive() or not isCursorShowing() then return end
+    if layout.classic then return end
     local page = layout.selectedPage()
     local group,hover = rowGroups[page],layout.hoveredRow()
     if key == "escape" then
@@ -3885,9 +3927,9 @@ addEventHandler("onClientKey",root,function(key,down)
         end
         return
     end
-    if getKeyState("lctrl") then
-        if (key == "z" or key == "y") and not layout.rowMenuOpen()
-            and not isElement(focusedEditorField) and not guiGetInputEnabled() then
+    if isElement(focusedEditorField) or guiGetInputEnabled() or getKeyState("ralt") then return end
+    if getKeyState("lctrl") or getKeyState("rctrl") then
+        if (key == "z" or key == "y") and not layout.rowMenuOpen() then
             history(key == "z")
             cancelEvent()
         elseif key == "v" and group and not layout.rowMenuOpen() then
@@ -3960,9 +4002,7 @@ end
 -- Bridge for the classic DYOM menu (client/classic_menu.lua)
 -------------------------------------------------------------------------------
 local function ready()
-    if gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty then say("Apply or cancel actor changes first."); return false end
-    if gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty then say("Apply or cancel vehicle changes first."); return false end
-    return true
+    return editor.panelsReady()
 end
 local function selectRow(group,index)
     local page = groupPages[group]

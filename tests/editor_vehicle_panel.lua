@@ -117,7 +117,45 @@ fire(combo,"onClientGUIComboBoxAccepted")
 DyomMissionModels.rows=function() return {} end
 panel.refreshTrunk()
 assert(panel.read().trunkItem1=="30_blue")
-print("Vehicle panel drafts, objectives and trunk passed.")
+-- A replacement model cannot strand an old recording behind hidden controls
+-- or leave server-rejected upgrades on the saved mission row.
+dofile("vehicles/vehicle_customization.lua")
+function getVehicleType(id) return DyomOptions.isTrain(id) and "Train" or "Automobile" end
+function createVehicle(model) return {model=model} end
+function destroyElement(v) v.deleted=true end
+function getVehicleCompatibleUpgrades(v,slot)
+    if v.model==458 and slot==2 then return {1010} end
+end
+local choose,workshop,pending=538
+local replacement=DyomVehiclePanel.create(element("replace"),1,{
+    vehicles=function() return {} end,objectives=function() return {} end,
+    browse=function(_,pick) pending=pick; pick(choose,nil,workshop) end})
+local function replace(row)
+    replacement.load(row)
+    fire(replacement.fields.model.button,"onClientGUIClick","left","up")
+    return replacement.read()
+end
+local routeCar={model=405,drivePath="1,2,3",upgrades={1020}}
+local result,err=replace(routeCar)
+assert(not result and err:find("route") and routeCar.drivePath=="1,2,3")
+choose=458
+result,err=replace(routeCar)
+assert(not result and err:find("upgrade") and routeCar.upgrades[1]==1020)
+routeCar.upgrades={1010}
+assert(replace(routeCar).model==458)
+routeCar.upgrades={1020}
+workshop={upgrades={1010},rims=0}
+assert(replace(routeCar).upgrades[1]==1010 and routeCar.upgrades[1]==1020)
+workshop=nil
+result,err=replace({model=538,trainRide="ride"})
+assert(not result and err:find("ride"))
+replacement.load(routeCar)
+pending(458)
+assert(not replacement.dirty and replacement.read().model==405)
+replacement.load(nil)
+pending(458)
+assert(not replacement.draft)
+print("Vehicle panel drafts, model compatibility, objectives and trunk passed.")
 
 -- The item tabs share the renderer, with separate staged edits and filters.
 function guiScrollPaneSetVerticalScrollPosition(pane,v) pane.offset=v end
@@ -207,6 +245,11 @@ assert(form.read().weapon==22 and form.read().ammo==500)
 click("Cancel")
 checkContents(false)
 assert(not form.draftRow(1) and form.read().kind=="health" and form.read().weapon==28)
+chooseKind(1)
+guiSetText(form.fields.ammo.control,"")
+chooseKind(2)
+assert(not form.dirty,"An invalid, inactive ammo edit cannot block leaving an unchanged health pick-up")
+click("Cancel")
 guiSetText(form.fields.name.control,"First aid")
 assert(items[1].name=="Aid" and not DyomLayout.beforeSelectPage(page,{}))
 assert(not DyomLayout.beforeSelectRows(page,{2}))
@@ -320,6 +363,10 @@ local held,centered
 function getKeyState(key) return key==held end
 function setCursorPosition(x,y) centered=x==640 and y==360 end
 dyomCancelObjectEditor()
+function getVehicleNameFromModel() return "Landstalker" end
+local mission={player={mapObjects=DyomObjects.encode(editor.rows())},vehicles={{model=400},{model=400,name="Escape"}}}
+editor.recordMission=noop
+editor.sync(mission)
 function dyomEditorMenuKey() return "f10" end
 click("Move")
 fire(root,"onClientKey","F10",true)
@@ -338,10 +385,6 @@ end
 print("Move waits for release and returns the cursor to screen centre.")
 
 -- Freecam results belong to the same draft as the sidebar fields.
-function getVehicleNameFromModel() return "Landstalker" end
-local mission={player={mapObjects=DyomObjects.encode(editor.rows())},vehicles={{model=400},{model=400,name="Escape"}}}
-editor.recordMission=noop
-editor.sync(mission)
 form.show(true)
 local model=form.fields.model
 local original=editor.rows()[1].model
@@ -359,6 +402,8 @@ assert(form.read().model==1225 and form.read().scale==2 and editor.rows()[1].mod
 assert(not dyomObjectEditorBusy())
 click("Cancel")
 assert(form.read().model==original)
+pick({model=1229})
+assert(not form.dirty and form.read().model==original,"A delayed catalogue callback must not change a restored draft")
 guiSetText(model.control,"1210")
 fire(model.browse,"onClientGUIClick","left","up")
 pick({model=1225})
@@ -393,8 +438,17 @@ click("Apply changes")
 local saved=DyomObjects.decode(mission.player.mapObjects)[1].move
 assert(saved.speed==8 and saved.mode=="pingpong" and not saved.face and saved.pause==1.5)
 assert(saved.zOffset==2 and saved.points[1][3]==10 and saved.points[1][6]==30)
+assert(not form.differs(),"Compare saved route fields against the move section")
+input("speed",9)
+assert(form.dirty)
+input("speed",8)
+assert(not form.dirty,"Returning to saved speed must undo the change")
 action(2)
+input("speed",9)
+input("speed",8)
+assert(form.dirty,"A pending freecam change must survive unrelated edits")
 click("Cancel")
+assert(not form.dirty and not form.differs())
 action(1)
 assert(absolute[1][3]==12)
 complete(nil)

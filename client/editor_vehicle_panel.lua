@@ -1,6 +1,42 @@
 -- Vehicle properties remain a draft until Apply changes.
 DyomVehiclePanel = {}
 local D = DyomOptions
+-- A replacement model can hide the controls needed to fix a route, or
+-- invalidate workshop parts that the server checks on save. Validate before
+-- applying the draft so the original vehicle and recording stay editable.
+local upgradeSlots = {}
+function DyomVehiclePanel.checkModelChange(row,changes)
+    local model = changes.model
+    if not row then return true end
+    local ok,reason=D.checkTrainRide(row,changes)
+    if not ok then return nil,reason end
+    if not model or model==row.model then return true end
+    local recording = changes.routeRec or row.routeRec or ""
+    if recording~="" or (changes.drivePath or row.drivePath or "")~="" then
+        if not DyomCarrec.canRecordModel(model) or (recording~="" and not DyomCarrec.validate(recording,model)) then
+            return nil,"Clear the vehicle route before switching to this model."
+        end
+    end
+    if (changes.trainRide or row.trainRide or "")~="" and (not D.isTrain(model) or D.TRAINS[model]=="carriage") then
+        return nil,"Clear the recorded train ride before switching to this model."
+    end
+    local upgrades,rims = changes.upgrades or row.upgrades or {},changes.rims or row.rims or 0
+    if not changes.customModel and (#upgrades>0 or rims>0) then
+        if not upgradeSlots[model] then
+            local vehicle = createVehicle(model,0,0,-1000)
+            if not vehicle then return nil,"Could not check the new vehicle model." end
+            local _,slots = D.vehicleUpgradeCatalog(vehicle)
+            destroyElement(vehicle)
+            upgradeSlots[model] = slots
+        end
+        local slots = upgradeSlots[model]
+        if (rims>0 and not slots[rims]) or not D.readVehicleUpgrades(upgrades,slots) then
+            return nil,"Remove incompatible upgrades in the vehicle workshop before changing models."
+        end
+    end
+    return true
+end
+
 local groups = {
     {name="General",keys={"name","model","trailerAttach","spawn","hide","arrow","arrowSize","arrowColor","survive","bar","hp"}},
     {name="Protection",keys={"locked","proof","bullets","explosions","tyres"}},
@@ -15,6 +51,7 @@ function DyomVehiclePanel.create(parent,scale,options)
     local panel={pane=pane,fields={},groups={},dirty=false,loading=false}
     local specs={}
     for _,field in ipairs(options.fields or D.vehicles) do specs[field.key]=field end
+    local updateWeaponFields
     local function readControl(row)
         local raw
         if row.values then raw=row.values[guiComboBoxGetSelected(row.control)+1]
@@ -50,6 +87,7 @@ function DyomVehiclePanel.create(parent,scale,options)
                 local function dirty()
                     if panel.loading or not panel.vehicle then return end
                     panel.dirty=true
+                    if key=="kind" then updateWeaponFields() end
                     local value=readControl(row)
                     if row.variants then
                         panel.draft.customWeapon=row.variants[guiComboBoxGetSelected(row.control)] or false
@@ -93,10 +131,10 @@ function DyomVehiclePanel.create(parent,scale,options)
                         row.browse=guiCreateButton(285*scale,0,62*scale,25*scale,"Browse",false,pane)
                         addEventHandler("onClientGUIClick",row.browse,function(button,state)
                             if button~="left" or (state and state~="up") or DyomLayout.blocked() then return end
-                            local current=panel.vehicle
+                            local current=panel.draft
                             if not current then return end
                             DyomAssetPreview.browse(catalogue.title,catalogue.kind,catalogue.rows(),tonumber(guiGetText(row.control)),function(item)
-                                if panel.vehicle==current and isElement(row.control) then
+                                if panel.draft==current and isElement(row.control) then
                                     guiSetText(row.control,tostring(item.model))
                                     dirty()
                                 end
@@ -122,7 +160,10 @@ function DyomVehiclePanel.create(parent,scale,options)
                         addEventHandler("onClientMouseLeave",row.button,function() highlight(false) end,false)
                         addEventHandler("onClientGUIClick",row.button,function(b,s)
                             if b=="left" and (not s or s=="up") then
+                                local draft=panel.draft
+                                if not draft then return end
                                 options.browse(tonumber(guiGetText(row.control)),function(model,customModel,workshop)
+                                    if panel.draft~=draft then return end
                                     panel.customModel,panel.workshop=customModel,workshop
                                     panel.draft.customModel=customModel or false
                                     panel.draft.model=nil
@@ -239,7 +280,7 @@ function DyomVehiclePanel.create(parent,scale,options)
           end
         end
     end
-    local function updateWeaponFields()
+    function updateWeaponFields()
         local kind=panel.fields.kind
         if options.fields~=D.pickups or not kind then return end
         local enabled=kind.values[guiComboBoxGetSelected(kind.control)+1]=="weapon"
@@ -253,9 +294,6 @@ function DyomVehiclePanel.create(parent,scale,options)
                 guiSetAlpha(row.control,enabled and 1 or 0.5)
             end
         end
-    end
-    if options.fields==D.pickups and panel.fields.kind then
-        addEventHandler("onClientGUIComboBoxAccepted",panel.fields.kind.control,updateWeaponFields,false)
     end
     function panel.refreshTrailer()
         local row=panel.fields.trailerAttach
@@ -298,7 +336,14 @@ function DyomVehiclePanel.create(parent,scale,options)
         row.values,row.variants=DyomWeaponVariants.menu(row.control,draft.weapon or row.field.default,draft.customWeapon,1,row.field.min)
         panel.loading=loading
     end
+    local function storedValue(source,row)
+        if source and row.field.section then source=source[row.field.section] end
+        local value=source and source[row.field.key]
+        if value==nil then return row.field.default end
+        return value
+    end
     function panel.load(vehicle)
+        panel.externalDirty=false
         panel.vehicle=vehicle; panel.loading=true
         panel.customModel,panel.workshop=vehicle and vehicle.customModel,nil
         if options.browse and panel.fields.model then
@@ -308,10 +353,7 @@ function DyomVehiclePanel.create(parent,scale,options)
         panel.refreshTrailer()
         panel.refreshTrunk()
         for key,row in pairs(panel.fields) do
-            local source=vehicle
-            if source and row.field.section then source=source[row.field.section] end
-            local value=source and source[key]
-            if value==nil then value=row.field.default end
+            local value=storedValue(vehicle,row)
             if key=="car" or key=="spawn" or key=="hide" or key=="survive" then
                 row.values={0}; guiComboBoxClear(row.control)
                 guiComboBoxAddItem(row.control,key=="car" and "None" or key=="spawn" and "Mission start" or key=="hide" and "Never" or "Disabled")
@@ -339,12 +381,12 @@ function DyomVehiclePanel.create(parent,scale,options)
     function panel.differs()
         local current=panel.vehicle
         if not current then return false end
+        if panel.externalDirty then return true end
         local ok,changes=pcall(panel.read)
         if not ok or not changes then return true end
         for key,row in pairs(panel.fields) do
             if not row.inactive then
-                local before=current[key]
-                if before==nil then before=row.field.default end
+                local before=storedValue(current,row)
                 local stored=D.read(row.field,before)
                 if stored==nil then stored=before end
                 if not same(stored,changes[key]) then return true end
@@ -378,6 +420,8 @@ function DyomVehiclePanel.create(parent,scale,options)
         for key,value in pairs(panel.workshop or {}) do changes[key]=value end
         changes.customModel=panel.customModel
         if panel.customModel then changes.upgrades,changes.rims={},0 end
+        local valid,err=DyomVehiclePanel.checkModelChange(panel.vehicle,changes)
+        if not valid then return nil,err end
         local candidate={model=changes.model or (panel.vehicle and panel.vehicle.model)}
         for k,v in pairs(changes) do candidate[k]=v end
         local ok,reason=DyomTrunk.validate(candidate); if not ok then return nil,reason end

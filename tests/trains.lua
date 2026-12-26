@@ -32,6 +32,18 @@ assert(math.abs(speed-0.375)<1e-9 and math.abs(position-102.75)<1e-9)
 assert(R.sample(decoded,1000)==0, "the train stops at the end of the ride")
 assert(not R.decode("tr1|1|0,0,0,0,0,0") and not R.decode("cr1|x"))
 
+assert(not R.decode("tr1|1|0,0,,0,0,0,0;200,0,0,0,0,0"))
+assert(not R.decode("tr1|1|0,0,0,0,0,0;200,0,0,0,0,0,extra"))
+local train={model=449,trainMode="ride",spawn=0,hide=0}
+local mission={peds={},pickups={},objectives={},vehicles={train}}
+assert(not D.checkMission(mission))
+assert(not D.checkTrainRide(train,{trainRide="broken"}))
+assert(D.checkTrainRide(train,{trainRide=ride}))
+assert(D.checkTrainRide(train,{trainAttach=2}))
+assert(D.checkTrainRide(train,{model=590}))
+train.trainRide=ride
+assert(D.checkMission(mission))
+
 -- server
 isElement=ok
 function getElementModel(v) return v.model end

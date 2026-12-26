@@ -13,7 +13,7 @@ local sw, sh = guiGetScreenSize()
 
 local liveMission = nil
 local objects = {}           -- live array of placed object specs
-local openObjectInspector, editSelected
+local openObjectInspector, editSelected, moveAttached
 local getOriginalItems
 local itemPanel
 DyomObjectsEditor = {}
@@ -134,18 +134,34 @@ local function fillPlacedList(keepSel)
     else L.restoreRows(objectsPage) end
 end
 
-local function writeObjectsToMission()
-    if type(liveMission) ~= "table" then return end
-    local enc,err = O.encode(objects)
-    if not enc then return say(err) end
+-- Validate and serialize a candidate before publishing any change to the
+-- live array, the saved mission field or the undo stack.
+local function saveObject(index,raw)
+    if type(liveMission) ~= "table" then return false,"No mission is open." end
+    local obj = O.normalize(raw)
+    if not obj then return false,"Check the object model and position." end
+    if obj.car > 0 and not O.inStage(liveMission.vehicles[obj.car],obj.spawn) then
+        return false,"The vehicle must be available when the object appears."
+    end
+    if raw.move and raw.move.points and #raw.move.points > 0
+        and (not obj.move or #obj.move.points ~= #raw.move.points) then
+        return false,"Check the route points and detach the object before giving it a route."
+    end
+    local draft = {unpack(objects)}
+    draft[index] = obj
+    local enc,err = O.encode(draft)
+    if not enc then return false,err end
+    objects[index] = obj
     liveMission.player.mapObjects = enc
     lastEncoded = enc
     if E.recordMission then E.recordMission() end
+    return true
 end
 
 E.refreshPreviews = rebuildObjectPreviews
 
 function E.rows() return objects end
+function E.dirty() return itemPanel and itemPanel.dirty or false end
 
 function E.visitPreviews(visit)
     for index,entry in pairs(previewObjs) do visit("objects",index,entry.el) end
@@ -238,18 +254,31 @@ local function setMapEdHudHidden(hidden)
     end
 end
 
+-- Project the scaled local bounding box onto world Z. A tilted object
+-- may rest on a side, and its origin need not be inside the box.
+local function bottomOffset(el)
+    local x0,y0,z0,x1,y1,z1 = getElementBoundingBox(el)
+    if not z0 then return 0 end
+    local sx,sy,sz = getObjectScale(el)
+    local m = getElementMatrix(el)
+    if not m then return -z0*(sz or 1) end
+    local function low(axis,a,b,scale)
+        local z = m[axis][3]
+        return math.min(z*a,z*b)*(scale or 1)
+    end
+    return -(low(1,x0,x1,sx)+low(2,y0,y1,sy)+low(3,z0,z1,sz))
+end
+
 local function snapObjectToGround(el, x, y, z)
-    local _, _, minZ = getElementBoundingBox(el)
-    local _, _, sz = getObjectScale(el)
-    local bottomOffset = (minZ and minZ < 0) and (-minZ * (sz or 1)) or 0
+    local offset = bottomOffset(el)
     local hit, hx, hy, hz = processLineOfSight(x, y, z + 3.0, x, y, z - 60.0,
         true, true, false, true, false, false, false, false, el)
     if hit then
-        return hx, hy, hz + bottomOffset
+        return hx, hy, hz + offset
     end
     local gz = getGroundPosition(x, y, z + 2.0)
     if gz and gz ~= 0 then
-        return x, y, gz + bottomOffset
+        return x, y, gz + offset
     end
     return x, y, z
 end
@@ -265,6 +294,13 @@ end
 local function finishMapEditor(saveChanges)
     local s = mapEd
     if not s then return end
+    if saveChanges and s.editIndex then
+        local ok,err = saveObject(s.editIndex,s.obj)
+        if not ok then
+            s.confirmKey = nil
+            return say(err)
+        end
+    end
     mapEd = nil
 
     if isElement(s.ghost) then destroyElement(s.ghost) end
@@ -273,8 +309,6 @@ local function finishMapEditor(saveChanges)
     setMapEdHudHidden(false)
 
     if saveChanges and s.editIndex and objects[s.editIndex] then
-        objects[s.editIndex] = O.normalize(s.obj) or objects[s.editIndex]
-        writeObjectsToMission()
         say(("Updated Object ID %d (%s)."):format(s.editIndex, s.obj.name))
     end
 
@@ -369,6 +403,7 @@ end
 function E.move(index)
     local obj = objects[index]
     if not obj then return say("Select a placed object first.") end
+    if obj.car > 0 then return moveAttached(index,obj) end
     startMapEditor(obj,index)
 end
 
@@ -425,11 +460,10 @@ local function placeCurrentObject()
     if #objects >= O.MAX_OBJECTS then
         return say("Object limit reached (100).")
     end
-    local copy = O.normalize(s.obj)
-    if not copy then return end
-    objects[#objects + 1] = copy
+    local ok,err = saveObject(#objects+1,s.obj)
+    if not ok then return say(err) end
+    local copy = objects[#objects]
     s.placedCount = s.placedCount + 1
-    writeObjectsToMission()
     fillPlacedList(#objects)
     rebuildObjectPreviews()
     say(("Placed Object ID %d (%s) at %.1f, %.1f, %.1f."):format(#objects, copy.name, copy.x, copy.y, copy.z))
@@ -496,6 +530,7 @@ addEventHandler("onClientKey", root, function(key, down)
         updateGhostTransform(s)
     elseif key == "b" then
         cancelEvent()
+        if not O.isTarget(s.obj) then return say("Only physical objects can be breakable.") end
         s.obj.breakable = not s.obj.breakable
         s.obj.bar = s.obj.breakable
         say("Breakable flag: " .. (s.obj.breakable and "ENABLED" or "OFF"))
@@ -575,10 +610,7 @@ addEventHandler("onClientPreRender", root, function(ms)
             local hit, hx, hy, hz = processLineOfSight(s.camX, s.camY, s.camZ, tx, ty, tz,
                 true, true, false, true, false, false, false, false, s.ghost)
             if hit then
-                local _, _, minZ = getElementBoundingBox(s.ghost)
-                local _, _, sz = getObjectScale(s.ghost)
-                local bottom = (minZ and minZ < 0) and (-minZ * (sz or 1)) or 0
-                s.obj.x, s.obj.y, s.obj.z = hx, hy, hz + bottom
+                s.obj.x, s.obj.y, s.obj.z = hx, hy, hz + bottomOffset(s.ghost)
             end
         end
     end
@@ -618,7 +650,7 @@ addEventHandler("onClientRender", root, function()
 
         -- Bottom controls legend
         local hint = "WASD + Mouse: Fly (Space/E up, Q/C down)  |  Arrows / PgUp-PgDn: Move  |  Wheel: Rotate Z  |  Ctrl+Arrows/Wheel: Pitch & Roll\n"
-            .. "Shift: Fast  |  Alt: Fine  |  [ / ]: Scale  |  [G] Surface Follow  |  [F] Snap Ground  |  [R] Reset Rot  |  [B] Breakable\n"
+            .. "Shift: Fast  |  Alt: Fine  |  [ / ]: Scale  |  [G] Surface Follow  |  [F] Snap Ground  |  [R] Reset Rot" .. (O.isTarget(s.obj) and "  |  [B] Breakable" or "") .. "\n"
             .. "[LMB / Enter] " .. (s.editIndex and "Save Position" or "Place Object") .. "   |   [RMB / " .. dyomEditorMenuKey():upper() .. " / Backspace] Return to Editor"
         outlined(hint, 0, sh - 78, sw, sh - 18, tocolor(255, 255, 255, 255), 1.0, "default-bold", "center", "bottom")
         return
@@ -770,8 +802,23 @@ local function buildObjectsTab()
             obj.rx,obj.ry,obj.rz=(p.wrx or 0)%360,(p.wry or 0)%360,(p.wrz or 0)%360
         end
     end
-    openObjectInspector = function(idx)
-        local obj = objects[idx]
+    -- Moving the preview's world coordinates alone has no effect once the
+    -- server attaches the object. Edit its vehicle-relative offsets instead.
+    moveAttached = function(idx,row)
+        local car=liveMission.vehicles[row.car]
+        if not car then return say("Choose a valid vehicle or detach the object first.") end
+        local obj=O.normalize(row)
+        runTool(idx,obj,nil,car,function(value)
+            if not value or objects[idx]~=row then return end
+            placeOnCar(obj,value)
+            local ok,err=saveObject(idx,obj)
+            if not ok then return say(err) end
+            fillPlacedList(idx)
+            rebuildObjectPreviews()
+        end)
+    end
+    openObjectInspector = function(idx,unsaved)
+        local obj = unsaved or O.normalize(objects[idx])
         if not obj then return end
         local fields = {}
         for _, field in ipairs(O.inspectorFields) do
@@ -793,38 +840,49 @@ local function buildObjectsTab()
         end
         local points = {}
         for _, p in ipairs(move.points or {}) do points[#points + 1] = { p[1], p[2], p[3], p[4], p[5], p[6] } end
-        local orig = O.normalize(obj)
         local previewEntry = previewObjs[idx]
-        local function applyResult(result)
+        local function readResult(result)
             local mv = { points = points }
             for _,field in ipairs(O.MOVE_FIELDS) do mv[field.key]=draft[MOVE_PREFIX..field.key] end
             for k, v in pairs(result) do
                 if k:sub(1, #MOVE_PREFIX) == MOVE_PREFIX then mv[k:sub(#MOVE_PREFIX + 1)] = v else obj[k] = v end
             end
-            if L.classic then obj.move = mv end
-            objects[idx] = O.normalize(obj) or obj
-            obj = objects[idx]
-            writeObjectsToMission()
+            if L.classic then
+                if obj.car>0 then
+                    if #points>0 or mv.spin~=0 then return false,"Clear the route before attaching to a vehicle." end
+                    local car = liveMission.vehicles[obj.car]
+                    if not car then return false,"Choose a valid vehicle ID first." end
+                    if not O.inStage(car,obj.spawn) then return false,"The vehicle must be available when the object appears." end
+                end
+                obj.move = mv
+            end
+            return true
+        end
+        local function commit()
+            local ok,err = saveObject(idx,obj)
+            if not ok then return false,err end
             fillPlacedList(idx)
             rebuildObjectPreviews()
+            return true
         end
         local function classicTool(result,vehicle)
             if result.hide>0 and result.hide<result.spawn then return false,"Check the spawn and hide objectives." end
             local car=vehicle and liveMission.vehicles[result.car]
             if vehicle and not car then return false,"Choose a valid vehicle ID first." end
             if not vehicle and result.car>0 then return false,"Detach the object first." end
-            local mv={points=points}
-            for _,field in ipairs(O.MOVE_FIELDS) do mv[field.key]=result[MOVE_PREFIX..field.key] end
-            applyResult(result)
+            local ok,err=readResult(result)
+            if not ok then return false,err end
             return true,nil,function()
-                runTool(idx,obj,mv,car,function(value)
+                runTool(idx,obj,obj.move,car,function(value)
                     if value then
-                        if vehicle then
-                            placeOnCar(result,value)
-                        else points=value end
-                        applyResult(result)
+                        if vehicle then placeOnCar(obj,value) else obj.move.points=value end
+                        local saved,reason=commit()
+                        if saved then return openObjectInspector(idx) end
+                        say(reason)
                     end
-                    openObjectInspector(idx)
+                    -- Discarding the camera operation restores the unfinished
+                    -- form, leaving the mission and undo history untouched.
+                    openObjectInspector(idx,obj)
                 end)
             end
         end
@@ -833,13 +891,12 @@ local function buildObjectsTab()
                 if result.hide > 0 and result.hide < result.spawn then
                     return false, "Hide at must be 0 or at least the Spawn at objective number."
                 end
-                applyResult(result)
+                local ok,err=readResult(result)
+                if not ok then return false,err end
+                return commit()
             end,
             nil,
-            function()
-                objects[idx] = orig
-                rebuildObjectPreviews()
-            end,
+            rebuildObjectPreviews,
             L.classic and {
                 label="Free camera: edit route",run=function(result) return classicTool(result,false) end,
                 second={label="Free camera: place on vehicle",run=function(result) return classicTool(result,true) end},
@@ -858,7 +915,7 @@ local function buildObjectsTab()
     end
 
     editSelected = function(idx)
-        local obj = objects[idx]
+        local obj = O.normalize(objects[idx])
         if not obj then return say("Select a placed object first.") end
         if obj.sound then
             -- sound object: position, stage and the sound settings (shown as snd_* fields)
@@ -874,7 +931,6 @@ local function buildObjectsTab()
             end
             local draft = {spawn = obj.spawn, hide = obj.hide, name = obj.name, x = obj.x, y = obj.y, z = obj.z}
             for key, value in pairs(obj.sound) do draft["snd_" .. key] = value end
-            local before = O.normalize(obj)
             dyomOpenInspector(("Sound ID %d"):format(idx), fields, draft,
                 function(result)
                     if result.hide > 0 and result.hide < result.spawn then
@@ -887,15 +943,14 @@ local function buildObjectsTab()
                         if key:sub(1, 4) == "snd_" then obj.sound[key:sub(5)] = value else obj[key] = value end
                     end
                     obj.sound.url = url
-                    objects[idx] = O.normalize(obj) or obj
-                    writeObjectsToMission()
+                    local ok,err=saveObject(idx,obj)
+                    if not ok then return false,err end
                     fillPlacedList(idx)
                     rebuildObjectPreviews()
                 end,
                 nil,
                 function()
                     DyomMusic.stop()
-                    objects[idx] = before
                     rebuildObjectPreviews()
                 end,
                 {label = "Preview sound", run = function(result)
@@ -920,7 +975,6 @@ local function buildObjectsTab()
             end
             local draft = {spawn = obj.spawn, hide = obj.hide, name = obj.name, x = obj.x, y = obj.y, z = obj.z}
             for key, value in pairs(obj.effect) do draft["fx_" .. key] = value end
-            local before = O.normalize(obj)
             dyomOpenInspector(("Effect ID %d"):format(idx), fields, draft,
                 function(result)
                     if result.hide > 0 and result.hide < result.spawn then
@@ -929,16 +983,13 @@ local function buildObjectsTab()
                     for key, value in pairs(result) do
                         if key:sub(1, 3) == "fx_" then obj.effect[key:sub(4)] = value else obj[key] = value end
                     end
-                    objects[idx] = O.normalize(obj) or obj
-                    writeObjectsToMission()
+                    local ok,err=saveObject(idx,obj)
+                    if not ok then return false,err end
                     fillPlacedList(idx)
                     rebuildObjectPreviews()
                 end,
                 nil,
-                function()
-                    objects[idx] = before
-                    rebuildObjectPreviews()
-                end)
+                rebuildObjectPreviews)
             return
         end
         if obj.camera then
@@ -955,7 +1006,6 @@ local function buildObjectsTab()
             end
             local draft = {spawn = obj.spawn, hide = obj.hide, name = obj.name, x = obj.x, y = obj.y, z = obj.z, rz = obj.rz}
             for key, value in pairs(obj.camera) do draft["cam_" .. key] = value end
-            local before = O.normalize(obj)
             dyomOpenInspector(("Security camera ID %d"):format(idx), fields, draft,
                 function(result)
                     if result.hide > 0 and result.hide < result.spawn then
@@ -964,16 +1014,13 @@ local function buildObjectsTab()
                     for key, value in pairs(result) do
                         if key:sub(1, 4) == "cam_" then obj.camera[key:sub(5)] = value else obj[key] = value end
                     end
-                    objects[idx] = O.normalize(obj) or obj
-                    writeObjectsToMission()
+                    local ok,err=saveObject(idx,obj)
+                    if not ok then return false,err end
                     fillPlacedList(idx)
                     rebuildObjectPreviews()
                 end,
                 nil,
-                function()
-                    objects[idx] = before
-                    rebuildObjectPreviews()
-                end)
+                rebuildObjectPreviews)
             return
         end
         openObjectInspector(idx)
@@ -993,7 +1040,7 @@ local function buildObjectsTab()
             if not car then
                 return nil,"Select an available vehicle first."
             end
-            if (car.spawn or 0)>candidate.spawn then return nil,"The vehicle must spawn before or with the object." end
+            if not O.inStage(car,candidate.spawn) then return nil,"The vehicle must be available when the object appears." end
             if routeDraft.placement and routeDraft.car==candidate.car then
                 local p=routeDraft.placement
                 candidate.x,candidate.y,candidate.z=p.x,p.y,p.z
@@ -1024,7 +1071,7 @@ local function buildObjectsTab()
             else
                 draft.points=value
             end
-            itemPanel.dirty=true
+            itemPanel.externalDirty,itemPanel.dirty=true,true
         end)
     end
     local actions={
@@ -1034,14 +1081,14 @@ local function buildObjectsTab()
             if not routeDraft or L.blocked() then return end
             routeDraft.points={}
             guiSetText(itemPanel.fields.spin.control,"0")
-            itemPanel.dirty=true
+            itemPanel.externalDirty,itemPanel.dirty=true,true
         end,
         detach=function()
             if not routeDraft or L.blocked() then return end
             routeDraft.placement=nil
             guiComboBoxSetSelected(itemPanel.fields.car.control,0)
             for i=2,#attachment do guiSetText(itemPanel.fields[attachment[i]].control,"0") end
-            itemPanel.dirty=true
+            itemPanel.externalDirty,itemPanel.dirty=true,true
         end,
     }
     placedGrid = L.createRightList(objectsPage,{draft=function(id)
@@ -1114,15 +1161,10 @@ local function buildObjectsTab()
                 candidate=O.normalize(objects[id])
                 for k,v in pairs(changes) do candidate[k]=v end
             end
-            local normalized=O.normalize(candidate)
-            if not normalized then return false,"Check the object properties." end
-            local updated={unpack(objects)}
-            updated[id]=normalized
-            local encoded,reason=O.encode(updated)
-            if not encoded then return false,reason end
-            objects=updated
-            E.commit(liveMission,encoded)
-            E.recordMission()
+            local ok,reason=saveObject(id,candidate)
+            if not ok then return false,reason end
+            fillPlacedList()
+            rebuildObjectPreviews()
             return true
         end,
     })

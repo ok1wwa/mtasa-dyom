@@ -398,6 +398,129 @@ assert(not has("Teleport to Marker") and not has("Spawn Test Vehicle"),"not in M
 key("f")
 assert(not has("Co-op") and not has("Replays"))
 
+-- Leaving a destructive option cancels the first confirmation.
+Menu.openPage("mission")
+for _=1,4 do key("arrow_d") end
+local before=#calls
+key("space"); key("arrow_u"); key("arrow_d"); key("space")
+assert(#calls==before,"returning to New Mission must require a fresh confirmation")
+key("space"); assert(#calls==before+1)
+
+-- An asynchronous list refresh cannot silently retarget a file operation.
+Menu.reset()
+local missionA={key="a",name="A"}
+local missionB={key="b",name="B"}
+Menu.showFiles({missionA,missionB})
+key("space")
+Menu.showFiles({missionB,missionA})
+key("space")
+assert(calls[#calls][1]=="load" and calls[#calls][2]=="a")
+Menu.showFiles({missionA,missionB})
+key("space"); key("arrow_d"); key("arrow_d"); key("space")
+Menu.showFiles({missionB})
+assert(has("Dyom Files") and not has("Delete Mission"))
+
+-- Slot zero (brass knuckles) survives armour edits. Choosing a main weapon
+-- in an occupied equipment slot must not produce an unsaveable loadout.
+Menu.reset()
+Menu.openEquipment({armour=5,weapon=22,weapons="1,1;25,20"},function(values) equipment=values end)
+assert(has("Hand: Weapon1 (1)"))
+key("arrow_r"); key("end"); key("arrow_u"); key("space")
+assert(equipment.weapons=="1,1;25,20" and equipment.armour==10)
+M.player.weapons="1,1"
+Menu.openPage("player")
+key("arrow_d"); key("arrow_d"); key("arrow_r")
+assert(M.player.weapon==2)
+M.player.weapons=""
+key("arrow_d"); key("arrow_d"); key("space")
+for c in ("137"):gmatch(".") do emit("onClientCharacter",c) end
+key("enter")
+assert(M.player.health==137)
+
+-- An inactive "set here" control cannot overwrite previously recorded
+-- coordinates. An asynchronous list update cannot discard an inspector.
+local parallelFields={{key="taskA",label="Task",values={"Use object","Checkpoint"},default="Use object"}}
+for _,axis in ipairs({"x","y","z","interior"}) do
+    parallelFields[#parallelFields+1]={key=axis.."A",label=axis,default=5,min=0,max=100,
+        enabledBy="taskA",enabledValue="Checkpoint",checkpoint=axis=="x" and "A" or nil}
+end
+function getElementInterior() return 0 end
+Menu.openForm("Parallel",parallelFields,{},function(values) applied=values end)
+key("arrow_d"); key("space")
+Menu.showFiles({missionA})
+assert(Menu.formOpen() and has("Parallel"))
+key("end"); key("arrow_u"); key("space")
+assert(applied.xA==5)
+Menu.openForm("Parallel",parallelFields,{},function(values) applied=values end)
+key("arrow_r"); key("arrow_d"); key("space")
+key("end"); key("arrow_u"); key("space")
+assert(applied.xA==0)
+
+-- Unchanged numeric text must retain the original value's precision.
+Menu.openForm("Position",{{key="x",label="X",default=0,min=-8000,max=8000}},
+    {x=12.34567},function(values) applied=values end)
+key("space"); key("enter")
+key("end"); key("arrow_u"); key("space")
+assert(applied.x==12.34567)
+
+-- Invalid edits can be corrected in place without losing the text.
+Menu.openForm("Timer",{{key="seconds",label="Time",default=10,min=1,max=100}},
+    {},function(values) applied=values end)
+key("space")
+for c in ("12.5"):gmatch(".") do emit("onClientCharacter",c) end
+key("enter")
+assert(inputEnabled and has("12.5"))
+key("backspace"); key("backspace"); key("enter")
+assert(not inputEnabled)
+key("end"); key("arrow_u"); key("space")
+assert(applied.seconds==12)
+Menu.openForm("Input",{{key="inputMode",label="Mode",values={"Press key","Type letters"},default="Press key"},
+    {key="inputLetters",label="Letters",default="DYOM",enabledBy="inputMode",enabledValue="Type letters"}},
+    {inputLetters=""},function(values) applied=values end)
+key("end"); key("arrow_u"); key("space")
+assert(applied.inputLetters=="DYOM")
+
+-- Clearing a vehicle route is a draft change until Apply succeeds.
+local vehicle={model=411,routeRec="record",routePoints="points",drivePath="path"}
+local routeFields={{key="routeRec",hidden=true},{key="model",default=411,min=400,max=611}}
+DyomCarrec={info=function() return {shots=0,duration=10,distance=30} end}
+dyomStartVehicleRecord=noop
+local removed
+function dyomRemoveCarrecPreview(v) removed=v end
+local function clearRoute(apply)
+    Menu.openForm("Vehicle",routeFields,vehicle,apply)
+    for _=1,10 do
+        if current()=="Clear Recorded Route" then break end
+        key("arrow_d")
+    end
+    assert(current()=="Clear Recorded Route")
+    key("space")
+    assert(vehicle.routeRec=="record" and not removed,"Clear must not edit the live row")
+    assert(not has("Recorded route: 10"))
+end
+clearRoute(noop)
+key("f")
+assert(vehicle.routeRec=="record" and vehicle.drivePath=="path" and vehicle.routePoints=="points")
+local reject=true
+clearRoute(function(values)
+    if reject then return false,"Check vehicle." end
+    for k,v in pairs(values) do vehicle[k]=v end
+end)
+key("end"); key("arrow_u"); key("space")
+assert(not removed and vehicle.drivePath=="path" and Menu.formOpen())
+reject=false
+key("space")
+assert(removed==vehicle and vehicle.drivePath=="" and vehicle.routeRec=="" and vehicle.routePoints=="")
+
+-- Race recordings have their own editor command, including train courses.
+Menu.openForm("Race",D.inspector("race"),{type="race",routeRec="record"},noop)
+assert(not has("Record Route") and not has("Clear Recorded Route"))
+key("f")
+M.objectives[1]={type="race"}
+selected.objectives=1
+Menu.openPage("objectives")
+assert(has("Record Race Course"))
+
 -- mouse: hover selects, click chooses, right click goes back
 Menu.reset()
 Menu.toggleMouse(); assert(cursor)
@@ -406,6 +529,15 @@ local target
 for _,entry in ipairs(render()) do if entry.text == "Tools" then target = entry end end
 mouseAt = {200,target.y+5}
 render()
+assert(emit("onClientKey","mouse_wheel_up",true))
+now=now+59
+assert(emit("onClientKey","mouse_wheel_up",true))
+assert(current()=="Objects & Effects","wheel bursts and a stationary pointer cannot override one step")
+now=now+1
+assert(emit("onClientKey","mouse_wheel_up",true) and current()=="Pickups")
+assert(emit("onClientKey","mouse_wheel_down",true) and current()=="Objects & Effects")
+key("arrow_u"); render()
+assert(current()=="Pickups","the stationary pointer must not undo keyboard selection")
 assert(key("mouse1")); assert(has("Teleport to Objective"))
 for _,entry in ipairs(render()) do if entry.text=="Undo" then mouseAt={200,entry.y+5} end end
 render()

@@ -18,6 +18,10 @@ function setCameraMatrix(...) matrix={...} end
 function getElementInterior() return 0 end
 function getKeyState(key) return key=="d" end
 dofile("client/cutscene.lua")
+DyomTrains={recording=function() return true end}
+assert(dyomCameraBusy(),"Train recording must block other editor tools")
+DyomTrains=nil
+assert(not dyomCameraBusy())
 local render=events.onClientPreRender
 local cancelled,controls=false,true
 function cancelEvent() cancelled=true end

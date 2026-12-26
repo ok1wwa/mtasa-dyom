@@ -65,8 +65,18 @@ function getCursorPosition() return mx/sw,my/sh end
 function isMTAWindowActive() return false end
 function getCursorAlpha() return 255 end
 function setCursorAlpha(alpha) assert(alpha==255,"The editor hid the native cursor") end
-function getKeyState() return false end
-function getTickCount() return 1000 end
+local shift=false
+function getKeyState(key) return shift and key=="lshift" end
+local tick=1000
+function getTickCount() return tick end
+function getElementChildren(e) return e.children or {} end
+function getElementParent(e) return e.parent end
+function getElementType(e) return e.kind end
+function guiGetPosition(e) return e.x,e.y end
+function guiGetSize(e) return e.w,e.h end
+function guiScrollPaneGetVerticalScrollPosition(e) return e.percent end
+function guiScrollPaneSetVerticalScrollPosition(e,value) e.percent=value end
+function guiComboBoxIsOpen(e) return e.expanded end
 guiCreateMemo,guiCreateGridList=guiCreateStaticImage,guiCreateStaticImage
 function guiSetAlpha(element,alpha) element.alpha=alpha end
 guiSetProperty,guiMemoSetReadOnly=noop,noop
@@ -179,6 +189,68 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     assert(L.hoveredRow()==1)
     emit("onClientKey","mouse_wheel_down",true)
     assert(L.hoveredRow()==2)
+    for i=1,5 do
+        tick=tick+10
+        emit("onClientKey","mouse_wheel_down",true)
+    end
+    assert(L.hoveredRow()==2,"duplicate wheel events within 60 ms")
+    tick=tick+10
+    emit("onClientKey","mouse_wheel_down",true)
+    assert(L.hoveredRow()==3)
+    emit("onClientKey","mouse_wheel_up",true)
+    assert(L.hoveredRow()==2,"reverse direction immediately")
+
+    -- The right pane has long combo drop-downs. Simulate CEGUI applying
+    -- its own additional scroll both before and after the custom handler.
+    local k=L.scale
+    local field={kind="gui-combobox",x=0,y=680*k,w=320*k,h=220*k,visible=true}
+    local pane={x=407*k,y=31*k,w=376*k,h=392*k,children={field},visible=true,parent=L.actors,percent=0}
+    L.actors.parent=L.window
+    L.registerFormScrollPane(L.actors,pane)
+    point(440,145)
+    emit("onClientPreRender")
+    local function spin(up)
+        pane.percent=pane.percent+8
+        emit("onClientKey",up and "mouse_wheel_up" or "mouse_wheel_down",true)
+        pane.percent=pane.percent+8
+        emit("onClientPreRender")
+        return pane.percent*508/100
+    end
+    assert(math.abs(spin()-14)<0.001)
+    tick=tick+10
+    assert(math.abs(spin()-14)<0.001)
+    tick=tick+65
+    assert(math.abs(spin()-28)<0.001)
+    assert(math.abs(spin(true)-19)<0.001)
+    for i=1,35 do tick=tick+70; spin() end
+    assert(math.abs(pane.percent*508/100-313)<0.001,"stop at the last visible field")
+    pane.percent=23
+    emit("onClientPreRender")
+    assert(pane.percent==23,"the wheel must not override a manual scrollbar drag")
+    field.expanded=true
+    emit("onClientKey","mouse_wheel_up",true)
+    emit("onClientPreRender")
+    assert(pane.percent==23,"a combo handles its own scrolling")
+    field.expanded=false
+    -- Several hardware events can arrive between two slow render frames.
+    -- They must share a single baseline and must never leak to a new row.
+    pane.percent=0
+    tick=tick+70
+    emit("onClientPreRender")
+    for i=1,6 do
+        pane.percent=pane.percent+8
+        emit("onClientKey","mouse_wheel_down",true)
+        tick=tick+5
+    end
+    emit("onClientPreRender")
+    assert(math.abs(pane.percent*508/100-14)<0.001)
+    tick=tick+70
+    emit("onClientKey","mouse_wheel_down",true)
+    L.selectRows(L.actors,{4},4)
+    pane.percent=0
+    emit("onClientPreRender")
+    assert(pane.percent==0)
+    point(40,117)
     L.filterRows(L.actors,{4,15,28},true)
     assert(L.hoveredRow()==4)
     L.selectAllVisible(L.actors,4)
@@ -204,6 +276,20 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     emit("onClientRender")
     assert(L.hoveredRow()==2 and objectives.selected==1)
     assert(clicks == 1, "one click for row selection")
+    -- A blocked change must not move the start of the next Shift selection.
+    L.beforeSelectRows=function() return false end
+    assert(not L.moveRowSelection("arrow_d"))
+    point(40,162)
+    emit("onClientClick","left","down")
+    emit("onClientClick","left","up")
+    assert(objectives.selected==1 and L.hoveredRow()==3)
+    L.beforeSelectRows=nil
+    shift=true
+    point(40,117)
+    emit("onClientClick","left","down")
+    emit("onClientClick","left","up")
+    shift=false
+    assert(table.concat(L.rowSelection(L.objectives),",")=="1,2")
     L.setVisible(false)
     assert(not L.covers(L.window.x+5,L.window.y+5,1,1))
 end

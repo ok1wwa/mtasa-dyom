@@ -401,6 +401,27 @@ Nowe cele i kooperacja
   wznowić od ostatniego punktu, T, aby zacząć od początku, lub N, aby wyjść.
   Bez punktu wznowienia R uruchamia misję od początku.
 
+Przewijanie i edycja misji
+- W Modern ustaw kursor nad listą, żeby przewinąć ją o jeden wiersz.
+  Prawy panel właściwości przesuwa się o 14 pikseli przed skalowaniem,
+  a przy końcu i początku formularza o 9. Dłuższy odcinek możesz pokonać,
+  przeciągając suwak. Jeśli lista rozwijana jest otwarta, kółko obsługuje ją.
+- W Classic kółko zmienia zaznaczoną pozycję. W obu stylach edytor pomija
+  powtórzenia w tym samym kierunku przez 60 ms. Możesz od razu przewinąć
+  w przeciwną stronę.
+- Przed zapisem, testem i zmianą misji zatwierdź lub anuluj zmiany w panelu
+  aktora, pojazdu, przedmiotu lub obiektu. Gdy wpisujesz tekst, Delete
+  i skróty schowka działają w polu tekstowym. Po wyjściu z pola Ctrl+Z
+  cofa zmianę w misji, a Ctrl+Y ją ponawia.
+- Przyciski Up i Down oraz przeciąganie celów aktualizują numery etapów,
+  w tym moment wyciszenia i wznowienia muzyki. Gdy aktor miałby zniknąć
+  przed wykonaniem kroku sekwencji, najpierw popraw numery etapów.
+- Nowy cel wyścigu pojawia się po nagraniu trasy. Możesz przerwać nagranie
+  bez dodawania celu. Aby zastąpić nagranie ręcznie ustawionymi punktami,
+  wyczyść trasę w szczegółach celu i zatwierdź zmianę.
+- Polecenie /dyomdraft wyświetla do pięciu ostatnich poprawnych szkiców.
+  Wpisz /dyomdraft 1, aby otworzyć najnowszy szkic jako kopię.
+
 Obiekty
 - Lista umieszczonych obiektów po lewej i katalog modeli po prawej
   przewijają się niezależnie.
@@ -653,7 +674,7 @@ Animacje i wygląd
   Prawy przycisk myszy lub Full body pokazuje całą sylwetkę. Reset view
   ustawia postać przodem bez zmiany przybliżenia.
 - Po wybraniu Walking style postać przez dwie sekundy chodzi w miejscu.
-  Reset appearence przywraca domyślną sylwetkę, ubrania i styl chodu CJ-a.
+  Reset appearance przywraca domyślną sylwetkę, ubrania i styl chodu CJ-a.
 - Player → Skills pozwala zmieniać kondycję i poziomy umiejętności.
   Wybierz Manual, aby użyć suwaka lub wpisać dokładną wartość od 0 do 1000.
 - W Vehicles → Edit selected można wybrać podstawowy i dodatkowy kolor.

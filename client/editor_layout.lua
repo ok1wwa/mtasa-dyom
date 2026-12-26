@@ -34,6 +34,13 @@ guiSetProperty(clickShield,"AlwaysOnTop","True")
 local settings
 local formInsets = {}
 local formScrollPanes = {}
+local wheel = {}
+local function wheelStep(target,up)
+    local now=getTickCount()
+    if wheel.target==target and wheel.up==up and (now-wheel.at)%4294967296<60 then return false end
+    wheel.target,wheel.up,wheel.at=target,up,now
+    return true
+end
 local iconAssets = {
     armour="client/ui/armour.png", weapon="client/ui/rifle.png",
 }
@@ -74,6 +81,7 @@ function L.setClassic(on)
     on = on and true or false
     if on == L.classic then return end
     L.classic = on
+    wheel = {}
     L.closeRowMenu()
     lastClick = nil
     if on then
@@ -90,6 +98,7 @@ end
 
 function L.setVisible(visible)
     if not visible then
+        wheel = {}
         L.closeRowMenu()
         lastClick = nil
         if DyomPlayerPreview then DyomPlayerPreview.interrupt() end
@@ -170,6 +179,7 @@ function L.selectPage(page)
     L.closeRowMenu()
     lastClick = nil
     if selected == L.player and page ~= selected and DyomPlayerPreview then DyomPlayerPreview.interrupt() end
+    if selected ~= page then wheel = {} end
     selected = page
     for _,tab in ipairs(tabs) do
         guiSetVisible(tab.page,tab.page==selected)
@@ -331,6 +341,7 @@ function L.filterRows(page,ids,reset)
         for i,id in ipairs(ids) do paper.index[id]=i end
     end
     if reset then
+        wheel = {}
         paper.offset,paper.anchor,lastClick = 0,nil,nil
         L.selectRows(page,{})
     end
@@ -406,6 +417,7 @@ function L.selectRows(page,rows,primary,reveal)
     end
     for _,id in ipairs(rows) do paper.multi[id] = true end
     primary = primary or rows[#rows]
+    if paper.primary~=primary and page==selected and wheel.pane then wheel={} end
     paper.primary = primary
     guiGridListSetSelectedItem(paper.grid,primary and primary-1 or -1,primary and 1 or -1)
     if paper.select then paper.select(primary and primary-1 or -1) end
@@ -426,6 +438,7 @@ function L.restoreRows(page)
 end
 
 function L.resetRightLists()
+    wheel = {}
     for page,paper in pairs(rightLists) do
         paper.offset,paper.anchor = 0,nil
         L.selectRows(page,{})
@@ -457,19 +470,19 @@ clickRow = function(paper,row,button,mx,my)
     if button == "right" then
         lastClick = nil
         if not containsRow then
-            paper.anchor = row
             if not L.selectRows(selected,{row}) then return end
+            paper.anchor = row
         end
         openRowMenu(row,mx,my)
         return
     end
     local now = getTickCount()
-    if getKeyState("lctrl") then
+    if (getKeyState("lctrl") or getKeyState("rctrl")) and not getKeyState("ralt") then
         if containsRow then
             for i,id in ipairs(current) do if id == row then table.remove(current,i); break end end
         else current[#current+1] = row end
-        paper.anchor = row
         if not L.selectRows(selected,current,not containsRow and row or nil) then return end
+        paper.anchor = row
     elseif (getKeyState("lshift") or getKeyState("rshift")) and paper.anchor then
         local range = {}
         local anchor = math.min(paper.anchor,guiGridListGetRowCount(paper.grid))
@@ -478,8 +491,8 @@ clickRow = function(paper,row,button,mx,my)
         end
         if not L.selectRows(selected,range,row) then return end
     else
-        paper.anchor = row
         if not L.selectRows(selected,{row}) then return end
+        paper.anchor = row
         if lastClick and lastClick.page == selected and lastClick.row == row and now-lastClick.tick <= 350
             and math.abs(lastClick.x-mx) <= 7 and math.abs(lastClick.y-my) <= 7 then
             lastClick = nil
@@ -501,8 +514,8 @@ function L.moveRowSelection(key)
     local target = key == "home" and 1 or key == "end" and count
         or math.max(1,math.min(count,primary+(key=="arrow_u" and -1 or 1)))
     if paper.ids then target=paper.ids[target] end
+    if not L.selectRows(selected,{target},target,true) then return false end
     paper.anchor = target
-    L.selectRows(selected,{target},target,true)
     return true
 end
 
@@ -1030,29 +1043,47 @@ function L.scrollStep(position,range,limit,up)
     if range<=0 then return 0 end
     local offset=math.min(limit,position*range/100)
     local remaining=up and offset or limit-offset
-    local step=math.min(remaining,remaining<=48*scale and 12*scale or 26*scale)
+    local step=math.min(remaining,remaining<=32*scale and 9*scale or 14*scale)
     return math.max(0,math.min(100,100*(offset+(up and -step or step))/range))
 end
 
-addEventHandler("onClientKey",root,function(key,down)
-    if not down or popup or L.classic or (key~="mouse_wheel_up" and key~="mouse_wheel_down")
-        or not guiGetVisible(L.window) or (L.blocked and L.blocked()) then return end
-    local mx,my=cursor()
-    local paper=paperAt(mx,my)
-    if paper then
-        local limit=paperScroll(paper)
-        paper.offset=math.max(0,math.min(limit,paper.offset+(key=="mouse_wheel_up" and -1 or 1)))
-        cancelEvent()
+-- A native CEGUI pane can also move for the same wheel input. Use the
+-- previous frame as the starting point and commit a single target before
+-- drawing. Without a wheel event, scrollbar drags and arrow clicks win.
+addEventHandler("onClientPreRender",root,function()
+    local pane=formScrollPanes[selected]
+    if not pane or L.classic or not guiGetVisible(L.window) or not guiGetVisible(pane) then
+        wheel.pane,wheel.position,wheel.pending=nil,nil,nil
         return
     end
+    if wheel.pane==pane and wheel.pending and not getKeyState("mouse1") then
+        guiScrollPaneSetVerticalScrollPosition(pane,wheel.pending)
+    end
+    wheel.pane,wheel.position,wheel.pending=pane,guiScrollPaneGetVerticalScrollPosition(pane) or 0,nil
+end)
+
+addEventHandler("onClientKey",root,function(key,down)
+    if not down or popup or L.classic or isMTAWindowActive() or (key~="mouse_wheel_up" and key~="mouse_wheel_down")
+        or not guiGetVisible(L.window) or (L.blocked and L.blocked()) then return end
+    local mx,my=cursor()
+    if not mx then return end
+    local up=key=="mouse_wheel_up"
     local pane=formScrollPanes[selected]
-    if not pane or not guiGetVisible(pane) or not isCursorShowing() then return end
-    -- Let an open combo box handle the wheel itself.
-    if guiComboBoxIsOpen then
+    -- An expanded combo may cover another control or the edge of a list.
+    if pane and guiGetVisible(pane) and guiComboBoxIsOpen then
         for _,child in ipairs(getElementChildren(pane)) do
             if getElementType(child)=="gui-combobox" and guiComboBoxIsOpen(child) then return end
         end
     end
+    local paper=paperAt(mx,my)
+    if paper then
+        cancelEvent()
+        if not wheelStep(paper,up) then return end
+        local limit=paperScroll(paper)
+        paper.offset=math.max(0,math.min(limit,paper.offset+(up and -1 or 1)))
+        return
+    end
+    if not pane or not guiGetVisible(pane) then return end
     local x,y=0,0
     local element=pane
     while element and element~=root do
@@ -1065,13 +1096,15 @@ addEventHandler("onClientKey",root,function(key,down)
     local width,height=guiGetSize(pane,false)
     local cx,cy=getCursorPosition()
     if cx and cx*sw>=x and cx*sw<x+width and cy*sh>=y and cy*sh<y+height then
-        local position=guiScrollPaneGetVerticalScrollPosition(pane) or 0
-        local extent,content=formExtent(pane,height)
-        if extent>height then
-            local nextPosition=L.scrollStep(position,extent-height,content-height,key=="mouse_wheel_up")
-            guiScrollPaneSetVerticalScrollPosition(pane,nextPosition)
-        end
         cancelEvent()
+        local position=wheel.pane==pane and (wheel.pending or wheel.position)
+            or guiScrollPaneGetVerticalScrollPosition(pane) or 0
+        wheel.pane=pane
+        if wheelStep(pane,up) then
+            local extent,content=formExtent(pane,height)
+            position=L.scrollStep(position,extent-height,content-height,up)
+        end
+        wheel.pending=position
     end
 end)
 

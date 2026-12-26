@@ -115,6 +115,8 @@ local function updateGhost(dt)
     local obj = state.obj
     if #list < 2 then
         setElementPosition(el,list[1][1],list[1][2],list[1][3])
+        state.clock = state.clock+dt
+        setElementRotation(el,obj.rx or 0,obj.ry or 0,((obj.rz or 0)+(state.move.spin or 0)*state.clock)%360)
         return
     end
     state.clock = state.clock+dt
@@ -264,7 +266,9 @@ local function onKey(key,f)
     elseif key == "t" then
         local index = pointNearAim(f)
         if #pressed.points >= (state and state.maxPoints or O.MAX_ROUTE_POINTS) then say("Route point limit reached."); return true end
-        table.insert(pressed.points,(index or #pressed.points)+1,aimPoint(f))
+        local at = (index or #pressed.points)+1
+        table.insert(pressed.points,at,aimPoint(f))
+        if pressed.grab and pressed.grab >= at then pressed.grab=pressed.grab+1 end
         pressed.clock = 0
         return true
     elseif key == "r" then
@@ -303,9 +307,16 @@ local function onKey(key,f)
     end
 end
 
+-- Moving a waypoint changes only its position. Its explicit rotation must
+-- survive both the live drag and the final click.
+local function moveGrabbedPoint(f)
+    local p,at = state.points[state.grab],aimPoint(f)
+    p[1],p[2],p[3] = at[1],at[2],at[3]
+end
+
 local function onClick(f)
     if state.grab then
-        state.points[state.grab] = aimPoint(f)
+        moveGrabbedPoint(f)
         state.grab = nil
         state.clock = 0
         return
@@ -316,7 +327,7 @@ local function onClick(f)
 end
 
 local function onFrame(f,dt)
-    if state.grab and state.points[state.grab] then state.points[state.grab] = aimPoint(f) end
+    if state.grab and state.points[state.grab] then moveGrabbedPoint(f) end
     updateGhost(dt)
 end
 
@@ -327,7 +338,9 @@ end
 function R.start(obj,points,move,onDone,options)
     if state then return false end
     options = options or {}
-    state = {obj=obj,points={},move=move or {},dist=12,surface=false,lift=0.3,ghostOn=true,clock=0,axis=3,
+    local draft = {}
+    for key,value in pairs(move or {}) do draft[key]=value end
+    state = {obj=obj,points={},move=draft,dist=12,surface=false,lift=0.3,ghostOn=true,clock=0,axis=3,
         vehicle=options.vehicle,boat=options.boat,builder=options.builder,maxPoints=options.maxPoints}
     for i,p in ipairs(points or {}) do state.points[i] = {p[1],p[2],p[3],p[4],p[5],p[6]} end
     local frame = {obj.x,obj.y-10,obj.z+5,obj.x,obj.y,obj.z}

@@ -229,3 +229,39 @@ assert(gap.slider.visible and panel.read().followDistance==8.25 and not panel.di
 fire(panel.groups[4].header,"onClientGUIClick","left","up")
 assert(not gap.slider.visible and not gap.control.visible)
 print("Driver distance slider, manual input and saved draft passed.")
+
+-- A picker may close after a different row or a restored draft has loaded.
+panel.load(actor)
+fire(panel.groups[5].extra,"onClientGUIClick","left","up")
+panel.load(escort)
+picker.onPick("DANCING","dance_loop")
+assert(not panel.dirty and panel.read().anim==escort.anim)
+local skinPick
+DyomAssetPreview={browseActorSkins=function(_,choose) skinPick=choose end}
+fire(panel.fields.model.extra,"onClientGUIClick","left","up")
+panel.load(actor)
+skinPick({model=22})
+assert(not panel.dirty and panel.read().model==actor.model)
+
+-- Invalid behaviour and action stages should fail at Apply.
+actor.actions={{objective=0}}
+panel.load(actor)
+local group=panel.fields.group.control
+guiComboBoxSetSelected(group,3)
+fire(group,"onClientGUIComboBoxAccepted")
+local changed,why=panel.read()
+assert(not changed and why:lower():find("behaviour"))
+guiComboBoxSetSelected(group,0)
+fire(group,"onClientGUIComboBoxAccepted")
+assert(panel.read())
+guiComboBoxSetSelected(panel.fields.survive.control,0)
+guiComboBoxSetSelected(panel.fields.hide.control,1)
+guiComboBoxSetSelected(panel.fields.actionStart.control,2)
+changed,why=panel.read()
+assert(not changed and why:lower():find("sequence"))
+guiComboBoxSetSelected(panel.fields.actionStart.control,0)
+assert(panel.read())
+actor.actions[1].objective=2
+changed,why=panel.read()
+assert(not changed and why:lower():find("step 1"))
+print("Actor draft ownership and stage/behaviour guards passed.")

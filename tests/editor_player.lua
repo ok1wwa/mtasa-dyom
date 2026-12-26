@@ -47,7 +47,7 @@ local stage,releases=nil,0
 local ped,camera,clock,mx,my,cancelled=nil,nil,0,0,0,0
 function cancelEvent() cancelled=cancelled+1 end
 function setCameraMatrix(x,y,z,tx,ty,tz,roll,fov)
-    assert(x==tx and z==tz and y<ty)
+    assert(x==tx and (stage.level and z==tz or not stage.level and z>tz) and y<ty)
     camera={x=x,y=y,z=z,zoom=math.tan(math.rad(25))/math.tan(math.rad(fov/2))}
 end
 setCameraInterior,setElementRotation,dxDrawRectangle=noop,noop,noop
@@ -82,7 +82,7 @@ dofile("client/editor_asset_preview.lua")
 local catalogue=DyomAssetPreview
 DyomAssetPreview={
     prepareStage=function(c,viewport,yaw)
-        c.stage={yaw=yaw,distance=4,x=0,y=0,z=1000,centerZ=0}
+        c.stage={yaw=yaw,zoom=1,distance=4,x=0,y=0,z=1000,centerZ=0}
         c.target,c.camera,c.interior=worldTarget,{},0
         stage=c.stage
     end,
@@ -265,7 +265,7 @@ assert(not ped.clip and close(camera.y,startY))
 sliders[2].change(1000)
 showWalk(3)
 local old=ped
-buttons["Reset appearence"].click()
+buttons["Reset appearance"].click()
 for i=1,5 do frame() end
 assert(ped~=old and not ped.clip and p.walk==0 and walk.selected==0 and p.fat==0 and p.muscle==0 and p.clothes==DyomOptions.defaultCJ)
 p.clothes="16,moto,moto"
@@ -290,7 +290,7 @@ p.skin=23
 panel.load()
 preview()
 assert(not item.enabled and item.alpha<1 and not sliders[1].edit.enabled and not sliders[2].edit.enabled)
-assert(not buttons["Next  >"].enabled and not buttons["Reset appearence"].enabled)
+assert(not buttons["Next  >"].enabled and not buttons["Reset appearance"].enabled)
 local before=ped
 frame()
 frame()
@@ -365,3 +365,20 @@ assert(edits[1].text=="83" and sliders[2].edit.text=="880" and not sliders[4].ed
 buttons.General.click()
 assert(panel.equipped.visible and not sliders[4].edit.visible)
 print("Player layout, camera handoff, cached picking, zoom, walk previews, resets and CJ restrictions passed.")
+
+-- Alt-tab while the animation browser is open. The old preview ped is
+-- destroyed. The new ped must start the same clip without another click.
+function setPedAnimation(e,block,clip,time)
+    assert(block=="DANCING" and clip=="dance_loop" and time==-1)
+    e.clip=clip
+    return true
+end
+V.animation(23,"DANCING","dance_loop")
+for i=1,8 do frame() end
+assert(ped.clip=="dance_loop")
+local first=ped
+fire(root,"onClientRestore",true)
+for i=1,8 do frame() end
+assert(ped~=first and ped.clip=="dance_loop","Rebuilt animation preview must resume the selected clip")
+V.stopAnimation()
+print("Actor animation survives camera restoration.")

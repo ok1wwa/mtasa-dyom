@@ -282,6 +282,7 @@ function dyomShotReady(objective)
 end
 
 function dyomCameraBusy()
+    if DyomTrains and DyomTrains.recording and DyomTrains.recording() then return true end
     if DyomReplay and DyomReplay.playing then return true end
     return cut ~= nil or free ~= nil
 end

@@ -129,6 +129,71 @@ assert(not W.splice(m,"objects",1,{object()},{}))
 assert(#m.objects == 1)
 O.MAX_STRING_LEN=savedLimit
 
+-- Music gates and copied rows refer to objective IDs as well. A failed
+-- reorder must leave the entire mission and the clipboard untouched.
+m=mission()
+m.objectives={{type="message"},{type="wait"},{type="checkpoint"}}
+local settings={musicMuteFrom=1,musicMuteTo=3}
+m.settings={settings}
+clipboard={group="peds",rows={{spawn=1,actions={{objective=3}}}}}
+local order,reason,payload,nextClipboard=W.reorder(m,"objectives",{2,1,3},clipboard)
+assert(order and payload and nextClipboard,reason)
+assert(settings.musicMuteFrom==2 and settings.musicMuteTo==3)
+assert(nextClipboard~=clipboard and nextClipboard.rows[1].spawn==2 and clipboard.rows[1].spawn==1)
+local first=m.objectives[1]
+for _,invalid in ipairs({{}, {1,1,3}, {1,2,4}, {1,2}, {1,2.5,3}, {1,2,"3"}, {1,nil,3}, {1,2,3,[0]=4}}) do
+    assert(not W.reorder(m,"objectives",invalid))
+    assert(#m.objectives==3 and m.objectives[1]==first and settings.musicMuteFrom==2)
+end
+assert(not W.reorder(m,"objectives",nil))
+order,reason=W.reorder(m,"objectives",{3,2,1},nextClipboard)
+assert(not order and reason:find("Mission audio"))
+assert(m.objectives[1]==first and settings.musicMuteFrom==2 and settings.musicMuteTo==3)
+assert(not W.splice(m,"objectives",2,{}, {[2]=true}))
+assert(not W.splice(m,"objectives",3,{}, {[3]=true}))
+assert(W.splice(m,"objectives",2,{{type="wait"}},{}))
+assert(settings.musicMuteFrom==3 and settings.musicMuteTo==4)
+settings.musicMuteTo=0
+assert(W.reorder(m,"objectives",{3,2,4,1}))
+assert(settings.musicMuteFrom==1 and settings.musicMuteTo==0)
+assert(W.splice(m,"objectives",3,{}, {[3]=true}))
+settings.musicMuteFrom=0
+assert(W.splice(m,"objectives",1,{}, {[1]=true}))
+assert(settings.musicMuteFrom==0 and settings.musicMuteTo==0)
+
+-- An internal link is a clipboard slot. Only external links follow a drag.
+m=mission()
+m.vehicles={{model=515},{model=411},{model=584,trailerAttach=1}}
+clipboard={group="vehicles",rows={{model=584,trailerAttach=1},{model=584,trailerAttach=0}},links={[2]=1}}
+order,reason,payload,nextClipboard=W.reorder(m,"vehicles",{2,3,1},clipboard)
+assert(order and payload and nextClipboard.rows[1].trailerAttach==3,reason)
+assert(nextClipboard.links[2]==1 and nextClipboard.rows[2].trailerAttach==0)
+assert(clipboard.rows[1].trailerAttach==1 and m.vehicles[2].trailerAttach==3)
+
+-- Moving actor IDs across a decimal boundary can expand a list beyond
+-- its schema limit. Keep the original selection or save the complete list.
+m=mission()
+local names,reverse={},{}
+for i=1,100 do m.peds[i]={name="Actor "..i}; reverse[i]=101-i end
+for i=1,43 do names[i]=i end
+local actors=table.concat(names,",")
+assert(#actors==119)
+m.objectives={{type="kill",actors=actors,target=0}}
+order,reason=W.reorder(m,"peds",reverse)
+local limit
+for _,field in ipairs(DyomOptions.objective("kill")) do if field.key=="actors" then limit=field.length end end
+if limit<129 then
+    assert(not order and reason:find("list"))
+    assert(m.peds[1].name=="Actor 1" and m.objectives[1].actors==actors)
+    clipboard={group="objectives",cut=true,rows=m.objectives}
+    m.objectives={}
+    order,reason=W.reorder(m,"peds",reverse,clipboard)
+    assert(not order and reason:find("Clipboard") and clipboard.rows[1].actors==actors)
+    assert(m.peds[1].name=="Actor 1")
+else
+    assert(order and #DyomOptions.ids(m.objectives[1].actors,100)==43)
+end
+
 print("Mission workflow reference and transaction checks passed.")
 
 
@@ -199,6 +264,22 @@ assert(W.checkObjectiveTargets(m,{type="checkpoint",pickups=""},4))
 assert(W.checkObjectiveTargets(m,{type="kill",target=9,actors="2,1"},4))
 assert(W.checkObjectiveTargets(m,{type="gunner",gunnerAnchor="ground",target=9},4))
 assert(not W.checkObjectiveTargets(m,{type="parallel",taskA="Destroy object",refA=1,taskB="Enter vehicle",refB=1},4))
+m.objects[3]={name="Effect",effect={},breakable=true}
+m.objects[4]={name="Camera",camera={}}
+m.objects[5]={name="Speaker",sound={}}
+local objectChoice=choices("touchObject",{target=4}).target
+assert(#objectChoice.values==3 and objectChoice.optionLabel(4)=="4: Unavailable")
+assert(not objectChoice.optionLabel(3) and not objectChoice.optionLabel(5))
+local parallel=choices("parallel",{taskA="Destroy object",refA=2})
+assert(#parallel.refA.values==1 and parallel.refA.values[1]==2)
+assert(not W.checkObjectiveTargets(m,{type="photoObject",target=4},4))
+assert(not W.checkObjectiveTargets(m,{type="parallel",taskA="Destroy object",refA=3},4))
+m.objects[2].car=2
+m.vehicles[2].hide=3
+assert(not W.checkObjectiveTargets(m,{type="touchObject",target=2},4))
+assert(W.checkObjectiveTargets(m,{type="touchObject",target=2},3))
+m.objects[2].spawn=3
+assert(not W.checkObjectiveTargets(m,{type="parallel",taskA="Use object",refA=2},2))
 print("Objective target lists, task changes, unavailable references and multiple selections passed.")
 
 -- Adding and moving vehicles use the same crosshair placement preview.
@@ -239,3 +320,33 @@ assert(actor.actionStart==2 and actor.actions[1].objective==2)
 assert(not W.splice(m,"objectives",1,{}, {[2]=true}))
 assert(W.splice(m,"objectives",1,{}, {[1]=true}))
 assert(actor.actionStart==1 and actor.actions[1].objective==1)
+
+-- Bounds must remain ordered even when drag or the move buttons swap stages.
+m=mission()
+m.objectives={{type="wait"},{type="wait"},{type="wait"}}
+local original=m.objectives[1]
+for _,row in ipairs({
+    {spawn=1,hide=3}, {spawn=1,survive=2}, {survive=1,hide=2},
+    {actionStart=1,hide=2}, {actions={{objective=1}},hide=2},
+}) do
+    m.peds={row}
+    local result,err=W.reorder(m,"objectives",{3,2,1})
+    assert(not result and err:find("Actor") and m.objectives[1]==original)
+end
+
+-- Releasing the player needs no specific vehicle, even if the original
+-- attachment disappeared before this stage. Mount and attach still need it.
+for _,o in ipairs({
+    {type="glue",glueAction="detach",target=1},
+    {type="gunner",gunnerAction="dismount",gunnerAnchor="vehicle",target=1}
+}) do
+    m=mission()
+    m.objectives={o}
+    m.vehicles={{model=400}}
+    assert(W.splice(m,"vehicles",1,{}, {[1]=true}))
+    assert(W.checkObjectiveTargets(m,o,1))
+    assert(DyomOptions.checkMission(m))
+    if o.type=="glue" then o.glueAction="attach" else o.gunnerAction="mount" end
+    assert(not W.checkObjectiveTargets(m,o,1) and not DyomOptions.checkMission(m))
+end
+print("Stage ranges and release objectives passed.")

@@ -29,6 +29,14 @@ Start with a short walk to a checkpoint. This example uses the Modern menu and d
 
 To extend the route, add another checkpoint and use **Up** or **Down** to reorder objectives. Use **Play from selected objective** to test a later step. The test rebuilds persistent prerequisites, including mission items and vehicle locks. It skips earlier combat and animations.
 
+### Editing lists and properties
+
+In Modern, point at the list to move one row per wheel step. Point at the properties on the right to move the form in smaller steps. The form slows near the top and bottom. Drag the scrollbar for long jumps. When a drop-down is open, close it before scrolling the form. In Classic, the wheel moves the menu selection.
+
+Use **Apply changes** or **Cancel** on the active panel before saving, testing or changing missions. While typing, Delete and clipboard shortcuts act on the text. To copy a row, leave the text field, hover over the list and press **Ctrl+C**. Point at the destination row and press **Ctrl+V** to paste below it. **Ctrl+Z** and **Ctrl+Y** undo and redo changes. Use `/dyomdraft` to list the five latest readable local drafts and `/dyomdraft 1` to restore the newest as a copy.
+
+Dragging objectives and using **Up** or **Down** both update stage references and music timing. If a move would hide an actor before a sequence step or resume music before it stops, adjust the corresponding stages first.
+
 ### Customize the ending
 
 In **Mission**, use **Mission Passed** and **Mission Failed** below the description. Each message can contain up to three lines and 180 characters, including colour codes. Try `#65DA86Cargo delivered~s~` or `~r~The convoy escaped`. Click **Preview** to check the title and message for three seconds. In the classic menu, open **Settings** and use `~n~` for line breaks.
@@ -139,13 +147,15 @@ In an editor mission, **Enter vehicle** requires a confirmed driver. An actor as
 
 Copy a towing vehicle and its trailers together to keep them attached to the copies. This also works for trains. If you duplicate a trailer alone while its hitch is occupied, the copy starts detached.
 
+For a new race, finish recording the course to insert the objective. Cancelling the recorder leaves the list unchanged. To replace a recorded vehicle route with manual waypoints, clear the route in the objective details and apply the change first. For a train or tram, record a ride before choosing **Recorded ride**.
+
 Race checkpoints follow the recorded route at the chosen spacing. The course can span up to 4,096 spacing intervals per lap. For a longer recording, increase the checkpoint spacing. Leave the finish area before crossing it again to complete another lap.
 
 After a failure, the host presses **R** to resume from the last checkpoint, **T** to restart from the beginning or **N** to leave. Without a checkpoint, **R** restarts the mission. When payouts are enabled, each remaining participant receives the full approved reward.
 
 ## Verification
 
-Run the Lua 5.1 tests from the project root with `for t in tests/*.lua; do lua5.1 "$t" || exit 1; done`. The tests simulate MTA. Before deploying, connect two real clients with `debugscript 3`, check registration and login, switch panorama, test simultaneous editors at the same location, play and retry an F3 test, invite a partner and reconnect as the guest. Check camera, cursor, character visibility and return location after leaving each mode.
+Run the Lua 5.1 tests from the project root with `for t in tests/*.lua; do lua5.1 "$t" || exit 1; done`. The tests simulate MTA. Before deploying, connect two real clients with `debugscript 3`, check registration and login, scroll a long actor form in both directions, open a drop-down, drag the scrollbar, switch panorama, test simultaneous editors at the same location, play and retry an F3 test, invite a partner and reconnect as the guest. Check camera, cursor, character visibility and return location after leaving each mode.
 
 The binary fixtures in `tests/legacy_vehicles.lua` run without external missions. For the three sample-based tests, set `DYOM_SAMPLES` to a directory containing the original `DYOM1.dat`, `DYOM2.dat`, `DYOM3.dat` and `DYOM5.dat`. Run `tests/lua51_limits.lua` with Lua 5.3 to check the Lua 5.1 compiler limits.
 

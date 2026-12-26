@@ -21,7 +21,7 @@ local typing, pendingEnter
 local notice,noticeUntil = nil,0
 local mouse = false
 local cursorForced = false
-local hovered, hoverArea
+local hovered, hoverArea, lastMouseX, lastMouseY
 local files = {}
 local putAfterSelected = true
 local confirmKey, confirmUntil = nil,0
@@ -51,9 +51,13 @@ local function short(text,limit)
     return text
 end
 -- a second SPACE within a few seconds confirms (New Mission, Delete Mission)
+local function cancelConfirmation()
+    if confirmKey then notice,confirmKey = nil,nil end
+end
+
 local function confirmed(key,question)
     if confirmKey == key and getTickCount() < confirmUntil then
-        confirmKey = nil
+        cancelConfirmation()
         return true
     end
     confirmKey,confirmUntil = key,getTickCount()+4000
@@ -102,10 +106,11 @@ local function stopTyping()
 end
 
 function Menu.reset()
-    pendingEnter = nil
+    pendingEnter,hovered,hoverArea = nil,nil,nil
+    cancelConfirmation()
     stopTyping()
     for i = #stack,2,-1 do stack[i] = nil end
-    if stack[1] then stack[1].index = 1 end
+    if stack[1] then stack[1].index,stack[1].offset,stack[1].page = 1,0,nil end
 end
 
 -------------------------------------------------------------------------------
@@ -113,10 +118,13 @@ end
 -------------------------------------------------------------------------------
 -- pages are rebuilt a few times a second and after every action (item texts update every frame)
 local function invalidate()
+    hovered = nil
     for _,entry in ipairs(stack) do entry.page = nil end
 end
 
 local function push(build,extra)
+    cancelConfirmation()
+    hovered = nil
     local entry = {build=build,index=1,offset=0}
     for key,value in pairs(extra or {}) do entry[key] = value end
     -- pages opened from a form belong to it and close with it
@@ -164,6 +172,7 @@ function Menu.formDone()
 end
 
 local function back()
+    cancelConfirmation()
     if typing then stopTyping(); return end
     local top = stack[#stack]
     if #stack <= 1 then
@@ -194,10 +203,12 @@ end
 
 local function finishTyping()
     local state = typing
-    stopTyping()
-    if not state or (state.fresh and state.text == "") then return end
+    -- The displayed number may be rounded. Accepting it unchanged must
+    -- keep the full stored value. A rejected edit stays open for correction.
+    if not state or state.fresh then return stopTyping() end
     local ok,reason = state.commit(state.text)
-    if ok == false then toast(reason or "That value is not allowed.") end
+    if ok == false then return toast(reason or "That value is not allowed.") end
+    if typing == state then stopTyping() end
     invalidate()
 end
 
@@ -368,13 +379,22 @@ end
 
 local weaponIds = D.weaponIds
 
-local function characterWeapon(label,character,change,min)
+local function characterWeapon(label,character,change,min,occupied)
     local list=weaponIds(min or 0)
     local names={}
     for _,row in ipairs(DyomMissionModels.rows("weapons")) do
         if not row.error then
             list[#list+1]=row.id
             names[row.id]=weaponLabel(row.weapon).." / "..row.name
+        end
+    end
+    -- The primary weapon cannot occupy an equipment slot. Keep both
+    -- arrows and the full catalogue on the same set of choices.
+    if occupied then
+        for i=#list,1,-1 do
+            local _,base=D.weaponVariant(list[i])
+            local weapon=base or list[i]
+            if weapon~=0 and occupied[getSlotFromWeapon(weapon)] then table.remove(list,i) end
         end
     end
     local function get() return character.customWeapon or character.weapon or 0 end
@@ -644,7 +664,7 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     Menu.show()
     local hasCarrec,isVehicleRow,isRouteObj = false,false,false
     for _,field in ipairs(fields) do
-        if field.key == "routeRec" then hasCarrec = true end
+        if field.key == "routeRec" and row.type ~= "race" then hasCarrec = true end
         if field.key == "model" then isVehicleRow = true end
         if field.key == "routeAction" then isRouteObj = true end
     end
@@ -664,7 +684,7 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     local catalogue = preview and preview.catalogue
     local pickup=preview and preview.pickup
     if catalogue or pickup then draft.customModel=row.customModel; draft.customWeapon=row.customWeapon end
-    local entry
+    local entry,clearRoute
     local function setValue(field,value)
         draft[field.key] = value
         for _,other in ipairs(shown) do
@@ -675,12 +695,16 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     end
     local function collect(ignorePosition)
         local result = {}
+        if clearRoute then result.routeRec,result.routePoints,result.drivePath = "","","" end
         if catalogue then result.customModel=draft.customModel or false end
         if pickup or catalogue and catalogue.kind=="ped" then result.customWeapon=draft.customWeapon or false end
         for index,field in ipairs(shown) do
             local key = field.key
             if not (ignorePosition and (key == "x" or key == "y" or key == "z" or key == "interior")) then
                 local value = D.read(field,draft[key])
+                if value == nil and field.enabledBy and draft[field.enabledBy] ~= field.enabledValue then
+                    value = field.default
+                end
                 if value == nil then
                     toast("Check "..tostring(field.label)..".")
                     entry.focus = key
@@ -692,6 +716,7 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
         return result
     end
     local function finish(onClose)
+        if clearRoute and dyomRemoveCarrecPreview then dyomRemoveCarrecPreview(row) end
         entry.cancel = nil
         remove(entry,false)
         if onClose then onClose() end
@@ -705,9 +730,10 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
             if onClose then finish(onClose) end
         end)
     end
-    local items,keys = {},{}
+    local items,keys,checkpointButtons = {},{},{}
     for _,field in ipairs(shown) do
         if field.checkpoint then
+            checkpointButtons[field.key]=#items+1
             items[#items+1]=link("Set checkpoint "..field.checkpoint.." here",function()
                 local x,y,z=getElementPosition(localPlayer)
                 for key,value in pairs({x=x,y=y,z=z,interior=getElementInterior(localPlayer)}) do
@@ -760,8 +786,8 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
         end)
         items[#items+1] = link("Ghost Preview",function() dyomGhostToggle() end)
         items[#items+1] = link("Clear Recorded Route",function()
-            dyomInspectorClearRoute(row)
-            toast("Recorded route cleared.")
+            clearRoute = true
+            toast("Apply changes to clear the route.")
         end)
         if isVehicleRow and dyomOpenVehicleWorkshop then
             items[#items+1] = link("Workshop",function()
@@ -794,7 +820,10 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
             if key=="clothes" and fieldsByKey.model then
                 items[index].disabled=draft.model~=0 or not not draft.customModel
             end
-            if field.enabledBy then items[index].disabled=draft[field.enabledBy]~=field.enabledValue end
+            if field.enabledBy then
+                items[index].disabled=draft[field.enabledBy]~=field.enabledValue
+                if checkpointButtons[key] then items[checkpointButtons[key]].disabled=items[index].disabled end
+            end
             local modes = row.type=="cutscene" and D.cameraFieldModes[key]
             if modes then items[index].disabled = not modes[draft.mode] end
         end
@@ -802,7 +831,7 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
             for index,key in pairs(keys) do if key == entry.focus then entry.index = index end end
             entry.focus = nil
         end
-        return {title="Edit",header=title,items=items,info=info,wide=true}
+        return {title="Edit",header=title,items=items,info=not clearRoute and info or nil,wide=true}
     end,{form=true,cancel=onCancel})
 end
 
@@ -834,8 +863,8 @@ function Menu.openEquipment(player,onApply)
         end
     end
     local entry
-    local items = {numberItem("Armour",function() return armour end,function(value) armour = value end,0,100,5)}
-    for slot = 1,12 do
+    local items = {numberItem("Armour",function() return armour end,function(value) armour = math.floor(value) end,0,100,5)}
+    for slot = 0,12 do
         local list = slotWeapons[slot]
         if list then
             if slot == primarySlot then
@@ -869,9 +898,9 @@ function Menu.openEquipment(player,onApply)
     items[#items+1] = separator("")
     items[#items+1] = link("Apply Changes",function()
         local parts,variants = {},{}
-        for slot = 1,12 do
+        for slot = 0,12 do
             local weapon = bySlot[slot]
-            if weapon then
+            if weapon and slot ~= primarySlot then
                 local variant,base=D.weaponVariant(weapon[1])
                 parts[#parts+1]=(base or weapon[1])..","..weapon[2]
                 if variant then variants[tostring(base)]=variant end
@@ -1024,12 +1053,31 @@ function pages.files()
 end
 
 function Menu.showFiles(list)
+    -- A late list response must not dismiss a newly opened draft.
+    if typing or Menu.formOpen() then return end
+    -- List refreshes can reorder rows while a file's action page is open.
+    -- Follow its stable key and return to the list if it disappeared.
+    local top = stack[#stack]
+    local parent = top and top.kind == "file" and stack[#stack-1] or top
+    local selected = parent and parent.kind == "files" and files[parent.index]
     files = type(list) == "table" and list or {}
+    if selected then
+        local index
+        for i,file in ipairs(files) do
+            if file.key == selected.key then index=i; break end
+        end
+        if index then
+            parent.index=index
+            if top.kind == "file" then top.build=filePage(index) end
+        elseif top.kind == "file" then
+            remove(top,false)
+        end
+    end
+    cancelConfirmation()
     invalidate()
     Menu.show()
-    local top = stack[#stack]
+    top = stack[#stack]
     if top and (top.kind == "files" or top.kind == "file") then return end
-    if Menu.formOpen() then dyomCloseInspector() end
     push(pages.files,{kind="files"})
 end
 
@@ -1088,10 +1136,13 @@ function pages.settings()
         info={"Endings: ~n~ for a new line (3 max), #RRGGBB for colour.","Minimum / maximum wanted level: use a Set Wanted Level objective."}}
 end
 
-local healthValues = {20,50,100,200}
 function pages.player()
     local a = api()
     local function player() return mission().player end
+    local occupied = {}
+    for _,extra in ipairs(D.equipmentWeapons(player().weapons or "") or {}) do
+        occupied[getSlotFromWeapon(extra[1])] = true
+    end
     local skins = P.skins()
     local skinIds,skinNames = {},{}
     for _,row in ipairs(skins) do skinIds[#skinIds+1] = row.model; skinNames[row.model] = row.name end
@@ -1104,9 +1155,9 @@ function pages.player()
             end),
         characterWeapon("Weapon",player(),function(base,id)
             a.setMission(nil,{weapon=base,customWeapon=id or false})
-        end),
+        end,0,occupied),
         numberItem("Ammo",function() return player().ammo or 100 end,function(value) setPlayer("ammo")(math.floor(value)) end,0,99999,10),
-        cycleItem("Health",healthValues,function() return player().health or 100 end,setPlayer("health")),
+        numberItem("Health",function() return player().health or 100 end,function(value) setPlayer("health")(math.floor(value)) end,1,200,1),
         numberItem("Armour",function() return player().armour or 0 end,function(value) setPlayer("armour")(math.floor(value)) end,0,100,5),
         link("Equipment",function() a.equipment() end),
         {text=function() return "Equipped Weapon: "..weaponLabel(D.initialEquipped(player())) end,
@@ -1164,7 +1215,7 @@ function pages.objectives()
             left=function() a.moveObjective(selected,-1) end,right=function() a.moveObjective(selected,1) end,
             run=function() toast("LEFT moves the objective up, RIGHT moves it down.") end},
         link("Clone Objective",function() a.clone("objectives",selected) end,not row),
-        link("Place Waypoints",function() a.objectiveWaypoints(selected) end,not row),
+        link(row and row.type == "race" and "Record Race Course" or "Place Waypoints",function() a.objectiveWaypoints(selected) end,not row),
         link("Cutscene Camera",function() a.cutsceneCamera(selected) end,not row or row.type ~= "cutscene"),
         link("Preview Cutscene",function() a.previewCutscene(selected) end,not row or row.type ~= "cutscene"),
         link("Teleport to Objective",function() a.goTo("objectives",selected) end,not row),
@@ -1473,6 +1524,7 @@ local function moveCursor(delta)
         until nextIndex < 1 or nextIndex > count or selectable(items[nextIndex]) or nextIndex == index
         if nextIndex >= 1 and nextIndex <= count and selectable(items[nextIndex]) then index = nextIndex end
     end
+    if index ~= entry.index then cancelConfirmation() end
     entry.index = index
 end
 
@@ -1481,6 +1533,7 @@ local function activate(index)
     if not page then return end
     local item = page.items[index or entry.index]
     if not selectable(item) then return end
+    if index and index ~= entry.index then cancelConfirmation() end
     entry.index = index or entry.index
     if item.disabled then return toast("Not available right now.") end
     if item.run then dyomEditorClick(); item.run() end
@@ -1545,7 +1598,12 @@ addEventHandler("onClientKey",root,function(key,down)
     if (key == "mouse_wheel_up" or key == "mouse_wheel_down") then
         if not hoverArea then return end
         cancelEvent()
-        if down then moveCursor(key == "mouse_wheel_up" and -1 or 1) end
+        if down then
+            local page,now=stack[#stack],getTickCount()
+            if page.wheelKey==key and (now-page.wheelTick)%4294967296 < 60 then return end
+            page.wheelKey,page.wheelTick=key,now
+            moveCursor(key == "mouse_wheel_up" and -1 or 1)
+        end
         return
     end
     local handled = true
@@ -1634,6 +1692,8 @@ addEventHandler("onClientRender",root,function()
     syncCursor()
     hovered,hoverArea = nil,nil
     if not Menu.isOpen() then
+        lastMouseX,lastMouseY=nil,nil
+        cancelConfirmation()
         if typing then stopTyping() end
         return
     end
@@ -1701,21 +1761,33 @@ addEventHandler("onClientRender",root,function()
         if cx then mx,my = cx*sw,cy*sh end
         hoverArea = mx and mx >= x and mx < x+panelWidth and my >= panelY and my < panelY+panelHeight
     end
+    -- A stationary pointer must not reset wheel/keyboard navigation on
+    -- every frame. Clicking still targets the row under the pointer.
+    local moved = mx ~= lastMouseX or my ~= lastMouseY
+    lastMouseX,lastMouseY=mx,my
+    if hoverArea then
+        local row=math.floor((my-y)/rowHeight)
+        local itemIndex=offset+row
+        local item=items[itemIndex]
+        if row>=1 and row<=visible and selectable(item) then
+            hovered={index=itemIndex}
+            if dyomHover then dyomHover("classic:"..tostring(page.title)..":"..itemIndex) end
+            if moved and entry.index~=itemIndex then
+                cancelConfirmation()
+                entry.index,index=itemIndex,itemIndex
+            end
+            if not item.disabled and (item.left or item.right) and itemIndex==index then
+                if mx < x+pad+math.floor(26*u) then hovered.arrow = -1
+                elseif mx > x+panelWidth-pad-math.floor(26*u) then hovered.arrow = 1 end
+            end
+        end
+    end
     for row = 1,visible do
         local itemIndex = offset+row
         local item = items[itemIndex]
         local rowY = y+row*rowHeight
         local text = type(item.text) == "function" and item.text() or tostring(item.text)
         local adjustable = (item.left or item.right) and not item.disabled
-        if mx and selectable(item) and my >= rowY and my < rowY+rowHeight and mx >= x and mx < x+panelWidth then
-            hovered = {index=itemIndex}
-            if dyomHover then dyomHover("classic:"..tostring(page.title)..":"..itemIndex) end
-            if adjustable and itemIndex == index then
-                if mx < x+pad+math.floor(26*u) then hovered.arrow = -1
-                elseif mx > x+panelWidth-pad-math.floor(26*u) then hovered.arrow = 1 end
-            end
-            if not typing and entry.index ~= itemIndex and not hovered.arrow then entry.index = itemIndex; index = itemIndex end
-        end
         local color
         if item.separator then color = item.plain and hintColor or sectionColor
         elseif item.disabled then color = disabledColor

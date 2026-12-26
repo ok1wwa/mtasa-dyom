@@ -30,7 +30,11 @@ function R.decode(data)
     local frames, previous = {}, -1
     for part in (body .. ";"):gmatch("(.-);") do
         local values = {}
-        for token in part:gmatch("[^,]+") do values[#values + 1] = tonumber(token) end
+        for token in (part..","):gmatch("(.-),") do
+            local value=tonumber(token)
+            if not value or value%1~=0 or #values==6 then return nil,"Invalid recorded ride." end
+            values[#values+1]=value
+        end
         if #values ~= 6 or #frames >= R.MAX_FRAMES or values[1] <= previous then return nil, "Invalid recorded ride." end
         for i = 4, 6 do if math.abs(values[i]) > 81000 then return nil, "Invalid recorded ride." end end
         previous = values[1]

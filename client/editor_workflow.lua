@@ -3,7 +3,7 @@ DyomEditorWorkflow = {}
 local W = DyomEditorWorkflow
 local D,O = DyomOptions,DyomObjects
 
-W.labels = {objectives="Objective",peds="Actor",vehicles="Vehicle",pickups="Pick-up",objects="Object"}
+W.labels = {settings="Mission audio",objectives="Objective",peds="Actor",vehicles="Vehicle",pickups="Pick-up",objects="Object"}
 W.limits = {objectives=100,peds=100,vehicles=50,pickups=20,objects=O.MAX_OBJECTS}
 
 -- The crosshair already gives us the surface, including ramps and props.
@@ -128,7 +128,7 @@ local function targetChoices(field,group,rows,current,zero,breakable)
     for i=#ids,1,-1 do ids[i]=nil end
     if zero then ids[1]=0 end
     for id,row in ipairs(rows) do
-        if not breakable or row.breakable then
+        if (group~="objects" or O.isTarget(row)) and (not breakable or row.breakable) then
             ids[#ids+1]=id
             labels[id]=targetLabel(group,id,row)
         end
@@ -316,10 +316,13 @@ function W.applyRetryMode(kind,values)
 end
 
 local function references(kind,row,visit)
-    if kind == "objectives" then
+    if kind == "settings" then
+        visit("objectives","musicMuteFrom")
+        visit("objectives","musicMuteTo")
+    elseif kind == "objectives" then
         local actorIds = row.type == "kill" and D.ids(row.actors or "",math.huge)
         if D.refsActor(row) and not (actorIds and #actorIds>0) then visit("peds","target") end
-        if D.vehicleTargets[row.type] and not (row.type == "gunner" and row.gunnerAnchor == "ground") then visit("vehicles","target") end
+        if D.refsVehicle(row) then visit("vehicles","target") end
         if row.type == "warp" and row.warpPlayer == "separate" then
             for slot=2,4 do visit("vehicles","warpVehicle"..slot) end
         end
@@ -364,6 +367,8 @@ function W.checkObjectiveTargets(groups,row,index)
             local item=groups[group][id]
             if not item then
                 problem=("%s ID %d does not exist."):format(W.labels[group],id)
+            elseif group=="objects" and not O.isTarget(item,index,groups.vehicles) then
+                problem=("Object ID %d is unavailable at this objective."):format(id)
             elseif group=="objects" and not item.breakable and (row.type=="destroyObject"
                 or row["task"..key:sub(-1)]=="Destroy object") then
                 problem=("Object ID %d requires the Breakable flag."):format(id)
@@ -374,7 +379,7 @@ function W.checkObjectiveTargets(groups,row,index)
 end
 
 local function remap(kind,row,group,map,limit)
-    local updates,invalid = {}
+    local updates,invalid,reason = {}
     local function id(value)
         if type(value) ~= "number" or value <= 0 then return value end
         local nextId = map(value)
@@ -386,13 +391,23 @@ local function remap(kind,row,group,map,limit)
         local value = row[key]
         if isList then
             local ids = D.ids(value or "",W.limits[group])
-            if not ids then return end
+            if not ids then invalid=true; reason="Check the "..key.." list."; return end
             local changed
             for i,old in ipairs(ids) do
                 ids[i] = id(old)
                 changed = changed or ids[i] ~= old
             end
-            if changed then updates[key] = table.concat(ids,",") end
+            if changed then
+                -- A change from a one-digit ID to a longer ID can push a
+                -- complete selection past the text field's storage limit.
+                updates[key] = table.concat(ids,",")
+                for _,field in ipairs(D.objective(row.type)) do
+                    if field.key==key and field.length and #updates[key]>field.length then
+                        invalid=true
+                        reason=("The %s list would exceed %d characters."):format(key,field.length)
+                    end
+                end
+            end
         else
             local nextId = id(value)
             if nextId ~= value then updates[key] = nextId end
@@ -407,7 +422,30 @@ local function remap(kind,row,group,map,limit)
             end
         end
     end
-    return not invalid and updates or nil
+    if group=="objectives" and not invalid and next(updates) and kind~="settings" then
+        local spawn=updates.spawn or row.spawn or 0
+        local hide=updates.hide or row.hide or 0
+        local survive=updates.survive or row.survive or 0
+        if (hide>0 and hide<math.max(spawn,survive)) or (survive>0 and survive<spawn) then
+            return nil,"This would reverse the spawn, hide or protection stages."
+        end
+        if kind=="peds" and hide>0 then
+            if (updates.actionStart or row.actionStart or 0)>hide then
+                return nil,"The sequence would start after this actor disappears."
+            end
+            for i,step in ipairs(updates.actions or row.actions or {}) do
+                if (step.objective or 0)>hide then
+                    return nil,"Sequence step "..i.." would start after this actor disappears."
+                end
+            end
+        end
+    end
+    if kind=="settings" and group=="objectives" and not invalid then
+        local mute=updates.musicMuteFrom or row.musicMuteFrom or 0
+        local resume=updates.musicMuteTo or row.musicMuteTo or 0
+        if resume>0 and resume<=mute then return nil,"Resume music after the mute objective." end
+    end
+    return not invalid and updates or nil,reason
 end
 
 -- Links inside a selection refer to clipboard slots. Only external links
@@ -440,6 +478,56 @@ function W.prepareVehicleCopies(vehicles,anchor,rows,links)
         end
     end
     return detached
+end
+
+-- Plan all reference updates before committing a splice or a drag.
+local function applyOrder(groups,group,output,map,remove,clipboard)
+    local rows,limit=groups[group],W.limits[group]
+    local changes = {}
+    for kind,list in pairs(groups) do
+        for index,row in ipairs(list) do
+            if kind ~= group or not remove[index] then
+                local updates,reason = remap(kind,row,group,map,limit)
+                if not updates then
+                    local label=kind=="settings" and W.labels[kind] or ("%s ID %d"):format(W.labels[kind],index)
+                    if reason then return nil,label..": "..reason end
+                    return nil,label.." references this row or would exceed the ID limit."
+                end
+                changes[row] = updates
+            end
+        end
+    end
+    local nextClipboard = clipboard
+    if clipboard then
+        nextClipboard = W.copy(clipboard)
+        for _,row in ipairs(nextClipboard.rows) do
+            local updates,reason = remap(clipboard.group,row,group,map,limit)
+            -- Removing a referenced row clears the clipboard. A drag must
+            -- never discard a copied or cut selection just to make it fit.
+            if reason then return nil,"Clipboard: "..reason end
+            if not updates then nextClipboard = nil; break end
+            for key,value in pairs(updates) do row[key] = value end
+        end
+    end
+    local encoded
+    if groups.objects and (group=="objects" or group=="objectives" or group=="vehicles") then
+        local objectDrafts = {}
+        for i,row in ipairs(group == "objects" and output or groups.objects) do
+            local copy = W.copy(row)
+            for key,value in pairs(changes[row] or {}) do copy[key] = value end
+            objectDrafts[i] = copy
+        end
+        local err
+        encoded,err = O.encode(objectDrafts)
+        if not encoded then return nil,err end
+    end
+    for row,updates in pairs(changes) do
+        for key,value in pairs(updates) do row[key] = value end
+    end
+    -- Keep the array and retained rows alive for placement tools and inspectors.
+    for i=#rows,1,-1 do rows[i] = nil end
+    for i,row in ipairs(output) do rows[i] = row end
+    return true,nil,nextClipboard,encoded
 end
 
 function W.splice(groups,group,at,insert,remove,clipboard)
@@ -475,84 +563,29 @@ function W.splice(groups,group,at,insert,remove,clipboard)
         if id >= at then return id + #output - #rows end
         return id
     end
-    local changes = {}
-    for kind,list in pairs(groups) do
-        for index,row in ipairs(list) do
-            if kind ~= group or not remove[index] then
-                local updates = remap(kind,row,group,map,limit)
-                if not updates then
-                    return nil,("%s ID %d references this row or would exceed the ID limit."):format(W.labels[kind],index)
-                end
-                changes[row] = updates
-            end
-        end
-    end
-    local nextClipboard = clipboard
-    if clipboard then
-        nextClipboard = W.copy(clipboard)
-        for _,row in ipairs(nextClipboard.rows) do
-            local updates = remap(clipboard.group,row,group,map,limit)
-            if not updates then nextClipboard = nil; break end
-            for key,value in pairs(updates) do row[key] = value end
-        end
-    end
-    local encoded
-    if group == "objects" or group == "objectives" or (group=="vehicles" and groups.objects) then
-        local objectDrafts = {}
-        for i,row in ipairs(group == "objects" and output or groups.objects) do
-            local copy = W.copy(row)
-            for key,value in pairs(changes[row] or {}) do copy[key] = value end
-            objectDrafts[i] = copy
-        end
-        local err
-        encoded,err = O.encode(objectDrafts)
-        if not encoded then return nil,err end
-    end
-    for row,updates in pairs(changes) do
-        for key,value in pairs(updates) do row[key] = value end
-    end
-    -- Keep the array and retained rows alive for placement tools and inspectors.
-    for i=#rows,1,-1 do rows[i] = nil end
-    for i,row in ipairs(output) do rows[i] = row end
+    local ok,err,nextClipboard,encoded=applyOrder(groups,group,output,map,remove,clipboard)
+    if not ok then return nil,err end
     return newIds,nil,nextClipboard,encoded
 end
 
--- Move rows inside one group. order[newIndex] = oldIndex. References in every group are renumbered.
-function W.reorder(groups,group,order)
-    local rows,limit = groups[group],W.limits[group]
-    local newId = {}
-    for new,old in ipairs(order) do newId[old] = new end
+-- order[newIndex] = oldIndex. Reject partial, sparse, and duplicate orders
+-- before touching any references or replacing the live array.
+function W.reorder(groups,group,order,clipboard)
+    local rows = groups[group]
+    local invalid="The new order must include each row exactly once."
+    if type(order)~="table" then return nil,invalid end
+    local output,newId,count = {},{},0
+    local function valid(i)
+        return type(i)=="number" and i%1==0 and i>=1 and i<=#rows
+    end
+    for new,old in pairs(order) do
+        if not valid(new) or not valid(old) or newId[old] then return nil,invalid end
+        newId[old],output[new]=new,rows[old]
+        count=count+1
+    end
+    if count~=#rows then return nil,invalid end
     local function map(id) return newId[id] or id end
-    local changes = {}
-    for kind,list in pairs(groups) do
-        for index,row in ipairs(list) do
-            local updates = remap(kind,row,group,map,limit)
-            if not updates then
-                return nil,("%s ID %d references a row that cannot be renumbered."):format(W.labels[kind],index)
-            end
-            changes[row] = updates
-        end
-    end
-    local encoded
-    if group == "objects" or group == "objectives" or (group=="vehicles" and groups.objects) then
-        local objectDrafts = {}
-        local source = {}
-        if group == "objects" then for i,old in ipairs(order) do source[i] = rows[old] end else source = groups.objects end
-        for i,row in ipairs(source) do
-            local copy = W.copy(row)
-            for key,value in pairs(changes[row] or {}) do copy[key] = value end
-            objectDrafts[i] = copy
-        end
-        local err
-        encoded,err = O.encode(objectDrafts)
-        if not encoded then return nil,err end
-    end
-    for row,updates in pairs(changes) do
-        for key,value in pairs(updates) do row[key] = value end
-    end
-    local output = {}
-    for new,old in ipairs(order) do output[new] = rows[old] end
-    for i=#rows,1,-1 do rows[i] = nil end
-    for i,row in ipairs(output) do rows[i] = row end
-    return newId,nil,encoded
+    local ok,err,nextClipboard,encoded=applyOrder(groups,group,output,map,{},clipboard)
+    if not ok then return nil,err end
+    return newId,nil,encoded,nextClipboard
 end
