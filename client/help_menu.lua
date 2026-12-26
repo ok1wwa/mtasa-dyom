@@ -7,7 +7,7 @@ local H = DyomHelp
 local D = DyomOptions
 local W = DyomEditorWorkflow
 
-H.DISCORD = "discord.com/invite/JTDVgEZYma"
+H.DISCORD = "discord.gg/HWQC9KeG9D"
 H.KEY = "f9"
 local preferencePath = "@dyom-interface.xml"   -- the editor's private settings file (client/editor.lua)
 
