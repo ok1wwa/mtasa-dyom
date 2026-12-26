@@ -56,6 +56,7 @@ local sent = {}
 function triggerServerEvent(name,_,...) sent[#sent+1] = {name,...} end
 function getScreenFromWorldPosition() return false end
 local slope = 0
+function isLineOfSightClear() return true end
 function getGroundPosition(x,y,z) return z-2.5+slope*x end
 
 local zone = "Downtown"

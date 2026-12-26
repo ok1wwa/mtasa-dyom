@@ -176,9 +176,22 @@ local function resume(vehicle, r)
     return fresh
 end
 
+-- Planes and helicopters on a robotic route or chase: the server flies them while the host's game does not have
+-- them streamed in (server/server_air_routes.lua). Every game reports; the server listens to the host's.
+local function reportAir(vehicle, streamedIn)
+    local route = getElementData(vehicle, "dyom:vehiclePath")
+    if type(route) == "table" and route.robot and route.air then
+        triggerServerEvent("dyom:airRouteStream", resourceRoot, vehicle, streamedIn)
+    end
+end
+DyomLegacyRobot.reportAir = reportAir
+
 local function track(vehicle)
     if not isElement(vehicle) or getElementType(vehicle) ~= "vehicle" then return end
     local route = getElementData(vehicle, "dyom:vehiclePath")
+    if type(route) == "table" and route.robot and route.air and not isElementStreamedIn(vehicle) then
+        reportAir(vehicle, false)   -- a route given to an aircraft this game has not loaded
+    end
     if type(route) == "table" and route.robot and route.chase then
         robots[vehicle] = {route = route, chase = route.chase, speed = 0, heading = select(3, getElementRotation(vehicle)),
             base = route.air and 0 or (getElementDistanceFromCentreOfMassToBaseOfModel(vehicle) or 0.6)}
@@ -199,6 +212,18 @@ end)
 addEventHandler("onClientElementStreamIn", resourceRoot, function()
     -- keep the progress of a route already known; a new route arrives as an element data change
     if getElementType(source) == "vehicle" and not robots[source] then track(source) end
+    if getElementType(source) == "vehicle" then
+        -- an aircraft the server flew meanwhile: carry on from where it is now
+        local r = robots[source]
+        if r and r.route and r.route.air then r.owned = nil; r.built = 0 end
+        reportAir(source, true)
+    end
+end)
+addEventHandler("onClientElementStreamOut", resourceRoot, function()
+    if getElementType(source) ~= "vehicle" then return end
+    local r = robots[source]
+    if r and r.route and r.route.air then r.owned = nil end
+    reportAir(source, false)
 end)
 addEventHandler("onClientElementDestroy", resourceRoot, function() robots[source] = nil end)
 addEventHandler("onClientResourceStart", resourceRoot, function()

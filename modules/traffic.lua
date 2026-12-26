@@ -23,6 +23,8 @@ local excludedSpawnZones = {
     ["Mount Chiliad"] = true,
     ["The Panopticon"] = true,
     ["Fern Ridge"] = true,
+    ["Las Brujas"] = true,      -- abandoned towns
+    ["Aldea Malvada"] = true,
 }
 
 function T.isSpawnAllowed(x, y, z)

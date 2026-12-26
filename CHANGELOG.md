@@ -22,6 +22,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixed
 
+- Traffic only spawns on roads GTA itself puts traffic on: dirt tracks, forest and mountain roads and abandoned towns (GTA's path density about 0.003 there) get none, and Las Brujas and Aldea Malvada are off limits like the airports. In missions and in Legacy DYOM missions alike.
+- Traffic peds are put on the pavement found under or over the path node, with head room above it; a spot with no ground (they dropped into it) or under a slab is skipped. Walking beside the path's line, a ped that would walk into a wall, fence or lamp post keeps to the line.
+- Traffic cars watch for walls: a wall ahead of the bumper (a steep surface of the map; a road going uphill is not one) slows the car and tightens its steering onto the lane. A car pushing against something that does not give for 1.5 s backs off in sight, or is put back on its lane a few metres on out of sight.
+- Plane and helicopter routes (drawn waypoints and Legacy DYOM routes) and helicopter chases no longer stop in mid-air when they fly out of the host's draw distance or the host goes far away or indoors: the server flies them on along the route at the route's speed (10 times a second while a partner is near, 4 otherwise), finishing the route or counting a lap as the host's game would, and the host's game carries on from where the aircraft is when it streams in again.
 - Legacy driven cars on their roof stay that way while an enemy is inside. Friendly followers flip back upright once out of everyone's sight and carry on.
 - Pursuit and escort cars that end up on their roof, or far behind for 8 s, flip back, or are placed on the road behind the player out of sight. Police cars only flip back.
 - The police only track their own officers (no scan of every ped five times a second), the wanted state is only sent when it changes, and police units that never got close in 45 s make room for new ones.
@@ -29,7 +33,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Tests
 
-- route_obstacles, robot_tilt, legacy_flip, route_damage, police_rules, police_client and help_menu; pursuit_drive covers the flip and escort recovery.
+- route_obstacles, robot_tilt, legacy_flip, route_damage, police_rules, police_client and help_menu, traffic_walls and air_routes; pursuit_drive covers the flip and escort recovery.
 
 ## 0.9.8 - Legacy vehicles and mission fixes
 

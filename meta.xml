@@ -36,6 +36,7 @@
  <script src="server/server_library.lua" type="server" />
  <script src="server/server_retry.lua" type="server" />
  <script src="server/server.lua" type="server" />
+ <script src="server/server_air_routes.lua" type="server" />
  <script src="server/server_carrec.lua" type="server" />
  <script src="server/server_vehicle_exit.lua" type="server" />
  <script src="server/server_vehicle_water.lua" type="server" />

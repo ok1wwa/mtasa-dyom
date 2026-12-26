@@ -1635,6 +1635,8 @@ local function advanceVehicleRoute(s,vehicle,route)
 
     local x,y = getElementPosition(vehicle)
     if route.robot then
+        -- a plane or helicopter the host's game has not loaded: the server flies it (server_air_routes.lua)
+        if route.air and DyomAirRoutes then DyomAirRoutes.advance(s,vehicle,route) end
         if route.chase then
             local pilot = getVehicleOccupant(vehicle,0)
             if not pilot or isPedDead(pilot) or not isElement(route.target) then stopVehicleRoute(s,vehicle,true) end

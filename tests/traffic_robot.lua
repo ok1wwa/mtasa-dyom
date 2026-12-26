@@ -55,6 +55,8 @@ local gone = {}
 function triggerServerEvent(name,_,ped,veh) if name == "dyom:trafficGone" then gone[veh] = true end end
 function getScreenFromWorldPosition() return false end
 local slope = 0
+function isLineOfSightClear() return true end
+function processLineOfSight() return false end
 function getGroundPosition(x,y,z) return z-2.5+slope*x end
 
 dofile("client/traffic_paths.lua")

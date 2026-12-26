@@ -409,6 +409,14 @@ function P.carRoute(x, y, tx, ty, budget)
     return nil
 end
 
+-- GTA's traffic density of the road a -> b (0..1). Dirt tracks, forest and mountain roads and abandoned towns
+-- (Las Brujas, Mount Chiliad) have about 0.003 there: GTA itself never spawns cars on them.
+function P.carDensity(a, b)
+    local c = carOut[a] and carOut[a][b]
+    return c and cden[c] or 0
+end
+P.MIN_SPAWN_DENSITY = 0.05
+
 -- number of lanes usable when travelling a -> b on connection c
 local function travelLanes(a, c)
     if a == c1[c] then return crl[c] end

@@ -99,6 +99,25 @@ local function spawnHeight(x, y, z, dx, dy)
     return top + 0.35
 end
 
+-- The ground under a sidewalk node: path heights are rough (on a slope or a kerb the node can be under the
+-- pavement), and a ped created there dropped into the ground. The pavement is looked for from 2.5 m above the
+-- node down to 3 m below it (the map only), and there must be head room above it (not under a slab or inside a
+-- building's edge). Returns the ground height (the server adds 1 m for the ped's middle) or nil.
+local function pedGround(x, y, z)
+    local hit, _, _, gz = processLineOfSight(x, y, z + 2.5, x, y, z - 3, true, false, false, true, false, false,
+        false, false)
+    if not (hit and gz) then
+        local ground = getGroundPosition(x, y, z + 2.5)
+        if not ground or ground == 0 or abs(ground - z) > 3 then return nil end
+        gz = ground
+    end
+    if not isLineOfSightClear(x, y, gz + 0.3, x, y, gz + 1.9, true, false, false, true, false, false, false) then
+        return nil
+    end
+    return gz + 0.05
+end
+DyomTrafficSpawn = {pedGround = pedGround, spawnHeight = spawnHeight}
+
 addEventHandler("dyom:trafficFindSpawn", resourceRoot, function(reqId, kind)
     if not missionActive or not P.isReady or getElementInterior(localPlayer) ~= 0 then return end
     local px, py, pz = getElementPosition(localPlayer)
@@ -112,6 +131,8 @@ addEventHandler("dyom:trafficFindSpawn", resourceRoot, function(reqId, kind)
         if math.abs(az - pz) <= 16 then
             if isVeh then
                 local b = P.nextCarNode(nil, a)
+                -- only on roads GTA puts traffic on (not dirt tracks, forest roads, abandoned towns)
+                if b and P.carDensity(a, b) < P.MIN_SPAWN_DENSITY then b = nil end
                 if b then
                     local lanes = P.laneCount(a, b)
                     local lane = lanes > 0 and math.random(1, lanes) or 0
@@ -136,9 +157,10 @@ addEventHandler("dyom:trafficFindSpawn", resourceRoot, function(reqId, kind)
                     local sx, sy = ax + (bx - ax) * t, ay + (by - ay) * t
                     local onScreen = getScreenFromWorldPosition(sx, sy, az + 1.0)
                     local dist = sqrt((px - sx) ^ 2 + (py - sy) ^ 2)
-                    if (not onScreen or dist >= 60) and DyomTraffic.isSpawnAllowed(sx, sy, az)
-                        and not P.pointOnRoad(sx, sy) then
-                        triggerServerEvent("dyom:trafficSpawnPoint", resourceRoot, reqId, sx, sy, az,
+                    local gz = (not onScreen or dist >= 60) and DyomTraffic.isSpawnAllowed(sx, sy, az)
+                        and not P.pointOnRoad(sx, sy) and pedGround(sx, sy, az)
+                    if gz then
+                        triggerServerEvent("dyom:trafficSpawnPoint", resourceRoot, reqId, sx, sy, gz,
                             headingOf(bx - ax, by - ay), a, b, 0)
                         return
                     end
@@ -393,11 +415,41 @@ local function unseen(veh, x, y, z)
     return not isElementOnScreen(veh) or (px - x) ^ 2 + (py - y) ^ 2 > 70 * 70
 end
 
+-- Walls: a lane that runs close along a building, or a turn the car cuts, used to push cars into walls (the
+-- car only looked at cars and people). A ray from the front bumper along the heading finds a wall (a steep
+-- surface of the map: a road going uphill is not one); the car slows down and steers tighter onto its lane.
+-- Pushing against something that does not give for 1.5 s: out of sight it is put back on its lane a few metres
+-- on, in sight it backs off for a moment and tries again.
+local WALL = {checkMs = 120, steep = 0.5, stuckMs = 1500, reverseMs = 1100, reverseSpeed = 2.5}
+local function wallAhead(veh, st, x, y, z, h)
+    local hr = rad(h)
+    local fx, fy = -sin(hr), cos(hr)
+    local sx, sy, sz = x + fx * st.halfLength * 0.8, y + fy * st.halfLength * 0.8, z + 0.5
+    local reach = 1.5 + st.v * 0.6
+    local hit, hx, hy, _, _, _, _, nz = processLineOfSight(sx, sy, sz, sx + fx * reach, sy + fy * reach, sz,
+        true, false, false, true, false, false, false, false, veh)
+    if hit and hx and abs(nz or 0) < WALL.steep then return sqrt((hx - sx) ^ 2 + (hy - sy) ^ 2) end
+    return nil
+end
+
+local function backOnLane(veh, st)
+    local sx, sy, sz, dx, dy = routePoint(st, st.d + 4)
+    local ground = getGroundPosition(sx, sy, sz + 3)
+    local gz = (ground and ground ~= 0 and abs(ground - sz) < 4) and ground or sz
+    setElementPosition(veh, sx, sy, gz + st.base + 0.15)
+    setElementRotation(veh, 0, 0, headingOf(dx, dy))
+    setElementVelocity(veh, 0, 0, 0)
+    st.d, st.v, st.w = st.d + 4, 0, 0
+end
+DyomTrafficWalls = {WALL = WALL, wallAhead = wallAhead}
+
 -- one frame of robotic driving; returns false when the car left robot mode
 local function driveCar(ped, veh, st, obstacles, now, dt)
     local x, y, z = getElementPosition(veh)
     local rx, ry, h = getElementRotation(veh)
     st.h = h
+    local hr0 = rad(h)
+    local actual = forwardSpeed(veh, -sin(hr0), cos(hr0))
 
     -- hit (rammed, shot at, an explosion ...): the game's physics takes over for a moment
     local health = getElementHealth(veh)
@@ -458,6 +510,39 @@ local function driveCar(ped, veh, st, obstacles, now, dt)
     -- stuck for long behind something that is not in our lane (a crossing car waiting for us): creep on
     local allowed, gap, culprit = pathObstacles(veh, st, x, y, reach, obstacles, blockedFor > 7000)
     if allowed < vt then vt = allowed end
+    if now >= (st.wallAt or 0) then
+        st.wallAt = now + WALL.checkMs
+        st.wall = wallAhead(veh, st, x, y, z, h)
+    end
+    if st.wall then vt = min(vt, max(1.5, st.wall * 0.9)) end
+    -- pushing against a wall (or anything else that does not move) while it means to drive on
+    if st.v > 2 and actual < 0.5 and not st.reverseUntil then
+        st.pushSince = st.pushSince or now
+        if now - st.pushSince > WALL.stuckMs then
+            st.pushSince = nil
+            if unseen(veh, x, y) then backOnLane(veh, st) return true end
+            st.reverseUntil = now + WALL.reverseMs
+        end
+    elseif actual >= 0.5 then
+        st.pushSince = nil
+    end
+    if st.reverseUntil then
+        if now < st.reverseUntil then
+            -- back off, turning the other way, then try again
+            local tx, ty = routePoint(st, st.d + 6)
+            local turn = angleDiff(headingOf(tx - x, ty - y), h)
+            local _, _, vz = getElementVelocity(veh)
+            setElementVelocity(veh, sin(hr0) * WALL.reverseSpeed / 50, -cos(hr0) * WALL.reverseSpeed / 50, vz)
+            local wx, wy = getElementAngularVelocity(veh)
+            setElementAngularVelocity(veh, wx, wy, clamp(-turn * 0.02, -0.6, 0.6) / 50)
+            setPedAnalogControlState(ped, "accelerate", 0)
+            setPedAnalogControlState(ped, "brake_reverse", 0.6)
+            st.v, st.w = 0, 0
+            return true
+        end
+        st.reverseUntil = nil
+        setPedAnalogControlState(ped, "brake_reverse", 0)
+    end
     if not st.segs[2] and seg.len - st.d < 3 then
         -- the road network ends here: stop, and leave once nobody sees it
         vt = 0
@@ -472,7 +557,7 @@ local function driveCar(ped, veh, st, obstacles, now, dt)
     -- steering: pure pursuit on a point ahead on the lane gives round, even turns; the turn rate
     -- itself changes gradually, so the car eases into and out of a bend
     -- (at most 10 m: a point further ahead cuts the inside of every corner, into the kerb and the wall)
-    local look = clamp(3.5 + st.v * 0.7, 4.5, 10)
+    local look = clamp(3.5 + st.v * 0.7, 4.5, st.wall and 5 or 10)
     local tx, ty = routePoint(st, st.d + look)
     local alpha = rad(angleDiff(headingOf(tx - x, ty - y), h))
     local curvature = 2 * sin(alpha) / look
@@ -688,9 +773,16 @@ local function walkPed(ped, info, vehicles, now, dim)
 
     -- target point (a little ahead, shifted sideways off the centre line unless crossing)
     local tx, ty, _, dx, dy = P.segPoint(seg, min(seg.len, st.d + 1.6))
-    if not seg.crossing then
-        tx = tx + dy * st.side
-        ty = ty - dx * st.side
+    if not seg.crossing and st.side ~= 0 then
+        local ox, oy = tx + dy * st.side, ty - dx * st.side
+        -- walking beside the path's line: not into a wall, a fence or a lamp post (it keeps to the line there)
+        if processLineOfSight(x, y, z, ox + (ox - x) * 0.6, oy + (oy - y) * 0.6, z, true, false, false, true,
+            false, false, false, false, ped) then
+            st.side = st.side * 0.5
+            if abs(st.side) < 0.1 then st.side = 0 end
+        else
+            tx, ty = ox, oy
+        end
     end
     local heading = headingOf(tx - x, ty - y)
     setElementRotation(ped, 0, 0, heading, "default", true)
