@@ -2058,7 +2058,8 @@ local function updateFollowerVehicles(s)
             and row.behaviour == "ALLY_FOLLOW" and row.followVehicle ~= false then
             local lead = followedPlayer(s,ped)
             local vehicle = not s.failed and not s.done and getPedOccupiedVehicle(lead)
-            if vehicle and (isVehicleBlown(vehicle) or getElementDimension(vehicle) ~= s.dim) then vehicle = nil end
+            if vehicle and (isVehicleBlown(vehicle) or getElementDimension(vehicle) ~= s.dim
+                or (DyomCore.burning and DyomCore.burning(vehicle))) then vehicle = nil end   -- not into a burning car
             local occupied = getPedOccupiedVehicle(ped)
             local carried = s.followPassengers[ped]
             if carried and (carried ~= occupied or carried ~= vehicle) then

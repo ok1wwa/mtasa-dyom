@@ -22,6 +22,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixed
 
+- Mission actors (enemies, friends, bystanders; editor and Legacy missions) get out of a burning car (under 250 health, a few seconds before it blows up) by their own doors, beside the car where it is now, and fight or flee on foot; they used to stay in until it exploded. A route the driver was on ends, followers do not climb back into a burning car, and nobody jumps out of a plane or helicopter in the air.
+- A rider shot dead falls beside the bike where it is, not wherever the server last had the rider.
 - Traffic only spawns on roads GTA itself puts traffic on: dirt tracks, forest and mountain roads and abandoned towns (GTA's path density about 0.003 there) get none, and Las Brujas and Aldea Malvada are off limits like the airports. In missions and in Legacy DYOM missions alike.
 - Traffic peds are put on the pavement found under or over the path node, with head room above it; a spot with no ground (they dropped into it) or under a slab is skipped. Walking beside the path's line, a ped that would walk into a wall, fence or lamp post keeps to the line.
 - Traffic cars watch for walls: a wall ahead of the bumper (a steep surface of the map; a road going uphill is not one) slows the car and tightens its steering onto the lane. A car pushing against something that does not give for 1.5 s backs off in sight, or is put back on its lane a few metres on out of sight.
@@ -34,6 +36,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Tests
 
+- vehicle_bailout: actors leave a burning car beside it, by their own doors; not out of a blown car or an aircraft in the air.
 - enemy_ai: sprinting, running and the last step to cover, and staying in cover after a small drift.
 - route_obstacles, robot_tilt, legacy_flip, route_damage, police_rules, police_client, help_menu, traffic_walls and air_routes; pursuit_drive covers the flip and escort recovery.
 

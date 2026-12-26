@@ -31,7 +31,13 @@ end
 local OPEN_SEATS = {Bike = true, BMX = true, Quad = true}
 local function killActor(ped, killer, weapon, bodypart)
     local vehicle = getPedOccupiedVehicle(ped)
-    if isElement(vehicle) and OPEN_SEATS[getVehicleType(vehicle)] then removePedFromVehicle(ped) end
+    if isElement(vehicle) and OPEN_SEATS[getVehicleType(vehicle)] and removePedFromVehicle(ped) then
+        -- beside the bike where it is now (not wherever the server last had the rider)
+        local m = getElementMatrix(vehicle)
+        if m then
+            setElementPosition(ped, m[4][1] - m[1][1] * 0.9, m[4][2] - m[1][2] * 0.9, m[4][3] + 0.2)
+        end
+    end
     killPed(ped, killer, weapon, bodypart)
 end
 

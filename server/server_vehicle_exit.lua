@@ -96,6 +96,42 @@ addEventHandler("dyom:doorSpot",resourceRoot,function(ped,x,y,z,rotation)
     place(ped,x,y,z,rotation)
 end)
 
+-- Burning cars: GTA's own peds get out of a car on fire (under 250 health it burns, and blows up a few seconds
+-- later). Mission actors are script peds without that reflex: they stayed in until it exploded. Every mission
+-- actor in a burning car now gets out by its own door, beside the car where it is now (the same exit as at the
+-- end of a route: the host's game finds the spot), and its own AI takes over. A route the driver was on ends.
+-- Nobody jumps out of a plane or helicopter in the air.
+local BAIL = {health = 250, everyMs = 400}
+DyomCore.BAIL = BAIL
+local AIRBORNE = {Plane = true, Helicopter = true}
+function DyomCore.burning(vehicle)
+    if not isElement(vehicle) or isVehicleBlown(vehicle) then return false end
+    local health = getElementHealth(vehicle) or 1000
+    return health > 0 and health < BAIL.health   -- at 0 it is going up right now: no time to get out
+end
+function DyomCore.bailOut(s)
+    local bailed = 0
+    for _,ped in pairs(s.peds or {}) do
+        local vehicle = isElement(ped) and not isPedDead(ped) and getPedOccupiedVehicle(ped)
+        if vehicle and not pending[ped] and DyomCore.burning(vehicle)
+            and not (AIRBORNE[getVehicleType(vehicle)] and not isVehicleOnGround(vehicle)) then
+            local driving = getVehicleOccupant(vehicle,0) == ped
+            if DyomCore.exitActor(s,ped,vehicle) then
+                bailed = bailed + 1
+                if driving and s.vehicleRoutes and s.vehicleRoutes[vehicle] and DyomCore.stopVehicleRoute then
+                    DyomCore.stopVehicleRoute(s,vehicle)
+                end
+            end
+        end
+    end
+    return bailed
+end
+setTimer(function()
+    for _,s in pairs(DyomCore.running or {}) do
+        if not s.failed and not s.done then DyomCore.bailOut(s) end
+    end
+end,BAIL.everyMs,0)
+
 -- A mission that ends or restarts drops exits still waiting for an answer.
 function DyomCore.clearActorExits(s)
     for ped,entry in pairs(pending) do
