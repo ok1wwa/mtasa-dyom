@@ -191,13 +191,22 @@ local FADE_IN_MS = 600
 function dyomStartCutscene(o, actor, opts)
     if free or type(o) ~= "table" then return false end
     opts = opts or {}
+    local hold,hintAt
     if cut then
         if opts.preview then return false end
+        if o.sequence and cut.o.sequence == o.sequence and cut.lead == opts.lead then
+            hold,hintAt = cut.hold,cut.hintAt
+        end
         -- The new mission shot owns the camera. Do not reopen the editor.
         cut.onFinish=nil
         dyomStopCutscene()
     end
     cut = { o = o, actor = actor, lead = opts.lead or localPlayer, t0 = getTickCount(), preview = opts.preview, onFinish = opts.onFinish }
+    if not opts.preview and o.sequence then
+        cut.canSkip = opts.lead == localPlayer
+        cut.hintAt = hintAt or cut.t0
+        cut.hold = o.holdElapsed and {at=cut.t0-o.holdElapsed} or hold
+    end
     if not opts.preview and o.elapsed then cut.t0 = cut.t0 - o.elapsed end
     if o.mode == "linear" then
         local frames = DyomOptions.cameraPoints(o.cameraPath) or {}
@@ -298,9 +307,14 @@ local function dialogueLayout()
     return cut.dialogue
 end
 
--- Leave room for the animated lower bar and the shot's dialogue.
+-- Leave room for the skip controls even on shots without cinematic bars.
+local function bottomInset()
+    if cut and cut.o.sequence then return sh * 0.11 end
+    return sh * 0.11 * barsAmount
+end
+
 function dyomCutsceneTitleInset()
-    local inset = sh * 0.11 * barsAmount
+    local inset = bottomInset()
     if not cut then return inset end
     if cut.waitingLoad then return nil end
     local box = dialogueLayout()
@@ -313,9 +327,13 @@ addEventHandler("dyom:cutscene", resourceRoot, function(o, actor, lead)
     dyomStartCutscene(o, actor, {lead=lead})
 end)
 
--- A running (non-preview) cutscene ends when the server moves on, fails or ends the mission.
--- It deliberately does not end on its own timer, so consecutive cutscenes never flash the player's view.
-for _, name in ipairs({ "dyom:objective", "dyom:ended", "dyom:banner" }) do
+-- Keep the camera and any held key until the next shot replaces this one.
+addEventHandler("dyom:objective", resourceRoot, function(_,_,index)
+    if not cut or cut.preview then return end
+    if cut.o.lastShot and index == cut.o.objective+1 and index <= cut.o.lastShot then return end
+    dyomStopCutscene()
+end)
+for _, name in ipairs({ "dyom:ended", "dyom:banner" }) do
     addEventHandler(name, resourceRoot, function()
         if cut and not cut.preview then dyomStopCutscene() end
     end)
@@ -494,14 +512,60 @@ local function cancelCamera()
 end
 
 bindKey("backspace", "down", cancelCamera)
+
+local TAP_MS, REWIND_MS = 250, 200
+local function skipBlocked()
+    return isMTAWindowActive() or isChatBoxInputActive() or guiGetInputEnabled() or isCursorShowing()
+end
+
+local function requestSkip(action)
+    if action == "tap" or action == "sequence" then cut.skipRequested = true end
+    triggerServerEvent("dyom:skipCutscene",resourceRoot,action,cut.o.sequence,cut.o.ticket)
+end
+
+local function cancelHold()
+    if not cut or not cut.hold or cut.hold.released or cut.hold.sent then return end
+    cut.hold.released = getTickCount()
+    if cut.canSkip then requestSkip("cancel") end
+end
+addEventHandler("onClientMinimize",root,function()
+    if cut and cut.canSkip then cancelHold() end
+end)
+
+-- Partners only draw the host's progress. No input or per-frame network updates.
+addEvent("dyom:cutsceneHold",true)
+addEventHandler("dyom:cutsceneHold",resourceRoot,function(sequence,active)
+    if not cut or cut.canSkip or cut.preview or cut.o.sequence ~= sequence then return end
+    if active then cut.hold = {at=getTickCount()} else cancelHold() end
+end)
+
 bindKey("space","down",function()
     if not cut or isMTAWindowActive() then return end
-    if cut.preview then dyomStopCutscene()
-    elseif cut.lead == localPlayer and not cut.skipRequested then
-        cut.skipRequested = true
-        triggerServerEvent("dyom:skipCutscene",resourceRoot,cut.o.objective)
-    end
+    if cut.preview then return dyomStopCutscene() end
+    if not cut.canSkip or cut.skipRequested or skipBlocked() or (cut.hold and not cut.hold.released) then return end
+    if cut.o.objective == cut.o.lastShot then return requestSkip("tap") end
+    cut.hold = {at=getTickCount(),ticket=cut.o.ticket}
+    requestSkip("hold")
 end)
+
+local function updateHold(released)
+    local hold = cut and cut.hold
+    if not hold or not cut.canSkip or hold.sent or hold.released then return end
+    if skipBlocked() or (not released and not getKeyState("space")) then return cancelHold() end
+    local elapsed = (getTickCount()-hold.at)%4294967296
+    if elapsed >= DyomOptions.cutsceneSkipMs then
+        hold.sent = true
+        requestSkip("sequence")
+    elseif released then
+        if elapsed < TAP_MS and hold.ticket == cut.o.ticket then
+            cut.hold = nil
+            requestSkip("tap")
+        else
+            cancelHold()
+        end
+    end
+end
+bindKey("space","up",function() updateHold(true) end)
 bindKey("mouse2","down",function()
     if not free or isCursorShowing() or isMTAWindowActive() then return end
     if free.session then
@@ -587,6 +651,53 @@ local function outlined(text, x1, y1, x2, y2, color, scale, font, ax, ay)
     DyomText.draw(text, x1, y1, x2, y2, color, scale, font, ax, ay)
 end
 
+local function drawSkip()
+    updateHold(false)
+    if not cut.canSkip and not cut.hold then return end
+    local now = getTickCount()
+    local hold = cut.hold
+    local progress,opacity = 0,0
+    if hold then
+        local age = ((hold.released or now)-hold.at)%4294967296
+        progress = math.min(1,age/DyomOptions.cutsceneSkipMs)
+        opacity = math.min(1,age/120)
+        if hold.released then
+            local rewind = math.max(0,1-(now-hold.released)%4294967296/REWIND_MS)
+            progress,opacity = progress*rewind,opacity*rewind
+            if rewind == 0 then cut.hold = nil end
+        end
+    end
+    -- Show the controls once per sequence, then only while holding Space.
+    if cut.canSkip then
+        local age = (now-cut.hintAt)%4294967296
+        opacity = math.max(opacity,math.min(1,age/150,(5000-age)/400))
+    end
+    if opacity <= 0 or (DyomTools and DyomTools.cleanView()) then return end
+    local scale = clamp(math.min(sw/1100,sh/800),0.8,1.7)
+    local x,y,r = sw-46*scale,sh*0.945,22*scale
+    if cut.canSkip then
+        local tr = DyomMenuUI.tr
+        local hint = tr("Space   Skip shot","Spacja   Pomiń ujęcie")
+        local count = cut.o.lastShot-cut.o.objective+1
+        if count > 1 then
+            hint = hint.."\n"..tr("Hold   Skip sequence","Przytrzymaj   Pomiń serię").." ("..count..")"
+        end
+        outlined(hint,0,y-r,x-r-10*scale,y+r,tocolor(255,255,255,215*opacity),scale,"default-bold","right","center")
+    end
+    local grey = tocolor(130,130,130,220*opacity)
+    local gold = tocolor(255,199,46,255*opacity)
+    local black = tocolor(12,12,12,255*opacity)
+    local white = tocolor(255,255,255,255*opacity)
+    dxDrawCircle(x,y,r,0,360,grey,grey,64)
+    -- Clockwise from nine o'clock. Split the arc at the 360° boundary.
+    if progress > 0 then dxDrawCircle(x,y,r,180,math.min(360,180+360*progress),gold,gold,64) end
+    if progress > 0.5 then dxDrawCircle(x,y,r,0,360*progress-180,gold,gold,64) end
+    dxDrawCircle(x,y,r-3*scale,0,360,black,black,64)
+    local d = 8*scale
+    dxDrawPrimitive("trianglelist",false,{x-d,y-d,white},{x,y,white},{x-d,y+d,white},
+        {x,y-d,white},{x+d,y,white},{x,y+d,white})
+end
+
 addEventHandler("onClientRender", root, function()
     local white = tocolor(255, 255, 255, 255)
 
@@ -610,7 +721,7 @@ addEventHandler("onClientRender", root, function()
         end
         local box = dialogueLayout()
         if box then
-            local bottom = sh - sh * 0.11 * barsAmount - 18
+            local bottom = sh - bottomInset() - 18
             outlined(box.body, sw * 0.15, bottom - box.h, sw * 0.85, bottom, white,
                 box.scale, box.font, "center", "bottom")
         end
@@ -623,6 +734,8 @@ addEventHandler("onClientRender", root, function()
             end
             outlined(hint.."  |  Backspace stops", 0, 24, sw, 50, tocolor(255, 215, 80, 255),
                 1.1, "default-bold", "center", "top")
+        elseif cut.o.sequence then
+            drawSkip()
         end
     end
 

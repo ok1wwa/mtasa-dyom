@@ -460,6 +460,7 @@ local objectivesWithMarkers = {photoDeadActor=true,checkpoint=true,collect=true,
 local retryName = t("retryName","Respawn name","",40)
 
 -- Cutscenes: camera modes and frames. A frame is a camera position plus the point it looks at.
+D.cutsceneSkipMs = 1500
 D.cutsceneModes = {"static","linear","follow actor","actor first person","actor third person",
     "follow player","player first person","player third person"}
 D.cameraActorModes = {["follow actor"]=true,["actor first person"]=true,["actor third person"]=true}

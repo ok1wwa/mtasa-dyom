@@ -8,11 +8,15 @@
 2. Open **Play missions** and search by title or author. **My missions** shows your own creations. If the library is empty, [create your first mission](#create-your-first-mission).
 3. Select a mission and start it. Follow the on-screen objectives. To leave early, press **F1** twice within eight seconds.
 
+In MTA:SA DYOM and DYOM Legacy, tap **Space** to skip one cutscene. When several play in a row, hold **Space** for 1.5 seconds until the ring fills to skip the rest of the sequence. Release it partway through the hold to cancel. The next objective starts normally.
+
 ### Play with friends
 
 1. Have everyone join the same server and sign in.
 2. Open **Co-op**, choose a saved mission, select a player and click **Invite**. Repeat for up to three guests.
 3. Once at least one guest accepts, click **Start co-op**. The game downloads the required mission files for each player before play begins.
+
+Only the host can skip a cutscene or sequence. Everyone sees the progress ring and resumes play together.
 
 If the host leaves, the session ends. A disconnected guest has ten minutes to sign back in on the same device with the same account and select **Rejoin** or use `/dyomrejoin`.
 

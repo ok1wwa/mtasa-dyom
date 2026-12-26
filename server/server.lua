@@ -2864,6 +2864,7 @@ function beginObjective(s)
     local p, m = s.player, s.m
     local o = m.objectives[s.idx]
     if not o or o.type ~= "cutscene" then
+        s.cutsceneSequence = nil
         s.filmedWalk = nil
         returnHost(s)
         releaseCutsceneMotion(s)
@@ -3642,7 +3643,15 @@ function beginObjective(s)
                 loadFirst = parkHostAtCamera(s,spot[1],spot[2],spot[3],spot[4])
             end
         end
+        -- A hold can span several short shots. Scope it to this run of consecutive
+        -- cutscenes, while a tap still belongs to exactly one objective ticket.
+        if not s.cutsceneSequence then
+            local tail = s.idx
+            while m.objectives[tail+1] and m.objectives[tail+1].type == "cutscene" do tail = tail+1 end
+            s.cutsceneSequence = {ticket=s.lastObjective.ticket,last=tail}
+        end
         local shot = {ticket=s.lastObjective.ticket,loadFirst=loadFirst or nil,
+            sequence=s.cutsceneSequence.ticket,lastShot=s.cutsceneSequence.last,
             mode=o.mode,seconds=o.seconds,fov=o.fov,endFov=o.endFov,cameraPath=o.mode=="linear" and o.cameraPath or nil,
             smooth=o.smooth,bars=o.bars,fade=o.fade,shake=o.shake,shakeSeconds=o.shakeSeconds,text=o.text,translations=Packages.subtitle(s.package,o.subtitleKey),objective=s.idx,
             cx=o.cx,cy=o.cy,cz=o.cz,lx=o.lx,ly=o.ly,lz=o.lz,
@@ -3679,11 +3688,11 @@ function beginObjective(s)
                 started = true
                 last.shotAt = getTickCount()
                 s.cutsceneLoaded = nil
-                after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
+                DyomCore.finishStage(s,idx,o.seconds*1000)
             end
-            after(s,3500,function() if s.cutsceneLoaded then s.cutsceneLoaded() end end,s.objTimers)
+            after(s,3500,s.cutsceneLoaded,s.objTimers)
         else
-            after(s,o.seconds*1000,function() advance(p) end,s.objTimers)
+            DyomCore.finishStage(s,s.idx,o.seconds*1000)
         end
     elseif kind == "picture" then
         -- "wait": the objective ends with the picture; otherwise the next objective starts and the picture stays up
@@ -3718,6 +3727,18 @@ function advance(p)
     DyomTrunk.closeMission(s)
     clearCur(s)
     clearVehicleRules(s,nil,s.idx)
+    -- Finish any filmed Legacy boarding above before fast-forwarding. Apply
+    -- spawn/hide stages in order without playing intermediate cameras or sounds.
+    local sequence = s.cutsceneSequence
+    if sequence and sequence.skipping then
+        while s.idx < sequence.last do
+            s.idx = s.idx + 1
+            local ok,reason = updateStage(s,s.idx)
+            if not ok then return failMission(s,reason) end
+            if s.failed or s.done then return end
+            clearVehicleRules(s,nil,s.idx)
+        end
+    end
     s.idx = s.idx + 1
     beginObjective(s)
 end
@@ -4790,6 +4811,8 @@ function Assets.admit(s,p,entry,serial)
             local shot = copyFields(last.shot)
             shot.loadFirst = s.cutsceneLoaded and true or nil
             shot.elapsed = shot.loadFirst and 0 or (getTickCount()-last.shotAt)%4294967296
+            local heldAt = s.cutsceneSequence.heldAt
+            if heldAt then shot.holdElapsed = (getTickCount()-heldAt)%4294967296 end
             triggerClientEvent(p,"dyom:cutscene",resourceRoot,shot,isElement(last.subject) and last.subject or false,host)
         end
         if isElement(last.photoTarget) then
@@ -5020,12 +5043,40 @@ DyomGame.on("dyom:retryDecision",resourceRoot,function(ticket,retry,restart)
     else stopMission(client,true) end
 end)
 
-DyomGame.on("dyom:skipCutscene",resourceRoot,function(index)
+DyomGame.on("dyom:skipCutscene",resourceRoot,function(action,sequenceTicket,shotTicket)
     if source ~= resourceRoot or not client then return end
+    -- Only hosts own a running session. Never resolve a guest to their host here.
     local s = running[client]
-    if not s or s.idx ~= index then return end
-    local objective = s.m.objectives[s.idx]
-    if objective and objective.type == "cutscene" then advance(client) end
+    if not s or s.player ~= client or s.failed or s.done or s.restoring then return end
+    local sequence = s.cutsceneSequence
+    if not sequence or sequence.ticket ~= sequenceTicket or sequence.committed then return end
+    local last = s.lastObjective
+    if not last or last.idx ~= s.idx or not last.shot or s.m.objectives[s.idx].type ~= "cutscene" then return end
+
+    local function hold(active)
+        sequence.heldAt = active and getTickCount() or nil
+        if #s.members > 0 then
+            triggerClientEvent(s.members,"dyom:cutsceneHold",resourceRoot,sequence.ticket,active)
+        end
+    end
+    if action == "hold" and not sequence.heldAt then
+        hold(true)
+    elseif action == "cancel" and sequence.heldAt then
+        hold(false)
+    elseif action == "tap" then
+        if sequence.heldAt then hold(false) end
+        if last.ticket == shotTicket then advance(client) end
+    elseif action == "sequence" and sequence.heldAt then
+        sequence.committed = true
+        local function skip()
+            if s.cutsceneSequence ~= sequence then return end
+            sequence.skipping = true
+            advance(s.player)
+        end
+        -- The two packets may arrive closer together than the actual key presses.
+        local remaining = D.cutsceneSkipMs - (getTickCount()-sequence.heldAt)%4294967296
+        if remaining > 0 then after(s,remaining,skip) else skip() end
+    end
 end)
 
 -- cone-mode enemies are noticed on the client (line of sight is client-side only in MTA)

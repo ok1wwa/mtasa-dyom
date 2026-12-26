@@ -331,6 +331,26 @@ s,h=run(convert({tele(105,560),sit(1),shot,wait}))
 tm[150]();tm[50]()
 assert(h.car==s.vehs[1] and h.seat==1 and s.idx==3)
 
+-- A sequence skip must wait for filmed boarding, even if MTA rejects the
+-- first warp. The following countdown and the next shot remain separate.
+do
+    local partner={name="Passenger",kind="player"}
+    s,h=run(convert({sit(1,100,-4),shot,shot,wait,shot},{car(103)}),partner,true)
+    tm[50]()
+    local seq=s.lastObjective.shot.sequence
+    client,source=partner,resourceRoot
+    ev["dyom:skipCutscene"]("tap",seq,s.lastObjective.ticket)
+    ev["dyom:skipCutscene"]("hold",seq)
+    assert(s.idx==2 and not s.cutsceneSequence.heldAt and h.rejectOnce)
+    client=h
+    ev["dyom:skipCutscene"]("hold",seq)
+    clock.now=clock.now+1500
+    ev["dyom:skipCutscene"]("sequence",seq)
+    assert(s.idx==2 and s.shotEnding and not h.car)
+    tm[150]()
+    assert(s.idx==4 and h.car==s.vehs[1] and h.seat==1 and getElementAlpha(partner)==255)
+end
+
 -- A cutscene can temporarily park a guest at its camera. Leaving the
 -- host's vehicle must not cost the guest their separate car.
 local guest={name="Guest driver",kind="player"}

@@ -725,6 +725,11 @@ Etapy i cele
   ruch celu jego bieżącemu zachowaniu.
 
 Cutscenki (cel Cutscene)
+- W MTA:SA DYOM i DYOM Legacy krótkie naciśnięcie spacji pomija jedno ujęcie.
+  Gdy po nim są kolejne cutscenki, przytrzymaj spację przez 1,5 sekundy,
+  aż wypełni się obwódka koła. Pominiesz całą serię do następnego celu.
+  Puszczenie spacji w trakcie wypełniania anuluje pomijanie serii.
+  W co-opie tylko host może pomijać ujęcia i serie. Pozostali widzą postęp.
 - Dodaj cel Cutscene w zakładce Objectives i ustaw tryb kamery, czas trwania
   i napisy. Set camera position otwiera wolną kamerę dla trybów z kadrem.
   Po ustawieniu kadru wrócisz do okna edycji. Apply changes zapisuje zmiany.
