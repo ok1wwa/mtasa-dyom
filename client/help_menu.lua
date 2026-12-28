@@ -1,5 +1,5 @@
 -- F9 help: a window with one tab per part of the mod, each feature in a sentence or two. It opens on the first
--- menu after signing in (gamemode/client.lua calls DyomHelp.entered) unless "Don't show this at start" is
+-- menu after signing in (gamemode/client.lua calls DyomHelp.entered) unless "Don’t show this on startup" is
 -- ticked; F9 or /dyomhelp opens it any time. The objective tabs are built from the editor's own objective list
 -- and descriptions (client/editor.lua, client/editor_workflow.lua), so new objectives show up by themselves.
 DyomHelp = {}
@@ -257,7 +257,7 @@ function H.open(tabId)
         if page.id == tabId then selected = tab end
     end
     if selected then guiSetSelectedTab(panel, selected) end
-    local box = guiCreateCheckBox(14, h - 42, 260, 22, "Don't show this at start", H.hiddenAtStart(), false, window)
+    local box = guiCreateCheckBox(14, h - 42, 260, 22, "Don’t show this on startup", H.hiddenAtStart(), false, window)
     addEventHandler("onClientGUIClick", box, function()
         H.setHiddenAtStart(guiCheckBoxGetSelected(box))
     end, false)
