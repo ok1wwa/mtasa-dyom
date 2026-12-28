@@ -348,6 +348,29 @@ assert(current()=="Player: Separate vehicles")
 key("end"); key("arrow_u"); key("space")
 assert(applied.warpPlayer=="separate")
 
+local function editTeleport(row)
+    Menu.openForm("Teleport player",D.inspector("teleport"),row,function(values) applied=values end)
+    for _=1,20 do
+        if (current() or ""):find("^Player skin") then return end
+        key("arrow_d")
+    end
+    error("Missing player skin picker")
+end
+editTeleport({type="teleport"})
+assert(current()=="Player skin: Unchanged")
+key("space")
+assert(browsing.title=="Player skins")
+browsing.choose({model=7,customModel="guard"})
+browsing=nil
+assert(current()=="Player skin: guard")
+key("end"); key("arrow_u"); key("space")
+assert(applied.skin==7 and applied.customModel=="guard")
+editTeleport(applied)
+assert(current()=="Player skin: guard")
+key("arrow_l")
+key("end"); key("arrow_u"); key("space")
+assert(applied.skin==-1 and applied.customModel==false)
+
 -- equipment and action queue
 local equipment
 Menu.openEquipment({weapon=22,ammo=50,armour=10,weapons="25,30"},function(values) equipment = values end)

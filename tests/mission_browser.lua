@@ -145,6 +145,59 @@ assert(styled==2)
 P.close()
 print("GTA and mission catalogues, stale preview, manual base and skin selection passed.")
 
+-- A teleport uses the player catalogue but keeps its own draft until Apply.
+dofile("client/inspector.lua")
+local inspector,applied
+function guiCreateWindow() inspector=control(); return inspector end
+guiCreateScrollPane=control
+guiLabelSetVerticalAlign,guiLabelSetHorizontalAlign,guiBringToFront=noop,noop,noop
+DyomLayout.styleWindow,DyomPlayerPreview.stopAnimation=noop,noop
+function getElementType() return "gui-button" end
+local function editTeleport(row)
+    for _,field in ipairs(DyomOptions.inspector("teleport")) do
+        if field.key=="skin" then
+            dyomOpenInspector("Teleport player",{field},row,function(values) applied=values end)
+            return
+        end
+    end
+end
+editTeleport({})
+assert(not buttons.Reset.enabled)
+click("Select skin")
+assert(not inspector.visible)
+click("Mission skins")
+select(2)
+click("Use skin")
+assert(inspector.visible and buttons.Reset.enabled)
+click("Apply changes")
+assert(applied.skin==7 and applied.customModel=="guard")
+editTeleport(applied)
+click("Select skin")
+assert(grid.selected==2)
+click("GTA SA skins")
+select(1)
+click("Use skin")
+click("Cancel")
+assert(applied.customModel=="guard")
+editTeleport(applied)
+click("Select skin")
+click("Close")
+assert(inspector.visible)
+click("Apply changes")
+assert(applied.customModel=="guard")
+editTeleport(applied)
+click("Select skin")
+click("GTA SA skins")
+select(1)
+click("Use skin")
+click("Apply changes")
+assert(applied.skin==7 and applied.customModel==false)
+editTeleport({skin=7,customModel="guard"})
+click("Reset")
+click("Apply changes")
+assert(applied.skin==-1 and applied.customModel==false)
+print("Teleport skin catalogue, cancel, stock skin and reset passed.")
+
 local shaders,targets=0,{}
 function dxCreateShader(path,_,__,___,kind)
     assert(path=="client/ui/preview_skin.fx" and kind=="ped")

@@ -648,6 +648,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  local modelControl,readTarget
  local dependents,lists = {},{}
  local customModel,customBase=row.customModel,row.model
+ local playerSkin
  local audioFiles = {}
  local function restorePreview()
   if isElement(frame) then
@@ -713,7 +714,31 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  guiLabelSetVerticalAlign(label,"center")
  guiLabelSetHorizontalAlign(label,"left",true)
  local control,here
- if field.multiple then
+ if field.key=="skin" then
+  playerSkin={skin=value,customModel=row.customModel}
+  local width=w-inputX-48
+  control=guiCreateButton(inputX,y,width-55,25,"Select skin",false,pane)
+  local reset=guiCreateButton(inputX+width-51,y,51,25,"Reset",false,pane)
+  local function showSkin()
+   guiSetText(label,field.label..": "..D.teleportSkinLabel(playerSkin))
+   guiSetEnabled(reset,playerSkin.skin~=-1)
+  end
+  local function selectSkin(item)
+   if not isElement(control) then return end
+   playerSkin.skin,playerSkin.customModel=item.model,item.customModel
+   showSkin()
+   if onFieldChange then onFieldChange(field.key,item.model) end
+  end
+  showSkin()
+  addEventHandler("onClientGUIClick",control,function(button)
+   if button=="left" and DyomAssetPreview.browsePlayerSkins(playerSkin,selectSkin,restorePreview) then
+    guiSetVisible(frame,false)
+   end
+  end,false)
+  addEventHandler("onClientGUIClick",reset,function(button)
+   if button=="left" then selectSkin({model=-1}) end
+  end,false)
+ elseif field.multiple then
   lists[i]=value
   control=guiCreateButton(inputX,y,w-inputX-48,25,value~="" and value or "None",false,pane)
   addEventHandler("onClientGUIClick",control,function(button)
@@ -1038,7 +1063,10 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  if not (ignorePosition and (field.key=="x" or field.key=="y" or field.key=="z" or field.key=="interior")) then
  local element = controls[i]
  local raw
- if field.multiple then raw=lists[i]
+ if field.key=="skin" then
+  raw=playerSkin.skin
+  result.customModel=playerSkin.customModel or false
+ elseif field.multiple then raw=lists[i]
  elseif field.filePicker then raw = audioFiles[i]
  elseif field.key=="block" and readAnimation then raw=block
  elseif field.key=="anim" and readAnimation then raw=clip

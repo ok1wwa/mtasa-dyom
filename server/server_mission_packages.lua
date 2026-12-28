@@ -662,7 +662,10 @@ function P.prepareVisuals(folder,m,result,issues,catalog,guestSkins)
             set[tostring(v.model)]=true
         end
     end
-    for _,o in ipairs(m.objectives) do if o.type=="picture" then use("images",DyomOptions.imageId(o.image)) end end
+    for _,o in ipairs(m.objectives) do
+        if o.type=="picture" then use("images",DyomOptions.imageId(o.image))
+        elseif o.type=="teleport" then use("actors",o.customModel) end
+    end
     if result and not (next(refs.actors) or next(refs.vehicles) or next(refs.images) or next(refs.weapons)) then return end
     local entries,errors={},{}
     if not catalog then catalog,entries,errors=P.visuals(folder,false,result and refs,result~=nil) end

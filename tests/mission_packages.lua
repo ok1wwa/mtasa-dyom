@@ -345,6 +345,9 @@ local mission={packageFolder=visual,player={customModel="guard"},peds={{customMo
     objectives={{type="picture",image="image:photo.jpg"},{type="picture",image="image:intro.gif"}}}
 local result=P.prepare(mission)
 assert(result.visuals.images["intro.gif"].token:match("^asset:gif:"))
+local teleportOnly={packageFolder=visual,player={},objectives={{type="teleport",skin=7,customModel="guard"}}}
+local teleportAssets=P.prepare(teleportOnly)
+assert(teleportAssets.visuals.actors.guard and #teleportAssets.used==2 and #teleportAssets.issues==0)
 assert(#result.used==8 and #result.issues==0)
 assert(result.visuals.vehicles["411_a"].bases["411"] and not result.visuals.vehicles.custom)
 assert(result.visuals.images["photo.jpg"].token:match("^asset:jpg:"))
@@ -356,6 +359,7 @@ assert(exported["actors/README.txt"]=="Keep me" and exported["README.txt"])
 assert(exported["vehicles/Custom.DFF"] and exported["vehicles/vehicles.xml"] and exported["images/card.png"])
 assert(exported["subtitles/pl.json"]=="new" and exported["text/pl.json"]=="old")
 put("actors/Guard.txd",nil)
+assert(#P.prepare(teleportOnly).issues==1)
 assert(#P.prepare(mission).issues==1)
 local check=table.concat(P.check(visual,mission,{})," ")
 assert(check:find("actors/guard",1,true))

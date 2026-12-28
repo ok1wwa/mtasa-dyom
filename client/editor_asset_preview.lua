@@ -377,8 +377,8 @@ function P.browseActorSkins(initial,onChoose,customModel)
     return P.browse("Actor skins","ped",P.skins(),initial,onChoose,nil,{customModel=customModel})
 end
 
-function P.browsePlayerSkins(player,onChoose)
-    return P.browse("Player skins","ped",P.skins(),player.skin or 0,onChoose,nil,{customModel=player.customModel})
+function P.browsePlayerSkins(player,onChoose,onClose)
+    return P.browse("Player skins","ped",P.skins(),player.skin or 0,onChoose,onClose,{customModel=player.customModel})
 end
 
 function P.browseVehicles(initial,onChoose,customModel)

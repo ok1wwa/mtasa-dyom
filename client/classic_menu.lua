@@ -457,6 +457,18 @@ local function fieldItem(field,draft,setValue,catalogue,pickup)
     local label = tostring(field.label or key)
     local function get() return draft[key] end
     local function set(value) setValue(field,value) end
+    if key=="skin" then
+        local function choose(item)
+            draft.customModel=item.customModel
+            set(item.model)
+        end
+        local function browse() P.browsePlayerSkins(draft,choose) end
+        return {
+            text=function() return label..": "..short(D.teleportSkinLabel(draft),24) end,
+            run=browse,right=browse,
+            left=function() choose({model=-1}) end,
+        }
+    end
     if field.multiple then
         return link(function() return label..": "..(get()=="" and "None" or short(get(),20)) end,
             function() DyomPicker.pickIds(field,get(),set) end)
@@ -683,7 +695,8 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     end
     local catalogue = preview and preview.catalogue
     local pickup=preview and preview.pickup
-    if catalogue or pickup then draft.customModel=row.customModel; draft.customWeapon=row.customWeapon end
+    if catalogue or pickup or fieldsByKey.skin then draft.customModel=row.customModel end
+    if catalogue or pickup then draft.customWeapon=row.customWeapon end
     local entry,clearRoute
     local function setValue(field,value)
         draft[field.key] = value
@@ -696,7 +709,7 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     local function collect(ignorePosition)
         local result = {}
         if clearRoute then result.routeRec,result.routePoints,result.drivePath = "","","" end
-        if catalogue then result.customModel=draft.customModel or false end
+        if catalogue or fieldsByKey.skin then result.customModel=draft.customModel or false end
         if pickup or catalogue and catalogue.kind=="ped" then result.customWeapon=draft.customWeapon or false end
         for index,field in ipairs(shown) do
             local key = field.key
@@ -807,6 +820,7 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     end)
     items[#items+1] = link("Cancel",function() remove(entry,true) end)
     local info
+    if fieldsByKey.skin then info={"SPACE on Player skin opens the catalogue. LEFT resets it to Unchanged."} end
     if hasCarrec and DyomCarrec and type(row.routeRec) == "string" and row.routeRec ~= "" then
         local recorded = DyomCarrec.info(row.routeRec)
         if recorded then

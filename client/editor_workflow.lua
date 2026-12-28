@@ -142,7 +142,7 @@ W.objectiveDescriptions = {
     countdown="Show a countdown and start the next objective when it reaches zero.",
     changeEnvironment="Change the time of day, the weather or both. The new settings stay in effect until you change them again.",
 
-    teleport="Move the team to a location or interior. You can also change the players' facing direction, skin, health and weapon.",
+    teleport="Move the team to a location or interior. You can set a GTA or mission skin for everyone and change their facing direction, health and weapon.",
     stripWeapons="Take all weapons away from every player on the team.",
     animation="Play an animation on the player. Choose whether to loop it and whether the next objective waits for it to finish.",
     money="Add to or subtract from the final mission reward. This never takes cash from the player's wallet.",

@@ -183,7 +183,9 @@ If you're updating an older mission, save it once to create the missing folders.
 
 Place a matching pair of files, such as `detective.dff` and `detective.txd`, in `actors/`. Open **Browse skins** in the **Actors** or **Player** tab, choose **Mission skins** and click **Refresh**. Select the detective, rotate the preview to check the model and click **Use skin**.
 
-The editor lists mission skins separately from the standard GTA skins. You can choose a skin by name without looking up an ID. The **Player** tab still defines one shared appearance for the mission. If you enable random skins for Co-op guests, they continue to use standard GTA skins.
+The **Player** tab sets the starting skin. Random skins for co-op guests come from the standard GTA catalogue.
+
+To change the whole team's appearance during a mission, open **Teleport player → Select skin**. Pick a GTA skin or choose **Mission skins**, select a model by name and click **Use skin**. Click **Reset** to leave each player's current skin unchanged. In the classic menu, highlight **Player skin** and press **Space** to browse or **Left** to reset. Confirm with **Apply changes**.
 
 ### Using several versions of the same vehicle
 

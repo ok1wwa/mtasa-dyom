@@ -94,6 +94,17 @@ assert(car.model==id)
 source,guest.tag=guest,nil
 events.onClientElementDataChange("dyom:missionModel")
 assert(guest.model==7)
+-- A teleport can swap two appearances without changing the server's base ID.
+guest.tag={10,"detective",7}
+events.onClientElementDataChange("dyom:missionModel")
+assert(guest.model==actor.model)
+M.load("actors",model("guard"),7,function(id) assert(id) end)
+guest.tag={10,"guard",7}
+events.onClientElementDataChange("dyom:missionModel")
+assert(guest.model==M.id("actors",7,"guard") and guest.model~=actor.model)
+guest.tag=nil
+events.onClientElementDataChange("dyom:missionModel")
+assert(guest.model==7)
 events["dyom:ended"]()
 assert(allocated[id])
 frames(1)

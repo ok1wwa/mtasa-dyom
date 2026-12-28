@@ -494,7 +494,11 @@ local function cleanMission(m,legacyLimits)
         local ok, err = D.apply(widened(D.objective(o.type),legacyLimits),o,row)
         if not ok then return nil,("Objective #%d. %s"):format(i,err) end
         row.timeLimit = row.timeLimit or 0
-        if row.type == "picture" then
+        if row.type == "teleport" and o.customModel then
+            row.customModel = D.assetName(o.customModel)
+            if not row.customModel then return nil,("Objective #%d. Invalid player skin."):format(i) end
+            row.skin = 7
+        elseif row.type == "picture" then
             local image,imageError = D.pictureUrl(row.image)
             if not image then return nil,("Objective #%d. %s"):format(i,imageError) end
             row.image = image
@@ -3424,14 +3428,18 @@ function beginObjective(s)
         after(s,150,function()
             if not isCurrent(s,o) then return end
             placeAll()
-            if (o.skin or -1) >= 0 then s.teleportSkin = o.skin end
+            -- Keep the same choice format as lobby skins for retries and late rejoins.
+            local changeSkin = (o.skin or -1) >= 0
+            if changeSkin then s.teleportSkin = o.customModel and {customModel=o.customModel} or o.skin end
             -- DYOM's teleport also hands out a weapon and sets the health, for every player here
             eachParticipant(s,function(player)
                 if not isElement(player) or isPedDead(player) then return end
-                if (o.skin or -1) >= 0 and (s.m.player.customModel or type(s.guestSkins[player])=="table") then DyomData.remove(player,"dyom:missionModel") end
-                if (o.skin or -1) >= 0 and getElementModel(player) ~= o.skin then
-                    setElementModel(player,o.skin)
-                    if o.skin==0 then dressPlayer(s,player) end
+                if changeSkin then
+                    if getElementModel(player) ~= o.skin then
+                        setElementModel(player,o.skin)
+                        if o.skin==0 then dressPlayer(s,player) end
+                    end
+                    DyomData.set(player,"dyom:missionModel",o.customModel and {s.dim,o.customModel,o.skin} or nil)
                 end
                 if (o.teleportWeapon or 0) > 0 then giveWeapon(player,o.teleportWeapon,o.teleportAmmo or 100,true) end
                 if (o.teleportHealth or 0) > 0 then setStartHealth(player,o.teleportHealth) end
@@ -4148,7 +4156,7 @@ end
 
 local function leaveGuest(s,p,restore,notify)
     Packages.clear(p,"run")
-    if (s.m.player.customModel or type(s.guestSkins[p])=="table") and isElement(p) then DyomData.remove(p,"dyom:missionModel") end
+    DyomData.remove(p,"dyom:missionModel")
     if isElement(p) then DyomTrunk.setVariants(p,nil) end
     if s.pendingAssets then s.pendingAssets[p]=nil end
     revealGuest(s,p)
@@ -4207,7 +4215,7 @@ function stopMission(p, restore, silent)
     if DyomGame.clearTools then DyomGame.clearTools(p) end
     running[p] = nil
     Assets.cancelReturns(s)
-    if s.m.player.customModel and isElement(p) then DyomData.remove(p,"dyom:missionModel") end
+    DyomData.remove(p,"dyom:missionModel")
     if isElement(p) then DyomTrunk.setVariants(p,nil) end
     Packages.clear(p,"run")
     if isElement(p) then DyomData.remove(p,"dyom:incapacitated") end
@@ -4245,9 +4253,9 @@ local function spawnParticipant(s,p,offset)
     local angle = math.rad(st.rot)
     local x,y = st.x + offset*math.cos(angle), st.y + offset*math.sin(angle)
     if st.int ~= 0 then x,y = st.x,st.y end
-    local pick = s.guestSkins[p]
+    local pick = s.teleportSkin or s.guestSkins[p]
     local custom = type(pick)=="table" and pick.customModel or not pick and pl.customModel
-    local skin = s.teleportSkin or (type(pick)=="table" and 7 or pick) or pl.skin
+    local skin = (type(pick)=="table" and 7 or pick) or pl.skin
     if not spawnPlayer(p,x,y,st.z,st.rot,skin,st.int,s.dim,getPlayerTeam(p) or nil) then
         return false,"Could not spawn a mission player."
     end
@@ -4255,11 +4263,7 @@ local function spawnParticipant(s,p,offset)
     local variants={s.dim,pl.customWeapon}
     for _,id in pairs(pl.equipmentVariants or {}) do variants[#variants+1]=id end
     DyomTrunk.setVariants(p,variants[2] and variants or nil)
-    if custom and not s.teleportSkin then
-        DyomData.set(p,"dyom:missionModel",{s.dim,custom,skin})
-    elseif custom or pl.customModel then
-        DyomData.remove(p,"dyom:missionModel")
-    end
+    DyomData.set(p,"dyom:missionModel",custom and {s.dim,custom,skin} or nil)
     setElementFrozen(p,false)
     setPedWearingJetpack(p,false)
     setPedArmor(p,pl.armour)
@@ -4436,7 +4440,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
         revealGuests(old)
         for _,guest in ipairs(old.members) do
             Packages.clear(guest,"run")
-            if old.m.player.customModel or type(old.guestSkins[guest])=="table" then DyomData.remove(guest,"dyom:missionModel") end
+            DyomData.remove(guest,"dyom:missionModel")
             DyomTrunk.setVariants(guest,nil)
             guests[guest] = nil
             DyomData.remove(guest,"dyom:incapacitated")

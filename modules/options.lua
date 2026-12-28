@@ -618,7 +618,7 @@ local extra = {
         n("gunnerWeapon","Weapon (0 = keep current)",30,0,46),n("gunnerAmmo","Ammo",500,1,9999)}),
     glue=fields(targetCar,{c("glueAction","Action","attach",{"attach","detach"}),b("glueLock","Lock player controls",true)},
         glueOffsets,anim),
-    teleport=fields(interior,{n("rot","Facing (degrees)",0,0,360),n("skin","Player skin ID (-1 = unchanged)",-1,-1,312),
+    teleport=fields(interior,{n("rot","Facing (degrees)",0,0,360),n("skin","Player skin",-1,-1,312),
         n("teleportWeapon","Give weapon (0 = none)",0,0,46),n("teleportAmmo","Ammo",100,1,9999),
         n("teleportHealth","Set health (0 = unchanged)",0,0,200)}),
     animation=fields(anim,seconds,{b("animationLoop","Loop animation",true),b("waitForAnimation","Wait for animation")}),
@@ -649,6 +649,11 @@ function D.parallelPoint(o,suffix,startInterior)
     local interior=o["interior"..suffix]
     return {x=o["x"..suffix],y=o["y"..suffix],z=o["z"..suffix],size=o.size,
         interior=interior==-1 and (startInterior or 0) or interior}
+end
+
+function D.teleportSkinLabel(player)
+    if player.skin == -1 then return "Unchanged" end
+    return player.customModel or ("%s (%d)"):format(DyomSkinNames[player.skin] or "Skin",player.skin)
 end
 
 function D.objective(kind)
