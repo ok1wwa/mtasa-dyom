@@ -11,6 +11,7 @@ local oneShots = {}
 local MAX_ONE_SHOTS = 3
 local musicUrl
 local gated = false     -- the mission mutes the music for some objectives
+local held = false      -- the lowrider challenge is on
 
 addEvent("dyom:music",true)
 addEvent("dyom:musicGate",true)
@@ -85,14 +86,20 @@ addEventHandler("dyom:music",resourceRoot,function(url,volume)
     if music and not music.stopped and musicUrl == url then return A.setVolume(music,tonumber(volume) or 60) end
     A.stop(music)
     musicUrl = url
-    music = A.open({url = url,volume = tonumber(volume) or 60,loop = true,muted = gated,onFail = report("The mission music")})
+    music = A.open({url = url,volume = tonumber(volume) or 60,loop = true,muted = gated or held,onFail = report("The mission music")})
     if music and A.globalMuted then outputChatBox("[Audio] Mission audio is muted. /dyommusic turns it on.",120,220,255) end
 end)
 
 addEventHandler("dyom:musicGate",resourceRoot,function(muted)
     gated = muted == true
-    A.setMuted(music,gated)
+    A.setMuted(music,gated or held)
 end)
+
+-- the lowrider challenge plays its own song: the mission music is silent meanwhile
+function M.hold(on)
+    held = on == true
+    A.setMuted(music,gated or held)
+end
 
 -- A looping objective sound ends with its objective: the next objective (or the end of the mission) stops it.
 -- A sound that plays once is not cut off: it plays to its end, also when the next objectives have begun.

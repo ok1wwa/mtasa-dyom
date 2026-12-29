@@ -67,6 +67,7 @@ takeAllWeapons,fadeCamera,setCameraTarget,setElementInterior,setElementDimension
 setElementPosition,setElementRotation=noop,noop
 DyomObjects={prepareRun=noop,restoreRunState=function() return true end}
 DyomPictures={prefetch=noop}
+DyomLinks={prepare=function(_,launch) launch() end,clean=function(l) return l or {} end}
 DyomLegacy={playRandom=noop}
 DyomCameras={stop=noop}
 getPlayerAccount=no

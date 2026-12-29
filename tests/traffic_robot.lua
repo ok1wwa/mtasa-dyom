@@ -129,6 +129,20 @@ assert(speed(car) > 3,"drives on at green")
 assert(not gone[car],"still on the road")
 local st = nil
 
+-- riot mode: another driver takes the same red light without stopping, and faster than the usual traffic
+do
+    car.gone,car.driver.gone = true,true
+    lightState = 4
+    local wild = spawnCar(a,b,lane,seg,seg.len-55)
+    wild.driver.traffic.riot = true
+    local top = 0
+    for _=1,12*50 do tick(); top = math.max(top,speed(wild)) end
+    local stillThere = select(2,along(seg,wild)) < 0.5 and along(seg,wild) < seg.len-3
+    assert(not stillThere,"a riot driver ignores the red light")
+    wild.gone,wild.driver.gone = true,true
+    lightState = 6
+end
+
 -- 2. a player standing on the lane: the car stops in front of them and honks
 local car2,driver2 = car,car.driver
 local playerOnRoad

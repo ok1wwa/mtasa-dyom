@@ -394,7 +394,7 @@ addEventHandler("onClientRender", root, function()
             end
         end
         local gold = tocolor(255,215,80,255)
-        if hud.total>1 then line(("Objective %d/%d"):format(hud.idx,hud.total),white,0.9) end
+        if hud.total>1 and DyomView and DyomView.counter then line(("Objective %d/%d"):format(hud.idx,hud.total),white,0.9) end
         if hud.limit > 0 then
             local left = math.max(0,hud.limit-(now-hud.t0)/1000)
             line("OBJECTIVE TIME",gold,0.8)

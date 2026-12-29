@@ -25,13 +25,17 @@
  <script src="modules/wanted.lua" type="shared" />
  <script src="modules/traffic.lua" type="shared" />
  <script src="modules/cameras.lua" type="shared" />
+ <script src="modules/lowrider.lua" type="shared" />
  <script src="modules/dyom_site.lua" type="shared" />
  <script src="server/server_scoreboard.lua" type="server" />
  <script src="server/server_data.lua" type="server" />
  <script src="server/server_vehicle_trunk.lua" type="server" />
  <script src="modules/mission_zip.lua" type="server" />
+ <script src="modules/ifp.lua" type="server" />
  <script src="client/editor_skin_names.lua" type="shared" />
  <script src="server/server_mission_packages.lua" type="server" />
+ <script src="server/server_pictures.lua" type="server" />
+ <script src="server/server_mission_links.lua" type="server" />
  <script src="server/server_ped_sync.lua" type="server" />
  <script src="server/server_library.lua" type="server" />
  <script src="server/server_retry.lua" type="server" />
@@ -44,7 +48,9 @@
  <script src="server/server_trains.lua" type="server" />
  <script src="server/server_pov.lua" type="server" />
  <script src="server/server_race.lua" type="server" />
+ <script src="server/server_lowrider.lua" type="server" />
  <script src="server/server_coop_combat.lua" type="server" />
+ <script src="server/server_melee.lua" type="server" />
  <script src="server/server_objects.lua" type="server" />
  <script src="server/server_wanted.lua" type="server" />
  <script src="server/server_traffic.lua" type="server" />
@@ -54,10 +60,10 @@
  <script src="server/server_enex.lua" type="server" />
  <script src="server/server_garages.lua" type="server" />
  <script src="client/data_snapshot.lua" type="client" />
+ <script src="client/ifp.lua" type="client" />
  <script src="client/input_mode.lua" type="client" />
  <script src="client/editor_workflow.lua" type="client" />
  <script src="legacy/legacy_data.lua" type="server" />
- <script src="server/server_pictures.lua" type="server" />
  <script src="server/server_legacy.lua" type="server" />
  <script src="server/server_legacy_random.lua" type="server" />
  <file src="client/checkpoint.mp3" />
@@ -146,6 +152,7 @@
  <script src="client/rhino.lua" type="client" />
  <script src="client/mission_models.lua" type="client" />
  <script src="client/mission_package_editor.lua" type="client" />
+ <script src="client/mission_links.lua" type="client" />
  <script src="client/inspector.lua" type="client" />
  <script src="client/classic_menu.lua" type="client" />
  <script src="client/objects_editor.lua" type="client" />
@@ -170,6 +177,7 @@
  <file src="client/ui/pager/red.png" />
  <script src="client/vehicle_trunk.lua" type="client" />
  <script src="client/combat_tactics.lua" type="client" />
+ <script src="client/melee_hard.lua" type="client" />
  <script src="client/actors.lua" type="client" />
  <script src="client/combat_debug.lua" type="client" />
  <script src="client/coop_combat.lua" type="client" />
@@ -186,6 +194,7 @@
  <script src="client/vehicle_exit.lua" type="client" />
  <script src="client/vehicle_water.lua" type="client" />
  <script src="client/mission_effects.lua" type="client" />
+ <script src="client/flavour_text.lua" type="client" />
  <script src="client/nametag.lua" type="client" />
  <script src="client/cameras.lua" type="client" />
  <script src="client/garages.lua" type="client" />
@@ -200,6 +209,8 @@
  <script src="client/race.lua" type="client" />
  <script src="client/audio.lua" type="client" />
  <script src="client/music.lua" type="client" />
+ <script src="client/lowrider.lua" type="client" />
+ <script src="client/lowrider_editor.lua" type="client" />
  <script src="client/phone.lua" type="client" />
  <file src="client/ui/gif.html" />
  <script src="client/pictures.lua" type="client" />

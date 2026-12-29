@@ -673,7 +673,7 @@ addEventHandler("onClientVehicleCollision", root, function(hit, impulse)
 end)
 
 addEventHandler("onClientPreRender", root, function(ms)
-    local dt = clamp((ms or 16) / 1000, 0, 0.06)
+    local dt = clamp((ms or 16) / 1000, 0, 0.06) * (dyomGameRate or 1)   -- slower in a slow motion cutscene
     for vehicle, r in pairs(robots) do
         if not isElement(vehicle) then
             robots[vehicle] = nil

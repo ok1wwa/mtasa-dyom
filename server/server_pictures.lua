@@ -63,6 +63,8 @@ end
 local RATE = 1000000            -- bytes per second per player for the background transfer
 local delivered = {}            -- [player] = {[url] = "sending" | "ready"}
 
+P.fetch = download
+
 local function playersOf(to)
     return type(to) == "table" and to or {to}
 end
@@ -99,6 +101,9 @@ function P.show(to,url,settings,package)
         if row then triggerClientEvent(to,"dyom:picture",resourceRoot,row.token,"local",settings) end
         return
     end
+    -- sent with the mission's files before it started (server_mission_links.lua)
+    local token=package and package.pictures and package.pictures[url]
+    if token then return triggerClientEvent(to,"dyom:picture",resourceRoot,token,"local",settings) end
     download(url,function(data,reason,clientTry)
         for _,p in ipairs(playersOf(to)) do
             if isElement(p) then
@@ -117,18 +122,8 @@ function P.show(to,url,settings,package)
     end)
 end
 
--- download a mission's pictures when it starts and send them to the players right away, so they are ready in time
--- (the first 10 different pictures: a game keeps 12, later ones are sent when they are shown)
-function P.prefetch(m,players)
-    local seen,count = {},0
-    for _,o in ipairs(m.objectives or {}) do
-        if o.type == "picture" and o.image and not DyomOptions.imageId(o.image) and not seen[o.image] and count < 10 then
-            seen[o.image],count = true,count+1
-            P.preload(players or {},o.image)
-        end
-    end
-end
-
+-- (pictures of a mission come with its other files before it starts: server_mission_links.lua. This is the way for
+-- the ones the server could not download.)
 function P.preload(players,url)
     if DyomOptions.imageId(url) then return end
     download(url,function(data)

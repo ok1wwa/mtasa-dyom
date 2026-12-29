@@ -155,6 +155,7 @@ W.objectiveDescriptions = {
     setWantedLevel="Set the wanted level from 1 to 6 stars. You can limit how low it can fall or how high it can rise.",
     clearWantedLevel="Clear all wanted stars and reset the star limits. Players can earn stars again if the wanted system is active.",
     disableWantedLevel="Clear all stars and prevent new ones for the rest of the mission. Use Set wanted level to turn the system back on.",
+    setRiot="Turn riot mode on or off. Pedestrians fight each other, passers-by and sometimes the players, and drivers speed through red lights.",
     setTraffic="Turn civilian traffic on or off. Adjust the density of vehicles and pedestrians separately.",
 
     -- Optional
@@ -188,6 +189,7 @@ W.objectiveDescriptions = {
     modifyVehicle="Change the vehicle's integrity, paintjob, door locks or engine state. You can leave individual settings unchanged.",
     vehicleRoute="Start or stop a vehicle driving along a route. Record with Carrec Path or draw with the free camera. Wait for route completion starts the next objective after one full pass.",
     glue="Attach a player to a vehicle or release them. You can set the player's position, play an animation and lock controls.",
+    lowrider="Bounce a lowrider in time with a song. Every player gets a copy of the car and a score to beat. The moves are made from the song or recorded by you.",
     race="Race through checkpoints on a recorded course. Choose rival drivers, the number of laps and the required finishing place.",
 
     photoObject="A player must photograph the marked object within the chosen range. Players get a camera if they need one.",
@@ -332,6 +334,7 @@ local function references(kind,row,visit)
         for _,field in ipairs({"spawn","hide","survive"}) do visit("objectives",field) end
         if kind == "peds" then
             visit("objectives","actionStart")
+            visit("objectives","flavourUntil")
             visit("vehicles","vehicle")
             visit("vehicles","glue")
             visit("pickups","dropPickup")

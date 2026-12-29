@@ -7,7 +7,13 @@ local T = DyomTraffic
 
 T.OBJECTIVE_TYPES = {
     setTraffic = true,
+    setRiot = true,
 }
+
+-- Riot mode (mission setting, "Riot mode" objective, Legacy DYOM): pedestrians fight each other, passers-by and
+-- sometimes the players, the rest run about; drivers speed and ignore red lights. No fires, smoke or tinted sky.
+-- More people are on the streets than usual. Some rioters carry these melee weapons.
+T.RIOT = {pedFactor = 2, maxPeds = 16, weapons = {5, 2, 6, 7}, armed = 0.35, fighters = 0.65, corpseMs = 15000}
 
 -- MTA's named zones keep nearby towns and the rest of each county open.
 local excludedSpawnZones = {
@@ -57,7 +63,11 @@ if D then
     for _, existing in ipairs(D.types) do
         if existing[1] == row[1] then found = true; break end
     end
-    if not found then D.types[#D.types + 1] = row end
+    if not found then
+        D.types[#D.types + 1] = row
+        D.types[#D.types + 1] = { "setRiot", "Riot mode" }
+        D.names.setRiot = "Riot mode"
+    end
 
     local trafficFields = {
         setTraffic = {
@@ -66,6 +76,14 @@ if D then
             { key = "trafficEnabled", label = "Traffic enabled (On / Off)",    default = true },
             { key = "carDensity",     label = "Vehicle density (0.0 - 2.0)",   default = 1.0,   min = 0.0, max = 2.0, float = true, slider = true },
             { key = "pedDensity",     label = "Pedestrian density (0.0 - 2.0)",default = 0.5,   min = 0.0, max = 2.0, float = true, slider = true },
+            -- Legacy DYOM's "peds / cars behaviour" sets riot mode together with the traffic; in the editor it
+            -- has its own objective
+            { key = "riot", label = "Riot mode", default = "unchanged", values = { "unchanged", "on", "off" }, hidden = true },
+        },
+        setRiot = {
+            { key = "text",           label = "Objective text (optional)",     default = "",    length = 100 },
+            { key = "timeLimit",      label = "Time limit (seconds, 0 = off)", default = 0,     min = 0, max = 3600 },
+            { key = "riotEnabled",    label = "Riot mode (On / Off)",          default = true },
         },
     }
 

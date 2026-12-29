@@ -173,7 +173,7 @@ function guiComboBoxAddItem(combo,label)
 end
 for _,kind in ipairs(D.types) do
     for _,field in ipairs(D.inspector(kind[1])) do
-        if field.values then
+        if field.values and not field.hidden then
             dyomOpenInspector("Test",{field},{},function(values) saved=values end)
             click("Apply changes")
             assert(saved[field.key]==field.default,kind[1].." / "..field.key)

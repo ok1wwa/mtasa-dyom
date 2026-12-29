@@ -151,7 +151,7 @@ files[dir .. "audio/broken.wav"] = nil
 files[dir .. "audio/empty.mp3"] = nil
 files[dir .. "audio/oversize.mp3"] = nil
 local package = assert(P.files(folder,'{"name":"Nocna zmiana"}'))
-assert(#package == 14 and package[1].name == "mission.json") -- includes seven portable guides
+assert(#package == 15 and package[1].name == "mission.json") -- includes eight portable guides
 assert(P.cover(folder).ext == "jpg")
 print("Mission catalog, references, translations, export inputs and transfer permissions passed.")
 

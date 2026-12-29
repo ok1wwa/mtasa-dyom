@@ -593,7 +593,7 @@ local function animationItem(draft,setValue,fieldsByKey)
         if #originals > 0 then items[#items+1] = link(ORIGINAL,function() push(clipsPage(ORIGINAL)) end) end
         local blocks = {}
         for block in pairs(DyomAnimations or {}) do blocks[#blocks+1] = block end
-        table.sort(blocks,function(a,b) return a:lower() < b:lower() end)
+        table.sort(blocks,DyomAnimationOrder)
         for _,block in ipairs(blocks) do items[#items+1] = link(block,function() push(clipsPage(block)) end) end
         items[#items+1] = link("No Animation",function() pick("",""); pop() end)
         return {title="Animations",header="Animation blocks",items=items}
@@ -774,6 +774,7 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     if extra then
         items[#items+1] = action(extra.label,extra.run)
         if extra.second then items[#items+1] = action(extra.second.label,extra.second.run) end
+        for _,entry in ipairs(extra.more or {}) do items[#items+1] = action(entry.label,entry.run) end
     end
     if onMove then
         items[#items+1] = link("Move Vehicle",function()
@@ -1145,6 +1146,7 @@ function pages.settings()
             function(on) a.setMission({snowMode=on and "enabled" or "default"}) end),
         cycleItem("Combat",D.combatModes,function() return mission().combatMode or "Enhanced" end,set("combatMode")),
         cycleItem("Melee attackers",D.meleeLimits,function() return mission().meleeLimit or 0 end,set("meleeLimit"),D.meleeLabel),
+        toggleItem("Riot Mode",function() return mission().riotMode end,set("riotMode")),
         separator("Editor"),
         toggleItem("Waypoint Guides",function() return a.guides() end,function(value) a.guides(value) end),
     }

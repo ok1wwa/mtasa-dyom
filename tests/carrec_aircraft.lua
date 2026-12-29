@@ -49,6 +49,31 @@ for model,raw in pairs({[520]=jet,[425]=hunter,[447]=sea}) do
     assert(C.completedLap(vehicle))
     C.stopPlayback(vehicle,false,false)
 end
+-- slow motion in a cutscene: the recording runs on from the same place at the slower speed, then as before
+do
+    vehicle.model=447
+    local rate
+    local send=triggerClientEvent
+    function triggerClientEvent(to,name,_,v,scale) if name=="dyom:carrecRate" then rate=scale end end
+    function getElementDimension() return 7 end
+    assert(C.startPlayback(vehicle,{routeRec=sea}))
+    local function elapsed() return C.capturePlayback(vehicle).elapsed end
+    now=now+400
+    C.timeRate(7,0.35)
+    assert(rate==0.35 and math.abs(elapsed()-400)<1e-6)
+    now=now+1000
+    assert(math.abs(elapsed()-750)<1e-6)
+    assert(math.abs(C.capturePlayback(vehicle).routeScale-100)<1e-6,"a checkpoint keeps the author's speed")
+    C.timeRate(8,0.2)
+    assert(math.abs(elapsed()-750)<1e-6,"another mission's slow motion does not count")
+    C.timeRate(7,1)
+    now=now+100
+    assert(rate==1 and math.abs(elapsed()-850)<1e-6)
+    C.stopPlayback(vehicle,false,false)
+    triggerClientEvent=send
+end
+print("Recorded vehicles follow slow motion.")
+
 localPlayer=viewer
 local blasts,bullets=0,0
 function isElementStreamedIn() return true end

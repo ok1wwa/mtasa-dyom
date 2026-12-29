@@ -70,10 +70,11 @@ end
 
 local groups = {
     {name="General", keys={"name","group","health","mustSurvive","survive","dropPickup","spawn","hide","arrow","arrowSize","arrowColor","bar","model","clothes"}},
-    {name="Combat settings", keys={"combatStyle","weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
+    {name="Combat settings", keys={"combatStyle","meleeDifficulty","fightStyle","weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
     {name="Behaviour", keys={"behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","routeSight","follow"}},
     {name="Vehicle settings", keys={"driveMode","followDistance","followVehicle","vehicleFire","vehicle","seat","leaveAfterRoute","glue","glueX","glueY","glueZ","glueRx","glueRy","glueRz"}},
     {name="Animation", keys={"actionStart","block","anim"}},
+    {name="Dialogue box (flavour text)", keys={"flavourText","flavourRadius","flavourUntil"}},
 }
 
 function DyomActorPanel.create(parent,scale,options)
@@ -127,7 +128,7 @@ function DyomActorPanel.create(parent,scale,options)
     local function fieldChanged(key,row)
         onChange()
         updateDraft(key,row)
-        if key=="driveMode" and not panel.loading then panel.layout() end
+        if (key=="driveMode" or key=="meleeDifficulty") and not panel.loading then panel.layout() end
         settle()
     end
     function updateDraft(key,row)
@@ -176,7 +177,7 @@ function DyomActorPanel.create(parent,scale,options)
         if not draft or not DyomAnimationBrowser then return end
         local blocks,originals = {},DyomOriginalAnimations or {}
         for block in pairs(DyomAnimations or {}) do blocks[#blocks+1]=block end
-        table.sort(blocks,function(a,b) return a:lower()<b:lower() end)
+        table.sort(blocks,DyomAnimationOrder)
         local original = "* Original DYOM animations"
         if #originals>0 then table.insert(blocks,1,original) end
         local function clipsOf(block)
@@ -277,7 +278,7 @@ function DyomActorPanel.create(parent,scale,options)
                     local outfit=read()
                     return outfit==initial and original or outfit
                 end
-            elseif field.values or key=="seat" or key=="weapon" or key=="vehicle" or key=="glue" or key=="dropPickup" or key=="spawn" or key=="hide" or key=="survive" or key=="actionStart" then
+            elseif field.values or key=="seat" or key=="weapon" or key=="vehicle" or key=="glue" or key=="dropPickup" or key=="spawn" or key=="hide" or key=="survive" or key=="actionStart" or key=="flavourUntil" then
                 row.values=field.values or {}
                 if key=="seat" then for i=0,8 do row.values[#row.values+1]=i end end
                 row.control=guiCreateComboBox(172*scale,0,175*scale,(key=="shootPreset" and 85 or 150)*scale,"",false,pane)
@@ -337,7 +338,7 @@ function DyomActorPanel.create(parent,scale,options)
                 local visible=section.open
                 if row.field.enabledBy and panel.value(row.field.enabledBy)~=row.field.enabledValue then
                     visible=false
-                    if not D.read(row.field,guiGetText(row.control)) then
+                    if not row.values and not D.read(row.field,guiGetText(row.control)) then
                         row.load(panel.draft and panel.draft[row.field.key] or row.field.default)
                     end
                 end
@@ -416,12 +417,12 @@ function DyomActorPanel.create(parent,scale,options)
         end
     end
     function panel.refreshObjectives(actor)
-        for _,key in ipairs({"spawn","hide","survive","actionStart"}) do
+        for _,key in ipairs({"spawn","hide","survive","actionStart","flavourUntil"}) do
             local row=panel.fields[key]
             local selected=tonumber(actor and actor[key]) or 0
             row.values={0}
             guiComboBoxClear(row.control)
-            guiComboBoxAddItem(row.control,key=="spawn" and "Mission start" or key=="hide" and "Never"
+            guiComboBoxAddItem(row.control,key=="spawn" and "Mission start" or (key=="hide" or key=="flavourUntil") and "Never"
                 or key=="actionStart" and "When it appears" or "Disabled")
             for id,objective in ipairs(options.objectives and options.objectives() or {}) do
                 row.values[#row.values+1]=id

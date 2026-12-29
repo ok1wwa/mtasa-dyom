@@ -51,7 +51,7 @@ end
 local actor,controls
 function C.beginControls(ped)
     actor,controls=ped,{aim_weapon=false,fire=false,forwards=false,left=false,right=false,backwards=false,walk=false,sprint=false,
-        vehicle_fire=false,vehicle_look_left=false,vehicle_look_right=false}
+        enter_exit=false,vehicle_fire=false,vehicle_look_left=false,vehicle_look_right=false}
 end
 function C.control(ped,key,value)
     if ped==actor then controls[key]=value and true or false
@@ -443,11 +443,15 @@ function C.melee(ped,st,x,y,z,tx,ty,tz,opts)
         C.control(ped,"fire",true)
         return true
     end
+    -- Hard difficulty (client/melee_hard.lua): shoving, guarding between blows, the fighting style's special attack
+    local hard=opts.hard and w~=9 and DyomMeleeHard or nil
+    if hard and hard.act(ped,st,d,now,opts.target) then return true end
     local swing
     if st.enhanced or opts.interval then
         swing=now>=(st.nextSwing or 0)
         if swing then
             st.nextSwing=now+(opts.interval or meleeDelay(p.swing,style))
+            if hard then st.nextSwing=hard.swung(ped,st,w,now) end
             if st.slot then st.turnStart=st.turnStart or now end
             st.cooldown,st.hit=st.nextSwing,false
         elseif w==0 and st.style==C.styles.defensive and not st.triedBlock then
@@ -964,6 +968,7 @@ local sawHits=setmetatable({},{__mode="k"})
 -- MTA's wasEventCancelled() reports the last *completed* event. Share the
 -- verdict explicitly with later handlers that relay hits or edit health.
 local rejected=setmetatable({},{__mode="k"})
+function C.reject(victim,attacker) rejected[victim]=attacker end
 function C.damageRejected(victim,attacker,weapon)
     return weapon and weapon<=15 and rejected[victim]~=nil and rejected[victim]==attacker
 end

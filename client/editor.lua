@@ -95,7 +95,7 @@ local objectiveCategories = {
     {name="Optional: Events",label="Events",types={parallel=true,keyInput=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true,picture=true,pov=true,povOff=true}},
     {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true,pager=true,playerRoute=true,gunner=true}},
     {name="Optional: Actors",label="Actors",types={photoDeadActor=true,stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
-    {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true,race=true}},
+    {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true,race=true,lowrider=true}},
     {name="Optional: Objects",label="Objects",types=O.OBJECTIVE_TYPES},
 }
 
@@ -211,6 +211,7 @@ local function describe(o)
         d = o.trafficEnabled ~= false
             and ("Traffic: ON (cars %.1f, peds %.1f)"):format(o.carDensity or 1,o.pedDensity or 0.5)
             or "Traffic: OFF"
+    elseif t == "setRiot" then d = o.riotEnabled ~= false and "Riot mode: ON" or "Riot mode: OFF"
     elseif t=="keyInput" then
         d=o.inputMode=="Type letters" and ("Type "..(o.inputLetters or "DYOM")) or ("Press "..D.keyLabel(o.inputKey or "e"))
     elseif t == "checkpoint" then d = "Go to checkpoint"
@@ -249,6 +250,8 @@ local function describe(o)
         d = o.gunnerAction == "dismount" and "Leave the mounted gun" or (o.gunnerAnchor == "ground" and "Mounted gunner on the ground" or ("Mounted gunner on Vehicle ID " .. tostring(o.target)))
     elseif t == "glue" then
         d = o.glueAction == "detach" and "Release player from vehicle" or ("Glue player to Vehicle ID " .. tostring(o.target))
+    elseif t == "lowrider" then
+        d = ("Lowrider challenge with Vehicle ID %s (%s %%)"):format(tostring(o.target),tostring(o.lowScore or 60))
     elseif t == "wait" or t == "message" then
         d = D.names[t] .. " (" .. tostring(o.seconds) .. "s)"
     end
@@ -1697,6 +1700,18 @@ function editObjective(index, draft, pending)
             updateDraft(values)
             return prepareCutscenePreview(draft,reopen)
         end}
+        cameraAction.more = {{label="Copy last frame and camera settings of the previous cutscene",run=function(values)
+            local changes,reason = D.copyPreviousShot(M.objectives,i,values.mode)
+            if not changes then return false,reason end
+            updateDraft(values)
+            updateDraft(changes)
+            -- a moving shot starts there; its end stays, or is the same frame until it is recorded
+            if draft.mode=="linear" and not D.framed(draft,true) then
+                draft.ex,draft.ey,draft.ez,draft.elx,draft.ely,draft.elz = draft.cx,draft.cy,draft.cz,draft.lx,draft.ly,draft.lz
+                draft.endCameraInterior = draft.cameraInterior
+            end
+            return true,nil,function() reopen(true) end
+        end}}
     end
     if row.type == "vehicleRoute" then
         if not draft then
@@ -1740,6 +1755,18 @@ function editObjective(index, draft, pending)
         end
         cameraAction = {label="Draw route (free camera)",run=function(values) return startRoute(values,false) end,
             second={label="Carrec Path",run=function(values) return startRoute(values,true) end}}
+    end
+    if row.type == "lowrider" then
+        if not draft then
+            draft = {}
+            for key,value in pairs(row) do draft[key] = value end
+        end
+        cameraAction = DyomLowriderEditor.actions(draft,M.vehicles,{
+            reopen=function() if editor.active and not editor.testing then reopen() end end,
+            changed=markChanged,createVehicle=editor.createPlacementVehicle,
+            hide=function() layout.setVisible(false); showCursor(false) end,
+            show=function() showEditor(pending ~= nil) end,
+        })
     end
     if row.type == "picture" then
         cameraAction = {label="Preview picture",run=function(values)
@@ -2042,6 +2069,7 @@ end
 function editor.syncMissionModes()
     guiCheckBoxSetSelected(gui.snowMode,D.snowEnabled(M.snowMode))
     guiCheckBoxSetSelected(gui.showMissionTime,M.showMissionTime==true)
+    guiCheckBoxSetSelected(gui.riotMode,M.riotMode==true)
 end
 
 local function applyMissionToGui()
@@ -2112,7 +2140,7 @@ local function describeHistoryChange(before,after)
     for _, field in ipairs({{"name","Mission name"},{"description","Mission description"},{"weather","Weather"},
         {"passedText","Mission Passed text"},{"failedText","Mission Failed text"},
         {"combatMode","Combat mode"},{"meleeLimit","Melee attackers"},
-        {"snowMode","Snow Mode"},{"hour","Hour"},{"reward","Reward"},{"showMissionTime","Completion time display"}}) do
+        {"snowMode","Snow Mode"},{"hour","Hour"},{"reward","Reward"},{"showMissionTime","Completion time display"},{"riotMode","Riot mode"}}) do
         if before[field[1]] ~= after[field[1]] then changes[#changes+1] = field[2] .. " changed" end
     end
     return #changes > 0 and table.concat(changes,", ") or "Mission changed"
@@ -2959,6 +2987,13 @@ function editor.buildMissionModes(page)
     addEventHandler("onClientGUIClick",gui.waypointGuides,function(button,state)
         if button ~= "left" or (state and state ~= "up") then return end
         DyomEditorApi.guides(guiCheckBoxGetSelected(gui.waypointGuides))
+    end,false)
+    gui.riotMode=toggle("Riot mode",false)
+    addEventHandler("onClientGUIClick",gui.riotMode,function()
+        local checked=guiCheckBoxGetSelected(gui.riotMode)
+        if checked==(M.riotMode==true) then return end
+        M.riotMode=checked
+        record()
     end,false)
     editor.syncMissionModes()
     return toggles
@@ -4173,6 +4208,11 @@ DyomEditorApi = {
         if player and player.weapon then M.player.customWeapon=player.customWeapon or nil end
         if M.player.equippedWeapon ~= nil then M.player.equippedWeapon = D.initialEquipped(M.player) end
         applyMissionToGui()
+    end,
+    -- file links of the edited mission (client/mission_links.lua): reads them, or replaces them
+    links = function(list)
+        if list then M.links=list; record() end
+        return M.links or {}
     end,
     setSkin = function(skin,customModel)
         if not validPlayerSkins[skin] then return end

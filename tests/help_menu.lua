@@ -31,6 +31,7 @@ function getVehicleNameFromModel(id) return "car"..id end
 getResourceFromName=no
 dofile("modules/options.lua")
 dofile("modules/objects.lua")
+dofile("modules/lowrider.lua")
 dofile("modules/wanted.lua")
 dofile("modules/traffic.lua")
 DyomObjectsEditor={}

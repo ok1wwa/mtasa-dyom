@@ -40,6 +40,7 @@ function V.start(read,write,message)
     if saved and saved>=V.min and saved<=V.max then
         apply(math.floor(saved+0.5))
     end
+    V.counter = read("objectiveCounter")=="true"
     V.compact = read("compactHud")=="true"
     if V.compact then V.compact = V.enableHud(true) end
 end
@@ -67,6 +68,15 @@ function V.compactHud(enabled)
         end
     end
     return V.compact
+end
+
+-- "Objective x/y" on the mission HUD: off unless the player turns it on in Settings
+function V.objectiveCounter(enabled)
+    if enabled~=nil and enabled~=V.counter then
+        V.counter = enabled
+        if not save("objectiveCounter",tostring(enabled)) then warn("Could not save the objective counter setting.") end
+    end
+    return V.counter==true
 end
 
 function V.stop()

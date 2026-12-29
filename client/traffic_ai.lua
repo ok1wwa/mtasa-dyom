@@ -222,6 +222,7 @@ local function newCarState(veh, info, x, y, h, z)
     local st = {
         segs = {}, d = 0, v = 0, h = h,
         speedMul = 0.85 + math.random() * 0.2,
+        riot = info.riot and true or false,      -- a driver in a riot: fast, and no stopping at red lights
         blockedSince = nil, lostSince = nil, hornUntil = 0,
         bornAt = getTickCount(),
     }
@@ -266,7 +267,7 @@ local function planSpeed(st, speed)
     for i = 1, min(#segs, 4) do
         local seg = segs[i]
         local road = (seg.speed * 3.6 <= 60 and CITY_KMH or HIGHWAY_KMH) / 3.6
-        local cruise = min(road * st.speedMul, seg.vcap or 99)
+        local cruise = min(road * st.speedMul * (st.riot and 1.3 or 1), seg.vcap or 99)
         local startD = max(0, dist)
         local v0 = sqrt(cruise * cruise + 2 * ACCEL_BRAKE * startD)
         if v0 < vt then vt = v0 end
@@ -283,7 +284,7 @@ local function planSpeed(st, speed)
             local vv = sqrt(2 * ACCEL_BRAKE * max(0, endD - 2))
             if vv < vt then vt = vv end
         end
-        if seg.light and not P.canGo(seg.light) and endD > 0 then
+        if seg.light and not st.riot and not P.canGo(seg.light) and endD > 0 then
             local stopD = endD - 5.5
             -- do not "stop" if we are already too close to brake comfortably
             if stopD > -1 and stopD + 1 > speed * speed / (2 * 6.5) then
@@ -696,6 +697,75 @@ local function stopPed(ped)
     setPedControlState(ped, "sprint", false)
 end
 
+-- Riot mode: a fighter goes for whoever is close (another pedestrian, some also for a player), runs up to them
+-- and hits until they are down, or looks for someone else when it cannot get there. Mission actors are left alone.
+local RIOT = {see = 22, seePlayer = 14, reach = 1.35, chaseMs = 9000, restMs = 1200, brave = 0.35}
+local function riotVictim(ped, x, y, z, dim, st, now)
+    local best, bestD
+    local function consider(e, range)
+        if e == ped or e == st.gaveUp or isPedDead(e) or getPedOccupiedVehicle(e)
+            or getElementDimension(e) ~= dim or getElementInterior(e) ~= 0 then return end
+        local ex, ey, ez = getElementPosition(e)
+        local d = sqrt((ex - x) ^ 2 + (ey - y) ^ 2)
+        if d <= range and abs(ez - z) < 2 and (not bestD or d < bestD) then best, bestD = e, d end
+    end
+    for _, other in ipairs(getElementsByType("ped", root, true)) do
+        local info = getElementData(other, "dyom:traffic")
+        if type(info) == "table" and info.kind == "ped" then consider(other, RIOT.see) end
+    end
+    if st.brave == nil then st.brave = math.random() < RIOT.brave end
+    if st.brave then
+        for _, player in ipairs(getElementsByType("player", root, true)) do
+            if (getElementAlpha(player) or 255) > 0 and not getElementData(player, "dyom:incapacitated") then
+                consider(player, RIOT.seePlayer)
+            end
+        end
+    end
+    return best
+end
+
+-- returns true while the ped is fighting (it does not walk its route then)
+local function riotFight(ped, st, now, dim)
+    if dyomCutsceneActive then st.victim = nil return false end
+    local x, y, z = getElementPosition(ped)
+    local victim = st.victim
+    if victim and (not isElement(victim) or isPedDead(victim) or getPedOccupiedVehicle(victim)
+        or getElementDimension(victim) ~= dim) then victim, st.victim = nil, nil end
+    if not victim then
+        if now < (st.nextVictim or 0) then return false end
+        st.nextVictim = now + RIOT.restMs
+        victim = riotVictim(ped, x, y, z, dim, st, now)
+        if not victim then st.gaveUp = nil return false end
+        st.victim, st.chaseSince = victim, now
+    end
+    local vx, vy, vz = getElementPosition(victim)
+    local d = sqrt((vx - x) ^ 2 + (vy - y) ^ 2)
+    if d > RIOT.see + 8 or (d > RIOT.reach + 0.6 and now - st.chaseSince > RIOT.chaseMs) then
+        st.gaveUp, st.victim, st.nextVictim = victim, nil, now + RIOT.restMs
+        stopPed(ped)
+        return false
+    end
+    setElementRotation(ped, 0, 0, headingOf(vx - x, vy - y), "default", true)
+    setPedControlState(ped, "walk", false)
+    if d > RIOT.reach then
+        setPedControlState(ped, "fire", false)
+        setPedControlState(ped, "forwards", true)
+        setPedControlState(ped, "sprint", d > 5)
+    else
+        st.chaseSince = now
+        setPedControlState(ped, "forwards", false)
+        setPedControlState(ped, "sprint", false)
+        -- single presses, one blow at a time
+        local swing = now >= (st.nextSwing or 0)
+        if swing then st.nextSwing = now + 650 + math.random(0, 500) end
+        setPedControlState(ped, "fire", swing)
+    end
+    -- the route starts again from wherever the fight ends
+    st.seg = nil
+    return true
+end
+DyomTrafficRiot = {RIOT = RIOT, fight = riotFight}
+
 local function walkPed(ped, info, vehicles, now, dim)
     local st = pedState[ped]
     local x, y, z = getElementPosition(ped)
@@ -703,6 +773,17 @@ local function walkPed(ped, info, vehicles, now, dim)
         st = newPedState(ped, info, x, y)
         pedState[ped] = st
     end
+    if info.riot == "fight" then
+        if riotFight(ped, st, now, dim) then return end
+        setPedControlState(ped, "fire", false)
+    elseif st.victim then
+        -- the riot is over
+        st.victim = nil
+        setPedControlState(ped, "fire", false)
+    end
+    if info.riot then st.runner = true
+    elseif st.rioted then st.runner = false end
+    st.rioted = info.riot and true or nil
     if not st.seg and not pedReacquire(st, x, y) then stopPed(ped) return end
 
     local seg = st.seg
@@ -807,6 +888,13 @@ addEventHandler("onClientPedDamage", root, function(attacker)
     else
         tx, ty = getElementPosition(localPlayer)
     end
+    local info = getElementData(source, "dyom:traffic")
+    if type(info) == "table" and info.riot == "fight" and isElement(attacker)
+        and (getElementType(attacker) == "ped" or getElementType(attacker) == "player") then
+        -- a rioter hits back
+        st.victim, st.chaseSince = attacker, getTickCount()
+        return
+    end
     st.flee = getTickCount() + 7000
     st.threatX, st.threatY = tx, ty
 end)
@@ -826,7 +914,7 @@ addEventHandler("onClientPreRender", root, function(ms)
     local dim = trafficDimension()
     if not dim then return end
     local now = getTickCount()
-    local dt = clamp((ms or 16) / 1000, 0, 0.06)
+    local dt = clamp((ms or 16) / 1000, 0, 0.06) * (dyomGameRate or 1)
     if not trafficCache or trafficCache.dim ~= dim or now-trafficCache.tick >= 100 or now < trafficCache.tick then
         local grid, vehicles = {}, {}
         for _,kind in ipairs({"vehicle","ped","player"}) do
@@ -851,6 +939,7 @@ addEventHandler("onClientPreRender", root, function(ms)
             local st = carState[veh]
             local ped = getVehicleOccupant(veh, 0)
             local info = ped and getElementType(ped) == "ped" and getElementData(ped, "dyom:traffic")
+            if st and info then st.riot = info.riot and true or false end
             if info and info.kind == "driver" and not isPedDead(ped) and isElementSyncer(veh)
                 and getElementDimension(veh) == dim and not isVehicleBlown(veh) and not isElementFrozen(veh) then
                 if not st then

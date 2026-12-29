@@ -623,6 +623,7 @@ local function prepareJob(ped,group,ai,task,target,st,frame)
         if j.hold then j.radius=math.min(j.radius,D.holdRadius-1) end
         j.regroup=false
     end
+    if DyomMeleeHard and DyomMeleeHard.stumbling(ped) then j.down=true; return end
     if j.melee then
         if enhanced then
             local motion=getPedSimplestTask(ped)
@@ -709,7 +710,7 @@ local function fight(j,frame)
     if j.wait then return C.circle(j) end
     if j.melee then
         if j.canReach then
-            C.melee(ped,st,x,y,z,tx,ty,tz,{stay=j.glued or j.stay,slow=j.slow,
+            C.melee(ped,st,x,y,z,tx,ty,tz,{stay=j.glued or j.stay,slow=j.slow,hard=j.ai.meleeHard,target=target,
                 stepX=j.stepX,stepY=j.stepY,opening=j.opening})
         else
             st.action,st.entered="hold",nil

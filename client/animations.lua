@@ -1,4 +1,11 @@
 -- Built-in animation block and clip IDs from the MTA freeroam catalogue.
+-- Order of the blocks in every list: the mission's own .ifp files first, then by name.
+function DyomAnimationOrder(a,b)
+    local first,second = a:sub(1,4)=="ifp:",b:sub(1,4)=="ifp:"
+    if first~=second then return first end
+    return a:lower()<b:lower()
+end
+
 DyomAnimations = {
     ["AIRPORT"] = {
         "thrw_barl_thrw",

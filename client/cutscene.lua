@@ -14,6 +14,17 @@ local engaged = false
 local savedHud = {}
 local mouseDelay = 0
 dyomCutsceneActive = false
+dyomGameRate = 1        -- the speed of the game while a slow motion shot plays (vehicle AI scales its steps with it)
+local normalSpeed       -- the game speed to go back to
+
+-- Slow motion: the game runs slower, the camera and the shot's length keep real time.
+local function slowDown(rate)
+    if rate == dyomGameRate then return end
+    if rate ~= 1 then normalSpeed = normalSpeed or getGameSpeed() end
+    setGameSpeed((normalSpeed or 1) * rate)
+    if rate == 1 then normalSpeed = nil end
+    dyomGameRate = rate
+end
 
 local HUD = { "ammo", "armour", "clock", "health", "money", "weapon", "wanted",
               "vehicle_name", "area_name", "radar", "breath" }
@@ -278,6 +289,7 @@ function dyomStopCutscene()
     if c.loadTimer and isTimer(c.loadTimer) then killTimer(c.loadTimer) end
     DyomAudio.stop(c.audio)
     dyomCutsceneActive = false
+    slowDown(1)
     if not free then
         setCameraTarget(localPlayer)
         disengage()
@@ -636,6 +648,7 @@ addEventHandler("onClientPreRender", root, function(msec)
         end
         setCameraMatrix(x, y, z, lx, ly, lz, roll, fov or cut.o.fov or 70)
         cut.frameSet = not cut.waitingLoad and not cut.waitingAudio
+        if cut.frameSet then slowDown(tonumber(cut.o.slow) or cut.o.slowMotion and DyomOptions.slowRates[cut.o.slowMotion] or 1) end
         if cut.preview and now - cut.t0 >= cut.o.seconds * 1000 + 400 then dyomStopCutscene() end
     elseif free then
         updateFree(dt)
@@ -751,6 +764,7 @@ addEventHandler("onClientRender", root, function()
 end)
 
 addEventHandler("onClientResourceStop", resourceRoot, function()
+    slowDown(1)
     if cut then
         cut.onFinish=nil
         dyomStopCutscene()

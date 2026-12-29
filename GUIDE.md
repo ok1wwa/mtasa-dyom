@@ -141,6 +141,27 @@ Leave the pick-up's spawn stage at 0 for an immediate drop. To require a photo f
 
 In **Add objective → Optional → Events → Key input**, choose **Press key** or **Type letters**. The second mode accepts 1–16 letters A–Z, without case sensitivity. An incorrect letter resets progress. Disable **Show letters on HUD** to give your own clue in the objective text. The usual time limit applies. One active player can complete the step for the team. Only the completed answer is submitted.
 
+## Lowrider challenge
+
+In **Add objective → Optional → Vehicles → Lowrider challenge**, each player bounces a car in time with a song and has their own score to beat.
+
+1. Choose a car under **Vehicle ID** and a **Song**: a track from the mission's `audio/` folder or a direct, Google Drive or Dropbox link. YouTube links cannot be used, because the game cannot read or time them.
+2. Click **Make the moves from the song**. The song plays once at double speed while the editor listens for its beat. Or click **Record the moves by playing along** and tap the arrow keys or W A S D. **Enter** keeps the recording, **Backspace** cancels.
+3. Click **Test** to play it. Set **Difficulty** (how exact the timing has to be, and how many moves the generator makes) and **Score to beat**. Make the moves again after changing the difficulty or the song.
+4. In co-op, every guest gets a copy of the host's car with the same colours, tuning and model. **Player 1–4's car** sets where each one stands. Without a spot, a car stands 4 m beside the one before.
+
+The server fits hydraulics to every car. Won by: the player alone, 1 of 2, 2 of 3 or 3 of 4 players. Players who leave are not counted. If the song does not load for someone, the moves still come, in silence.
+
+## Fist fights, dialogue boxes and riot mode
+
+- **Actors → Combat settings → Melee difficulty**: **Hard** makes an enemy or friend block most hits from the front, hit harder and shove people away, who then stumble for 2 seconds. **Fighting style** applies to Hard.
+- **Actors → Dialogue box (flavour text)** shows a line above the actor's head when a player is within the distance you set. **Gone after objective** removes it for good once that objective is done.
+- **Settings → World → Riot mode**, or the **Riot mode** objective: people on the street fight each other and the players, and drivers speed and ignore red lights. It needs traffic or pedestrians in the mission. There are no fires or other effects.
+
+## Cutscene timing and copied frames
+
+**Slow motion** in a cutscene plays the world slower during that shot (gentle, slow or very slow). The shot keeps its length. **Copy last frame and camera settings of the previous cutscene** starts the shot where the previous one ended, with its field of view and other camera settings.
+
 ## Server preferences
 
 Edit [gamemode/config.lua](gamemode/config.lua) and restart DYOM. Set `registration = false` for a closed group. The panel limits attempts to five per 30 seconds by default. Menu language follows MTA, with `pl` and `en` overrides. Configure the editor spawn point, first dimension, panorama duration and fade there. For optional music, supply your own local file, add it as a `<file>` in `meta.xml` and set `music` to its path. No music is bundled for the menu.
@@ -215,6 +236,18 @@ Place `24_Red.dff`, `24_Red.txd`, `24_Blue.dff` and `24_Blue.txd` in `weapons/`.
 For recorded dialogue or music, place MP3, OGG or WAV files in `audio/`. Open **Mission files** and click **Refresh audio**. You can then use a track as background music, play it during an objective or cutscene, or attach it to a sound source in the world.
 
 For a still image or animation, place a PNG, JPG, JPEG or GIF file in `images/`. In the **Show picture** objective, click **Files**, select the image and use **Preview picture** to check its position and size. You can choose how long it stays on screen and whether the objective waits for it to disappear. Existing web links still work.
+
+For your own animations, place an IFP file in `animations/`. Its name becomes a new block in the animation browser with every animation in the file, for actors and for the player.
+
+### Adding files from links
+
+Files can also come from Google Drive or Dropbox. Open **Mission files → Files from links (Google Drive)...**, paste a link and add it. DFF and TXD files need the folder chosen (actor, vehicle or weapon) and a link each. The server downloads the file once into the mission's folder and keeps the link in the mission, so a mission that arrives on another server as `mission.json` alone fetches its files when it is started. Pictures of **Show picture** objectives given as a link are downloaded at the same time, before the mission begins.
+
+Share each file with **Anyone with the link**. Folder links and private files are refused. A mission can have up to 64 links. The server needs permission to download. Run this in the server console:
+
+```text
+aclrequest allow dyom_mta function.fetchRemote
+```
 
 To translate a line, give the objective a subtitle key such as `intro`. For a Polish translation, create `subtitles/pl.json` with the following content.
 

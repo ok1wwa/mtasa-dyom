@@ -14,7 +14,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | Time of day, weather | Mission hour, weather | Done |
 | Time limit (ms) | Mission timer: countdown | Done |
 | Property bit 2 "timed mission" | Mission timer: stopwatch | Done |
-| Property bit 1 "riot" | — | Missing |
+| Property bit 1 "riot" | Riot mode for the mission | Done |
 | Min / max wanted level | Applied when the mission starts (max 0 = no police); no extra objective, so DYOM and MTA objective numbers match | Done |
 | Audio file name | — (MTA DYOM uses web links) | Missing |
 
@@ -107,7 +107,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | 6 | Cutscene follow player / player POV / player 3rd person | Same modes | Done |
 | 6 | Bit 9 shake / 10 no fade / 11 no widescreen | Shake / (no fade: the black fade between cutscenes is not used) / cinematic bars off | Done |
 | 6 | Player animation before a cutscene | Keeps playing through the cutscenes that follow until the cutscenes end or another player animation starts | Done |
-| 6 | Bit 8 slow motion | — | Missing |
+| 6 | Bit 8 slow motion | Slow motion during the cutscene | Done |
 | 7 | Teleport | Move on foot and apply the requested health and health cap | Done |
 | 8 | Countdown | Countdown | Done |
 | 9 | Telecar | Create an objective vehicle and seat the host using the ammo field. Bit 9 enables drive-by and blocks manual exit | Done |
@@ -115,7 +115,7 @@ Status: **Done** = mapped to an existing MTA DYOM feature · **Approx.** = mappe
 | 11 | Weather | Change environment (weather) | Done |
 | 12 | Time | Change environment (hour) | Done |
 | 13 | Peds / cars: normal / no cars / no peds / none | Set traffic (densities) | Approx. |
-| 13 | Riot | Normal traffic | Missing |
+| 13 | Riot | Riot mode with traffic and pedestrians | Done |
 | 14 | Wanted level (current / min / max) | Set / clear / disable wanted level | Done |
 | 15 | Time limit: set / add / stop | Mission timer: set / add / off | Done |
 | 16 | Timer on | Mission timer: stopwatch | Done |

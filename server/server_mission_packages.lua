@@ -203,7 +203,10 @@ function P.references(mission)
         locations[#locations+1] = where
     end
     use(mission.music,"Music")
-    for i,obj in ipairs(mission.objectives) do use(obj.sound,("Objective %d"):format(i)) end
+    for i,obj in ipairs(mission.objectives) do
+        use(obj.sound,("Objective %d"):format(i))
+        use(obj.song,("Objective %d song"):format(i))
+    end
     for i,obj in ipairs(DyomObjects.decode(mission.player.mapObjects) or {}) do
         if obj.sound then use(obj.sound.url,("Sound object %d"):format(i)) end
     end
@@ -391,6 +394,7 @@ actors/      Actor and player skins
 vehicles/    Vehicle models
 weapons/     Weapon variants for actors and players
 images/      Pictures for Show picture
+animations/  Animation files (.ifp) for actors and players
 subtitles/   Translations
 
 Use Mission files to check your mission or export a ZIP. Only include files
@@ -443,6 +447,15 @@ seating and driving. Visual upgrades are disabled. The editor generates vehicles
 3. Choose an image. Set its position, size, duration and fade as usual.
 
 Example: photograph.jpg (stored as image:photograph.jpg)
+]],
+    ["animations/README.txt"] = [[MTA:SA DYOM - Custom animations
+
+1. Place .ifp files in this folder. The name may have up to 40 characters.
+2. Open any animation list (Actors, sequences, objectives) and click Browse.
+3. Each file is a new block at the top, e.g. ifp:dance for dance.ifp.
+
+Use animation files made for GTA San Andreas or Vice City. Files can also be
+downloaded from Google Drive: Mission files > Links.
 ]],
     ["subtitles/README.txt"] = [[MTA:SA DYOM - Translations
 
@@ -502,6 +515,7 @@ local limits = DyomOptions.visualLimits
 local function headerOK(data,ext)
     if ext=="gif" then return DyomOptions.gifSize(data)~=nil end
     if ext=="png" then return data:sub(1,8)=="\137PNG\r\n\26\n" and data:sub(13,16)=="IHDR" end
+    if ext=="ifp" then return DyomIfpFile.clips(data)~=nil end
     if ext=="jpg" or ext=="jpeg" then return data:sub(1,3)=="\255\216\255" end
     -- A DFF can have a UV animation dictionary before the RenderWare clump.
     -- Follow declared lengths only. Reject truncated chunks and unknown prefixes.
@@ -530,11 +544,44 @@ local function modelXML(dir,rows)
     return table.concat(xml,"\n")
 end
 
+-- A downloaded file (server_mission_links.lua): the reason it cannot be used, or nil when it is fine.
+function P.checkFile(dir,name,data)
+    local ext=name:lower():match("%.(%w+)$")
+    local limit=dir=="images" and limits.imageBytes or dir=="audio" and audioLimit or limits.fileBytes
+    if #data==0 then return "the file is empty" end
+    if #data>limit then return ("the file is %.1f MiB (limit: %g MiB)"):format(#data/1048576,limit/1048576) end
+    local fine
+    if dir=="audio" then fine=formats[ext] and compatible(data,ext) else fine=headerOK(data,ext) end
+    if not fine then return "this is not a valid "..tostring(ext):upper().." file" end
+    if dir=="animations" and #name-4>40 then return "use a name of up to 40 characters" end
+    if dir=="weapons" and not DyomOptions.weaponVariant(name:match("^(.+)%.")) then
+        return "start the name with the weapon ID, e.g. 24_Red.dff"
+    end
+end
+
+-- Pictures given as a link ([url]=data): sent with the mission's other files, before it starts.
+function P.addPictures(package,pictures)
+    package.pictures=package.pictures or {}
+    local urls={}
+    for url in pairs(pictures) do urls[#urls+1]=url end
+    table.sort(urls)
+    for i,url in ipairs(urls) do
+        local data=pictures[url]
+        local ext=DyomOptions.gifSize(data) and "gif" or data:sub(1,4)=="\137PNG" and "png" or "jpg"
+        local entry=asset("",ext,data)
+        entry.blob=blobs[entry.token] or {data=data}
+        blobs[entry.token]=entry.blob
+        entry.name,entry.dir="Picture "..i,"images"
+        package.used[#package.used+1]=entry
+        package.pictures[url]=entry.token
+    end
+end
+
 -- Catalog rows go to the editor. Paths and file data stay on the server.
 function P.visuals(folder,update,refs,retain,actorsOnly)
-    local catalog,entries,issues,total,count={actors={},vehicles={},weapons={},images={}},{},{},0,0
+    local catalog,entries,issues,total,count={actors={},vehicles={},weapons={},images={},animations={}},{},{},0,0
     local base=folder and P.root(folder) or "legacy/"
-    local dirs=(actorsOnly or not folder) and {"actors"} or {"actors","vehicles","weapons","images"}
+    local dirs=(actorsOnly or not folder) and {"actors"} or {"actors","vehicles","weapons","images","animations"}
     for _,dir in ipairs(dirs) do
         local path=base..dir
         local names,reason=list(path)
@@ -546,18 +593,20 @@ function P.visuals(folder,update,refs,retain,actorsOnly)
             local stem,ext=name:match("^(.+)%.(%w+)$")
             ext=ext and ext:lower()
             local image=dir=="images"
-            if ((image and (ext=="gif" or ext=="png" or ext=="jpg" or ext=="jpeg"))
-                or (not image and (ext=="dff" or ext=="txd"))) and pathIsFile(path.."/"..name) then
+            local anim=dir=="animations"
+            if ((anim and ext=="ifp") or (image and (ext=="gif" or ext=="png" or ext=="jpg" or ext=="jpeg"))
+                or (not image and not anim and (ext=="dff" or ext=="txd"))) and pathIsFile(path.."/"..name) then
                 count=count+1
                 if count>limits.files then return nil,"Too many model and image files (maximum "..limits.files..")." end
                 local id=DyomOptions.assetName(image and name or stem)
+                if anim and id and #id>40 then id=nil end
                 if not id then
                     issues[#issues+1]="Unsupported file name in "..dir..": "..name
                 elseif not refs or refs[dir][id] then
                     local row=byID[id]
                     if not row then
                         row={name=image and name or stem:gsub("_"," "),id=id,size=0}
-                        if not image then row.customModel=id; row.model=7 end
+                        if not image and not anim then row.customModel=id; row.model=7 end
                         if dir=="weapons" then
                             local _,weapon=DyomOptions.weaponVariant(id)
                             row.weapon=weapon
@@ -588,19 +637,20 @@ function P.visuals(folder,update,refs,retain,actorsOnly)
                         entry.name,entry.dir,entry.id=name,dir,id
                         entries[#entries+1]=entry
                         row[ext]=entry.token
-                        if image then row.token=entry.token end
+                        if image or anim then row.token=entry.token end
+                        if anim then row.clips=DyomIfpFile.clips(data) end
                         row.size,total=row.size+entry.size,total+entry.size
                     end
                 end
             end
         end
         for _,row in ipairs(rows) do
-            if dir~="images" then
+            if dir~="images" and dir~="animations" then
                 row.error=row.error or (not row.dff and "Missing DFF file.") or (not row.txd and "Missing TXD file.") or nil
             end
             if row.error then issues[#issues+1]=dir.."/"..row.id..": "..row.error end
         end
-        if update and dir~="images" then
+        if update and dir~="images" and dir~="animations" then
             local file,xml=path.."/"..dir..".xml",modelXML(dir,rows)
             if read(file,#xml)~=xml and not P.write(file,xml) then
                 return nil,"Could not write "..dir..".xml."
@@ -632,11 +682,23 @@ function P.exportVisuals(folder,files,mission)
 end
 
 function P.prepareVisuals(folder,m,result,issues,catalog,guestSkins)
-    local refs={actors={},vehicles={},weapons={},images={}}
+    local refs={actors={},vehicles={},weapons={},images={},animations={}}
     local bases={}
     local function use(dir,id,model)
         if id then refs[dir][id]=model or true end
     end
+    -- clips from the mission's own .ifp files: block "ifp:<file name>"
+    local function clip(row)
+        local id=type(row.block)=="string" and row.block:match("^ifp:(.+)$")
+        if id then use("animations",id:lower()) end
+        for _,step in ipairs(row.actions or {}) do
+            local own=type(step.block)=="string" and step.block:match("^ifp:(.+)$")
+            if own then use("animations",own:lower()) end
+        end
+    end
+    clip(m.player)
+    for _,row in ipairs(m.peds or {}) do clip(row) end
+    for _,row in ipairs(m.objectives) do clip(row) end
     use("actors",m.player.customModel)
     for _,skin in pairs(guestSkins or {}) do
         if type(skin)=="table" then use("actors",skin.customModel) end
@@ -666,14 +728,14 @@ function P.prepareVisuals(folder,m,result,issues,catalog,guestSkins)
         if o.type=="picture" then use("images",DyomOptions.imageId(o.image))
         elseif o.type=="teleport" then use("actors",o.customModel) end
     end
-    if result and not (next(refs.actors) or next(refs.vehicles) or next(refs.images) or next(refs.weapons)) then return end
+    if result and not (next(refs.actors) or next(refs.vehicles) or next(refs.images) or next(refs.weapons) or next(refs.animations)) then return end
     local entries,errors={},{}
     if not catalog then catalog,entries,errors=P.visuals(folder,false,result and refs,result~=nil) end
     issues=issues or {}
     if result then result.issues=issues end
     if not catalog then issues[#issues+1]=entries; return end
     if not result then for _,err in ipairs(errors) do issues[#issues+1]=err end end
-    local tokens,selected={}, {actors={},vehicles={},weapons={},images={}}
+    local tokens,selected={}, {actors={},vehicles={},weapons={},images={},animations={}}
     for dir,ids in pairs(refs) do
         for _,row in ipairs(catalog[dir]) do
             if ids[row.id] and not row.error and (dir~="vehicles" or not row.model or row.model==ids[row.id]) then

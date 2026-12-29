@@ -25,6 +25,14 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Dialogue, message, wait, pager, phone call, cutscene and animation durations take fractions of a second (2.35 s), so a line can end exactly with its audio. Legacy DYOM keeps the lengths in milliseconds as DYOM stores them (they were rounded to whole seconds). Countdowns stay in whole seconds.
 - The music preview in Mission audio follows the volume field: pressing Preview again with another volume changes the volume of the playing preview instead of stopping it.
 - The player animation objective is no longer in the editor's objective lists (both editor styles and the F9 help): the Player tab's sequence takes its place. Missions that already have one, and DYOM Legacy missions, still play it.
+- Lowrider challenge (Optional: Vehicles): bounce a car in time with a song from the audio folder or a link. The moves are made from the song (the editor plays it once at double speed and listens for the beat) or recorded by playing along, and can be tested in the editor. Every co-op player gets a copy of the host's car with hydraulics, on a spot of their own, and plays for a score of their own; 1 of 1, 1 of 2, 2 of 3 or 3 of 4 players have to beat the set score.
+- Melee difficulty for actors (Regular / Hard). A Hard enemy or friend blocks most hits from the front, hits harder and shoves people away, who stumble back for 2 seconds. A fighting style can be chosen for Hard actors.
+- Files from links (Mission files): the server downloads skins, vehicles, weapons, pictures, sounds and animations from Google Drive or Dropbox links into the mission's folder. A mission that arrives without its files fetches them when it is started. Needs the ACL right function.fetchRemote. Pictures of Show picture objectives given as a link are now downloaded in the loading phase, like the other files.
+- Own animations: an .ifp file in the mission's animations folder (or from a link) is a new block in the animation browser, for actors and the player.
+- Cutscenes: "Copy last frame and camera settings of the previous cutscene", and Slow motion (gentle, slow, very slow). DYOM Legacy missions play their own slow motion bit.
+- Dialogue box above an actor's head (flavour text): shown when a player is close, and gone for good after a chosen objective.
+- Riot mode, as a mission setting and as an objective: pedestrians fight each other and the players, drivers speed and ignore red lights, without fires or other effects. DYOM Legacy missions with the riot setting or objective use it.
+- The objective number (3/12) is no longer on screen during a mission. Settings: "Objective counter" turns it back on.
 
 ### Fixed
 
@@ -65,6 +73,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - objective_audio: one-shot sounds play to their end, loops stop with their objective, the music volume and mute window apply, and the preview follows the volume field. legacy_vehicles: a Legacy cutscene keeps its milliseconds.
 - host_sync and follower_vehicles: an actor that has begun to get in ends up in the seat when the car moves off.
 - player_sequence: a sequence walk frees a frozen or parked host; a cutscene may only hold the player still for animations. help_menu: the player animation objective is left out.
+- lowrider: the moves' format, moves made from a song at three tempos, scoring, who has to win, car spots, the objective for one to four players and the player's game. riot_mode, melee_hard, flavour_text and mission_links; cutscene_skip and carrec_aircraft cover slow motion and copying the previous shot.
 
 ## 0.9.8 - Legacy vehicles and mission fixes
 

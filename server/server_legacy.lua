@@ -1120,7 +1120,7 @@ function DyomLegacy.translate(m,fileKey)
                         row[frame[5]] = row[frame[5]]+1
                     end
                 end
-                if bit(props,8) then skip(("Objective %d: cutscene slow motion is not supported"):format(i)) end
+                row.slowMotion = bit(props,8) and "slow" or "off"
                 objectives[#objectives+1] = row
                 cutsceneCam = cam
             elseif t == 7 then
@@ -1184,9 +1184,9 @@ function DyomLegacy.translate(m,fileKey)
             elseif t == 13 then
                 -- peds / cars behaviour: 0 normal, 1 riot, 2 no cars, 3 no pedestrians, 4 neither
                 local d = o.data
-                if d == 1 then skip(("Objective %d: riot mode is not supported, normal traffic used"):format(i)) end
                 objectives[#objectives+1] = {type="setTraffic",text="",timeLimit=limit,trafficEnabled=d ~= 4,
-                    carDensity=(d == 2 or d == 4) and 0 or 1.0,pedDensity=(d == 3 or d == 4) and 0 or 0.5}
+                    carDensity=(d == 2 or d == 4) and 0 or 1.0,pedDensity=(d == 3 or d == 4) and 0 or 0.5,
+                    riot=d == 1 and "on" or "off"}
             elseif t == 15 then
                 -- time limit: data > 0 sets the countdown (ms), -1 stops it, other negative values add time, 0 changes nothing
                 local d = o.data
@@ -1349,7 +1349,7 @@ function DyomLegacy.translate(m,fileKey)
         name = (m.name ~= "" and m.name or fileKey):sub(1,32),
         author = m.author,
         description = table.concat(description," "),
-        reward = 0,rewardApproved = false,
+        reward = 0,rewardApproved = false,riotMode = bit(m.properties,1),
         weather = math.max(0,math.min(22,m.weather)),hour = math.max(0,math.min(23,m.timeOfDay)),
         -- header time limit (ms) = whole-mission countdown; the "timed" property bit (2) = stopwatch
         timerMode = m.timeLimit > 0 and "countdown" or (bit(m.properties,2) and "stopwatch" or "off"),
@@ -1365,7 +1365,6 @@ function DyomLegacy.translate(m,fileKey)
     info.playerJetpack = m.player.weapon == 47
     info.damageScale = LEGACY.ENEMY_DAMAGE
     info.minWanted,info.maxWanted = math.max(0,math.min(6,m.minWanted)),math.max(0,math.min(6,m.maxWanted))
-    if bit(m.properties,1) then skip("Mission: riot mode is not supported") end
     return mission,skipped,info
 end
 

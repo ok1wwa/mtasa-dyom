@@ -172,13 +172,46 @@ local function spawnTrafficCarAt(s, target, sx, sy, sz, rot, curNode, nextNode, 
     warpPedIntoVehicle(ped, veh, 0)
 
     local cruiseSpeed = math.random(36, 52)
-    DyomData.set(ped, "dyom:traffic", { kind = "driver", speed = cruiseSpeed, heading = rot, curNode = curNode, nextNode = nextNode, lane = lane })
+    DyomData.set(ped, "dyom:traffic", { kind = "driver", speed = cruiseSpeed, heading = rot, curNode = curNode, nextNode = nextNode, lane = lane, riot = s.riot or nil })
     -- roll off at a gentle pace along the lane instead of starting from a dead stop
     local hr = math.rad(rot)
     setElementVelocity(veh, -math.sin(hr) * 0.08, math.cos(hr) * 0.08, 0)
     DyomData.set(veh, "dyom:traffic", true)
 
     return { vehicle = veh, ped = ped }
+end
+
+-- Riot mode: what a pedestrian does in it. Fighters may carry a melee weapon.
+local function riotRole(s, ped)
+    if not s.riot then return nil end
+    if math.random() >= T.RIOT.fighters then return "run" end
+    if math.random() < T.RIOT.armed then giveWeapon(ped, randomChoice(T.RIOT.weapons), 1, true) end
+    return "fight"
+end
+
+local function maxPedsOf(s)
+    local count = math.floor(clamp(s.pedDensity, 0, 2.0) * 10 + 0.5)
+    if not s.riot then return count end
+    return math.max(count, math.min(T.RIOT.maxPeds, count * T.RIOT.pedFactor))
+end
+
+-- riot mode began or ended: the people and drivers already there join in or calm down
+local function updateRiot(s)
+    for _, list in ipairs({ s.vehicles, s.peds }) do
+        for _, u in ipairs(list) do
+            local info = isElement(u.ped) and getElementData(u.ped, "dyom:traffic")
+            if type(info) == "table" and not isPedDead(u.ped) then
+                local copy = {}
+                for key, value in pairs(info) do copy[key] = value end
+                if info.kind == "driver" then copy.riot = s.riot or nil
+                else
+                    takeAllWeapons(u.ped)
+                    copy.riot = riotRole(s, u.ped)
+                end
+                DyomData.set(u.ped, "dyom:traffic", copy)
+            end
+        end
+    end
 end
 
 local function spawnTrafficPedAt(s, target, sx, sy, sz, rot, curNode, nextNode)
@@ -189,7 +222,7 @@ local function spawnTrafficPedAt(s, target, sx, sy, sz, rot, curNode, nextNode)
     setElementInterior(ped, 0)
     setElementDimension(ped, s.dim)
     setElementSyncer(ped, s.host, true)
-    DyomData.set(ped, "dyom:traffic", { kind = "ped", heading = rot, curNode = curNode, nextNode = nextNode })
+    DyomData.set(ped, "dyom:traffic", { kind = "ped", heading = rot, curNode = curNode, nextNode = nextNode, riot = riotRole(s, ped) })
 
     return { ped = ped }
 end
@@ -228,8 +261,7 @@ DyomGame.on("dyom:trafficSpawnPoint", resourceRoot, function(reqId, sx, sy, sz, 
             if u then s.vehicles[#s.vehicles + 1] = u end
         end
     elseif req.kind == "ped" then
-        local maxPeds = math.floor(clamp(s.pedDensity, 0, 2.0) * 10 + 0.5)
-        if #s.peds < maxPeds then
+        if #s.peds < maxPedsOf(s) then
             local u = spawnTrafficPedAt(s, client, sx, sy, sz, rot, tonumber(curNode), tonumber(nextNode))
             if u then s.peds[#s.peds + 1] = u end
         end
@@ -291,6 +323,11 @@ setTimer(function()
                 for i = #s.peds, 1, -1 do
                     local u = s.peds[i]
                     local alive = isElement(u.ped) and not isPedDead(u.ped)
+                    if s.riot and isElement(u.ped) and not alive then
+                        -- a riot leaves its victims lying for a while
+                        u.deadAt = u.deadAt or now
+                        alive = now - u.deadAt < T.RIOT.corpseMs
+                    end
                     local tooFar = false
                     if alive then
                         local fx, fy, fz = getElementPosition(u.ped)
@@ -303,7 +340,7 @@ setTimer(function()
                 end
 
                 local maxCars = math.floor(clamp(s.carDensity, 0, 2.0) * 8 + 0.5)
-                local maxPeds = math.floor(clamp(s.pedDensity, 0, 2.0) * 10 + 0.5)
+                local maxPeds = maxPedsOf(s)
 
                 if #s.vehicles < maxCars and (now - (s.lastCarAt or 0)) >= 900 then
                     s.lastCarAt = now
@@ -372,7 +409,28 @@ function T.trafficStateAt(m, idx)
     return enabled, cars, peds
 end
 
+-- riot mode at objective `idx`: the mission's setting, then the last objective that changed it
+function T.riotStateAt(m, idx)
+    local riot = type(m) == "table" and m.riotMode == true
+    local list = m and m.objectives
+    if type(list) == "table" then
+        for i = 1, math.min(tonumber(idx) or 0, #list) do
+            local o = list[i]
+            if type(o) == "table" then
+                if o.type == "setRiot" then riot = o.riotEnabled ~= false
+                elseif o.type == "setTraffic" and (o.riot == "on" or o.riot == "off") then riot = o.riot == "on" end
+            end
+        end
+    end
+    return riot
+end
+
 local function applyTrafficState(s, idx)
+    local riot = T.riotStateAt(s.m, idx)
+    if riot ~= (s.riot == true) then
+        s.riot = riot or nil
+        updateRiot(s)
+    end
     local enabled, cars, peds = T.trafficStateAt(s.m, idx)
     if s.enabled == enabled and s.carDensity == cars and s.pedDensity == peds then return end
     s.enabled, s.carDensity, s.pedDensity = enabled, cars, peds

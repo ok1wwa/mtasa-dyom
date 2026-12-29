@@ -76,6 +76,14 @@ local function checkClip(ped,queued)
 end
 
 addEventHandler("onClientElementDataChange",resourceRoot,function(key)
+    if key=="dyom:anim" then
+        -- a clip of the mission's own animation files: the server cannot start it, every game does it itself
+        local a=getElementData(source,key)
+        if type(a)=="table" and DyomIfp and DyomIfp.custom(a.b) then
+            if isElementStreamedIn(source) or source==localPlayer then replay(source) end
+            return
+        end
+    end
     if key=="dyom:actionStep" then
         local step=getElementData(source,key)
         if step and step.kind=="animation" then checkClip(source,true) end

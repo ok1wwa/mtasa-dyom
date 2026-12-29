@@ -403,6 +403,7 @@ addEventHandler("dyom:visualCatalog",resourceRoot,function(id,rows,reason)
         end
         if changed then M.release(true) end
         catalog=rows
+        if DyomIfp then DyomIfp.catalog(rows.animations) end
         for _,row in ipairs(rows.vehicles) do
             if not row.model then row.model=vehicleBases[row.id] end
         end
@@ -497,6 +498,7 @@ addEventHandler("onClientResourceStop",resourceRoot,finishRun)
 
 local function loadModels(state,visuals)
     local jobs={}
+    if DyomIfp then DyomIfp.startRun(visuals.animations) end
     for id,row in pairs(visuals.actors or {}) do jobs[#jobs+1]={"actors",row,7} end
     for _,row in pairs(visuals.weapons or {}) do jobs[#jobs+1]={"weapons",row,row.model} end
     for id,row in pairs(visuals.vehicles or {}) do
@@ -588,19 +590,19 @@ addEventHandler("onClientRender",root,function()
     local state=loading
     if not state then return end
     local w,h=guiGetScreenSize()
-    local x,y=(w-420)/2,(h-263)/2
+    local x,y=(w-420)/2,(h-284)/2
     local bytes=state.bytes+state.progress
-    dxDrawRectangle(x,y,420,263,tocolor(17,24,39,245),true)
+    dxDrawRectangle(x,y,420,284,tocolor(17,24,39,245),true)
     local function line(t,text,scale)
         dxDrawText(text,x+20,y+t,x+400,y+t+24,tocolor(232,239,255),scale or 1,"default-bold","left","center",true,false,true)
     end
     line(12,"Loading mission assets",1.3)
-    for i,dir in ipairs({"audio","images","actors","vehicles","weapons"}) do
-        local label=({"Audio","Images","Actor files","Vehicle files","Weapon files"})[i]
+    for i,dir in ipairs({"audio","images","actors","vehicles","weapons","animations"}) do
+        local label=({"Audio","Images","Actor files","Vehicle files","Weapon files","Animations"})[i]
         line(32+21*i,label.."    "..(state.done[dir] or 0).." / "..(state.counts[dir] or 0))
     end
-    dxDrawRectangle(x+20,y+172,380,6,tocolor(65,78,101),true)
-    dxDrawRectangle(x+20,y+172,380*bytes/math.max(1,state.total),6,tocolor(118,184,255),true)
-    line(186,("%.1f / %.1f MiB    %s"):format(bytes/1048576,state.total/1048576,state.label or ""))
-    line(217,state.waiting and "Waiting for: "..state.waiting or " ")
+    dxDrawRectangle(x+20,y+193,380,6,tocolor(65,78,101),true)
+    dxDrawRectangle(x+20,y+193,380*bytes/math.max(1,state.total),6,tocolor(118,184,255),true)
+    line(207,("%.1f / %.1f MiB    %s"):format(bytes/1048576,state.total/1048576,state.label or ""))
+    line(238,state.waiting and "Waiting for: "..state.waiting or " ")
 end)

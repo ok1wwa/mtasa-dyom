@@ -324,6 +324,7 @@ local function cleanMission(m,legacyLimits)
         timerMode = (m.timerMode == "countdown" or m.timerMode == "stopwatch") and m.timerMode or "off",
         timerSeconds = clamp(int(m.timerSeconds, 600, 86400), 5, 86400),
         showMissionTime = m.showMissionTime == true,
+        riotMode = m.riotMode == true,
         combatMode = m.combatMode=="Classic" and "Classic" or "Enhanced",
         meleeLimit = clamp(int(m.meleeLimit,0,6),0,6),
         peds = {}, vehicles = {}, pickups = {}, objectives = {},
@@ -332,6 +333,11 @@ local function cleanMission(m,legacyLimits)
     local music,musicError = D.musicUrl(m.music)
     if not music then return nil,musicError end
     c.music = music
+    if DyomLinks then
+        local links,linkError = DyomLinks.clean(m.links)
+        if not links then return nil,linkError end
+        c.links = links
+    end
     c.musicVolume = clamp(int(m.musicVolume,60,100),0,100)
     c.musicMuteFrom = clamp(int(m.musicMuteFrom,0,100),0,100)
     c.musicMuteTo = clamp(int(m.musicMuteTo,0,100),0,100)
@@ -513,6 +519,11 @@ local function cleanMission(m,legacyLimits)
         if not sound then return nil,("Objective #%d. %s"):format(i,soundError) end
         row.sound = sound ~= "" and sound or nil
         if not row.sound then row.soundVolume,row.soundLoop = nil,nil end
+        if row.song then
+            local song,songError = D.musicUrl(row.song)
+            if not song then return nil,("Objective #%d. %s"):format(i,songError) end
+            row.song = song
+        end
         if row.interior == -1 then row.interior = c.start.int end
         if o.type == "collect" and row.weapon > 0 and not weaponAllowed(row.weapon) then
             return nil,("Objective #%d has an invalid weapon."):format(i)
@@ -1436,16 +1447,20 @@ local function startActor(s, data, id)
     DyomData.set(ped,"dyom:group",data.group)
     DyomData.set(ped,"dyom:ai",{behaviour=data.behaviour,fightRivals=data.fightRivals,
         combatMode=s.m.combatMode or "Enhanced",meleeLimit=s.m.meleeLimit or 0,
-        combatStyle=data.combatStyle or "balanced",health=data.health,imported=s.m.legacy or nil,
+        combatStyle=data.combatStyle or "balanced",meleeHard=data.meleeDifficulty=="hard" or nil,health=data.health,imported=s.m.legacy or nil,
         attackRadius=data.attackRadius,sightMode=data.sightMode,coneAngle=data.coneAngle,alertSeconds=data.alertSeconds,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,
         driveMode=data.driveMode,followDistance=data.followDistance,actorId=id,
         routeFirst=data.routeFirst or nil,routeSight=data.routeSight or nil,
         home={data.x,data.y,data.z},path=data.behaviour=="PATROL" and D.waypoints(data.patrolPath) or nil})
+    if data.meleeDifficulty=="hard" then setPedFightingStyle(ped,D.fightingStyles[data.fightStyle] or 4) end
     DyomData.set(ped,"dyom:accuracy",data.accuracy)
     if data.headshot and data.headshot ~= "normal" then DyomData.set(ped,"dyom:headshot",data.headshot) end
     DyomData.set(ped,"dyom:vehicleFire",data.vehicleFire)
     DyomData.set(ped,"dyom:follow",data.follow)
     if data.bar then DyomData.set(ped,"dyom:healthbar",{data.name,data.health}) end
+    if (data.flavourText or "") ~= "" then
+        DyomData.set(ped,"dyom:flavour",{data.flavourText,data.flavourRadius or 8,data.flavourUntil or 0})
+    end
     -- the sequence or the animation may start later, at a chosen objective
     local startAt = tonumber(data.actionStart) or 0
     local waiting = startAt > (s.idx or 0)
@@ -2988,6 +3003,9 @@ function beginObjective(s)
     s.lastObjective = {ticket=objectiveTicket,text=shown,clock=clock,idx=s.idx,total=#m.objectives,at=getTickCount()}
     if DyomPov then DyomPov.sync(s) end
     if DyomPlayerSequence then DyomPlayerSequence.objective(s) end
+    if DyomCarrec and DyomCarrec.timeRate then
+        DyomCarrec.timeRate(s.dim,kind=="cutscene" and D.slowRates[o.slowMotion] or 1)
+    end
     if (m.music or "") ~= "" and (m.musicMuteFrom or 0) > 0 then
         -- mission music is muted for the objectives from "mute from" up to (not including) "resume at" (0 = to the end)
         local from,to = m.musicMuteFrom,m.musicMuteTo or 0
@@ -3707,7 +3725,7 @@ function beginObjective(s)
         local shot = {ticket=s.lastObjective.ticket,loadFirst=loadFirst or nil,
             sequence=s.cutsceneSequence.ticket,lastShot=s.cutsceneSequence.last,
             mode=o.mode,seconds=o.seconds,fov=o.fov,endFov=o.endFov,cameraPath=o.mode=="linear" and o.cameraPath or nil,
-            smooth=o.smooth,bars=o.bars,fade=o.fade,shake=o.shake,shakeSeconds=o.shakeSeconds,text=o.text,translations=Packages.subtitle(s.package,o.subtitleKey),objective=s.idx,
+            smooth=o.smooth,bars=o.bars,fade=o.fade,shake=o.shake,shakeSeconds=o.shakeSeconds,slow=D.slowRates[o.slowMotion] or 1,text=o.text,translations=Packages.subtitle(s.package,o.subtitleKey),objective=s.idx,
             cx=o.cx,cy=o.cy,cz=o.cz,lx=o.lx,ly=o.ly,lz=o.lz,
             ex=o.ex,ey=o.ey,ez=o.ez,elx=o.elx,ely=o.ely,elz=o.elz,
         }
@@ -4523,7 +4541,6 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
         s.guestPrevious[guest] = s.guestPrevious[guest] or snapshot(guest)
         guests[guest] = s
     end
-    DyomPictures.prefetch(m,audience(s))
     if DyomEnex then DyomEnex.start(s) end   -- single-player entrances inside the mission's dimension
     eachParticipant(s,DyomGame.loading)
     triggerClientEvent(audience(s),"dyom:started",resourceRoot,p,s.members,m.name,s.snowMode)
@@ -4575,6 +4592,8 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
             beginObjective(s)
         end)
     end
+    -- files the mission links to, and pictures given as links, are downloaded first (server_mission_links.lua)
+    DyomLinks.prepare(s,function()
     if not s.package then return launch() end
     if s.package.issues and s.package.issues[1] then
         eachParticipant(s,function(player) msg(player,s.package.issues[1].." Using defaults where necessary.") end)
@@ -4599,6 +4618,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
         launch()
     end
     waitForAssets()
+    end)
 end
 
 addEvent("dyom:runAssetsReady",true)
@@ -5195,6 +5215,15 @@ local function editablePackage(player,info)
         return #info.folder > #prefix and info.folder:sub(1,#prefix):lower() == prefix:lower()
     end
     return false
+end
+
+-- the folder of the mission this player is editing and may change, or nil and the reason
+function DyomCore.editingFolder(p,key)
+    if occupied(p) or not validLibraryKey(key) or packageEditorKeys[p]~=key then return nil,"Save the mission in a folder first." end
+    local info=loadIndex()[key]
+    if not info or info.missing or not validLibraryKey(info.folder) then return nil,"Save the mission in a folder first." end
+    if not editablePackage(p,info) then return nil,"Only the author or an admin can add files to this mission." end
+    return info.folder
 end
 
 -- Only release grants on a committed account change. A cancelled logout
@@ -5900,4 +5929,6 @@ DyomCore.nearestPlayer = nearestPlayer
 DyomCore.activePlayers = activePlayers
 DyomCore.isCurrent = isCurrent
 DyomCore.monitor = monitor
+-- a vehicle that lives until the current objective ends
+function DyomCore.trackVehicle(s,vehicle,interior) return track(s,s.cur,vehicle,interior) end
 DyomCore.eachParticipant = eachParticipant

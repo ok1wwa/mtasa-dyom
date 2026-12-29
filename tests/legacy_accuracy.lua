@@ -27,4 +27,19 @@ assert(p[1].accuracy==30 and p[2].accuracy==30)
 assert(p[3].accuracy==40 and p[4].accuracy==40)
 assert(p[5].accuracy==60 and p[6].accuracy==0)
 assert(p[mission.objectives[1].target].accuracy==45)
+-- riot mode: the mission's property and the "peds / cars behaviour" objective
+do
+    local function behaviour(d) return {type=13,data=d,text="",timeLimit=0,x=0,y=0,z=0,a=0,interior=0,model=0,ammo=0,color=0,distInt=0,anim=0,props=0,health=0,accuracy=0} end
+    local function riot(properties)
+        return DyomLegacy.translate({name="Riot",intro={},weather=0,timeOfDay=12,timeLimit=0,properties=properties,
+            minWanted=0,maxWanted=0,player=actor(4,50),cars={},objects={},points={},pickups={},actors={},
+            objectives={behaviour(1),behaviour(0),behaviour(2)}},"Riot")
+    end
+    local m,skipped=riot(0)
+    assert(m.riotMode==false and m.objectives[1].riot=="on" and m.objectives[1].pedDensity==0.5
+        and m.objectives[2].riot=="off" and m.objectives[3].carDensity==0)
+    for _,line in ipairs(skipped) do assert(not line:lower():find("riot"),line) end
+    assert(riot(2).riotMode==true and riot(4).riotMode==false)
+end
+print("Legacy riot mode passed.")
 print("Legacy actor and kill target accuracy passed.")

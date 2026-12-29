@@ -259,9 +259,29 @@ end
 function C.capturePlayback(vehicle)
     local pb=activePlaybacks[vehicle]
     if not pb then return end
-    return {routeRec=pb.raw,routeLoop=pb.loop,routeScale=pb.scale*100,groundRoute=pb.groundRoute,
+    return {routeRec=pb.raw,routeLoop=pb.loop,routeScale=pb.scale/(pb.rate or 1)*100,groundRoute=pb.groundRoute,
         elapsed=math.max(0,((pb.boardingAt or getTickCount())-pb.startedAt)*pb.scale),
         shotIndex=pb.shotIndex,shotOffset=pb.shotOffset,lastShot=pb.lastShot}
+end
+
+-- Slow motion in a cutscene: recorded cars follow the server's clock, not the game's, so their playback is slowed
+-- down (and sped up again) here. rate = the speed of the game in that mission's dimension.
+local rates = {}
+local function changeRate(vehicle, pb, rate)
+    if (pb.rate or 1) == rate then return end
+    local at = pb.boardingAt or getTickCount()
+    local elapsed = (at - pb.startedAt) * pb.scale
+    pb.scale = pb.scale / (pb.rate or 1) * rate
+    pb.rate, pb.startedAt = rate, at - elapsed / pb.scale
+    local aud = dimensionPlayers(getElementDimension(vehicle))
+    if #aud > 0 then triggerClientEvent(aud, "dyom:carrecRate", resourceRoot, vehicle, pb.scale) end
+end
+function C.timeRate(dim, rate)
+    if not dim or (rates[dim] or 1) == rate then return end
+    rates[dim] = rate ~= 1 and rate or nil
+    for vehicle, pb in pairs(activePlaybacks) do
+        if isElement(vehicle) and getElementDimension(vehicle) == dim then changeRate(vehicle, pb, rate) end
+    end
 end
 
 function C.startPlayback(vehicle, entry)
@@ -292,6 +312,11 @@ function C.startPlayback(vehicle, entry)
     end
     C.pauseForBoarding(pb,getElementData(vehicle,"dyom:boarding"))
     activePlaybacks[vehicle] = pb
+    local rate = rates[getElementDimension(vehicle)]
+    if rate then
+        scale = scale * rate
+        pb.scale, pb.rate, pb.startedAt = scale, rate, now - elapsed / scale
+    end
 
     setVehicleEngineState(vehicle, true)
     local aud = dimensionPlayers(getElementDimension(vehicle))

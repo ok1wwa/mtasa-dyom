@@ -161,6 +161,17 @@ end
 local function preset(key,label)
     return c(key,label,"manual",{"manual","rookie","trained","expert"})
 end
+-- Melee difficulty of an actor. Hard: harder and quicker blows, more blocking, now and then a shove that sends the
+-- victim stumbling backwards for two seconds, and the chosen fighting style.
+D.fightingStyles = {default=4,boxing=5,["kung fu"]=6,["knee head"]=7,["grab kick"]=15,elbows=16}
+local meleeDifficulty = c("meleeDifficulty","Melee difficulty","regular",{"regular","hard"})
+meleeDifficulty.optionLabel = function(value) return value=="hard" and "Hard" or "Regular" end
+local fightStyle = c("fightStyle","Fighting style (Hard)","default",
+    {"default","boxing","kung fu","knee head","grab kick","elbows"})
+fightStyle.enabledBy,fightStyle.enabledValue = "meleeDifficulty","hard"
+local fightStyleLabels = {default="Default",boxing="Boxing",["kung fu"]="Kung fu",["knee head"]="Knee and head",
+    ["grab kick"]="Grab and kick",elbows="Elbows"}
+fightStyle.optionLabel = function(value) return fightStyleLabels[value] or value end
 local position = {f("x","Position X",0,-8000,8000),f("y","Position Y",0,-8000,8000),
     f("z","Position Z",0,-8000,8000),f("rot","Rotation (degrees)",0,0,360)}
 D.dualStats = {[22]=69,[26]=73,[28]=75,[32]=75}
@@ -311,6 +322,7 @@ D.peds = fields(stage(true),position,{
     n("coneAngle","Cone of vision width (degrees)",90,10,360),
     n("alertSeconds","Alert time after losing sight (seconds)",10,1,120),
     c("combatStyle","Combat style","balanced",{"balanced","aggressive","defensive","supportive"}),
+    meleeDifficulty,fightStyle,
     b("fightRivals","Fight rival enemy groups",true),
     t("patrolPath","Patrol waypoints","",D.maxPath),
     b("patrolLoop","Loop patrol",true),
@@ -327,6 +339,10 @@ D.peds = fields(stage(true),position,{
     n("seat","Seat",0,0,8),
     b("leaveAfterRoute","Leave car after route finishes"),
     n("glue","Glue to vehicle (ID, 0 = none)",0,0,50),
+    -- flavour text: a dialogue box over the actor's head for players close by, apart from the objectives
+    t("flavourText","Dialogue box text (empty = none)","",160),
+    f("flavourRadius","Shown within (m)",8,2,40),
+    n("flavourUntil","Gone after objective (0 = never)",0,0,100),
 },glueOffsets,anim)
 
 local vehicleRouteSettings = {b("routeLoop","Loop route"),n("routeSpeed","Route speed (km/h)",30,5,200),
@@ -479,6 +495,11 @@ D.cutsceneModes = {"static","linear","follow actor","actor first person","actor 
 D.cameraActorModes = {["follow actor"]=true,["actor first person"]=true,["actor third person"]=true}
 D.cameraFrameModes = {static=true,linear=true,["follow actor"]=true,["follow player"]=true}
 local subtitleKey = t("subtitleKey","Translation key","",64)
+-- Slow motion during a shot: the speed of the game (the shot's own length stays as set)
+D.slowRates = {off=1,gentle=0.6,slow=0.35,["very slow"]=0.2}
+local slowMotion = c("slowMotion","Slow motion","off",{"off","gentle","slow","very slow"})
+local slowLabels = {off="Off",gentle="Gentle (60 %)",slow="Slow (35 %)",["very slow"]="Very slow (20 %)"}
+slowMotion.optionLabel = function(value) return slowLabels[value] or value end
 local cutsceneSubtitle = {t("text","Text","",160),subtitleKey}
 local cutsceneOptions = {
     c("mode","Camera mode","static",D.cutsceneModes),
@@ -491,6 +512,7 @@ local cutsceneOptions = {
     b("fade","Fade in at start",false),
     f("shake","Shake strength (0–10)",0,0,10),
     f("shakeSeconds","Shake seconds (0 = full shot)",0,0,120),
+    slowMotion,
     b("showCameraCone","Show view cone in editor",true),
 }
 D.maxCameraMoves = 8
@@ -505,6 +527,36 @@ local cutsceneFrames = {
     f("ex","End camera X",0,-8100,8100),f("ey","End camera Y",0,-8100,8100),f("ez","End camera Z",0,-8100,8100),
     f("elx","End look X",0,-8100,8100),f("ely","End look Y",0,-8100,8100),f("elz","End look Z",0,-8100,8100),
 }
+
+-- "Copy previous shot": a cutscene goes on from the last frame of the one before it, with its field of view and
+-- the rest of its camera settings. Subtitles, sound and duration stay. Returns the changes, or nil and the reason.
+function D.copyPreviousShot(objectives,index,mode)
+    local from
+    for i=index-1,1,-1 do
+        if objectives[i].type=="cutscene" then from=objectives[i]; break end
+    end
+    if not from then return nil,"There is no cutscene before this objective." end
+    local changes={smooth=from.smooth,bars=from.bars,shake=from.shake,shakeSeconds=from.shakeSeconds,
+        slowMotion=from.slowMotion or "off",fade=false}
+    local linear=from.mode=="linear"
+    changes.fov=linear and D.cameraEndFov(from) or from.fov or 70
+    changes.endFov=0
+    if not D.cameraFrameModes[from.mode] then
+        -- first and third person shots have no frame of their own: the same view of the same subject goes on
+        changes.mode,changes.target=from.mode,from.target
+        return changes
+    end
+    if not D.framed(from,linear) then return nil,"The cutscene before this one has no camera position yet." end
+    local keys={"cx","cy","cz","lx","ly","lz"}
+    local source=linear and {"ex","ey","ez","elx","ely","elz"} or keys
+    local interior=linear and from.endCameraInterior or from.cameraInterior
+    for i,key in ipairs(keys) do changes[key]=from[source[i]] end
+    changes.cameraInterior=interior
+    if from.mode=="follow actor" or from.mode=="follow player" then
+        changes.mode,changes.target=from.mode,from.target
+    elseif not D.cameraFrameModes[mode or "static"] then changes.mode="static" end
+    return changes
+end
 
 -- True when the actor# in o.target is used by the objective (kill, tail, board, actor camera modes).
 function D.refsActor(o)
@@ -1288,6 +1340,10 @@ function D.checkMission(m)
         if o.type == "playerRoute" then
             local path = D.waypoints(o.path)
             if not path or #path < 1 then return invalid("Place the route waypoints (Place waypoints button).") end
+        end
+        if o.type == "lowrider" then
+            local problem = DyomLowrider.problem(o,car)
+            if problem then return invalid(problem) end
         end
         if o.type == "race" then
             if not DyomRaceCourse then return invalid("The race module is unavailable.") end

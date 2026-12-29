@@ -104,6 +104,14 @@ local function editorText()
             .. "objective you choose for it."),
         item("Sounds and timing", "an objective's sound plays to its end (a looping one stops with its objective). "
             .. "Dialogue, cutscene and animation lengths take fractions of a second, such as 2.35."),
+        item("Cutscenes", "Slow motion plays a shot slower. Copy last frame starts a shot where the previous cutscene "
+            .. "ended, with its field of view and other camera settings."),
+        item("Files from links", "Mission files: paste Google Drive links to skins, vehicles, weapons, pictures, sounds and "
+            .. "animations. The server puts each file in the mission's folder and everyone gets it before the mission begins."),
+        item("Own animations", "an .ifp file in the mission's animations folder, or added from a link, becomes a block of "
+            .. "its own in the animation browser, for actors and the player."),
+        item("Riot mode", "Settings > World: people on the street fight each other and the players, and drivers speed and "
+            .. "ignore red lights. The Riot mode objective turns it on or off during the mission."),
         item("Freecam", "look around and draw routes with the free camera. Enter or Backspace closes it."),
         item("Testing", "a test plays the mission from the start; leaving it brings you back to the editor."),
     })
@@ -124,6 +132,10 @@ local function entityText(kind)
                 .. "a chosen objective."),
             item("Survival", "Must survive fails the mission when the actor dies; Protect through objective keeps it "
                 .. "alive until then."),
+            item("Fist fights", "Difficulty Hard makes an actor block most hits, hit harder and shove people so they stumble "
+                .. "for 2 seconds. A fighting style can be chosen for it too."),
+            item("Dialogue box", "a line above the actor's head that shows when a player is close. It can disappear for "
+                .. "good after an objective you choose."),
             item("Extras", "accuracy, headshot rule, weapon skill, random skin or weapon, and a pick-up it drops on death."),
         }
     elseif kind == "vehicles" then
@@ -170,6 +182,9 @@ local playingText = {
     item("Cutscenes", "tap Space to skip one shot or hold it for one second to skip consecutive shots. "
         .. "Only the host can skip in co-op, including in DYOM Legacy."),
     item("Co-op", "the host starts a mission for the whole lobby; partners join and play the same objectives."),
+    item("Lowrider challenge", "hit the arrows in the ring with the arrow keys or W A S D. Alone you have to beat the score; "
+        .. "in co-op 1 of 2, 2 of 3 or 3 of 4 players have to."),
+    item("Objective counter", "Settings can show which objective you are on (3/12) above the objective text."),
     item("Retry", "after a failure you can try again, from the last respawn point if the mission has one."),
     item("Replays", "finished attempts are saved and can be watched again from the menu."),
 }

@@ -61,7 +61,7 @@ addEventHandler("dyom:carrecStart", resourceRoot, function(vehicle, rawRec, opts
     local decoded = C.decode(rawRec)
     if not decoded or (decoded.aircraft and decoded.aircraft ~= getElementModel(vehicle)) or (decoded.rhino and getElementModel(vehicle) ~= C.RHINO) then return end
     opts = opts or {}
-    local scale = clamp(tonumber(opts.scale) or 1, 0.25, 2.0)
+    local scale = clamp(tonumber(opts.scale) or 1, 0.05, 2.0)   -- (down to 0.25 x 0.2 in slow motion)
     local startElapsed = tonumber(opts.elapsed) or 0
     local now = getTickCount()
 
@@ -125,6 +125,17 @@ addEventHandler("dyom:carrecShot", resourceRoot, function(vehicle, x, y, z, kind
     C.playingShot = true
     createExplosion(x, y, z, kind or C.TANK_EXPLOSION)
     C.playingShot = nil
+end)
+
+-- slow motion in a cutscene: the same place on the route, at another speed from now on
+addEvent("dyom:carrecRate", true)
+addEventHandler("dyom:carrecRate", resourceRoot, function(vehicle, scale)
+    local pb = carrecActive[vehicle]
+    scale = tonumber(scale)
+    if not pb or not scale or scale <= 0 then return end
+    local at = pb.boardingAt or getTickCount()
+    pb.startedAt = at - (at - pb.startedAt) * pb.scale / scale
+    pb.scale = scale
 end)
 
 addEvent("dyom:carrecStop", true)

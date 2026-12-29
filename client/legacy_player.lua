@@ -119,6 +119,10 @@ addEventHandler("onClientPlayerDamage", localPlayer, function(attacker, weapon, 
     if group=="friend" or group=="follow" then return end
     local scale = tonumber(getElementData(attacker, "dyom:damageScale"))
     if not scale or scale >= 1 or getElementData(attacker, "dyom:police") then return end
+    -- a hard melee fighter's blows hurt more
+    if weapon and weapon <= 15 and DyomMeleeHard and DyomMeleeHard.isHard(attacker) then
+        scale = math.min(1, scale * DyomMeleeHard.PLAYER_DAMAGE)
+    end
     local rest = loss * math.max(0, scale)
     local armour = getPedArmor(localPlayer)
     local absorbed = math.min(armour, rest)

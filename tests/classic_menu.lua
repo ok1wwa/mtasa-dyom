@@ -184,7 +184,7 @@ key("f") -- back to the main menu
 key("arrow_d"); key("space")
 assert(has("Mission Name: Test") and has("Intro Text") and has("Time Limit: 10:00") and has("Timed Mission: Off")
     and has("Time Of Day: 12:00") and has("Weather"))
-assert(not has("Riot Mode"),"riot mode is not in MTA DYOM")
+assert(has("Riot Mode"))
 key("arrow_d"); key("arrow_d"); key("arrow_d") -- Timed Mission
 key("arrow_r"); assert(M.timerMode == "countdown")
 key("arrow_d"); assert(has("Show mission time on completion: Off"))
@@ -192,6 +192,9 @@ key("space"); assert(M.showMissionTime and has("Show mission time on completion:
 key("arrow_l"); assert(not M.showMissionTime and M.timerMode=="countdown")
 key("arrow_d"); key("arrow_r"); assert(M.hour == 13)
 key("end")
+key("arrow_u")
+key("space"); assert(M.riotMode and has("Riot Mode: On"))
+key("space"); assert(not M.riotMode)
 key("arrow_u")
 assert(has("Snow Mode: Off"))
 assert(has("Melee attackers: Auto (2-5)"))

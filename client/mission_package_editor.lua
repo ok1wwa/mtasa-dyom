@@ -5,7 +5,10 @@ local missionKey,folder,catalog,window = nil,nil,{},nil
 addEvent("dyom:missionAudioStatsChanged",false)
 
 function E.close()
-    if not window then return end
+    if not window then
+        if DyomMissionLinks then DyomMissionLinks.close() end
+        return
+    end
     local old = window
     window = nil
     if not old.images then DyomMusic.stop() end
@@ -34,7 +37,7 @@ function E.token(source)
 end
 
 function E.isOpen()
-    return window ~= nil
+    return window ~= nil or (DyomMissionLinks and DyomMissionLinks.isOpen() or false)
 end
 
 function E.open(draft,choose,onClose,soundSource)
@@ -45,18 +48,19 @@ function E.open(draft,choose,onClose,soundSource)
     E.close()
     local sw,sh = guiGetScreenSize()
     local w,h = math.min(540,sw-16),math.min(395,sh-16)
+    local linkRow = draft and folder and 28 or 0      -- one more button above the usual two rows
     local frame = guiCreateWindow((sw-w)/2,(sh-h)/2,w,h,choose and "Choose audio" or "Mission files",false)
     DyomLayout.styleWindow(frame)
     local top = choose and 64 or 33
     local path = guiCreateEdit(12,top,w-24,24,folder and "missions/" .. folder .. "/audio/" or "Save this mission in a folder to use local audio.",false,frame)
     guiEditSetReadOnly(path,true)
-    local grid = guiCreateGridList(12,top+31,w-24,h-top-158,false,frame)
+    local grid = guiCreateGridList(12,top+31,w-24,h-top-158-linkRow,false,frame)
     guiGridListSetSortingEnabled(grid,false)
     guiGridListAddColumn(grid,"Audio file",0.73)
     guiGridListAddColumn(grid,"KiB",0.20)
-    local status = guiCreateMemo(12,h-119,w-24,52,"Reading audio catalog…",false,frame)
+    local status = guiCreateMemo(12,h-119-linkRow,w-24,52,"Reading audio catalog…",false,frame)
     guiMemoSetReadOnly(status,true)
-    local progress = guiCreateProgressBar(12,h-81,w-24,12,false,frame)
+    local progress = guiCreateProgressBar(12,h-81-linkRow,w-24,12,false,frame)
     guiSetVisible(progress,false)
     window = {frame=frame,grid=grid,status=status,onClose=onClose,draft=draft,selectedId=DyomOptions.audioFileId(soundSource)}
     local function button(label,x,y,width,fn)
@@ -186,6 +190,13 @@ function E.open(draft,choose,onClose,soundSource)
         end)
     end
     if not choose then button("Close",18+col*2,h-34,col,E.close) end
+    if draft and folder then
+        button("Files from links (Google Drive)...",12,h-88,w-24,function()
+            local key=missionKey
+            E.close()
+            DyomMissionLinks.open(key,DyomEditorApi.links)
+        end)
+    end
     guiBringToFront(frame)
     if folder then request("list")
     elseif not choose then guiSetText(status,"Save to convert your mission, or choose Save copy. Give the copy a new title if its folder already exists.") end

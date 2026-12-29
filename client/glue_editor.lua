@@ -194,22 +194,32 @@ local function destroyGround()
     if ground and isElement(ground.ped) then destroyElement(ground.ped) end
 end
 
-function G.startGround(title,skin,values,onDone)
+-- options (lowrider challenge): vehicle = a function that makes the vehicle to place instead of a person,
+-- height = its centre above the ground, look = a point to start the camera at, hint = the first line on the screen
+function G.startGround(title,skin,values,onDone,options)
+    options = options or {}
+    local lift = options.height or 1
     if state or ground or dyomCameraBusy() then return false end
     local v = {x=values.x or 0,y=values.y or 0,z=values.z or 0,rz=values.rz or 0}
     local placed = not (v.x == 0 and v.y == 0 and v.z == 0)
-    local ped = createPed(skin or 0,v.x,v.y,v.z+1)
+    local ped
+    if options.vehicle then ped = options.vehicle() else ped = createPed(skin or 0,v.x,v.y,v.z+1) end
     if not isElement(ped) then return false end
     setElementFrozen(ped,true)
     setElementInterior(ped,getElementInterior(localPlayer))
     setElementDimension(ped,getElementDimension(localPlayer))
     setElementAlpha(ped,placed and 255 or 0)
+    if options.vehicle then
+        setElementCollisionsEnabled(ped,false)
+        setElementPosition(ped,v.x,v.y,v.z+lift)
+        setElementRotation(ped,0,0,v.rz)
+    end
     ground = {values=v,ped=ped,placed=placed}
 
     local function refresh()
         local g = ground
-        setElementPosition(g.ped,g.values.x,g.values.y,g.values.z+1)
-        setPedRotation(g.ped,g.values.rz)
+        setElementPosition(g.ped,g.values.x,g.values.y,g.values.z+lift)
+        if options.vehicle then setElementRotation(g.ped,0,0,g.values.rz) else setPedRotation(g.ped,g.values.rz) end
         setElementAlpha(g.ped,255)
     end
     local function onClick(f)
@@ -258,16 +268,22 @@ function G.startGround(title,skin,values,onDone)
             dxDrawLine3D(hx,hy,hz-0.3,hx,hy,hz+0.3,tocolor(120,255,140,255),2)
         end
         dxDrawText(ground.placed and ("Position  X %.2f   Y %.2f   Z %.2f      Facing %d"):format(g.x,g.y,g.z,math.floor(g.rz+0.5))
-            or "Click on the ground to choose the gunner's position",0,64,sw,90,tocolor(170,240,255),1,"default-bold","center","top")
+            or options.hint or "Click on the ground to choose the gunner's position",0,64,sw,90,tocolor(170,240,255),1,"default-bold","center","top")
     end
     local session = {
-        hint = "Click on the ground: place the gunner there   |   R / F or mouse wheel: higher / lower   |   Q / E: facing   |   Hold Alt: fine\n"
+        hint = "Click on the ground: place the "..(options.vehicle and "car" or "gunner").." there   |   R / F or mouse wheel: higher / lower   |   Q / E: facing   |   Hold Alt: fine\n"
             .."Enter or right click: save   |   Delete: cancel",
         onClick = onClick,onKey = onKey,onFrame = onFrame,onRender = onRender,
         onRightClick = function() if ground and ground.placed then dyomFreeCamFinish(true) end end,
     }
     local frame
-    if placed then frame = {v.x+4,v.y-4,v.z+3,v.x,v.y,v.z+1} end
+    if placed then
+        local away = options.vehicle and 8 or 4
+        frame = {v.x+away,v.y-away,v.z+away*0.75,v.x,v.y,v.z+1}
+    elseif options.look then
+        local p = options.look
+        frame = {p[1]+10,p[2]-10,p[3]+9,p[1],p[2],p[3]}
+    end
     local started = dyomStartFreeCam(title or "Gunner position",frame,function(result)
         local finished = ground
         destroyGround()

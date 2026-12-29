@@ -204,3 +204,57 @@ for _,bars in ipairs({false,true}) do
     handlers["dyom:banner"]()
 end
 print("Cutscene taps, sequence timing, stage changes, host-only skips, rejoining and ring progress passed.")
+
+-- Slow motion: the game slows down while the shot plays (not while it loads), the next shot keeps or ends it, and
+-- the end of the cutscenes brings the player's own game speed back.
+do
+    local speed,normal=1.2,1.2
+    function getGameSpeed() return speed end
+    function setGameSpeed(v) speed=v end
+    local slowShot={}
+    for key,value in pairs(first) do slowShot[key]=value end
+    slowShot.slow,slowShot.loadFirst=0.35,nil
+    play(slowShot,nil,host)
+    assert(speed==normal)
+    handlers.onClientPreRender(20)
+    assert(math.abs(speed-0.42)<1e-9 and dyomGameRate==0.35)
+    play(slowShot,nil,host)
+    handlers.onClientPreRender(20)
+    assert(math.abs(speed-0.42)<1e-9,"two slow shots in a row do not add up")
+    slowShot.slow=1
+    play(slowShot,nil,host)
+    handlers.onClientPreRender(20)
+    assert(speed==normal)
+    slowShot.slow=0.2
+    play(slowShot,nil,host)
+    handlers.onClientPreRender(20)
+    handlers["dyom:banner"]()
+    assert(speed==normal and dyomGameRate==1,"normal speed after the mission")
+    -- the server sends the rate with the shot
+    local o=assert(DyomCore.clean({name="Slow",start={},objectives={
+        {type="cutscene",mode="static",seconds=4,cx=10,cy=2,cz=5,lx=8,ly=2,lz=4,slowMotion="slow"}}}))
+    assert(o.objectives[1].slowMotion=="slow" and DyomOptions.slowRates.slow==0.35)
+end
+print("Slow motion shots change the game's speed and give it back.")
+
+-- "Copy previous shot"
+do
+    local D=DyomOptions
+    local list={
+        {type="cutscene",mode="linear",fov=60,endFov=35,bars=false,shake=2,shakeSeconds=1,smooth=true,slowMotion="gentle",
+            cx=1,cy=2,cz=3,lx=4,ly=5,lz=6,ex=11,ey=12,ez=13,elx=14,ely=15,elz=16,cameraInterior=-1,endCameraInterior=3,text="A",seconds=9},
+        {type="message"},
+        {type="cutscene",mode="static"},
+        {type="cutscene",mode="player first person",fov=80,target=2,bars=true},
+        {type="cutscene",mode="static"},
+    }
+    local c=assert(D.copyPreviousShot(list,3,"static"))
+    assert(c.cx==11 and c.lz==16 and c.fov==35 and c.cameraInterior==3,"the last frame of the moving shot")
+    assert(c.bars==false and c.shake==2 and c.slowMotion=="gentle" and c.mode==nil and c.text==nil and c.seconds==nil)
+    c=assert(D.copyPreviousShot(list,5,"static"))
+    assert(c.mode=="player first person" and c.target==2 and c.fov==80,"a shot without a frame of its own")
+    assert(not D.copyPreviousShot(list,1),"nothing before the first")
+    list[1].ex,list[1].elx,list[1].ely,list[1].elz=nil,nil,nil,nil
+    assert(not D.copyPreviousShot(list,3),"no frame set yet")
+end
+print("A cutscene can go on from the last frame of the one before it.")

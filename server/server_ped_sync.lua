@@ -21,7 +21,16 @@ local rawSetPedAnimation = setPedAnimation
 local animSerial = 0
 
 local function playAnimation(ped, exitOffset, ...)
-    local ok = rawSetPedAnimation(ped, ...)
+    local first = ...
+    local ok
+    if type(first) == "string" and first:sub(1, 4) == "ifp:" then
+        -- the mission's own animation file (client/ifp.lua): only the games know it, they play it from the data
+        -- below; whatever GTA animation was on stops first
+        ok = isElement(ped) and not isPedDead(ped)
+        if ok then rawSetPedAnimation(ped) end
+    else
+        ok = rawSetPedAnimation(ped, ...)
+    end
     if ok and isElement(ped) then
         local block, anim, time, loop, updatePosition, interruptable, freezeLast = ...
         if block and anim then

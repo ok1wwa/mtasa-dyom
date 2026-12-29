@@ -420,7 +420,9 @@ local function drawSounds()
 end
 
 local function drawSettings()
-    local width,height=360,404+#shortcutRows*44
+    -- text size, menu style, the shortcuts, field of view, compact HUD, objective counter and sounds
+    local step,rowHeight=40,34
+    local width,height=360,184+(#shortcutRows+6)*step
     local left,top=drawPanel(width,height,162)
     ui.title(tr("Settings","Ustawienia"),left,top,width)
     local size=DyomEditorApi.textScale()
@@ -428,26 +430,28 @@ local function drawSettings()
     local prompt=tr("Press a key","Naciśnij klawisz")
     local right=left+width-168
     local function row(title,i)
-        local y=top+50+(i-1)*44
-        label(title,left,y,width-178,37,white,1.14)
+        local y=top+50+(i-1)*step
+        label(title,left,y,width-178,rowHeight,white,1.14)
         return y
     end
     local y=row(tr("Text size","Rozmiar tekstu"),1)
-    button("smaller","-",right,y,40,37,"row")
-    label(size.."%",right+40,y,88,37,white,1.14,"center")
-    button("larger","+",right+128,y,40,37,"row")
-    button("style",style,right,row(tr("Menu style","Styl menu"),2),168,37,"row")
+    button("smaller","-",right,y,40,rowHeight,"row")
+    label(size.."%",right+40,y,88,rowHeight,white,1.14,"center")
+    button("larger","+",right+128,y,40,rowHeight,"row")
+    button("style",style,right,row(tr("Menu style","Styl menu"),2),168,rowHeight,"row")
     for i,entry in ipairs(shortcutRows) do
         local id=entry[1]
         local key=DyomEditorApi.shortcut(id)
-        button(id,choosingKey==id and prompt or key:upper(),right,row(entry[2],i+2),168,37,"row")
+        button(id,choosingKey==id and prompt or key:upper(),right,row(entry[2],i+2),168,rowHeight,"row")
     end
     local view=DyomEditorApi.view
     y=row(ui.fovLabel(),#shortcutRows+3)
     ui.slider("fov",right,y,112,view.fraction(),view.fov().."°",true)
     button("compact",onOff(view.compactHud()),right,
-        row(tr("Compact HUD","Kompaktowy HUD"),#shortcutRows+4),168,37,"row")
-    button("sounds",tr("Sounds","Dźwięki"),left,top+50+(#shortcutRows+4)*44,width,37,"row")
+        row(tr("Compact HUD","Kompaktowy HUD"),#shortcutRows+4),168,rowHeight,"row")
+    button("counter",onOff(view.objectiveCounter()),right,
+        row(tr("Objective counter","Licznik celów"),#shortcutRows+5),168,rowHeight,"row")
+    button("sounds",tr("Sounds","Dźwięki"),left,top+50+(#shortcutRows+5)*step,width,rowHeight,"row")
     label(settingsMessage or (choosingKey and tr("Esc to cancel","Esc anuluje wybór") or tr("Text preview","Podgląd tekstu")),
         left,top+height-130,width,26,settingsMessage and tocolor(255,168,146) or gold,1,"center")
     label(tr("Reach the checkpoint.","Dotrzyj do punktu."),left,top+height-104,width,41,white,size/100*1.5,"center")
@@ -465,6 +469,9 @@ local function chooseSetting(id)
     elseif id=="compact" then
         local view=DyomEditorApi.view
         view.compactHud(not view.compactHud())
+    elseif id=="counter" then
+        local view=DyomEditorApi.view
+        view.objectiveCounter(not view.objectiveCounter())
     elseif id=="smaller" or id=="larger" then
         local size=DyomEditorApi.textScale()+(id=="larger" and 5 or -5)
         preferenceResult(DyomEditorApi.textScale(size))

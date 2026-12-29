@@ -239,7 +239,7 @@ local function bindAnimationMenus(blockMenu,clipMenu,row)
  local originals = DyomOriginalAnimations or {}
  local blocks,clips = {},{}
  for block in pairs(catalogue) do blocks[#blocks+1] = block end
- table.sort(blocks,function(a,b) return a:lower()<b:lower() end)
+ table.sort(blocks,DyomAnimationOrder)
  -- the original DYOM set sits first, separate from the full catalogue
  if #originals>0 then table.insert(blocks,1,ORIGINAL_BLOCK) end
  local savedBlock = row.block or ""
@@ -577,7 +577,7 @@ local function cutsceneTabs(frame,w,height,fields)
  local effects = guiCreateTab("Effects",panel)
  local media = guiCreateTab("Subtitles & Audio",panel)
  local tabs = {
-  bars=effects,fade=effects,shake=effects,shakeSeconds=effects,showCameraCone=effects,
+  bars=effects,fade=effects,shake=effects,shakeSeconds=effects,slowMotion=effects,showCameraCone=effects,
   text=media,subtitleKey=media,sound=media,soundVolume=media,soundLoop=media
  }
  local rows,counts = {},{}
@@ -620,12 +620,15 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
  local cutscene = row.type == "cutscene"
  local cameraPreview = cutscene and extraAction and extraAction.second
  local wideChoice = #fields==1 and fields[1].fullWidth and fields[1].values
- local w,h = math.min(454,sw-12),math.min(wideChoice and 290 or cutscene and 384 or 510,sh-12)
+ -- extraAction.more: further buttons, two in a row above the usual ones
+ local more = extraAction and extraAction.more or {}
+ local moreHeight = math.ceil(#more/2)*29
+ local w,h = math.min(454,sw-12),math.min((wideChoice and 290 or cutscene and 384 or 510)+moreHeight,sh-12)
  local frame = guiCreateWindow(math.max(5,(sw-w)/2),math.max(5,(sh-h)/2),w,h,title,false)
  active = frame
  cancelActive = onCancel
  DyomLayout.styleWindow(frame)
- local paneHeight = h-((onMoveVehicle or (extraAction and extraAction.second)) and 138 or 105)
+ local paneHeight = h-((onMoveVehicle or (extraAction and extraAction.second)) and 138 or 105)-moreHeight
  local pane,trunkPane,tabPanel,trunkTab,placeField
  local fieldTabs,modeFields = {},{}
  local function updateMode(mode)
@@ -636,7 +639,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
   end
  end
  if cutscene then
-  tabPanel,placeField = cutsceneTabs(frame,w,h-92,fields)
+  tabPanel,placeField = cutsceneTabs(frame,w,h-92-moreHeight,fields)
  elseif hasTrunk then
   tabPanel = guiCreateTabPanel(12,30,w-24,paneHeight,false,frame)
   local vehicleTab = guiCreateTab("Vehicle",tabPanel)
@@ -1170,6 +1173,12 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
      onClose()
     end
    end,false)
+  end
+  local moreTop = (cutscene and h-61 or extraAction.second and h-105 or h-73)-moreHeight
+  for i,entry in ipairs(more) do
+   local single = i==#more and i%2==1
+   local half = (w-30)/2
+   actionButton(entry,i%2==1 and 13 or 17+half,moreTop+math.floor((i-1)/2)*29,single and w-26 or half)
   end
   if cameraPreview then
    actionButton(extraAction,127,h-37,w-301)
