@@ -156,9 +156,9 @@ Won by: the player alone, 1 of 2, 2 of 3 or 3 of 4 players. Players who leave ar
 
 ## Fist fights, dialogue boxes and riot mode
 
-- **Actors → Combat settings → Melee difficulty**: **Hard** makes an enemy or friend attack without pause, use special moves, block most hits from the front, hit harder and shove people away, who then stumble for 2 seconds. **Fighting style** chooses the special moves of a Hard actor. **Melee damage (%)** scales the blows of Regular and Hard actors (100 = the usual damage of that difficulty). Hold aim to guard against special moves.
+- **Actors → Combat and behaviour → Melee difficulty**: **Hard** makes an enemy or friend attack without pause, use special moves, block most hits from the front, hit harder and shove people away, who then stumble for 2 seconds. **Fighting style** chooses the special moves of a Hard actor. **Melee damage (%)** scales the blows of Regular and Hard actors (100 = the usual damage of that difficulty). Hold aim to guard against special moves.
 - Hard actors do not wait for their turn while **Settings → Combat → Melee attackers** is on Auto. A fixed number still applies to them.
-- **Actors → Dialogue box (flavour text)** shows a line above the actor's head when a player is within the distance you set. **Gone after objective** removes it for good once that objective is done.
+- **Actors → Dialogue box (optional)** shows a line above the actor's head when a player is within the distance you set. **Gone after objective** removes it for good once that objective is done.
 - **Settings → World → Riot mode**, or the **Riot mode** objective: people on the street fight each other and the players, and drivers speed and ignore red lights. It needs traffic or pedestrians in the mission. There are no fires or other effects.
 
 ## Cutscene timing and copied frames
@@ -230,7 +230,7 @@ If you leave out the number, the editor tries to recognise the GTA model name. I
 
 Save your mission to generate the ID lists in `actors/README.txt`, `vehicles/README.txt` and `weapons/README.txt`. Saving updates unchanged templates and preserves your own notes.
 
-Place `24_Red.dff`, `24_Red.txd`, `24_Blue.dff` and `24_Blue.txd` in `weapons/`. Use the weapon ID (`24`) as the prefix. The model ID (`348`) is listed for reference. Click **Mission files → Check mission files**. In **Actors → Combat settings → Weapon**, choose Red for one actor and Blue for another, then apply each change. In the classic menu press Space on **Weapon**. Select the ordinary entry to restore the GTA appearance.
+Place `24_Red.dff`, `24_Red.txd`, `24_Blue.dff` and `24_Blue.txd` in `weapons/`. Use the weapon ID (`24`) as the prefix. The model ID (`348`) is listed for reference. Click **Mission files → Check mission files**. In **Actors → Combat and behaviour → Weapon**, choose Red for one actor and Blue for another, then apply each change. In the classic menu press Space on **Weapon**. Select the ordinary entry to restore the GTA appearance.
 
 **Player → Main weapon** and **Player → Select equipment** set the starting appearances for co-op players. Choose a variant in **Pick-ups → Contents → Weapon** or **Vehicles → Trunk**. The model appears in the open trunk and stays with the weapon when another player takes it. Placed pickups and weapons dropped by actors keep their selected appearance when collected. Actors with random weapons use the original models. The ZIP includes all pairs, while gameplay downloads only selected variants.
 
@@ -288,7 +288,7 @@ In either editor open **Settings → Combat**. **Enhanced** is the default for n
 
 In Enhanced, Legacy actors who start with fists or a melee weapon can chase visible targets beyond 8 m from their starting point. The 8 m limit applies when a Legacy gunman runs out of ammunition. Guards can finish a swing near the post boundary and pursue a target back inside it.
 
-Use **Actors → Combat settings → Combat style** or **Edit Actor** in the classic menu. Leave **Behaviour** set to the actor's actual assignment.
+Use **Actors → Combat and behaviour → Combat style** or **Edit Actor** in the classic menu. Leave **Behaviour** set to the actor's actual assignment.
 
 | Style | What changes | Memory |
 | --- | --- | --- |

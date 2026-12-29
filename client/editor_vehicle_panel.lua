@@ -42,8 +42,8 @@ local groups = {
     {name="Protection",keys={"locked","proof","bullets","explosions","tyres"}},
     {name="Trunk",keys={"trunkEnabled","trunkLocked","trunkMarker","trunkHideEmpty","trunkRefill","trunkItem1","trunkAmount1","trunkItem2","trunkAmount2","trunkItem3","trunkAmount3","trunkItem4","trunkAmount4","trunkItem5","trunkAmount5","trunkItem6","trunkAmount6"}},
     {name="Vehicle route",keys={"routeLoop","routeSpeed","routeScale","driverSkin","driverHidden"}},
-    -- shown for trains and trams only
-    {name="Train",keys={"trainMode","trainSpeed","trainDirection","trainAttach","trainRideLoop"},
+    -- one of the two is grey: a train or tram has a train route, anything else a vehicle route
+    {name="Train route",keys={"trainMode","trainSpeed","trainDirection","trainAttach","trainRideLoop"},
         actions={"Record train ride","Clear ride"},callbacks={"trainRecord","trainClear"}},
 }
 function DyomVehiclePanel.create(parent,scale,options)
@@ -73,6 +73,7 @@ function DyomVehiclePanel.create(parent,scale,options)
             guiSetProperty(section.background,"ImageColours",("tl:%s tr:%s bl:%s br:%s"):format(c,c,c,c))
         end
         colour(false); guiSetEnabled(section.background,false)
+        section.highlight=colour
         section.title=guiCreateLabel(2*scale,0,350*scale,25*scale,"",false,pane)
         guiSetFont(section.title,"default-bold-small")
         guiLabelSetHorizontalAlign(section.title,"center",false); guiLabelSetVerticalAlign(section.title,"center")
@@ -219,21 +220,27 @@ function DyomVehiclePanel.create(parent,scale,options)
         local train=D.isTrain(model)
         local carriage=D.TRAINS[tonumber(model)]=="carriage"
         for _,s in ipairs(panel.groups) do
-            -- the Train section only for a train or tram; trains have no car routes
-            local shown=(s.name~="Train" or train) and not (s.name=="Vehicle route" and train)
-            for _,element in ipairs({s.border,s.background,s.title,s.button}) do guiSetVisible(element,shown) end
-            -- Even hidden children can contribute to CEGUI's pane extent. Move
-            -- unused headers, fields and actions back to the top on every layout.
-            local header=shown and y or 0
-            guiSetPosition(s.border,2*scale,header*scale,false); guiSetPosition(s.background,3*scale,(header+1)*scale,false)
-            guiSetPosition(s.title,2*scale,header*scale,false); guiSetPosition(s.button,2*scale,header*scale,false)
-            if shown then guiSetText(s.title,(s.open and "-  " or "+  ")..s.name); y=y+29 end
+            local usable=true
+            if s.name=="Train route" then usable=train elseif s.name=="Vehicle route" then usable=not train end
+            local isOpen=s.open and usable
+            guiSetEnabled(s.button,usable)
+            guiSetAlpha(s.title,usable and 1 or 0.4)
+            guiSetAlpha(s.border,usable and 1 or 0.5)
+            guiSetAlpha(s.background,usable and 1 or 0.5)
+            if not usable then s.highlight(false) end
+            guiSetPosition(s.border,2*scale,y*scale,false); guiSetPosition(s.background,3*scale,(y+1)*scale,false)
+            guiSetPosition(s.title,2*scale,y*scale,false); guiSetPosition(s.button,2*scale,y*scale,false)
+            guiSetText(s.title,(not usable and "" or isOpen and "-  " or "+  ")..s.name
+                ..(usable and "" or train and " (not for trains)" or " (trains only)"))
+            y=y+29
+            -- Even hidden children can contribute to CEGUI's pane extent. Unused fields and actions move back to the
+            -- top on every layout.
             local firstPairY
             for _,r in ipairs(s.rows) do
                 -- a carriage only has "attach behind": it follows what pulls it
-                r.unavailable=not shown or (carriage and s.name=="Train" and r.field.key~="trainAttach")
+                r.unavailable=not usable or (carriage and s.name=="Train route" and r.field.key~="trainAttach")
                     or (r.field.key=="trailerAttach" and not D.trailerTows[model])
-                local open=s.open and not r.unavailable
+                local open=isOpen and not r.unavailable
                 if open and s.actionBreak==r.field.key then
                     firstPairY=y+4
                     y=y+38
@@ -263,8 +270,8 @@ function DyomVehiclePanel.create(parent,scale,options)
             end
             -- Balance the space before the next header with the space below
             -- this section's own header and keep the protection rows even.
-            if shown and s.open and #s.rows>0 then y=y+4 end
-            local actionsOpen=shown and s.open and not (carriage and s.name=="Train")
+            if isOpen and #s.rows>0 then y=y+4 end
+            local actionsOpen=isOpen and not (carriage and s.name=="Train route")
             if s.actions then
                 for i,action in ipairs(s.actions) do
                     local x=2+((i-1)%2)*179

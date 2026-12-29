@@ -33,6 +33,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Dialogue box above an actor's head (flavour text): shown when a player is close, and gone for good after a chosen objective.
 - Riot mode, as a mission setting and as an objective: pedestrians fight each other and the players, drivers speed and ignore red lights, without fires or other effects. DYOM Legacy missions with the riot setting or objective use it.
 - The objective number (3/12) is no longer on screen during a mission. Settings: "Objective counter" turns it back on.
+- Objective list: all object objectives, Damage vehicle, Photograph vehicle, Phone call, Player route and Mission timer are now under Original. Drive route, Sequence and Animation (actors) are no longer in the list; missions that have them still play and can be edited.
+- Actor window: Combat and Behaviour are one section, patrol options have their own "Patrol settings" section, the skin is below the name, Spawn at / Hide after are above Must survive, and Drop weapon and the random skin and weapon are at the end of General. The dialogue box is marked optional.
+- Vehicle window: "Vehicle route" and "Train route" are always both there, one below the other. The one that does not fit the chosen vehicle is grey.
+- F9 help: a new window with a list of topics, headings, and names and descriptions in two columns, in larger letters that follow the screen size and the text size setting.
 
 ### Fixed
 

@@ -78,18 +78,34 @@ function isCursorShowing() return cursor end
 local created={}
 local function element(kind) local e={kind=kind,visible=true}; created[#created+1]=e; return e end
 function guiCreateWindow(x,y,w,h,title) local e=element("window"); e.title=title; windows[#windows+1]=e; return e end
-function guiCreateTabPanel() return element("panel") end
-function guiCreateTab(title) local e=element("tab"); e.title=title; return e end
-function guiCreateMemo(x,y,w,h,text) local e=element("memo"); e.text=text; return e end
-function guiCreateCheckBox(x,y,w,h,text,on) local e=element("check"); e.on=on; return e end
-function guiCreateButton(x,y,w,h,text) local e=element("button"); e.text=text; return e end
-guiMemoSetReadOnly,guiWindowSetSizable,guiSetSelectedTab,guiBringToFront,guiSetProperty=noop,noop,noop,noop,noop
+local function child(kind,x,y,w,h,text,parent)
+    local e=element(kind); e.x,e.y,e.w,e.h,e.text,e.parent=x,y,w,h,text,parent; return e
+end
+function guiCreateScrollPane(x,y,w,h,_,parent) return child("pane",x,y,w,h,nil,parent) end
+function guiCreateStaticImage(x,y,w,h,path,_,parent) return child("image",x,y,w,h,path,parent) end
+function guiCreateLabel(x,y,w,h,text,_,parent) return child("label",x,y,w,h,text,parent) end
+function guiCreateCheckBox(x,y,w,h,text,on,_,parent) local e=child("check",x,y,w,h,text,parent); e.on=on; return e end
+function guiCreateButton(x,y,w,h,text,_,parent) return child("button",x,y,w,h,text,parent) end
+function guiCreateFont(path,size) assert(io.open(path)):close(); local e=element("font"); e.path,e.size=path,size; return e end
+function guiSetFont(e,font) e.font=font end
+function guiSetText(e,text) e.text=text end
+function guiLabelGetTextExtent(e) return #e.text*7.4*(e.font.size/11) end
+function guiLabelGetFontHeight(e) return 20*(e.font.size/11) end
+function guiLabelSetColor(e,r,g,b) e.color={r,g,b} end
+function guiSetProperty(e,_,v) e.colour=v:match("tl:(%x+)") end
+function guiScrollPaneSetVerticalScrollPosition(e,v) e.position=v end
+function guiScrollPaneGetVerticalScrollPosition(e) return e.position end
+for _,name in ipairs({"guiWindowSetSizable","guiBringToFront","guiSetEnabled","guiSetAlpha","guiSetVisible",
+    "guiLabelSetHorizontalAlign","guiLabelSetVerticalAlign","guiScrollPaneSetScrollBars"}) do _G[name]=noop end
 function guiGetVisible(e) return e.visible end
 function guiCheckBoxGetSelected(e) return e.on end
 function isElement(e) return type(e)=="table" and not e.destroyed end
-function destroyElement(e) e.destroyed=true end
-local guiClicks,keyHandlers={},{}
-function addEventHandler(name,el,fn) if name=="onClientGUIClick" then guiClicks[el]=fn elseif name=="onClientKey" then keyHandlers[#keyHandlers+1]=fn end end
+function destroyElement(e)
+    e.destroyed=true
+    for _,other in ipairs(created) do if other.parent==e and not other.destroyed then destroyElement(other) end end
+end
+local guiClicks,keyHandlers,frames={},{},{}
+function addEventHandler(name,el,fn) if name=="onClientGUIClick" then guiClicks[el]=fn elseif name=="onClientPreRender" then frames[#frames+1]=fn elseif name=="onClientKey" then keyHandlers[#keyHandlers+1]=fn end end
 local timers={}
 function setTimer(fn) timers[#timers+1]=fn end
 function setClipboard() return true end
@@ -114,10 +130,59 @@ for _,page in ipairs(pages) do
     end
 end
 for kind in pairs(DyomEditorWorkflow.objectiveDescriptions) do
-    -- (the player animation objective is only for DYOM Legacy missions now: it is not in the editor's lists)
-    assert(seen[kind] or kind=="collect" or kind=="wait" or kind=="animation","objective missing from the help: "..kind)
+    -- (the last four are only in older and DYOM Legacy missions now, not in the editor's lists)
+    assert(seen[kind] or kind=="collect" or kind=="wait" or kind=="animation"
+        or kind=="actorTask" or kind=="actorAnimation" or kind=="vehicleRoute","objective missing from the help: "..kind)
 end
 print("The help has a welcome tab with the Discord link and bug reporting, and every objective in two sentences or less.")
+
+-- the window: every page fits its columns, nothing overlaps, and the wheel moves long pages
+local screens={{1280,720},{1920,1080},{800,600},{2560,1440}}
+for _,screen in ipairs(screens) do
+    function guiGetScreenSize() return screen[1],screen[2] end
+    H.open()
+    local list={}
+    for _,e in ipairs(created) do
+        if e.kind=="button" and not e.destroyed and e.parent==windows[#windows] then list[#list+1]=e end
+    end
+    assert(#list==#pages+2,"every page in the list, and two buttons")
+    for i=2,#pages do assert(list[i].y>=list[i-1].y+list[i-1].h and list[i].y+list[i].h<=list[#list].y,"the list fits") end
+    for i,page in ipairs(pages) do
+        guiClicks[list[i]]("left","up")
+        local pane
+        for _,e in ipairs(created) do if e.kind=="pane" and not e.destroyed then assert(not pane,"one page at a time"); pane=e end end
+        local words,rows={},{}
+        for _,e in ipairs(created) do
+            if not e.destroyed and e.parent==pane then
+                if e.kind=="label" then
+                    words[#words+1]=e.text
+                    assert(e.x+guiLabelGetTextExtent(e)<=pane.w-20,"too wide: "..e.text)
+                elseif e.h>2 then rows[#rows+1]=e end
+            end
+        end
+        for n=2,#rows do assert(rows[n].y>=rows[n-1].y+rows[n-1].h,"rows overlap") end
+        local shown=table.concat(words," ")
+        for _,block in ipairs(H.blocks(page.text)) do
+            assert(shown:find(block.heading or block.name or block.text:match("%S+"),1,true),"missing: "..(block.heading or block.name or block.text))
+        end
+        if page.id=="vehicles" then
+            for _=1,200 do keyHandlers[#keyHandlers]("mouse_wheel_down",true); for _,fn in ipairs(frames) do fn(16) end end
+            for _=1,60 do for _,fn in ipairs(frames) do fn(16) end end
+            assert(math.abs(pane.position-100)<0.01,"down to the end")
+        end
+        if os.getenv("DUMP_GUI")==page.id and screen[1]==1920 then
+            for _,e in ipairs(created) do
+                if not e.destroyed and e.w and (e.kind~="button") then
+                    print(("GUI\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s"):format(e.kind,e.x,e.y,e.w,e.h,e.parent==pane and "pane" or "window",
+                        e.colour or "",e.color and table.concat(e.color,",") or "",e.font and (e.font.path..","..e.font.size) or "",e.text or ""))
+                end
+            end
+        end
+    end
+    H.close()
+end
+function guiGetScreenSize() return 1920,1080 end
+print("The help window fits from 800x600 to 2560x1440.")
 
 -- 3. shown at start until switched off; F9 toggles; Escape closes
 H.entered()
@@ -133,6 +198,7 @@ assert(not H.isOpen() and cursor==false,"Escape closes it and gives the cursor b
 timers={}
 H.entered()
 assert(#timers==0,"not shown at start once switched off")
+H.open("actors"); assert(H.isOpen()); H.close()
 local helpKey=binds.f9
 helpKey("f9")
 assert(H.isOpen(),"F9 opens it any time")

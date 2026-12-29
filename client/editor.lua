@@ -84,19 +84,22 @@ DyomTextScale = textPercent(getPreference("textSize"))/100
 
 -- ORIGINAL = objective kinds the original DYOM has; OPTIONAL = new in MTA DYOM.
 -- `name` is shown in the category list, `label` in the objectives table.
+-- Not in the lists any more, but still played and editable in missions that have them (DYOM Legacy ones too): the
+-- actor and vehicle windows have sequences, animations and routes of their own.
+local retiredObjectives = {animation="Player",actorTask="Actors",actorAnimation="Actors",vehicleRoute="Vehicles"}
 local objectiveCategories = {
-    {name="Original: Events",label="Events",types={checkpoint=true,collect=true,collectSet=true,countdown=true,cutscene=true,message=true,wait=true,changeEnvironment=true}},
+    {name="Original: Events",label="Events",types={checkpoint=true,collect=true,collectSet=true,countdown=true,cutscene=true,message=true,wait=true,changeEnvironment=true,missionTimer=true}},
     -- (the player animation objective is left to DYOM Legacy missions: the Player tab's sequence does it here)
-    {name="Original: Player",label="Player",types={teleport=true,stripWeapons=true,money=true}},
+    {name="Original: Player",label="Player",types={teleport=true,stripWeapons=true,money=true,phoneCall=true,playerRoute=true}},
     {name="Original: Actors",label="Actors",types={kill=true}},
-    {name="Original: Vehicles",label="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true}},
+    {name="Original: Vehicles",label="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true,damage=true,photo=true}},
+    {name="Original: Objects",label="Objects",types=O.OBJECTIVE_TYPES},
     {name="Original: Wanted",label="Police",types=DyomWanted.OBJECTIVE_TYPES},
     {name="Original: Traffic",label="Traffic",types=DyomTraffic.OBJECTIVE_TYPES},
-    {name="Optional: Events",label="Events",types={parallel=true,keyInput=true,retryPoint=true,missionTimer=true,missionItemCollect=true,missionItemDeliver=true,picture=true,pov=true,povOff=true}},
-    {name="Optional: Player",label="Player",types={playerDialogue=true,phoneCall=true,pager=true,playerRoute=true,gunner=true}},
-    {name="Optional: Actors",label="Actors",types={photoDeadActor=true,stalkActor=true,approach=true,board=true,dialogue=true,actorTask=true,actorAnimation=true}},
-    {name="Optional: Vehicles",label="Vehicles",types={damage=true,photo=true,stalkVehicle=true,modifyVehicle=true,vehicleRoute=true,glue=true,race=true,lowrider=true}},
-    {name="Optional: Objects",label="Objects",types=O.OBJECTIVE_TYPES},
+    {name="Optional: Events",label="Events",types={parallel=true,keyInput=true,retryPoint=true,missionItemCollect=true,missionItemDeliver=true,picture=true,pov=true,povOff=true}},
+    {name="Optional: Player",label="Player",types={playerDialogue=true,pager=true,gunner=true}},
+    {name="Optional: Actors",label="Actors",types={photoDeadActor=true,stalkActor=true,approach=true,board=true,dialogue=true}},
+    {name="Optional: Vehicles",label="Vehicles",types={stalkVehicle=true,modifyVehicle=true,glue=true,race=true,lowrider=true}},
 }
 
 for _,category in ipairs(objectiveCategories) do
@@ -108,8 +111,7 @@ local function objectiveCategory(kind)
     for _, category in ipairs(objectiveCategories) do
         if category.types[kind] then return category.label or category.name end
     end
-    -- an animation objective in a mission made before it was taken out of the list
-    return kind=="animation" and "Player" or "Unknown"
+    return retiredObjectives[kind] or "Unknown"
 end
 
 local function scaledControl(create,x,y,w,h,...)

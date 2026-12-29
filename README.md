@@ -82,4 +82,4 @@ This mod has been made as a tribute to **[PatrickW](https://dyomworld.fandom.com
 
 Compact HUD uses the radar rim, fist and clock glyphs from the supplied Improved HD HUD pack (`uluchshennyjj-hd-hud_1696282378_500755.zip`). The archive contains no author or license information.
 
-The main menu uses the [Bungee](https://github.com/djrrb/Bungee) font under the [SIL Open Font License 1.1](client/ui/Bungee-OFL.txt).
+The help window uses the [Poppins](https://github.com/itfoundry/Poppins) font under the [SIL Open Font License 1.1](client/ui/Poppins-OFL.txt). The main menu uses the [Bungee](https://github.com/djrrb/Bungee) font under the [SIL Open Font License 1.1](client/ui/Bungee-OFL.txt).

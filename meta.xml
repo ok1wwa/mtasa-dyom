@@ -90,6 +90,8 @@
  <file src="client/ui/menu-charcoal.png" />
  <file src="client/ui/menu-gold.png" />
  <file src="client/ui/Bungee-Regular.ttf" />
+ <file src="client/ui/Poppins-Regular.ttf" />
+ <file src="client/ui/Poppins-Bold.ttf" />
  <file src="client/ui/clear.png" />
  <file src="client/ui/preview_skin.fx" />
  <file src="client/ui/trunk-light.png" />

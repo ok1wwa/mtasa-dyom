@@ -69,12 +69,13 @@ function DyomActorPanel.checkChange(actor,changes,mission)
 end
 
 local groups = {
-    {name="General", keys={"name","group","health","mustSurvive","survive","dropPickup","spawn","hide","arrow","arrowSize","arrowColor","bar","model","clothes"}},
-    {name="Combat settings", keys={"combatStyle","meleeDifficulty","meleeDamage","fightStyle","weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
-    {name="Behaviour", keys={"behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","routeSight","follow"}},
+    {name="General", keys={"name","model","clothes","group","health","spawn","hide","mustSurvive","survive","dropPickup","arrow","arrowSize","arrowColor","bar","dropWeapon","randomSkin","randomWeapon"}},
+    {name="Combat and behaviour", keys={"behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","follow",
+        "combatStyle","weapon","ammo","accuracy","headshot","shoot","shootPreset","dual","meleeDifficulty","meleeDamage","fightStyle"}},
+    {name="Patrol settings", keys={"patrolLoop","patrolSpeed","routeFirst","routeSight"}},
     {name="Vehicle settings", keys={"driveMode","followDistance","followVehicle","vehicleFire","vehicle","seat","leaveAfterRoute","glue","glueX","glueY","glueZ","glueRx","glueRy","glueRz"}},
     {name="Animation", keys={"actionStart","block","anim"}},
-    {name="Dialogue box (flavour text)", keys={"flavourText","flavourRadius","flavourUntil"}},
+    {name="Dialogue box (optional)", keys={"flavourText","flavourRadius","flavourUntil"}},
 }
 
 function DyomActorPanel.create(parent,scale,options)
@@ -318,7 +319,7 @@ function DyomActorPanel.create(parent,scale,options)
         end
         if definition.name=="Animation" then
             section.extra,section.extraStyle=makeAction("Browse animations",343,animationBrowser)
-        elseif definition.name=="Behaviour" then
+        elseif definition.name=="Patrol settings" then
             section.extra,section.extraStyle=makeAction("Patrol waypoints",168,options.patrol)
         elseif definition.name=="Vehicle settings" then
             section.extra,section.extraStyle=makeAction("Glue position...",168,options.glue)
