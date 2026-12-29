@@ -12,9 +12,12 @@ local P = DyomPackages
 
 L.MAX = 64                  -- links in a mission
 L.PARALLEL = 3              -- downloads at a time
+L.MAX_BYTES = 2*1024*1024   -- a file from a link may have this many bytes
+L.FILE_TIMEOUT = 45000      -- a download that takes longer is given up
 L.TIMEOUT = 90000           -- the mission starts without the files that are not here by then
 local MODELS = {actors = true, vehicles = true, weapons = true}
 local FOLDERS = {actors = true, vehicles = true, weapons = true, images = true, audio = true, animations = true}
+-- (the author's choice only matters for DFF and TXD files; the others go by their type)
 local TYPES = {ifp = "animations", png = "images", jpg = "images", jpeg = "images", gif = "images",
     mp3 = "audio", ogg = "audio", wav = "audio"}
 
@@ -76,13 +79,22 @@ local function headerName(headers)
     end
 end
 
--- callback(data, name) or callback(nil, reason)
-function L.download(url, callback)
+-- callback(data, name) or callback(nil, reason); always exactly once
+function L.download(url, answer)
+    local request, watch
+    local answered = false
+    local function callback(data, detail)
+        if answered then return end
+        answered = true
+        if watch and isTimer(watch) then killTimer(watch) end
+        answer(data, detail)
+    end
+    local tooBig = ("The file is larger than %d MB, the most a link may have."):format(L.MAX_BYTES / 1048576)
     if not hasObjectPermissionTo(getThisResource(), "function.fetchRemote", false) then
         return callback(nil, ("The server may not download files. In the server console: aclrequest allow %s function.fetchRemote")
             :format(getResourceName(getThisResource())))
     end
-    local started = fetchRemote(url, {queueName = "dyomLinks", connectionAttempts = 2, connectTimeout = 15000, maxRedirects = 8,
+    request = fetchRemote(url, {queueName = "dyomLinks", connectionAttempts = 2, connectTimeout = 15000, maxRedirects = 8,
         headers = {["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MTA-DYOM"}}, function(data, info)
         info = type(info) == "table" and info or {}
         local status = tonumber(info.statusCode) or 0
@@ -93,9 +105,24 @@ function L.download(url, callback)
         if start:find("<!doctype html", 1, true) or start:find("<html", 1, true) then
             return callback(nil, "The link gives a web page instead of the file. Share it with \"Anyone with the link\".")
         end
+        if #data > L.MAX_BYTES then return callback(nil, tooBig) end
         callback(data, headerName(info.headers))
     end)
-    if not started then callback(nil, "The download could not be started.") end
+    if not request then return callback(nil, "The download could not be started.") end
+    if answered then return end
+    -- a file that is too big is stopped on the way, and nothing waits forever
+    local began = getTickCount()
+    watch = setTimer(function()
+        local state = getRemoteRequestInfo(request)
+        local received, total = 0, 0
+        if type(state) == "table" then received, total = tonumber(state.bytesReceived) or 0, tonumber(state.bytesTotal) or 0 end
+        local reason = (received > L.MAX_BYTES or total > L.MAX_BYTES) and tooBig
+            or getTickCount() - began > L.FILE_TIMEOUT and "The download took too long."
+        if reason then
+            abortRemoteRequest(request)
+            callback(nil, reason)
+        end
+    end, 250, 0)
 end
 
 -- downloads one file into the mission's folder: callback(row) or callback(nil, reason)
@@ -105,6 +132,14 @@ local function store(folder, link, choice, name, callback)
     L.download(url, function(data, found)
         if not data then return callback(nil, found) end
         name = name or found
+        local head = data:sub(1, 4)
+        if head == "ANP3" or head == "ANP2" or head == "ANPK" then
+            -- an animation file is one whatever it is called ("beach" or "beach.txt" becomes beach.ifp)
+            name = name or "animations.ifp"
+            if name:lower():sub(-4) ~= ".ifp" then name = name:gsub("%.%w+$", "") .. ".ifp" end
+        elseif name and choice == "animations" and not name:find("%.%w+$") then
+            name = name .. ".ifp"
+        end
         if not name then return callback(nil, "The website gave no file name. Write it after the link: link | name.dff") end
         name = name:gsub("[/\\:<>|?*\"%c]", "_")
         if not validName(name) then return callback(nil, "Unsupported file name: " .. tostring(name)) end
@@ -155,7 +190,10 @@ local busy = setmetatable({}, {__mode = "k"})
 addEvent("dyom:addMissionLinks", true)
 DyomGame.on("dyom:addMissionLinks", resourceRoot, function(key, choice, lines)
     local p = client
-    if source ~= resourceRoot or not p or busy[p] then return end
+    if source ~= resourceRoot or not p then return end
+    if busy[p] then
+        return triggerClientEvent(p, "dyom:missionLinks", resourceRoot, key, {}, {"The files before these are still downloading. Try again in a moment."})
+    end
     local folder, reason = DyomCore.editingFolder(p, key)
     if not folder then return triggerClientEvent(p, "dyom:missionLinks", resourceRoot, key, {}, {reason}) end
     if type(lines) ~= "table" or #lines < 1 or #lines > 16 then return end
@@ -170,6 +208,7 @@ DyomGame.on("dyom:addMissionLinks", resourceRoot, function(key, choice, lines)
     each(jobs, function(job, done)
         store(folder, job[1], choice, job[2], function(row, problem)
             if row then added[#added + 1] = row else issues[#issues + 1] = problem end
+            if isElement(p) then triggerClientEvent(p, "dyom:missionLinksProgress", resourceRoot, key, #added + #issues, #jobs) end
             done()
         end)
     end, function()

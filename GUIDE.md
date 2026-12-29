@@ -150,11 +150,14 @@ In **Add objective → Optional → Vehicles → Lowrider challenge**, each play
 3. Click **Test** to play it. Set **Difficulty** (how exact the timing has to be, and how many moves the generator makes) and **Score to beat**. Make the moves again after changing the difficulty or the song.
 4. In co-op, every guest gets a copy of the host's car with the same colours, tuning and model. **Player 1–4's car** sets where each one stands. Without a spot, a car stands 4 m beside the one before.
 
-The server fits hydraulics to every car. Won by: the player alone, 1 of 2, 2 of 3 or 3 of 4 players. Players who leave are not counted. If the song does not load for someone, the moves still come, in silence.
+The server fits hydraulics to every car. **Rival opposite the host** adds an opponent who plays the same moves. Choose its gang, car, spot and **skill** (the score it usually makes). It has good and bad days and is never perfect. A player wins with at least the score to beat and at least the rival's score.
+
+Won by: the player alone, 1 of 2, 2 of 3 or 3 of 4 players. Players who leave are not counted. If the song does not load for someone, the moves still come, in silence.
 
 ## Fist fights, dialogue boxes and riot mode
 
-- **Actors → Combat settings → Melee difficulty**: **Hard** makes an enemy or friend block most hits from the front, hit harder and shove people away, who then stumble for 2 seconds. **Fighting style** applies to Hard.
+- **Actors → Combat settings → Melee difficulty**: **Hard** makes an enemy or friend attack without pause, use special moves, block most hits from the front, hit harder and shove people away, who then stumble for 2 seconds. **Fighting style** chooses the special moves of a Hard actor. **Melee damage (%)** scales the blows of Regular and Hard actors (100 = the usual damage of that difficulty). Hold aim to guard against special moves.
+- Hard actors do not wait for their turn while **Settings → Combat → Melee attackers** is on Auto. A fixed number still applies to them.
 - **Actors → Dialogue box (flavour text)** shows a line above the actor's head when a player is within the distance you set. **Gone after objective** removes it for good once that objective is done.
 - **Settings → World → Riot mode**, or the **Riot mode** objective: people on the street fight each other and the players, and drivers speed and ignore red lights. It needs traffic or pedestrians in the mission. There are no fires or other effects.
 
@@ -241,7 +244,7 @@ For your own animations, place an IFP file in `animations/`. Its name becomes a 
 
 ### Adding files from links
 
-Files can also come from Google Drive or Dropbox. Open **Mission files → Files from links (Google Drive)...**, paste a link and add it. DFF and TXD files need the folder chosen (actor, vehicle or weapon) and a link each. The server downloads the file once into the mission's folder and keeps the link in the mission, so a mission that arrives on another server as `mission.json` alone fetches its files when it is started. Pictures of **Show picture** objectives given as a link are downloaded at the same time, before the mission begins.
+Files can also come from Google Drive or Dropbox. Open **Mission files → Files from links (Google Drive)...**, paste a link and add it. DFF and TXD files need the type chosen (actor, vehicle or weapon) and a link each. Animations (.ifp), pictures and audio are recognised by themselves. A file can have up to 2 MB; copy larger ones into the mission's folder. The server downloads the file once into the mission's folder and keeps the link in the mission, so a mission that arrives on another server as `mission.json` alone fetches its files when it is started. Pictures of **Show picture** objectives given as a link are downloaded at the same time, before the mission begins.
 
 Share each file with **Anyone with the link**. Folder links and private files are refused. A mission can have up to 64 links. The server needs permission to download. Run this in the server console:
 

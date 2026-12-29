@@ -134,6 +134,46 @@ assert(#sent[#sent][4]==0,"only one's own mission")
 local rows=P.visuals("Heist",false)
 assert(rows.animations[1].id=="dance" and rows.animations[1].clips[2]=="Moonwalk" and #rows.actors==1)
 
+-- up to 2 MB: a bigger file is refused, and stopped on the way when the website tells its size
+web[link.."big"]={data=dff..("x"):rep(L.MAX_BYTES),name="big.dff"}
+handlers["dyom:addMissionLinks"]("mine","actors",{link.."big"})
+assert(#sent[#sent][4]==0 and sent[#sent][5][1]:find("2 MB") and not files["missions/Heist/actors/big.dff"])
+do
+    local plain,oldTimer,clock=fetchRemote,setTimer,0
+    local tick,aborted,info
+    fetchRemote=function() return {} end
+    setTimer=function(fn) tick=fn; return {} end
+    isTimer=function() return true end
+    killTimer=function() tick=nil end
+    getRemoteRequestInfo=function() return info end
+    abortRemoteRequest=function() aborted=true end
+    getTickCount=function() return clock end
+    local function ask() aborted,info=nil,nil; handlers["dyom:addMissionLinks"]("mine","actors",{link.."slow"}) end
+    ask(); tick(); assert(not aborted)
+    local n=#sent
+    handlers["dyom:addMissionLinks"]("mine","actors",{link.."slow"})
+    assert(#sent==n+1 and sent[#sent][5][1]:find("still downloading"),"never without an answer")
+    info={bytesReceived=1000,bytesTotal=L.MAX_BYTES+1}; tick()
+    assert(aborted and not tick and sent[#sent][5][1]:find("2 MB"))
+    ask(); clock=clock+L.FILE_TIMEOUT+1; tick()
+    assert(aborted and sent[#sent][5][1]:find("too long"))
+    fetchRemote,setTimer,getTickCount=plain,oldTimer,function() return 0 end
+end
+-- animations: recognised by what is in them, whatever the name or the choice in the list
+web[link.."beach"]={data=dance}
+web[link.."beach2"]={data=dance,name="moves.txt"}
+handlers["dyom:addMissionLinks"]("mine","animations",{link.."beach | beach",link.."beach2"})
+assert(#sent[#sent][5]==0 and files["missions/Heist/animations/beach.ifp"]==dance and files["missions/Heist/animations/moves.ifp"]==dance)
+-- some tools write a wrong size for an animation's frames
+local wrong=dance:sub(1,64)..int(9999)..dance:sub(69)
+assert(#wrong==#dance and table.concat(DyomIfpFile.clips(wrong),",")=="Spin,Moonwalk")
+do
+    local add=addEventHandler
+    dofile("client/mission_links.lua")
+    local lines=DyomMissionLinks.lines("https://a/b\n | beach.ifp\n\nhttps://c\n")
+    assert(#lines==2 and lines[1]=="https://a/b  | beach.ifp" and lines[2]=="https://c","a name on a line of its own")
+end
+
 -- a mission that came without its files, with a linked picture
 for path in pairs(files) do if path:find("^missions/Heist/") then files[path]=nil end end
 files["missions/Heist/mission.json"]="{}"

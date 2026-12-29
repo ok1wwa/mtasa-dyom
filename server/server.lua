@@ -1447,7 +1447,8 @@ local function startActor(s, data, id)
     DyomData.set(ped,"dyom:group",data.group)
     DyomData.set(ped,"dyom:ai",{behaviour=data.behaviour,fightRivals=data.fightRivals,
         combatMode=s.m.combatMode or "Enhanced",meleeLimit=s.m.meleeLimit or 0,
-        combatStyle=data.combatStyle or "balanced",meleeHard=data.meleeDifficulty=="hard" or nil,health=data.health,imported=s.m.legacy or nil,
+        combatStyle=data.combatStyle or "balanced",meleeHard=data.meleeDifficulty=="hard" or nil,
+        meleeDamage=(data.meleeDamage or 100)~=100 and data.meleeDamage or nil,health=data.health,imported=s.m.legacy or nil,
         attackRadius=data.attackRadius,sightMode=data.sightMode,coneAngle=data.coneAngle,alertSeconds=data.alertSeconds,patrolLoop=data.patrolLoop,patrolSpeed=data.patrolSpeed,
         driveMode=data.driveMode,followDistance=data.followDistance,actorId=id,
         routeFirst=data.routeFirst or nil,routeSight=data.routeSight or nil,

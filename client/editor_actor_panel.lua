@@ -70,7 +70,7 @@ end
 
 local groups = {
     {name="General", keys={"name","group","health","mustSurvive","survive","dropPickup","spawn","hide","arrow","arrowSize","arrowColor","bar","model","clothes"}},
-    {name="Combat settings", keys={"combatStyle","meleeDifficulty","fightStyle","weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
+    {name="Combat settings", keys={"combatStyle","meleeDifficulty","meleeDamage","fightStyle","weapon","ammo","accuracy","dropWeapon","randomSkin","randomWeapon","headshot","shoot","shootPreset","dual"}},
     {name="Behaviour", keys={"behaviour","attackRadius","showAttackRadius","sightMode","coneAngle","alertSeconds","fightRivals","patrolLoop","patrolSpeed","routeFirst","routeSight","follow"}},
     {name="Vehicle settings", keys={"driveMode","followDistance","followVehicle","vehicleFire","vehicle","seat","leaveAfterRoute","glue","glueX","glueY","glueZ","glueRx","glueRy","glueRz"}},
     {name="Animation", keys={"actionStart","block","anim"}},

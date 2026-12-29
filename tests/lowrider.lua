@@ -71,8 +71,27 @@ assert(L.press(L.newRun("1000U", "easy"), 1200, "U") == "good" and L.press(L.new
 -- who has to win
 for players, needed in pairs({[1] = 1, [2] = 1, [3] = 2, [4] = 3}) do assert(L.winnersNeeded(players) == needed) end
 
+-- the rival: near its skill, sometimes better and sometimes worse, never perfect
+for _, skill in ipairs({20, 55, 80}) do
+    local sum, low, high = 0, 100, 0
+    for _ = 1, 400 do
+        local letters, score = L.performance(120, skill)
+        assert(#letters == 120 and score < 100 and score == L.rivalScore(letters, 120))
+        sum, low, high = sum + score, math.min(low, score), math.max(high, score)
+    end
+    assert(math.abs(sum / 400 - skill) < 5, skill .. ": " .. sum / 400)
+    assert(high - low > 8, "not the same every time")
+end
+for _ = 1, 200 do local _, score = L.performance(2, 95); assert(score < 100) end
+assert(L.won(60, 60) and not L.won(59, 60) and L.won(70, 60, 70) and not L.won(70, 60, 71))
+local seen = {}
+for _, field in ipairs(D.inspector("lowrider")) do assert(not seen[field.key], "twice in the form: " .. field.key); seen[field.key] = true end
+
 -- places
 local base = {10, 20, 5, 0}
+local opposite = L.spot({}, 0, base)
+assert(opposite[1] == 10 and opposite[2] == 29 and opposite[4] == 180, "the rival faces the host")
+assert(L.spot({spot0x = 1, spot0y = 2, spot0z = 3}, 0, base)[2] == 2)
 assert(L.spot({}, 1, base)[1] == 10 and L.spot({}, 3, base)[1] == 18, "side by side")
 local placed = L.spot({spot2x = 50, spot2y = 60, spot2z = 7, spot2rot = 90}, 2, base)
 assert(placed[1] == 50 and placed[4] == 90)
@@ -113,7 +132,9 @@ function getVehiclePlateText() return "LOW" end
 function setVehiclePlateText(v, text) v.plate = text end
 function isElementFrozen(v) return v.frozen == true end
 function setElementFrozen(v, on) v.frozen = on end
-for _, name in ipairs({"setElementVelocity", "setElementAngularVelocity", "fixVehicle", "setVehicleEngineState", "setElementInterior"}) do _G[name] = function() end end
+function createPed(model) return {model = model, ped = true} end
+function warpPedIntoVehicle(p, v, seat) occupants[v] = {[seat] = p}; p.car = v end
+for _, name in ipairs({"setVehicleDamageProof", "setElementVelocity", "setElementAngularVelocity", "fixVehicle", "setVehicleEngineState", "setElementInterior"}) do _G[name] = function() end end
 function getPlayerName(p) return p.name end
 function triggerClientEvent(to, name, _, ...) events[#events + 1] = {to = to, name = name, args = {...}} end
 D.applyVehicleParts = function(v, row) v.parts = row end
@@ -133,7 +154,7 @@ DyomCore = {audience = function() return "all" end, after = function(_, _, fn) l
         return true
     end}
 dofile("server/server_lowrider.lua")
-local objective = {type = "lowrider", target = 1, song = "song.mp3", chart = "1000U,2000D", lowScore = 60, spot3x = 100, spot3y = 5, spot3z = 3, spot3rot = 180}
+local objective = {type = "lowrider", target = 1, song = "song.mp3", chart = "1000U,2000D", lowScore = 60, rival = false, spot3x = 100, spot3y = 5, spot3z = 3, spot3rot = 180}
 local function play(count, scores)
     events, monitors, later, advanced, failed, now = {}, {}, {}, 0, nil, 0
     local host = {name = "p1"}
@@ -187,6 +208,18 @@ s.players[2].down, s.players[3].down = true, true
 monitors[1]()
 later[1]()
 assert(advanced == 1, "players who left are not counted")
+-- with a rival
+objective.rival, objective.rivalSkill, objective.rivalGang, objective.rivalCar = true, 55, "vagos", "blade"
+local performance = L.performance
+L.performance = function(count) return ("P"):rep(count - 1) .. "M", 75 end
+s = play(1, {70})
+later[1]()
+assert(failed and failed:find("rival made 75"), failed)
+assert(#s.made == 2 and s.made[1].model == 536 and s.made[1].rot == 180 and s.made[2].model >= 108 and s.made[2].car == s.made[1], "a rival opposite")
+play(1, {80}); later[1]()
+assert(advanced == 1 and not failed)
+for _, event in ipairs(events) do if event.name == "dyom:lowrider" then assert(event.args[1].rival == "PM" and event.args[1].rivalCar) end end
+objective.rival, L.performance = false, performance
 play(2, {[1] = 90})
 assert(#later == 0)
 now = 200000
@@ -210,6 +243,16 @@ function isChatBoxInputActive() return false end
 isMTAWindowActive = isChatBoxInputActive
 function getElementVelocity() return 0, 0, 0 end
 DyomAudio = {open = function() return {sound = sound} end, stop = function(h) if h then h.stopped = true end end, setVolume = function() end}
+function getElementMatrix() return {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}} end
+function isElementStreamedIn() return true end
+local spins = 0
+function setElementAngularVelocity() spins = spins + 1 end
+function tocolor(r, g, b, a) return {r, g, b, a or 255} end
+local drawn = {}
+for _, name in ipairs({"dxDrawText", "dxDrawRectangle", "dxDrawImage", "dxDrawPrimitive"}) do
+    _G[name] = function(...) drawn[#drawn + 1] = {name, ...} end
+end
+function svgCreate(w, h, art) return {svg = art} end
 local held
 DyomMusic = {hold = function(on) held = on end}
 dofile("client/lowrider.lua")
@@ -220,7 +263,8 @@ local function frame(ms)
 end
 local function key(name) handlers.onClientKey[1](name, true) end
 now = 0
-handlers["dyom:lowrider"][1]({ticket = 5, chart = "1000U,2000D", song = "x", difficulty = "normal", target = 60, lead = 500, car = {}})
+handlers["dyom:lowrider"][1]({ticket = 5, chart = "1000U,2000D", song = "x", difficulty = "normal", target = 60, lead = 500, car = {},
+    rival = "PM", rivalCar = {}, rivalPed = {}, rivalSpot = {0, 0, 0, 0}})
 assert(controls.accelerate == false and held == true)
 frame(10); assert(sound.paused, "the song waits for the countdown")
 for _ = 1, 40 do frame(16) end
@@ -233,6 +277,12 @@ assert(hops.special_control_up == false)
 while sound.position < 2.0 do frame(16) end
 key("s")
 for _ = 1, 5 do frame(16) end
+assert(spins == 1, "the rival's car hops for its hit, not for its miss")
+for _, fn in ipairs(handlers.onClientRender) do fn() end
+local texts = {}
+for _, call in ipairs(drawn) do if call[1] == "dxDrawText" then texts[call[2]] = true end end
+assert(texts["score 100%"] and texts["goal 60%"] and texts["rival 50%"] and texts["perfect!"])
+if DUMP then DUMP(drawn) end
 local last = sentScores[#sentScores]
 assert(last[1] == 5 and last[2] == 100 and last[3] == true, "finished with everything hit")
 handlers["dyom:objective"][1]()

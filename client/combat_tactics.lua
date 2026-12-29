@@ -409,6 +409,8 @@ function C.melee(ped,st,x,y,z,tx,ty,tz,opts)
         if starting and abs(diff)>p.turn then rest(st,now) end
         heading=(rz+max(-p.turn,math.min(p.turn,diff)))%360
     end
+    -- Hard difficulty has a way of fighting of its own: no queue, no pauses (client/melee_hard.lua)
+    if opts.hard and w~=9 and DyomMeleeHard then return DyomMeleeHard.fight(ped,st,x,y,z,tx,ty,tz,opts,w,now) end
     setElementRotation(ped,0,0,heading,"default",true)
     if st.saw=="rest" then return inReach end
     if st.saw=="windup" and not inReach then
@@ -443,15 +445,11 @@ function C.melee(ped,st,x,y,z,tx,ty,tz,opts)
         C.control(ped,"fire",true)
         return true
     end
-    -- Hard difficulty (client/melee_hard.lua): shoving, guarding between blows, the fighting style's special attack
-    local hard=opts.hard and w~=9 and DyomMeleeHard or nil
-    if hard and hard.act(ped,st,d,now,opts.target) then return true end
     local swing
     if st.enhanced or opts.interval then
         swing=now>=(st.nextSwing or 0)
         if swing then
             st.nextSwing=now+(opts.interval or meleeDelay(p.swing,style))
-            if hard then st.nextSwing=hard.swung(ped,st,w,now) end
             if st.slot then st.turnStart=st.turnStart or now end
             st.cooldown,st.hit=st.nextSwing,false
         elseif w==0 and st.style==C.styles.defensive and not st.triedBlock then
@@ -1144,6 +1142,9 @@ function C.allocate(jobs,now)
             if st.saw=="rest" and now>=st.nextSwing then st.saw,st.entered=nil,nil end
             if not j.canReach or j.retreat then
                 if st.saw=="active" or st.saw=="windup" then rest(st,now) end
+                clearTurn(st)
+            elseif j.ai.meleeHard and j.weapon~=9 and (j.ai.meleeLimit or 0)==0 then
+                -- Hard fighters never wait for their turn, unless the mission sets a number of attackers.
                 clearTurn(st)
             else
                 local queue=queues[j.target] or {}

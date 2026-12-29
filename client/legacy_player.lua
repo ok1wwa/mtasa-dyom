@@ -118,11 +118,11 @@ addEventHandler("onClientPlayerDamage", localPlayer, function(attacker, weapon, 
     local group=getElementData(attacker,"dyom:group")
     if group=="friend" or group=="follow" then return end
     local scale = tonumber(getElementData(attacker, "dyom:damageScale"))
-    if not scale or scale >= 1 or getElementData(attacker, "dyom:police") then return end
-    -- a hard melee fighter's blows hurt more
-    if weapon and weapon <= 15 and DyomMeleeHard and DyomMeleeHard.isHard(attacker) then
-        scale = math.min(1, scale * DyomMeleeHard.PLAYER_DAMAGE)
-    end
+    if getElementData(attacker, "dyom:police") then return end
+    -- the actor's melee difficulty and damage percentage
+    local melee = weapon and weapon <= 15 and weapon ~= 9 and DyomMeleeHard and DyomMeleeHard.playerScale(attacker) or 1
+    if melee == 1 and (not scale or scale >= 1) then return end
+    scale = math.min(1, scale or 1) * melee
     local rest = loss * math.max(0, scale)
     local armour = getPedArmor(localPlayer)
     local absorbed = math.min(armour, rest)
@@ -137,5 +137,9 @@ addEventHandler("onClientPlayerDamage", localPlayer, function(attacker, weapon, 
         cancelEvent()
         setPedArmor(localPlayer, armour)
         setElementHealth(localPlayer, health)
+    elseif scale > 1 then
+        -- more than GTA's own blow takes: that one finishes it, so the kill counts as the attacker's
+        setPedArmor(localPlayer, 0)
+        setElementHealth(localPlayer, 1)
     end
 end)

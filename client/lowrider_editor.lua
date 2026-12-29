@@ -173,7 +173,8 @@ function E.actions(draft, vehicles, tools)
         return true, nil, function()
             tools.hide()
             DyomLowriderGame.start({test = true, chart = draft.chart, song = draft.song, volume = draft.songVolume,
-                difficulty = draft.lowDifficulty, target = draft.lowScore, lead = 3000, onDone = function(percent)
+                difficulty = draft.lowDifficulty, target = draft.lowScore,
+                rival = draft.rival ~= false and L.performance(#(L.decode(draft.chart) or {}), draft.rivalSkill or 55) or nil, lead = 3000, onDone = function(percent)
                     say(("Test finished: %d %%."):format(percent))
                     back()
                 end})
@@ -189,15 +190,20 @@ function E.actions(draft, vehicles, tools)
             return true, nil, function()
                 tools.hide()
                 local spot = L.spot(draft, player, {car.x, car.y, car.z, car.rot or 0})
-                local started = DyomGlueEditor.startGround(("Player %d's car"):format(player), nil,
+                local started = DyomGlueEditor.startGround(player == 0 and "Rival's car" or ("Player %d's car"):format(player), nil,
                     {x = draft[key .. "x"], y = draft[key .. "y"], z = draft[key .. "z"], rz = draft[key .. "rot"]}, function(result)
                         if result then
                             draft[key .. "x"], draft[key .. "y"], draft[key .. "z"], draft[key .. "rot"] = result.x, result.y, result.z, result.rz % 360
                             tools.changed()
                         end
                         back()
-                    end, {vehicle = function() return tools.createVehicle(car.model, car) end, height = 0.9, look = spot,
-                        hint = ("Click on the ground to choose where player %d's car stands"):format(player)})
+                    end, {vehicle = function()
+                        local other = player == 0 and L.CARS[draft.rivalCar]
+                        if other then return tools.createVehicle(other) end
+                        return tools.createVehicle(car.model, car)
+                    end, height = 0.9, look = spot,
+                        hint = player == 0 and "Click on the ground to choose where the rival's car stands"
+                            or ("Click on the ground to choose where player %d's car stands"):format(player)})
                 if not started then say("The car could not be placed."); back() end
             end
         end
@@ -209,10 +215,12 @@ function E.actions(draft, vehicles, tools)
         local set = (draft["spot" .. i .. "x"] or 0) ~= 0 or (draft["spot" .. i .. "y"] or 0) ~= 0
         more[#more + 1] = {label = ("Player %d's car: %s"):format(i, set and "placed" or i == 1 and "where it stands" or "beside player " .. (i - 1)), run = place(i)}
     end
-    more[#more + 1] = {label = "Clear the players' car spots", run = function(values)
+    local rivalSet = (draft.spot0x or 0) ~= 0 or (draft.spot0y or 0) ~= 0
+    more[#more + 1] = {label = "Rival's car: " .. (rivalSet and "placed" or "opposite player 1"), run = place(0)}
+    more[#more + 1] = {label = "Clear all car spots", run = function(values)
         local reason = ready(values)
         if reason then return false, reason end
-        for i = 1, L.PLAYERS do for _, axis in ipairs({"x", "y", "z", "rot"}) do draft["spot" .. i .. axis] = 0 end end
+        for i = 0, L.PLAYERS do for _, axis in ipairs({"x", "y", "z", "rot"}) do draft["spot" .. i .. axis] = 0 end end
         tools.changed()
         return true, nil, function() tools.reopen() end
     end}

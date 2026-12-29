@@ -1,6 +1,6 @@
 -- Animation files (.ifp) of a mission: checks the file and lists its animation names for the animation browser.
 -- GTA San Andreas (ANP3, ANP2) and Vice City / III style (ANPK) libraries, the formats MTA can load.
-DyomIfpFile = {MAX_CLIPS = 400}
+DyomIfpFile = {MAX_CLIPS = 1000}
 local I = DyomIfpFile
 
 local function int(data, at)
@@ -18,7 +18,9 @@ end
 local FRAME = {[1] = 20, [2] = 32, [3] = 10, [4] = 16}   -- bytes of one key frame by its type
 
 -- ANP3 / ANP2: name, count, then every animation with its bones and their key frames
-local function modern(data, sized)
+-- header: bytes after the bone count (ANP3 has the frames' size and a flag there); sized: go by that size. Some
+-- tools write a wrong size, so the frames themselves are followed as well.
+local function modern(data, header, sized)
     local count = int(data, 33)
     if not count or count < 1 or count > I.MAX_CLIPS then return nil end
     local clips, at = {}, 37
@@ -27,10 +29,10 @@ local function modern(data, sized)
         if not name or not bones or bones > 128 then return nil end
         at = at + 28
         local ending
+        local bytes = int(data, at)
+        if not bytes then return nil end
+        at = at + header
         if sized then
-            local bytes = int(data, at)
-            if not bytes then return nil end
-            at = at + 8
             ending = at + bones * 36 + bytes
         end
         if ending then at = ending
@@ -72,7 +74,6 @@ end
 function I.clips(data)
     if type(data) ~= "string" or #data < 40 then return nil end
     local kind = data:sub(1, 4)
-    if kind == "ANP3" then return modern(data, true) end
-    if kind == "ANP2" then return modern(data, false) or modern(data, true) end
+    if kind == "ANP3" or kind == "ANP2" then return modern(data, 8, true) or modern(data, 8, false) or modern(data, 0, false) end
     if kind == "ANPK" then return classic(data) end
 end

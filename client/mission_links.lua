@@ -4,7 +4,8 @@
 DyomMissionLinks = {}
 local W = DyomMissionLinks
 local window
-local KINDS = {{"actors", "Actor / player skins"}, {"vehicles", "Vehicles"}, {"weapons", "Weapons"}}
+local KINDS = {{"actors", "Actor / player skin"}, {"vehicles", "Vehicle"}, {"weapons", "Weapon"}, {"animations", "Animation (.ifp)"},
+    {"images", "Picture"}, {"audio", "Audio"}}
 local FOLDERS = {actors = "Actor skin", vehicles = "Vehicle", weapons = "Weapon", images = "Picture", audio = "Audio",
     animations = "Animation"}
 
@@ -26,6 +27,16 @@ local function fill()
     end
 end
 
+-- one link per line; a line that begins with "|" is the name for the link above it
+function W.lines(text)
+    local lines = {}
+    for line in tostring(text or ""):gmatch("[^\r\n]+") do
+        if line:find("^%s*|") and #lines > 0 then lines[#lines] = lines[#lines] .. " " .. line
+        elseif line:find("%S") then lines[#lines + 1] = line end
+    end
+    return lines
+end
+
 -- links(list): reads the edited mission's links, or replaces them
 function W.open(key, links)
     W.close()
@@ -34,10 +45,10 @@ function W.open(key, links)
     local frame = guiCreateWindow((sw - w) / 2, (sh - h) / 2, w, h, "Mission files from links", false)
     DyomLayout.styleWindow(frame)
     guiCreateLabel(12, 30, w - 24, 34, "Google Drive or Dropbox links, one per line (shared with \"Anyone with the link\").\n"
-        .. "To name a file yourself: link | name.dff", false, frame)
+        .. "Up to 2 MB per file. To name a file yourself: link | name.dff", false, frame)
     local memo = guiCreateMemo(12, 66, w - 24, 78, "", false, frame)
-    guiCreateLabel(12, 152, 130, 22, "DFF and TXD files are", false, frame)
-    local kind = guiCreateComboBox(146, 149, 190, 110, "", false, frame)
+    guiCreateLabel(12, 152, 130, 22, "The files are", false, frame)
+    local kind = guiCreateComboBox(146, 149, 190, 170, "", false, frame)
     for _, entry in ipairs(KINDS) do guiComboBoxAddItem(kind, entry[2]) end
     guiComboBoxSetSelected(kind, 0)
     local grid = guiCreateGridList(12, 182, w - 24, h - 182 - 104, false, frame)
@@ -45,7 +56,7 @@ function W.open(key, links)
     guiGridListAddColumn(grid, "Type", 0.28)
     guiGridListAddColumn(grid, "File", 0.66)
     local status = guiCreateLabel(12, h - 98, w - 24, 54,
-        "Pictures, audio and .ifp animations go to their folders by themselves.", false, frame)
+        "Choose what DFF and TXD files are for. Animations (.ifp), pictures and audio are recognised by themselves.", false, frame)
     guiLabelSetHorizontalAlign(status, "left", true)
     window = {frame = frame, grid = grid, status = status, links = links, key = key, memo = memo}
     local function button(i, text, action)
@@ -54,15 +65,12 @@ function W.open(key, links)
         addEventHandler("onClientGUIClick", control, function(mouse) if mouse == "left" then action() end end, false)
     end
     button(0, "Download and add", function()
-        if window.waiting then return guiSetText(status, "Still downloading...") end
-        local lines = {}
-        for line in guiGetText(memo):gmatch("[^\r\n]+") do
-            if line:find("%S") then lines[#lines + 1] = line end
-        end
+        if window.waiting and getTickCount() - window.waiting < 120000 then return guiSetText(status, "Still downloading...") end
+        local lines = W.lines(guiGetText(memo))
         if #lines == 0 then return guiSetText(status, "Paste at least one link.") end
         if #lines > 16 then return guiSetText(status, "Add up to 16 links at a time.") end
         if #links() + #lines > 64 then return guiSetText(status, "A mission can have up to 64 file links.") end
-        window.waiting = true
+        window.waiting = getTickCount()
         guiSetText(status, "Downloading to the server...")
         triggerServerEvent("dyom:addMissionLinks", resourceRoot, key, KINDS[guiComboBoxGetSelected(kind) + 1][1], lines)
     end)
@@ -81,6 +89,14 @@ function W.open(key, links)
     guiBringToFront(frame)
     return true
 end
+
+addEvent("dyom:missionLinksProgress", true)
+addEventHandler("dyom:missionLinksProgress", resourceRoot, function(key, done, total)
+    if window and window.key == key and window.waiting then
+        window.waiting = getTickCount()
+        guiSetText(window.status, ("Downloading to the server... %d of %d"):format(done, total))
+    end
+end)
 
 addEvent("dyom:missionLinks", true)
 addEventHandler("dyom:missionLinks", resourceRoot, function(key, added, issues)

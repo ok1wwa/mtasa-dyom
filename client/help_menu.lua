@@ -106,7 +106,7 @@ local function editorText()
             .. "Dialogue, cutscene and animation lengths take fractions of a second, such as 2.35."),
         item("Cutscenes", "Slow motion plays a shot slower. Copy last frame starts a shot where the previous cutscene "
             .. "ended, with its field of view and other camera settings."),
-        item("Files from links", "Mission files: paste Google Drive links to skins, vehicles, weapons, pictures, sounds and "
+        item("Files from links", "Mission files: paste Google Drive links (up to 2 MB per file) to skins, vehicles, weapons, pictures, sounds and "
             .. "animations. The server puts each file in the mission's folder and everyone gets it before the mission begins."),
         item("Own animations", "an .ifp file in the mission's animations folder, or added from a link, becomes a block of "
             .. "its own in the animation browser, for actors and the player."),
@@ -132,8 +132,8 @@ local function entityText(kind)
                 .. "a chosen objective."),
             item("Survival", "Must survive fails the mission when the actor dies; Protect through objective keeps it "
                 .. "alive until then."),
-            item("Fist fights", "Difficulty Hard makes an actor block most hits, hit harder and shove people so they stumble "
-                .. "for 2 seconds. A fighting style can be chosen for it too."),
+            item("Fist fights", "Difficulty Hard makes an actor attack without pause with special moves, block most hits and "
+                .. "shove people so they stumble. Choose its fighting style and the melee damage in percent."),
             item("Dialogue box", "a line above the actor's head that shows when a player is close. It can disappear for "
                 .. "good after an objective you choose."),
             item("Extras", "accuracy, headshot rule, weapon skill, random skin or weapon, and a pick-up it drops on death."),
@@ -182,7 +182,7 @@ local playingText = {
     item("Cutscenes", "tap Space to skip one shot or hold it for one second to skip consecutive shots. "
         .. "Only the host can skip in co-op, including in DYOM Legacy."),
     item("Co-op", "the host starts a mission for the whole lobby; partners join and play the same objectives."),
-    item("Lowrider challenge", "hit the arrows in the ring with the arrow keys or W A S D. Alone you have to beat the score; "
+    item("Lowrider challenge", "hit the arrows in the ring with the arrow keys or W A S D. Beat the goal and the rival; "
         .. "in co-op 1 of 2, 2 of 3 or 3 of 4 players have to."),
     item("Objective counter", "Settings can show which objective you are on (3/12) above the objective text."),
     item("Retry", "after a failure you can try again, from the last respawn point if the mission has one."),

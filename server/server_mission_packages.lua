@@ -552,6 +552,9 @@ function P.checkFile(dir,name,data)
     if #data>limit then return ("the file is %.1f MiB (limit: %g MiB)"):format(#data/1048576,limit/1048576) end
     local fine
     if dir=="audio" then fine=formats[ext] and compatible(data,ext) else fine=headerOK(data,ext) end
+    if not fine and ext=="ifp" then
+        return "MTA cannot use this animation file. It needs a GTA San Andreas (ANP3), Vice City or GTA III (ANPK) IFP file"
+    end
     if not fine then return "this is not a valid "..tostring(ext):upper().." file" end
     if dir=="animations" and #name-4>40 then return "use a name of up to 40 characters" end
     if dir=="weapons" and not DyomOptions.weaponVariant(name:match("^(.+)%.")) then

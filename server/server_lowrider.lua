@@ -1,6 +1,7 @@
 -- Lowrider challenge objective (modules/lowrider.lua, client/lowrider.lua): every player gets a copy of the
 -- mission's car, with hydraulics, on their own spot, and plays the song's moves for a score of their own.
--- Won when enough of them beat the set score: 1 of 1, 1 of 2, 2 of 3, 3 of 4 players.
+-- Won when enough of them beat the set score and the rival: 1 of 1, 1 of 2, 2 of 3, 3 of 4 players.
+-- The rival stands opposite the host and plays the same song. How well is rolled here, so everyone sees the same.
 DyomObjectiveKinds = DyomObjectiveKinds or {}
 DyomLowriderServer = {}
 local G = DyomLowriderServer
@@ -42,11 +43,31 @@ local function copyOf(s, o, car, row, spot)
     return copy
 end
 
+-- the rival's car, opposite the host, with somebody of its gang at the wheel
+local function makeRival(s, o, car, row, base)
+    local spot = L.spot(o, 0, base)
+    local model = L.CARS[o.rivalCar]
+    local own
+    if model then
+        own = DyomCore.trackVehicle(s, createVehicle(model, spot[1], spot[2], spot[3], 0, 0, spot[4]), getElementInterior(car))
+    else own = copyOf(s, o, car, row, spot) end
+    if not own then return nil end
+    local gang = L.RIVALS[o.rivalGang] or L.RIVALS.ballas
+    local ped = DyomCore.trackVehicle(s, createPed(gang[math.random(#gang)], spot[1], spot[2], spot[3] + 1), getElementInterior(car))
+    if not ped then destroyElement(own); return nil end
+    local color = ({ballas = {96, 24, 130}, vagos = {214, 176, 32}, aztecas = {40, 170, 190}, grove = {34, 110, 44}})[o.rivalGang]
+    if color then setVehicleColor(own, color[1], color[2], color[3], color[1], color[2], color[3]) end
+    prepare(own, spot)
+    setVehicleDamageProof(own, true)
+    warpPedIntoVehicle(ped, own, 0)
+    return own, ped, spot
+end
+
 local function standings(game)
     local rows = {}
     for _, entry in ipairs(game.entries) do
         if not entry.left then
-            rows[#rows + 1] = {name = entry.name, score = entry.score, done = entry.done or nil, won = entry.done and entry.score >= game.target or nil}
+            rows[#rows + 1] = {name = entry.name, score = entry.score, done = entry.done or nil, won = entry.done and L.won(entry.score, game.target, game.rival) or nil}
         end
     end
     return rows
@@ -57,7 +78,7 @@ function G.result(game)
     for _, entry in ipairs(game.entries) do
         if not entry.left then
             players = players + 1
-            if entry.score >= game.target then won = won + 1 end
+            if L.won(entry.score, game.target, game.rival) then won = won + 1 end
         end
     end
     local needed = L.winnersNeeded(players)
@@ -73,7 +94,7 @@ local function finish(s, o, game)
     if game.over then return end
     game.over = true
     local passed, won, needed, players = G.result(game)
-    triggerClientEvent(DyomCore.audience(s), "dyom:lowriderResult", resourceRoot, game.ticket, passed, won, needed, players, standings(game))
+    triggerClientEvent(DyomCore.audience(s), "dyom:lowriderResult", resourceRoot, game.ticket, passed, won, needed, players, standings(game), game.rival)
     DyomCore.after(s, G.RESULT_MS, function()
         if not DyomCore.isCurrent(s, o) then return end
         games[s] = nil
@@ -84,8 +105,9 @@ local function finish(s, o, game)
         end
         if passed then DyomCore.advance(s.player)
         else
-            DyomCore.fail(s, players == 1 and ("You needed %d %%."):format(game.target)
-                or ("%d of %d players had to reach %d %%."):format(needed, players, game.target))
+            local goal = math.max(game.target, game.rival or 0)
+            DyomCore.fail(s, players == 1 and (goal > game.target and ("Your rival made %d %%."):format(goal) or ("You needed %d %%."):format(goal))
+                or ("%d of %d players had to reach %d %%."):format(needed, players, goal))
         end
     end)
 end
@@ -122,10 +144,16 @@ DyomObjectiveKinds.lowrider = function(s, o, p)
         game.entries[i] = {player = player, name = getPlayerName(player), car = own, copy = i > 1, score = 0}
     end
     games[s] = game
+    local rivalCar, rivalPed, rivalSpot, performance
+    if o.rival ~= false then
+        rivalCar, rivalPed, rivalSpot = makeRival(s, o, car, row, base)
+        if rivalCar then performance, game.rival = L.performance(#moves, o.rivalSkill or 55) end
+    end
     local song = DyomPackages.source(s.package, o.song)
     for _, entry in ipairs(game.entries) do
         triggerClientEvent(entry.player, "dyom:lowrider", resourceRoot, {ticket = game.ticket, chart = o.chart, song = song,
-            volume = o.songVolume or 80, difficulty = o.lowDifficulty or "normal", target = game.target, lead = G.LEAD_MS, car = entry.car})
+            volume = o.songVolume or 80, difficulty = o.lowDifficulty or "normal", target = game.target, lead = G.LEAD_MS, car = entry.car,
+            rival = performance, rivalCar = rivalCar, rivalPed = rivalPed, rivalSpot = rivalSpot})
     end
     share(s, game)
     local deadline = getTickCount() + G.LEAD_MS + G.LOAD_MS + game.last + 3000

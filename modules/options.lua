@@ -161,8 +161,8 @@ end
 local function preset(key,label)
     return c(key,label,"manual",{"manual","rookie","trained","expert"})
 end
--- Melee difficulty of an actor. Hard: harder and quicker blows, more blocking, now and then a shove that sends the
--- victim stumbling backwards for two seconds, and the chosen fighting style.
+-- Melee difficulty of an actor. Hard: it stays on its target and strikes without pause, with the special moves of the
+-- chosen fighting style, blocks more, and now and then shoves the victim, who stumbles backwards for two seconds.
 D.fightingStyles = {default=4,boxing=5,["kung fu"]=6,["knee head"]=7,["grab kick"]=15,elbows=16}
 local meleeDifficulty = c("meleeDifficulty","Melee difficulty","regular",{"regular","hard"})
 meleeDifficulty.optionLabel = function(value) return value=="hard" and "Hard" or "Regular" end
@@ -172,6 +172,8 @@ fightStyle.enabledBy,fightStyle.enabledValue = "meleeDifficulty","hard"
 local fightStyleLabels = {default="Default",boxing="Boxing",["kung fu"]="Kung fu",["knee head"]="Knee and head",
     ["grab kick"]="Grab and kick",elbows="Elbows"}
 fightStyle.optionLabel = function(value) return fightStyleLabels[value] or value end
+-- of the damage its difficulty usually does; for both difficulties
+local meleeDamage = n("meleeDamage","Melee damage (%)",100,0,1000)
 local position = {f("x","Position X",0,-8000,8000),f("y","Position Y",0,-8000,8000),
     f("z","Position Z",0,-8000,8000),f("rot","Rotation (degrees)",0,0,360)}
 D.dualStats = {[22]=69,[26]=73,[28]=75,[32]=75}
@@ -322,7 +324,7 @@ D.peds = fields(stage(true),position,{
     n("coneAngle","Cone of vision width (degrees)",90,10,360),
     n("alertSeconds","Alert time after losing sight (seconds)",10,1,120),
     c("combatStyle","Combat style","balanced",{"balanced","aggressive","defensive","supportive"}),
-    meleeDifficulty,fightStyle,
+    meleeDifficulty,meleeDamage,fightStyle,
     b("fightRivals","Fight rival enemy groups",true),
     t("patrolPath","Patrol waypoints","",D.maxPath),
     b("patrolLoop","Loop patrol",true),
