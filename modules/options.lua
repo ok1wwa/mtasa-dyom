@@ -258,6 +258,17 @@ D.actorActionFields = {
     group={c("group","New group","enemy1",D.groups),stepObjective,
         f("seconds","Delay after that (seconds)",0,0,3600)},
 }
+-- The player's sequence (Player tab): every step is tied to an objective and plays once that objective
+-- has begun; steps tied to the same objective follow one another.
+D.playerActionKinds = {animation=true,move=true,jump=true}
+do
+    local at = n("objective","Play at objective",1,1,100)
+    D.playerActionFields = {
+        animation=fields(anim,{f("seconds","Duration (seconds)",4,0.2,300),b("loop","Loop animation"),at}),
+        move={c("speed","Movement speed","walk",patrolSpeeds),n("timeout","Timeout (seconds, 0 = off)",30,0,300),at},
+        jump={b("forward","Jump forward",true),at},
+    }
+end
 D.actorActionFields.group[1].optionLabel = function(group) return D.groupLabels[group] or group end
 -- Story characters (MTA skin IDs). Picking one sets the actor's skin and name and shows the name caption.
 D.specialActors = {
@@ -444,6 +455,8 @@ guestVehicles[1].section = "Separate vehicles only (player 1 uses the main vehic
 local stay = {b("stay","Warn and block exit"),b("driveby","Allow drive-by")}
 local size = {n("size","Radius (m)",3,1,20)}
 local seconds = {n("seconds","Duration (seconds)",5,1,300)}
+-- dialogue, cutscene and animation lengths take fractions (2.35 s), so a line can end exactly with its audio
+local timed = {f("seconds","Duration (seconds)",5,0.1,300)}
 local pickupIds = {t("pickups","Pick-up numbers (e.g. 1,2)","",120)}
 local interior = {n("interior","Interior ID",-1,-1,255)}
 local tail = {n("minimum","Minimum distance (m)",7,1,100),n("maximum","Maximum distance (m)",35,2,150),
@@ -470,7 +483,7 @@ local cutsceneSubtitle = {t("text","Text","",160),subtitleKey}
 local cutsceneOptions = {
     c("mode","Camera mode","static",D.cutsceneModes),
     n("target","Actor ID",1,1,100),
-    n("seconds","Duration (seconds)",4,1,120),
+    f("seconds","Duration (seconds)",4,0.1,120),
     f("fov","Field of view",70,20,120),
     {key="endFov",label="End FOV (0 = match start)",default=0,min=20,max=120,float=true,allowZero=true},
     b("smooth","Ease in & Ease out",true),
@@ -567,14 +580,14 @@ local extra = {
     collectSet=fields(pickupIds,{n("needed","Pick-ups needed (0 = all listed)",0,0,100),b("counter","Show counter on screen",true)}),
     kill={n("target","Actor ID (0 = enemy group)",0,0,100),t("actors","Or actor list (e.g. 1,3)","",120),
         c("enemyGroup","Enemy group","all",{"all","enemy1","enemy2","enemy3"})},
-    dialogue=fields(targetActor,seconds),
-    playerDialogue=seconds,
+    dialogue=fields(targetActor,timed),
+    playerDialogue=timed,
     playerRoute=fields({c("speed","Movement","walk",{"walk","run","sprint","crouch"}),
         b("lockPlayer","Lock player controls while walking",true),n("timeout","Timeout (seconds, 0 = none)",60,0,300),
         b("waitForRoute","Finish the route before a following cutscene",false),
         t("path","Route waypoints","",450)}),
-    pager=fields({c("pagerSkin","Pager skin","Beeper 220",{"Beeper 220","Blue","Sumo Wordman"})},seconds),
-    phoneCall=fields({t("caller","Caller name","",30)},seconds,{b("phoneLock","Lock player during call",false)}),
+    pager=fields({c("pagerSkin","Pager skin","Beeper 220",{"Beeper 220","Blue","Sumo Wordman"})},timed),
+    phoneCall=fields({t("caller","Caller name","",30)},timed,{b("phoneLock","Lock player during call",false)}),
     approach=fields(targetActor,{{key="radius",label="Radius (m)",default=3,min=1,max=20,float=true,slider=true}}),
     actorTask=fields(targetActor,{c("task","Task","move",{"move","patrol","hold","clear","drive follow player","drive attack player"}),
         followDistance("task","drive follow player"),
@@ -600,7 +613,7 @@ local extra = {
     board=fields(targetActor,{n("vehicle","Vehicle ID",1,1,50)},passengers,
         {c("entrySpeed","Approach","walk",{"instant","walk","run","sprint"}),
          b("waitForBoarding","Wait for actor to enter",true)}),
-    countdown=seconds, message=seconds, wait=seconds,
+    countdown=seconds, message=timed, wait=timed,
     missionTimer={c("timerAction","Action","add",{"add","remove","set","stopwatch","off"}),n("timerSeconds","Seconds (add / remove / set)",30,1,3600)},
     -- money is added to / subtracted from the mission payout; real money is only ever paid at the end of a rewarded mission
     money={c("moneyAction","Action","give",{"give","take"}),n("moneyAmount","Amount ($)",500,1,1000000)},
@@ -621,7 +634,7 @@ local extra = {
     teleport=fields(interior,{n("rot","Facing (degrees)",0,0,360),n("skin","Player skin",-1,-1,312),
         n("teleportWeapon","Give weapon (0 = none)",0,0,46),n("teleportAmmo","Ammo",100,1,9999),
         n("teleportHealth","Set health (0 = unchanged)",0,0,200)}),
-    animation=fields(anim,seconds,{b("animationLoop","Loop animation",true),b("waitForAnimation","Wait for animation")}),
+    animation=fields(anim,timed,{b("animationLoop","Loop animation",true),b("waitForAnimation","Wait for animation")}),
     -- Point of view: the camera stays at the placed spot for the rest of the mission (until another point of view
     -- or an "End point of view"). "fixed camera" turns to follow the player; "2D side view" films from the side and
     -- the player only moves left / right (the line across the view from the spot to where the player stands).
@@ -635,7 +648,7 @@ local extra = {
         n("raceCountdown","Countdown (seconds, 0 = none)",3,0,10),n("raceSpacing","Checkpoint every (m)",60,20,400),
         n("size","Checkpoint radius (m)",8,3,30),b("inVehicle","Checkpoints count in a vehicle only",true),
         {key="routeRec",label="Recorded course",default="",length=90000,hidden=true}},
-    actorAnimation=fields(targetActor,anim,seconds,{b("animationLoop","Loop animation",true)}),
+    actorAnimation=fields(targetActor,anim,timed,{b("animationLoop","Loop animation",true)}),
 }
 for _,suffix in ipairs({"A","B"}) do
     for _,axis in ipairs({"x","y","z","interior"}) do
@@ -956,12 +969,13 @@ function D.waypointStuck(watch,point,flat,now,ms)
     return now-watch.at > (ms or 5000)
 end
 
-function D.readActorActions(actions)
+function D.readActorActions(actions,kinds)
+    kinds = kinds or D.actorActionFields
     if actions == nil then return {} end
     if type(actions)~="table" or #actions>D.maxActorActions then return nil,"Invalid action queue size." end
     local result = {}
     for index,step in ipairs(actions) do
-        local choices = type(step)=="table" and D.actorActionFields[step.kind]
+        local choices = type(step)=="table" and kinds[step.kind]
         if not choices then return nil,("Step %d has an unknown action."):format(index) end
         local row = {kind=step.kind}
         local ok,reason = D.apply(choices,step,row)

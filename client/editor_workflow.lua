@@ -476,6 +476,18 @@ local function remap(kind,row,group,map,limit)
             end
         end
     end
+    -- the player's sequence: its steps follow their objectives
+    if kind=="settings" and group=="objectives" and type(row.player)=="table" then
+        for i,step in ipairs(row.player.actions or {}) do
+            local before=invalid
+            local mapped=id(step.objective)
+            if invalid and not before then reason=("Player sequence step %d plays at this objective."):format(i) end
+            if mapped~=step.objective then
+                updates.player=updates.player or W.copy(row.player)
+                updates.player.actions[i].objective=mapped
+            end
+        end
+    end
     if group=="objectives" and not invalid and next(updates) and kind~="settings" then
         local spawn=updates.spawn or row.spawn or 0
         local hide=updates.hide or row.hide or 0
@@ -544,7 +556,7 @@ local function applyOrder(groups,group,output,map,remove,clipboard)
                 local updates,reason = remap(kind,row,group,map,limit)
                 if not updates then
                     local label=kind=="settings" and W.labels[kind] or ("%s ID %d"):format(W.labels[kind],index)
-                    if reason then return nil,label..": "..reason end
+                    if reason then return nil,(reason:find("^Player sequence") and reason) or label..": "..reason end
                     return nil,label.." references this row or would exceed the ID limit."
                 end
                 changes[row] = updates

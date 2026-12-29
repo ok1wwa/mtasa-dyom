@@ -50,9 +50,10 @@ poll()
 assert(seats[1]["dyom:anim"].a=="CAR_getin_RHS") -- already open
 assert(seats[2]["dyom:anim"].a=="CAR_open_LHS")
 assert(seats[3]["dyom:anim"].a=="CAR_open_RHS")
+-- the car rolls while the doors open: the entries that have begun go on (they are not dropped on the road)
 car.speed=0.1
 poll()
-assert(not seats[2]["dyom:anim"])
+assert(seats[2]["dyom:anim"].a=="CAR_open_LHS","an entry that has begun goes on")
 car.speed=0
 poll()
 local guest={}

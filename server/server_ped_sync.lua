@@ -281,6 +281,12 @@ function S.cancelBoard(ped)
 end
 
 function S.atDoor(ped,car,seat)
+    -- An actor that has begun climbing in (or opening the door) is not stopped any more: once the clip has
+    -- played out it is put in the seat, also when the car has moved off meanwhile. (Cancelling it there left
+    -- the actor in the sitting pose on the road.)
+    local state = boarding[ped]
+    if state and state.car == car and state.seat == seat and state.serial and ownsClip(ped,state.serial)
+        and isElement(car) and not isVehicleBlown(car) then return true end
     local vx,vy,vz = getElementVelocity(car)
     local near
     if getVehicleType(car) == "Automobile" and seat <= 3 then
@@ -373,6 +379,9 @@ function S.readyToBoard(ped, car, seat)
         -- change and hold its last frame until boardActor commits the seat.
         if not state.opening then return now-state.start >= ENTER_MS end
         if now-state.start < OPEN_MS then return false end
+        -- the car moved off while the door opened: no climbing in on the road, straight to the seat
+        local vx,vy,vz = getElementVelocity(car)
+        if vx*vx+vy*vy+vz*vz > 0.045^2 or distance(ped,car) > 4 then return true end
         return startEntry(ped,state,now)
     end
     if state then S.cancelBoard(ped) end

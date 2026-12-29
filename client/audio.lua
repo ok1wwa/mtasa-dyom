@@ -128,6 +128,10 @@ local function openDirect(h)
     addEventHandler("onClientSoundStream",sound,function(success,_,_,reason)
         if not success then fail(h,tostring(reason or "no reason given")) end
     end,false)
+    -- a sound that played once to its end is let go
+    addEventHandler("onClientSoundStopped",sound,function(reason)
+        if reason == "finished" and not h.loop and h.sound == sound then A.stop(h) end
+    end,false)
     apply(h)
     if h.onReady then h.onReady() end
     return true

@@ -90,6 +90,8 @@ function dyomBuildPlayerPanel(ui)
     add(L.createFieldLabel(page,"Ammo",265,weaponY,115))
     panel.ammo=add(ui.edit(page,100,264,weaponY+fieldOffset,116))
     button("Select equipment",10,weaponY+fieldOffset+24+gap,370,ui.equipment)
+    -- animations, walks and jumps the player does, each at an objective chosen for it
+    button("Sequence (plays at chosen objectives)",10,weaponY+fieldOffset+24+gap+24+gap,370,ui.sequence)
     local x,y,w=L.playerPreviewButtonPosition()
     panel.equipped=button("Equipped: Unarmed",x,y,w,ui.cycle)
 

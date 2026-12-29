@@ -29,16 +29,23 @@ local function stop()
 end
 
 addEventHandler("dyom:playerRoute", resourceRoot, function(data)
+    -- the server ends a walk of the player's sequence (it timed out); a route that replaced it goes on
+    if type(data) == "table" and data.stop then
+        if route and route.ticket == data.stop then stop() end
+        return
+    end
     stop()
     if type(data) ~= "table" or type(data.points) ~= "table" or #data.points == 0 then return end
     route = { ticket = data.ticket, points = data.points, index = 1, speed = data.speed or "walk", lock = data.lock ~= false, objective = data.objective,
-        cutscene = data.cutscene, cinematic = data.cinematic, boardCar=data.boardCar, seat=data.seat }
+        cutscene = data.cutscene, cinematic = data.cinematic, boardCar=data.boardCar, seat=data.seat, sequence = data.sequence }
     if route.lock then toggleAllControls(false, true, false) end
 end)
 
 -- the next objective (or the end of the mission) always releases the player; a route filmed by cutscenes goes on
 -- through the cutscenes that follow and ends when play resumes
 addEventHandler("dyom:objective", resourceRoot, function()
+    -- a walk of the player's sequence goes on into the next objective; the server ends it
+    if route and route.sequence then return end
     if route and route.cinematic then
         local current = route
         setTimer(function()
@@ -100,6 +107,8 @@ addEventHandler("onClientPreRender", root, function()
         if not route.cutscene and not route.arrived then
             route.arrived = true
             triggerServerEvent("dyom:playerRouteArrived", resourceRoot, route.objective, route.ticket)
+            -- the player's sequence: the walk is over, the controls come back at once
+            if route.sequence then stop() end
         end
         return
     end
@@ -121,4 +130,24 @@ addEventHandler("onClientPreRender", root, function()
         setPedControlState(localPlayer, "sprint", sprint)
         setPedControlState(localPlayer, "forwards", true)
     end
+end)
+
+-- the player's sequence: one jump (straight up, or a running leap forward)
+addEvent("dyom:playerJump", true)
+addEventHandler("dyom:playerJump", resourceRoot, function(forward)
+    if isPedDead(localPlayer) or isPedInVehicle(localPlayer) then return end
+    if forward then
+        setPedControlState(localPlayer, "forwards", true)
+        setPedControlState(localPlayer, "sprint", true)
+    end
+    setPedControlState(localPlayer, "jump", true)
+    setTimer(function()
+        setPedControlState(localPlayer, "jump", false)
+        if not forward then return end
+        setTimer(function()
+            if route then return end   -- a sequence walk that follows has the controls now
+            setPedControlState(localPlayer, "forwards", false)
+            setPedControlState(localPlayer, "sprint", false)
+        end, 700, 1)
+    end, 120, 1)
 end)

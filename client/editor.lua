@@ -3051,6 +3051,7 @@ local function buildGui()
             end)
         end,
         equipment=function() DyomEditorApi.equipment() end,
+        sequence=function() DyomEditorApi.playerSequence() end,
         cycle=function() updatePlayerPortrait(1) end,
     })
     gui.pArmour,gui.pWeapon=gui.playerPanel.armour,gui.playerPanel.weapon
@@ -4272,6 +4273,39 @@ DyomEditorApi = {
         local actor = M.peds[index]
         if not actor then return say("Select an actor first.") end
         openActionQueue(index,actor)
+    end,
+    -- the player's sequence (Player tab): every step plays at an objective chosen for it
+    playerSequence = function(selection)
+        syncMeta()
+        local p = M.player
+        if #M.objectives == 0 and #(p.actions or {}) == 0 then
+            return say("Add an objective first: each step of the player's sequence plays at an objective.")
+        end
+        p.actions = p.actions or {}
+        local queue = p.actions
+        local function reopen(selected) DyomEditorApi.playerSequence(selected) end
+        dyomOpenActorActions(0,queue,function(selected,kind)
+            local position = selected or #queue+1
+            -- a new step plays at the objective placed last
+            local step = selected and queue[selected] or {kind=kind,objective=math.max(1,#M.objectives)}
+            dyomOpenInspector(("Player – Step %d"):format(position),D.playerActionFields[step.kind],step,function(values)
+                if step.kind=="animation" and (values.block=="" or values.anim=="") then
+                    return false,"Select an animation block and name."
+                end
+                if (values.objective or 0)<1 or values.objective>#M.objectives then
+                    return false,("Choose an objective from 1 to %d."):format(#M.objectives)
+                end
+                for key,value in pairs(values) do step[key] = value end
+                queue[position] = step
+                refresh()
+                return true,nil,function() reopen(position) end
+            end,nil,function() reopen(selected) end,nil,nil,nil,{skin=function() return DyomMissionModels.id("actors",p.skin or 0,p.customModel) end})
+        end,function(selected)
+            if dyomCameraBusy() then return end
+            dyomCloseInspector()
+            beginWaypoints(queue[selected],"path",{interior=M.start and M.start.int},function() reopen(selected) end)
+        end,refresh,function() dyomCloseInspector() end,selection,
+            {title="Player – Sequence",menuTitle="Player",kinds=D.playerActionKinds})
     end,
     actorPatrol = function(index)
         local actor = M.peds[index]

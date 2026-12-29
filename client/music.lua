@@ -6,6 +6,9 @@ local M = DyomMusic
 local A = DyomAudio
 
 local music,previewHandle,objectiveSound
+-- one-shot objective sounds play to their end, into the objectives that follow (like sound objects do)
+local oneShots = {}
+local MAX_ONE_SHOTS = 3
 local musicUrl
 local gated = false     -- the mission mutes the music for some objectives
 
@@ -28,7 +31,8 @@ end
 local function stopMission()
     A.stop(music)
     A.stop(objectiveSound)
-    music,objectiveSound,musicUrl = nil,nil,nil
+    for _,h in ipairs(oneShots) do A.stop(h) end
+    music,objectiveSound,musicUrl,oneShots = nil,nil,nil,{}
 end
 
 function M.stop()
@@ -45,7 +49,16 @@ function M.preview(url,volume,onStatus,onProgress)
     local function status(text,loading)
         if onStatus then onStatus(text,loading == true) else outputChatBox("[Audio] "..text,120,220,255) end
     end
-    if M.isPreviewing() then stopPreview(); status("Preview stopped."); return false end
+    if M.isPreviewing() then
+        -- the same source with another volume: the preview goes on at the new volume
+        if previewHandle.source == url and previewHandle.percent ~= (volume or 60) then
+            previewHandle.percent = volume or 60
+            A.setVolume(previewHandle,previewHandle.percent)
+            status(("Preview volume: %d%%. Press the button again to stop."):format(previewHandle.percent))
+            return true
+        end
+        stopPreview(); status("Preview stopped."); return false
+    end
     if (url or "") == "" then status("Choose a file or enter a link first."); return false end
     stopPreview()
     local function started()
@@ -58,6 +71,7 @@ function M.preview(url,volume,onStatus,onProgress)
     if not handle then status(tostring(reason)); return false end
     if handle.stopped then return false end
     previewHandle = handle
+    handle.source,handle.percent = url,volume or 60
     if handle.loading then
         status("Downloading audio for preview…",true)
     elseif handle.kind == "youtube" then
@@ -80,7 +94,8 @@ addEventHandler("dyom:musicGate",resourceRoot,function(muted)
     A.setMuted(music,gated)
 end)
 
--- the sound of an objective ends with the objective: the next objective (or the end of the mission) stops it
+-- A looping objective sound ends with its objective: the next objective (or the end of the mission) stops it.
+-- A sound that plays once is not cut off: it plays to its end, also when the next objectives have begun.
 addEventHandler("dyom:objective",resourceRoot,function()
     A.stop(objectiveSound)
     objectiveSound = nil
@@ -89,10 +104,25 @@ end)
 addEventHandler("dyom:objectiveSound",resourceRoot,function(url,volume,loop)
     A.stop(objectiveSound)
     objectiveSound = nil
-    if type(url) == "string" and url ~= "" then
-        objectiveSound = A.open({url = url,volume = tonumber(volume) or 50,loop = loop == true,onFail = report("The objective sound")})
+    if type(url) ~= "string" or url == "" then return end
+    local handle = A.open({url = url,volume = tonumber(volume) or 50,loop = loop == true,onFail = report("The objective sound")})
+    if not handle or loop == true then
+        objectiveSound = handle
+        return
     end
+    for i = #oneShots,1,-1 do
+        if not A.isActive(oneShots[i]) then table.remove(oneShots,i) end
+    end
+    oneShots[#oneShots+1] = handle
+    -- (YouTube cannot tell when its video ends: the oldest sounds make room)
+    while #oneShots > MAX_ONE_SHOTS do A.stop(table.remove(oneShots,1)) end
 end)
+
+function M.playingSounds()
+    local count = 0
+    for _,h in ipairs(oneShots) do if A.isActive(h) then count = count+1 end end
+    return count,objectiveSound
+end
 
 addEvent("dyom:started",true)
 addEventHandler("dyom:started",resourceRoot,function()

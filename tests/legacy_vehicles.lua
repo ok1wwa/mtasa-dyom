@@ -406,6 +406,7 @@ do
     end
     local m=convert({{type=3,model=370,ammo=9999,x=268.846,y=1883.664,z=-30.094,color=1},
         {type=6,x=266.12,y=1885.58,a=-30.791,data=4005},wait})
+    assert(m.objectives[2].type=="cutscene" and m.objectives[2].seconds==4.005,"the cutscene keeps its milliseconds")
     for _,coop in ipairs({false,true}) do
         local guest=coop and {name="guest",kind="player"}
         local s,h=run(m,guest)
@@ -434,7 +435,7 @@ do
             assert(guest.jet and visible[guest]==false)
         end
         assert(s.idx==2 and not isElement(shape))
-        tm[4000]()
+        tm[4005]() -- DYOM keeps the cutscene length in milliseconds
         assert(s.idx==3 and h.jet and (not guest or guest.jet))
     end
     createPickup,triggerClientEvent,setPedWearingJetpack,createColSphere=create,send,equip,sphere

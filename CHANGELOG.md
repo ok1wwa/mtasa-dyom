@@ -21,6 +21,9 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
   - Police cars are driven every frame by the same pursuit driver as the mission's chasing cars (road routes out of sight, feelers for walls, grip-limited turns), instead of the old whisker driver that often ran into walls.
   - Up to 4 stars, officers on foot walk to the driver's door of a car that stands still and pull the driver out. The server checks the officer, the distance and the speed.
   - Police helicopters fire at players above 3 stars: each player's own game fires a gun under the helicopter at them, in bursts, when it can see them.
+- Player sequence (Player tab, "Sequence" in both editor styles): animations, walks along waypoints and jumps for the player. Each step is tied to an objective ("Play at objective", the one placed last by default) and plays once that objective has begun; steps of the same objective follow one another, and a step still playing when its objective ends finishes before the next objective's steps. In co-op every player does the step; the host's walk decides when a walk ends. The steps follow their objectives when objectives are moved or removed.
+- Dialogue, message, wait, pager, phone call, cutscene and animation durations take fractions of a second (2.35 s), so a line can end exactly with its audio. Legacy DYOM keeps the lengths in milliseconds as DYOM stores them (they were rounded to whole seconds). Countdowns stay in whole seconds.
+- The music preview in Mission audio follows the volume field: pressing Preview again with another volume changes the volume of the playing preview instead of stopping it.
 
 ### Fixed
 
@@ -40,6 +43,11 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Pursuit and escort cars that end up on their roof, or far behind for 8 s, flip back, or are placed on the road behind the player out of sight. Police cars only flip back.
 - The police only track their own officers (no scan of every ped five times a second), the wanted state is only sent when it changes, and police units that never got close in 45 s make room for new ones.
 - Removed the unused legacy waypoint fallback from the vehicle route player and the old police whisker driver.
+- Actor sequences: an animation after a walk waits until the actor has stopped (at most 0.8 s) instead of starting while it still runs, so the actor no longer walks on under the animation, and partners' copies no longer keep the walking gait during it.
+- Actor sequences: an animation that GTA dropped (the actor streamed in late, or the clip did not start) is played again by the actor's game; a loop for as long as the step lasts, a one-shot in its first second.
+- Actor sequences: an enemy that notices a player keeps the steps scheduled for an objective still to come, and the steps after them. It used to drop the whole sequence, so a step without an objective after an objective-tied one played only when no player had come near.
+- An objective's sound that plays once is no longer cut off when the objective ends: it plays to its end, into the objectives that follow, as sound objects do (a new objective sound does not cut it either; at most three play at once). A looping sound still stops with its objective. A finished sound is let go at once.
+- Actors getting into a car (objectives, followers, Legacy DYOM) are no longer left in the sitting pose on the road when the car moves off: once an actor has begun to open the door or climb in, the entry plays out and the actor is put in the seat, also in a car that is moving. If the car drives off while the door is opening, the actor goes straight into the seat without climbing in on the road.
 
 ### Tests
 
@@ -49,6 +57,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - vehicle_bailout: actors leave a burning car beside it, by their own doors; not out of a blown car or an aircraft in the air.
 - enemy_ai: sprinting, running and the last step to cover, and staying in cover after a small drift.
 - route_obstacles, robot_tilt, legacy_flip, route_damage, police_rules, police_client, help_menu, traffic_walls and air_routes; pursuit_drive covers the flip and escort recovery.
+- actor_sequence_settle: an animation after a walk waits for the actor to stop (and at most 0.8 s), a dropped clip is played again, and an alerted enemy keeps the steps of later objectives. actor_queue gets velocity doubles.
+- player_sequence: steps at their objectives one after another, a walk that waits for the player's report or times out, a retry, a player in a vehicle, and the steps the player sequence refuses.
+- objective_audio: one-shot sounds play to their end, loops stop with their objective, the music volume and mute window apply, and the preview follows the volume field. legacy_vehicles: a Legacy cutscene keeps its milliseconds.
+- host_sync and follower_vehicles: an actor that has begun to get in ends up in the seat when the car moves off.
 
 ## 0.9.8 - Legacy vehicles and mission fixes
 

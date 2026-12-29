@@ -22,14 +22,16 @@ function dyomCloseInspector()
  if onCancel then onCancel() end
 end
 
-function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,selection)
+-- opts (the player's sequence): title = window title, kinds = the step kinds that can be added
+function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,selection,opts)
  dyomCloseInspector()
+ opts = opts or {}
  if classicForms() then
-  return DyomClassicMenu.openActions(actorId,queue,editStep,placeStep,changed,onBack,selection)
+  return DyomClassicMenu.openActions(actorId,queue,editStep,placeStep,changed,onBack,selection,opts)
  end
  local sw,sh = guiGetScreenSize()
  local w,h = math.min(570,sw-12),math.min(362,sh-12)
- local frame = guiCreateWindow((sw-w)/2,(sh-h)/2,w,h,("Actor ID %d – Action queue"):format(actorId),false)
+ local frame = guiCreateWindow((sw-w)/2,(sh-h)/2,w,h,opts.title or ("Actor ID %d – Action queue"):format(actorId),false)
  active = frame
  DyomLayout.styleWindow(frame)
  local grid = guiCreateGridList(12,34,w-24,h-126,false,frame)
@@ -78,7 +80,13 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  addEventHandler("onClientGUIClick",control,fn,false)
  end
  end
- local top=row(h-66,{1.15,1,0.9,1.05,1.1,1.3})
+ local adds = {{"animation","Add animation",1.15},{"move","Add move",1},{"jump","Add jump",0.9},
+ {"group","Add group",1.05},{"exitVehicle","Exit vehicle",1.1}}
+ local weights = {}
+ for i=#adds,1,-1 do if opts.kinds and not opts.kinds[adds[i][1]] then table.remove(adds,i) end end
+ for i,entry in ipairs(adds) do weights[i]=entry[3] end
+ weights[#weights+1]=1.3
+ local top=row(h-66,weights)
  local bottom=row(h-37,{1,1,1,1,1})
  local function selectStep(fn)
  return function()
@@ -97,11 +105,7 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  changed()
  fill(target)
  end
- top("Add animation",function() add("animation") end)
- top("Add move",function() add("move") end)
- top("Add jump",function() add("jump") end)
- top("Add group",function() add("group") end)
- top("Exit vehicle",function() add("exitVehicle") end)
+ for _,entry in ipairs(adds) do top(entry[2],function() add(entry[1]) end) end
  top("Place waypoints",selectStep(function(index)
  if queue[index].kind~="move" then return guiSetText(status,"Select a movement step.") end
  placeStep(index)

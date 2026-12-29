@@ -27,6 +27,8 @@ function getTickCount() return 1000 end
 function getElementData(e,key) return e[key] end
 function setElementRotation() end
 function processLineOfSight() return false end
+function getElementVelocity() return 0,0,0 end
+function setElementVelocity() end
 function isPedDead() return false end
 isPedInVehicle,isPedDucked,isElementFrozen,getPedOccupiedVehicle=isPedDead,isPedDead,isPedDead,isPedDead
 function setPedControlState(e,key,on) e[key]=on end

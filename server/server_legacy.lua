@@ -1088,7 +1088,7 @@ function DyomLegacy.translate(m,fileKey)
                 local mode = props%256
                 local cam = {x=round(o.x),y=round(o.y),z=round(o.a),lx=round(o.modelFloat),ly=round(o.markerColorFloat),lz=round(o.ammoFloat)}
                 local row = {type="cutscene",text=text,mode=CUTSCENE_MODES[mode] or "static",target=1,
-                    seconds=math.max(1,math.min(120,math.floor((o.data > 0 and o.data or 4000)/1000+0.5))),
+                    seconds=math.max(0.1,math.min(120,math.floor(o.data > 0 and o.data or 4000)/1000)),
                     fov=70.0,smooth=mode == 2,bars=not bit(props,11),fade=false,
                     shake=bit(props,9) and 3 or 0,shakeSeconds=0,cameraInterior=o.interior,endCameraInterior=o.interior,
                     cx=cam.x,cy=cam.y,cz=cam.z,lx=cam.lx,ly=cam.ly,lz=cam.lz,
@@ -1148,7 +1148,7 @@ function DyomLegacy.translate(m,fileKey)
                     seat=seat,stay=driveby,driveby=driveby}
                 vehicles[#vehicles].locked = false
             elseif t == 10 then
-                objectives[#objectives+1] = {type="wait",text=text,timeLimit=limit,seconds=math.max(1,math.floor((o.data > 0 and o.data or 5000)/1000+0.5))}
+                objectives[#objectives+1] = {type="wait",text=text,timeLimit=limit,seconds=math.max(0.1,math.min(300,math.floor(o.data > 0 and o.data or 5000)/1000))}
             elseif t == 11 then
                 objectives[#objectives+1] = {type="changeEnvironment",timeLimit=limit,weather=o.data,hour=-1,minute=0}
             elseif t == 12 then
@@ -1201,7 +1201,7 @@ function DyomLegacy.translate(m,fileKey)
             elseif t == 18 then
                 -- DYOM phone texts already name the speaker ("~g~Sweet~w~: ..."), so the caller field stays empty
                 objectives[#objectives+1] = {type="phoneCall",text=text,timeLimit=limit,caller="",phoneLock=false,
-                    seconds=math.max(1,math.min(120,math.floor((o.data > 0 and o.data or 4000)/1000+0.5)))}
+                    seconds=math.max(0.1,math.min(120,math.floor(o.data > 0 and o.data or 4000)/1000))}
             elseif t == 20 or t == 21 then
                 -- added to / taken from the payout like every MTA money objective
                 local amount = math.max(1,math.min(1000000,math.abs(o.data)))
@@ -1235,11 +1235,11 @@ function DyomLegacy.translate(m,fileKey)
             elseif t == 22 and PLAYER_POSE[o.anim] then
                 local pose = PLAYER_POSE[o.anim]
                 objectives[#objectives+1] = {type="animation",text=text,timeLimit=limit,block=pose.block,anim=pose.anim,
-                    seconds=math.max(1,math.floor((o.data > 0 and o.data or 5000)/1000+0.5)),animationLoop=pose.loop,waitForAnimation=false}
+                    seconds=math.max(0.1,math.min(300,math.floor(o.data > 0 and o.data or 5000)/1000)),animationLoop=pose.loop,waitForAnimation=false}
             elseif t == 22 then
                 local anim = mtaAnim(o.anim)
                 objectives[#objectives+1] = {type="animation",text=text,timeLimit=limit,block=anim.block,anim=anim.anim,
-                    seconds=math.max(1,math.floor((o.data > 0 and o.data or 5000)/1000+0.5)),animationLoop=anim.loop,waitForAnimation=false}
+                    seconds=math.max(0.1,math.min(300,math.floor(o.data > 0 and o.data or 5000)/1000)),animationLoop=anim.loop,waitForAnimation=false}
             end
             lastCam = cutsceneCam   -- a glide only continues from a cutscene right before it
         end

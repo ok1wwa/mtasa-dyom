@@ -931,7 +931,8 @@ function Menu.openEquipment(player,onApply)
 end
 
 -- dyomOpenActorActions: the action queue of an actor
-function Menu.openActions(actorId,queue,editStep,placeStep,changed,onBack,selection)
+function Menu.openActions(actorId,queue,editStep,placeStep,changed,onBack,selection,opts)
+    local kinds = opts and opts.kinds
     stopTyping()
     Menu.show()
     local entry
@@ -993,13 +994,14 @@ function Menu.openActions(actorId,queue,editStep,placeStep,changed,onBack,select
         end
         if #queue == 0 then items[#items+1] = link("No steps yet",nil,true) end
         items[#items+1] = separator("")
-        items[#items+1] = link("Add Animation",function() add("animation") end)
-        items[#items+1] = link("Add Move",function() add("move") end)
-        items[#items+1] = link("Add Jump",function() add("jump") end)
-        items[#items+1] = link("Exit vehicle",function() add("exitVehicle") end)
-        items[#items+1] = link("Add Group Change",function() add("group") end)
+        for _,entry in ipairs({{"animation","Add Animation"},{"move","Add Move"},{"jump","Add Jump"},
+            {"exitVehicle","Exit vehicle"},{"group","Add Group Change"}}) do
+            if not kinds or kinds[entry[1]] then
+                items[#items+1] = link(entry[2],function() add(entry[1]) end)
+            end
+        end
         items[#items+1] = link("Back",function() remove(entry,false); onBack() end)
-        return {title="Actors",header=("Actor %d action queue"):format(actorId),items=items}
+        return {title=opts and opts.menuTitle or "Actors",header=opts and opts.title or ("Actor %d action queue"):format(actorId),items=items}
     end,{form=true,onBack=onBack})
     if selection then entry.index = selection end
 end
@@ -1174,6 +1176,7 @@ function pages.player()
         numberItem("Health",function() return player().health or 100 end,function(value) setPlayer("health")(math.floor(value)) end,1,200,1),
         numberItem("Armour",function() return player().armour or 0 end,function(value) setPlayer("armour")(math.floor(value)) end,0,100,5),
         link("Equipment",function() a.equipment() end),
+        link("Sequence",function() a.playerSequence() end),
         {text=function() return "Equipped Weapon: "..weaponLabel(D.initialEquipped(player())) end,
             left=function() a.cycleEquipped(-1) end,right=function() a.cycleEquipped(1) end,
             run=function() a.cycleEquipped(1) end},

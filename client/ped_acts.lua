@@ -242,7 +242,9 @@ local function apply(ped, st, e)
         end
     end
     local gait, strafe, ducked, aiming, firing = e[1], e[2], e[3] == 1, e[4] == 1, e[5] == 1
+    local step = getElementData(ped, "dyom:actionStep")
     local scripted = getElementData(ped, "dyom:anim") or getElementData(ped, "dyom:scriptedAnim")
+        or (type(step) == "table" and step.kind == "animation")
     local combat = aiming or firing
     if e[6] then rawAim(ped, e[6], e[7], e[8]) end
     -- ducking is a toggle: press it once when the copy is not as ducked as the original. GTA ignores the press

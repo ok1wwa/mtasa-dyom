@@ -66,7 +66,9 @@ assert(enemy.frozen and enemy.owner==host)
 host.x=40
 timers[500]()
 assert(not enemy.frozen and cop["dyom:target"]==host)
-local car={}
+function getElementVelocity(e) return e.vx or 0,0,0 end
+function isVehicleBlown() return false end
+local car={x=0}
 assert(not DyomPedSync.readyToBoard(friend,car,1))
 assert(car[3]>0 and friend["dyom:anim"].a=="CAR_open_RHS")
 now=now+650
@@ -89,6 +91,37 @@ now=now+550
 assert(not DyomPedSync.readyToBoard(friend,car,0))
 timers[3000]()
 assert(friend["dyom:anim"].a=="wave")
+-- the car moves off while the actor climbs in: the entry goes on, and the actor is put in the seat at its end
+-- (instead of being left in the sitting pose on the road)
+local van={x=0}
+friend.car=nil
+assert(not DyomPedSync.readyToBoard(friend,van,1) and friend["dyom:anim"].a=="CAR_open_RHS")
+now=now+500
+assert(not DyomPedSync.readyToBoard(friend,van,1) and friend["dyom:anim"].a=="CAR_getin_RHS")
+van.vx,van.x=0.4,6
+assert(DyomPedSync.atDoor(friend,van,1),"an actor climbing in is not stopped by the car moving")
+now=now+849
+assert(not DyomPedSync.readyToBoard(friend,van,1))
+now=now+1
+assert(DyomPedSync.atDoor(friend,van,1) and DyomPedSync.readyToBoard(friend,van,1),"the entry has played out")
+assert(DyomPedSync.boardActor(friend,van,1) and friend.car==van,"into the seat of the moving car")
+for _,ms in ipairs({180,550}) do if timers[ms] then timers[ms]() end end
+-- it drives off while the door is still opening: no climbing in on the road, straight into the seat
+local cab={x=0}
+friend.car=nil
+assert(not DyomPedSync.readyToBoard(friend,cab,1) and friend["dyom:anim"].a=="CAR_open_RHS")
+cab.vx,cab.x=0.3,5
+assert(DyomPedSync.atDoor(friend,cab,1))
+now=now+500
+assert(DyomPedSync.readyToBoard(friend,cab,1) and friend["dyom:anim"].a=="CAR_open_RHS","no CAR_getin on the road")
+assert(DyomPedSync.boardActor(friend,cab,1) and friend.car==cab)
+for _,ms in ipairs({180,550}) do if timers[ms] then timers[ms]() end end
+-- a car that drives off before the actor has begun: it is not boarded
+local bus={x=0,vx=0.5}
+function getElementMatrix() end
+friend.car=nil
+assert(not DyomPedSync.atDoor(friend,bus,1),"nothing started yet: the moving car is not boarded")
+print("An actor that has begun to get in ends up in the seat, also when the car moves off.")
 -- traffic: the host runs pedestrians, drivers and their cars; nobody else keeps an actor (onElementStartSync)
 walker.owner,driver.owner,taxi.owner=guest,guest,guest
 enemy.owner=host

@@ -100,6 +100,10 @@ local function editorText()
             .. "straight away."),
         item("Spawn and hide", "new actors, vehicles, pick-ups and objects appear at the objective you placed last. "
             .. "Change Spawn at objective (0 = mission start) and Hide after objective to set when they come and go."),
+        item("Player sequence", "Player tab: animations, walks and jumps for the player, each played at the "
+            .. "objective you choose for it."),
+        item("Sounds and timing", "an objective's sound plays to its end (a looping one stops with its objective). "
+            .. "Dialogue, cutscene and animation lengths take fractions of a second, such as 2.35."),
         item("Freecam", "look around and draw routes with the free camera. Enter or Backspace closes it."),
         item("Testing", "a test plays the mission from the start; leaving it brings you back to the editor."),
     })

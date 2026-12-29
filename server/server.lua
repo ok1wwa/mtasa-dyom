@@ -367,6 +367,8 @@ local function cleanMission(m,legacyLimits)
     if not ok then return nil,err end
     ok, err = D.apply(D.equipment,pl,c.player)
     if not ok then return nil,err end
+    c.player.actions, err = D.readActorActions(pl.actions,D.playerActionFields)
+    if not c.player.actions then return nil,"Player sequence. "..err end
     local equipment = D.equipmentWeapons(c.player.weapons)
     if not equipment then return nil,"Invalid equipment. Use weapon ID,ammo separated by semicolons." end
     local usedSlots = {}
@@ -789,6 +791,18 @@ local function updateActorActions(mission,actor,state,now)
     -- "Start at objective" of the next step: it waits (the actor stays as the step before left it)
     local upcoming = state.steps[state.index+1]
     if upcoming and (tonumber(upcoming.objective) or 0) > (mission.idx or 0) then return end
+    -- An animation or a jump after a walk waits until the actor has really stopped (at most 0.8 s): the server
+    -- sees the actor's position a little late, and an animation started while it still ran played on top of the
+    -- walk (partial clips such as talking or smoking even let it walk on) or was cut by it.
+    if upcoming and (upcoming.kind == "animation" or upcoming.kind == "jump") and state.walked then
+        local vx,vy = getElementVelocity(actor)
+        if (vx*vx+vy*vy)*2500 > 0.36 and now < (state.settleBy or now+800) then
+            state.settleBy = state.settleBy or now+800
+            return
+        end
+        setElementVelocity(actor,0,0,0)
+    end
+    state.settleBy,state.walked = nil,nil
     state.index = state.index+1
     local step = state.steps[state.index]
     if not step then return stopActorActions(mission,actor) end
@@ -804,7 +818,9 @@ local function updateActorActions(mission,actor,state,now)
     elseif step.kind=="animation" then
         local duration = math.floor(step.seconds*1000+0.5)
         if actorAnimation(actor,step.block,step.anim,duration,step.loop,false,false,false) then
-            DyomData.set(actor,"dyom:actionStep",{kind="animation"})
+            -- the clip goes with the step: the actor's game checks it really plays (client/actors.lua)
+            DyomData.set(actor,"dyom:actionStep",{kind="animation",block=step.block,anim=step.anim,
+                loop=step.loop and true or false,ms=duration,id=now})
             state.deadline = now+duration
         else
             msg(mission.player,("Could not play animation %s / %s. Skipping action %d."):format(step.block,step.anim,state.index))
@@ -812,6 +828,7 @@ local function updateActorActions(mission,actor,state,now)
         end
     else
         state.points,state.point,state.passed = D.waypoints(step.path),1,0
+        state.walked = true
         mission.walkSerial = (mission.walkSerial or 0)+1
         state.stepId = now*1000+mission.walkSerial%1000   -- a new walk (a retry starts new ones too)
         if step.timeout>0 then state.deadline = now+step.timeout*1000 end
@@ -826,9 +843,30 @@ local function alertActor(mission,actor)
     if DyomPedSync.isExiting(actor) or (step and step.kind == "exitVehicle" and isPedInVehicle(actor)) then return end
     if mission.alerted[actor] then return end
     mission.alerted[actor] = true
-    stopActorActions(mission,actor)
+    -- What the author scheduled for an objective still to come (a step with "Start at objective", or a whole
+    -- sequence that starts later) is kept, with the steps after it: the enemy fights now and does those when
+    -- their objective begins. Only the walk / animation it was doing (and the unscheduled steps up to the next
+    -- scheduled one) are dropped. It used to drop the whole sequence, so scheduled steps played or not
+    -- depending on whether a player had come near.
+    local keepFrom
+    if state then
+        if state.startAt and state.startAt > (mission.idx or 0) then
+            keepFrom = state.index+1
+        else
+            for i = state.index+1,#state.steps do
+                if (tonumber(state.steps[i].objective) or 0) > (mission.idx or 0) then keepFrom = i; break end
+            end
+        end
+    end
+    if keepFrom and state.steps[keepFrom] then
+        clearActorStep(actor,state)
+        state.index,state.idle,state.walked,state.settleBy = keepFrom-1,nil,nil,nil
+    else
+        stopActorActions(mission,actor)
+    end
     actorAnimation(actor)
 end
+DyomCore.alertActor = alertActor
 
 setTimer(function()
     for _, mission in pairs(running) do
@@ -893,9 +931,10 @@ local function nextDim()
 end
 
 local function after(s, ms, fn, list)
+    -- durations come in fractions of a second (2.35 s): whole milliseconds for the timer
     local t = setTimer(function()
         if running[s.player] == s then fn() end
-    end, ms, 1)
+    end, math.max(50, math.floor(ms+0.5)), 1)
     list = list or s.timers
     list[#list + 1] = t
 end
@@ -2948,6 +2987,7 @@ function beginObjective(s)
     objectiveTicket = objectiveTicket+1
     s.lastObjective = {ticket=objectiveTicket,text=shown,clock=clock,idx=s.idx,total=#m.objectives,at=getTickCount()}
     if DyomPov then DyomPov.sync(s) end
+    if DyomPlayerSequence then DyomPlayerSequence.objective(s) end
     if (m.music or "") ~= "" and (m.musicMuteFrom or 0) > 0 then
         -- mission music is muted for the objectives from "mute from" up to (not including) "resume at" (0 = to the end)
         local from,to = m.musicMuteFrom,m.musicMuteTo or 0

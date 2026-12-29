@@ -154,6 +154,10 @@ local sentMovement = false
 local MOVE_ANIM = {[1]="walk_civi",[2]="run_civi",[3]="sprint_civi"}
 local function scripted(ped)
     if getElementData(ped,"dyom:anim") then return true end   -- a server animation (server_ped_sync.lua)
+    -- any other clip than this file's own walk on the spot: a server animation that arrived before its data
+    local block,current = getPedAnimation(ped)
+    if block and not (block:lower()=="ped" and current and (current:lower()=="walk_civi" or current:lower()=="run_civi"
+        or current:lower()=="sprint_civi")) then return true end
     local step = getElementData(ped,"dyom:actionStep")
     return getElementData(ped,"dyom:scriptedAnim") or (type(step)=="table" and step.kind=="animation")
 end
@@ -261,6 +265,30 @@ function dyomDrivebyAim(ped, vehicle, target, distance, x, y, tx, ty, tz)
         st.dx, st.dy, st.dz = (math.random() - 0.5) * spread, (math.random() - 0.5) * spread, (math.random() - 0.5) * spread * 0.4
     end
     return {x = tx + st.dx, y = ty + st.dy, z = tz + 0.3 + st.dz, fire = now < st.fireUntil and distance <= 45}
+end
+
+-- A sequence animation the actor is not playing: GTA dropped it (it came while the walk before it was still
+-- being let go, or a skin swap rebuilt the ped). The actor's game plays it again: a looping one as long as the
+-- step lasts, a one-shot only in its first second (later it may simply have ended).
+DyomActorClip = {seen = setmetatable({}, {__mode = "k"}), RETRY_MS = 1000}
+function DyomActorClip.playing(ped,block,anim)
+    local b,a = getPedAnimation(ped)
+    return b and a and b:lower() == block:lower() and a:lower() == anim:lower()
+end
+function DyomActorClip.check(ped,action)
+    if type(action.block) ~= "string" or type(action.anim) ~= "string" or isPedDead(ped) or isPedInVehicle(ped) then return end
+    local seen = DyomActorClip.seen[ped]
+    local now = getTickCount()
+    if not seen or seen.id ~= action.id then
+        seen = {id = action.id, at = now}
+        DyomActorClip.seen[ped] = seen
+    end
+    local age = now - seen.at
+    local ms = tonumber(action.ms) or -1
+    if ms > 0 and age >= ms then return end
+    if not action.loop and age > DyomActorClip.RETRY_MS then return end
+    if DyomActorClip.playing(ped,action.block,action.anim) then return end
+    setPedAnimation(ped,action.block,action.anim,ms > 0 and math.max(100,ms-age) or -1,action.loop,false,false,false)
 end
 
 local function idle(ped)
@@ -986,6 +1014,7 @@ setTimer(function()
                 end
             else
                 idle(ped)
+                if action.kind=="animation" then DyomActorClip.check(ped,action) end
             end
             if action.kind=="move" and type(action.path)=="table" and action.path[1] then
                 local x,y,z = getElementPosition(ped)
