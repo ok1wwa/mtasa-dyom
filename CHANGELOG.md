@@ -24,6 +24,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Player sequence (Player tab, "Sequence" in both editor styles): animations, walks along waypoints and jumps for the player. Each step is tied to an objective ("Play at objective", the one placed last by default) and plays once that objective has begun; steps of the same objective follow one another, and a step still playing when its objective ends finishes before the next objective's steps. In co-op every player does the step; the host's walk decides when a walk ends. The steps follow their objectives when objectives are moved or removed.
 - Dialogue, message, wait, pager, phone call, cutscene and animation durations take fractions of a second (2.35 s), so a line can end exactly with its audio. Legacy DYOM keeps the lengths in milliseconds as DYOM stores them (they were rounded to whole seconds). Countdowns stay in whole seconds.
 - The music preview in Mission audio follows the volume field: pressing Preview again with another volume changes the volume of the playing preview instead of stopping it.
+- The player animation objective is no longer in the editor's objective lists (both editor styles and the F9 help): the Player tab's sequence takes its place. Missions that already have one, and DYOM Legacy missions, still play it.
 
 ### Fixed
 
@@ -48,6 +49,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Actor sequences: an enemy that notices a player keeps the steps scheduled for an objective still to come, and the steps after them. It used to drop the whole sequence, so a step without an objective after an objective-tied one played only when no player had come near.
 - An objective's sound that plays once is no longer cut off when the objective ends: it plays to its end, into the objectives that follow, as sound objects do (a new objective sound does not cut it either; at most three play at once). A looping sound still stops with its objective. A finished sound is let go at once.
 - Actors getting into a car (objectives, followers, Legacy DYOM) are no longer left in the sitting pose on the road when the car moves off: once an actor has begun to open the door or climb in, the entry plays out and the actor is put in the seat, also in a car that is moving. If the car drives off while the door is opening, the actor goes straight into the seat without climbing in on the road.
+- Player sequence: a walk or jump during a cutscene no longer walks on the spot. The cutscene froze the player (and could park the host hidden at the camera); a cutscene with a sequence walk or jump playing or waiting now leaves the player free, and keeps the host where they are while any sequence step is due. A walk that begins in the middle of a cutscene lets the player go first.
+- Player sequence: the waypoints of its walks are drawn in the world in the editor (labelled "Player · Step n"), like the actors' sequence steps, and counted in the mission statistics.
 
 ### Tests
 
@@ -61,6 +64,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - player_sequence: steps at their objectives one after another, a walk that waits for the player's report or times out, a retry, a player in a vehicle, and the steps the player sequence refuses.
 - objective_audio: one-shot sounds play to their end, loops stop with their objective, the music volume and mute window apply, and the preview follows the volume field. legacy_vehicles: a Legacy cutscene keeps its milliseconds.
 - host_sync and follower_vehicles: an actor that has begun to get in ends up in the seat when the car moves off.
+- player_sequence: a sequence walk frees a frozen or parked host; a cutscene may only hold the player still for animations. help_menu: the player animation objective is left out.
 
 ## 0.9.8 - Legacy vehicles and mission fixes
 

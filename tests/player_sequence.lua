@@ -17,6 +17,8 @@ function setPedAnimation(p,block,anim)
 end
 function triggerClientEvent(p,name,_,data) sent[#sent+1]={p=p,name=name,data=data} end
 function getElementData() end
+function isElementFrozen(p) return p.frozen end
+function setElementFrozen(p,v) p.frozen=v end
 dofile("modules/options.lua")
 local D = DyomOptions
 
@@ -49,12 +51,18 @@ local function fire(ms)
     error("no timer of "..ms.." ms")
 end
 
+DyomCore.releaseCutsceneMotion=function(m) m.released=(m.released or 0)+1 end
+DyomCore.returnHost=function(m) m.hostPark=nil; m.returned=true end
 s.idx=1; PS.objective(s)
 assert(host.anim=="PED/wave","the first step of objective 1 plays at once")
+assert(PS.playing(s) and PS.moving(s),"a walk waits: a cutscene now must neither freeze nor park the host")
 assert(#sent==0,"the walk waits for the animation")
 s.idx=2; PS.objective(s)
 assert(host.anim=="PED/wave","objective 2 began: the animation still finishes")
+-- a cutscene froze the host and parked them at the camera meanwhile: the walk lets them go first
+host.frozen,s.hostPark=true,{}
 fire(2000)
+assert(s.returned and s.released and not host.frozen,"the host can move for the walk (no walking on the spot)")
 assert(host.anim==nil and sent[1].name=="dyom:playerRoute" and sent[1].data.sequence and sent[1].data.speed=="run",
     "then the walk of objective 1")
 assert(#timers==0,"a walk without a timeout has no timer")
@@ -70,6 +78,7 @@ fire(PS.JUMP_MS)
 assert(not PS.playing(s),"nothing more until objective 3")
 s.idx=3; PS.objective(s)
 assert(host.anim=="PED/point","objective 3: its animation")
+assert(PS.playing(s) and not PS.moving(s),"only an animation: a cutscene may hold the player still")
 
 -- a retry from objective 1: the steps play again, and the old animation's timer does nothing
 s.idx=1; PS.objective(s)

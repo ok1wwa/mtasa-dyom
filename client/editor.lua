@@ -86,7 +86,8 @@ DyomTextScale = textPercent(getPreference("textSize"))/100
 -- `name` is shown in the category list, `label` in the objectives table.
 local objectiveCategories = {
     {name="Original: Events",label="Events",types={checkpoint=true,collect=true,collectSet=true,countdown=true,cutscene=true,message=true,wait=true,changeEnvironment=true}},
-    {name="Original: Player",label="Player",types={teleport=true,stripWeapons=true,animation=true,money=true}},
+    -- (the player animation objective is left to DYOM Legacy missions: the Player tab's sequence does it here)
+    {name="Original: Player",label="Player",types={teleport=true,stripWeapons=true,money=true}},
     {name="Original: Actors",label="Actors",types={kill=true}},
     {name="Original: Vehicles",label="Vehicles",types={enter=true,destroy=true,deliver=true,warp=true}},
     {name="Original: Wanted",label="Police",types=DyomWanted.OBJECTIVE_TYPES},
@@ -107,7 +108,8 @@ local function objectiveCategory(kind)
     for _, category in ipairs(objectiveCategories) do
         if category.types[kind] then return category.label or category.name end
     end
-    return "Unknown"
+    -- an animation objective in a mission made before it was taken out of the list
+    return kind=="animation" and "Player" or "Unknown"
 end
 
 local function scaledControl(create,x,y,w,h,...)
@@ -849,6 +851,12 @@ function rebuildPreview()
         mapPoint(M.start,3,111,232,92,5)
         add(createMarker(M.start.x, M.start.y, M.start.z - 1, "cylinder", 1.5, 0, 255, 0, 120),M.start.int)
         previewPlayer = addPlayerPed(M.start,M.start.int)
+    end
+    -- the walks of the player's sequence (Player tab), drawn like the actors' steps
+    for j,step in ipairs(M.player and M.player.actions or {}) do
+        if step.kind=="move" then
+            addWaypointRoute(step,step.path,M.start and M.start.int or 0,("Player · Step %d"):format(j),false)
+        end
     end
     for i, p in ipairs(M.peds) do
         p=gui.actorPreview(p)
@@ -1962,6 +1970,13 @@ local function refreshStats()
                 totalPoints = totalPoints+count
                 routeLines[#routeLines+1] = ("Actor ID %d step %d: %d points · %d / %d chars"):format(id,stepIndex,count,#step.path,D.maxPath)
             end
+        end
+    end
+    for stepIndex,step in ipairs(M.player and M.player.actions or {}) do
+        if step.kind=="move" and step.path and step.path~="" then
+            local count = #(D.waypoints(step.path) or {})
+            totalPoints = totalPoints+count
+            routeLines[#routeLines+1] = ("Player step %d: %d points · %d / %d chars"):format(stepIndex,count,#step.path,D.maxPath)
         end
     end
     lines[#lines+1] = ("Waypoints in mission: %d"):format(totalPoints)

@@ -19,6 +19,20 @@ local function onFoot(p)
     return isElement(p) and not isPedDead(p) and not isPedInVehicle(p)
 end
 
+-- A walk or a jump needs a player who can move: a cutscene freezes the host (and may park them hidden at the
+-- camera); frozen, the player walked on the spot. The cutscene code asks PS.moving / PS.playing first; a step
+-- that begins during a cutscene lets the host go here.
+local function letMove(s)
+    if s.hostPark and DyomCore.returnHost then DyomCore.returnHost(s) end
+    if DyomCore.releaseCutsceneMotion then DyomCore.releaseCutsceneMotion(s) end
+    for _,p in ipairs(players(s)) do
+        if isElement(p) and isElementFrozen(p) and not getElementData(p,"dyom:parked")
+            and not getElementData(p,"dyom:incapacitated") and not (s.downed and s.downed[p]) then
+            setElementFrozen(p,false)
+        end
+    end
+end
+
 local nextStep
 
 -- ends the step that is playing (its time is up, the walk arrived or timed out) and starts the next one
@@ -53,12 +67,14 @@ nextStep = function(s,run)
         end
         DyomCore.after(s,ms,done)
     elseif step.kind == "jump" then
+        letMove(s)
         for _,p in ipairs(players(s)) do
             if onFoot(p) then triggerClientEvent(p,"dyom:playerJump",resourceRoot,step.forward and true or false) end
         end
         DyomCore.after(s,PS.JUMP_MS,done)
     else
         local points = D.waypoints(step.path or "")
+        letMove(s)
         run.walkers = {}
         tickets = tickets+1
         run.ticket = "sequence"..tickets
@@ -98,9 +114,21 @@ function PS.objective(s)
     if not run.step then nextStep(s,run) end
 end
 
+-- a step is playing or waiting (the host is filmed where they are, not parked at the camera)
 function PS.playing(s)
     local run = runs[s]
-    return run and run.step or nil
+    return run and (run.step or run.queue[1]) and true or false
+end
+
+-- a walk or jump is playing or waiting (the cutscene must not freeze the player)
+function PS.moving(s)
+    local run = runs[s]
+    if not run then return false end
+    if run.step and run.step.kind ~= "animation" then return true end
+    for _,step in ipairs(run.queue) do
+        if step.kind ~= "animation" then return true end
+    end
+    return false
 end
 
 -- the walk of a sequence step reached its last point (client/player_route.lua)

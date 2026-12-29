@@ -113,7 +113,8 @@ for _,page in ipairs(pages) do
     end
 end
 for kind in pairs(DyomEditorWorkflow.objectiveDescriptions) do
-    assert(seen[kind] or kind=="collect" or kind=="wait","objective missing from the help: "..kind)
+    -- (the player animation objective is only for DYOM Legacy missions now: it is not in the editor's lists)
+    assert(seen[kind] or kind=="collect" or kind=="wait" or kind=="animation","objective missing from the help: "..kind)
 end
 print("The help has a welcome tab with the Discord link and bug reporting, and every objective in two sentences or less.")
 

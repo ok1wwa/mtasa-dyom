@@ -3670,7 +3670,12 @@ function beginObjective(s)
             if s.failed then return end
         end
         -- a filmed walk must not freeze the player (also in the cutscenes after the one it started with)
-        if s.cinematicRoute or s.filmedWalk then releaseCutsceneMotion(s) else stopCutsceneMotion(s) end
+        -- (so must a walk or jump of the player's sequence: frozen, the player walked on the spot)
+        if s.cinematicRoute or s.filmedWalk or (DyomPlayerSequence and DyomPlayerSequence.moving(s)) then
+            releaseCutsceneMotion(s)
+        else
+            stopCutsceneMotion(s)
+        end
         hideGuests(s)
         local subject = D.cameraActorModes[o.mode] and s.peds[o.target] or nil
         -- the other players wait (hidden) at the camera, so their game loads the filmed area
@@ -3687,7 +3692,8 @@ function beginObjective(s)
         if spot then
             parkGuestsAtCamera(s,spot[1],spot[2],spot[3],spot[4])
             -- the host films itself or walks a filmed route: it stays; otherwise it waits at the camera too
-            if not playerShot and not s.cinematicRoute and not s.filmedWalk and not (s.glue and s.glue.player == p) then
+            if not playerShot and not s.cinematicRoute and not s.filmedWalk and not (s.glue and s.glue.player == p)
+                and not (DyomPlayerSequence and DyomPlayerSequence.playing(s)) then
                 loadFirst = parkHostAtCamera(s,spot[1],spot[2],spot[3],spot[4])
             end
         end
@@ -5867,6 +5873,8 @@ setTimer(function()
 end,1000,0)
 
 DyomCore.nextDim = nextDim
+DyomCore.releaseCutsceneMotion = releaseCutsceneMotion
+DyomCore.returnHost = returnHost
 DyomCore.canManageLibrary = canManageLibrary
 function DyomCore.legacyLobbyOpen(key)
     for _,lobby in pairs(lobbies) do
