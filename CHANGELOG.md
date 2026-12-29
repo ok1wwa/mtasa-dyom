@@ -37,6 +37,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Actor window: Combat and Behaviour are one section, patrol options have their own "Patrol settings" section, the skin is below the name, Spawn at / Hide after are above Must survive, and Drop weapon and the random skin and weapon are at the end of General. The dialogue box is marked optional.
 - Vehicle window: "Vehicle route" and "Train route" are always both there, one below the other. The one that does not fit the chosen vehicle is grey.
 - F9 help: a new window with a list of topics, headings, and names and descriptions in two columns, in larger letters that follow the screen size and the text size setting.
+- Classic menu: Edit Actor, Edit Car, pickups, objects and long objectives open on a short list of groups, with the options inside each. The groups are the ones of the normal editor, option names are shorter, and 0 is shown as what it means (mission start, never, none). Settings is grouped the same way.
 
 ### Fixed
 

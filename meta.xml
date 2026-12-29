@@ -156,6 +156,7 @@
  <script src="client/mission_package_editor.lua" type="client" />
  <script src="client/mission_links.lua" type="client" />
  <script src="client/inspector.lua" type="client" />
+ <script src="client/classic_groups.lua" type="client" />
  <script src="client/classic_menu.lua" type="client" />
  <script src="client/objects_editor.lua" type="client" />
  <script src="client/editor_player_panel.lua" type="client" />

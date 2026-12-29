@@ -46,6 +46,7 @@ local groups = {
     {name="Train route",keys={"trainMode","trainSpeed","trainDirection","trainAttach","trainRideLoop"},
         actions={"Record train ride","Clear ride"},callbacks={"trainRecord","trainClear"}},
 }
+DyomVehiclePanel.groups = groups    -- the classic menu uses the same ones (client/classic_groups.lua)
 function DyomVehiclePanel.create(parent,scale,options)
     local pane=guiCreateScrollPane((options.x or 11)*scale,31*scale,376*scale,392*scale,false,parent)
     local panel={pane=pane,fields={},groups={},dirty=false,loading=false}

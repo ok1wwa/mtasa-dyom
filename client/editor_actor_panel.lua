@@ -78,6 +78,8 @@ local groups = {
     {name="Dialogue box (optional)", keys={"flavourText","flavourRadius","flavourUntil"}},
 }
 
+DyomActorPanel.groups = groups      -- the classic menu uses the same ones (client/classic_groups.lua)
+
 function DyomActorPanel.create(parent,scale,options)
     local pane = guiCreateScrollPane(11*scale,31*scale,376*scale,392*scale,false,parent)
     local panel = {pane=pane,fields={},loading=false,dirty=false,actor=nil,groups={}}

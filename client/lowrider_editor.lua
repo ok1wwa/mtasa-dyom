@@ -224,7 +224,8 @@ function E.actions(draft, vehicles, tools)
         tools.changed()
         return true, nil, function() tools.reopen() end
     end}
-    return {label = count > 0 and "Make new moves from the song" or "Make the moves from the song", run = tool("listen"), more = more}
+    return {label = count > 0 and "Make new moves from the song" or "Make the moves from the song", run = tool("listen"), more = more,
+        menu = "Moves and car spots"}
 end
 
 -- the editor closes or a mission starts: nothing keeps playing

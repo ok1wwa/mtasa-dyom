@@ -139,6 +139,9 @@ DyomEditorApi = {
     guides=function() return true end,
 }
 
+dofile("client/editor_actor_panel.lua")
+dofile("client/editor_vehicle_panel.lua")
+dofile("client/classic_groups.lua")
 dofile("client/classic_menu.lua")
 Menu = DyomClassicMenu
 
@@ -162,6 +165,17 @@ local function has(text) return texts():find(text,1,true) ~= nil end
 local function current()
     for _,entry in ipairs(render()) do if entry.color == tocolor(196,216,255) then return entry.text end end
 end
+-- select the item that begins with this text
+local function select(text)
+    key("home")
+    for _ = 1,60 do
+        if (current() or ""):sub(1,#text) == text then return end
+        key("arrow_d")
+    end
+    error("Not on this page: "..text)
+end
+-- the same, and choose it
+local function choose(text) select(text); key("space") end
 local function lastCall() return calls[#calls] and calls[#calls][1] end
 
 -- main menu, keyboard only
@@ -182,32 +196,31 @@ key("f") -- back to the main menu
 
 -- Settings: the classic list, values with LEFT / RIGHT
 key("arrow_d"); key("space")
-assert(has("Mission Name: Test") and has("Intro Text") and has("Time Limit: 10:00") and has("Timed Mission: Off")
-    and has("Time Of Day: 12:00") and has("Weather"))
-assert(has("Riot Mode"))
-key("arrow_d"); key("arrow_d"); key("arrow_d") -- Timed Mission
+assert(has("Mission Name: Test") and has("Intro Text") and has("Timer >") and has("Time and Weather >")
+    and has("Reward and Endings >") and has("Combat and Riot >") and has("Waypoint Guides"))
+assert(not has("Menu Style") and not has("Text Size") and not has("Compact HUD") and not has("Field of view"))
+choose("Timer")
+assert(has("Timed Mission: Off") and has("Time Limit: 10:00") and not has("Mission Name"))
 key("arrow_r"); assert(M.timerMode == "countdown")
-key("arrow_d"); assert(has("Show mission time on completion: Off"))
+select("Show mission time"); assert(has("Show mission time on completion: Off"))
 key("space"); assert(M.showMissionTime and has("Show mission time on completion: On"))
 key("arrow_l"); assert(not M.showMissionTime and M.timerMode=="countdown")
-key("arrow_d"); key("arrow_r"); assert(M.hour == 13)
-key("end")
-key("arrow_u")
-key("space"); assert(M.riotMode and has("Riot Mode: On"))
-key("space"); assert(not M.riotMode)
-key("arrow_u")
-assert(has("Snow Mode: Off"))
-assert(has("Melee attackers: Auto (2-5)"))
-key("arrow_r"); assert(M.meleeLimit==1)
-key("arrow_u"); key("space"); assert(M.combatMode=="Classic")
-key("arrow_u")
+key("f"); assert((current() or ""):find("^Timer"),"back on the group it came from")
+choose("Time and Weather")
+assert(has("Time Of Day: 12:00") and has("Weather"))
+key("arrow_r"); assert(M.hour == 13)
+select("Snow Mode")
 key("arrow_r"); assert(M.snowMode=="enabled" and has("Snow Mode: On"))
 key("space"); assert(M.snowMode=="default" and has("Snow Mode: Off"))
-key("end")
-assert(has("Waypoint Guides") and not has("Menu Style") and not has("Text Size"))
-assert(not has("Compact HUD") and not has("Field of view"))
-key("home")
-for i=1,8 do key("arrow_d") end
+key("f"); choose("Combat and Riot")
+key("space"); assert(M.combatMode=="Classic")
+select("Melee attackers"); assert(has("Melee attackers: Auto (2-5)"))
+key("arrow_r"); assert(M.meleeLimit==1)
+select("Riot Mode")
+key("space"); assert(M.riotMode and has("Riot Mode: On"))
+key("space"); assert(not M.riotMode)
+key("f"); choose("Reward and Endings")
+key("arrow_d")
 for _,field in ipairs({"passedText","failedText"}) do
     key("space")
     for c in ("Test~n~line"):gmatch(".") do emit("onClientCharacter",c) end
@@ -215,6 +228,7 @@ for _,field in ipairs({"passedText","failedText"}) do
     assert(M[field]=="Test\nline")
     key("arrow_d")
 end
+key("f")
 -- typing the mission name
 key("home"); key("space"); assert(inputEnabled)
 for c in ("Ryder"):gmatch(".") do emit("onClientCharacter",c) end
@@ -269,35 +283,43 @@ Menu.openForm("Actor ID 1",fields,row,function(values) applied = values end,nil,
     {label="Action queue",run=function() return true end},nil,nil,
     {catalogue={title="Actor skins",kind="ped",rows=DyomAssetPreview.skins}})
 assert(Menu.formOpen() and has("Actor ID 1"))
--- walk through the whole form
-local seen = {}
-for _ = 1,80 do seen[#seen+1] = texts(); key("arrow_d") end
-seen = table.concat(seen,"|")
-assert(seen:find("Apply Changes",1,true) and seen:find("Action queue",1,true) and seen:find("Animation: none",1,true))
-assert(not seen:find("Patrol waypoints:",1,true),"raw waypoint strings are not listed")
-assert(seen:find("Group: Enemy1",1,true) and seen:find("Seat: 0 - ",1,true) == nil)
-key("home")
--- find "Health" and raise it
-for _ = 1,60 do
-    if (current() or ""):find("^Health") then break end
-    key("arrow_d")
+-- groups to choose from, the options inside
+local rootTexts = texts()
+for _,name in ipairs({"General >","Combat and behaviour >","Patrol settings >","Vehicle settings >","Animation >",
+    "Dialogue box (optional) >","Position and rotation >","Action queue","Apply Changes","Cancel"}) do
+    assert(rootTexts:find(name,1,true),name)
 end
+assert(not rootTexts:find("Health",1,true) and not rootTexts:find("...",1,true),"the form's page is short")
+local function walk(group)
+    choose(group)
+    local seen = {}
+    for _ = 1,40 do seen[#seen+1] = texts(); key("arrow_d") end
+    key("f")
+    return table.concat(seen,"|")
+end
+assert(walk("Animation"):find("Animation: none",1,true))
+assert(not walk("Patrol settings"):find("Patrol waypoints:",1,true),"raw waypoint strings are not listed")
+local seen = walk("General")
+assert(seen:find("Group: Enemy1",1,true) and seen:find("Spawn at objective: mission start",1,true)
+    and seen:find("Hide after objective: never",1,true) and seen:find("Back",1,true))
+assert(walk("Vehicle settings"):find("Seat: Driver",1,true))
+assert(Menu.formOpen() and not cancelledForm,"leaving a group does not cancel the form")
+choose("General"); select("Health")
 key("arrow_r")
 assert(has("Health: 101"))
-key("end"); key("arrow_u"); key("space") -- Apply Changes
+choose("Back")
+choose("Apply Changes")
 assert(applied and applied.health == 101 and applied.group == "enemy1" and applied.weapon == 22)
+assert(applied.combatStyle and applied.x and applied.flavourRadius,"every group is applied")
 assert(not Menu.formOpen() and not cancelledForm)
 Menu.openForm("Driver",fields,row,function(values) applied=values end)
-for _=1,#fields do
-    if (current() or ""):find("^Driver AI") then break end
-    key("arrow_d")
-end
+choose("Vehicle settings"); select("Driver AI")
 key("arrow_r"); key("arrow_d")
 assert(current():find("^Follow distance"))
 key("arrow_r"); key("space")
 for c in ("9,75"):gmatch(".") do emit("onClientCharacter",c) end
 key("enter")
-key("end"); key("arrow_u"); key("space")
+key("f"); choose("Apply Changes")
 assert(applied.driveMode=="follow player" and applied.followDistance==9.75)
 Menu.openForm("Actor ID 1",fields,row,function() end,nil,function() cancelledForm = true end)
 key("f"); assert(cancelledForm and not Menu.formOpen(),"F cancels a form")
@@ -323,11 +345,11 @@ assert(seconds==6 and cancelledForm and not Menu.formOpen())
 -- The classic menu also locks easing until a linear shot is selected.
 for _,mode in ipairs({"static","linear"}) do
     Menu.openForm("Cutscene",D.inspector("cutscene"),{type="cutscene",mode=mode},function(values) applied=values end)
-    for _=1,20 do
-        if (current() or ""):find("^Ease in") then break end
-        key("arrow_d")
-    end
+    choose("Camera settings")
+    -- a locked option is grey: go to it by its place
+    if mode=="linear" then select("Ease in") else key("arrow_d"); key("arrow_d"); assert(not current() and has("Ease in")) end
     key("arrow_r")
+    key("f")
     key("end"); key("arrow_u"); key("space")
     assert(applied.mode==mode and applied.smooth==(mode=="static"))
 end
@@ -342,7 +364,7 @@ assert(has("Animation: PED / IDLE_CHAT"))
 Menu.closeForms()
 
 Menu.openForm("Objective",D.inspector("warp"),{},function(values) applied = values end)
-for _=1,5 do key("arrow_d") end
+select("Player")
 assert(current()=="Player: Team (host first)")
 key("arrow_r")
 assert(current()=="Player: 1 (host / solo)")
@@ -582,6 +604,41 @@ for _,size in ipairs({{800,600},{1280,720},{2560,1440}}) do
         for _ = 1,i-1 do key("arrow_d") end
         key("space")
         render()
+    end
+end
+-- every option of every form is on exactly one page, and no form is longer than a screen
+do
+    for _,name in ipairs({"wanted","traffic","objects","lowrider"}) do dofile("modules/"..name..".lua") end
+    dofile("vehicles/vehicle_trunk.lua")
+    local G,O = DyomClassicGroups,DyomObjects
+    local forms = {peds=D.peds,vehicles=D.vehicles,pickups=D.pickups,player=D.player}
+    for _,row in ipairs(D.types) do forms[row[1]] = D.inspector(row[1]) end
+    local objectForm,effect = {},{}
+    for _,field in ipairs(O.inspectorFields) do objectForm[#objectForm+1] = field end
+    for _,field in ipairs(O.MOVE_FIELDS) do objectForm[#objectForm+1] = setmetatable({key="mv_"..field.key},{__index=field}) end
+    for _,field in ipairs(O.EFFECT_FIELDS) do effect[#effect+1] = setmetatable({key="fx_"..field.key},{__index=field}) end
+    forms.objects,forms.effect = objectForm,effect
+    for name,list in pairs(forms) do
+        local shown,places = {},{}
+        for _,field in ipairs(list) do if not field.hidden and not ({patrolPath=1,drivePath=1,path=1})[field.key] then shown[#shown+1] = field end end
+        local root,groups = G.arrange(shown)
+        assert(#root+#groups <= 14,name.." has a long page: "..#root+#groups)
+        local function add(keys) for _,key in ipairs(keys) do assert(not places[key],name.." twice: "..key); places[key] = true end end
+        add(root)
+        for _,group in ipairs(groups) do
+            assert(#group.keys > 0 and #group.keys <= 19,name..": "..group.name)
+            assert(group.name ~= "Other options",name.." has options without a group: "..table.concat(group.keys," "))
+            add(group.keys)
+        end
+        for _,field in ipairs(shown) do assert(places[field.key],name.." lost: "..field.key) end
+    end
+    -- a train has a train route, a car a vehicle route
+    local _,groups = G.arrange(D.vehicles)
+    for _,group in ipairs(groups) do
+        if group.name == "Train route" then
+            assert(group.disabled({model=411}) and not group.disabled({model=537}))
+            assert(group.unavailable("trainSpeed",{model=569}) and not group.unavailable("trainAttach",{model=569}))
+        elseif group.name == "Vehicle route" then assert(group.disabled({model=537}) and not group.disabled({model=411})) end
     end
 end
 print("Classic menu pages, keys, forms, equipment, action queue, files and mouse passed.")

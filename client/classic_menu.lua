@@ -444,6 +444,7 @@ end
 
 local function showNumber(field,value)
     value = tonumber(value) or 0
+    if value == 0 and field.zero then return field.zero end
     if field.key == "seat" then return value == 0 and "Driver" or ("Passenger "..value) end
     if field.key == "walk" then return ("%s (%d)"):format(walkNames[value] or "?",value) end
     local text = number(value)
@@ -720,7 +721,7 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
                 end
                 if value == nil then
                     toast("Check "..tostring(field.label)..".")
-                    entry.focus = key
+                    entry.show(key)
                     return nil
                 end
                 result[key] = value
@@ -743,38 +744,93 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
             if onClose then finish(onClose) end
         end)
     end
-    local items,keys,checkpointButtons = {},{},{}
-    for _,field in ipairs(shown) do
-        if field.checkpoint then
-            checkpointButtons[field.key]=#items+1
-            items[#items+1]=link("Set checkpoint "..field.checkpoint.." here",function()
-                local x,y,z=getElementPosition(localPlayer)
-                for key,value in pairs({x=x,y=y,z=z,interior=getElementInterior(localPlayer)}) do
-                    setValue(fieldsByKey[key..field.checkpoint],value)
-                end
-            end)
+    -- The form's own page lists its groups (client/classic_groups.lua); each opens a page with its options. A
+    -- part is one such page: its items, and which of them edits which field.
+    local root,groups = DyomClassicGroups.arrange(shown)
+    local function makePart(keyList,group)
+        local part = {items={},keys={},checkpoints={},group=group}
+        local items = part.items
+        for _,key in ipairs(keyList) do
+            local original = fieldsByKey[key]
+            local field = DyomClassicGroups.field(original,group ~= nil)
+            if field.checkpoint then
+                part.checkpoints[key]=#items+1
+                items[#items+1]=link("Set checkpoint "..field.checkpoint.." here",function()
+                    local x,y,z=getElementPosition(localPlayer)
+                    for axis,value in pairs({x=x,y=y,z=z,interior=getElementInterior(localPlayer)}) do
+                        setValue(fieldsByKey[axis..field.checkpoint],value)
+                    end
+                end)
+            end
+            if key=="image" then
+                items[#items+1]=link("Mission images",function()
+                    DyomMissionPackageEditor.images(function(value) setValue(original,value) end,nil,draft.image)
+                end)
+            end
+            local heading = group and group.headings and group.headings[key] or not group and field.section
+            if heading and #items > 0 then items[#items+1] = separator(heading) end
+            local item
+            if key == "block" and fieldsByKey.anim then item = animationItem(draft,setValue,fieldsByKey)
+            elseif key == "anim" and fieldsByKey.block then item = nil
+            elseif key == "clothes" then item = clothesItem(original,draft,setValue)
+            else item = fieldItem(field,draft,setValue,catalogue,pickup) end
+            if item then
+                items[#items+1] = item
+                part.keys[#items] = key
+            end
         end
-        if field.key=="image" then
-            items[#items+1]=link("Mission images",function()
-                DyomMissionPackageEditor.images(function(value) setValue(field,value) end,nil,draft.image)
-            end)
+        return part
+    end
+    local function refreshPart(part)
+        for index,key in pairs(part.keys) do
+            local field,item=fieldsByKey[key],part.items[index]
+            local group=part.group
+            if key=="clothes" and fieldsByKey.model then
+                item.disabled=draft.model~=0 or not not draft.customModel
+            end
+            if field.enabledBy then
+                item.disabled=draft[field.enabledBy]~=field.enabledValue
+                if part.checkpoints[key] then part.items[part.checkpoints[key]].disabled=item.disabled end
+            elseif group and group.unavailable then item.disabled=group.unavailable(key,draft)
+            elseif key=="trailerAttach" and D.trailerTows then item.disabled=not D.trailerTows[draft.model] end
+            local modes = row.type=="cutscene" and D.cameraFieldModes[key]
+            if modes then item.disabled = not modes[draft.mode] end
         end
-        if field.section then items[#items+1] = separator(field.section) end
-        local item
-        if field.key == "block" and fieldsByKey.anim then item = animationItem(draft,setValue,fieldsByKey)
-        elseif field.key == "anim" and fieldsByKey.block then item = nil
-        elseif field.key == "clothes" then item = clothesItem(field,draft,setValue)
-        else item = fieldItem(field,draft,setValue,catalogue,pickup) end
-        if item then
-            items[#items+1] = item
-            keys[#items] = field.key
-        end
+    end
+    local main = makePart(root)
+    local items = main.items
+    local routePart
+    local function openPart(part,index)
+        local page = push(function()
+            refreshPart(part)
+            return {title="Edit",header=title..": "..part.group.name,items=part.items,info=part.group.info,wide=true}
+        end)
+        if index then page.index = index end
+    end
+    if #groups > 0 and #items > 0 then items[#items+1] = separator("More options") end
+    local parts = {main}
+    for _,group in ipairs(groups) do
+        local part = makePart(group.keys,group)
+        parts[#parts+1] = part
+        if group.route then routePart = part end
+        part.link = link(group.name.." >",function() openPart(part) end)
+        items[#items+1] = part.link
     end
     items[#items+1] = separator("")
     if extra then
-        items[#items+1] = action(extra.label,extra.run)
-        if extra.second then items[#items+1] = action(extra.second.label,extra.second.run) end
-        for _,entry in ipairs(extra.more or {}) do items[#items+1] = action(entry.label,entry.run) end
+        local actions = {action(extra.label,extra.run)}
+        if extra.second then actions[#actions+1] = action(extra.second.label,extra.second.run) end
+        for _,more in ipairs(extra.more or {}) do actions[#actions+1] = action(more.label,more.run) end
+        if #actions > 3 then
+            local name = extra.menu or "More actions"
+            actions[#actions+1] = separator("")
+            actions[#actions+1] = link("Back",function() pop() end)
+            items[#items+1] = link(name.." >",function()
+                push(function() return {title="Edit",header=title..": "..name,items=actions,wide=true} end)
+            end)
+        else
+            for _,item in ipairs(actions) do items[#items+1] = item end
+        end
     end
     if onMove then
         items[#items+1] = link("Move Vehicle",function()
@@ -794,12 +850,15 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
         end)
     end
     if hasCarrec and DyomCarrec and dyomStartVehicleRecord and not extra then
-        items[#items+1] = link("Record Route",function()
+        -- with the route's own options, when they have a page
+        local list = routePart and routePart.items or items
+        if routePart then list[#list+1] = separator("Recording") end
+        list[#list+1] = link("Record Route",function()
             local values = collect()
             if values then dyomInspectorRecordRoute(title,row,values,isRouteObj,onApply,toast) end
         end)
-        items[#items+1] = link("Ghost Preview",function() dyomGhostToggle() end)
-        items[#items+1] = link("Clear Recorded Route",function()
+        list[#list+1] = link("Ghost Preview",function() dyomGhostToggle() end)
+        list[#list+1] = link("Clear Recorded Route",function()
             clearRoute = true
             toast("Apply changes to clear the route.")
         end)
@@ -820,6 +879,12 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
         finish(onClose)
     end)
     items[#items+1] = link("Cancel",function() remove(entry,true) end)
+    for _,part in ipairs(parts) do
+        if part.group then
+            part.items[#part.items+1] = separator("")
+            part.items[#part.items+1] = link("Back",function() pop() end)
+        end
+    end
     local info
     if fieldsByKey.skin then info={"SPACE on Player skin opens the catalogue. LEFT resets it to Unchanged."} end
     if hasCarrec and DyomCarrec and type(row.routeRec) == "string" and row.routeRec ~= "" then
@@ -830,24 +895,25 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
         end
     end
     entry = push(function()
-        for index,key in pairs(keys) do
-            local field=fieldsByKey[key]
-            if key=="clothes" and fieldsByKey.model then
-                items[index].disabled=draft.model~=0 or not not draft.customModel
-            end
-            if field.enabledBy then
-                items[index].disabled=draft[field.enabledBy]~=field.enabledValue
-                if checkpointButtons[key] then items[checkpointButtons[key]].disabled=items[index].disabled end
-            end
-            local modes = row.type=="cutscene" and D.cameraFieldModes[key]
-            if modes then items[index].disabled = not modes[draft.mode] end
-        end
-        if entry.focus then
-            for index,key in pairs(keys) do if key == entry.focus then entry.index = index end end
-            entry.focus = nil
+        refreshPart(main)
+        for _,part in ipairs(parts) do
+            if part.group and part.group.disabled then part.link.disabled = part.group.disabled(draft) and true or false end
         end
         return {title="Edit",header=title,items=items,info=not clearRoute and info or nil,wide=true}
     end,{form=true,cancel=onCancel})
+    -- goes to a field that needs correcting, on whichever page it is
+    function entry.show(wanted)
+        while #stack > 1 and stack[#stack] ~= entry do table.remove(stack) end
+        invalidate()
+        for _,part in ipairs(parts) do
+            for index,key in pairs(part.keys) do
+                if key == wanted then
+                    if part.group then openPart(part,index) else entry.index = index end
+                    return
+                end
+            end
+        end
+    end
 end
 
 -- dyomOpenEquipment: armour and one weapon for each weapon slot
@@ -1113,6 +1179,11 @@ function pages.settings()
             set(key)(value)
         end,D.endingText.length+4)
     end
+    local function group(name,items,info)
+        return link(name.." >",function()
+            push(function() return {title="Settings",header=name,items=items,info=info} end)
+        end)
+    end
     local items = {
         textItem("Mission Name",function() return mission().name end,function(text)
             if text:find("%c") or #text > 32 then return false,"Use up to 32 characters." end
@@ -1123,35 +1194,43 @@ function pages.settings()
             if not value then return false,"Use plain text." end
             set("description")(value)
         end,D.description.length),
-        numberItem("Time Limit",function() return mission().timerSeconds or 600 end,
-            function(value) set("timerSeconds")(math.floor(value)) end,5,86400,30,function(value)
-                return ("%d:%02d"):format(math.floor(value/60),value%60)
+        separator(""),
+        group("Timer",{
+            cycleItem("Timed Mission",timerModes,function() return mission().timerMode or "off" end,set("timerMode"),
+                function(value) return timerNames[value] or value end),
+            numberItem("Time Limit",function() return mission().timerSeconds or 600 end,
+                function(value) set("timerSeconds")(math.floor(value)) end,5,86400,30,function(value)
+                    return ("%d:%02d"):format(math.floor(value/60),value%60)
+                end),
+            toggleItem("Show mission time on completion",function() return mission().showMissionTime end,set("showMissionTime")),
+        }),
+        group("Time and Weather",{
+            numberItem("Time Of Day",function() return mission().hour or 12 end,function(value)
+                set("hour")(math.floor(value)%24)
+            end,0,23,1,function(value)
+                return ("%02d:%02d"):format(value,tonumber(mission().player.minute) or 0)
             end),
-        cycleItem("Timed Mission",timerModes,function() return mission().timerMode or "off" end,set("timerMode"),
-            function(value) return timerNames[value] or value end),
-        toggleItem("Show mission time on completion",function() return mission().showMissionTime end,set("showMissionTime")),
-        numberItem("Time Of Day",function() return mission().hour or 12 end,function(value)
-            set("hour")(math.floor(value)%24)
-        end,0,23,1,function(value)
-            return ("%02d:%02d"):format(value,tonumber(mission().player.minute) or 0)
-        end),
-        cycleItem("Weather",weatherIds,function() return mission().weather or 0 end,set("weather"),
-            function(value) return D.weatherNames[value+1] or tostring(value) end),
-        numberItem("Reward",function() return mission().reward or 0 end,
-            function(value) set("reward")(math.floor(value)) end,0,1000000,100,function(value) return "$"..value end),
-        ending("Mission Passed","passedText"),
-        ending("Mission Failed","failedText"),
+            cycleItem("Weather",weatherIds,function() return mission().weather or 0 end,set("weather"),
+                function(value) return D.weatherNames[value+1] or tostring(value) end),
+            toggleItem("Snow Mode",function() return D.snowEnabled(mission().snowMode) end,
+                function(on) a.setMission({snowMode=on and "enabled" or "default"}) end),
+        }),
+        group("Reward and Endings",{
+            numberItem("Reward",function() return mission().reward or 0 end,
+                function(value) set("reward")(math.floor(value)) end,0,1000000,100,function(value) return "$"..value end),
+            ending("Mission Passed","passedText"),
+            ending("Mission Failed","failedText"),
+        },{"~n~ for a new line (3 max), #RRGGBB for colour."}),
+        group("Combat and Riot",{
+            cycleItem("Combat",D.combatModes,function() return mission().combatMode or "Enhanced" end,set("combatMode")),
+            cycleItem("Melee attackers",D.meleeLimits,function() return mission().meleeLimit or 0 end,set("meleeLimit"),D.meleeLabel),
+            toggleItem("Riot Mode",function() return mission().riotMode end,set("riotMode")),
+        },{"Minimum / maximum wanted level: use a Set Wanted Level objective."}),
         link("Mission Audio",function() a.missionAudio() end),
-        toggleItem("Snow Mode",function() return D.snowEnabled(mission().snowMode) end,
-            function(on) a.setMission({snowMode=on and "enabled" or "default"}) end),
-        cycleItem("Combat",D.combatModes,function() return mission().combatMode or "Enhanced" end,set("combatMode")),
-        cycleItem("Melee attackers",D.meleeLimits,function() return mission().meleeLimit or 0 end,set("meleeLimit"),D.meleeLabel),
-        toggleItem("Riot Mode",function() return mission().riotMode end,set("riotMode")),
         separator("Editor"),
         toggleItem("Waypoint Guides",function() return a.guides() end,function(value) a.guides(value) end),
     }
-    return {title="Settings",header="Settings",items=items,
-        info={"Endings: ~n~ for a new line (3 max), #RRGGBB for colour.","Minimum / maximum wanted level: use a Set Wanted Level objective."}}
+    return {title="Settings",header="Settings",items=items}
 end
 
 function pages.player()
