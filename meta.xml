@@ -214,6 +214,7 @@
  <script src="client/music.lua" type="client" />
  <script src="client/lowrider.lua" type="client" />
  <script src="client/lowrider_editor.lua" type="client" />
+ <script src="client/editor_coop.lua" type="client" />
  <script src="client/phone.lua" type="client" />
  <file src="client/ui/gif.html" />
  <script src="client/pictures.lua" type="client" />

@@ -373,6 +373,8 @@ local function cleanMission(m,legacyLimits)
     if not ok then return nil,err end
     ok, err = D.apply(D.equipment,pl,c.player)
     if not ok then return nil,err end
+    c.player.coopPlayers = DyomCoopPlayers.clean(c.player.coopPlayers,function(id) return validPed[id] end)
+    if not c.player.coopPlayers then return nil,"Invalid co-op starting points. Set them again." end
     c.player.actions, err = D.readActorActions(pl.actions,D.playerActionFields)
     if not c.player.actions then return nil,"Player sequence. "..err end
     local equipment = D.equipmentWeapons(c.player.weapons)
@@ -506,6 +508,11 @@ local function cleanMission(m,legacyLimits)
             row.customModel = D.assetName(o.customModel)
             if not row.customModel then return nil,("Objective #%d. Invalid player skin."):format(i) end
             row.skin = 7
+        end
+        if row.type == "teleport" then
+            row.coopPlayers = DyomCoopPlayers.clean(row.coopPlayers,function(id) return validPed[id] end)
+            if not row.coopPlayers then return nil,("Objective #%d. Invalid co-op players. Set them again."):format(i) end
+            if row.coopPlayers == "" then row.coopPlayers = nil end
         elseif row.type == "picture" then
             local image,imageError = D.pictureUrl(row.image)
             if not image then return nil,("Objective #%d. %s"):format(i,imageError) end
@@ -3456,12 +3463,16 @@ function beginObjective(s)
         end
         after(s,100,function() advance(p) end,s.objTimers)
     elseif kind == "teleport" then
+        -- co-op players with a place or a skin of their own (DyomCoopPlayers in modules/options.lua), by player number
+        local team = DyomCoopPlayers.read(o.coopPlayers) or {}
         -- Only spread the team outdoors. Interior spawn points can be right beside a wall.
-        local function spot(i)
-            if i == 0 or interior ~= 0 then return o.x,o.y,o.z end
+        local function spot(number)
+            local own,i = team[number],number-1
+            if own and own.x then return own.x,own.y,own.z,own.rot,own.interior end
+            if i == 0 or interior ~= 0 then return o.x,o.y,o.z,o.rot,interior end
             local r = math.rad(o.rot)
             local d = 1.4*math.ceil(i/2)*((i % 2 == 1) and 1 or -1)   -- right of the facing, then left
-            return o.x+math.cos(r)*d,o.y+math.sin(r)*d,o.z
+            return o.x+math.cos(r)*d,o.y+math.sin(r)*d,o.z,o.rot,interior
         end
         local function place(player,i)
             if not isElement(player) then return end
@@ -3470,35 +3481,43 @@ function beginObjective(s)
             if isElementAttached(player) then detachElements(player) end
             if isPedInVehicle(player) then removePedFromVehicle(player) end
             if s.lastSeen then s.lastSeen[player] = nil end
-            local x,y,z = spot(i)
+            local x,y,z,rot,interior = spot(i)
             local doorway = s.legacy and getElementInterior(player) ~= interior
             setElementInterior(player,interior,x,y,z)
             setElementPosition(player,x,y,z,true)
-            setElementRotation(player,0,0,o.rot,"default",true)
+            setElementRotation(player,0,0,rot,"default",true)
             if doorway then
                 setElementVelocity(player,0,0,0)
                 triggerClientEvent(player,"dyom:doorLanding",resourceRoot,x,y,z,interior,s.dim)
             end
         end
         local function placeAll()
-            place(p,0)
-            for i,guest in ipairs(s.members or {}) do place(guest,i) end
+            place(p,1)
+            for i,guest in ipairs(s.members or {}) do place(guest,s.playerNumbers[guest] or i+1) end
         end
         after(s,150,function()
             if not isCurrent(s,o) then return end
             placeAll()
             -- Keep the same choice format as lobby skins for retries and late rejoins.
             local changeSkin = (o.skin or -1) >= 0
-            if changeSkin then s.teleportSkin = o.customModel and {customModel=o.customModel} or o.skin end
+            if changeSkin then s.teleportSkin,s.teleportSkins = o.customModel and {customModel=o.customModel} or o.skin,{} end
+            for number,own in pairs(team) do
+                if own.skin then
+                    s.teleportSkins = s.teleportSkins or {}
+                    s.teleportSkins[number] = DyomCoopPlayers.pick(own)
+                end
+            end
             -- DYOM's teleport also hands out a weapon and sets the health, for every player here
             eachParticipant(s,function(player)
                 if not isElement(player) or isPedDead(player) then return end
-                if changeSkin then
-                    if getElementModel(player) ~= o.skin then
-                        setElementModel(player,o.skin)
-                        if o.skin==0 then dressPlayer(s,player) end
+                local own = team[s.playerNumbers[player]]
+                local look = own and own.skin and own or changeSkin and o
+                if look then
+                    if getElementModel(player) ~= look.skin then
+                        setElementModel(player,look.skin)
+                        if look.skin==0 then dressPlayer(s,player) end
                     end
-                    DyomData.set(player,"dyom:missionModel",o.customModel and {s.dim,o.customModel,o.skin} or nil)
+                    DyomData.set(player,"dyom:missionModel",look.customModel and {s.dim,look.customModel,look.skin} or nil)
                 end
                 if (o.teleportWeapon or 0) > 0 then giveWeapon(player,o.teleportWeapon,o.teleportAmmo or 100,true) end
                 if (o.teleportHealth or 0) > 0 then setStartHealth(player,o.teleportHealth) end
@@ -3511,10 +3530,11 @@ function beginObjective(s)
                 for i,guest in ipairs(s.members or {}) do
                     if isElement(guest) and activeMember(s,guest) and not isPedInVehicle(guest)
                         and not isElementAttached(guest) and not s.hidden[guest] then
-                        local x,y,z = spot(i)
+                        local number = s.playerNumbers[guest] or i+1
+                        local x,y,z,_,interior = spot(number)
                         local gx,gy,gz = getElementPosition(guest)
                         if getElementInterior(guest) ~= interior or getDistanceBetweenPoints3D(x,y,z,gx,gy,gz) > 6 then
-                            place(guest,i)
+                            place(guest,number)
                         end
                     end
                 end
@@ -3970,7 +3990,7 @@ end
 captureRetryPoint = function(s,o)
     local now = getTickCount()
     local point = {name=o.retryName ~= "" and o.retryName or ("Objective %d"):format(s.idx),
-        index=s.idx,teleportSkin=s.teleportSkin,moneyNet=s.moneyNet,personalPickups=s.personalPickups,players={},vehicles={},peds={},pickups={},items={},collected={},env=copyFields(s.env),
+        index=s.idx,teleportSkin=s.teleportSkin,teleportSkins=s.teleportSkins and copyFields(s.teleportSkins),moneyNet=s.moneyNet,personalPickups=s.personalPickups,players={},vehicles={},peds={},pickups={},items={},collected={},env=copyFields(s.env),
         wanted=DyomWanted and DyomWanted.capture and DyomWanted.capture(s.player),
         pickupDrops=copyFields(s.pickupDrops),objects=DyomObjects.captureRunState(s.player),
         playMs=s.playStart and (now-s.playStart)%4294967296,
@@ -4047,7 +4067,7 @@ captureRetryPoint = function(s,o)
 end
 
 restoreRetryPoint = function(s,point)
-    s.teleportSkin = point.teleportSkin
+    s.teleportSkin,s.teleportSkins = point.teleportSkin,point.teleportSkins and copyFields(point.teleportSkins)
     s.idx,s.retryPoint,s.restoring = point.index,point,true
     for id,collected in pairs(point.collected) do
         s.collected[id] = type(collected)=="table" and copyFields(collected) or collected
@@ -4318,10 +4338,15 @@ local function spawnParticipant(s,p,offset)
     local angle = math.rad(st.rot)
     local x,y = st.x + offset*math.cos(angle), st.y + offset*math.sin(angle)
     if st.int ~= 0 then x,y = st.x,st.y end
-    local pick = s.teleportSkin or s.guestSkins[p]
+    local z,rot,int = st.z,st.rot,st.int
+    local number = s.playerNumbers[p]
+    -- a co-op player with a starting point of their own
+    local own = number and (DyomCoopPlayers.read(pl.coopPlayers) or {})[number]
+    if own and own.x then x,y,z,rot,int = own.x,own.y,own.z,own.rot,own.interior end
+    local pick = s.teleportSkins and s.teleportSkins[number] or s.teleportSkin or s.guestSkins[p]
     local custom = type(pick)=="table" and pick.customModel or not pick and pl.customModel
     local skin = (type(pick)=="table" and 7 or pick) or pl.skin
-    if not spawnPlayer(p,x,y,st.z,st.rot,skin,st.int,s.dim,getPlayerTeam(p) or nil) then
+    if not spawnPlayer(p,x,y,z,rot,skin,int,s.dim,getPlayerTeam(p) or nil) then
         return false,"Could not spawn a mission player."
     end
     DyomGame.playing(p)
@@ -4421,6 +4446,8 @@ function LobbySkins.resolve(lobby,participants,mission,randomAll)
         if pick=="random" then
             draw[#draw+1]=guest
         else
+            -- nobody chose in the lobby: the skin the mission gives this player, if it does
+            pick=pick or DyomCoopPlayers.pick((DyomCoopPlayers.read(mission.player.coopPlayers) or {})[i+1])
             if not pick and (tonumber(hostSkin) or 0)==0 then
                 local own=getElementModel(guest)
                 if own and own~=0 then pick=own end
@@ -4536,6 +4563,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
     s.introAuthor=str(m.author,40)
     s.cjOutfits=cjOutfits
     s.teleportSkin=point and point.teleportSkin
+    s.teleportSkins=point and point.teleportSkins and copyFields(point.teleportSkins)
     running[p] = s
     for _,guest in ipairs(s.members) do
         removeInvite(guest)

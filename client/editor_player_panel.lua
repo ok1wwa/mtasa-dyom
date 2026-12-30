@@ -79,7 +79,9 @@ function dyomBuildPlayerPanel(ui)
     local healthY=startY+26+gap
     local equipmentY=healthY+fieldOffset+24+gap
     local weaponY=equipmentY+20+gap
-    button("Starting point",10,startY,370,ui.start)
+    button("Starting point",10,startY,181,ui.start)
+    -- places and skins of their own for players 2 to 4
+    button("Co-op players",199,startY,181,ui.coop)
     add(L.createFieldLabel(page,"Health (1 - 200)",11,healthY,180))
     numeric("health",10,healthY+fieldOffset,181,100,1,200)
     add(L.createFieldLabel(page,"Armour",200,healthY,180))

@@ -109,6 +109,16 @@ See [server preferences](#server-preferences) for registration, language and spa
 - **Mission editor** opens the editor. F7 or `/dyom` opens or closes the editor. Its private dimension stays reserved during F3 tests. A session started from the editor returns there, a session started from the main menu returns to the menu. Use `/exitmission` to leave a mission.
 - A disconnected guest can sign back into the same account on the same device within 10 minutes and select **Rejoin**, or use `/dyomrejoin`. Log out from the main menu.
 
+## Starting points and skins for co-op missions
+
+1. Set **Player → Starting point** for player 1, the host.
+2. Click **Player → Co-op players** (classic: **Player → Co-op Players**). For players 2, 3 and 4, click **Set position**, click on the ground, turn with **Q / E** and save with **Enter**. Go into an interior first to place someone there.
+3. **Select skin** gives a player a GTA skin or one from **Mission skins**. It is worn unless someone picks another one in the lobby or the host turns on random skins.
+
+**Reset** goes back to the usual: beside player 1, and the skin from the lobby. The editor shows every place with the player's number.
+
+**Teleport player** has the same window under **Co-op players...** in the objective's settings. There, a player without a skin of their own follows the objective's **Player skin**.
+
 ## Co-op player skins
 
 Open **Player skins** in **Co-op**, **DYOM Legacy** or the editor’s `/dyomlegacy` window. The host keeps the mission character. You can set players 2–4 before sending invitations. Host settings follow the player numbers shown in the lobby.

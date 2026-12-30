@@ -195,7 +195,7 @@ local function destroyGround()
 end
 
 -- options (lowrider challenge): vehicle = a function that makes the vehicle to place instead of a person,
--- height = its centre above the ground, look = a point to start the camera at, hint = the first line on the screen
+-- what = the name of what is placed, height = its centre above the ground, look = a point to start the camera at, hint = the first line on the screen
 function G.startGround(title,skin,values,onDone,options)
     options = options or {}
     local lift = options.height or 1
@@ -271,7 +271,7 @@ function G.startGround(title,skin,values,onDone,options)
             or options.hint or "Click on the ground to choose the gunner's position",0,64,sw,90,tocolor(170,240,255),1,"default-bold","center","top")
     end
     local session = {
-        hint = "Click on the ground: place the "..(options.vehicle and "car" or "gunner").." there   |   R / F or mouse wheel: higher / lower   |   Q / E: facing   |   Hold Alt: fine\n"
+        hint = "Click on the ground: place the "..(options.what or options.vehicle and "car" or "gunner").." there   |   R / F or mouse wheel: higher / lower   |   Q / E: facing   |   Hold Alt: fine\n"
             .."Enter or right click: save   |   Delete: cancel",
         onClick = onClick,onKey = onKey,onFrame = onFrame,onRender = onRender,
         onRightClick = function() if ground and ground.placed then dyomFreeCamFinish(true) end end,

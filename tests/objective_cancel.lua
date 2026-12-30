@@ -3,6 +3,7 @@ dofile("modules/options.lua")
 dofile("vehicles/vehicle_customization.lua")
 dofile("modules/objects.lua")
 dofile("client/editor_workflow.lua")
+dofile("client/editor_coop.lua")
 local function noop() end
 local selected = 1
 dofile("modules/wanted.lua")
@@ -84,7 +85,8 @@ for kind in pairs(DyomOptions.positions) do
     add(kind)
     place()
     local o=mission.objectives[2]
-    assert(visible and cursor and not editor.tool and opened==o and selected==2,kind)
+    -- (a teleport opens with a draft: its co-op players are chosen in a window of their own)
+    assert(visible and cursor and not editor.tool and selected==2 and (opened==o or kind=="teleport" and opened.x==o.x),kind)
     assert(o.x==100 and o.y==200 and o.interior==5)
     if kind=="teleport" then assert(o.z==30 and o.rot==180) else assert(o.z==31) end
     cancel()

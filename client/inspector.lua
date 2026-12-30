@@ -123,6 +123,24 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  guiBringToFront(frame)
 end
 
+-- a window of another file that takes the inspector's place (client/editor_coop.lua): it closes like a form, with
+-- onCancel, unless its own file finishes it
+function dyomOpenPanel(title,width,height,onCancel)
+ dyomCloseInspector()
+ local sw,sh = guiGetScreenSize()
+ local w,h = math.min(width,sw-12),math.min(height,sh-12)
+ local frame = guiCreateWindow(math.max(5,(sw-w)/2),math.max(5,(sh-h)/2),w,h,title,false)
+ active,cancelActive = frame,onCancel
+ DyomLayout.styleWindow(frame)
+ showCursor(true)
+ return frame,w,h
+end
+function dyomFinishPanel()
+ local frame = active
+ active,cancelActive = nil,nil
+ if isElement(frame) then destroyElement(frame) end
+end
+
 function dyomInspectorOpen()
  return isElement(active) or (DyomClassicMenu ~= nil and DyomClassicMenu.formOpen())
 end

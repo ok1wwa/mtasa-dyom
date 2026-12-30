@@ -182,6 +182,7 @@ local function back()
     end
     table.remove(stack)
     invalidate()
+    if top.keep then top.cancel = nil end       -- going back from this page keeps what was chosen
     if top.cancel then
         local fn = top.cancel
         top.cancel = nil
@@ -916,6 +917,35 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     end
 end
 
+-- "Co-op players" (client/editor_coop.lua): places and skins of players 2 to 4
+function Menu.openTeam(team)
+    stopTyping()
+    Menu.show()
+    local spec = team.spec
+    local entry
+    local items = {}
+    for id = DyomCoopPlayers.FIRST,DyomCoopPlayers.LAST do
+        items[#items+1] = separator(("Player %d"):format(id))
+        items[#items+1] = {
+            text=function() return "Position: "..team.placeText(id) end,
+            left=function() if team.placed(id) then team.clearPlace(id) end end,
+            run=function() team.place(id,function() remove(entry,false) end) end,
+        }
+        items[#items+1] = {
+            text=function() return "Skin: "..short(team.skinText(id),24) end,
+            left=function() if team.dressed(id) then team.setSkin(id) end end,
+            run=function() team.browse(id,invalidate) end,
+        }
+    end
+    items[#items+1] = separator("")
+    items[#items+1] = link("Done",function() pop() end)
+    local info = {"SPACE sets it, LEFT resets it."}
+    for sentence in spec.note:gmatch("[^%.]+%.") do info[#info+1] = (sentence:gsub("^%s+","")) end
+    entry = push(function()
+        return {title="Player",header=spec.title,items=items,wide=true,info=info}
+    end,{form=true,keep=true,cancel=spec.cancel,onBack=spec.done})
+end
+
 -- dyomOpenEquipment: armour and one weapon for each weapon slot
 local slotNames = {[0]="Hand",[1]="Melee",[2]="Pistol",[3]="Shotgun",[4]="SMG",[5]="Rifle",[6]="Sniper",
     [7]="Heavy",[8]="Thrown",[9]="Special",[10]="Gift",[11]="Equipment",[12]="Detonator"}
@@ -1246,6 +1276,10 @@ function pages.player()
     local function setPlayer(key) return function(value) a.setMission(nil,{[key]=value}) end end
     local items = {
         link("Starting Point",function() a.setTool("start") end),
+        {text=function()
+            local own = DyomCoopPlayers.summary(player().coopPlayers)
+            return "Co-op Players"..(own ~= "" and ": "..own or "")
+        end,run=function() a.coopPlayers() end},
         cycleItem("Skin",skinIds,function() return player().skin or 0 end,function(value) a.setSkin(value) end,
             function(value) return player().customModel or ("%s (%d)"):format(skinNames[value] or "?",value) end,function()
                 P.browsePlayerSkins(player(),function(item) a.setSkin(item.model,item.customModel) end)

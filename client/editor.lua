@@ -838,10 +838,11 @@ function rebuildPreview()
             end
         end
     end
-    local function addPlayerPed(position,interior)
-        local ped = add(createPed(DyomMissionModels.id("actors",M.player.skin,M.player.customModel),position.x,position.y,position.z,position.rot),interior)
+    local function addPlayerPed(position,interior,look)
+        look = look or M.player
+        local ped = add(createPed(DyomMissionModels.id("actors",look.skin,look.customModel),position.x,position.y,position.z,position.rot),interior)
         if ped then
-            previewClothes(ped)
+            if look.skin==0 then V.style(ped,M.player.clothes,M.player.fat,M.player.muscle) end
             P.lightPed(ped)
             setElementFrozen(ped,true)
             setElementCollisionsEnabled(ped,false)
@@ -852,7 +853,17 @@ function rebuildPreview()
         return ped
     end
 
+    -- co-op players with a place of their own, in what they will wear there
+    local function addTeam(text,look)
+        for _,own in pairs(DyomCoopPlayers.read(text) or {}) do
+            if own.x then
+                addPlayerPed(own,own.interior,own.skin and own or look)
+                add(createMarker(own.x,own.y,own.z-1,"cylinder",1.2,90,160,255,110),own.interior)
+            end
+        end
+    end
     if M.start then
+        addTeam(M.player.coopPlayers)
         mapPoint(M.start,3,111,232,92,5)
         add(createMarker(M.start.x, M.start.y, M.start.z - 1, "cylinder", 1.5, 0, 255, 0, 120),M.start.int)
         previewPlayer = addPlayerPed(M.start,M.start.int)
@@ -954,6 +965,7 @@ function rebuildPreview()
             approachMarkers[i] = add(createMarker(actor.x,actor.y,actor.z-1,"cylinder",o.radius or 3,255,200,0,85),actor.interior)
         elseif o.type == "teleport" then
             addPlayerPed(o,o.interior)
+            addTeam(o.coopPlayers,(o.skin or -1)>=0 and o or nil)
             add(createTeleportGlow(o.x,o.y,o.z,o),o.interior)
         elseif o.type=="parallel" then
             for _,suffix in ipairs({"A","B"}) do
@@ -1200,7 +1212,12 @@ addEventHandler("onClientRender", root, function()
         end
     end
 
-    if M.start then tag("Objective 0 · Player start",M.start.x,M.start.y,M.start.z+1.5,90,232,92,M.start.int) end
+    if M.start then
+        tag("Objective 0 · Player start",M.start.x,M.start.y,M.start.z+1.5,90,232,92,M.start.int)
+        for id,own in pairs(DyomCoopPlayers.read(M.player.coopPlayers) or {}) do
+            if own.x then tag(("Player %d start"):format(id),own.x,own.y,own.z+1.5,150,186,255,own.interior) end
+        end
+    end
     for i, p in ipairs(M.peds) do
         p=gui.actorPreview(p)
         local c = GROUP_COLORS[p.group] or GROUP_COLORS.neutral
@@ -1230,7 +1247,14 @@ addEventHandler("onClientRender", root, function()
                     tag("Checkpoint "..i..suffix,p.x,p.y,p.z+1,255,220,80,p.interior)
                 end
             end
-        elseif o.x then tag("Obj " .. i,o.x,o.y,o.z+1,255,220,80,o.interior) end
+        elseif o.x then
+            tag("Obj " .. i,o.x,o.y,o.z+1,255,220,80,o.interior)
+            if o.type=="teleport" then
+                for id,own in pairs(DyomCoopPlayers.read(o.coopPlayers) or {}) do
+                    if own.x then tag(("Obj %d · Player %d"):format(i,id),own.x,own.y,own.z+1,150,186,255,own.interior) end
+                end
+            end
+        end
     end
 
     if showWaypointGuides then
@@ -1766,6 +1790,18 @@ function editObjective(index, draft, pending)
         cameraAction = DyomLowriderEditor.actions(draft,M.vehicles,{
             reopen=function() if editor.active and not editor.testing then reopen() end end,
             changed=markChanged,createVehicle=editor.createPlacementVehicle,
+            hide=function() layout.setVisible(false); showCursor(false) end,
+            show=function() showEditor(pending ~= nil) end,
+        })
+    end
+    if row.type == "teleport" then
+        if not draft then
+            draft = {}
+            for key,value in pairs(row) do draft[key] = value end
+        end
+        cameraAction = DyomCoopEditor.action(draft,M.player,{
+            reopen=function() if editor.active and not editor.testing then reopen() end end,
+            changed=markChanged,cancel=cancel,
             hide=function() layout.setVisible(false); showCursor(false) end,
             show=function() showEditor(pending ~= nil) end,
         })
@@ -3096,6 +3132,7 @@ local function buildGui()
         end,
         refresh=refresh,
         start=function() syncMeta(); setTool("start") end,
+        coop=function() DyomEditorApi.coopPlayers() end,
         skin=function()
             syncMeta()
             P.browsePlayerSkins(M.player,function(item)
@@ -4332,6 +4369,20 @@ DyomEditorApi = {
         openActionQueue(index,actor)
     end,
     -- the player's sequence (Player tab): every step plays at an objective chosen for it
+    -- players 2 to 4 at the start of the mission (client/editor_coop.lua)
+    coopPlayers = function()
+        syncMeta()
+        if not M.start then return say("Set the starting point of player 1 first.") end
+        local start = M.start
+        DyomCoopEditor.open({title="Co-op players at the start",text=M.player.coopPlayers,skin=M.player.skin,customModel=M.player.customModel,
+            base={x=start.x,y=start.y,z=start.z,rot=start.rot,interior=start.int},
+            note="Player 1 is the host. A skin chosen here is worn unless another one is picked in the lobby.",
+            placeDefault="beside player 1",skinDefault="chosen in the lobby",
+            change=function(text) M.player.coopPlayers = text; refresh() end,
+            done=function() end,cancel=nil,
+            hide=function() layout.setVisible(false); showCursor(false) end,
+            show=function() if editor.active and not editor.testing then showEditor() end end})
+    end,
     playerSequence = function(selection)
         syncMeta()
         local p = M.player

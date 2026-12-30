@@ -195,6 +195,8 @@ local playingText = {
     item("Classic DYOM", "missions made with the original DYOM for San Andreas (.dat files) play here too."),
     item("Cutscenes", "tap Space to skip one shot or hold it for one second to skip consecutive shots. "
         .. "Only the host can skip in co-op, including in DYOM Legacy."),
+    item("Co-op missions", "Player > Co-op players gives players 2 to 4 a starting point and a skin of their own. "
+        .. "Teleport player has the same choice."),
     item("Co-op", "the host starts a mission for the whole lobby; partners join and play the same objectives."),
     item("Lowrider challenge", "hit the arrows in the ring with the arrow keys or W A S D. Beat the goal and the rival; "
         .. "in co-op 1 of 2, 2 of 3 or 3 of 4 players have to."),

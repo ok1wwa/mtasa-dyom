@@ -1,5 +1,5 @@
 -- Shared deterministic MTA doubles for server integration tests.
-function getValidPedModels() return {0,7} end
+function getValidPedModels() return {0,7,23} end
 local ev,cmd,tm,listeners,scheduled=dofile("tests/support/coop_server.lua")
 local function noop() end
 local function no() return false end

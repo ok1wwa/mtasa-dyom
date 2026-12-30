@@ -1419,3 +1419,113 @@ function D.checkMission(m)
     return true
 end
 
+
+-- Places and skins of co-op players 2 to 4 that the author sets apart from player 1: for the start of the mission
+-- (M.player.coopPlayers) and for every Teleport player objective (its coopPlayers). Both are one short text, so
+-- missions without them stay the same:
+--   "2:x:y:z:facing:interior:skin:mission skin|3:..." - an empty place or skin means "as usual"
+-- (mission skin names cannot contain ":" or "|", see D.assetName)
+do
+    DyomCoopPlayers = {FIRST = 2, LAST = 4}
+    local C = DyomCoopPlayers
+
+    local function number(text, low, high, whole)
+        local value = tonumber(text)
+        if not value or value ~= value or value < low or value > high or whole and value % 1 ~= 0 then return nil end
+        return value
+    end
+
+    local function parse(text)
+        local players = {}
+        if text == "" then return players end
+        for part in (text .. "|"):gmatch("(.-)|") do
+            local fields = {}
+            for field in (part .. ":"):gmatch("(.-):") do fields[#fields + 1] = field end
+            local id = number(fields[1], C.FIRST, C.LAST, true)
+            if #fields ~= 8 or not id or players[id] then return nil end
+            local row = {}
+            if fields[2] ~= "" then
+                row.x, row.y, row.z = number(fields[2], -8000, 8000), number(fields[3], -8000, 8000), number(fields[4], -8000, 8000)
+                row.rot, row.interior = number(fields[5], 0, 360), number(fields[6], 0, 255, true)
+                if not (row.x and row.y and row.z and row.rot and row.interior) then return nil end
+            end
+            if fields[8] ~= "" then
+                row.customModel, row.skin = D.assetName(fields[8]), 7
+                if not row.customModel then return nil end
+            elseif fields[7] ~= "" then
+                row.skin = number(fields[7], 0, 400, true)
+                if not row.skin then return nil end
+            end
+            players[id] = row
+        end
+        return players
+    end
+
+    -- {[2]={x=,y=,z=,rot=,interior=,skin=,customModel=}, ...}; nil when the text is damaged. x is nil without a place of
+    -- its own, skin is nil without a skin of its own. The result is shared: use C.copy before changing it.
+    local known, count = {}, 0
+    function C.read(text)
+        if text == nil or text == false then text = "" end
+        if type(text) ~= "string" then return nil end
+        if known[text] == nil then
+            if count > 200 then known, count = {}, 0 end
+            known[text], count = parse(text) or false, count + 1
+        end
+        return known[text] or nil
+    end
+
+    function C.copy(players)
+        local copy = {}
+        for id, row in pairs(players or {}) do
+            copy[id] = {}
+            for key, value in pairs(row) do copy[id][key] = value end
+        end
+        return copy
+    end
+
+    function C.write(players)
+        local parts = {}
+        for id = C.FIRST, C.LAST do
+            local row = players[id]
+            if row and (row.x or row.skin) then
+                local place = row.x and ("%.2f:%.2f:%.2f:%.1f:%d"):format(row.x, row.y, row.z, row.rot or 0, row.interior or 0) or "::::"
+                parts[#parts + 1] = ("%d:%s:%s:%s"):format(id, place, row.skin and not row.customModel and ("%d"):format(row.skin) or "", row.customModel or "")
+            end
+        end
+        return table.concat(parts, "|")
+    end
+
+    -- the format a lobby pick has: a skin id, or {customModel=} for a skin from the mission's folder
+    function C.pick(row)
+        if not row or not row.skin then return nil end
+        return row.customModel and {customModel = row.customModel} or row.skin
+    end
+
+    -- for the list of objectives and the menus: "2, 4" for the players with something of their own
+    function C.summary(text)
+        local ids = {}
+        local players = C.read(text) or {}
+        for id = C.FIRST, C.LAST do if players[id] then ids[#ids + 1] = tostring(id) end end
+        return table.concat(ids, ", ")
+    end
+
+    -- the server's check when a mission is saved or played: valid(skin) says whether GTA has it
+    function C.clean(text, valid)
+        local players = C.read(text)
+        if not players then return nil end
+        players = C.copy(players)
+        for _, row in pairs(players) do
+            if row.skin and not row.customModel and not valid(row.skin) then row.skin = nil end
+        end
+        return C.write(players)
+    end
+
+    local field = {key = "coopPlayers", label = "Co-op players 2-4", default = "", length = 900, hidden = true}
+    D.player[#D.player + 1] = field
+    local original = D.objective
+    function D.objective(kind)
+        local fields = original(kind)
+        if kind == "teleport" then fields[#fields + 1] = field end
+        return fields
+    end
+end

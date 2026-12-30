@@ -702,7 +702,11 @@ function P.prepareVisuals(folder,m,result,issues,catalog,guestSkins)
     clip(m.player)
     for _,row in ipairs(m.peds or {}) do clip(row) end
     for _,row in ipairs(m.objectives) do clip(row) end
+    local function team(text)
+        for _,row in pairs(DyomCoopPlayers.read(text) or {}) do use("actors",row.customModel) end
+    end
     use("actors",m.player.customModel)
+    team(m.player.coopPlayers)
     for _,skin in pairs(guestSkins or {}) do
         if type(skin)=="table" then use("actors",skin.customModel) end
     end
@@ -729,7 +733,7 @@ function P.prepareVisuals(folder,m,result,issues,catalog,guestSkins)
     end
     for _,o in ipairs(m.objectives) do
         if o.type=="picture" then use("images",DyomOptions.imageId(o.image))
-        elseif o.type=="teleport" then use("actors",o.customModel) end
+        elseif o.type=="teleport" then use("actors",o.customModel); team(o.coopPlayers) end
     end
     if result and not (next(refs.actors) or next(refs.vehicles) or next(refs.images) or next(refs.weapons) or next(refs.animations)) then return end
     local entries,errors={},{}

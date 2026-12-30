@@ -36,6 +36,19 @@ DyomCore.startForLobby(host,mission(),false)
 local s=DyomCore.running[host]
 assert(s.guestSkins[a]==102,"A plays in the skin they picked")
 assert(s.guestSkins[b]==nil,"B: the mission decides")
+-- the skins the mission gives players 2 and 3 count when nobody chose in the lobby
+do
+    local h,g,k={name="H2"},{name="G2"},{name="K2"}
+    for _,guest in ipairs({g,k}) do source,client=resourceRoot,h; events["dyom:invite"](DyomCore.RANDOM_KEY,guest) end
+    commands.dyomjoin(g); commands.dyomjoin(k)
+    source,client=resourceRoot,g
+    events["dyom:lobbySkin"](102)
+    local m=mission()
+    m.player.coopPlayers="2::::::105:|3::::::105:"
+    DyomCore.startForLobby(h,m,false)
+    local run=DyomCore.running[h]
+    assert(run.guestSkins[g]==102 and run.guestSkins[k]==105,"the lobby first, then the mission")
+end
 print("Lobby skin picks: only joined partners, valid skins, kept for the run.")
 
 local function emit(p,event,...)

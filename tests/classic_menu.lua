@@ -143,6 +143,7 @@ dofile("client/editor_actor_panel.lua")
 dofile("client/editor_vehicle_panel.lua")
 dofile("client/classic_groups.lua")
 dofile("client/classic_menu.lua")
+dofile("client/editor_coop.lua")
 Menu = DyomClassicMenu
 
 local function render()
@@ -477,7 +478,7 @@ key("arrow_r"); key("end"); key("arrow_u"); key("space")
 assert(equipment.weapons=="1,1;25,20" and equipment.armour==10)
 M.player.weapons="1,1"
 Menu.openPage("player")
-key("arrow_d"); key("arrow_d"); key("arrow_r")
+select("Weapon"); key("arrow_r")
 assert(M.player.weapon==2)
 M.player.weapons=""
 key("arrow_d"); key("arrow_d"); key("space")
@@ -606,6 +607,33 @@ for _,size in ipairs({{800,600},{1280,720},{2560,1440}}) do
         render()
     end
 end
+-- co-op players: a place and a skin of their own for players 2 to 4
+do
+    local text,done,cancelled,placing,hidden = "",0,0,nil,nil
+    M.start.rot = 0
+    DyomGlueEditor = {startGround=function(title,_,values,onDone,options) placing={title,values,onDone,options}; return true end}
+    DyomMissionModels.id = function(_,id) return id end
+    local coopSpec = {title="Co-op players at the start",note="First sentence. Second one.",text="",skin=0,
+        base={x=1,y=2,z=3,rot=90,interior=0},placeDefault="beside player 1",skinDefault="chosen in the lobby",
+        change=function(value) text=value end,done=function() done=done+1 end,cancel=function() cancelled=cancelled+1 end,
+        hide=function() hidden=true end,show=function() hidden=false end}
+    Menu.reset()
+    DyomCoopEditor.open(coopSpec)
+    assert(has("Player 2") and has("Player 4") and has("Position: beside player 1") and has("Skin: chosen in the lobby") and has("Second one."))
+    select("Position"); key("space")
+    assert(placing and placing[1]=="Player 2" and hidden and not Menu.formOpen(),"the free camera takes over")
+    assert(placing[2].rz==90 and placing[4].look[1]==1 and placing[4].what=="player 2")
+    placing[3]({x=10,y=20,z=5,rz=45})
+    assert(Menu.formOpen() and not hidden and text=="2:10.00:20.00:6.00:45.0:0::" and has("Position: 10, 20, 6"))
+    select("Skin"); key("space")
+    browsing.choose({model=7,customModel="guard"}); browsing=nil
+    assert(text=="2:10.00:20.00:6.00:45.0:0::guard" and has("Skin: guard"),text)
+    key("arrow_l"); assert(text=="2:10.00:20.00:6.00:45.0:0::" and has("Skin: chosen in the lobby"))
+    select("Position"); key("arrow_l"); assert(text=="")
+    key("f"); assert(done==1 and cancelled==0 and not Menu.formOpen(),"back keeps what was chosen")
+    DyomCoopEditor.open(coopSpec); Menu.closeForms(); assert(done==1 and cancelled==1)
+end
+
 -- every option of every form is on exactly one page, and no form is longer than a screen
 do
     for _,name in ipairs({"wanted","traffic","objects","lowrider"}) do dofile("modules/"..name..".lua") end
