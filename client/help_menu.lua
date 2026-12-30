@@ -102,6 +102,8 @@ local function editorText()
         item("Objectives", "the mission runs them in order from the top. Each one has its own settings in the editor."),
         item("Placing in the classic style", "arrow keys move, Q / E rotate, Page Up / Down change the height, Space confirms "
             .. "and F goes back. Hold Shift for faster steps, Alt for exact ones."),
+        item("Animations in the classic style", "the animation under the cursor plays on the actor. If you cannot see him, "
+            .. "a double beside you shows it."),
         item("Placing", "place with the left mouse button and rotate with the mouse wheel. The right mouse button "
             .. "returns to the editor."),
         item("Several in a row", "hold Shift while placing a checkpoint or a delivery point to place the next one "

@@ -41,6 +41,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Co-op players at the start (Player tab and the classic Player page): players 2 to 4 can each get a starting point, facing and interior of their own, and a skin of their own, GTA or from the mission's folder. A skin picked in the lobby still comes first.
 - Teleport player: the same for one teleport. Players without a place of their own stand beside player 1, and those without a skin of their own follow the objective's Player skin. Retries and rejoining players keep the skins.
 - Classic style: placing and moving works from the keyboard. Arrow keys move, Q / E rotate, Page Up / Down change the height, Space confirms and F goes back, for actors, vehicles, pick-ups, objectives, starting points, waypoints and objects. Shift is fast, Alt exact. The keys are shown on the screen. Spots chosen with the free camera (co-op players, gunner, lowrider cars) can be moved with the arrow keys in both styles.
+- Classic style: the animation under the cursor plays at once in the animation lists, on the actor being edited. If he is out of sight, in a vehicle or behind the menu, a double with the same skin shows it beside you. The chosen animation keeps playing on the actor, and Cancel brings the old one back. The list opens at the chosen animation. Works for actors, their action queue and the player's sequence.
 
 ### Fixed
 
@@ -84,6 +85,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - lowrider: the moves' format, moves made from a song at three tempos, scoring, who has to win, car spots, the objective for one to four players and the player's game. riot_mode, melee_hard, flavour_text and mission_links; cutscene_skip and carrec_aircraft cover slow motion and copying the previous shot.
 - coop_players: starting points, teleports and skins of players 2 to 4, their lobby order, rejoin, retry and the window; classic_menu covers the classic page.
 - classic_placement: steps, gliding, ground, height and rotation, and the editor's real handlers for objectives, the start, moving and waypoints; object_editing covers objects.
+- classic_animation: the actor, the double, restoring and rebuilt actors; classic_menu and editor_actor_copy cover the lists and the actor form.
 
 ## 0.9.8 - Legacy vehicles and mission fixes
 

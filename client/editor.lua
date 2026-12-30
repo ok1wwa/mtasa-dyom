@@ -1357,6 +1357,10 @@ local function editEntity(group,index,title)
     if not row then return say("Select a row first.") end
     local originalRotation = row.rot or 0
     local vehicleDraft=group=="vehicles" and setmetatable({},{__index=row})
+    local clip=group=="peds" and {}       -- the animation chosen in the form, until it is applied or cancelled
+    local function previewClip(ped)
+        dyomPreviewActorAnimation(ped,{block=clip.block or row.block,anim=clip.anim or row.anim,actions=row.actions,vehicle=row.vehicle})
+    end
     local function previewRotation(rotation)
         local element = previewElements[group][index]
         if isElement(element) then setElementRotation(element,0,0,rotation,"default",group == "peds") end
@@ -1437,8 +1441,18 @@ local function editEntity(group,index,title)
             if isElement(element) then setElementPosition(element,row.x,row.y,row.z) end
             vehicleDraft=setmetatable({},{__index=row})
         end
+        if clip then
+            clip={}
+            previewClip(previewElements.peds[index])
+        end
         previewRotation(originalRotation)
     end,queueButton,function(key,value)
+        -- the block always comes first, then the animation
+        if clip and key=="block" then clip.block=value end
+        if clip and key=="anim" then
+            clip.anim=value
+            previewClip(previewElements.peds[index])
+        end
         if vehicleDraft and (key=="trailerAttach" or key=="x" or key=="y" or key=="z") and tonumber(value) then
             vehicleDraft[key]=tonumber(value)
             local element=previewElements.vehicles[index]
@@ -1454,7 +1468,8 @@ local function editEntity(group,index,title)
         if key == "coneAngle" then attackRadiusPreview.angle = value end
     end,group=="vehicles" and function(draft,onFinish)
         return beginEntityMove("vehicles",index,draft,onFinish)
-    end,{catalogue=catalogue,pickup=group=="pickups"})
+    end,{catalogue=catalogue,pickup=group=="pickups",
+        animation=clip and {ped=function() return previewElements.peds[index] end,restore=previewClip}})
     if group == "peds" then
         attackRadiusPreview = {index=index,radius=row.attackRadius or D.attackRadius.default,visible=row.showAttackRadius~=false,mode=row.sightMode,angle=row.coneAngle}
     end
@@ -1542,7 +1557,9 @@ openActionQueue = function(index,actor,selection,onBack)
             queue[position] = step
             refresh()
             return true,nil,function() reopen(position) end
-        end,nil,function() reopen(selected) end,nil,nil,nil,{skin=function() return DyomMissionModels.id("actors",actor.model,actor.customModel) end})
+        end,nil,function() reopen(selected) end,nil,nil,nil,{skin=function() return DyomMissionModels.id("actors",actor.model,actor.customModel) end,
+            animation={ped=function() return previewElements.peds[index] end,
+                restore=function(ped) dyomPreviewActorAnimation(ped,actor) end}})
     end,function(selected)
         if dyomCameraBusy() then return end
         dyomCloseInspector()
@@ -1890,7 +1907,8 @@ function editObjective(index, draft, pending)
     end,cameraAction,changed,nil,{skin=function(target)
         local actor = row.type == "actorAnimation" and M.peds[target]
         return actor and DyomMissionModels.id("actors",actor.model,actor.customModel) or DyomMissionModels.id("actors",M.player.skin,M.player.customModel)
-    end})
+    end,animation=row.type=="animation" and {ped=function() return previewPlayer end,
+        restore=function(ped) dyomPreviewActorAnimation(ped,{}) end}})
 end
 
 local function addObjective(kind)
@@ -4460,7 +4478,8 @@ DyomEditorApi = {
                 queue[position] = step
                 refresh()
                 return true,nil,function() reopen(position) end
-            end,nil,function() reopen(selected) end,nil,nil,nil,{skin=function() return DyomMissionModels.id("actors",p.skin or 0,p.customModel) end})
+            end,nil,function() reopen(selected) end,nil,nil,nil,{skin=function() return DyomMissionModels.id("actors",p.skin or 0,p.customModel) end,
+                animation={ped=function() return previewPlayer end,restore=function(ped) dyomPreviewActorAnimation(ped,{}) end}})
         end,function(selected)
             if dyomCameraBusy() then return end
             dyomCloseInspector()

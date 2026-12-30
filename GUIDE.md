@@ -163,6 +163,10 @@ Actors, vehicles, pick-ups, objectives, starting points, waypoints and objects a
 
 You can still walk with W A S D and look around with the mouse while placing. With objects, W A S D fly the camera, **T** puts the object on the ground and **G** makes it follow the crosshair.
 
+## Choosing animations in the classic style
+
+Open **Animation** in an actor's form, an action queue step or a step of the player's sequence. The animation under the cursor plays at once on the actor. If you can't see him, or he sits in a vehicle, a double with the same skin shows it beside you and disappears afterwards. **Space** chooses the animation, **F** goes back without changing it.
+
 ## Lowrider challenge
 
 In **Add objective → Optional → Vehicles → Lowrider challenge**, each player bounces a car in time with a song and has their own score to beat.

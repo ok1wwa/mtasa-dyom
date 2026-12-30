@@ -554,8 +554,14 @@ end
 
 -- classic pages for the animation fields (block + anim) and clothes
 local ORIGINAL = "Original DYOM animations"
-local function animationItem(draft,setValue,fieldsByKey)
+-- (an item with `clip` is previewed while it is under the cursor: client/classic_animation.lua)
+local function animationItem(draft,setValue,fieldsByKey,source)
     local originals = DyomOriginalAnimations or {}
+    local function preview(item,block,clip)
+        item.clip = type(block) == "function" and block or function() return block,clip end
+        item.source = source
+        return item
+    end
     local function current() return draft.block or "",draft.anim or "" end
     local function pick(block,clip)
         setValue(fieldsByKey.block,block)
@@ -575,19 +581,22 @@ local function animationItem(draft,setValue,fieldsByKey)
     end
     local function clipsPage(block)
         return function()
-            local items = {}
+            local items,initial = {},nil
             if block == ORIGINAL then
                 for _,entry in ipairs(originals) do
-                    items[#items+1] = link(("%d. %s / %s"):format(entry[1],entry[2],entry[3]),function()
+                    items[#items+1] = preview(link(("%d. %s / %s"):format(entry[1],entry[2],entry[3]),function()
                         pick(entry[2],entry[3]); pop(); pop()
-                    end)
+                    end),entry[2],entry[3])
                 end
+                initial = originalIndex()
             else
+                local chosenBlock,chosen = current()
                 for _,clip in ipairs((DyomAnimations or {})[block] or {}) do
-                    items[#items+1] = link(clip,function() pick(block,clip); pop(); pop() end)
+                    items[#items+1] = preview(link(clip,function() pick(block,clip); pop(); pop() end),block,clip)
+                    if chosenBlock:lower() == block:lower() and chosen:lower() == clip:lower() then initial = #items end
                 end
             end
-            return {title="Animations",header=block,items=items}
+            return {title="Animations",header=block,items=items,initial=initial}
         end
     end
     local function blocksPage()
@@ -597,17 +606,17 @@ local function animationItem(draft,setValue,fieldsByKey)
         for block in pairs(DyomAnimations or {}) do blocks[#blocks+1] = block end
         table.sort(blocks,DyomAnimationOrder)
         for _,block in ipairs(blocks) do items[#items+1] = link(block,function() push(clipsPage(block)) end) end
-        items[#items+1] = link("No Animation",function() pick("",""); pop() end)
+        items[#items+1] = preview(link("No Animation",function() pick("",""); pop() end),"","")
         return {title="Animations",header="Animation blocks",items=items}
     end
-    return {
+    return preview({
         text=function()
             local block,clip = current()
             return "Animation: "..((block == "" or clip == "") and "none" or short(block.." / "..clip,26))
         end,
         left=function() step(-1) end,right=function() step(1) end,
         run=function() push(blocksPage) end,
-    }
+    },current)
 end
 
 local function clothesItem(field,draft,setValue)
@@ -700,6 +709,11 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
     if catalogue or pickup or fieldsByKey.skin then draft.customModel=row.customModel end
     if catalogue or pickup then draft.customWeapon=row.customWeapon end
     local entry,clearRoute
+    local clipSource = {skin=function()
+        if draft.model then return DyomMissionModels.id("actors",draft.model,draft.customModel) end
+        return preview and preview.skin and preview.skin(draft.target)
+    end}
+    for key,value in pairs(preview and preview.animation or {}) do clipSource[key] = value end
     local function setValue(field,value)
         draft[field.key] = value
         for _,other in ipairs(shown) do
@@ -771,7 +785,7 @@ function Menu.openForm(title,fields,row,onApply,onRotation,onCancel,extra,onChan
             local heading = group and group.headings and group.headings[key] or not group and field.section
             if heading and #items > 0 then items[#items+1] = separator(heading) end
             local item
-            if key == "block" and fieldsByKey.anim then item = animationItem(draft,setValue,fieldsByKey)
+            if key == "block" and fieldsByKey.anim then item = animationItem(draft,setValue,fieldsByKey,clipSource)
             elseif key == "anim" and fieldsByKey.block then item = nil
             elseif key == "clothes" then item = clothesItem(original,draft,setValue)
             else item = fieldItem(field,draft,setValue,catalogue,pickup) end
@@ -1810,6 +1824,13 @@ local function syncCursor()
     end
 end
 
+-- the animation under the cursor, or none
+local function showClip(item)
+    if not DyomClassicAnimation then return end
+    if item and item.clip and not item.disabled then DyomClassicAnimation.play(item.source,item.clip())
+    else DyomClassicAnimation.stop() end
+end
+
 local function drawMarker(page)
     local marker = page.marker
     if not marker or not marker[2] then return end
@@ -1830,10 +1851,10 @@ addEventHandler("onClientRender",root,function()
         lastMouseX,lastMouseY=nil,nil
         cancelConfirmation()
         if typing then stopTyping() end
-        return
+        return showClip()
     end
     local page,entry = currentPage()
-    if not page then return end
+    if not page then return showClip() end
     drawMarker(page)
 
     local u = math.max(0.72,sh/1080)
@@ -1917,6 +1938,7 @@ addEventHandler("onClientRender",root,function()
             end
         end
     end
+    showClip(items[index])
     for row = 1,visible do
         local itemIndex = offset+row
         local item = items[itemIndex]

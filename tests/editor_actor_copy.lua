@@ -162,6 +162,26 @@ assert(apply({spawn=0}) and rows[1].spawn==0 and rows[2].spawn==0)
 print("Context menu objective choices and multi-selection passed.")
 
 -- Drive route keeps the recording in its draft until Apply, independently of the vehicle.
+-- the actor form: a chosen animation plays on the placed actor, and cancelling brings the old one back
+do
+    local keep,change,cancel,preview2=dyomOpenInspector,nil,nil,nil
+    function dyomOpenInspector(_,_,_,_,_,close,_,changed,_,options) cancel,change,preview2=close,changed,options end
+    gui.actorPanel=nil
+    local row,rotation=rows[1],setElementRotation
+    setElementRotation=noop
+    row.block,row.anim,row.actions,row.vehicle="PED","IDLE",nil,nil
+    DyomLayout.clearSearch=DyomLayout.clearSearch or noop
+    DyomEditorApi.edit("peds",1)
+    local ped=preview2.animation.ped()
+    assert(ped and ped==preview(1))
+    change("block","CAR"); assert(ped.anim~="IDLE" or ped.block~="CAR","half a choice is not played")
+    change("anim","Sit_relaxed"); assert(ped.block=="CAR" and ped.anim=="Sit_relaxed")
+    dyomPreviewActorAnimation(ped,{block="PED",anim="looked at"}); preview2.animation.restore(ped)
+    assert(ped.anim=="Sit_relaxed","back to the chosen one")
+    assert(row.anim=="IDLE","not applied yet")
+    cancel(); assert(ped.block=="PED" and ped.anim=="IDLE","cancelled")
+    dyomOpenInspector,setElementRotation=keep,rotation
+end
 dofile("modules/carrec.lua")
 dofile("client/inspector.lua")
 local actions,complete

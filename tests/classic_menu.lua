@@ -360,9 +360,31 @@ Menu.openForm("Objective",D.objective("animation"),{},function(values) applied =
 for _ = 1,20 do if (current() or ""):find("^Animation") then break end; key("arrow_d") end
 key("arrow_r"); assert(has("Animation: PED / IDLE_CHAT"))
 key("space"); assert(has("Original DYOM animations"))
-key("arrow_d"); key("space"); key("arrow_d"); key("space") -- PED > IDLE_CHAT
+key("arrow_d"); key("space"); assert(current()=="IDLE_CHAT","opens at the chosen one")
+key("space")
 assert(has("Animation: PED / IDLE_CHAT"))
 Menu.closeForms()
+
+-- the animation under the cursor is previewed, before and after it is chosen
+do
+    local shown,placed
+    DyomClassicAnimation = {play=function(source,block,clip) shown,placed = block.."/"..clip,source.ped() end,
+        stop=function() shown = nil end}
+    local changes = {}
+    Menu.openForm("Actor ID 1",fields,{model=7},function() end,nil,nil,nil,
+        function(name,value) changes[#changes+1] = name.."="..tostring(value) end,nil,
+        {animation={ped=function() return "actor 1" end}})
+    texts(); assert(not shown)
+    choose("Animation"); select("Animation:"); texts(); assert(shown=="/" and placed=="actor 1")
+    key("space"); texts(); assert(not shown,"a block is not an animation")
+    key("arrow_d"); key("space"); texts(); assert(shown=="PED/WALK_PLAYER")
+    key("arrow_d"); texts(); assert(shown=="PED/IDLE_CHAT" and #changes==0,"only looked at")
+    key("space"); texts(); assert(shown=="PED/IDLE_CHAT","the chosen one goes on")
+    assert(table.concat(changes," ")=="block=PED anim=IDLE_CHAT")
+    key("arrow_u"); texts(); assert(not shown)
+    select("Animation:"); texts(); assert(shown); window.visible=false; emit("onClientRender"); assert(not shown); window.visible=true
+    Menu.closeForms(); DyomClassicAnimation = nil
+end
 
 Menu.openForm("Objective",D.inspector("warp"),{},function(values) applied = values end)
 select("Player")
