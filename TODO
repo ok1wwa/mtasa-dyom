@@ -18,15 +18,15 @@
   na osobne sekcje, np. w ustawieniach aktora. Najczęściej używane opcje
   powinny być łatwe do znalezienia dla nowych użytkowników.
 
-- [ ] Objective — przenieść do Original
-  - [ ] całą sekcję Objects z Optional
-  - [ ] Damage vehicle
-  - [ ] Photograph vehicle
-  - [ ] Phone call z Player
-  - [ ] Player route z Player
-  - [ ] Mission timer
+- [x] Objective — przenieść do Original
+  - [x] całą sekcję Objects z Optional
+  - [x] Damage vehicle
+  - [x] Photograph vehicle
+  - [x] Phone call z Player
+  - [x] Player route z Player
+  - [x] Mission timer
 
-- [ ] Objective — usunąć z menu Optional
-  - [ ] Drive route z Vehicles
-  - [ ] Sequence z Actors
-  - [ ] Animation z Actors
+- [x] Objective — usunąć z menu Optional
+  - [x] Drive route z Vehicles
+  - [x] Sequence z Actors
+  - [x] Animation z Actors
