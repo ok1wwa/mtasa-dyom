@@ -1,0 +1,12 @@
+- [ ] F1 — zablokować podświetlanie menu pod panelem pomocy.
+  Przy pierwszej wizycie poruszanie kursorem nad pomocą podświetla elementy
+  menu pod spodem. Menu powinno reagować dopiero po zamknięciu pomocy.
+
+- [ ] Rejestracja — poprawić kolejność przechodzenia między polami.
+  Każde naciśnięcie Tab powinno przenosić kursor do kolejnego pola
+  zgodnie z kolejnością pól na ekranie.
+
+- [ ] Interiory — zapobiec utknięciu gracza przy drzwiach.
+  Tuż po wejściu, zanim załadują się kolizje, gracz może przejść przez
+  drzwi i utknąć. Sprawdzić wejście i wyjście przy przytrzymanym klawiszu
+  ruchu. Rozważyć unieruchomienie gracza do czasu załadowania kolizji.
