@@ -68,6 +68,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Actors getting into a car (objectives, followers, Legacy DYOM) are no longer left in the sitting pose on the road when the car moves off: once an actor has begun to open the door or climb in, the entry plays out and the actor is put in the seat, also in a car that is moving. If the car drives off while the door is opening, the actor goes straight into the seat without climbing in on the road.
 - Player sequence: a walk or jump during a cutscene no longer walks on the spot. The cutscene froze the player (and could park the host hidden at the camera); a cutscene with a sequence walk or jump playing or waiting now leaves the player free, and keeps the host where they are while any sequence step is due. A walk that begins in the middle of a cutscene lets the player go first.
 - Player sequence: the waypoints of its walks are drawn in the world in the editor (labelled "Player · Step n"), like the actors' sequence steps, and counted in the mission statistics.
+- Classic style: after loading a mission, restoring a draft or Undo, Edit Actor and the other actions said "Not available right now." because nothing was selected. They now ask which one you mean (or take the only one there is), for actors, cars, pick-ups, objects and objectives. An empty list says so.
 
 ### Tests
 

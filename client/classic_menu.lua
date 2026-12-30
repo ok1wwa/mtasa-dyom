@@ -325,8 +325,37 @@ local function selectorItem(label,group,singular)
     }
 end
 
+-- Loading a mission, a draft or Undo leaves nothing selected. An action on "the selected one" then asks which one
+-- (or takes the only one there is) instead of being greyed out.
+local nouns = {peds="actor",vehicles="car",pickups="pickup",objects="object",objectives="objective"}
+local function withRow(group,run)
+    local index = api().selected(group)
+    if index then return run(index) end
+    local count = #api().rows(group)
+    if count == 0 then return end
+    local function choose(i)
+        api().select(group,i)
+        run(i)
+    end
+    if count == 1 then return choose(1) end
+    push(listPage("Select "..nouns[group]:gsub("^%l",string.upper),group,choose))
+end
+
+local function missing(group)
+    return #api().rows(group) == 0 and ("There is no %s in this mission yet."):format(nouns[group])
+end
+
+local function rowAction(label,group,run)
+    return link(label,function() withRow(group,run) end,missing(group))
+end
+
 local function stageItem(label,group,key)
     local function index() return api().selected(group) end
+    -- LEFT / RIGHT with nothing selected: choose one first
+    local function change(value)
+        if not index() and #api().rows(group) > 1 then return withRow(group,function() end) end
+        withRow(group,value)
+    end
     local function current()
         local row = index() and api().rows(group)[index()]
         return row and (row[key] or 0) or 0
@@ -344,14 +373,14 @@ local function stageItem(label,group,key)
             if key == "spawn" then return label..": "..(value == 0 and "at start" or ("objective "..value)) end
             return label..": "..(value == 0 and "never" or ("after objective "..value))
         end,
-        disabled=not index(),
-        left=function() set(clamp(current()-1,0,count())) end,
-        right=function() set(clamp(current()+1,0,count())) end,
+        disabled=missing(group),
+        left=function() change(function() set(clamp(current()-1,0,count())) end) end,
+        right=function() change(function() set(clamp(current()+1,0,count())) end) end,
         -- SPACE: with the selected objective, like the original DYOM
         run=function()
             local objective = api().selected("objectives")
             if not objective then return toast("Select an objective first (Objectives > Select Objective).") end
-            set(objective)
+            withRow(group,function() set(objective) end)
         end,
     }
 end
@@ -1350,22 +1379,24 @@ function pages.objectives()
     local list = mission().objectives
     local selected = a.selected("objectives")
     local row = selected and list[selected]
+    local noCutscene = (not row or row.type ~= "cutscene") and "Select a cutscene objective first."
     local items = {
         link("Add Objective",function() push(pages.addObjective) end),
-        link("Edit Objective",function() a.edit("objectives",selected) end,not row),
-        link("Delete Objective",function() a.remove("objectives",selected) end,not row),
+        rowAction("Edit Objective","objectives",function(i) a.edit("objectives",i) end),
+        rowAction("Delete Objective","objectives",function(i) a.remove("objectives",i) end),
         selectorItem("Select Objective","objectives","Objective"),
         toggleItem("Put After Selected",function() return putAfterSelected end,function(value) putAfterSelected = value end,"On","Off (at the end)"),
         separator("More"),
-        {text="Move Objective (LEFT / RIGHT)",disabled=not row,
-            left=function() a.moveObjective(selected,-1) end,right=function() a.moveObjective(selected,1) end,
+        {text="Move Objective (LEFT / RIGHT)",disabled=missing("objectives"),
+            left=function() withRow("objectives",function(i) if i == selected then a.moveObjective(i,-1) end end) end,
+            right=function() withRow("objectives",function(i) if i == selected then a.moveObjective(i,1) end end) end,
             run=function() toast("LEFT moves the objective up, RIGHT moves it down.") end},
-        link("Clone Objective",function() a.clone("objectives",selected) end,not row),
-        link(row and row.type == "race" and "Record Race Course" or "Place Waypoints",function() a.objectiveWaypoints(selected) end,not row),
-        link("Cutscene Camera",function() a.cutsceneCamera(selected) end,not row or row.type ~= "cutscene"),
-        link("Preview Cutscene",function() a.previewCutscene(selected) end,not row or row.type ~= "cutscene"),
-        link("Teleport to Objective",function() a.goTo("objectives",selected) end,not row),
-        link("Play From Selected",function() a.test(selected) end,not row),
+        rowAction("Clone Objective","objectives",function(i) a.clone("objectives",i) end),
+        rowAction(row and row.type == "race" and "Record Race Course" or "Place Waypoints","objectives",function(i) a.objectiveWaypoints(i) end),
+        link("Cutscene Camera",function() a.cutsceneCamera(selected) end,noCutscene),
+        link("Preview Cutscene",function() a.previewCutscene(selected) end,noCutscene),
+        rowAction("Teleport to Objective","objectives",function(i) a.goTo("objectives",i) end),
+        rowAction("Play From Selected","objectives",function(i) a.test(i) end),
     }
     local info = {row and ("Objective %d / %d: %s"):format(selected,#list,short(a.describe(row),40))
         or ("%d objectives, none selected"):format(#list)}
@@ -1409,21 +1440,20 @@ end
 function pages.actors()
     local a = api()
     local index = a.selected("peds")
-    local none = not index
     return {title="Actors",header="Actors",items={
         link("Add Actor",function() push(pages.addActor) end),
         stageItem("Spawn Actor","peds","spawn"),
         stageItem("Hide Actor","peds","hide"),
-        link("Edit Actor",function() a.edit("peds",index) end,none),
-        link("Delete Actor",function() a.remove("peds",index) end,none),
+        rowAction("Edit Actor","peds",function(i) a.edit("peds",i) end),
+        rowAction("Delete Actor","peds",function(i) a.remove("peds",i) end),
         separator("More"),
         selectorItem("Select Actor","peds","Actor"),
-        link("Move Actor",function() a.move("peds",index) end,none),
-        link("Clone Actor",function() a.clone("peds",index) end,none),
-        link("Action Queue",function() a.actionQueue(index) end,none),
-        link("Patrol Waypoints",function() a.actorPatrol(index) end,none),
-        link("Glue Position",function() a.actorGlue(index) end,none),
-        link("Go To Actor",function() a.goTo("peds",index) end,none),
+        rowAction("Move Actor","peds",function(i) a.move("peds",i) end),
+        rowAction("Clone Actor","peds",function(i) a.clone("peds",i) end),
+        rowAction("Action Queue","peds",function(i) a.actionQueue(i) end),
+        rowAction("Patrol Waypoints","peds",function(i) a.actorPatrol(i) end),
+        rowAction("Glue Position","peds",function(i) a.actorGlue(i) end),
+        rowAction("Go To Actor","peds",function(i) a.goTo("peds",i) end),
     },info=entityInfo("peds","Actor"),marker={"peds",index}}
 end
 
@@ -1451,18 +1481,17 @@ end
 function pages.cars()
     local a = api()
     local index = a.selected("vehicles")
-    local none = not index
     return {title="Cars",header="Cars",items={
         link("Add Car",function() push(pages.addCar) end),
         stageItem("Spawn Car","vehicles","spawn"),
         stageItem("Hide Car","vehicles","hide"),
-        link("Edit Car",function() a.edit("vehicles",index) end,none),
-        link("Delete Car",function() a.remove("vehicles",index) end,none),
+        rowAction("Edit Car","vehicles",function(i) a.edit("vehicles",i) end),
+        rowAction("Delete Car","vehicles",function(i) a.remove("vehicles",i) end),
         separator("More"),
         selectorItem("Select Car","vehicles","Car"),
-        link("Move Car",function() a.move("vehicles",index) end,none),
-        link("Clone Car",function() a.clone("vehicles",index) end,none),
-        link("Go To Car",function() a.goTo("vehicles",index) end,none),
+        rowAction("Move Car","vehicles",function(i) a.move("vehicles",i) end),
+        rowAction("Clone Car","vehicles",function(i) a.clone("vehicles",i) end),
+        rowAction("Go To Car","vehicles",function(i) a.goTo("vehicles",i) end),
     },info=entityInfo("vehicles","Car"),marker={"vehicles",index}}
 end
 
@@ -1500,18 +1529,17 @@ end
 function pages.pickups()
     local a = api()
     local index = a.selected("pickups")
-    local none = not index
     return {title="Pickups",header="Pickups",items={
         link("Add Pickup",function() push(pages.addPickup) end),
         stageItem("Spawn Pickup","pickups","spawn"),
         stageItem("Hide Pickup","pickups","hide"),
-        link("Edit Pickup",function() a.edit("pickups",index) end,none),
-        link("Delete Pickup",function() a.remove("pickups",index) end,none),
+        rowAction("Edit Pickup","pickups",function(i) a.edit("pickups",i) end),
+        rowAction("Delete Pickup","pickups",function(i) a.remove("pickups",i) end),
         separator("More"),
         selectorItem("Select Pickup","pickups","Pickup"),
-        link("Move Pickup",function() a.move("pickups",index) end,none),
-        link("Clone Pickup",function() a.clone("pickups",index) end,none),
-        link("Go To Pickup",function() a.goTo("pickups",index) end,none),
+        rowAction("Move Pickup","pickups",function(i) a.move("pickups",i) end),
+        rowAction("Clone Pickup","pickups",function(i) a.clone("pickups",i) end),
+        rowAction("Go To Pickup","pickups",function(i) a.goTo("pickups",i) end),
     },info=entityInfo("pickups","Pickup"),marker={"pickups",index}}
 end
 
@@ -1566,21 +1594,20 @@ function pages.objects()
     local a = api()
     local E = DyomObjectsEditor
     local index = a.selected("objects")
-    local none = not index
     return {title="Objects/Effects",header="Objects & Effects",items={
         link("Add Object",function() push(pages.addObject) end),
         stageItem("Spawn Object","objects","spawn"),
         stageItem("Hide Object","objects","hide"),
-        link("Edit Object",function() a.edit("objects",index) end,none),
-        link("Destroy Object",function() a.remove("objects",index) end,none),
+        rowAction("Edit Object","objects",function(i) a.edit("objects",i) end),
+        rowAction("Destroy Object","objects",function(i) a.remove("objects",i) end),
         separator("More"),
         selectorItem("Select Object","objects","Object"),
-        link("Move / Rotate Object",function() E.move(index) end,none),
-        link("Clone Object",function() a.clone("objects",index) end,none),
+        rowAction("Move / Rotate Object","objects",function(i) E.move(i) end),
+        rowAction("Clone Object","objects",function(i) a.clone("objects",i) end),
         link("Add Effect",function() E.placeNew("effect",nil,objectDraft.spawn,objectDraft.hide) end),
         link("Add Sound",function() E.placeNew("sound",nil,objectDraft.spawn,objectDraft.hide) end),
         link("Add Security Camera",function() E.placeNew("camera",nil,objectDraft.spawn,objectDraft.hide) end),
-        link("Go To Object",function() a.goTo("objects",index) end,none),
+        rowAction("Go To Object","objects",function(i) a.goTo("objects",i) end),
     },info=entityInfo("objects","Object")}
 end
 
@@ -1609,16 +1636,16 @@ function pages.tools()
     local a = api()
     local selected = a.selected("objectives")
     local items = {
-        link("Teleport to Objective",function() a.goTo("objectives",selected) end,not selected),
+        rowAction("Teleport to Objective","objectives",function(i) a.goTo("objectives",i) end),
     }
     items[#items+1] = link("Developer Tools",function() DyomTools.toggle() end)
     items[#items+1] = link("Browse Interiors",function() push(pages.interiors) end)
-    items[#items+1] = link("Play From Selected",function() a.test(selected) end,not selected)
+    items[#items+1] = rowAction("Play From Selected","objectives",function(i) a.test(i) end)
     items[#items+1] = separator("More")
     items[#items+1] = link("Undo",function() a.undo() end)
     items[#items+1] = link("Redo",function() a.redo() end)
     return {title="Tools",header="Tools",items=items,
-        info={selected and ("Selected objective: %d"):format(selected) or "Select an objective in Objectives first."}}
+        info={selected and ("Selected objective: %d"):format(selected) or "No objective selected."}}
 end
 
 stack[1] = {build=pages.main,index=1,offset=0}
@@ -1684,7 +1711,7 @@ local function activate(index)
     if not selectable(item) then return end
     if index and index ~= entry.index then cancelConfirmation() end
     entry.index = index or entry.index
-    if item.disabled then return toast("Not available right now.") end
+    if item.disabled then return toast(type(item.disabled) == "string" and item.disabled or "Not available right now.") end
     if item.run then dyomEditorClick(); item.run() end
     invalidate()
 end

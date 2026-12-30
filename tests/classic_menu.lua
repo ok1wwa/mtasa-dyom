@@ -262,6 +262,41 @@ key("space"); assert(lastCall() == "addObjective" and calls[#calls][3] == true)
 assert(has("Objectives") and has("Add Objective"),"back on the Objectives page after adding")
 key("f")
 
+-- After loading a mission nothing is selected: an action asks which one, or takes the only one
+do
+    local peds,objective = M.peds,selected.objectives
+    local function open(steps) Menu.reset(); for _ = 1,steps do key("arrow_d") end; key("space") end
+    open(4)
+    selected.peds = nil
+    choose("Edit Actor")
+    assert(lastCall()=="edit" and calls[#calls][2]=="peds" and calls[#calls][3]==1 and selected.peds==1,"the only actor")
+    M.peds = {{name="One",model=7},{name="Two",model=9}}
+    for _,row in ipairs({{"Edit Actor","edit"},{"Delete Actor","remove"},{"Move Actor","move"},{"Clone Actor","clone"},{"Go To Actor","goTo"}}) do
+        selected.peds = nil
+        local count = #calls
+        choose(row[1]); assert(has("Select Actor") and has("2. Two") and #calls==count,row[1])
+        key("arrow_d"); key("space")
+        assert(lastCall()==row[2] and calls[#calls][3]==2 and selected.peds==2 and has("Actor 2 / 2: Two"),row[1])
+        count = #calls
+        choose(row[1]); assert(#calls==count+1 and calls[#calls][3]==2,"asked once only")
+    end
+    selected.peds = nil
+    choose("Edit Actor"); key("f"); assert(selected.peds==nil and has("Edit Actor"),"F: none chosen")
+    select("Spawn Actor"); key("arrow_r"); key("arrow_d"); key("space")
+    assert(selected.peds==2 and not M.peds[2].spawn,"arrows choose first, then change")
+    select("Spawn Actor"); key("arrow_r"); assert(M.peds[2].spawn==1)
+    M.peds,selected.peds = {},nil
+    local count = #calls
+    key("home"); for _ = 1,3 do key("arrow_d") end; key("space") -- grey
+    assert(#calls==count and has("There is no actor in this mission yet."))
+    M.peds = peds
+    open(3); selected.objectives = nil
+    choose("Edit Objective"); assert(has("Select Objective") and #calls==count)
+    key("arrow_d"); key("space"); assert(lastCall()=="edit" and calls[#calls][2]=="objectives" and calls[#calls][3]==2)
+    selected.objectives,selected.peds = objective,nil
+    key("f")
+end
+
 -- Actors: classic add, spawn / hide with the selected objective, edit form
 selected.objectives = 2
 Menu.reset()
