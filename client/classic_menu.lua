@@ -1545,7 +1545,7 @@ function pages.addObject()
             local name = row.cat == DyomObjects.CATEGORY_ORIGINAL and (row.name:gsub("^%d+%.%s*","")) or nil
             E.placeNew("object",row.model,objectDraft.spawn,objectDraft.hide,objectDraft.breakable,name)
         end),
-    },info={"Placing uses the map editor: aim, LMB places,","arrows / PgUp / PgDn move, the wheel rotates."}}
+    },info={"Arrows move, Q / E rotate, SPACE places, F goes back."}}
 end
 
 function pages.objects()

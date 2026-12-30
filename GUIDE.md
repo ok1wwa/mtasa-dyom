@@ -151,6 +151,18 @@ Leave the pick-up's spawn stage at 0 for an immediate drop. To require a photo f
 
 In **Add objective → Optional → Events → Key input**, choose **Press key** or **Type letters**. The second mode accepts 1–16 letters A–Z, without case sensitivity. An incorrect letter resets progress. Disable **Show letters on HUD** to give your own clue in the objective text. The usual time limit applies. One active player can complete the step for the team. Only the completed answer is submitted.
 
+## Placing in the classic style
+
+Actors, vehicles, pick-ups, objectives, starting points, waypoints and objects are placed and moved from the keyboard. New things appear in front of you, moved things start where they are.
+
+- **Arrow keys** move, as seen from the camera. A tap is one small step; hold to glide. It follows the ground.
+- **Q / E** rotate, **Page Up / Page Down** change the height.
+- **Shift** is fast, **Alt** is exact.
+- **Space** confirms and returns to the menu. **Shift + Space** places and keeps going. Waypoints always keep going, and **Backspace** removes the last one.
+- **F** goes back without placing.
+
+You can still walk with W A S D and look around with the mouse while placing. With objects, W A S D fly the camera, **T** puts the object on the ground and **G** makes it follow the crosshair.
+
 ## Lowrider challenge
 
 In **Add objective → Optional → Vehicles → Lowrider challenge**, each player bounces a car in time with a song and has their own score to beat.

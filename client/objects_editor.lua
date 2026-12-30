@@ -446,7 +446,8 @@ local function startMapEditor(spec, editIndex, camera)
         camX = cx, camY = cy, camZ = cz,
         yaw = yaw, pitch = pitch,
         mouseDelay = 5,
-        cursorFollow = not editIndex, -- surface follow on by default for new placements
+        cursorFollow = not editIndex and not L.classic, -- surface follow on by default for new placements
+        classic = L.classic == true,  -- the keys of client/classic_placement.lua: Q / E rotate, Space confirms, F goes back
         wasFrozen = isElementFrozen(localPlayer),
         placedCount = 0,
     }
@@ -457,6 +458,7 @@ local function startMapEditor(spec, editIndex, camera)
     setMapEdHudHidden(true)
     setElementFrozen(localPlayer, true)
 
+    if mapEd.classic then return end
     say(editIndex
         and ("Editing Object ID %d (%s). Arrows/PgUp/PgDn move, Wheel rotates, Enter/LMB saves, %s cancels."):format(editIndex, obj.name, dyomEditorMenuKey():upper())
         or ("Map Editor placement (%s). Aim + LMB/Enter to place, [G] toggle surface follow, [F] snap ground, [%s] return."):format(obj.name, dyomEditorMenuKey():upper()))
@@ -566,6 +568,25 @@ addEventHandler("onClientKey", root, function(key, down)
     local fast = getKeyState("lshift") or getKeyState("rshift")
     local ctrl = getKeyState("lctrl") or getKeyState("rctrl")
 
+    if s.classic then
+        if key == "space" then
+            cancelEvent()
+            -- (not the press that chose the menu item)
+            if not s.ready then return end
+            if s.editIndex then s.confirmKey = key
+            else
+                local placed = s.placedCount
+                placeCurrentObject()
+                if s.placedCount > placed and not fast then finishMapEditor(false) end
+            end
+            return
+        elseif key == "f" then
+            cancelEvent()
+            return finishMapEditor(false)
+        elseif key == "q" or key == "e" then
+            return cancelEvent()
+        elseif key == "t" then key = "f" end       -- snap to the ground
+    end
     if key == "mouse_wheel_up" or key == "mouse_wheel_down" then
         cancelEvent()
         local dir = (key == "mouse_wheel_up") and 1 or -1
@@ -638,8 +659,15 @@ addEventHandler("onClientPreRender", root, function(ms)
     if getKeyState("s") then mx, my, mz = mx - fx, my - fy, mz - fz end
     if getKeyState("d") then mx, my = mx + rx, my + ry end
     if getKeyState("a") then mx, my = mx - rx, my - ry end
-    if getKeyState("space") or getKeyState("e") then mz = mz + 1 end
-    if getKeyState("q") or getKeyState("c") then mz = mz - 1 end
+    if s.classic then
+        if not getKeyState("space") then s.ready = true end
+        local turn = (fast and 180 or (fine and 15 or 90)) * dt
+        if getKeyState("e") then s.obj.rz = (s.obj.rz + turn) % 360 end
+        if getKeyState("q") then s.obj.rz = (s.obj.rz - turn) % 360 end
+    else
+        if getKeyState("space") or getKeyState("e") then mz = mz + 1 end
+        if getKeyState("q") or getKeyState("c") then mz = mz - 1 end
+    end
 
     s.camX = clamp(s.camX + mx * camSpeed * dt, -7950, 7950)
     s.camY = clamp(s.camY + my * camSpeed * dt, -7950, 7950)
@@ -719,6 +747,11 @@ addEventHandler("onClientRender", root, function()
         local hint = "WASD + Mouse: Fly (Space/E up, Q/C down)  |  Arrows / PgUp-PgDn: Move  |  Wheel: Rotate Z  |  Ctrl+Arrows/Wheel: Pitch & Roll\n"
             .. "Shift: Fast  |  Alt: Fine  |  [ / ]: Scale  |  [G] Surface Follow  |  [F] Snap Ground  |  [R] Reset Rot" .. (O.isTarget(s.obj) and "  |  [B] Breakable" or "") .. "\n"
             .. "[LMB / Enter] " .. (s.editIndex and "Save Position" or "Place Object") .. "   |   [RMB / " .. dyomEditorMenuKey():upper() .. " / Backspace] Return to Editor"
+        if s.classic then
+            hint = "Arrows: move   |   Q / E: rotate   |   Page Up / Down: height   |   Shift: fast   |   Alt: exact\n"
+                .. "WASD + Mouse: camera   |   T: onto the ground   |   Ctrl + Arrows: tilt   |   [ / ]: size   |   G: follow the crosshair   |   R: straighten\n"
+                .. "SPACE: " .. (s.editIndex and "confirm" or "place   |   Shift + SPACE: place another") .. "   |   F: back"
+        end
         outlined(hint, 0, sh - 78, sw, sh - 18, tocolor(255, 255, 255, 255), 1.0, "default-bold", "center", "bottom")
         return
     end

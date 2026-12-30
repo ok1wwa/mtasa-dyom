@@ -40,6 +40,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Classic menu: Edit Actor, Edit Car, pickups, objects and long objectives open on a short list of groups, with the options inside each. The groups are the ones of the normal editor, option names are shorter, and 0 is shown as what it means (mission start, never, none). Settings is grouped the same way.
 - Co-op players at the start (Player tab and the classic Player page): players 2 to 4 can each get a starting point, facing and interior of their own, and a skin of their own, GTA or from the mission's folder. A skin picked in the lobby still comes first.
 - Teleport player: the same for one teleport. Players without a place of their own stand beside player 1, and those without a skin of their own follow the objective's Player skin. Retries and rejoining players keep the skins.
+- Classic style: placing and moving works from the keyboard. Arrow keys move, Q / E rotate, Page Up / Down change the height, Space confirms and F goes back, for actors, vehicles, pick-ups, objectives, starting points, waypoints and objects. Shift is fast, Alt exact. The keys are shown on the screen. Spots chosen with the free camera (co-op players, gunner, lowrider cars) can be moved with the arrow keys in both styles.
 
 ### Fixed
 
@@ -82,6 +83,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - player_sequence: a sequence walk frees a frozen or parked host; a cutscene may only hold the player still for animations. help_menu: the player animation objective is left out.
 - lowrider: the moves' format, moves made from a song at three tempos, scoring, who has to win, car spots, the objective for one to four players and the player's game. riot_mode, melee_hard, flavour_text and mission_links; cutscene_skip and carrec_aircraft cover slow motion and copying the previous shot.
 - coop_players: starting points, teleports and skins of players 2 to 4, their lobby order, rejoin, retry and the window; classic_menu covers the classic page.
+- classic_placement: steps, gliding, ground, height and rotation, and the editor's real handlers for objectives, the start, moving and waypoints; object_editing covers objects.
 
 ## 0.9.8 - Legacy vehicles and mission fixes
 

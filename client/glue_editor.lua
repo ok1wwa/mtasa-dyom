@@ -202,6 +202,13 @@ function G.startGround(title,skin,values,onDone,options)
     if state or ground or dyomCameraBusy() then return false end
     local v = {x=values.x or 0,y=values.y or 0,z=values.z or 0,rz=values.rz or 0}
     local placed = not (v.x == 0 and v.y == 0 and v.z == 0)
+    -- classic style works from the keyboard: it stands beside the starting point at once, for the arrow keys to move
+    local classic = DyomLayout and DyomLayout.classic
+    if classic and not placed and options.look then
+        v.x,v.y,v.z = options.look[1]+2,options.look[2],options.look[3]-1
+        placed = true
+    end
+    local ready = false         -- the Space that chose the menu item has been let go
     local ped
     if options.vehicle then ped = options.vehicle() else ped = createPed(skin or 0,v.x,v.y,v.z+1) end
     if not isElement(ped) then return false end
@@ -239,13 +246,30 @@ function G.startGround(title,skin,values,onDone,options)
         if key == "mouse_wheel_up" then ground.values.z = ground.values.z+step; refresh(); return true
         elseif key == "mouse_wheel_down" then ground.values.z = ground.values.z-step; refresh(); return true
         elseif key == "enter" or key == "num_enter" then dyomFreeCamFinish(true); return true
+        elseif key == "space" and classic then
+            if ready then dyomFreeCamFinish(true) end
+            return true
+        elseif key:find("^arrow_") then return true
         elseif key == "delete" then dyomFreeCamFinish(false); return true end
     end
-    local function onFrame(_,dt)
+    local function onFrame(f,dt)
+        if not getKeyState("space") then ready = true end
         if not ground.placed then return end
         local fine = getKeyState("lalt")
         local move,turn = (fine and 0.15 or 1.2)*dt,(fine and 8 or 70)*dt
         local changed
+        -- the arrow keys push it along the ground, as seen from the camera
+        local ahead = (getKeyState("arrow_u") and 1 or 0)-(getKeyState("arrow_d") and 1 or 0)
+        local side = (getKeyState("arrow_r") and 1 or 0)-(getKeyState("arrow_l") and 1 or 0)
+        local flat = f and f.dir and math.sqrt(f.dir[1]^2+f.dir[2]^2) or 0
+        if (ahead ~= 0 or side ~= 0) and flat > 0.001 then
+            local g,fx,fy = ground.values,f.dir[1]/flat,f.dir[2]/flat
+            local step = (fine and 0.5 or 4)*dt
+            g.x,g.y = g.x+(fx*ahead+fy*side)*step,g.y+(fy*ahead-fx*side)*step
+            local hit,_,_,hz = processLineOfSight(g.x,g.y,g.z+1.6,g.x,g.y,g.z-60,true,true,false,true,false,false,false,false,ground.ped)
+            if hit then g.z = hz end
+            changed = true
+        end
         if getKeyState("r") then ground.values.z = ground.values.z+move; changed = true end
         if getKeyState("f") then ground.values.z = ground.values.z-move; changed = true end
         if getKeyState("e") then ground.values.rz = (ground.values.rz+turn)%360; changed = true end
@@ -271,8 +295,8 @@ function G.startGround(title,skin,values,onDone,options)
             or options.hint or "Click on the ground to choose the gunner's position",0,64,sw,90,tocolor(170,240,255),1,"default-bold","center","top")
     end
     local session = {
-        hint = "Click on the ground: place the "..(options.what or options.vehicle and "car" or "gunner").." there   |   R / F or mouse wheel: higher / lower   |   Q / E: facing   |   Hold Alt: fine\n"
-            .."Enter or right click: save   |   Delete: cancel",
+        hint = "Click on the ground: place the "..(options.what or options.vehicle and "car" or "gunner").." there   |   Arrows: move   |   R / F or mouse wheel: higher / lower   |   Q / E: facing   |   Hold Alt: fine\n"
+            ..(classic and "Space, Enter" or "Enter").." or right click: save   |   Delete: cancel",
         onClick = onClick,onKey = onKey,onFrame = onFrame,onRender = onRender,
         onRightClick = function() if ground and ground.placed then dyomFreeCamFinish(true) end end,
     }

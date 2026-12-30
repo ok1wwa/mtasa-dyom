@@ -75,7 +75,7 @@ local records=0
 E.recordMission=function() records=records+1 end
 local function key(button) fire("onClientKey",button,true) end
 E.move(1)
-key("f")
+key("t")
 assert(ghost.z==9,"A tilted object rests on scaled local Y, not local Z")
 local limit=O.MAX_STRING_LEN
 O.MAX_STRING_LEN=5
@@ -87,6 +87,32 @@ key("enter")
 fire("onClientPreRender",16)
 assert(not dyomObjectEditorBusy() and E.rows()[1].z==9 and records==1)
 assert(O.decode(m.player.mapObjects)[1].z==9)
+
+-- Classic style: E / Q rotate, arrows move, Space confirms (not the press that chose the menu item), F goes back.
+do
+    local held,plain={},getKeyState
+    setCameraMatrix=noop
+    getWorldFromScreenPosition=noop
+    function getKeyState(name) return held[name]==true end
+    local count=#E.rows()
+    held.space=true
+    E.move(1); key("space"); fire("onClientPreRender",16)
+    assert(dyomObjectEditorBusy(),"still open")
+    held={e=true}; for _=1,10 do fire("onClientPreRender",50) end
+    assert(math.abs(ghost.rz-45)<0.01,ghost.rz)
+    held={q=true}; for _=1,10 do fire("onClientPreRender",50) end
+    held={arrow_u=true}; local y=ghost.y; fire("onClientPreRender",50); held={}
+    assert(ghost.y~=y)
+    key("f"); assert(not dyomObjectEditorBusy() and E.rows()[1].y==0,"F leaves it alone")
+    E.placeNew("object",1225,0,0); fire("onClientPreRender",16)
+    key("space"); assert(#E.rows()==count+1 and not dyomObjectEditorBusy(),"placed, and back in the menu")
+    E.placeNew("object",1225,0,0); fire("onClientPreRender",16)
+    held.lshift=true; key("space"); held={}
+    assert(#E.rows()==count+2 and dyomObjectEditorBusy(),"Shift: another one")
+    key("f")
+    m.player.mapObjects=raw; E.sync(m); records=1
+    getKeyState=plain
+end
 
 local view,finish
 function dyomStartFreeCam(_,_,done,_,session)

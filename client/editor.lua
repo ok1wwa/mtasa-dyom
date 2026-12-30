@@ -366,6 +366,7 @@ local function setTool(id,placement,anchor)
         local _,_,rot = getElementRotation(localPlayer)
         placementRotation = (rot + (id == "actor" and 180 or 0)) % 360
     end
+    if layout.classic then return end       -- the keys are on the screen while placing
     say(rotatingPlacement[id] and "Place with LMB. Rotate with mouse wheel. RMB returns to the editor."
         or "Place with LMB. RMB returns to the editor.")
 end
@@ -386,6 +387,23 @@ addEventHandler("onClientPreRender",root,function()
     local move=editor.entityMove
     if move and move.releaseKey and not isMTAWindowActive() then finishEntityMove() end
 end)
+
+-- Classic placing from the keyboard: the point on the ground a thing starts from. offset = its origin above that
+-- point. nil for a new one, or when it is in another interior.
+function editor.placementStart(offset)
+    local row,interior
+    if editor.tool == "moveEntity" then
+        row = editor.entityMove and editor.entityMove.draft
+        interior = row and row.interior
+    elseif editor.tool == "patrolWaypoints" then
+        local points = editor.patrolRow and D.waypoints(editor.patrolRow[editor.patrolField] or "")
+        local last = points and points[#points]
+        row = last and {x=last[1],y=last[2],z=last[3]}
+        interior = editor.patrolInterior
+    end
+    if not row or not row.x or interior and interior >= 0 and interior ~= getElementInterior(localPlayer) then return nil end
+    return {x=row.x,y=row.y,z=row.z-offset}
+end
 
 local function beginEntityMove(group,index,draft,onFinish)
     local row = index and M[group][index]
@@ -1063,6 +1081,7 @@ end
 addEventHandler("onClientRender", root, function()
     local placing = editor.active and not editor.testing and mousePlacement[editor.tool]
         and not guiGetVisible(gui.window) and not dyomCameraBusy() and not P.isOpen()
+    if not placing and layout.classic then DyomClassicPlacement.reset() end
     if not placing or placementKind ~= editor.tool then clearPlacementPreview() end
     if placing and not (editor.entityMove and editor.entityMove.releaseKey) then
         local teleport = teleportPlacement(editor.tool)
@@ -1125,9 +1144,14 @@ addEventHandler("onClientRender", root, function()
             end
         end
         if isElement(placementVehicle) then
-            local x,y,z = crosshairPos()
             local groundMarker = groundPlacement(placementKind)
-            z = z+W.placementOffset(placementVehicle,groundMarker,placementModel)
+            local offset = W.placementOffset(placementVehicle,groundMarker,placementModel)
+            local x,y,z
+            if layout.classic then
+                x,y,z,placementRotation = DyomClassicPlacement.update(placementVehicle,
+                    editor.placementStart(groundMarker and 1 or offset),placementRotation)
+            else x,y,z = crosshairPos() end
+            z = z+offset
             local movingActor=editor.entityMove and editor.entityMove.group=="peds"
             local train = getElementType(placementVehicle) == "vehicle" and D.isTrain(placementModel)
             if train then
@@ -1281,7 +1305,17 @@ addEventHandler("onClientRender", root, function()
         end
     end
 
-    if editor.tool and not guiGetVisible(gui.window) then
+    if editor.tool and layout.classic and not guiGetVisible(gui.window) then
+        local waypoints = editor.tool == "patrolWaypoints"
+        local text = DyomClassicPlacement.hint(not groundPlacement(editor.tool),
+            waypoints and "add a waypoint" or editor.tool == "moveEntity" and "confirm" or "place",
+            waypoints and "BACKSPACE: remove the last" or editor.tool ~= "moveEntity" and editor.tool ~= "start" and "Shift + SPACE: place another")
+        for _,shadow in ipairs({true,false}) do
+            local by = shadow and 1 or 0
+            dxDrawText(text,by,sh*0.86+by,sw+by,sh*0.95+by,shadow and tocolor(0,0,0,230) or tocolor(255,255,255,255),
+                1.2*math.max(0.8,sh/1080),"default-bold","center","center")
+        end
+    elseif editor.tool and not guiGetVisible(gui.window) then
         dxDrawText("+", sw / 2 - 20, sh / 2 - 20, sw / 2 + 20, sh / 2 + 20, tocolor(255, 255, 255, 255),
             1.6, "default-bold", "center", "center")
         local hint = editor.tool == "patrolWaypoints"
@@ -1447,6 +1481,7 @@ local function beginWaypoints(row,key,subject,onFinish)
     editor.onWaypointsDone = onFinish
     layout.setVisible(false)
     showCursor(false)
+    if layout.classic then return end
     say("Left click to place waypoints. Backspace removes the last point. Right click or " .. keys.menuKey:upper() .. " finishes.")
 end
 
@@ -4119,6 +4154,24 @@ addEventHandler("onClientKey",root,function(key,down)
     if not down or not editor.active or editor.testing or not mousePlacement[editor.tool]
         or guiGetVisible(gui.window) or dyomCameraBusy() or isCursorShowing() or isMTAWindowActive() then return end
     if editor.entityMove and editor.entityMove.releaseKey then return end
+    local action = layout.classic and DyomClassicPlacement.key(key)
+    if action then
+        cancelEvent()
+        if action == "confirm" and isElement(placementVehicle) then
+            placeObject()
+            local move = editor.entityMove
+            if move then
+                if move.releaseKey then move.releaseKey = key end
+            elseif editor.tool and editor.tool ~= "patrolWaypoints" and not (getKeyState("lshift") or getKeyState("rshift")) then
+                finishPlacement()       -- one at a time, and back to the menu
+            end
+        elseif action == "cancel" then
+            if editor.entityMove then editor.entityMove.releaseKey = key
+            elseif editor.tool == "patrolWaypoints" then finishWaypoints()
+            else finishPlacement() end
+        end
+        return
+    end
     if key == "mouse2" then
         if editor.entityMove then
             editor.entityMove.releaseKey="mouse2"
