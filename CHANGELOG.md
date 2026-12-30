@@ -69,6 +69,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Player sequence: a walk or jump during a cutscene no longer walks on the spot. The cutscene froze the player (and could park the host hidden at the camera); a cutscene with a sequence walk or jump playing or waiting now leaves the player free, and keeps the host where they are while any sequence step is due. A walk that begins in the middle of a cutscene lets the player go first.
 - Player sequence: the waypoints of its walks are drawn in the world in the editor (labelled "Player · Step n"), like the actors' sequence steps, and counted in the mission statistics.
 - Classic style: after loading a mission, restoring a draft or Undo, Edit Actor and the other actions said "Not available right now." because nothing was selected. They now ask which one you mean (or take the only one there is), for actors, cars, pick-ups, objects and objectives. An empty list says so.
+- Glue position (actors, Glue player to vehicle, mounted gunner), both editor styles: the character moves live with the gizmo. Before, only the marker moved. The player is shown as a double with the mission's skin, clothes and animation, which is gone when the tool closes. The gizmo has coloured X / Y / Z axes, holding the left mouse button drags the character over the vehicle, the vehicle keeps its paint and parts, and Space also saves in the classic style. Glued actors also stand on their vehicle in the editor.
 
 ### Tests
 
@@ -87,6 +88,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - coop_players: starting points, teleports and skins of players 2 to 4, their lobby order, rejoin, retry and the window; classic_menu covers the classic page.
 - classic_placement: steps, gliding, ground, height and rotation, and the editor's real handlers for objectives, the start, moving and waypoints; object_editing covers objects.
 - classic_animation: the actor, the double, restoring and rebuilt actors; classic_menu and editor_actor_copy cover the lists and the actor form.
+- glue_editor: live movement, dragging, tilt, saving and cleaning up in both styles; objective_cancel covers the player's double.
 
 ## 0.9.8 - Legacy vehicles and mission fixes
 

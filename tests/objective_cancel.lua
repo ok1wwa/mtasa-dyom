@@ -124,3 +124,25 @@ held=false
 frame()
 assert(not editor.entityMove and visible and cursor and centered and mission.peds[1].x==100)
 print("Actor move waits for mouse release and recentres the cursor.")
+
+-- Glue player to vehicle / mounted gunner: a double dressed like the player, on a car painted like the real one
+do
+    local action,options,result
+    function dyomOpenInspector(_,_,_,_,_,_,extra) action=extra end
+    local painted
+    DyomMissionModels={id=function(_,model) return model end}
+    DyomGlueEditor={start=function(_,_,_,_,o,done) options,result=o,done; return true end,
+        startGround=function(_,_,_,done,o) options,result=o,done; return true end}
+    mission.player={skin=0,clothes="vest",fat=3,muscle=4}
+    mission.vehicles={{name="Van",model=440}}
+    mission.objectives={{type="glue",target=1,glueX=0,glueY=0,glueZ=1,block="PED",anim="SIT"},{type="gunner",target=1,gunnerAnchor="ground"}}
+    edit(1)
+    local ok,_,go=action.run(mission.objectives[1]); assert(ok); go()
+    assert(options.dress and options.vehicle and not visible)
+    editor.createPlacementVehicle=function(model,row) painted=row; return {} end
+    options.vehicle(); assert(painted==mission.vehicles[1])
+    result({x=1,y=2,z=3,rx=0,ry=0,rz=0}); assert(visible)
+    edit(2); ok,_,go=action.run(mission.objectives[2]); assert(ok); go()
+    assert(options.dress and not options.vehicle); result(nil)
+end
+print("Glue and gunner placement use the player's double.")

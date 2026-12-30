@@ -1,6 +1,7 @@
 -- Free-camera editor for the position of a character glued to a vehicle (glued actors, the glue objective and the
--- mounted gunner). The vehicle and a character are shown as local previews; aim at the vehicle and click to place the
--- character there, then fine-tune height, position and rotation with the keys.
+-- mounted gunner). The vehicle and a character are shown as local previews; aim at the vehicle and click (or hold the
+-- button and drag) to place the character there, then fine-tune height, position and rotation with the keys. The
+-- character moves with the gizmo and is gone when the tool closes.
 DyomGlueEditor = {}
 local G = DyomGlueEditor
 
@@ -21,11 +22,25 @@ local function vehicleWorld(vehicle,x,y,z)
     return x*m[1][1]+y*m[2][1]+z*m[3][1]+m[4][1],x*m[1][2]+y*m[2][2]+z*m[3][2]+m[4][2],x*m[1][3]+y*m[2][3]+z*m[3][3]+m[4][3]
 end
 
+-- A frozen character does not follow what it is attached to, so it is put in its place directly, like the ghost of
+-- the placement tool. Only an attached one can be tilted: then it is attached, and not frozen.
 local function apply()
-    local v = state.values
-    if isElement(state.ped) and isElement(state.vehicle) then
-        setElementAttachedOffsets(state.ped,v.x,v.y,v.z,v.rx,v.ry,v.rz)
+    local v,ped,vehicle = state.values,state.ped,state.vehicle
+    if not isElement(ped) or not isElement(vehicle) then return end
+    if state.objectMode then return setElementAttachedOffsets(ped,v.x,v.y,v.z,v.rx,v.ry,v.rz) end
+    if v.rx%360 > 0.01 or v.ry%360 > 0.01 then
+        if isElementAttached(ped) then return setElementAttachedOffsets(ped,v.x,v.y,v.z,v.rx,v.ry,v.rz) end
+        setElementFrozen(ped,false)
+        return attachElements(ped,vehicle,v.x,v.y,v.z,v.rx,v.ry,v.rz)
     end
+    if isElementAttached(ped) then detachElements(ped) end
+    setElementFrozen(ped,true)
+    local x,y,z = vehicleWorld(vehicle,v.x,v.y,v.z)
+    local px,py,pz = getElementPosition(ped)
+    -- (no warp: that would restart the animation)
+    if math.abs(px-x)+math.abs(py-y)+math.abs(pz-z) > 0.001 then setElementPosition(ped,x,y,z,false) end
+    local _,_,heading = getElementRotation(vehicle)
+    setElementRotation(ped,0,0,(heading+v.rz)%360,"default",true)
 end
 
 local function destroyPreviews()
@@ -45,6 +60,7 @@ local function onClick(f)
     if not hx then return end
     local x,y,z = vehicleLocal(state.vehicle,hx,hy,hz)
     if not x then return end
+    state.dragging = true
     local v = state.values
     v.x,v.y,v.z = x,y,z+state.standHeight
     apply()
@@ -62,14 +78,21 @@ local function onKey(key)
     elseif key == "enter" or key == "num_enter" then
         dyomFreeCamFinish(true)
         return true
+    elseif key == "space" and state.classic then
+        if state.ready then dyomFreeCamFinish(true) end
+        return true
     elseif key == "delete" then
         dyomFreeCamFinish(false)
         return true
     end
 end
 
-local function onFrame(_,dt)
+local function onFrame(f,dt)
     local v = state.values
+    if not getKeyState("space") then state.ready = true end     -- the press that chose the menu item is over
+    if state.dragging then
+        if getKeyState("mouse1") then onClick(f) else state.dragging = nil end
+    end
     local fine = getKeyState("lalt")
     local move = (fine and 0.15 or 1.2)*dt
     local turn = (fine and 8 or 70)*dt
@@ -90,7 +113,21 @@ local function onFrame(_,dt)
     if getKeyState("z") then bump("rx",-turn,true) end
     if getKeyState("v") then bump("ry",turn,true) end
     if getKeyState("c") then bump("ry",-turn,true) end
-    if changed then apply() end
+    if changed or not state.objectMode then apply() end
+end
+
+-- red: left / right, green: back / front, blue: height (the vehicle's own directions); thicker while it moves
+local axes = {{"X",1,0,0,{255,65,65},"arrow_l","arrow_r"},{"Y",0,1,0,{75,245,95},"arrow_u","arrow_d"},
+    {"Z",0,0,1,{75,165,255},"r","f"}}
+local function drawGizmo(vehicle,v,px,py,pz)
+    for _,axis in ipairs(axes) do
+        local c = axis[5]
+        local color = tocolor(c[1],c[2],c[3],240)
+        local x,y,z = vehicleWorld(vehicle,v.x+axis[2]*1.4,v.y+axis[3]*1.4,v.z+axis[4]*1.4)
+        dxDrawLine3D(px,py,pz,x,y,z,color,(getKeyState(axis[6]) or getKeyState(axis[7])) and 7 or 4)
+        local sx,sy = getScreenFromWorldPosition(x,y,z)
+        if sx then dxDrawText(axis[1],sx-12,sy-12,sx+12,sy+12,color,1.2,"default-bold","center","center") end
+    end
 end
 
 local function onRender(f)
@@ -98,7 +135,6 @@ local function onRender(f)
     local vehicle = state.vehicle
     if not isElement(vehicle) then return end
     local px,py,pz = vehicleWorld(vehicle,v.x,v.y,v.z)
-    local white = tocolor(255,255,255,230)
     -- facing arrow (and the camera arc of a mounted gunner)
     local function ray(angle,length,color,width)
         local a = math.rad(angle)
@@ -111,9 +147,7 @@ local function onRender(f)
         ray(v.rz-half,5,tocolor(255,210,90,220),2)
         ray(v.rz+half,5,tocolor(255,210,90,220),2)
     end
-    dxDrawLine3D(px-0.4,py,pz,px+0.4,py,pz,white,2)
-    dxDrawLine3D(px,py-0.4,pz,px,py+0.4,pz,white,2)
-    dxDrawLine3D(px,py,pz-0.4,px,py,pz+0.4,white,2)
+    drawGizmo(vehicle,v,px,py,pz)
     local hx,hy,hz = aimOnVehicle(f)
     if hx then
         dxDrawLine3D(hx-0.3,hy,hz,hx+0.3,hy,hz,tocolor(120,255,140,255),2)
@@ -125,13 +159,23 @@ local function onRender(f)
 end
 
 -- title: window title; vehicleSpec: {model,x,y,z,rot}; skin: character model; values: {x,y,z,rx,ry,rz};
--- options: {arc=degrees (draws the camera arc of the mounted gunner), onlyYaw=true (hides tilt keys)};
+-- options: {arc=degrees (draws the camera arc of the mounted gunner), onlyYaw=true (hides tilt keys),
+-- dress=function(ped) (clothes and animation), vehicle=function() (a vehicle with the right paint and parts)};
 -- onDone(values or nil)
 function G.start(title,vehicleSpec,skin,values,options,onDone)
     if state or dyomCameraBusy() then return false end
     options = options or {}
     local interior = vehicleSpec.interior or getElementInterior(localPlayer)
-    local vehicle = createVehicle(DyomMissionModels.id("vehicles",vehicleSpec.model,vehicleSpec.customModel),vehicleSpec.x,vehicleSpec.y,vehicleSpec.z,0,0,vehicleSpec.rot or 0)
+    local vehicle
+    if options.vehicle then
+        vehicle = options.vehicle()
+        if isElement(vehicle) then
+            setElementPosition(vehicle,vehicleSpec.x,vehicleSpec.y,vehicleSpec.z)
+            setElementRotation(vehicle,0,0,vehicleSpec.rot or 0)
+        end
+    else
+        vehicle = createVehicle(DyomMissionModels.id("vehicles",vehicleSpec.model,vehicleSpec.customModel),vehicleSpec.x,vehicleSpec.y,vehicleSpec.z,0,0,vehicleSpec.rot or 0)
+    end
     if not isElement(vehicle) then return false end
     setElementFrozen(vehicle,true)
     setElementInterior(vehicle,interior)
@@ -154,13 +198,21 @@ function G.start(title,vehicleSpec,skin,values,options,onDone)
     local v = {x=values.x or 0,y=values.y or 0,z=values.z or 0,rx=values.rx or 0,ry=values.ry or 0,rz=values.rz or 0}
     local original = {}
     for k,value in pairs(v) do original[k] = value end
-    state = {vehicle=vehicle,ped=ped,values=v,original=original,standHeight=options.model and 0 or 1,arc=options.arc,objectMode=options.model ~= nil}
-    attachElements(ped,vehicle,v.x,v.y,v.z,v.rx,v.ry,v.rz)
+    local classic = DyomLayout and DyomLayout.classic
+    state = {vehicle=vehicle,ped=ped,values=v,original=original,standHeight=options.model and 0 or 1,arc=options.arc,
+        objectMode=options.model ~= nil,classic=classic}
+    if state.objectMode then attachElements(ped,vehicle,v.x,v.y,v.z,v.rx,v.ry,v.rz)
+    else
+        setElementCollisionsEnabled(ped,false)
+        apply()
+        if options.dress then options.dress(ped) end
+    end
     local rad = math.rad(vehicleSpec.rot or 0)
     local frame = {vehicleSpec.x+5*math.cos(rad),vehicleSpec.y+5*math.sin(rad),vehicleSpec.z+3,vehicleSpec.x,vehicleSpec.y,vehicleSpec.z+0.5}
     local session = {
-        hint = "Click on the vehicle: place the "..(options.model and "object" or "character").." there   |   R / F or mouse wheel: higher / lower   |   Arrow keys: move on the vehicle\n"
-            .."Q / E: turn   |   Z / X and C / V: tilt (lie down)   |   Hold Alt: fine adjustment   |   Backspace: reset   |   Enter or right click: save   |   Delete: cancel",
+        hint = "Click on the vehicle: place the "..(options.model and "object" or "character").." there (hold to drag)   |   R / F or mouse wheel: higher / lower   |   Arrow keys: move on the vehicle\n"
+            .."Q / E: turn   |   Z / X and C / V: tilt (lie down)   |   Hold Alt: fine adjustment   |   Backspace: reset   |   "
+            ..(classic and "Space, Enter" or "Enter").." or right click: save   |   Delete: cancel",
         onClick = onClick,onKey = onKey,onFrame = onFrame,onRender = onRender,
         onRightClick = function() dyomFreeCamFinish(true) end,
     }
@@ -212,6 +264,7 @@ function G.startGround(title,skin,values,onDone,options)
     local ped
     if options.vehicle then ped = options.vehicle() else ped = createPed(skin or 0,v.x,v.y,v.z+1) end
     if not isElement(ped) then return false end
+    if options.dress then options.dress(ped) end
     setElementFrozen(ped,true)
     setElementInterior(ped,getElementInterior(localPlayer))
     setElementDimension(ped,getElementDimension(localPlayer))

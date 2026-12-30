@@ -167,6 +167,15 @@ You can still walk with W A S D and look around with the mouse while placing. Wi
 
 Open **Animation** in an actor's form, an action queue step or a step of the player's sequence. The animation under the cursor plays at once on the actor. If you can't see him, or he sits in a vehicle, a double with the same skin shows it beside you and disappears afterwards. **Space** chooses the animation, **F** goes back without changing it.
 
+## Placing someone on a vehicle
+
+**Glue position** for an actor and **Place visually (camera)** in Glue player to vehicle and Mounted gunner work the same way in both editor styles. The character moves with the gizmo as you place it. For the player it is a double with the mission's skin, which disappears when you finish.
+
+- **Left mouse button:** put the character where you aim on the vehicle. Hold it to drag.
+- **Arrow keys:** left and right along the red axis, forward and back along the green one. **R / F** or the wheel: up and down along the blue one.
+- **Q / E** turn, **Z / X** and **C / V** tilt. **Alt** is exact, **Backspace** resets.
+- **Enter** or the right mouse button saves, in the classic style **Space** too. **Delete** cancels.
+
 ## Lowrider challenge
 
 In **Add objective → Optional → Vehicles → Lowrider challenge**, each player bounces a car in time with a song and has their own score to beat.

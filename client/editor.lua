@@ -659,6 +659,29 @@ function gui.actorPreview(actor)
     return actor
 end
 
+-- For DyomGlueEditor: who is placed (an actor, or a double of the player that goes away afterwards) looks and moves
+-- like in the mission. The editor's own preview of the car makes way until the tool closes (showEditor rebuilds it).
+function editor.glueOptions(car,row,player)
+    local look = player and M.player or row
+    if car then
+        for id,other in ipairs(M.vehicles) do
+            local element = other==car and previewElements.vehicles[id]
+            if isElement(element) then setElementAlpha(element,0) end
+        end
+    end
+    return {
+        -- (a train is made where it stands: it snaps to the track)
+        vehicle=car and not D.isTrain(car.model) and function() return editor.createPlacementVehicle(car.model,car,previewVehicleColors[car]) end,
+        dress=function(ped)
+            if (player and look.skin or look.model)==0 and not look.customModel then
+                V.style(ped,look.clothes,look.fat,look.muscle)
+            end
+            P.lightPed(ped)
+            dyomPreviewActorAnimation(ped,{block=row.block,anim=row.anim})
+        end,
+    }
+end
+
 local function previewActorVehicle(index,actor)
     local vehicleId,seat,glueId=actor.vehicle,actor.seat,actor.glue
     local ped=previewElements.peds[index]
@@ -668,11 +691,13 @@ local function previewActorVehicle(index,actor)
     setElementInterior(ped,(actor.interior and actor.interior>=0 and actor.interior) or (M.start and M.start.int) or getElementInterior(localPlayer))
     setElementPosition(ped,actor.x,actor.y,actor.z)
     setElementRotation(ped,0,0,actor.rot or 0)
+    setElementFrozen(ped,true)
     if (tonumber(vehicleId) or 0)<=0 then
         if (glueId or 0)<=0 then return true end
         local vehicle=previewElements.vehicles[glueId]
         if not isElement(vehicle) then return false end
         setElementInterior(ped,getElementInterior(vehicle))
+        setElementFrozen(ped,false)     -- frozen, he would stay where he is instead of on the vehicle
         return attachElements(ped,vehicle,actor.glueX or 0,actor.glueY or 0,actor.glueZ or 0,
             actor.glueRx or 0,actor.glueRy or 0,actor.glueRz or 0)
     end
@@ -1713,7 +1738,7 @@ function editObjective(index, draft, pending)
                         end
                         showEditor(pending ~= nil)
                         reopen()
-                    end)
+                    end,editor.glueOptions(nil,draft,true))
                     if not started then
                         showEditor(pending ~= nil)
                         say("Finish the current camera or route tool first.")
@@ -1731,7 +1756,7 @@ function editObjective(index, draft, pending)
                 layout.setVisible(false)
                 showCursor(false)
                 local started = DyomGlueEditor.start(("Objective ID %d - position on the vehicle"):format(i),car,DyomMissionModels.id("actors",M.player.skin,M.player.customModel),initial,
-                    nil,function(result)
+                    editor.glueOptions(car,draft,true),function(result)
                     if result then
                         markChanged()
                         if gunner then
@@ -2805,7 +2830,7 @@ local function buildActorPanel(tActors,scale)
             local previewPed=previewElements.peds[index]
             if isElement(previewPed) then setElementAlpha(previewPed,0) end
             local started=DyomGlueEditor.start(("Actor ID %d - glue position"):format(index),car,DyomMissionModels.id("actors",row.model,row.customModel),
-                {x=row.glueX,y=row.glueY,z=row.glueZ,rx=row.glueRx,ry=row.glueRy,rz=row.glueRz},nil,function(result)
+                {x=row.glueX,y=row.glueY,z=row.glueZ,rx=row.glueRx,ry=row.glueRy,rz=row.glueRz},editor.glueOptions(car,row),function(result)
                 if result and M.peds[index]==row then
                     actorPanel.saveGluePosition(row,result)
                     record()
