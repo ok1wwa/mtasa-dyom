@@ -10,3 +10,23 @@
   Tuż po wejściu, zanim załadują się kolizje, gracz może przejść przez
   drzwi i utknąć. Sprawdzić wejście i wyjście przy przytrzymanym klawiszu
   ruchu. Rozważyć unieruchomienie gracza do czasu załadowania kolizji.
+
+- [ ] Pomysł na wersję 1.0 — umożliwić wspólne tworzenie misji w edytorze
+  w trybie co-op dla maksymalnie dwóch graczy.
+
+- [ ] Zakładki edytora — rozdzielić parametry podstawowe i dodatkowe
+  na osobne sekcje, np. w ustawieniach aktora. Najczęściej używane opcje
+  powinny być łatwe do znalezienia dla nowych użytkowników.
+
+- [ ] Objective — przenieść do Original
+  - [ ] całą sekcję Objects z Optional
+  - [ ] Damage vehicle
+  - [ ] Photograph vehicle
+  - [ ] Phone call z Player
+  - [ ] Player route z Player
+  - [ ] Mission timer
+
+- [ ] Objective — usunąć z menu Optional
+  - [ ] Drive route z Vehicles
+  - [ ] Sequence z Actors
+  - [ ] Animation z Actors
