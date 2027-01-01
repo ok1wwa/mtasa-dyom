@@ -1,44 +1,14 @@
-- [x] F1 — zablokować podświetlanie menu pod panelem pomocy.
-  Przy pierwszej wizycie poruszanie kursorem nad pomocą podświetla elementy
-  menu pod spodem. Menu powinno reagować dopiero po zamknięciu pomocy.
+- [ ] Obiekty — domyślnie wyłączyć pasek zdrowia.
 
-- [x] Rejestracja — poprawić kolejność przechodzenia między polami.
-  Każde naciśnięcie Tab powinno przenosić kursor do kolejnego pola
-  zgodnie z kolejnością pól na ekranie.
+- [ ] Carrec — trasa powinna wymagać kierowcy w pojeździe.
+  Zabicie kierowcy zatrzymuje trasę.
 
-- [x] Interiory — zapobiec utknięciu gracza przy drzwiach.
-  Tuż po wejściu, zanim załadują się kolizje, gracz może przejść przez
-  drzwi i utknąć. Sprawdzić wejście i wyjście przy przytrzymanym klawiszu
-  ruchu. Rozważyć unieruchomienie gracza do czasu załadowania kolizji.
+- [ ] Pociągi — naprawić spawnowanie pociągów.
 
-- [x] Pomysł na wersję 1.0 — umożliwić wspólne tworzenie misji w edytorze
-  w trybie co-op dla maksymalnie dwóch graczy.
+- [ ] Pojazdy — umożliwić edycję pojazdu przez prowadzenie go
+  (wsiąść, podjechać na miejsce i zapisać nową pozycję).
 
-- [x] Zakładki edytora — rozdzielić parametry podstawowe i dodatkowe
-  na osobne sekcje, np. w ustawieniach aktora. Najczęściej używane opcje
-  powinny być łatwe do znalezienia dla nowych użytkowników.
+- [ ] Helikopter policyjny — osłabić jego broń.
 
-- [x] Objective — przenieść do Original
-  - [x] całą sekcję Objects z Optional
-  - [x] Damage vehicle
-  - [x] Photograph vehicle
-  - [x] Phone call z Player
-  - [x] Player route z Player
-  - [x] Mission timer
-
-- [x] Objective — usunąć z menu Optional
-  - [x] Drive route z Vehicles
-  - [x] Sequence z Actors
-  - [x] Animation z Actors
-
-- [x] Checkpointy (Legacy i edytor) — sprawdzić, czy znacznik czasami
-  nie pojawia się na minimapie.
-
-- [x] Obiekty (Legacy i edytor) — domyślnie renderować dwustronnie
-  (double sided).
-
-- [x] Player route — trasy gracza nie da się ustawić w interiorze,
-  nawet po użyciu celu Teleport player. Działa tylko w otwartym świecie.
-
-- [x] Menu klasyczne — dodać wybór obiektu po ID modelu, aby gracze
-  mieli dostęp także do obiektów spoza listy.
+- [ ] AK — broń jest niewidoczna podczas drive-by, a widoczna
+  w trybie mounted gunner. Powinna być widoczna w obu.
