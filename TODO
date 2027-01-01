@@ -4,6 +4,8 @@
   Zabicie kierowcy zatrzymuje trasę.
 
 - [ ] Pociągi — naprawić spawnowanie pociągów.
+  Pociąg pojawia się daleko od zapisanego miejsca: etykieta "Vehicle ID"
+  stoi w innym punkcie niż pociąg.
 
 - [ ] Pojazdy — umożliwić edycję pojazdu przez prowadzenie go
   (wsiąść, podjechać na miejsce i zapisać nową pozycję).
@@ -12,3 +14,6 @@
 
 - [ ] AK — broń jest niewidoczna podczas drive-by, a widoczna
   w trybie mounted gunner. Powinna być widoczna w obu.
+
+- [ ] Objective — umożliwić wybranie celu i przypisanie do niego
+  wybranych elementów misji (aktorów, pojazdów, przedmiotów, obiektów).
