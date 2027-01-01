@@ -11,6 +11,27 @@ R.SAMPLE_MS = 200
 R.MAX_FRAMES = 1500          -- 5 minutes
 R.MAX_LENGTH = 70000
 
+-- GTA chooses the track at creation. Reapply the distance measured on that
+-- track only: the same distance on a parallel line can be kilometres away.
+function R.place(vehicle,row)
+    local pos=tonumber(row.railPosition)
+    if not pos or pos~=pos or pos<0 or pos>100000 then return end
+    local track=tonumber(row.railTrack)
+    if track and track>=0 and (not getTrainTrack or getTrainTrack(vehicle)~=track) then return end
+    local previous=getTrainPosition(vehicle)
+    local x,y,z=tonumber(row.x),tonumber(row.y),tonumber(row.z)
+    local function nearSpawn()
+        local a,b,c=getElementPosition(vehicle)
+        return (a-x)^2+(b-y)^2+(c-z)^2<=25*25
+    end
+    -- A stale distance (different map or a manually moved save) can
+    -- displace an otherwise correctly spawned train.
+    local snapped=previous and x and y and z and nearSpawn()
+    if setTrainPosition(vehicle,pos) and snapped and not nearSpawn() then
+        setTrainPosition(vehicle,previous)
+    end
+end
+
 function R.isRide(data) return type(data) == "string" and data:sub(1, #R.HEADER) == R.HEADER end
 
 function R.encode(forward, frames)

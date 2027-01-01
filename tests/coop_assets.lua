@@ -196,7 +196,7 @@ print("Replay restores distinct local vehicle variants from cache with isolated 
 function DyomObjects.decode() return {} end
 function getPedClothes() return false end
 function addPedClothes() return true end
-function DyomLibrary.load() return {demo={name="Race",folder="demo",author="Bob"}} end
+function DyomLibrary.load() return {demo={name="Race",folder="demo",author="Bob",published=true}} end
 files["missions/demo/mission.json"]="mission"
 function fromJSON(data) assert(data=="mission"); return mission end
 function setElementData(p,key,value) if key=="dyom:missionModel" then p.tag=value end end

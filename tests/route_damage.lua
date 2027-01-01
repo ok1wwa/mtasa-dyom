@@ -50,3 +50,17 @@ ride.health = 100
 timers[250]()
 assert(not C.capturePlayback(ride), "a wrecked car stops its route")
 print("The server slows a recording down for burst tyres and stops it when the car is wrecked.")
+
+ride.health,ride[0]=1000,nil
+assert(not C.startPlayback(ride,{routeRec=raw}),"an empty vehicle cannot follow a recording")
+ride[0]=driver
+function isPedDead(p) return p.dead end
+driver.dead=true
+assert(not C.startPlayback(ride,{routeRec=raw}))
+driver.dead=false
+assert(C.startPlayback(ride,{routeRec=raw}))
+local stopped
+function setElementVelocity(v,x,y,z) stopped=v==ride and x==0 and y==0 and z==0 end
+source=driver
+events.onPedWasted()
+assert(stopped and not C.capturePlayback(ride),"driver death must stop the recording immediately")

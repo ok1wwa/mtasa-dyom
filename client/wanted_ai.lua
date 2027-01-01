@@ -905,7 +905,7 @@ end)
 -- near them, so everyone in co-op is shot at and the hits count where they land: an M4 attached under the
 -- helicopter, in bursts, while the gunner can see the player.
 -------------------------------------------------------------------------------
-local HELI = {minStars = 4, range = 90, burstMs = {1200, 2000}, pauseMs = {2200, 3600}, damage = 6}
+local HELI = {minStars = 4, range = 90, burstMs = {1200, 2000}, pauseMs = {2200, 3600}, damage = 3}
 local heliGuns = setmetatable({}, { __mode = "k" })   -- [heli] = {weapon=, fireUntil=, nextAt=}
 DyomHeliGuns = {HELI = HELI, guns = heliGuns}
 

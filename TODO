@@ -1,46 +1,46 @@
-- [ ] Obiekty — domyślnie wyłączyć pasek zdrowia.
+- [x] Obiekty — domyślnie wyłączyć pasek zdrowia.
 
-- [ ] Carrec — trasa powinna wymagać kierowcy w pojeździe.
+- [x] Carrec — trasa powinna wymagać kierowcy w pojeździe.
   Zabicie kierowcy zatrzymuje trasę.
 
-- [ ] Pociągi — naprawić spawnowanie pociągów.
+- [x] Pociągi — naprawić spawnowanie pociągów.
   Pociąg pojawia się daleko od zapisanego miejsca: etykieta "Vehicle ID"
   stoi w innym punkcie niż pociąg.
 
-- [ ] Pojazdy — umożliwić edycję pojazdu przez prowadzenie go
+- [x] Pojazdy — umożliwić edycję pojazdu przez prowadzenie go
   (wsiąść, podjechać na miejsce i zapisać nową pozycję).
 
-- [ ] Helikopter policyjny — osłabić jego broń.
+- [x] Helikopter policyjny — osłabić jego broń.
 
-- [ ] AK — broń jest niewidoczna podczas drive-by, a widoczna
+- [x] AK — broń jest niewidoczna podczas drive-by, a widoczna
   w trybie mounted gunner. Powinna być widoczna w obu.
 
-- [ ] Objective — umożliwić wybranie celu i przypisanie do niego
+- [x] Objective — umożliwić wybranie celu i przypisanie do niego
   wybranych elementów misji (aktorów, pojazdów, przedmiotów, obiektów).
 
-- [ ] Menu → Settings — umożliwić graczowi edycję wyglądu własnego CJ-a.
+- [x] Menu → Settings — umożliwić graczowi edycję wyglądu własnego CJ-a.
 
-- [ ] Recenzje misji — ocena od 1 do 5 gwiazdek.
-  - [ ] Po ukończeniu misji otwiera się osobne okno z oceną
+- [x] Recenzje misji — ocena od 1 do 5 gwiazdek.
+  - [x] Po ukończeniu misji otwiera się osobne okno z oceną
     i miejscem na recenzję.
-  - [ ] W co-opie każdy gracz dostaje własne okno recenzji.
-  - [ ] Przycisk w menu otwiera oceny i recenzje danej misji.
+  - [x] W co-opie każdy gracz dostaje własne okno recenzji.
+  - [x] Przycisk w menu otwiera oceny i recenzje danej misji.
 
-- [ ] Graj w misje — sortować od najnowszych lub według oceny.
+- [x] Graj w misje — sortować od najnowszych lub według oceny.
 
-- [ ] Publikowanie misji — misja pojawia się w Graj w misje i Co-op
+- [x] Publikowanie misji — misja pojawia się w Graj w misje i Co-op
   dopiero, gdy autor ją opublikuje. Wcześniej widzi ją tylko autor.
 
-- [ ] Tagi gatunku — autor wybiera do 3 przed publikacją.
-  - [ ] Gatunki: action, adventure, comedy, crime, drama, horror,
+- [x] Tagi gatunku — autor wybiera do 3 przed publikacją.
+  - [x] Gatunki: action, adventure, comedy, crime, drama, horror,
     thriller, mystery, sci-fi, fantasy, war, western, stealth,
     apocalyptic.
-  - [ ] Wyszukiwanie misji także po tagach.
+  - [x] Wyszukiwanie misji także po tagach.
 
-- [ ] Wybór misji — po zaznaczeniu pokazać nazwę, autora i opis.
+- [x] Wybór misji — po zaznaczeniu pokazać nazwę, autora i opis.
 
-- [ ] Ekran logowania — nowy wygląd, podobny do okna pomocy (F9)
+- [x] Ekran logowania — nowy wygląd, podobny do okna pomocy (F9)
   i menu edytora: ciemne panele, niebieskie akcenty, ta sama czcionka.
 
-- [ ] Design together — zapraszać do wspólnego tworzenia także
+- [x] Design together — zapraszać do wspólnego tworzenia także
   w trakcie gry, nie tylko z menu.

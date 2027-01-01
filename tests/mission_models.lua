@@ -204,7 +204,7 @@ function getElementBoneMatrix(e,bone)
     return {{2,0,0},{1,e.collapsed and 0 or 3,0},{0,0,4},{11,12,13},ped=e}
 end
 function getElementPosition() return 0,0,0 end
-function createObject(id) assert(allocated[id]==1337); return {model=id} end
+function createObject(id) assert(id==355 or allocated[id]==1337); return {model=id} end
 function setElementMatrix(obj,matrix)
     for i=1,3 do
         assert(matrix[i][i]==1 and matrix[i][4]==0 and matrix[4][i]==10+i)
@@ -272,6 +272,17 @@ frames(2)
 assert(not next(hidden) and not next(allocated) and held[guest].deleted)
 print("Concurrent held variants, switching, isolated fallback and cleanup passed.")
 
+function isPedDoingGangDriveby(ped) return ped.driveby end
+localPlayer={weapon=30,driveby=true}
+events.onClientPedsProcessed()
+assert(held[localPlayer].model==355 and hidden[localPlayer] and held[localPlayer].alpha==255)
+localPlayer.driveby,localPlayer.alpha,dyomGunnerActive=false,0,true
+events.onClientPedsProcessed()
+assert(held[localPlayer].alpha==255 and not held[localPlayer].deleted)
+dyomGunnerActive=false
+events.onClientPedsProcessed()
+assert(not hidden[localPlayer] and held[localPlayer].deleted)
+localPlayer=nil
 -- Reload after all original IDs were retired, using only the file tokens.
 local playback={}
 DyomMissionAssets.cached=function(token,ext)

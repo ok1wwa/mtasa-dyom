@@ -8,9 +8,10 @@ local BLOCKED = {"forwards","backwards","left","right","jump","sprint","enter_ex
 
 -- weapon id -> model id of the weapon the character holds
 local WEAPON_MODELS = {[1]=331,[2]=333,[3]=334,[4]=335,[5]=336,[6]=337,[7]=338,[8]=339,[9]=341,[22]=346,[23]=347,[24]=348,
-    [25]=349,[26]=350,[27]=351,[28]=352,[29]=353,[30]=355,[31]=356,[32]=372,[33]=357,[34]=358,[35]=359,[36]=360,[37]=361,
+    [25]=349,[26]=350,[27]=351,[28]=352,[29]=353,[31]=356,[32]=372,[33]=357,[34]=358,[35]=359,[36]=360,[37]=361,
     [38]=362,[16]=342,[17]=343,[18]=344,[39]=363,[41]=365,[42]=366,[43]=367}
 
+-- AK (355) stays visible, including the hand prop in mission_weapons.lua.
 -- The held weapon is hidden by replacing its model with an empty one (client/invisible.dff) while mounted.
 -- Other weapons of the same model look empty too during that time.
 local function restoreWeaponModel(model)

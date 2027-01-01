@@ -302,6 +302,23 @@ assert(not kuba.D.active() and kuba.editor.active and kuba.dim == dim)
 DyomGame.playing(kuba); DyomGame.finished(kuba); assert(kuba.dim == dim,"still there after a test")
 send(kuba,"dyom:world",false); assert(kuba.dim == 99,"back to the others when asked")
 assert(kuba.splice("peds",1,{{name="alone",model=7}}))
+-- Invite directly from the editor, keeping the host's unsaved mission.
+send(kuba,"dyom:invite",DyomCore.LIVE_KEY,ola)
+send(ola,"dyom:answerInvite",ola.invited,true); run()
+assert(ola.D.active() and ola.editor.m.peds[1].name=="alone")
+agree("in-progress mission")
+ola.editor.active=false; send(ola,"dyom:editor",false); run()
+assert(kuba.editor.m.peds[1].name=="alone" and not kuba.D.active())
+-- An accepted invitation waits until the run actually releases its host.
+DyomCore.running[kuba]={}
+DyomGame.playing(kuba)
+send(kuba,"dyom:invite",DyomCore.LIVE_KEY,ola)
+send(ola,"dyom:answerInvite",ola.invited,true)
+assert(not DyomDesign.session(kuba) and DyomCore.lobby(kuba).members[ola].accepted)
+DyomCore.running[kuba]=nil
+DyomGame.finished(kuba); run()
+assert(ola.D.active() and ola.editor.m.peds[1].name=="alone")
+ola.editor.active=false; send(ola,"dyom:editor",false); run()
 -- the host leaves: the guest goes back to the menu, without a local draft
 kuba.editor.active = false; send(kuba,"dyom:editor",false); send(eve,"dyom:editor",false)
 send(kuba,"dyom:invite",DyomCore.DESIGN_KEY,ola); send(ola,"dyom:answerInvite",ola.invited,true); send(kuba,"dyom:designStart"); run()

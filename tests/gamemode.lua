@@ -78,6 +78,15 @@ local car
 function createVehicle(model) car={model=model}; return car end
 function destroyElement(el) el.removed=true end
 dofile("gamemode/tools_server.lua")
+local reads={}
+function getPedClothes() return false end
+function getClothesByTypeIndex(slot,i)
+    if slot==0 and i==0 then return "tee","tshirt" end
+end
+function toJSON(look) reads.saved=look; return "outfit" end
+function fromJSON(raw) assert(raw=="outfit"); return reads.saved end
+function getAccountData(a,k) return a[k] end
+function setAccountData(a,k,v) a[k]=v; return true end
 local host=join("Host")
 deny="function.addAccount"
 local guest=join("Guest")
@@ -102,6 +111,11 @@ emit(host,"account","register","Chris","short")
 assert(host.error=="format")
 emit(host,"account","register","Chris","test-pass")
 assert(host.screen=="menu" and DyomGame.authorized(host))
+emit(host,"cj","1,tee,tshirt",0,250)
+emit(host,"cj","0,tee,tshirt",0,1050)
+assert(not host.account["dyom.cj"])
+emit(host,"cj","0,tee,tshirt",100,250)
+assert(host.top=="tee/tshirt" and reads.saved.fat==100 and reads.saved.muscle==250)
 emit(host,"invite",DyomCore.RANDOM_KEY,guest)
 assert(not guest.invited,"a guest with no account was invited")
 emit(host,"account","logout")
@@ -125,7 +139,7 @@ deny=nil
 emit(guest,"account","register","Eddie","test-pass")
 emit(host,"editor",true)
 assert(host.dim==100 and not host.frozen and host.collisions and host.alpha==255)
-assert(host.top=="vest/vest")
+assert(host.top=="tee/tshirt" and guest.top=="vest/vest","CJ appearance is account-specific and survives login")
 assert(host.x==2488.550 and host.y==-1668.836 and host.z==13.344)
 emit(host,"account","logout")
 assert(host.account,"logout must not abandon an editor")

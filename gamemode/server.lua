@@ -103,6 +103,63 @@ function G.designDone(p)
     if s and s.design then s.design,s.apart = nil,true end
 end
 
+-- Personal CJ is an account preference for the editor world. Mission
+-- characters still use their authored clothes and stats.
+local function applyCJ(p,look)
+    if getElementModel(p)~=0 then setElementModel(p,0) end
+    for slot=0,17 do if getPedClothes(p,slot) then removePedClothes(p,slot) end end
+    for _,part in ipairs(DyomOptions.clothing(look.clothes)) do addPedClothes(p,part[2],part[3],part[1]) end
+    setPedStat(p,21,look.fat)
+    setPedStat(p,23,look.muscle)
+end
+
+-- Build each category once from the same catalogue the client cycles through.
+local clothing={}
+local function validCJ(look)
+    if type(look)~="table" or type(look.clothes)~="string" or #look.clothes>1000 then return false end
+    for _,n in ipairs({look.fat or false,look.muscle or false}) do
+        if type(n)~="number" or n%1~=0 or n<0 or n>1000 then return false end
+    end
+    local pieces=DyomOptions.clothing(look.clothes)
+    if not pieces then return false end
+    for _,part in ipairs(pieces) do
+        local slot=part[1]
+        if not clothing[slot] then
+            local choices,i={},0
+            while true do
+                local texture,model=getClothesByTypeIndex(slot,i)
+                if not texture or not model then break end
+                choices[texture..","..model]=true
+                i=i+1
+            end
+            clothing[slot]=choices
+        end
+        if not clothing[slot][part[2]..","..part[3]] then return false end
+    end
+    return true
+end
+
+local function loadCJ(p,a)
+    local raw=a and getAccountData and getAccountData(a,"dyom.cj")
+    local look=type(raw)=="string" and fromJSON(raw)
+    if not validCJ(look) then look={clothes=DyomOptions.defaultCJ,fat=0,muscle=0} end
+    applyCJ(p,look)
+    if a then triggerClientEvent(p,"dyom:cj",resourceRoot,look) end
+end
+
+addEvent("dyom:cj",true)
+G.on("dyom:cj",resourceRoot,function(clothes,fat,muscle)
+    local p=client
+    if not G.inMenu(p) then return end
+    local look={clothes=clothes,fat=fat,muscle=muscle}
+    if not validCJ(look) then return triggerClientEvent(p,"dyom:cj",resourceRoot,false) end
+    if not setAccountData(account(p),"dyom.cj",toJSON(look,true)) then
+        return triggerClientEvent(p,"dyom:cj",resourceRoot,false)
+    end
+    applyCJ(p,look)
+    triggerClientEvent(p,"dyom:cj",resourceRoot,look,true)
+end)
+
 local function spawn(p,dim)
     local pos = cfg.editorSpawn
     if isPedInVehicle(p) then removePedFromVehicle(p) end
@@ -110,7 +167,8 @@ local function spawn(p,dim)
         outputServerLog("[DYOM] Could not spawn "..getPlayerName(p))
         return false
     end
-    addPedClothes(p,"vest","vest",0)
+    if sessions[p] and account(p) then loadCJ(p,account(p))
+    else addPedClothes(p,"vest","vest",0) end
     setCameraTarget(p,p)
     fadeCamera(p,true,0)
     return true
@@ -125,7 +183,9 @@ local function menu(p)
     if G.clearTools then G.clearTools(p,true) end
     s.editor,s.traffic,s.design,s.apart = nil,nil,nil,nil
     if DyomDesign then DyomDesign.left(p) end
+    local previous=s.account
     s.account = account(p)
+    if s.account~=previous and getAccountData then loadCJ(p,s.account) end
     s.state = s.account and "menu" or "login"
     if isPedInVehicle(p) then removePedFromVehicle(p) end
     setPedWearingJetpack(p,false)
@@ -173,6 +233,7 @@ function G.finished(p)
     else
         menu(p)
     end
+    if DyomDesign then DyomDesign.continueInvite(p) end
 end
 
 addEvent("dyom:world",true)

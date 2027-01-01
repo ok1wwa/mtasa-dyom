@@ -322,10 +322,11 @@ local function leave()
 end
 
 addEvent("dyom:designBegin",true)
-addEventHandler("dyom:designBegin",resourceRoot,function(partner,host,key)
+addEventHandler("dyom:designBegin",resourceRoot,function(partner,host,key,keep)
     begin(partner,host)
     if not host then return end
-    if key then state.expecting = true
+    if keep then publish()
+    elseif key then state.expecting = true
     else shared().newMission(); publish() end
 end)
 
@@ -486,4 +487,19 @@ addCommandHandler("dyomworld",function()
     local private = not api().privateWorld()
     api().privateWorld(private)
     say(private and "Private world: nobody else is here." or "Shared world: you see the other designers, but not what they build.")
+end)
+
+function A.invite(player)
+    if state or not DyomHome.loggedIn() or not isElement(player) or player==localPlayer then return end
+    if api().active() and not api().testing() and not shared().free() then
+        return say("Apply or cancel the current edit before inviting a designer.")
+    end
+    triggerServerEvent("dyom:invite",resourceRoot,"design:current",player)
+end
+
+addCommandHandler("dyomdesign",function(_,...)
+    local nick=table.concat({...}," ")
+    local player=nick~="" and getPlayerFromName(nick)
+    if not player then return say("Usage: /dyomdesign <player name>") end
+    A.invite(player)
 end)

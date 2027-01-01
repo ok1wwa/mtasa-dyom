@@ -1545,7 +1545,9 @@ local function canUseTrunk(s, player)
 end
 
 local function startVehicle(s, data, id)
-    local vehicle = track(s,s.all,createVehicle(data.model,data.x,data.y,data.z,0,0,data.rot),data.interior)
+    -- Let the track determine a train's orientation, as in the placement preview.
+    local heading=D.isTrain(data.model) and 0 or data.rot
+    local vehicle = track(s,s.all,createVehicle(data.model,data.x,data.y,data.z,0,0,heading),data.interior)
     if not vehicle then return nil end
     if data.customModel then
         DyomData.set(vehicle,"dyom:missionModel",{s.dim,data.customModel,data.model})
@@ -1629,7 +1631,8 @@ local function setVehicleRoute(s,vehicle,data,wait)
         if (first[1]-last[1])^2+(first[2]-last[2])^2 <= 0.04 then table.remove(distinct) end
     end
     local driver = getVehicleOccupant(vehicle,0)
-    if driver and getElementType(driver) ~= "ped" then return false end
+    if driver and (getElementType(driver) ~= "ped" or isPedDead(driver)) then return false end
+    if recording and not driver then return false end
     local x,y,z = getElementPosition(vehicle)
     if not driver then
         removeRouteDriver(s,vehicle)
@@ -1992,7 +1995,7 @@ local function updateStage(s,index,restored)
         -- (a race rival's car waits for its race: server_race.lua starts it)
         if row.spawn==index and row.drivePath and row.drivePath~="" and not DyomRaceCourse.isRival(s.m,id)
             and not setVehicleRoute(s,s.vehs[id],row) then
-            return false,("Cannot start the route for Vehicle ID %d."):format(id)
+            return false,("Cannot start the route for Vehicle ID %d. Seat a living actor as its driver."):format(id)
         end
     end
     if s.legacy and DyomLegacy and DyomLegacy.stageBuilt then DyomLegacy.stageBuilt(s,index) end
@@ -2195,7 +2198,7 @@ function DyomCore.pollBoarding(s)
             end
             DyomCore.updateBoarding(s)
             if board.route and isElement(car) and getVehicleOccupant(car,0) == ped then
-                if not setVehicleRoute(s,car,board.route,board.wait) then return failMission(s,"Could not start the vehicle route.") end
+                if not setVehicleRoute(s,car,board.route,board.wait) then return failMission(s,"Could not start the vehicle route. Seat a living actor as its driver.") end
             end
         end
     end
@@ -3681,7 +3684,7 @@ function beginObjective(s)
         local wait = route and o.waitForRoute and {}
         if driver then driver.route,driver.wait = route,wait end
         if not (driver and route) and not setVehicleRoute(s,car,route,wait) then
-            return failMission(s,"Could not start the vehicle route.")
+            return failMission(s,"Could not start the vehicle route. Seat a living actor as its driver.")
         end
         if wait then
             monitor(s,o,function()
@@ -3878,7 +3881,15 @@ function finishMission(s)
         result.reward = (#s.members > 0 and "Reward for each player: $" or "Reward: $") .. payout
     end
     triggerClientEvent(audience(s), "dyom:banner", resourceRoot, "MISSION PASSED!", result, 6000, false, false, false, s.m.passedText)
-    after(s, 6000, function() stopMission(p, true) end)
+    after(s,6000,function()
+        local players={p,unpack(s.members)}
+        stopMission(p,true)
+        if s.m.libraryKey then
+            for _,member in ipairs(players) do
+                if isElement(member) then triggerClientEvent(member,"dyom:reviewPrompt",resourceRoot,s.m.libraryKey,s.m.name) end
+            end
+        end
+    end)
 end
 
 function failMission(s, reason)
@@ -4153,7 +4164,7 @@ restoreRetryPoint = function(s,point)
             local car = s.vehs[id]
             local route = copyFields(state.route)
             local driver = getVehicleOccupant(car,0)
-            if not driver then
+            if not driver and not route.recording then
                 local x,y,z = getElementPosition(car)
                 driver = track(s,s.all,createPed(route.driverSkin or 7,x,y,z+1),state.interior)
                 if driver and route.driverHidden then setElementAlpha(driver,0) end
@@ -5226,6 +5237,7 @@ end)
 DyomGame.on("dyom:editor", resourceRoot, function(state)
     if source ~= resourceRoot or not client or type(state) ~= "boolean" or occupied(client) then return end
     if not state and not editorSessions[client] then return end
+    if not state and lobbies[client] and lobbies[client].key==DyomCore.LIVE_KEY then clearLobby(client) end
     DyomGame.editor(client,state)
     editorSessions[client] = DyomGame.editing(client) or nil
 end)
@@ -5346,7 +5358,7 @@ DyomGame.on("dyom:save", resourceRoot, function(m,request)
             return msg(p,reason)
         end
     end
-    index[key] = {name=c.name,author=c.author,objectives=#c.objectives,folder=folder,managed=true}
+    index[key] = DyomLibrary.saved(c,folder,info)
     if not saveIndex(index) then
         if previous then writeFile(path,previous) else fileDelete(path) end
         return msg(p,"Could not update the mission library.")
@@ -5369,12 +5381,14 @@ end)
 
 local function sendList(p,index,eventName)
     local out = {}
+    local account=accountOf(p)
     for key, info in pairs(index or loadIndex()) do
-        if type(info) == "table" and not info.hiddenLegacy and not info.missing then
+        if DyomLibrary.visible(info,account) then
             -- Older indexes can retain names after the standalone JSON files are gone.
             local path = libraryMissionPath(info,key)
             if fileExists(path) or fileExists(path .. ".bak") then
                 local row = { key = key, name = info.name, author = info.author, count = info.objectives, folder=info.folder }
+                if eventName then DyomLibrary.describe(row,info) end
                 if eventName=="dyom:homeList" then row.canDelete=editablePackage(p,info) end
                 out[#out + 1] = row
             end
@@ -5384,6 +5398,22 @@ local function sendList(p,index,eventName)
     triggerClientEvent(p, eventName or "dyom:list", resourceRoot, out)
     sendLobby(p,p)
 end
+
+DyomLibrary.install({
+    load=loadIndex,valid=validLibraryKey,occupied=occupied,account=accountOf,
+    path=libraryMissionPath,send=sendList,
+    description=function(path)
+        local data=readFile(path,MAX_MISSION_FILE)
+        if not data then return end
+        local raw=fromJSON((data:gsub("^\239\187\191","")))
+        if type(raw)=="table" then return D.read(D.description,raw.description) end
+    end,
+    withdraw=function(key)
+        for host,lobby in pairs(lobbies) do
+            if lobby.key==key then clearLobby(host) end
+        end
+    end
+})
 
 local lastListRequest = setmetatable({},{__mode="k"})
 DyomGame.on("dyom:requestList", resourceRoot, function(explicit)
@@ -5402,7 +5432,7 @@ DyomGame.on("dyom:requestList", resourceRoot, function(explicit)
     end
 end)
 
-local function loadMission(key)
+local function loadMission(key,p,shared)
     if type(key) == "string" and key:sub(1,7) == "legacy:" then
         if not DyomLegacy then return nil,"Legacy player unavailable." end
         local mission,reason = DyomLegacy.load(key:sub(8))
@@ -5411,11 +5441,12 @@ local function loadMission(key)
     if not validLibraryKey(key) then return nil end
     local info = loadIndex()[key]
     if info and info.missing then info = refreshLibrary()[key] end
-    if type(info) ~= "table" or info.hiddenLegacy or info.missing then return nil end
+    if not DyomLibrary.visible(info,accountOf(p)) or shared and not DyomLibrary.public(info) then return nil end
     local path = libraryMissionPath(info,key)
     local mission,reason,raw = decodeMissionFile(path)
     if mission then
         mission.author = info.author
+        if DyomLibrary.public(info) then mission.libraryKey=key end
         if info.author=="External" and str(raw.author,40)=="" then mission.author=nil end
         if validLibraryKey(info.folder) then mission.packageFolder = info.folder end
     end
@@ -5431,6 +5462,15 @@ local function packageRequest(player)
     return true
 end
 
+-- A guest invited to edit an unpublished draft needs its assets for that
+-- session only. Selecting a library key by itself must not grant access.
+local function canReadAssets(p,info)
+    if not info or info.hiddenLegacy then return false end
+    if DyomLibrary.public(info) or info.author==accountOf(p) then return true end
+    local session=DyomDesign and DyomDesign.session(p)
+    return session and session.guest==p and info.author==accountOf(session.host)
+end
+
 do
     local scanned=setmetatable({},{__mode="k"})
     addEvent("dyom:scanVisuals",true)
@@ -5438,7 +5478,7 @@ do
         local p=client
         if source~=resourceRoot or not p or occupied(p) or not validLibraryKey(key) or packageEditorKeys[p]~=key then return end
         local info=loadIndex()[key]
-        if not info or info.missing or not validLibraryKey(info.folder) then return end
+        if not canReadAssets(p,info) or info.missing or not validLibraryKey(info.folder) then return end
         local now=getTickCount()
         if scanned[p] and scanned[p].key==key and (now-scanned[p].time)%4294967296<800 then
             return triggerClientEvent(p,"dyom:visualCatalog",resourceRoot,key,false,"Please refresh again in a moment.")
@@ -5456,7 +5496,7 @@ DyomGame.on("dyom:missionPackageFiles",resourceRoot,function(key,action,draft)
     if not packageRequest(p) or not validLibraryKey(key) or packageEditorKeys[p] ~= key then return end
     local index = action == "refresh" and refreshLibrary() or loadIndex()
     local info = index[key]
-    if not info or not validLibraryKey(info.folder) then return end
+    if not canReadAssets(p,info) or not validLibraryKey(info.folder) then return end
     local folder = info.folder
     local manifest = Packages.root(folder) .. "mission.json"
     if info.missing or not fileExists(manifest) and not fileExists(manifest .. ".bak") then
@@ -5485,7 +5525,7 @@ DyomGame.on("dyom:missionPackageCover",resourceRoot,function(key)
     local p = client
     if source ~= resourceRoot or not p or occupied(p) or not validLibraryKey(key) then return end
     local info = loadIndex()[key]
-    local cover = info and not info.hiddenLegacy and not info.missing and validLibraryKey(info.folder) and Packages.cover(info.folder)
+    local cover = DyomLibrary.visible(info,accountOf(p)) and validLibraryKey(info.folder) and Packages.cover(info.folder)
     Packages.grant(p,"cover",cover and {cover} or {})
     triggerClientEvent(p,"dyom:missionPackageCover",resourceRoot,key,cover and cover.token or false)
 end)
@@ -5500,9 +5540,9 @@ DyomGame.on("dyom:exportMissionPackage",resourceRoot,function()
     if not editablePackage(p,info) or not validLibraryKey(info.folder) then
         return msg(p,"Save the mission before exporting. Only its author or an admin can export it.")
     end
-    local mission,reason = loadMission(key)
+    local mission,reason = loadMission(key,p)
     if not mission then return msg(p,reason or "Could not read mission.") end
-    mission.packageFolder = nil
+    mission.packageFolder,mission.libraryKey = nil,nil
     mission.author,mission.formatVersion = info.author,1
     msg(p,("Exporting '%s' as ZIP..."):format(mission.name))
     local files,err = Packages.files(info.folder,toJSON(mission,false,"spaces"),mission)
@@ -5571,7 +5611,7 @@ DyomGame.on("dyom:copyMissionPackage",resourceRoot,function(draft,request)
     end
     if not Packages.write(dir .. "mission.json",manifest) then rollback(); return msg(p,"Could not write the copy.") end
     written[#written+1] = dir .. "mission.json"
-    index[folder] = {name=mission.name,author=author,objectives=#mission.objectives,folder=folder,managed=true}
+    index[folder] = DyomLibrary.saved(mission,folder)
     if not saveIndex(index) then rollback(); return msg(p,"Could not update the mission library.") end
     local guided,missing=Packages.ensureGuides(folder)
     if not guided then msg(p,"Could not create "..missing) end
@@ -5621,7 +5661,7 @@ do
             rows,entries=Packages.visuals(nil,false,nil,false,true)
         else
             local info=loadIndex()[key]
-            if type(info)=="table" and not info.hiddenLegacy and not info.missing and validLibraryKey(info.folder)
+            if DyomLibrary.visible(info,accountOf(p)) and validLibraryKey(info.folder)
                 and fileExists(libraryMissionPath(info,key)) then
                 rows,entries=Packages.visuals(info.folder,false,nil,false,true)
             end
@@ -5650,7 +5690,15 @@ addEvent("dyom:invite",true)
 DyomGame.on("dyom:invite",resourceRoot,function(key,guest,randomSkins,assignments)
     local host = client
     if source ~= resourceRoot or not host or host == guest then return end
-    if not lobbyAvailable(host) or not lobbyAvailable(guest) then return coopError(host,"unavailable","Both players must be available.") end
+    local live=key==DyomCore.LIVE_KEY and DyomDesign~=nil
+    if not (lobbyAvailable(host) or live and busy(host)) or not lobbyAvailable(guest) then
+        return coopError(host,"unavailable","Both players must be available.")
+    end
+    if live and (DyomDesign.session(host) or DyomDesign.session(guest) or not available(guest)
+        or not busy(host) and not available(host)) then return coopError(host,"busy","Both designers must be free and on foot.") end
+    if live and busy(host) and not DyomGame.inMenu(guest) then
+        return coopError(host,"designmenu","While playing a mission, invite a designer who is in the menu.")
+    end
     if invitations[host] or invitations[guest] or lobbies[guest] then
         return coopError(host,"taken","A player already belongs to a co-op lobby.")
     end
@@ -5658,12 +5706,14 @@ DyomGame.on("dyom:invite",resourceRoot,function(key,guest,randomSkins,assignment
     if lobby and lobby.key ~= key then return coopError(host,"locked","Use /dyomdecline to cancel the current lobby first.") end
     local count = 0
     if lobby then for _ in pairs(lobby.members) do count = count+1 end end
+    if live and count>0 then return coopError(host,"designtwo","Only two players can design together.") end
     if count >= MAX_GUESTS then return coopError(host,"full","The lobby has reached the four-player limit.") end
     -- RANDOM_KEY: a lobby for a random DYOM mission, picked when the host starts it
     local m,reason
     if key == DyomCore.RANDOM_KEY and DyomLegacy and DyomLegacy.playRandom then m = {name="a random DYOM mission"}
+    elseif live then m={name=busy(host) and "Design together after the mission" or "Design together"}
     elseif key == DyomCore.DESIGN_KEY then m = {name="design a new mission"}
-    else m,reason = loadMission(key) end
+    else m,reason = loadMission(key,host,true) end
     if not m then return coopError(host,"missing",reason or "Mission not found.") end
     if not lobby then
         lobby={key=key,name=m.name,members={},randomSkins=randomSkins==true,assignments={}}
@@ -5683,7 +5733,7 @@ DyomGame.on("dyom:invite",resourceRoot,function(key,guest,randomSkins,assignment
         msg(host,"Invitation to " .. getPlayerName(guest) .. " expired.")
         msg(guest,"Co-op invitation expired.")
     end,INVITE_TIMEOUT_MS,1)
-    triggerClientEvent(guest,"dyom:invitePrompt",resourceRoot,invite.id,getPlayerName(host),m.name,INVITE_TIMEOUT_MS)
+    triggerClientEvent(guest,"dyom:invitePrompt",resourceRoot,invite.id,getPlayerName(host),m.name,INVITE_TIMEOUT_MS,live)
     sendLobby(host)
     msg(host,"Invitation sent to " .. getPlayerName(guest) .. ".")
     msg(guest,("%s invited you to '%s'. Use /dyomjoin or /dyomdecline within %d seconds.")
@@ -5709,15 +5759,21 @@ DyomGame.on("dyom:leaveLobby",resourceRoot,function()
     if source==resourceRoot and client then declineCoop(client) end
 end)
 
-local function joinCoop(p)
+local function joinCoop(p,fromPrompt)
     local invite = invitations[p]
     if not invite then return msg(p,"No incoming co-op invitation.") end
     if invite.accepted then return msg(p,"Waiting for the host to start the mission.") end
     if not lobbyAvailable(p) then return msg(p,"You are unavailable to join.") end
+    local live=invite.lobby.key==DyomCore.LIVE_KEY
+    if live and DyomGame.editing(p) and fromPrompt~=true then return msg(p,"Use the invitation window to protect your current draft.") end
+    if live and busy(invite.host) and not DyomGame.inMenu(p) then
+        return msg(p,"Return to the menu before waiting for a designer in a mission.")
+    end
     if invite.timer and isTimer(invite.timer) then killTimer(invite.timer) end
     invite.timer,invite.accepted = nil,true
     closeInvitePrompt(p,invite)
     sendLobby(invite.host)
+    if live then return DyomDesign.continueInvite(invite.host) end
     msg(invite.host,getPlayerName(p) .. " joined. Use /dyomstart when ready.")
     msg(p,"You joined the lobby. Waiting for the host to start.")
 end
@@ -5728,7 +5784,7 @@ DyomGame.on("dyom:answerInvite",resourceRoot,function(id,accept)
     if source ~= resourceRoot or not client or type(accept) ~= "boolean" then return end
     local invite = invitations[client]
     if not invite or invite.accepted or invite.id ~= id then return end
-    if accept then joinCoop(client) else declineCoop(client) end
+    if accept then joinCoop(client,true) else declineCoop(client) end
 end)
 
 local function startCoop(host)
@@ -5743,13 +5799,13 @@ local function startCoop(host)
         end
     end
     if #members == 0 then return coopError(host,"wait","Wait for at least one player to accept.") end
-    if lobby.key == DyomCore.DESIGN_KEY then return coopError(host,"designonly","Choose Design together for a new mission.") end
+    if lobby.key == DyomCore.DESIGN_KEY or lobby.key==DyomCore.LIVE_KEY then return coopError(host,"designonly","Choose Design together for a new mission.") end
     if lobby.key == DyomCore.RANDOM_KEY then
         -- the download picks the mission, then it starts for this lobby (DyomCore.startForLobby)
         for _,member in ipairs(members) do msg(member,"The host is looking for a random DYOM mission...") end
         return DyomLegacy.playRandom(host)
     end
-    local m,reason,pays = loadMission(lobby.key)
+    local m,reason,pays = loadMission(lobby.key,host,true)
     if not m then return coopError(host,"missing",reason or "Mission not found.") end
     for member,invite in pairs(lobby.members) do
         if not invite.accepted then msg(member,"The host already started the mission.") end
@@ -5880,13 +5936,14 @@ end)
 DyomGame.on("dyom:playSaved", resourceRoot, function(key)
     if source ~= resourceRoot or not client or occupied(client) then return end
     if isPedInVehicle(client) then return msg(client,"Exit your vehicle before starting a mission.") end
-    local m, reason, pays = loadMission(key)
+    local m, reason, pays = loadMission(key,client)
     if not m then return msg(client,reason or "Mission not found.") end
     startMission(client,m,pays)
 end)
 
 function DyomCore.openMission(client,key)
-    local m, reason = loadMission(key)
+    local m, reason = loadMission(key,client)
+    if m then m.libraryKey=nil end
     if not m then return msg(client,reason or "Mission not found.") end
     if not isPedDead(client) then
         local start = m.start
@@ -5914,7 +5971,7 @@ DyomGame.on("dyom:delete", resourceRoot, function(key,origin)
     if source ~= resourceRoot or not p or occupied(p) or not validLibraryKey(key) then return end
     local index = loadIndex()
     local info = index[key]
-    if not info or info.hiddenLegacy or info.missing then return end
+    if not DyomLibrary.visible(info,accountOf(p)) then return end
     if not editablePackage(p,info) then
         return msg(p, "You can only delete your own missions.")
     end

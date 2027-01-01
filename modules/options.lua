@@ -1,6 +1,8 @@
 -- Shared field definitions for the inspector and server-side validation.
 DyomOptions = {}
 local D = DyomOptions
+D.genres = {"action","adventure","comedy","crime","drama","horror","thriller","mystery",
+    "sci-fi","fantasy","war","western","stealth","apocalyptic"}
 D.defaultCJ = "0,vest,vest;2,jeansdenim,jeans;3,sneakerbincblk,sneaker"
 D.picturePositions = {"center","top","bottom","left","right","top left","top right","bottom left","bottom right","fullscreen"}
 local function n(key, label, default, min, max, float)
@@ -388,6 +390,8 @@ trainMode.optionLabel = function(value) return trainModeLabels[value] or value e
 local trainDirection = c("trainDirection","Direction","forward",{"forward","backward"})
 local trainFields = {trainMode,n("trainSpeed","Speed (km/h)",60,5,200),trainDirection,
     n("trainAttach","Attach behind vehicle ID (0 = none)",0,0,50),b("trainRideLoop","Repeat the recorded ride",false),
+    {key="railPosition",label="Position along track",default=-1,min=-1,max=100000,float=true,hidden=true},
+    {key="railTrack",label="Railway",default=-1,min=-1,max=255,hidden=true},
     {key="trainRide",label="Recorded ride",default="",length=70000,hidden=true}}
 
 -- trailer model -> models that can tow it

@@ -30,7 +30,7 @@ local function make(m)
     clean.player.skin=7
     return clean
 end
-local m=make({name="Carrec",start={},vehicles={v},objectives={{type="vehicleRoute",routeAction="drive",target=1,routeRec=r,drivePath=DyomCarrec.summaryWaypoints(r),waitForRoute=false},{type="retryPoint"},{type="countdown",seconds=60}}})
+local m=make({name="Carrec",start={},vehicles={v},peds={{model=7,vehicle=1,seat=0}},objectives={{type="vehicleRoute",routeAction="drive",target=1,routeRec=r,drivePath=DyomCarrec.summaryWaypoints(r),waitForRoute=false},{type="retryPoint"},{type="countdown",seconds=60}}})
 DyomCore.start(host,m,false)
 clock.now=2200
 tm[1200]()

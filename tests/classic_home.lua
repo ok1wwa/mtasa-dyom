@@ -80,5 +80,5 @@ assert(back and math.abs((back.x1+back.x2)/2/ui.scale-(left+166)) < 2,"Back sits
 -- and back to modern
 style="modern"
 reset(); ui.begin(buttons); ui.button("missions","Play missions",10,150,320,36,"selectedNav")
-assert(#rects+#images > 0 and last("PLAY MISSIONS"),"modern: a bar and the display font again")
-print("Classic look: left box, gothic title, blue items, outlined text, help box; modern unchanged.")
+assert(#rects+#images > 0 and last("Play missions"),"modern: button with the original title case")
+print("Classic look: left box, gothic title, blue items, outlined text, help box; modern controls restored.")

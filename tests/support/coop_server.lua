@@ -26,6 +26,7 @@ function setTimer(fn,ms,repeats,...)
     timers[ms]=callback
     return callback
 end
+function getRealTime() return {timestamp=1234567} end
 function getElementPosition() return 0,0,0 end
 getElementRotation=getElementPosition
 function isElement(e) return type(e)=="table" end

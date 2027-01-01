@@ -104,6 +104,7 @@ local function ask(title,default,accept)
     local left,y=panelOrigin(180)
     local edit=guiCreateEdit(left*ui.scale,(y+57)*ui.scale,width*ui.scale,38*ui.scale,default,false)
     guiEditSetMaxLength(edit,64)
+    ui.styleEdit(edit)
     form={edit=edit,title=title,x=left,y=y}
     function form.submit()
         local text=guiGetText(edit):match("^%s*(.-)%s*$")
@@ -180,8 +181,8 @@ end
 
 local pages={}
 local rows
-local function row(label,fn,detail)
-    rows[#rows+1]={label,fn,detail}
+local function row(label,fn,detail,icon)
+    rows[#rows+1]={label,fn,detail,icon=icon}
 end
 local function switch(label,key,default,apply)
     local s=T.state
@@ -197,7 +198,8 @@ local names={
     world=tr("World","Świat"),player=tr("Player & vehicles","Gracz i pojazdy"),
     debug=tr("Mission debug","Diagnostyka misji"),camera=tr("Camera tools","Kamera")
 }
-local function link(id) row(names[id],function() change(id) end,">") end
+local icons={movement="movement",world="world",player="player",debug="debug",camera="replay",places="world"}
+local function link(id) row(names[id],function() change(id) end,">",icons[id]) end
 local function toggleFlight(mode)
     T.fly(T.state.fly~=mode and mode or nil)
     if T.state.fly then T.close(false) end
@@ -224,6 +226,20 @@ local function jetpack()
 end
 function pages.main()
     link("movement"); link("world"); link("player"); link("debug"); link("camera")
+    if DyomDesign and not DyomDesign.active() then
+        row(tr("Design together","Wspólna edycja"),function()
+            local items={}
+            for _,p in ipairs(getElementsByType("player")) do
+                if p~=localPlayer then items[#items+1]={label=getPlayerName(p):gsub("#%x%x%x%x%x%x",""),value=p} end
+            end
+            picking=true
+            DyomPicker.open{title=tr("Invite a designer","Zaproś do wspólnej edycji"),items=items,onPick=function(player)
+                picking=nil
+                T.close(true)
+                DyomDesign.invite(player)
+            end}
+        end,">","design")
+    end
     fly("fly",tr("Fly mode","Latanie"))
     row("Freecam",freecam)
     row("Jetpack",jetpack,value(isPedWearingJetpack(localPlayer)))
@@ -358,7 +374,7 @@ local function drawSpeed(label,left,y)
     local x,t=(left+trackInset)*scale,(y+44)*scale
     local length=(width-2*trackInset)*scale
     local fill=length*(speed-1)/(T.maxSpeed-1)
-    dxDrawRectangle(x,t-2*scale,length,4*scale,(active and not ui.classic()) and tocolor(0,0,0,75) or tocolor(255,255,255,70))
+    dxDrawRectangle(x,t-2*scale,length,4*scale,ui.border)
     if fill>0 then dxDrawRectangle(x,t-2*scale,fill,4*scale,ink) end
     dxDrawRectangle(x+fill-5*scale,t-8*scale,10*scale,16*scale,ink)
 end
@@ -373,6 +389,7 @@ local function renderPanel()
         end
         ui.background(left,y,width,180)
         ui.title(form.title,left,y,width)
+        ui.edit(form.edit,left,y+57,width,38,form.title)
         if form.error then ui.label(form.error,left,y+96,width,32,ui.gold,1.1,"center") end
         ui.button(form.submit,tr("Apply","Zastosuj"),left,y+133,162,36,"main")
         ui.button(back,tr("Cancel","Anuluj"),left+174,y+133,162,36)
@@ -410,9 +427,14 @@ local function renderPanel()
             local w=item.remove and width-45 or width
             local active=ui.button(item[2],"",left,y,w,37,"row")
             local right=item[3] and not item.remove
-            ui.label(item[1],left+11,y,w-(right and 103 or 22),37,active and ui.ink or ui.itemColor(),1.25)
-            if right then ui.label(tostring(item[3]),left+w-94,y,82,37,active and ui.ink or ui.gold,1.15,"right") end
-            if item.remove then ui.button(item.remove,"×",left+width-39,y,39,37,"value") end
+            local color=active and ui.ink or ui.gold
+            local icon=item.icon and ui.icon(item.icon,left+11,y+9,19,color)
+            local arrow=item[3]==">" and ui.icon("chevron",left+w-29,y+11,15,ui.soft)
+            local padding=icon and 40 or 11
+            ui.label(item[1],left+padding,y,w-padding-(arrow and 35 or right and 92 or 11),37,
+                active and ui.ink or ui.itemColor(),ui.classic() and 1.25 or 1.09)
+            if right and not arrow then ui.label(tostring(item[3]),left+w-94,y,82,37,color,1.03,"right") end
+            if item.remove then ui.button(item.remove,"×",left+width-39,y,39,37,"danger") end
         end
         y=y+41
     end

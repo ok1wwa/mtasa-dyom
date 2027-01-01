@@ -145,6 +145,15 @@ local function exercise(w,h,pl)
     emit("onClientKey","F11",true)
     assert(not mapVisible and visible and cursor)
     T.toggle()
+    local invitee,invited={},nil
+    DyomDesign={active=no,invite=function(p) invited=p end}
+    DyomPicker={open=function(opts) opts.onPick(opts.items[1].value) end}
+    function getElementsByType() return {localPlayer,invitee} end
+    function getPlayerName() return "#112233Ala" end
+    click("Design together","Wspólna edycja")
+    assert(invited==invitee and not T.isOpen())
+    DyomDesign=nil
+    T.toggle()
     -- The title follows the cursor, stays on screen and does not activate a row.
     local function drag(from,toX,toY,cancel)
         keys.mouse1=true
@@ -159,14 +168,14 @@ local function exercise(w,h,pl)
     draw()
     local flyLabel=pl and "Latanie [2]" or "Fly mode [2]"
     assert(buttons[flyLabel])
-    local title="DEVELOPER TOOLS"
+    local title="Developer Tools"
     local initial=assert(buttons[title])
     local scale=DyomMenuUI.scale
-    assert(math.abs(initial[1]-212*scale)<0.01)
+    assert(math.abs(initial[1]-229*scale)<0.01)
     drag(initial,w,h,true)
     assert(not T.positions.panel and buttons[title][1]==initial[1])
     drag(initial,w,h)
-    assert(math.abs(buttons[title][1]-(w-184*scale))<0.01 and T.positions.panel)
+    assert(math.abs(buttons[title][1]-(w-167*scale))<0.01 and T.positions.panel)
     click("Mission debug","Diagnostyka misji")
     click("Debug HUD","Panel diagnostyczny")
     draw()
@@ -176,13 +185,13 @@ local function exercise(w,h,pl)
     hud=T.debugBox()
     assert(hud.x+hud.w==w and hud.y==0 and T.positions.hud)
     local coords=assert(buttons["XYZ   20.00   30.00   40.00    /    45.0°    /    INT 0"])
-    assert(coords[1]==w-hud.w/2 and coords[2]==16.5)
+    assert(math.abs(coords[1]-(w-hud.w/2))<0.01 and math.abs(coords[2]-16.5)<0.01)
     T.toggle()
     drag({hud.x+50,20},40,40)
     assert(T.debugBox().x==hud.x)
     T.toggle()
     draw()
-    assert(math.abs(buttons[title][1]-(w-184*scale))<0.01)
+    assert(math.abs(buttons[title][1]-(w-167*scale))<0.01)
     click("World","Świat")
     click("Weather","Pogoda")
     draw()
@@ -239,7 +248,7 @@ local function exercise(w,h,pl)
     adjacent(flyLabel,"No clip")
     assert(not buttons["Face flight direction"] and not buttons["Obrót w kierunku lotu"])
     assert(not buttons["Skydive animation"] and not buttons["Animacja lotu"])
-    local center=buttons[pl and "PORUSZANIE" or "MOVEMENT"][1]
+    local center=buttons[pl and "Poruszanie" or "Movement"][1]-17*scale
     local trackY=buttons["18 m/s"][2]+27.5*scale
     local start={center,trackY}
     drag(start,w,trackY)

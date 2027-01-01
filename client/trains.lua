@@ -53,7 +53,8 @@ function DyomTrains.placement(preview)
         return nil, "Trains only go on railway tracks: move the cursor onto a track."
     end
     local _, _, rot = getElementRotation(preview)
-    return {x = x, y = y, z = z, rot = rot}
+    return {x = x, y = y, z = z, rot = rot,
+        railPosition = getTrainPosition(preview) or -1, railTrack = getTrainTrack and getTrainTrack(preview) or -1}
 end
 
 function DyomTrains.clear() end
@@ -80,7 +81,8 @@ function DyomTrains.record(spec, onDone)
     if rec or not D.isTrain(spec.model) then return false end
     rec = {frames = {}, onDone = onDone}
     triggerServerEvent("dyom:trainRecStart", resourceRoot, {model = spec.model, x = spec.x, y = spec.y, z = spec.z,
-        interior = spec.interior, trainDirection = spec.trainDirection})
+        interior = spec.interior, trainDirection = spec.trainDirection,
+        railPosition = spec.railPosition, railTrack = spec.railTrack})
     return true
 end
 

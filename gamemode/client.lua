@@ -6,10 +6,10 @@ local screenScale = math.min(sw/800,sh/740,1.9)
 local ui,L=DyomMenuUI,DyomMenuLibrary
 local scale=ui.scale
 local w,h = sw/screenScale,sh/screenScale
-local loginHeight=448
-local x,y = (ui.screenWidth-386)/2,ui.top(loginHeight,150)
+local loginHeight=405
+local x,y = (ui.screenWidth-440)/2,ui.top(loginHeight,130)
 local selected=1
-local page,server,sessionName,slot
+local page,server,sessionName,slot,pendingReview
 local choosingKey,settingsMessage,invitation,capturedHome
 local fields,buttons,focus = {},{},1
 local tabTo   -- the login box Tab goes to on the next frame
@@ -69,15 +69,16 @@ local function submit()
 end
 
 local function login()
-    x=ui.panelLeft(354)-16   -- the menu style's place for the box (placeLogin follows a later switch)
+    x=ui.panelLeft(408)-16   -- the menu style's place for the box (placeLogin follows a later switch)
     local name=readName()
     remember,registering,reveal=name~="",false,false
     input=guiGetInputMode()
     guiSetInputMode("no_binds")
     for i=1,3 do
-        local e=guiCreateEdit((x+28)*scale,(y+109+(i-1)*67)*scale,(i==2 and 254 or 330)*scale,
-            35*scale,i==1 and name or "",false)
+        local e=guiCreateEdit((x+20)*scale,(y+84+(i-1)*72)*scale,(i==2 and 312 or 400)*scale,
+            38*scale,i==1 and name or "",false)
         fields[i]=e
+        ui.styleEdit(e)
         guiEditSetMaxLength(e,i==1 and 64 or 128)
         guiEditSetMasked(e,i~=1)
         guiSetVisible(e,i~=3)
@@ -89,7 +90,13 @@ local function login()
 end
 
 addEventHandler("onClientKey",root,function(key,down)
-    if not down or page~="login" or key~="tab" or isMTAWindowActive() then return end
+    if not down or page~="login" or isMTAWindowActive() then return end
+    if key=="F9" or key=="f9" then
+        cancelEvent()
+        if DyomHelp then DyomHelp.toggle() end
+        return
+    end
+    if key~="tab" or DyomHelp and DyomHelp.isOpen() then return end
     cancelEvent()
     local step=(getKeyState("lshift") or getKeyState("rshift")) and -1 or 1
     tabTo=((tabTo or focus)-1+step)%(registering and 3 or 2)+1
@@ -118,6 +125,7 @@ local function closeBrowser()
 end
 
 function H.leave()
+    if page=="cj" then DyomWardrobe.close() end
     DyomCoop.closeSkins()
     if not page then return end
     closeBrowser()
@@ -134,15 +142,17 @@ function H.loggedIn() return sessionName~=nil end
 function H.coopOpen() return page=="coop" end
 function H.submenuOpen() return invitation~=nil or L.isOpen() or H.settingsOpen() or page=="replay" or H.coopOpen() end
 function H.inMenu() return page=="menu" or H.submenuOpen() end
-function H.settingsOpen() return page=="settings" or page=="sounds" end
+function H.settingsOpen() return page=="settings" or page=="sounds" or page=="cj" end
 
 local function showPage(id)
+    if page=="cj" then DyomWardrobe.close() end
     DyomCoop.closeSkins()
     if page=="replay" then closeBrowser() end
     L.close()
     page=id
     buttons,choosingKey,settingsMessage,capturedHome={},false,nil,nil
     if id=="missions" or id=="legacy" then L.open(id,sessionName)
+    elseif id=="cj" then DyomWardrobe.open()
     elseif id=="replay" then R.openBrowser()
     elseif id=="coop" then DyomCoop.open() end
 end
@@ -155,10 +165,34 @@ function H.joinedCoop()
     if H.inMenu() and not H.coopOpen() and not H.legacyOpen() and not DyomEditorApi.listOpen() then showPage("coop") end
 end
 
+function H.closeReview()
+    if page=="review" then H.leave()
+    else showPage("menu") end
+end
+
+addEvent("dyom:reviewPrompt",true)
+addEventHandler("dyom:reviewPrompt",resourceRoot,function(key,name)
+    if not H.loggedIn() or R.playing then return end
+    -- A live design invitation can transition straight from a completed
+    -- mission to a shared editor. Keep the form for the next menu visit.
+    if DyomDesign and DyomDesign.active() then
+        pendingReview={account=sessionName,key=key,name=name}
+        return
+    end
+    if not page then
+        page="review"
+        ui.open()
+        showCursor(true)
+    end
+    buttons={}
+    L.reviewPrompt(key,name,sessionName)
+end)
+
 local function back()
+    if page=="review" then return H.closeReview() end
     if L.back() or H.coopOpen() and DyomCoop.back() then
         buttons={}
-    elseif page=="sounds" then
+    elseif page=="sounds" or page=="cj" then
         showPage("settings")
     elseif page=="replay" and R.browser.help then
         R.choose("back",tr)
@@ -176,6 +210,7 @@ addEventHandler("dyom:screen",resourceRoot,function(state,name,host,port,rejoin,
         DyomEditorApi.refreshDimension()
         return
     end
+    if page=="cj" then DyomWardrobe.close() end
     closeBrowser()
     if fields[1] and name then saveName(name) end
     clearFields()
@@ -202,6 +237,10 @@ addEventHandler("dyom:screen",resourceRoot,function(state,name,host,port,rejoin,
     -- the F9 help opens on the first menu after signing in, unless switched off (client/help_menu.lua)
     if first and page~="login" and DyomHelp then DyomHelp.entered() end
     if slot then slot.at=getTickCount() end
+    if pendingReview and page=="menu" and sessionName==pendingReview.account then
+        L.reviewPrompt(pendingReview.key,pendingReview.name,sessionName)
+    end
+    pendingReview=nil
 end)
 
 addEvent("dyom:accountResult",true)
@@ -242,6 +281,7 @@ function H.returnToMenu()
         or getKeyState("lalt") or getKeyState("ralt") then return end
     if invitation then return end
     if R.playing then R.stop(); showPage("menu"); return end
+    if page=="review" then return H.closeReview() end
     if H.submenuOpen() then
         if not choosingKey and not capturedHome then showPage("menu") end
         return
@@ -262,42 +302,46 @@ local label,button,drawPanel,backButton=ui.label,ui.button,ui.panel,ui.back
 
 -- The login box follows the menu style (classic: at the left of the screen); its edit boxes move with it.
 local function placeLogin()
-    local left=ui.panelLeft(354)-16
+    local left=ui.panelLeft(408)-16
     if left==x then return end
     x=left
     for i,field in ipairs(fields) do
-        if isElement(field) then guiSetPosition(field,(x+28)*scale,(y+109+(i-1)*67)*scale,false) end
+        if isElement(field) then guiSetPosition(field,(x+20)*scale,(y+84+(i-1)*72)*scale,false) end
     end
 end
 
 local function drawLogin()
     placeLogin()
-    drawPanel(354,loginHeight,150)
-    ui.title(registering and tr("Create account","Utwórz konto") or tr("Sign in","Zaloguj się"),
-        x+24,y+6,338)
-    label(server,x+25,y+53,336,22,soft,1,"center","default")
-    label(tr("Account name","Nazwa konta"),x+28,y+84,330,24,soft,1)
-    label(tr("Password","Hasło"),x+28,y+151,330,24,soft,1)
-    button("reveal",reveal and tr("Hide","Ukryj") or tr("Show","Pokaż"),x+286,y+176,72,35,"link")
-    if registering then
-        label(tr("Repeat password","Powtórz hasło"),x+28,y+218,330,24,soft,1)
-    else
-        button("remember",(remember and "[x]  " or "[  ]  ")..tr("Remember username","Zapamiętaj nazwę konta"),x+28,y+230,330,40)
+    local left=drawPanel(408,loginHeight,130)
+    local title=registering and tr("Create account","Utwórz konto") or tr("Sign in","Zaloguj się")
+    ui.title(title,left,y,408,245)
+    if not ui.classic() then label(server,x+185,y,140,36,soft,0.93,"left","default") end
+    button("help",tr("Help (F9)","Pomoc (F9)"),x+333,y+3,90,30,"row")
+    local names={tr("Account name","Nazwa konta"),tr("Password","Hasło"),tr("Repeat password","Powtórz hasło")}
+    for i=1,registering and 3 or 2 do
+        local top=y+84+(i-1)*72
+        label(names[i],x+20,top-28,390,25,soft,0.98)
+        ui.edit(fields[i],x+20,top,i==2 and 312 or 400,38,i==1 and tr("Enter account name...","Wpisz nazwę konta...") or "",
+            i==3 or i==2 and not reveal)
     end
-    local hint=registering and errors.format or tr("Local account on this server","Konto lokalne na tym serwerze")
-    label(notice or hint,x+8,y+289,370,36,notice and tocolor(255,168,146) or soft,1,"center","default")
+    button("reveal",reveal and tr("Hide","Ukryj") or tr("Show","Pokaż"),x+340,y+156,80,38,"row")
+    if not registering then
+        ui.checkbox("remember",tr("Remember username","Zapamiętaj nazwę konta"),x+16,y+211,213,38,remember,true)
+        label(tr("Local account on this server","Konto lokalne na tym serwerze"),x+231,y+211,189,38,soft,0.82,"right","default")
+    end
+    label(notice or (registering and errors.format or ""),x+20,y+268,400,24,notice and ui.danger or soft,0.96,"center","default")
     button("submit",busy and "..." or registering and tr("Register and enter","Utwórz konto i wejdź")
-        or tr("Sign in","Zaloguj się"),x+28,y+334,330,47,"main")
+        or tr("Sign in","Zaloguj się"),x+20,y+296,400,44,"main")
     if registering then
-        backButton(y+loginHeight,"register")
+        button("register",tr("Back","Wróć"),x+20,y+349,400,38,"row")
     elseif cfg.registration and not canRegister then
-        label(errors.aclRegister,x+8,y+390,370,45,soft,1,"center","default")
+        label(errors.aclRegister,x+20,y+349,400,38,soft,1,"center","default")
     elseif cfg.registration then
-        button("register",tr("Create an account","Utwórz konto na tym serwerze"),x+20,y+390,346,45,"link")
+        button("register",tr("Create an account","Utwórz konto na tym serwerze"),x+20,y+349,400,38,"row")
     end
 end
 
-local entries={
+local classicEntries={
     {"missions",tr("Play missions","Graj w misje")},
     {"coop",tr("Co-op","Kooperacja")},
     {"mission",tr("Mission editor","Edytor misji")},
@@ -311,12 +355,12 @@ local function blocked()
     return DyomEditorApi.listOpen() or DyomEditorApi.promptOpen() or H.legacyOpen()
 end
 
-function H.offerCoop(id,host,mission,timeout)
-    if not H.inMenu() or blocked() then return false end
+function H.offerCoop(id,host,mission,timeout,design)
+    if not H.inMenu() or blocked() or page=="cj" or L.writing() then return false end
     DyomCoop.closeSkins()
     buttons,choosingKey={},false
     L.visible(false)
-    invitation={id=id,host=host:gsub("#%x%x%x%x%x%x",""),mission=mission,timeout=timeout,at=getTickCount()}
+    invitation={id=id,host=host:gsub("#%x%x%x%x%x%x",""),mission=mission,timeout=timeout,at=getTickCount(),design=design}
     return true
 end
 
@@ -327,7 +371,8 @@ end
 local function drawOffer()
     local left,top=drawPanel(410,219,162)
     local seconds=math.max(0,math.ceil((invitation.timeout-(getTickCount()-invitation.at)%4294967296)/1000))
-    ui.title(tr("Co-op invitation","Zaproszenie do kooperacji"),left,top,410)
+    ui.title(invitation.design and tr("Design together","Wspólna edycja")
+        or tr("Co-op invitation","Zaproszenie do kooperacji"),left,top,410)
     label(invitation.host,left,top+46,410,28,gold,1.16,"center")
     label(invitation.mission,left,top+78,410,32,white,1.16,"center")
     label(tr("Time left","Pozostało").."  "..seconds.." s",left,top+120,410,26,soft,1,"center")
@@ -412,8 +457,7 @@ end
 
 local function drawSounds()
     local width,height=480,144+#soundRows*44
-    local left,top=drawPanel(width,height,162)
-    ui.title(tr("Sounds","Dźwięki"),left,top,width)
+    local left,top=ui.subpanel(tr("Sounds","Dźwięki"),width,height)
     for i,entry in ipairs(soundRows) do
         local y=top+50+(i-1)*44
         local id=entry[1]
@@ -432,9 +476,8 @@ end
 local function drawSettings()
     -- text size, menu style, the shortcuts, field of view, compact HUD, objective counter and sounds
     local step,rowHeight=40,34
-    local width,height=360,184+(#shortcutRows+6)*step
-    local left,top=drawPanel(width,height,162)
-    ui.title(tr("Settings","Ustawienia"),left,top,width)
+    local width,height=ui.classic() and ui.width or 528,184+(#shortcutRows+7)*step
+    local left,top=ui.subpanel(tr("Settings","Ustawienia"),width,height)
     local size=DyomEditorApi.textScale()
     local style=DyomEditorApi.style()=="classic" and tr("Classic","Klasyczny") or tr("Modern","Nowoczesny")
     local prompt=tr("Press a key","Naciśnij klawisz")
@@ -462,6 +505,7 @@ local function drawSettings()
     button("counter",onOff(view.objectiveCounter()),right,
         row(tr("Objective counter","Licznik celów"),#shortcutRows+5),168,rowHeight,"row")
     button("sounds",tr("Sounds","Dźwięki"),left,top+50+(#shortcutRows+5)*step,width,rowHeight,"row")
+    button("cj",tr("CJ appearance","Wygląd CJ-a"),left,top+50+(#shortcutRows+6)*step,width,rowHeight,"row")
     label(settingsMessage or (choosingKey and tr("Esc to cancel","Esc anuluje wybór") or tr("Text preview","Podgląd tekstu")),
         left,top+height-130,width,26,settingsMessage and tocolor(255,168,146) or gold,1,"center")
     label(tr("Reach the checkpoint.","Dotrzyj do punktu."),left,top+height-104,width,41,white,size/100*1.5,"center")
@@ -472,7 +516,8 @@ local function chooseSetting(id)
     settingsMessage=nil
     if DyomEditorApi.shortcut(id) then choosingKey=choosingKey~=id and id; return end
     choosingKey=false
-    if id=="sounds" then showPage("sounds")
+    if id=="cj" then showPage("cj")
+    elseif id=="sounds" then showPage("sounds")
     elseif id=="style" then
         local style=DyomEditorApi.style()=="classic" and "modern" or "classic"
         preferenceResult(DyomEditorApi.setStyle(style))
@@ -488,24 +533,69 @@ local function chooseSetting(id)
     end
 end
 
+local function drawHome(secs)
+    local width,height=398,464+(slot and 48 or 0)
+    local left,top=drawPanel(width,height,130)
+    ui.title(tr("Main menu","Menu główne"),left,top,width,210)
+    ui.box("online",left+197,top+14,8,8)
+    label(sessionName.."  /  "..server,left+214,top,width-214,36,white,0.96,"left","default")
+    local y=top+55
+    if slot then
+        local remaining=("%02d:%02d"):format(math.floor(secs/60),secs%60)
+        button("resume",tr("Rejoin","Wróć").." · "..slot.host.." · "..remaining,left,y,width,40,"selected")
+        y=y+48
+    end
+    local function entry(id,title,subtitle,tint)
+        local h=subtitle and 62 or 44
+        local primary=id=="mission"
+        button(id,"",left,y,width,h,primary and "main" or "row")
+        ui.icon(id,left+15,y+h/2-11,22,tint or soft)
+        label(title,left+50,y+(subtitle and 8 or 0),width-162,subtitle and 24 or h,ui.ink,1.08)
+        if subtitle then label(subtitle,left+50,y+30,width-154,24,primary and white or soft,0.88,"left","default") end
+        if id=="missions" then
+            ui.box("tag",left+width-104,y+19,91,24)
+            label("SOLO + CO-OP",left+width-104,y+19,91,24,gold,0.77,"center")
+        elseif id=="legacy" then
+            label("Classic SA",left+width-102,y,86,h,soft,0.89,"right","default")
+        else ui.icon("chevron",left+width-31,y+h/2-8,16,primary and white or soft) end
+        y=y+h+8
+    end
+    entry("mission",tr("Mission editor","Edytor misji"),tr("Create and edit MTA missions","Twórz i edytuj własne misje MTA"),ui.ink)
+    entry("missions",tr("Play missions","Graj w misje"),tr("Browse missions or join a lobby","Przeglądaj misje lub dołącz do lobby"),gold)
+    entry("legacy","DYOM Legacy",nil,ui.star)
+    entry("replay",tr("Replays","Powtórki"))
+    entry("settings",tr("Settings","Ustawienia"))
+    ui.rule(left,y+4,width)
+    button("logout",tr("Log out","Wyloguj się"),left,y+16,width,41,"danger")
+    ui.icon("logout",left+width/2-72,y+27,18,ui.danger)
+    ui.rule(left,y+70,width)
+    local version=getElementData(resourceRoot,"dyom:version")
+    label(notice or (version and tr("Version ","Wersja ")..version or ""),left,y+73,width-110,34,notice and ui.danger or soft,0.93,"left","default")
+    button("help",tr("Help (F9)","Pomoc (F9)"),left+width-100,y+74,100,32,"link")
+end
+
 local function drawMenu()
     if blocked() then return end
     if invitation then return drawOffer() end
     if L.isOpen() then return L.draw() end
+    if page=="cj" then return DyomWardrobe.draw() end
     if page=="sounds" then return drawSounds() end
     if page=="settings" then return drawSettings() end
     if H.coopOpen() then
+        if not ui.classic() and not DyomCoop.picking() then return DyomCoop.drawLobby(ui) end
         local left,top=drawPanel(ui.width,DyomCoop.height(),162)
         return DyomCoop.draw(ui,left,top)
     end
     if page=="replay" then
-        local left,top=drawPanel(ui.width,R.browserHeight(),162)
-        ui.title(R.browser.help and tr("Playback controls","Sterowanie") or tr("Replays","Powtórki"),
-            left,top,ui.width)
-        return R.drawBrowser(ui,left,top)
+        local width=ui.classic() and ui.width or 508
+        local title=R.browser.help and tr("Playback controls","Sterowanie") or tr("Replays","Powtórki")
+        local left,top=ui.subpanel(title,width,R.browserHeight())
+        return R.drawBrowser(ui,left,top,width)
     end
     local secs=slot and math.ceil((slot.remaining-(getTickCount()-slot.at)%4294967296)/1000)
     if secs and secs<=0 then slot=nil; selected=math.max(1,selected) end
+    if not ui.classic() then return drawHome(secs) end
+    local entries=classicEntries
     local width,row,step=320,36,40
     local height=108+#entries*step+(slot and step or 0)
     local left,top=drawPanel(332,height)
@@ -557,7 +647,7 @@ addEventHandler("onClientRender",root,function()
         buttons={}
         if not DyomCoop.previewing() then
             ui.begin(buttons)
-            dxDrawRectangle(0,0,sw,sh,tocolor(5,5,6,54+math.floor(201*(P.opacity or 0))))
+            dxDrawRectangle(0,0,sw,sh,tocolor(7,11,24,103+math.floor(152*(P.opacity or 0))))
             DyomCoop.drawSkins(ui)
         end
         return
@@ -565,10 +655,10 @@ addEventHandler("onClientRender",root,function()
     if not page or R.playing then return end
     buttons={}
     ui.begin(buttons)
-    dxDrawRectangle(0,0,sw,sh,tocolor(5,5,6,54+math.floor(201*(P.opacity or 1))))
+    dxDrawRectangle(0,0,sw,sh,tocolor(7,11,24,page=="cj" and 255 or 103+math.floor(152*(P.opacity or 1))))
     if page=="login" then drawLogin() else drawMenu() end
     -- bottom left: switch between the modern and the classic DYOM look (the same setting as Settings > Menu style)
-    if not invitation and not blocked() then
+    if not invitation and not blocked() and not L.writing() then
         local classic=ui.classic()
         button("styleSwitch",classic and tr("Modern style","Styl nowoczesny") or tr("Classic style","Styl klasyczny"),
             14,ui.screenHeight-50,190,36,"row")
@@ -587,6 +677,7 @@ local function choose(id)
         DyomEditorApi.setStyle(DyomEditorApi.style()=="classic" and "modern" or "classic")
         return
     end
+    if id=="help" and page~="replay" then return DyomHelp.open() end
     if busy then return end
     -- Apply the click preference before playing feedback for its own button.
     if page=="sounds" and not invitation and id~="back" then
@@ -610,8 +701,10 @@ local function choose(id)
         end
     elseif id=="back" then back()
     elseif L.isOpen() then L.choose(id); buttons={}
+    elseif page=="cj" then DyomWardrobe.choose(id)
     elseif H.settingsOpen() then chooseSetting(id)
     elseif H.coopOpen() then
+        if id=="browse" then return showPage("missions") end
         DyomCoop.choose(id)
         buttons={}
     elseif page=="replay" then

@@ -286,6 +286,8 @@ end
 
 function C.startPlayback(vehicle, entry)
     if not isElement(vehicle) or isVehicleBlown(vehicle) then return false end
+    local driver = getVehicleOccupant(vehicle, 0)
+    if not driver or getElementType(driver) ~= "ped" or isPedDead(driver) then return false end
     local ok, decoded = C.validate(entry.routeRec, getElementModel(vehicle))
     if not ok then return false end
 
@@ -296,7 +298,7 @@ function C.startPlayback(vehicle, entry)
     local now = getTickCount()
     local elapsed=entry.elapsed or 0
     local pb = {
-        decoded = decoded,
+        driver = driver, decoded = decoded,
         groundRoute = entry.groundRoute,
         raw = entry.routeRec,
         loop = loop,
@@ -332,6 +334,14 @@ function C.startPlayback(vehicle, entry)
     end
     return true
 end
+
+-- Pin each take to the actor who actually started it. A replacement must
+-- never inherit the old driver's timeline or queued shots.
+addEventHandler("onPedWasted", root, function()
+    for vehicle, pb in pairs(activePlaybacks) do
+        if pb.driver == source then C.stopPlayback(vehicle, true, true) end
+    end
+end)
 
 -- A cancelled vehicle path must also cancel playback.
 addEventHandler("onElementDataChange", resourceRoot, function(key, _, newValue)
@@ -396,7 +406,7 @@ setTimer(function()
             and isElement(vehicle) and not isVehicleBlown(vehicle)
             and getElementModel(vehicle) == (pb.decoded.aircraft or C.RHINO) then
             local driver = getVehicleOccupant(vehicle, 0)
-            if driver and getElementType(driver) == "ped" and not isPedDead(driver) then
+            if driver == pb.driver and not isPedDead(driver) then
                 playShots(vehicle, pb, elapsed)
             end
         end
@@ -411,8 +421,8 @@ setTimer(function()
             C.stopPlayback(vehicle, false, false)
         else
             local driver = getVehicleOccupant(vehicle, 0)
-            if not driver or getElementType(driver) == "player" or isPedDead(driver) then
-                C.stopPlayback(vehicle, false, true)
+            if driver ~= pb.driver or isPedDead(driver) then
+                C.stopPlayback(vehicle, not driver or driver == pb.driver, true)
             elseif not pb.boardingAt then
                 local elapsed = (now - pb.startedAt) * pb.scale
                 local dur = pb.decoded.duration

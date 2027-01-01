@@ -919,6 +919,7 @@ setTimer(function()
                 end
             end
             setPedDoingGangDriveby(ped,target~=nil)
+            if target and DyomWeaponVariants then DyomWeaponVariants.trackRifle(ped) end
             if target then
                 local tx,ty,tz=getElementPosition(target)
                 local matrix=getElementMatrix(vehicle)

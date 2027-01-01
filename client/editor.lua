@@ -972,7 +972,8 @@ function rebuildPreview()
         local blip=mapPoint(v,2,86,163,245,2)
         addWaypointRoute(v,v.drivePath,v.interior,"Vehicle "..i,v.routeLoop)
         local display=gui.vehiclePreview(v)
-        local e = add(createVehicle(DyomMissionModels.id("vehicles",display.model,display.customModel), v.x, v.y, v.z, 0, 0, v.rot),v.interior)
+        local heading=D.isTrain(display.model) and 0 or v.rot
+        local e = add(createVehicle(DyomMissionModels.id("vehicles",display.model,display.customModel), v.x, v.y, v.z, 0, 0, heading),v.interior)
         if e then
             local savedColor = previewVehicleColors[v]
             if savedColor then
@@ -985,7 +986,11 @@ function rebuildPreview()
             previewElements.vehicles[i] = e
             if blip then attachElements(blip,e) end
             editor.previewArrow("vehicles",e,display)
-            if D.isTrain(display.model) then setTrainDirection(e,display.trainDirection ~= "backward") end
+            if D.isTrain(display.model) then
+                setTrainDirection(e,display.trainDirection ~= "backward")
+                DyomTrainRide.place(e,v)
+                setTrainSpeed(e,0)
+            end
             setElementFrozen(e,true)
             setElementCollisionsEnabled(e,false)
         end
@@ -1305,7 +1310,12 @@ addEventHandler("onClientRender", root, function()
         local c = GROUP_COLORS[p.group] or GROUP_COLORS.neutral
         tag("Actor ID " .. i .. " (" .. (D.groupLabels[p.group] or "Neutral") .. ")", p.x, p.y, p.z + 1.2, c[1], c[2], c[3],p.interior)
     end
-    for i, v in ipairs(M.vehicles) do tag("Vehicle ID " .. i,v.x,v.y,v.z+2,120,200,255,v.interior) end
+    for i,v in ipairs(M.vehicles) do
+        local x,y,z=v.x,v.y,v.z
+        local train=previewElements.vehicles[i]
+        if D.isTrain(v.model) and isElement(train) then x,y,z=getElementPosition(train) end
+        tag("Vehicle ID " .. i,x,y,z+2,120,200,255,v.interior)
+    end
     for i, pk in ipairs(M.pickups) do tag("Pick-up #" .. i,pk.x,pk.y,pk.z+1.1,100,220,255,pk.interior) end
     for i, o in ipairs(M.objectives) do
         if o.type == "cutscene" then
@@ -1591,7 +1601,8 @@ local function recordRaceCourse(row,onRecorded)
         for part in tostring(row.rivals or ""):gmatch("%d+") do
             local ped = M.peds[tonumber(part)]
             local car = ped and M.vehicles[ped.vehicle or 0]
-            if car then spec = {model=car.model,x=car.x,y=car.y,z=car.z,rot=car.rot,interior=car.interior,trainDirection=car.trainDirection}; break end
+            if car then spec = {model=car.model,x=car.x,y=car.y,z=car.z,rot=car.rot,interior=car.interior,trainDirection=car.trainDirection,
+                railTrack=car.railTrack,railPosition=car.railPosition}; break end
         end
         if not spec then
             local x,y,z = getElementPosition(localPlayer)
@@ -2639,6 +2650,50 @@ local function moveRow(group,index)
     if not ok then say(reason) end
 end
 
+function editor.assignElements(stage)
+    if not stage or not M.objectives[stage] then return say("Select an objective first.") end
+    if not editor.panelsReady() then return end
+    local groups,choices,selected,items=missionRowsByGroup(),{},{},{}
+    local target=M.objectives[stage]
+    for _,group in ipairs({"peds","vehicles","pickups","objects"}) do
+        local entries={}
+        for id,row in ipairs(groups[group]) do
+            local key=#items+1
+            items[key]={group=group,id=id,row=row,spawn=row.spawn}
+            entries[#entries+1]={value=key,label=W.targetLabel(group,id,row)}
+            if row.spawn==stage then selected[#selected+1]=key end
+        end
+        if #entries>0 then choices[#choices+1]={name=W.labels[group],items=entries} end
+    end
+    if #items==0 then return say("Place some mission elements first.") end
+    DyomPicker.open{title="Spawn at objective "..stage.." (uncheck to spawn at mission start)",
+        groups=choices,multiple=true,current=selected,onPick=function(ids)
+        if target~=M.objectives[stage] then return say("The selected objective has changed.") end
+        local current,chosen,changes=missionRowsByGroup(),{},{}
+        for _,id in ipairs(ids) do chosen[id]=true end
+        for key,item in ipairs(items) do
+            local group,id=item.group,item.id
+            if (chosen[key]==true)~=(item.spawn==stage) then
+                if current[group][id]~=item.row or item.row.spawn~=item.spawn or not editor.free(group) then
+                    return say("Selection changed. Reopen this list.")
+                end
+                changes[group]=changes[group] or {}
+                changes[group][id]=chosen[key] and stage or 0
+            end
+        end
+        if not next(changes) then return end
+        local draft,encoded=W.assignSpawn(current,changes)
+        if not draft then return say(encoded) end
+        syncMeta()
+        record()
+        for group,edits in pairs(changes) do
+            for id,spawn in pairs(edits) do current[group][id].spawn=spawn end
+        end
+        if encoded then DyomObjectsEditor.commit(M,encoded) end
+        refresh()
+    end}
+end
+
 function layout.rowActions(page,anchor,blank)
     local group = rowGroups[page]
     if not group then return end
@@ -2657,7 +2712,10 @@ function layout.rowActions(page,anchor,blank)
         add("Move",#ids == 1 and function() moveRow(group,anchor) end or nil)
     end
     if #ids == 1 then add("Go to",function() goToRow(page,anchor) end) end
-    if group == "objectives" and #ids == 1 then add("Play from this objective",function() testMission(anchor) end) end
+    if group == "objectives" and #ids == 1 then
+        add("Assign elements",function() editor.assignElements(anchor) end)
+        add("Play from this objective",function() testMission(anchor) end)
+    end
     if group ~= "objectives" then
         add("Spawn at objective",function() stepValue(group,ids,"spawn") end)
         add("Hide after objective",function() stepValue(group,ids,"hide") end)
@@ -3403,6 +3461,24 @@ local function buildGui()
         if not started then showEditor(); say("Finish the current camera or route tool first.") end
     end
     vehiclePanel=DyomVehiclePanel.create(tVehicles,scale,{vehicles=function() return M.vehicles end,actions={
+        drivePosition=function()
+            if not layout.vehicleDraftClean() or not editor.free("vehicles") then return end
+            local index=selectedIndex(gui.vehicles)
+            local car=index and M.vehicles[index]
+            if not car then return say("Select a vehicle first.") end
+            if not DyomCarrec.canRecordModel(car.model) then return say("Use Move for this vehicle.") end
+            syncMeta()
+            layout.setVisible(false)
+            showCursor(false)
+            local started=dyomStartVehicleRecord(car,{positioning=true},function(position)
+                if position and M.vehicles[index]==car and editor.free("vehicles") then
+                    for k,v in pairs(position) do car[k]=v end
+                    refresh()
+                end
+                showEditor()
+            end)
+            if not started then showEditor() end
+        end,
         record=function()
             if not layout.vehicleDraftClean() then return end
             local index=selectedIndex(gui.vehicles); local vehicle=index and M.vehicles[index]
@@ -3565,7 +3641,8 @@ local function buildGui()
     button(tObjectives,"Down",202,actions,56,function() moveObjective(1) end)
     button(tObjectives,"Camera",266,actions,56,function() setCutsceneCamera(selectedIndex(gui.objectives)) end)
     button(tObjectives,"Preview",330,actions,56,previewCutscene)
-    button(tObjectives,"Clone objective",10,actions+32,184,function() cloneSelected("objectives") end)
+    button(tObjectives,"Clone",10,actions+32,62,function() cloneSelected("objectives") end)
+    button(tObjectives,"Assign elements",77,actions+32,117,function() editor.assignElements(selectedIndex(gui.objectives)) end)
     button(tObjectives,"Play from selected objective",202,actions+32,184,function()
         local index = selectedIndex(gui.objectives)
         if not index then return say("Select an objective first.") end
@@ -3827,19 +3904,20 @@ addEventHandler("dyom:list", resourceRoot, function(list)
 end)
 
 addEvent("dyom:invitePrompt",true)
-addEventHandler("dyom:invitePrompt",resourceRoot,function(id,hostName,missionName,timeoutMs)
+addEventHandler("dyom:invitePrompt",resourceRoot,function(id,hostName,missionName,timeoutMs,design)
     if DyomReplay.playing then DyomReplay.stop() end
     local receivedAt = getTickCount()
     closeInvitePrompt()
-    if DyomHome.offerCoop(id,hostName,missionName,timeoutMs) then return end
+    if DyomHome.offerCoop(id,hostName,missionName,timeoutMs,design) then return end
     local width,height = 400,158
-    local window = guiCreateWindow((sw-width)/2,(sh-height)/2,width,height,"Zaproszenie do misji co-op",false)
+    local window = guiCreateWindow((sw-width)/2,(sh-height)/2,width,height,design and "Design together" or "Zaproszenie do misji co-op",false)
     invitePrompt = {id=id,window=window,restoreCursor=isCursorShowing()}
     guiWindowSetMovable(window,false)
     DyomLayout.styleWindow(window)
     guiSetProperty(window,"AlwaysOnTop","True")
 
     local text = ("%s zaprosił cię do misji pod nazwą „%s”."):format(hostName:gsub("#%x%x%x%x%x%x",""),missionName)
+    if design then text=hostName:gsub("#%x%x%x%x%x%x","").." zaprasza do wspólnej edycji misji." end
     local label = guiCreateLabel(16,28,width-32,54,text,false,window)
     guiLabelSetHorizontalAlign(label,"center",true)
     guiLabelSetVerticalAlign(label,"center")
@@ -3857,7 +3935,9 @@ addEventHandler("dyom:invitePrompt",resourceRoot,function(id,hostName,missionNam
     local accept = guiCreateButton(16,114,178,28,"Zaakceptuj",false,window)
     local decline = guiCreateButton(206,114,178,28,"Odrzuć",false,window)
     addEventHandler("onClientGUIClick",accept,function(button)
-        if button == "left" then triggerServerEvent("dyom:answerInvite",resourceRoot,id,true) end
+        if button~="left" then return end
+        if design and editor.active and (not DyomEditorApi.shared.free() or not editor.guard("join design")) then return end
+        triggerServerEvent("dyom:answerInvite",resourceRoot,id,true)
     end,false)
     addEventHandler("onClientGUIClick",decline,function(button)
         if button == "left" then triggerServerEvent("dyom:answerInvite",resourceRoot,id,false) end

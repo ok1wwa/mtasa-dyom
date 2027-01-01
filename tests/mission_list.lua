@@ -11,8 +11,8 @@ function fileClose() end
 function pathListDir() return {} end
 function fromJSON(data)
     assert(data=="old" or data=="current")
-    return {ghost={name="Deleted",author="A"},actual={name="Actual",author="B"},
-        saved={name="Saved",author="C"},package={name="Package",author="D",folder="package",managed=true}}
+    return {ghost={name="Deleted",author="A",published=true},actual={name="Actual",author="B"},
+        saved={name="Saved",author="C",published=true},package={name="Package",author="D",folder="package",managed=true,published=true}}
 end
 function aclGetGroup() return false end
 function getPlayerAccount() return "B" end

@@ -53,10 +53,11 @@ function R.browserHeight()
     return count==0 and 328 or 333+37*count
 end
 
-function R.drawBrowser(ui,left,top)
+function R.drawBrowser(ui,left,top,width)
     local tr,label,button=ui.tr,ui.label,ui.button
     local b=R.browser
-    local width,bottom=ui.width,top+R.browserHeight()
+    width=width or ui.width
+    local bottom=top+R.browserHeight()
     if b.help then
         for i,row in ipairs(shortcuts) do
             local y=top+44+(i-1)*25

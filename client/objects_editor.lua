@@ -538,7 +538,6 @@ function E.placeNew(kind, model, spawn, hide, breakable, name, camera)
         spec = O.defaultObject(model, 0, 0, 0, 0, 0, 0, interior)
         if name and name ~= "" then spec.name = name end
         spec.breakable = breakable == true
-        spec.bar = spec.breakable
     end
     if kind ~= "object" then spec.breakable,spec.bar,spec.collisions = false,false,false end
     spec.spawn,spec.hide = spawn,hide
@@ -657,7 +656,6 @@ addEventHandler("onClientKey", root, function(key, down)
         cancelEvent()
         if not O.isTarget(s.obj) then return say("Only physical objects can be breakable.") end
         s.obj.breakable = not s.obj.breakable
-        s.obj.bar = s.obj.breakable
         say("Breakable flag: " .. (s.obj.breakable and "ENABLED" or "OFF"))
     elseif key == "[" or key == "-" or key == "num_sub" then
         cancelEvent()

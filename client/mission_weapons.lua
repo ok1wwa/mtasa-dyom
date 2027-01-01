@@ -2,7 +2,7 @@
 -- on the selected ped, leaving other characters and ground pickups untouched.
 DyomWeaponVariants={}
 local W,D=DyomWeaponVariants,DyomOptions
-local targets,shader={},nil
+local targets,stock,shader={},{},nil
 -- The recorder needs the selected inventory entry even before the next
 -- bone update. Hand props are transient, never independent replay tracks.
 local handProps=setmetatable({},{__mode="k"})
@@ -51,6 +51,9 @@ function W.bindInventory(ped,variants)
 end
 
 function W.clear(slot)
+    if not slot then
+        for ped,t in pairs(stock) do detach(ped,t); stock[ped]=nil end
+    end
     for ped,t in pairs(targets) do
         if slot and t.variants then
             for weapon,item in pairs(t.variants) do
@@ -62,7 +65,7 @@ function W.clear(slot)
             W.bind(ped,nil)
         end
     end
-    if not next(targets) and isElement(shader) then destroyElement(shader); shader=nil end
+    if not next(targets) and not next(stock) and isElement(shader) then destroyElement(shader); shader=nil end
 end
 
 function W.prepare(slot)
@@ -107,6 +110,7 @@ end
 
 local function position(ped,obj,matrix)
     local dim,int,alpha=getElementDimension(ped),getElementInterior(ped),getElementAlpha(ped)
+    if ped==localPlayer and dyomGunnerActive and getPedWeapon(ped)==30 then alpha=255 end
     if getElementDimension(obj)~=dim then setElementDimension(obj,dim) end
     if getElementInterior(obj)~=int then setElementInterior(obj,int) end
     if getElementAlpha(obj)~=alpha then setElementAlpha(obj,alpha) end
@@ -114,7 +118,7 @@ local function position(ped,obj,matrix)
 end
 
 local function attach(ped,t)
-    if not isElement(shader) and not W.prepare(t.slot) then return false end
+    if (not isElement(shader) or not t.slot.textures) and not W.prepare(t.slot) then return false end
     t.object,t.hidden=createVisual(ped,t.slot),{}
     if not t.object then return false end
     for _,name in ipairs(t.slot.textures) do
@@ -159,10 +163,33 @@ local function update(ped,t)
     return true
 end
 
+-- GTA can omit the native rifle while leaning out of a window. Use the same
+-- bone and per-ped texture mask as mission variants, without replacing model 355.
+local rifle={base=355,id=355}
+local function showRifle(ped)
+    if not isElementStreamedIn(ped) or isPedDead(ped) or getPedWeapon(ped)~=30 then return false end
+    if not (ped==localPlayer and dyomGunnerActive or isPedDoingGangDriveby(ped)) then return false end
+    local t=targets[ped]
+    return not t or t.variants and not t.variants[30]
+end
+
+function W.trackRifle(ped)
+    if not stock[ped] and showRifle(ped) and (isElement(shader) and rifle.textures or W.prepare(rifle)) then
+        stock[ped]={slot=rifle}
+    end
+end
+
 addEventHandler("onClientPedsProcessed",root,function()
+    if localPlayer then W.trackRifle(localPlayer) end
+    for ped,t in pairs(stock) do
+        if not isElement(ped) or not showRifle(ped) or not update(ped,t) then
+            detach(ped,t)
+            stock[ped]=nil
+        end
+    end
     for ped,t in pairs(targets) do
         if not isElement(ped) or not isElementStreamedIn(ped) or isPedDead(ped)
-            or ped==localPlayer and dyomGunnerActive then
+            or ped==localPlayer and dyomGunnerActive and getPedWeapon(ped)~=30 then
             if t.object then detach(ped,t) end
         elseif not update(ped,t) then
             if t.failed then t.failed() end
@@ -177,6 +204,7 @@ end)
 
 addEventHandler("onClientElementDestroy",root,function()
     handProps[source]=nil
+    if stock[source] then detach(source,stock[source]); stock[source]=nil end
     if targets[source] then W.bind(source,nil) end
 end)
 

@@ -74,3 +74,125 @@ function L.rebuild(read,scan)
     blocked=err~=nil
     return index,count,skipped,err
 end
+
+-- Publication and reviews belong to the server's library entry, never to an
+-- uploaded mission, a downloaded ZIP or a client's editable mission table.
+function L.public(info)
+    -- Administrator-installed, authorless packages have no account which
+    -- could publish them. Existing account-owned saves start as drafts.
+    return info.published==true or info.published==nil and info.author=="External"
+        and not info.managed and (info.folder~=nil or info.file~=nil)
+end
+
+function L.visible(info,account)
+    return type(info)=="table" and not info.hiddenLegacy and not info.missing and (L.public(info) or info.author==account)
+end
+
+function L.saved(m,folder,old)
+    return {name=m.name,author=m.author,objectives=#m.objectives,folder=folder,managed=true,
+        published=old and L.public(old) or false, tags=old and old.tags, reviews=old and old.reviews,
+        created=old and old.created or getRealTime().timestamp, publishedAt=old and old.publishedAt}
+end
+
+local function tagsOf(raw)
+    if type(raw)~="table" then return end
+    local tags,seen={},{}
+    for i,tag in pairs(raw) do
+        if type(i)~="number" or i%1~=0 or i<1 or i>3 or type(tag)~="string" or seen[tag] then return end
+        local valid=false
+        for _,name in ipairs(DyomOptions.genres) do if name==tag then valid=true; break end end
+        if not valid then return end
+        seen[tag]=true
+        tags[i]=tag
+    end
+    if tags[3] and not tags[2] or tags[2] and not tags[1] then return end
+    return tags
+end
+
+function L.describe(row,info)
+    local votes=info.reviews or {}
+    local sum=0
+    for _,vote in ipairs(votes) do sum=sum+vote.rating end
+    row.rating,row.votes=#votes>0 and sum/#votes or 0,#votes
+    row.published,row.tags,row.created=L.public(info),info.tags or {},info.publishedAt or info.created or 0
+end
+
+local function review(info,author,rating,body)
+    if type(rating)~="number" or rating%1~=0 or rating<1 or rating>5 then return false end
+    if type(body)~="string" or #body>1600 or body:find("[%z\1-\9\11-\12\14-\31\127]") then return false end
+    local n=utf8.len(body)
+    if not n or n>400 then return false end
+    local votes=info.reviews or {}
+    for i,v in ipairs(votes) do
+        if v.author==author then table.remove(votes,i); break end
+    end
+    table.insert(votes,1,{author=author,rating=rating,text=body:gsub("\r\n?","\n"):match("^%s*(.-)%s*$")})
+    info.reviews=votes
+    return true
+end
+
+function L.install(api)
+    local writes=setmetatable({},{__mode="k"})
+    local function respond(p,key,status)
+        triggerClientEvent(p,"dyom:libraryResult",resourceRoot,key,status)
+    end
+    local function lookup(p,key)
+        if not api.valid(key) or api.occupied(p) then return end
+        local account=api.account(p)
+        if not account then return end
+        local index=api.load()
+        local info=index[key]
+        if not L.visible(info,account) then return end
+        return info,account,index
+    end
+    -- Only fetch the selected mission's description and one page of reviews.
+    addEvent("dyom:missionDetails",true)
+    DyomGame.on("dyom:missionDetails",resourceRoot,function(key,page)
+        local p=client
+        if not api.valid(key) then return end
+        local info,account=lookup(p,key)
+        if not info then return respond(p,key,"unavailable") end
+        local reviews=info.reviews or {}
+        local pages=math.max(1,math.ceil(#reviews/4))
+        if type(page)~="number" or page%1~=0 or page<1 or page>pages then page=1 end
+        local data={page=page,pages=pages,reviews={}}
+        if page==1 then
+            data.description=api.description(api.path(info,key))
+            if not data.description then return respond(p,key,"unavailable") end
+        end
+        for i=4*page-3,4*page do
+            if reviews[i] then table.insert(data.reviews,reviews[i]) end
+        end
+        for _,vote in ipairs(reviews) do if vote.author==account then data.mine=vote; break end end
+        triggerClientEvent(p,"dyom:missionDetails",resourceRoot,key,data)
+    end)
+    local function change(name,apply)
+        addEvent(name,true)
+        DyomGame.on(name,resourceRoot,function(key,...)
+            local p=client
+            if not api.valid(key) then return end
+            local now=getTickCount()
+            if writes[p] and (now-writes[p])%4294967296<500 then return respond(p,key,"wait") end
+            local info,account,index=lookup(p,key)
+            if not info then return respond(p,key,"unavailable") end
+            local status=apply(info,account,...)
+            if not status then return respond(p,key,"invalid") end
+            writes[p]=now
+            if not L.save(index) then return respond(p,key,"failed") end
+            if status=="private" then api.withdraw(key) end
+            api.send(p,index,"dyom:homeList")
+            respond(p,key,status)
+        end)
+    end
+    change("dyom:publish",function(info,author,publish,raw)
+        if info.author~=author or type(publish)~="boolean" then return end
+        local tags=tagsOf(raw)
+        if not tags then return end
+        if publish and not L.public(info) then info.publishedAt=getRealTime().timestamp end
+        info.tags,info.published=tags,publish
+        return publish and "published" or "private"
+    end)
+    change("dyom:review",function(info,author,rating,body)
+        if L.public(info) and review(info,author,rating,body) then return "reviewed" end
+    end)
+end

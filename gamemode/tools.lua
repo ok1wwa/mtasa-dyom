@@ -423,7 +423,7 @@ end)
 addEventHandler("onClientResourceStop",resourceRoot,T.reset,true,"high+50")
 
 -- Debug overlays read the draft; live IDs come from the server's test run.
-local gold,cyan=tocolor(255,199,46,230),tocolor(83,212,255,230)
+local gold,cyan=DyomMenuUI.gold,DyomMenuUI.white
 local function labels()
     local names={peds=tr("Actor","Aktor"),vehicles=tr("Vehicle","Pojazd"),objects=tr("Object","Obiekt")}
     for group,list in pairs(T.refs or {}) do
@@ -512,8 +512,11 @@ addEventHandler("onClientRender",root,function()
     local _,_,rot=getElementRotation(localPlayer)
     local pos=("XYZ   %.2f   %.2f   %.2f    /    %.1f°    /    INT %d"):format(x,y,z,rot,int)
     local box=T.debugBox()
-    local l,t,r=box.x,box.y,box.x+box.w
-    dxDrawRectangle(l,t,box.w,box.h,tocolor(8,8,8,215))
-    dxDrawText(pos,l+8,t+1,r-8,t+32,cyan,1,"default-bold","center","center",true)
-    dxDrawText(status(m,m.objectives[T.objective],x,y,z,int),l+8,t+31,r-8,t+64,gold,1,"default-bold","center","center",true)
+    local l,t=box.x,box.y
+    local ui=DyomMenuUI
+    if ui.classic() then dxDrawRectangle(l,t,box.w,box.h,ui.classicColors.box)
+    else ui.box("window",l/ui.scale,t/ui.scale,box.w/ui.scale,box.h/ui.scale) end
+    local left,width=(l+8)/ui.scale,(box.w-16)/ui.scale
+    ui.label(pos,left,(t+1)/ui.scale,width,31/ui.scale,cyan,0.98/ui.scale,"center")
+    ui.label(status(m,m.objectives[T.objective],x,y,z,int),left,(t+31)/ui.scale,width,33/ui.scale,gold,1/ui.scale,"center")
 end)

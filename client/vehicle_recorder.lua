@@ -206,6 +206,7 @@ function dyomStartVehicleRecord(vehicleSpec, opts, onDone)
         spec = vehicleSpec,
         owner = opts.owner or vehicleSpec,
         scale = opts.scale or vehicleSpec.routeScale,
+        positioning = opts.positioning,
         label = opts.label or "Vehicle route",
         loop = opts.loop == true,
         onDone = onDone,
@@ -233,6 +234,7 @@ addEventHandler("dyom:recReady", resourceRoot, function(vehicle)
     session.state = "ready"
     session.frames = {}
     session.elapsedMs = 0
+    if session.positioning then return say("Drive into position. [Enter] to place, [Backspace] to cancel.") end
     say("Ready to record " .. session.label .. ". Press [R] to start driving, [Enter] to save, [" .. dyomEditorMenuKey():upper() .. "] to cancel.")
 end)
 
@@ -343,6 +345,20 @@ addEventHandler("onClientKey", root, function(key, down)
     if not session or not down or isMTAWindowActive() or guiGetInputEnabled() then return end
     if session.finishKey then
         if key=="enter" or key=="num_enter" then cancelEvent() end
+        return
+    end
+    if session.positioning then
+        local car = session.vehicle
+        if key == "enter" or key == "num_enter" then
+            cancelEvent()
+            if not isElement(car) or getPedOccupiedVehicle(localPlayer) ~= car then return end
+            local x,y,z = getElementPosition(car)
+            local _,_,rot = getElementRotation(car)
+            session.finishKey,session.result = key,{x=x,y=y,z=z,rot=rot%360}
+        elseif key == "backspace" or key:lower() == dyomEditorMenuKey() then
+            cancelEvent()
+            finishSession(nil,true)
+        end
         return
     end
     if key == "r" then
@@ -517,6 +533,10 @@ end
 
 addEventHandler("onClientRender", root, function()
     local s = session
+    if s and s.positioning then
+        return outlined("Drive into position    |    [Enter] Place    |    [Backspace] Cancel",
+            0, sh - 66, sw, sh - 22, tocolor(255,255,255), 1.1, "default-bold", "center", "bottom")
+    end
     if s then
         if #s.frames >= 2 then
             local ribbon = tocolor(255, 85, 85, 220)

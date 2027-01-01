@@ -116,7 +116,27 @@ dofile("client/trains.lua")
 local preview={model=537,x=0,y=0,z=0}
 now=1000
 preview=DyomTrains.follow(preview,50,9,5)
+function getTrainTrack(v) return v.track end
+preview.track,preview.pos=1,932.75
 local spot=DyomTrains.placement(preview)
+local restored={track=1}
+R.place(restored,spot)
+assert(restored.pos==932.75 and spot.railTrack==1)
+local parallel={track=2}
+R.place(parallel,spot)
+assert(not parallel.pos,"distance on a different track is unsafe")
+R.place(parallel,{railPosition=-1})
+assert(not parallel.pos,"old saves rely on the XYZ spawn")
+local original=setTrainPosition
+function setTrainPosition(v,pos)
+    v.pos=pos
+    v.x=pos==932.75 and 400 or 50
+    return true
+end
+local migrated={track=1,pos=900,x=50,y=8,z=5}
+R.place(migrated,spot)
+assert(migrated.pos==900 and migrated.x==50,"a stale rail distance must not move a train far away")
+setTrainPosition=original
 assert(spot and spot.y==8, "the nearer track")
 now=1100
 assert(DyomTrains.follow(preview,50,12.5,5)==preview, "not made again too soon")

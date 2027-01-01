@@ -157,6 +157,18 @@ for _,model in ipairs({425,447}) do
 end
 print("Aircraft recording, paired rockets and draft ghost preview passed.")
 
+local position
+for _,key in ipairs({"backspace","enter"}) do
+    assert(dyomStartVehicleRecord({model=411},{positioning=true},function(result) position=result end))
+    events["dyom:recReady"](vehicle)
+    events.onClientKey(key,true)
+    events.onClientKey(key,false)
+    events.onClientPreRender()
+    assert(not enabled and not dyomCarrecBusy(),"preserve disabled enter/exit")
+    if key=="backspace" then assert(not position)
+    else assert(position.x==1 and position.z==3 and position.rot==0) end
+end
+
 local bound
 DyomMissionModels={
     carrecVehicle=function(e,spec) assert(e==vehicle); bound=spec.customModel end,

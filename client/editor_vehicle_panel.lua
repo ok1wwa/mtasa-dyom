@@ -38,7 +38,8 @@ function DyomVehiclePanel.checkModelChange(row,changes)
 end
 
 local groups = {
-    {name="General",keys={"name","model","trailerAttach","spawn","hide","arrow","arrowSize","arrowColor","survive","bar","hp"}},
+    {name="General",keys={"name","model","trailerAttach","spawn","hide","arrow","arrowSize","arrowColor","survive","bar","hp"},
+        actions={"Drive to position"},callbacks={"drivePosition"}},
     {name="Protection",keys={"locked","proof","bullets","explosions","tyres"}},
     {name="Trunk",keys={"trunkEnabled","trunkLocked","trunkMarker","trunkHideEmpty","trunkRefill","trunkItem1","trunkAmount1","trunkItem2","trunkAmount2","trunkItem3","trunkAmount3","trunkItem4","trunkAmount4","trunkItem5","trunkAmount5","trunkItem6","trunkAmount6"}},
     {name="Vehicle route",keys={"routeLoop","routeSpeed","routeScale","driverSkin","driverHidden"}},

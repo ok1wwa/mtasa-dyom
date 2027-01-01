@@ -384,3 +384,23 @@ m.vehicles={{model=515,spawn=0},{model=584,trailerAttach=1,spawn=0,hide=1}}
 assert(not W.checkVehicleEdits(m,{1},{spawn=2}))
 assert(W.checkVehicleEdits(m,{1,2},{spawn=1}))
 print("Vehicle edits guard the complete set of affected rows before Apply.")
+
+dofile("client/editor_actor_panel.lua")
+function getVehicleMaxPassengers() return 3 end
+m=mission()
+m.vehicles={{model=411}}
+m.peds={{group="neutral",behaviour="Legacy",vehicle=1,seat=0}}
+m.pickups={{kind="health"}}
+m.objects={object()}
+assert(m.objects[1].breakable and not m.objects[1].bar)
+m.objectives={{type="message"},{type="kill",actors="1"}}
+assert(not W.assignSpawn(m,{vehicles={2}}),"cannot leave an actor without a vehicle")
+local staged,bytes=W.assignSpawn(m,{vehicles={2},peds={2},pickups={2},objects={2}})
+assert(staged,bytes)
+assert(staged.peds[1].spawn==2 and staged.vehicles[1].spawn==2 and staged.pickups[1].spawn==2)
+assert(O.decode(bytes)[1].spawn==2 and not m.peds[1].spawn)
+m.objectives[1]={type="kill",actors="1"}
+assert(not W.assignSpawn(m,{peds={2}}),"an earlier objective still needs the actor")
+m.pickups[1].hide=1
+assert(not W.assignSpawn(m,{pickups={2}}))
+print("Stage assignments, object defaults, joint moves and availability checks passed.")

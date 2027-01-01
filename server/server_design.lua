@@ -13,6 +13,7 @@ local G,C = DyomGame,DyomCore
 local LIMITS = {objectives=100,peds=100,vehicles=50,pickups=20,objects=1,mission=1}
 local MAX_BYTES = 2*1024*1024
 local RATE = 1000000            -- bytes a second; latent events so that a big change does not hold up the game
+C.LIVE_KEY = "design:current"
 C.DESIGN_KEY = "design:new"     -- a lobby for a mission that does not exist yet
 local sessions = {}             -- player -> session
 
@@ -87,10 +88,7 @@ function S.left(p)
 end
 addEventHandler("onPlayerQuit",root,function() S.left(source) end)
 
-addEvent("dyom:designStart",true)
-G.on("dyom:designStart",resourceRoot,function()
-    local host = client
-    if source ~= resourceRoot or not host then return end
+local function start(host)
     local lobby = C.lobby(host)
     local error = C.lobbyError
     if not lobby then return error(host,"invite","Open Co-op and invite a player first.") end
@@ -104,17 +102,21 @@ G.on("dyom:designStart",resourceRoot,function()
     end
     if not guest then return error(host,"wait","Wait for a player to accept.") end
     if count > 1 then return error(host,"designtwo","Only two players can design together.") end
-    if not C.playerFree(host) or not C.playerFree(guest) or not G.inMenu(host) or not G.inMenu(guest) then
+    local live=lobby.key==C.LIVE_KEY
+    if sessions[host] or sessions[guest] then return error(host,"taken","A designer is already working with someone.") end
+    if not C.playerFree(host) or not C.playerFree(guest) or not (G.inMenu(host) or live and G.editing(host))
+        or not (G.inMenu(guest) or live and G.editing(guest)) then
         return error(host,"designmenu","Both players must be in the main menu.")
     end
-    local key = lobby.key ~= C.DESIGN_KEY and lobby.key or nil
+    local keep=live and G.editing(host)
+    local key = not live and lobby.key ~= C.DESIGN_KEY and lobby.key or nil
     C.closeLobby(host)
     local s = {host=host,guest=guest,rows={},versions={},claims={}}
     s.claims[host],s.claims[guest] = {},{}
     sessions[host],sessions[guest] = s,s
     for _,p in ipairs({host,guest}) do
         C.editorOpened(p)
-        triggerClientEvent(p,"dyom:designBegin",resourceRoot,partner(s,p),p == host,key or false)
+        triggerClientEvent(p,"dyom:designBegin",resourceRoot,partner(s,p),p == host,key or false,keep)
     end
     G.design({host,guest})
     if key then
@@ -122,7 +124,34 @@ G.on("dyom:designStart",resourceRoot,function()
         local ok = C.openMission(host,key)
         if not ok then return finish(s) end
     end
+end
+
+addEvent("dyom:designStart",true)
+G.on("dyom:designStart",resourceRoot,function()
+    if source==resourceRoot and client then start(client) end
 end)
+
+-- Inviting during a run must not pull the host out of the mission. Keep
+-- the accepted invitation until normal cleanup returns control to the editor.
+function S.continueInvite(host)
+    local lobby=C.lobby(host)
+    if not lobby or lobby.key~=C.LIVE_KEY then return end
+    for guest,invite in pairs(lobby.members) do
+        if invite.accepted then
+            if C.occupied(host) then
+                invite.waiting=true
+                say(host,"Invitation accepted. Design together will start when the mission ends.")
+                return
+            end
+            if not C.playerFree(host) or not C.playerFree(guest) or invite.waiting and not G.inMenu(guest) then
+                C.closeLobby(host)
+                return say(host,"Both designers must be available and on foot.")
+            end
+            start(host)
+            return true
+        end
+    end
+end
 
 -- the whole mission from the host's editor: the guest's editor opens with it
 addEvent("dyom:designMission",true)

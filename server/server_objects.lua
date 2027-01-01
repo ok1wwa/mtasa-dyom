@@ -522,8 +522,6 @@ local function beginObjectObjective(s, idx, o)
         s.lastObjObjective = { "shootObject", el, idx, { hits = o.hits or 1 } }
         rawTriggerClient(aud, "dyom:objObjective", resourceRoot, "shootObject", el, idx, { hits = o.hits or 1 })
     elseif o.type == "destroyObject" then
-        -- Always display healthbar during a Destroy object objective
-        DyomData.set(el, "dyom:objHealthbar", { entry.spec.name, entry.hp, entry.maxHp })
         s.lastObjObjective = { "destroyObject", el, idx, {} }
         rawTriggerClient(aud, "dyom:objObjective", resourceRoot, "destroyObject", el, idx, {})
     elseif o.type == "touchObject" then
@@ -557,7 +555,7 @@ local function damageBreakable(s, entry, damage, attacker)
     entry.hp = math.max(0, entry.hp - clamp(tonumber(damage) or 15, 1, 500))
     if entry.hp <= 0 then
         breakMissionObject(s, entry, attacker)
-    elseif entry.spec.bar or (s.curObj and s.curObj.type == "destroyObject" and s.curTargetId == entry.id) then
+    elseif entry.spec.bar then
         DyomData.set(entry.el, "dyom:objHealthbar", { entry.spec.name, entry.hp, entry.maxHp })
     end
 end

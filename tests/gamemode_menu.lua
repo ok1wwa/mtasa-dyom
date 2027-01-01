@@ -22,7 +22,11 @@ local function exercise(width,height,lang)
     getKeyState=no
     function addEventHandler(name,el,fn)
         local e=el==root or el==resourceRoot or el==localPlayer
-        if not e then el[name]=fn; return end
+        if not e then
+            local prev=el[name]
+            el[name]=prev and function(...) prev(...); fn(...) end or fn
+            return
+        end
         events[name]=events[name] or {}
         table.insert(events[name],fn)
     end
@@ -42,18 +46,26 @@ local function exercise(width,height,lang)
             onlineBox={text=t,visible=true}
             return onlineBox
         end
-        if math.abs(w-150*menuScale)<0.01 then
+        if math.abs(w-448*menuScale)<0.01 then
             search={text=t,visible=true}
             return search
         end
-        local fieldWidth=(#edits%3==1 and 254 or 330)*menuScale
-        assert(math.abs(w-fieldWidth)<0.01 and math.abs(h-35*menuScale)<0.01)
+        local fieldWidth=(#edits%3==1 and 312 or 400)*menuScale
+        assert(math.abs(w-fieldWidth)<0.01 and math.abs(h-38*menuScale)<0.01)
         local e={text=t}
         edits[#edits+1]=e
         return e
     end
-    local focused
-    function guiFocus(e) focused=e; e.onClientGUIFocus() end
+    local focused,memo
+    function guiSetAlpha(e,a) e.alpha=a end
+    function guiEditGetCaretIndex(e) return #e.text end
+    function guiCreateMemo(x,y,w,h,t)
+        assert(x>=0 and y>=0 and x+w<=width and y+h<=height)
+        memo={text=t}
+        return memo
+    end
+    guiMemoSetReadOnly=noop
+    function guiFocus(e) focused=e; if e.onClientGUIFocus then e.onClientGUIFocus() end end
     function guiGetText(e) return e.text end
     function guiSetText(e,s) e.text=s end
     function guiSetVisible(e,b) e.visible=b end
@@ -107,36 +119,35 @@ local function exercise(width,height,lang)
     end
     function setSoundVolume(sound,volume) assert(volume>0 and volume<=1) end
     stopSound=noop
-    local logo,shadowTop,panel,bar,arrow
+    local logo,shadowTop,panel,shapes
+    function svgCreate(w,h,xml)
+        assert(xml:match("<svg") and w>0 and h>0)
+        return {xml=xml}
+    end
     function dxCreateTexture(path)
         assert(path:match("^client/ui/.*%.png$"))
         return {path=path}
     end
     function dxCreateFont(path,size)
-        assert(path=="client/ui/Bungee-Regular.ttf")
+        assert(path:match("^client/ui/Poppins%-"))
         return {size=size}
     end
     function dxGetTextWidth(value,scale,font)
         return #value*scale*(type(font)=="table" and font.size*0.65 or 7)
     end
     dxDrawLine=noop
-    function dxDrawPrimitive(kind,gui,a,b,c)
-        assert(kind=="trianglelist" and bar and b[1]>a[1] and c[2]>a[2])
-        arrow=b
-    end
     function dxGetMaterialSize(mat)
         assert(not mat.destroyed)
         return 1536,1024
     end
     function dxDrawImage(x,y,w,h,mat,_,_,_,color)
         assert(not mat.destroyed and x>=0 and y>=0 and x+w<=width+1 and y+h<=height+1)
-        if mat.path=="client/ui/menu-charcoal.png" then
-            assert(not panel and color==244 and math.abs(2*x+w-width)<0.01)
-            panel={top=y,bottom=y+h,width=w}
-            return
-        elseif mat.path=="client/ui/menu-gold.png" then
-            assert(panel and y>=panel.top and y+h<=panel.bottom)
-            bar={x=x,y=y,w=w,h=h}
+        if mat.xml then
+            if mat.xml:find("#0f131d") and not panel then
+                assert(math.abs(2*x+w-width)<0.02)
+                panel={top=y,bottom=y+h,width=w}
+            end
+            shapes[#shapes+1]={top=y,bottom=y+h,xml=mat.xml}
             return
         end
         assert(mat.path=="client/ui/dyom-logo.png" and math.abs(w/h-1.5)<0.001)
@@ -162,27 +173,16 @@ local function exercise(width,height,lang)
         -- the bottom strip stays clear, apart from the style switch in the bottom left corner
         assert(not camera or y<height-54*screenScale-1 or x+w<=210*menuScale,"unexpected panorama footer")
         local classic=DyomEditorApi and DyomEditorApi.style and DyomEditorApi.style()=="classic"
-        if camera and w<width-1 and h>80*menuScale and not classic then
-            assert(not panel and color==244)
-            assert(math.abs(2*x+w-width)<0.01)
-            panel={top=y,bottom=y+h,width=w}
-        end
     end
     local function draw()
-        text,logo,shadowTop,panel,bar,arrow={},nil,nil,nil,nil,nil
+        text,logo,shadowTop,panel,shapes={},nil,nil,nil,{}
         emit("onClientPreRender",16)
         emit("onClientRender")
         if DyomEditorApi and DyomEditorApi.style and DyomEditorApi.style()=="classic" then
             -- classic: the box at the left, no logo image (tests/classic_home.lua checks this look)
-            assert(not logo and not bar)
+            assert(not logo and #shapes==0)
         elseif logo then
             assert(panel and math.abs(panel.top-logo.bottom-9*menuScale)<0.01)
-            local back=text[lang=="pl" and "Wróć" or "Back"]
-            if back then
-                assert(math.abs(back.x-width/2)<0.01)
-                assert(math.abs(back.width-136*menuScale)<0.01 and math.abs(back.height-32*menuScale)<0.01)
-                assert(panel.bottom-back.y-back.height/2>10*menuScale)
-            end
             local corner={["Classic style"]=true,["Styl klasyczny"]=true,["Modern style"]=true,["Styl nowoczesny"]=true}
             for value,pos in pairs(text) do
                 assert(corner[value] or pos.y>=panel.top and pos.y<=panel.bottom,value)
@@ -268,10 +268,25 @@ local function exercise(width,height,lang)
     localPlayer.name="Karo"
     function getPlayerName(p) return p.name end
     function getElementsByType(t) assert(t=="player"); return {localPlayer,other} end
+    dofile("modules/options.lua")
     dofile("gamemode/theme.lua")
     dofile("gamemode/coop.lua")
     dofile("modules/dyom_site.lua")
     dofile("gamemode/library.lua")
+    local outfit,feed,stage
+    function getClothesByTypeIndex(slot,id) if id==0 then return "tee","tshirt" end end
+    function getClothesTypeName(slot) return "Slot "..slot end
+    function dxCreateScreenSource(w,h) assert(w<=1280); feed={}; return feed end
+    function dxUpdateScreenSource() return true end
+    function dxDrawImageSection(_,_,_,_,_,_,_,_,source) assert(source==feed) end
+    isElementStreamedIn=function() return true end
+    DyomAssetPreview={
+        prepareStage=function(s,_,yaw) stage={yaw=yaw}; s.stage=stage end,
+        model=function(s,kind,model) assert(kind=="ped" and model==0); s.element={} end,
+        drawStage=noop,releaseStage=function() stage=nil end
+    }
+    DyomPlayerPreview={style=function(_,clothes) outfit=clothes end}
+    dofile("gamemode/wardrobe.lua")
     dofile("gamemode/client.lua")
     home=DyomHome.returnToMenu
     emit("onClientResourceStart")
@@ -335,20 +350,18 @@ local function exercise(width,height,lang)
     end
     local function centered(first,last)
         draw()
-        assert(math.abs(text[first].x-width/2)<0.01 and math.abs(text[last].x-width/2)<0.01)
-        assert(logo.bottom<text[first].y and text[last].y<height-54*screenScale)
-        assert(math.abs(logo.height-162*menuScale)<0.01)
-        assert(math.abs(text[last].width-320*menuScale)<0.01)
-        assert(math.abs(logo.top+text[last].y+48*menuScale-height)<0.01)
+        assert(logo.bottom<text[first].y and text[last].y<panel.bottom)
+        assert(math.abs(logo.height-130*menuScale)<0.01)
         local version=text[lang=="pl" and "Wersja 9.8.7.6" or "Version 9.8.7.6"]
-        assert(version.y>text[last].y and math.abs(version.x-width/2)<0.01)
+        assert(version.y>text[last].y and version.x<width/2)
+        assert(text[lang=="pl" and "Pomoc (F9)" or "Help (F9)"].x>width/2)
     end
-    assert(math.abs(logo.height-150*menuScale)<0.01)
-    assert(math.abs(logo.top+logo.bottom+(448+15)*menuScale-height)<0.01)
+    assert(math.abs(logo.height-130*menuScale)<0.01)
+    assert(math.abs(logo.top+logo.bottom+(405+15)*menuScale-height)<0.01)
     assert(not text.Pause and not text.Pauza)
     emit("onClientClick","left","down",width-80*screenScale,height-24*screenScale)
     assert(clicks==0)
-    click("[  ]  Remember username","[  ]  Zapamiętaj nazwę konta")
+    click("Remember username","Zapamiętaj nazwę konta")
     click("Create an account","Utwórz konto na tym serwerze")
     assert(edits[3].visible and edits[3].masked)
     click("Back","Wróć")
@@ -360,6 +373,8 @@ local function exercise(width,height,lang)
     edits[1].text,edits[2].text="Karo","dummy-test"
     edits[2].onClientGUIAccepted()
     assert(not sent["dyom:account"])
+    draw()
+    assert(not text["dummy-test"] and text["**********"])
     edits[3].text="dummy-test"
     click("Register and enter","Utwórz konto i wejdź")
     assert(sent["dyom:account"][1]=="register" and edits[2].text=="" and edits[3].text=="")
@@ -383,12 +398,24 @@ local function exercise(width,height,lang)
     local function entry(en,pl) return assert(text[lang=="pl" and pl or en],en) end
     local size,styleRow,key=entry("Text size","Rozmiar tekstu"),entry("Menu style","Styl menu"),entry("Editor menu","Menu edytora")
     local lens=entry("Field of view (FOV)","Pole widzenia (FOV)")
-    emit("onClientClick","left","down",width/2+68*menuScale,lens.y)
+    emit("onClientClick","left","down",width/2+152*menuScale,lens.y)
     draw()
     assert(text["95°"] and prefs.fov=="95")
-    emit("onClientClick","left","down",width/2+68*menuScale,entry("Compact HUD","Kompaktowy HUD").y)
+    emit("onClientClick","left","down",width/2+152*menuScale,entry("Compact HUD","Kompaktowy HUD").y)
     draw()
     assert(prefs.compactHud=="true")
+    emit("dyom:cj",{clothes="",fat=0,muscle=0})
+    click("CJ appearance","Wygląd CJ-a")
+    emit("onClientHUDRender")
+    draw()
+    assert(outfit=="" and DyomWardrobe.active())
+    DyomWardrobe.choose("item+")
+    DyomWardrobe.choose("fat+")
+    DyomWardrobe.choose("rotate+")
+    click("Apply","Zastosuj")
+    assert(outfit=="0,tee,tshirt" and sent["dyom:cj"][1]==outfit and sent["dyom:cj"][2]==50 and stage.yaw==210)
+    click("Back","Wróć")
+    assert(not DyomWardrobe.active() and feed.destroyed and not stage and DyomHome.settingsOpen())
     click("Sounds","Dźwięki")
     draw()
     assert(DyomHome.settingsOpen() and DyomHome.inMenu())
@@ -445,7 +472,7 @@ local function exercise(width,height,lang)
     assert(size.x==styleRow.x and key.x==size.x and math.abs(key.y-2*styleRow.y+size.y)<0.01)
     click("+","+")
     draw()
-    assert(percent==105 and text["105%"] and math.abs(entry("Reach the checkpoint.","Dotrzyj do punktu.").size-1.05*1.5*menuScale)<0.001)
+    assert(percent==105 and text["105%"] and math.abs(entry("Reach the checkpoint.","Dotrzyj do punktu.").size-1.05*1.5)<0.001)
     click("-","-")
     click("Modern","Nowoczesny")
     assert(style=="classic" and percent==100)
@@ -483,7 +510,8 @@ local function exercise(width,height,lang)
     click("Settings","Ustawienia")
     home()
     assert(not DyomHome.settingsOpen() and not returns)
-    click("Co-op","Kooperacja")
+    click("Play missions","Graj w misje")
+    click("Co-op lobby","Lobby kooperacji")
     assert(DyomHome.coopOpen() and sent["dyom:requestList"][1]=="coop" and not sent["dyom:editor"])
     local missions={}
     for i=1,7 do missions[i]={name="Mission "..i,key="m"..i,author="Author",count=4} end
@@ -542,7 +570,8 @@ local function exercise(width,height,lang)
     assert(sent["dyom:startCoop"] and not sent["dyom:editor"])
     click("Back","Wróć")
     assert(not DyomHome.coopOpen() and not sent["dyom:leaveLobby"])
-    click("Co-op","Kooperacja")
+    click("Play missions","Graj w misje")
+    click("Co-op lobby","Lobby kooperacji")
     click("Cancel lobby","Anuluj lobby")
     assert(not sent["dyom:leaveLobby"])
     click("Confirm","Potwierdź")
@@ -646,16 +675,21 @@ local function exercise(width,height,lang)
     assert(not chat and blocked)
     assert(not text["My missions"] and not text["Moje misje"])
     local initial=camera
-    assert(math.abs(panel.width-364*menuScale)<0.01 and math.abs(panel.bottom-panel.top-400*menuScale)<0.01)
-    assert(bar and arrow and math.abs(arrow[2]-entry("Play missions","Graj w misje").y)<0.01)
-    for _,pair in ipairs({{"Co-op","Kooperacja"},{"Mission editor","Edytor misji"},
+    assert(math.abs(panel.width-430*menuScale)<0.01)
+    assert(entry("Mission editor","Edytor misji").y<entry("Play missions","Graj w misje").y)
+    assert(not text["Co-op"] and not text["Kooperacja"])
+    for _,pair in ipairs({{"Play missions","Graj w misje"},{"Mission editor","Edytor misji"},
         {"DYOM Legacy","DYOM Legacy"},{"Replays","Powtórki"},{"Settings","Ustawienia"},{"Log out","Wyloguj się"}}) do
         local pos=entry(unpack(pair))
         local before=hovers
         mouseX,mouseY=pos.x/width,pos.y/height
         draw(); draw(); draw()
         assert(hovers==before+1)
-        assert(arrow and math.abs(arrow[2]-pos.y)<0.01 and math.abs(bar.w-320*menuScale)<0.01)
+        local found=false
+        for _,shape in ipairs(shapes) do
+            if shape.top<=pos.y and pos.y<=shape.bottom and (shape.xml:find("#2a334a") or shape.xml:find("#527af7") or shape.xml:find("#672633")) then found=true end
+        end
+        assert(found,pair[1])
     end
     mouseX,mouseY=nil,nil
     local opened
@@ -675,10 +709,10 @@ local function exercise(width,height,lang)
     end
     assert(shortened)
     local function checkLibraryActions()
-        local new,edit,play=entry("New","Nowa"),entry("Edit","Edytuj"),entry("Play","Graj")
+        local new,edit=entry("New","Nowa"),entry("Edit","Edytuj")
         local refresh=entry("Refresh","Odśwież")
-        assert(new.x<edit.x and new.y==edit.y and play.y==refresh.y and play.y>new.y)
-        assert(math.abs(play.x-new.x)<1 and math.abs(refresh.x-edit.x)<1)
+        assert(new.x<edit.x and edit.x<refresh.x and new.y==edit.y and edit.y==refresh.y)
+        entry("Co-op lobby","Lobby kooperacji")
         assert(not text.Delete and not text["Usuń"])
     end
     checkLibraryActions()
@@ -718,6 +752,7 @@ local function exercise(width,height,lang)
     draw()
     assert(text["Mission 2"] and not text["Mission 1"])
     checkLibraryActions()
+    local own=text["Mission 2"]
     click("Mission 2","Mission 2")
     local edited
     function DyomEditorApi.loadMission(key) edited=key; return true end
@@ -725,7 +760,6 @@ local function exercise(width,height,lang)
     assert(edited=="m2")
     draw()
     assert(not text.Delete and not text["Usuń"])
-    local own=text["Mission 2"]
     emit("onClientClick","right","down",own.x,own.y)
     draw()
     entry("Delete","Usuń")
@@ -741,6 +775,58 @@ local function exercise(width,height,lang)
     home()
     emit("dyom:homeList",{})
     assert(not DyomHome.submenuOpen() and search.destroyed)
+    do
+        click("Play missions","Graj w misje")
+        local rows={{key="d",author="Karo",name="Draft",created=4,published=false},
+            {key="r",author="Ada",name="Rain",created=2,rating=4,votes=2,published=true,tags={"horror"}}}
+        emit("dyom:homeList",rows)
+        draw()
+        assert(text.Draft.y<text.Rain.y)
+        click("Newest first","Od najnowszych")
+        draw()
+        assert(text.Rain.y<text.Draft.y)
+        click("Draft","Draft")
+        click("Publish","Opublikuj")
+        for _,name in ipairs({"action","drama","horror","stealth"}) do click(name,name) end
+        click("Publish","Opublikuj")
+        local publish=sent["dyom:publish"]
+        assert(publish[1]=="d" and publish[2] and #publish[3]==3 and publish[3][3]=="horror")
+        emit("dyom:libraryResult","d","published")
+        search.text="HORROR"
+        search.onClientGUIChanged()
+        draw()
+        assert(text.Rain and not text.Draft)
+        click("Rain","Rain")
+        assert(sent["dyom:missionDetails"][1]=="r")
+        emit("dyom:missionDetails","r",{description="At night",reviews={{author="Bob",rating=5,text="Great"}},page=1,pages=1})
+        draw()
+        assert(text["At night"])
+        click("Reviews","Recenzje")
+        draw()
+        assert(text.Great and text.Bob)
+        click("Rate mission","Oceń misję")
+        click("Submit review","Wyślij recenzję")
+        assert(not sent["dyom:review"])
+        home()
+        assert(memo.destroyed)
+        DyomDesign={active=function() return true end}
+        emit("dyom:reviewPrompt","r","Rain")
+        assert(memo.destroyed,"a shared editor should not be obscured by a review")
+        DyomDesign=nil
+        emit("dyom:screen","menu","Karo","Local",22003)
+        assert(not memo.destroyed,"deferred review should open on returning to the menu")
+        emit("dyom:missionDetails","r",{mine={rating=3,text="Existing"}})
+        assert(memo.text=="Existing","keep the previous review when updating a score")
+        draw()
+        local ui=DyomMenuUI
+        emit("onClientClick","left","down",(ui.panelLeft(506)+375)*menuScale,(ui.top(396,110)+110)*menuScale)
+        memo.text="Good"
+        click("Submit review","Wyślij recenzję")
+        local sentReview=sent["dyom:review"]
+        assert(sentReview[1]=="r" and sentReview[2]==5 and sentReview[3]=="Good")
+        emit("dyom:libraryResult","r","reviewed")
+        assert(memo.destroyed and not DyomHome.submenuOpen())
+    end
     click("DYOM Legacy","DYOM Legacy")
     assert(sent["dyom:legacyRequest"])
     draw()
@@ -972,4 +1058,4 @@ exercise(2048,864,"en")
 exercise(2560,1080,"en")
 exercise(3840,2160,"pl")
 assert(sawSwitch,"the style switch is drawn")
-print("Menu layout, all seven highlights, login, cameras, libraries, settings, co-op, replays, F1 and logout passed.")
+print("Menu layout, six menu buttons, login, cameras, libraries, settings, co-op, replays, F1 and logout passed.")

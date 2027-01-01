@@ -75,6 +75,7 @@ end
 function DyomTrains.start(s, vehicle, data, id)
     if not isElement(vehicle) then return end
     setTrainDirection(vehicle, data.trainDirection ~= "backward")
+    R.place(vehicle,data)
     setTrainSpeed(vehicle, 0)
     if id and DyomRaceCourse.isRival(s.m, id) then return end
     DyomTrains.go(s, vehicle, data)
@@ -133,6 +134,7 @@ DyomGame.on("dyom:trainRecStart", resourceRoot, function(spec)
     setVehicleDamageProof(train, true)
     setTrainDerailable(train, false)
     setTrainDirection(train, spec.trainDirection ~= "backward")
+    R.place(train,spec)
     setElementInterior(client, interior)
     if not warpPedIntoVehicle(client, train, 0) then
         destroyElement(train)

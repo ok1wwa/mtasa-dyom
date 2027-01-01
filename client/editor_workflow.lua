@@ -348,16 +348,7 @@ end
 
 -- Validate the final state of a single form or a batch change. A change to
 -- the car can invalidate a previously valid seat, stage or recorded drive.
-function W.checkVehicleEdits(groups,ids,changes)
-    local vehicles={unpack(groups.vehicles)}
-    local edited={}
-    for _,id in ipairs(ids) do
-        local saved=vehicles[id]
-        if not saved then return false,"Select a vehicle first." end
-        local car=setmetatable({},{__index=saved})
-        for key,value in pairs(changes) do car[key]=value end
-        vehicles[id],edited[id]=car,true
-    end
+local function checkVehicles(groups,vehicles,edited)
     for i,car in ipairs(vehicles) do
         if edited[i] or edited[car.trailerAttach] or edited[car.trainAttach] then
             local ok,reason=D.checkTrailer(vehicles,i,car)
@@ -408,6 +399,74 @@ function W.checkVehicleEdits(groups,ids,changes)
     end
     return true
 end
+
+function W.checkVehicleEdits(groups,ids,changes)
+    local vehicles={unpack(groups.vehicles)}
+    local edited={}
+    for _,id in ipairs(ids) do
+        local saved=vehicles[id]
+        if not saved then return false,"Select a vehicle first." end
+        local car=setmetatable({},{__index=saved})
+        for key,value in pairs(changes) do car[key]=value end
+        vehicles[id],edited[id]=car,true
+    end
+    return checkVehicles(groups,vehicles,edited)
+end
+
+-- Plan all the spawn changes together. A car and its occupants can move
+-- to another stage in one edit, without invalidating the old mission on error.
+function W.assignSpawn(groups,changes)
+    local draft={}
+    for k,v in pairs(groups) do draft[k]=v end
+    for group,edits in pairs(changes) do
+        draft[group]={unpack(groups[group])}
+        for id,stage in pairs(edits) do
+            local row=groups[group][id]
+            if not row or stage~=0 and not groups.objectives[stage] then return nil,"The selection has changed." end
+            if ((row.hide or 0)>0 and row.hide<stage) or ((row.survive or 0)>0 and row.survive<stage) then
+                return nil,("%s %d would appear after its hide or protection stage."):format(W.labels[group],id)
+            end
+            draft[group][id]=W.copy(row)
+            draft[group][id].spawn=stage
+        end
+    end
+    local ok,reason
+    if changes.vehicles then
+        local before=setmetatable({vehicles=groups.vehicles},{__index=draft})
+        ok,reason=checkVehicles(before,draft.vehicles,changes.vehicles)
+        if not ok then return nil,reason end
+    end
+    for id in pairs(changes.peds or {}) do
+        ok,reason=DyomActorPanel.checkChange(draft.peds[id],{},draft)
+        if not ok then return nil,reason end
+    end
+    for id,stage in pairs(changes.objects or {}) do
+        local car=draft.objects[id].car
+        if car and car>0 and not O.inStage(draft.vehicles[car],stage) then
+            return nil,"The attached vehicle must be available at this stage."
+        end
+    end
+    for i,objective in ipairs(groups.objectives) do
+        references("objectives",objective,function(group,key,multiple)
+            if not changes[group] then return end
+            local ids=multiple and D.ids(objective[key] or "",#groups[group]) or {objective[key]}
+            for _,id in ipairs(ids) do
+                if changes[group][id] and O.inStage(groups[group][id],i) and not O.inStage(draft[group][id],i) then
+                    reason=("Objective %d requires %s ID %d."):format(i,W.labels[group],id)
+                end
+            end
+        end)
+        if reason then return nil,reason end
+    end
+    local encoded
+    if changes.objects then
+        encoded,reason=O.encode(draft.objects)
+        if not encoded then return nil,reason end
+    end
+    return draft,encoded
+end
+
+W.targetLabel=targetLabel
 
 -- Keep unavailable IDs visible on load, but require valid active references on Apply.
 function W.checkObjectiveTargets(groups,row,index)
