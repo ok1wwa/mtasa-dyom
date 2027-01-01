@@ -12,13 +12,54 @@ function L.truncate(s,limit)
     return s:sub(1,limit)
 end
 
+local function tagsOf(raw)
+    if type(raw)~="table" then return end
+    local tags,seen={},{}
+    for i,tag in pairs(raw) do
+        if type(i)~="number" or i%1~=0 or i<1 or i>3 or type(tag)~="string" or seen[tag] then return end
+        local valid=false
+        for _,name in ipairs(DyomOptions.genres) do if name==tag then valid=true; break end end
+        if not valid then return end
+        seen[tag]=true
+        tags[i]=tag
+    end
+    if tags[3] and not tags[2] or tags[2] and not tags[1] then return end
+    return tags
+end
+
+local function validReview(rating,body)
+    if type(rating)~="number" or rating%1~=0 or rating<1 or rating>5 then return false end
+    if type(body)~="string" or #body>1600 or body:find("[%z\1-\9\11-\12\14-\31\127]") then return false end
+    local n=utf8.len(body)
+    return n and n<=400
+end
+
+-- A parseable but damaged index must go through the same recovery path
+-- as malformed JSON, before its fields reach the browser or a write.
+local function validMetadata(row)
+    if row.authorless~=nil and type(row.authorless)~="boolean" then return false end
+    if row.tags~=nil and not tagsOf(row.tags) then return false end
+    if row.published~=nil and type(row.published)~="boolean" then return false end
+    if row.created~=nil and type(row.created)~="number" then return false end
+    if row.publishedAt~=nil and type(row.publishedAt)~="number" then return false end
+    if row.reviews==nil then return true end
+    if type(row.reviews)~="table" then return false end
+    local count=0
+    for i,v in pairs(row.reviews) do
+        if type(i)~="number" or i%1~=0 or i<1 or i>#row.reviews or type(v)~="table"
+            or type(v.author)~="string" or not validReview(v.rating,v.text) then return false end
+        count=count+1
+    end
+    return count==#row.reviews
+end
+
 local function decode(raw)
     if type(raw)~="string" then return end
     local index=fromJSON(raw)
     if type(index)~="table" then return end
     for key,row in pairs(index) do
         if type(key)~="string" or type(row)~="table" then return end
-        if not row.hiddenLegacy and (type(row.name)~="string" or type(row.author)~="string") then return end
+        if not row.hiddenLegacy and (type(row.name)~="string" or type(row.author)~="string" or not validMetadata(row)) then return end
     end
     return index
 end
@@ -77,36 +118,33 @@ end
 
 -- Publication and reviews belong to the server's library entry, never to an
 -- uploaded mission, a downloaded ZIP or a client's editable mission table.
+function L.imported(m,author,file,folder)
+    return {name=m.name,author=author~="" and author or "External",authorless=author=="",
+        objectives=#m.objectives,file=file,folder=folder}
+end
+
+local function authorless(info)
+    -- Older indexes used "External" as the display name for server imports.
+    if info.authorless~=nil then return info.authorless end
+    return info.author=="External" and not info.managed and (info.folder~=nil or info.file~=nil)
+end
+
+function L.owns(info,account)
+    return account~=nil and info.author==account and not authorless(info)
+end
+
 function L.public(info)
-    -- Administrator-installed, authorless packages have no account which
-    -- could publish them. Existing account-owned saves start as drafts.
-    return info.published==true or info.published==nil and info.author=="External"
-        and not info.managed and (info.folder~=nil or info.file~=nil)
+    return info.published==true or info.published==nil and authorless(info)
 end
 
 function L.visible(info,account)
-    return type(info)=="table" and not info.hiddenLegacy and not info.missing and (L.public(info) or info.author==account)
+    return type(info)=="table" and not info.hiddenLegacy and not info.missing and (L.public(info) or L.owns(info,account))
 end
 
 function L.saved(m,folder,old)
     return {name=m.name,author=m.author,objectives=#m.objectives,folder=folder,managed=true,
-        published=old and L.public(old) or false, tags=old and old.tags, reviews=old and old.reviews,
+        authorless=old and authorless(old),published=old and L.public(old) or false, tags=old and old.tags, reviews=old and old.reviews,
         created=old and old.created or getRealTime().timestamp, publishedAt=old and old.publishedAt}
-end
-
-local function tagsOf(raw)
-    if type(raw)~="table" then return end
-    local tags,seen={},{}
-    for i,tag in pairs(raw) do
-        if type(i)~="number" or i%1~=0 or i<1 or i>3 or type(tag)~="string" or seen[tag] then return end
-        local valid=false
-        for _,name in ipairs(DyomOptions.genres) do if name==tag then valid=true; break end end
-        if not valid then return end
-        seen[tag]=true
-        tags[i]=tag
-    end
-    if tags[3] and not tags[2] or tags[2] and not tags[1] then return end
-    return tags
 end
 
 function L.describe(row,info)
@@ -118,10 +156,7 @@ function L.describe(row,info)
 end
 
 local function review(info,author,rating,body)
-    if type(rating)~="number" or rating%1~=0 or rating<1 or rating>5 then return false end
-    if type(body)~="string" or #body>1600 or body:find("[%z\1-\9\11-\12\14-\31\127]") then return false end
-    local n=utf8.len(body)
-    if not n or n>400 then return false end
+    if not validReview(rating,body) then return false end
     local votes=info.reviews or {}
     for i,v in ipairs(votes) do
         if v.author==author then table.remove(votes,i); break end
@@ -175,17 +210,18 @@ function L.install(api)
             if writes[p] and (now-writes[p])%4294967296<500 then return respond(p,key,"wait") end
             local info,account,index=lookup(p,key)
             if not info then return respond(p,key,"unavailable") end
+            local wasPublic=L.public(info)
             local status=apply(info,account,...)
             if not status then return respond(p,key,"invalid") end
             writes[p]=now
             if not L.save(index) then return respond(p,key,"failed") end
-            if status=="private" then api.withdraw(key) end
+            if status=="private" and wasPublic then api.withdraw(key,info,true) end
             api.send(p,index,"dyom:homeList")
             respond(p,key,status)
         end)
     end
     change("dyom:publish",function(info,author,publish,raw)
-        if info.author~=author or type(publish)~="boolean" then return end
+        if not L.owns(info,author) or type(publish)~="boolean" then return end
         local tags=tagsOf(raw)
         if not tags then return end
         if publish and not L.public(info) then info.publishedAt=getRealTime().timestamp end

@@ -2650,6 +2650,23 @@ local function moveRow(group,index)
     if not ok then say(reason) end
 end
 
+function editor.drivePosition(index)
+    if not layout.vehicleDraftClean() or not editor.free("vehicles") then return end
+    local car=index and M.vehicles[index]
+    if not car then return say("Select a vehicle first.") end
+    if not DyomCarrec.canRecordModel(car.model) then return say("Use Move for this vehicle.") end
+    syncMeta()
+    layout.setVisible(false)
+    showCursor(false)
+    local started=dyomStartVehicleRecord(car,{positioning=true},function(position)
+        if position and M.vehicles[index]==car and editor.free("vehicles") then
+            for k,v in pairs(position) do car[k]=v end
+        end
+        showEditor()
+    end)
+    if not started then showEditor(true) end
+end
+
 function editor.assignElements(stage)
     if not stage or not M.objectives[stage] then return say("Select an objective first.") end
     if not editor.panelsReady() then return end
@@ -3461,24 +3478,7 @@ local function buildGui()
         if not started then showEditor(); say("Finish the current camera or route tool first.") end
     end
     vehiclePanel=DyomVehiclePanel.create(tVehicles,scale,{vehicles=function() return M.vehicles end,actions={
-        drivePosition=function()
-            if not layout.vehicleDraftClean() or not editor.free("vehicles") then return end
-            local index=selectedIndex(gui.vehicles)
-            local car=index and M.vehicles[index]
-            if not car then return say("Select a vehicle first.") end
-            if not DyomCarrec.canRecordModel(car.model) then return say("Use Move for this vehicle.") end
-            syncMeta()
-            layout.setVisible(false)
-            showCursor(false)
-            local started=dyomStartVehicleRecord(car,{positioning=true},function(position)
-                if position and M.vehicles[index]==car and editor.free("vehicles") then
-                    for k,v in pairs(position) do car[k]=v end
-                    refresh()
-                end
-                showEditor()
-            end)
-            if not started then showEditor() end
-        end,
+        drivePosition=function() editor.drivePosition(selectedIndex(gui.vehicles)) end,
         record=function()
             if not layout.vehicleDraftClean() then return end
             local index=selectedIndex(gui.vehicles); local vehicle=index and M.vehicles[index]
@@ -3714,7 +3714,7 @@ local function buildGui()
 end
 
 function layout.blocked()
-    return (DyomCoop and DyomCoop.skinsOpen()) or invitePrompt ~= nil or P.isOpen() or DyomPicker.isOpen() or (DyomAnimationBrowser and DyomAnimationBrowser.isOpen()) or PackageEditor.isOpen() or editor.entityMove ~= nil or dyomVehicleWorkshopOpen() or dyomInspectorOpen()
+    return (DyomHome and DyomHome.reviewing()) or (DyomCoop and DyomCoop.skinsOpen()) or invitePrompt ~= nil or P.isOpen() or DyomPicker.isOpen() or (DyomAnimationBrowser and DyomAnimationBrowser.isOpen()) or PackageEditor.isOpen() or editor.entityMove ~= nil or dyomVehicleWorkshopOpen() or dyomInspectorOpen()
         or (isElement(listGui.window) and guiGetVisible(listGui.window))
 end
 
@@ -4043,7 +4043,7 @@ addCommandHandler("dyompreviews", function()
 end)
 
 function editor.toggle(confirmed)
-    if not DyomHome.loggedIn() or DyomHome.legacyOpen() or DyomReplay.playing then return end
+    if not DyomHome.loggedIn() or DyomHome.reviewing() or DyomHome.legacyOpen() or DyomReplay.playing then return end
     if PackageEditor.isOpen() then return PackageEditor.close() end
     if P.isOpen() then return P.close() end
     if dyomVehicleWorkshopOpen() then return end
@@ -4121,7 +4121,7 @@ local function finishPlacement()
 end
 
 local function toggleEditorMenu()
-    if DyomHome.legacyOpen() then return end
+    if DyomHome.reviewing() or DyomHome.legacyOpen() then return end
     if DyomTools and DyomTools.isOpen() then DyomTools.close(false) end
     if P.isOpen() or DyomPicker.isOpen() or isMTAWindowActive() or guiGetInputEnabled() then return end
     if not editor.active or editor.testing or dyomVehicleWorkshopOpen() or (dyomCameraBusy() and not dyomFreeCamActive()) then return end
@@ -4438,6 +4438,11 @@ local function selectedRow(group)
 end
 
 DyomEditorApi = {
+    reviewOverlay = function(open)
+        if not editor.active or editor.testing then return end
+        layout.setVisible(not open)
+        if not open then showCursor(true) end
+    end,
     returnHome = function(confirmed)
         if DyomHome.legacyOpen() then DyomHome.closeLegacy() end
         if DyomEditorApi.listOpen() then listGui.close() end
@@ -4589,6 +4594,8 @@ DyomEditorApi = {
         setTool("pickup")
     end,
     -- rows
+    assignElements = editor.assignElements,
+    drivePosition = editor.drivePosition,
     edit = function(group,index)
         if not index then return say("Select a row first.") end
         selectRow(group,index)

@@ -26,7 +26,9 @@ end
 addEvent("dyom:cj",true)
 addEventHandler("dyom:cj",resourceRoot,function(look,confirmed)
     if look then saved=look end
-    if state then
+    if state and state.saving then
+        state.saving=nil
+        if look and (state.fat~=look.fat or state.muscle~=look.muscle or clothes()~=look.clothes) then return end
         state.message=confirmed and ui.tr("Saved","Zapisano") or ui.tr("Could not save","Nie udało się zapisać")
     end
 end)
@@ -67,7 +69,7 @@ function W.draw()
     local x,y=ui.subpanel(tr("CJ appearance","Wygląd CJ-a"),764,532)
     ui.box("panel",x,y+58,388,396)
     ui.box("inset",x+404,y+58,360,360)
-    if s.ready then
+    if s.ready and isElement(s.element) then
         local size=feedHeight*0.68
         dxDrawImageSection((x+410)*ui.scale,(y+64)*ui.scale,348*ui.scale,348*ui.scale,
             (feedWidth-size)/2,(feedHeight-size)/2,size,size,s.feed)
@@ -99,7 +101,11 @@ function W.choose(id)
     local s=state
     local step=id:sub(-1)=="+" and 1 or -1
     local key=id:sub(1,-2)
-    if id=="save" then return triggerServerEvent("dyom:cj",resourceRoot,clothes(),s.fat,s.muscle) end
+    if id=="save" then
+        s.message=nil
+        s.saving=triggerServerEvent("dyom:cj",resourceRoot,clothes(),s.fat,s.muscle)
+        return
+    end
     if id=="reset" then return load({clothes=D.defaultCJ,fat=0,muscle=0}) end
     if key=="rotate" then s.stage.yaw=(s.stage.yaw+step*30)%360; return end
     if key=="slot" then s.slot=(s.slot+step)%18; return end

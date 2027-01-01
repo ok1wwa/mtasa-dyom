@@ -64,3 +64,7 @@ function setElementVelocity(v,x,y,z) stopped=v==ride and x==0 and y==0 and z==0 
 source=driver
 events.onPedWasted()
 assert(stopped and not C.capturePlayback(ride),"driver death must stop the recording immediately")
+assert(C.startPlayback(ride,{routeRec=raw}))
+ride[0],stopped={},false
+events.onPedWasted()
+assert(not stopped and not C.capturePlayback(ride),"do not brake a vehicle taken over by another driver")

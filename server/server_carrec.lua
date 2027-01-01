@@ -339,7 +339,10 @@ end
 -- never inherit the old driver's timeline or queued shots.
 addEventHandler("onPedWasted", root, function()
     for vehicle, pb in pairs(activePlaybacks) do
-        if pb.driver == source then C.stopPlayback(vehicle, true, true) end
+        if pb.driver == source then
+            local current = isElement(vehicle) and getVehicleOccupant(vehicle, 0)
+            C.stopPlayback(vehicle, not current or current == source, true)
+        end
     end
 end)
 

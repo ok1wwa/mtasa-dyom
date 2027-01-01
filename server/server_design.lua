@@ -67,6 +67,7 @@ end
 local function finish(s,left)
     if s.over then return end
     s.over = true
+    if s.ready then C.clearEditing(s.guest) end
     for _,p in ipairs({s.host,s.guest}) do
         sessions[p] = nil
         G.designDone(p)
@@ -121,7 +122,7 @@ local function start(host)
     G.design({host,guest})
     if key then
         -- the host's game gets the mission as when loading it, and sends the shared copy back
-        local ok = C.openMission(host,key)
+        local ok = C.openMission(host,key,true)
         if not ok then return finish(s) end
     end
 end

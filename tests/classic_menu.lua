@@ -133,6 +133,7 @@ DyomEditorApi = {
     setStage=function(group,index,key,value) M[group][index][key] = value; return true end,
     actionQueue=noop, actorPatrol=noop, actorGlue=noop,
     addObjective=call("addObjective"), moveObjective=call("moveObjective"),
+    assignElements=call("assignElements"), drivePosition=call("drivePosition"),
     cutsceneCamera=noop, previewCutscene=noop, objectiveWaypoints=noop,
     test=call("test"), save=call("save"), missions=call("missions"), loadMission=call("load"), playSaved=noop,
     deleteMission=call("delete"), newMission=call("newMission"), publish=call("publish"), missionFiles=noop,
@@ -329,6 +330,12 @@ do
     open(3); selected.objectives = nil
     choose("Edit Objective"); assert(has("Select Objective") and #calls==count)
     key("arrow_d"); key("space"); assert(lastCall()=="edit" and calls[#calls][2]=="objectives" and calls[#calls][3]==2)
+    choose("Assign Elements")
+    assert(lastCall()=="assignElements" and calls[#calls][2]==2)
+    M.vehicles={{model=411,name="Car"}}
+    Menu.reset(); choose("Cars"); choose("Drive to Position")
+    assert(lastCall()=="drivePosition" and calls[#calls][2]==1)
+    M.vehicles,selected.vehicles={},nil
     selected.objectives,selected.peds = objective,nil
     key("f")
 end

@@ -143,12 +143,13 @@ function H.coopOpen() return page=="coop" end
 function H.submenuOpen() return invitation~=nil or L.isOpen() or H.settingsOpen() or page=="replay" or H.coopOpen() end
 function H.inMenu() return page=="menu" or H.submenuOpen() end
 function H.settingsOpen() return page=="settings" or page=="sounds" or page=="cj" end
+function H.reviewing() return page=="review" end
 
 local function showPage(id)
     if page=="cj" then DyomWardrobe.close() end
     DyomCoop.closeSkins()
     if page=="replay" then closeBrowser() end
-    L.close()
+    L.close(false,id)
     page=id
     buttons,choosingKey,settingsMessage,capturedHome={},false,nil,nil
     if id=="missions" or id=="legacy" then L.open(id,sessionName)
@@ -158,15 +159,17 @@ local function showPage(id)
 end
 
 function H.showLibrary(id)
-    if H.inMenu() and not invitation and not R.playing then showPage(id) end
+    if H.inMenu() and not invitation and not R.playing and not L.writing() then showPage(id) end
 end
 
 function H.joinedCoop()
-    if H.inMenu() and not H.coopOpen() and not H.legacyOpen() and not DyomEditorApi.listOpen() then showPage("coop") end
+    if H.inMenu() and not L.writing() and not H.coopOpen() and not H.legacyOpen() and not DyomEditorApi.listOpen() then showPage("coop") end
 end
 
 function H.closeReview()
-    if page=="review" then H.leave()
+    if page=="review" then
+        H.leave()
+        DyomEditorApi.reviewOverlay(false)
     else showPage("menu") end
 end
 
@@ -180,7 +183,10 @@ addEventHandler("dyom:reviewPrompt",resourceRoot,function(key,name)
         return
     end
     if not page then
+        -- A saved mission can also be started in the editor's file list.
+        -- Its native controls otherwise cover the review form after dyom:ended.
         page="review"
+        DyomEditorApi.reviewOverlay(true)
         ui.open()
         showCursor(true)
     end
@@ -214,6 +220,7 @@ addEventHandler("dyom:screen",resourceRoot,function(state,name,host,port,rejoin,
     closeBrowser()
     if fields[1] and name then saveName(name) end
     clearFields()
+    local changed=name~=sessionName
     local first=name and not sessionName
     page,server,sessionName,slot=state,host,name or nil,rejoin
     busy,notice,buttons=false,nil,{}
@@ -221,10 +228,10 @@ addEventHandler("dyom:screen",resourceRoot,function(state,name,host,port,rejoin,
     P.open()
     ui.open()
     selected=1
-    L.close(page=="login")
+    L.close(page=="login" or changed)
+    if page=="login" or changed then DyomCoop.reset() end
     if page=="login" then
         canRegister=registrationAllowed
-        DyomCoop.reset()
         DyomEditorApi.resetAccount()
         H.closeLegacy()
         preferences="@dyom-login-"..hash("sha256",host..":"..port)..".xml"
@@ -315,7 +322,8 @@ local function drawLogin()
     local left=drawPanel(408,loginHeight,130)
     local title=registering and tr("Create account","Utwórz konto") or tr("Sign in","Zaloguj się")
     ui.title(title,left,y,408,245)
-    if not ui.classic() then label(server,x+185,y,140,36,soft,0.93,"left","default") end
+    if ui.classic() then label(server,x+20,y+35,400,20,soft,0.93,"center","default")
+    else label(server,x+185,y,140,36,soft,0.93,"left","default") end
     button("help",tr("Help (F9)","Pomoc (F9)"),x+333,y+3,90,30,"row")
     local names={tr("Account name","Nazwa konta"),tr("Password","Hasło"),tr("Repeat password","Powtórz hasło")}
     for i=1,registering and 3 or 2 do
@@ -356,7 +364,7 @@ local function blocked()
 end
 
 function H.offerCoop(id,host,mission,timeout,design)
-    if not H.inMenu() or blocked() or page=="cj" or L.writing() then return false end
+    if not H.inMenu() or blocked() or page=="review" then return false end
     DyomCoop.closeSkins()
     buttons,choosingKey={},false
     L.visible(false)

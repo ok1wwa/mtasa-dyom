@@ -1404,6 +1404,7 @@ function pages.objectives()
             right=function() withRow("objectives",function(i) if i == selected then a.moveObjective(i,1) end end) end,
             run=function() toast("LEFT moves the objective up, RIGHT moves it down.") end},
         rowAction("Clone Objective","objectives",function(i) a.clone("objectives",i) end),
+        rowAction("Assign Elements","objectives",function(i) a.assignElements(i) end),
         rowAction(row and row.type == "race" and "Record Race Course" or "Place Waypoints","objectives",function(i) a.objectiveWaypoints(i) end),
         link("Cutscene Camera",function() a.cutsceneCamera(selected) end,noCutscene),
         link("Preview Cutscene",function() a.previewCutscene(selected) end,noCutscene),
@@ -1502,6 +1503,7 @@ function pages.cars()
         separator("More"),
         selectorItem("Select Car","vehicles","Car"),
         rowAction("Move Car","vehicles",function(i) a.move("vehicles",i) end),
+        rowAction("Drive to Position","vehicles",function(i) a.drivePosition(i) end),
         rowAction("Clone Car","vehicles",function(i) a.clone("vehicles",i) end),
         rowAction("Go To Car","vehicles",function(i) a.goTo("vehicles",i) end),
     },info=entityInfo("vehicles","Car"),marker={"vehicles",index}}

@@ -205,6 +205,20 @@ check("no morale in imported and Legacy modes",function()
     assert(not C.engaged[p].retreat)
 end)
 
+check("drive-by rifles for co-op partners and their passengers",function()
+    local partner={kind="player",x=2,y=1,z=1}
+    local p=W.ped("enemy1",3,0,30)
+    p.remote=true
+    local tracked={}
+    local vehicleBefore=getPedOccupiedVehicle
+    function getPedOccupiedVehicle(e) if e==p then return {} end end
+    DyomWeaponVariants={trackRifle=function(e) tracked[e]=true end}
+    W.emit("dyom:started",resourceRoot,localPlayer,{partner})
+    W.tick()
+    getPedOccupiedVehicle,DyomWeaponVariants=vehicleBefore,nil
+    assert(tracked[partner] and tracked[p])
+end)
+
 check("gunner in a car",function()
     local p=W.ped("enemy1",3,0,31)
     local car={kind="vehicle"}

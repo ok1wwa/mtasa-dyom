@@ -214,6 +214,17 @@ function C.reset()
     assignments,catalog={},nil
 end
 
+function C.removeMission(key)
+    if mission and mission.key==key then mission=nil end
+    if catalog and catalog.key==key then
+        C.closeSkins()
+        selectCatalog(nil)
+    end
+    for i,row in ipairs(missions) do
+        if row.key==key then table.remove(missions,i); break end
+    end
+end
+
 function C.back()
     if picker then picker=nil; return true end
     if confirm then confirm=nil; return true end

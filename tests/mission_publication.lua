@@ -10,6 +10,10 @@ local function mission()
     return {name="Night",author="Writer",description="The docks",start={},player={skin=7},
         objectives={{type="countdown",seconds=5}}}
 end
+local unowned=L.imported(mission(),"","night.json")
+local external=L.imported(mission(),"External","other.json")
+assert(L.public(unowned) and not L.owns(unowned,"External"))
+assert(not L.public(external) and L.owns(external,"External"))
 local index={night=L.saved(mission(),"Night")}
 function L.load() return index end
 function L.save(updated) index=updated; return true end
@@ -20,15 +24,22 @@ function aclGetGroup() return false end
 function pathIsDirectory() return false end
 function pathIsFile() return false end
 function pathListDir() return {} end
-function fileExists(path) return path=="missions/Night/mission.json" end
+local present=true
+function fileExists(path) return present and path=="missions/Night/mission.json" end
+function fileDelete(path) assert(fileExists(path)); present=false; return true end
 function fileOpen(path) return path end
 function fileGetSize() return 2 end
 function fileRead() return "{}" end
 function fileClose() end
-function fromJSON() return mission() end
+function toJSON() return "index" end
+function DyomPackages.write() return true end
+local manifest=mission()
+function fromJSON(data) return data=="index" and index or manifest end
 function getElementsByType(t) if t=="player" then return {owner,guest} end return {} end
 function triggerClientEvent(p,ev,_,a,b)
     if ev=="dyom:homeList" or ev=="dyom:coopList" or ev=="dyom:list" then p.rows=a
+    elseif ev=="dyom:missionHidden" then p.hidden=a
+    elseif ev=="dyom:missionPackageSaved" and not a then p.detached=true
     elseif ev=="dyom:missionDetails" then p.details=b
     elseif ev=="dyom:libraryResult" then p.status=b
     elseif ev=="dyom:invitePrompt" then p.invite=a
@@ -84,10 +95,13 @@ assert(owner.rows[1].rating==4.5 and owner.rows[1].votes==2)
 index.night=L.saved(mission(),"Night",index.night)
 emit(guest,"missionDetails","night",1)
 assert(guest.details.mine.text=="Better" and guest.details.reviews[1].author=="Writer")
+assert(DyomCore.openMission(guest,"night"))
 emit(owner,"invite","night",guest)
 assert(guest.invite and DyomCore.lobby(owner))
 emit(owner,"publish","night",false,{"crime"})
 assert(owner.status=="private" and not DyomCore.lobby(owner))
+assert(guest.hidden=="night" and guest.detached and not owner.hidden)
+assert(not DyomCore.openMission(owner,"night",true),"an old lobby must not open a private save")
 emit(guest,"review","night",2,"")
 assert(guest.status=="unavailable")
 emit(owner,"publish","night",true,{"crime"})
@@ -107,4 +121,29 @@ emit(guest,"answerInvite",guest.invite,true)
 emit(owner,"startCoop")
 complete()
 assert(owner.prompts==2 and guest.prompts==1)
-print("Private drafts, publication, tags, permissions, votes, withdrawal and per-player review prompts passed.")
+emit(guest,"playSaved","night")
+timers[1200]()
+emit(owner,"publish","night",false,{"crime"})
+assert(DyomCore.running[guest] and not DyomCore.running[guest].m.libraryKey)
+DyomCore.advance(guest)
+timers[6000]()
+assert(not DyomCore.running[guest] and guest.prompts==1)
+emit(owner,"publish","night",true,{"crime"})
+emit(owner,"invite","night",guest)
+emit(guest,"answerInvite",guest.invite,true)
+assert(DyomCore.lobby(owner))
+emit(owner,"delete","night","home")
+assert(not DyomCore.lobby(owner) and not index.night and owner.hidden=="night" and #owner.rows==0)
+
+-- A restored folder can contain a different author's work. Do not copy
+-- publication, tags or votes from the previous author to the replacement.
+index.night=L.saved(mission(),"Night")
+index.night.published,index.night.tags,index.night.reviews=true,{"war"},{{author="Reader",rating=5,text="Nice"}}
+emit(owner,"requestList","home")
+assert(index.night.missing)
+present,manifest.author=true,"Reader"
+emit(owner,"requestList","home")
+assert(#owner.rows==0 and not index.night.published and not index.night.managed)
+emit(guest,"requestList","home")
+assert(#guest.rows==1 and guest.rows[1].owned and guest.rows[1].votes==0 and #guest.rows[1].tags==0)
+print("Private drafts, publication, tags, permissions, votes, withdrawal, deletion, restored folders and reviews passed.")

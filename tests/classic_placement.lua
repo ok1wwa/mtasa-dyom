@@ -118,7 +118,7 @@ DyomAssetPreview={isOpen=noop,lightPed=noop}
 DyomPlayerPreview={style=noop}
 DyomMissionModels={id=function(_,id) return id end,previewWeapon=noop}
 DyomTools={cleanView=function() return false end,labels=function() return false end}
-DyomHome={inMenu=noop,legacyOpen=noop}
+DyomHome={inMenu=noop,legacyOpen=noop,reviewing=noop}
 function guiGetScreenSize() return 1920,1080 end
 function addEventHandler(name,_,fn) events[name]=events[name] or {}; table.insert(events[name],fn) end
 for _,name in ipairs({"addEvent","addCommandHandler","bindKey","setTimer","guiSetInputMode","guiGetInputMode","setElementFrozen","setElementCollisionsEnabled",

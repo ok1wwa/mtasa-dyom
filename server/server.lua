@@ -569,6 +569,7 @@ local function syncLibrary(seed)
     end
     local count,skipped,changed = 0,0,seed ~= nil
     local keys, indexedFiles, indexedFolders = {}, {}, {}
+    local removed = {}
     for key,info in pairs(index) do
         if type(key) == "string" and type(info) == "table" then
             local path = importedPath(info,key)
@@ -576,14 +577,17 @@ local function syncLibrary(seed)
             if info.managed and validLibraryKey(info.folder) then
                 if not present and not info.missing then
                     info.missing,changed = true,true
+                    removed[key]=info
                 elseif present and info.missing then
                     local mission,reason,raw = decodeMissionFile(path)
                     if mission then
                         local author = str(raw.author,40)
                         if info.author ~= author then
-                            info.author,info.managed = author ~= "" and author or "External",nil
+                            removed[key]=info
+                            index[key] = DyomLibrary.imported(mission,author,nil,info.folder)
+                        else
+                            info.name,info.objectives,info.missing = mission.name,#mission.objectives,nil
                         end
-                        info.name,info.objectives,info.missing = mission.name,#mission.objectives,nil
                         count,changed = count+1,true
                         reportedImports[path] = nil
                     else
@@ -595,6 +599,7 @@ local function syncLibrary(seed)
                     end
                 end
             elseif not present then
+                removed[key]=info
                 index[key] = nil
                 changed = true
             end
@@ -639,8 +644,7 @@ local function syncLibrary(seed)
             local mission,reason,raw = decodeMissionFile(candidate.path)
             if mission then
                 local author = str(raw.author,40)
-                index[key] = {name=mission.name,author=author ~= "" and author or "External",
-                    objectives=#mission.objectives,file=candidate.file,folder=candidate.folder}
+                index[key] = DyomLibrary.imported(mission,author,candidate.file,candidate.folder)
                 count,changed = count+1,true
                 reportedImports[candidate.path] = nil
             else
@@ -655,6 +659,7 @@ local function syncLibrary(seed)
     if changed and not saveIndex(index) then
         return loadIndex(),0,skipped,"Could not update the mission library."
     end
+    for key,info in pairs(removed) do DyomCore.withdrawMission(key,info) end
     return index,count,skipped
 end
 
@@ -5250,11 +5255,62 @@ local function sendPackageCatalog(player,key,rows,issues,action)
     triggerClientEvent(player,"dyom:missionPackageCatalog",resourceRoot,key,listed,issues or {},action)
 end
 
+-- A guest invited to edit an unpublished draft needs its assets for that
+-- session only. Selecting a library key by itself must not grant access.
+local function canReadAssets(p,info)
+    if not info or info.hiddenLegacy or info.missing then return false end
+    if DyomLibrary.public(info) or DyomLibrary.owns(info,accountOf(p)) then return true end
+    local session=DyomDesign and DyomDesign.session(p)
+    return session and session.guest==p and DyomLibrary.owns(info,accountOf(session.host))
+end
+
+local coverKeys=setmetatable({},{__mode="k"})
+function DyomCore.clearEditing(p)
+    packageEditorKeys[p]=nil
+    Packages.clear(p,"editor")
+end
+
+-- Do not keep invitations or package grants alive across a deletion,
+-- a change of ownership or the withdrawal of a public mission.
+function DyomCore.withdrawMission(key,info,unpublished)
+    for host,lobby in pairs(lobbies) do
+        if lobby.key==key then clearLobby(host) end
+    end
+    -- Existing runs can finish, but a reused key must never receive
+    -- reviews from a run of the previous mission.
+    for _,s in pairs(running) do
+        if s.m and s.m.libraryKey==key then s.m.libraryKey=nil end
+    end
+    local public=unpublished or DyomLibrary.public(info)
+    local remaining=unpublished and info
+    for _,p in ipairs(getElementsByType("player")) do
+        local account=accountOf(p)
+        if not DyomLibrary.visible(remaining,account) then
+            local catalog=LobbySkins.catalogs[p]
+            if catalog and catalog.key==key then
+                LobbySkins.catalogs[p]=nil
+                Packages.clear(p,"lobby")
+            end
+            if coverKeys[p]==key then
+                coverKeys[p]=nil
+                Packages.clear(p,"cover")
+            end
+            if packageEditorKeys[p]==key and not canReadAssets(p,remaining) then
+                DyomCore.clearEditing(p)
+                triggerClientEvent(p,"dyom:missionPackageSaved",resourceRoot,false,false)
+            end
+            if account and (public or DyomLibrary.owns(info,account)) then
+                triggerClientEvent(p,"dyom:missionHidden",resourceRoot,key)
+            end
+        end
+    end
+end
+
 local function editablePackage(player,info)
     if type(info) ~= "table" or info.hiddenLegacy or info.missing then return false end
     if canManageLibrary(player) then return true end
     local author = accountOf(player)
-    if not author or info.author ~= author then return false end
+    if not DyomLibrary.owns(info,author) then return false end
     if info.managed or not info.file and not info.folder then return true end
     -- A returned or exported folder may already have lost its managed index entry.
     -- Permit edits only for its named account and original author-prefixed path.
@@ -5281,15 +5337,15 @@ function DyomCore.accountChanged(p)
     LobbySkins.catalogs[p]=nil
     Packages.clear(p,"lobby")
     clearLobby(p)
-    packageEditorKeys[p] = nil
-    Packages.clear(p,"editor")
+    coverKeys[p]=nil
+    Packages.clear(p,"cover")
+    DyomCore.clearEditing(p)
 end
 
 addEvent("dyom:newMissionPackage",true)
 DyomGame.on("dyom:newMissionPackage",resourceRoot,function()
     if source ~= resourceRoot or not client or occupied(client) then return end
-    packageEditorKeys[client] = nil
-    Packages.clear(client,"editor")
+    DyomCore.clearEditing(client)
 end)
 
 DyomGame.on("dyom:test", resourceRoot, function(m,startAt)
@@ -5301,7 +5357,8 @@ DyomGame.on("dyom:test", resourceRoot, function(m,startAt)
     startAt = math.floor(tonumber(startAt) or 0)
     if startAt < 1 or startAt > #c.objectives then startAt = nil end
     local info = loadIndex()[packageEditorKeys[client] or ""]
-    if type(info) == "table" and not info.missing and validLibraryKey(info.folder) then c.packageFolder = info.folder end
+    if not canReadAssets(client,info) then info=nil end
+    if info and validLibraryKey(info.folder) then c.packageFolder = info.folder end
     c.author=type(info)=="table" and info.author or accountOf(client)
     startMission(client,c,false,nil,nil,nil,startAt,nil,true)
 end)
@@ -5389,7 +5446,10 @@ local function sendList(p,index,eventName)
             if fileExists(path) or fileExists(path .. ".bak") then
                 local row = { key = key, name = info.name, author = info.author, count = info.objectives, folder=info.folder }
                 if eventName then DyomLibrary.describe(row,info) end
-                if eventName=="dyom:homeList" then row.canDelete=editablePackage(p,info) end
+                if eventName=="dyom:homeList" then
+                    row.canDelete=editablePackage(p,info)
+                    row.owned=DyomLibrary.owns(info,account)
+                end
                 out[#out + 1] = row
             end
         end
@@ -5408,20 +5468,16 @@ DyomLibrary.install({
         local raw=fromJSON((data:gsub("^\239\187\191","")))
         if type(raw)=="table" then return D.read(D.description,raw.description) end
     end,
-    withdraw=function(key)
-        for host,lobby in pairs(lobbies) do
-            if lobby.key==key then clearLobby(host) end
-        end
-    end
+    withdraw=DyomCore.withdrawMission
 })
 
 local lastListRequest = setmetatable({},{__mode="k"})
 DyomGame.on("dyom:requestList", resourceRoot, function(explicit)
     if source ~= resourceRoot or not client or occupied(client) then return end
     local now = getTickCount()
-    local requestKind = explicit == "coop" and "coop" or "library"
+    local requestKind = explicit=="coop" and "coop" or explicit=="home" and "home" or "library"
     local recent = lastListRequest[client] or {}
-    if recent[requestKind] and now-recent[requestKind] < 350 then return end
+    if recent[requestKind] and (now-recent[requestKind])%4294967296 < 350 then return end
     recent[requestKind] = now
     lastListRequest[client] = recent
     local index,count,skipped,reason = refreshLibrary()
@@ -5460,15 +5516,6 @@ local function packageRequest(player)
     if lastPackageRequest[player] and (now-lastPackageRequest[player]) % 4294967296 < 400 then return false end
     lastPackageRequest[player] = now
     return true
-end
-
--- A guest invited to edit an unpublished draft needs its assets for that
--- session only. Selecting a library key by itself must not grant access.
-local function canReadAssets(p,info)
-    if not info or info.hiddenLegacy then return false end
-    if DyomLibrary.public(info) or info.author==accountOf(p) then return true end
-    local session=DyomDesign and DyomDesign.session(p)
-    return session and session.guest==p and info.author==accountOf(session.host)
 end
 
 do
@@ -5526,6 +5573,7 @@ DyomGame.on("dyom:missionPackageCover",resourceRoot,function(key)
     if source ~= resourceRoot or not p or occupied(p) or not validLibraryKey(key) then return end
     local info = loadIndex()[key]
     local cover = DyomLibrary.visible(info,accountOf(p)) and validLibraryKey(info.folder) and Packages.cover(info.folder)
+    coverKeys[p]=cover and key or nil
     Packages.grant(p,"cover",cover and {cover} or {})
     triggerClientEvent(p,"dyom:missionPackageCover",resourceRoot,key,cover and cover.token or false)
 end)
@@ -5582,6 +5630,7 @@ DyomGame.on("dyom:copyMissionPackage",resourceRoot,function(draft,request)
     local index,_,_,issue = refreshLibrary()
     if issue then return msg(p,issue) end
     local info = index[packageEditorKeys[p] or ""]
+    if info and not canReadAssets(p,info) then return msg(p,"Mission package unavailable.") end
     local folder = accountMissionFolder(author,mission.name)
     if folderTaken(folder) or findLibraryKey(index,folder) then
         return msg(p,"Choose a different name for the copy.")
@@ -5825,15 +5874,17 @@ function DyomCore.editorOpened(p) editorSessions[p] = true end
 -- the guest sees the same mission folder in the editor (to look at; only the host may change it)
 function DyomCore.shareEditing(host,guest)
     local key = packageEditorKeys[host]
-    packageEditorKeys[guest] = key
-    Packages.clear(guest,"editor")
+    DyomCore.clearEditing(guest)
     local info = key and loadIndex()[key]
-    if info and validLibraryKey(info.folder) then return key,info.folder end
+    if canReadAssets(host,info) and validLibraryKey(info.folder) then
+        packageEditorKeys[guest]=key
+        return key,info.folder
+    end
 end
 function DyomCore.sendEditingCatalog(p)
     local key = packageEditorKeys[p]
     local info = key and loadIndex()[key]
-    if info and validLibraryKey(info.folder) then sendPackageCatalog(p,key,Packages.catalog(info.folder)) end
+    if canReadAssets(p,info) and validLibraryKey(info.folder) then sendPackageCatalog(p,key,Packages.catalog(info.folder)) end
 end
 
 -- before a random mission is looked for: players invited but not answered yet hold it back
@@ -5941,8 +5992,8 @@ DyomGame.on("dyom:playSaved", resourceRoot, function(key)
     startMission(client,m,pays)
 end)
 
-function DyomCore.openMission(client,key)
-    local m, reason = loadMission(key,client)
+function DyomCore.openMission(client,key,shared)
+    local m, reason = loadMission(key,client,shared)
     if m then m.libraryKey=nil end
     if not m then return msg(client,reason or "Mission not found.") end
     if not isPedDead(client) then
@@ -5986,11 +6037,7 @@ DyomGame.on("dyom:delete", resourceRoot, function(key,origin)
         if previous then writeFile(path,previous) end
         return msg(p,"Could not update the mission library.")
     end
-    if packageEditorKeys[p] == key then
-        packageEditorKeys[p] = nil
-        Packages.clear(p,"editor")
-        triggerClientEvent(p,"dyom:missionPackageSaved",resourceRoot,false,false)
-    end
+    DyomCore.withdrawMission(key,info)
     msg(p, "Deleted '" .. tostring(info.name) .. "'.")
     sendList(p,nil,origin=="home" and "dyom:homeList" or nil)
 end)

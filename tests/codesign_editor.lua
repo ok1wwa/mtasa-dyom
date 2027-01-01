@@ -29,7 +29,8 @@ DyomLayout = {actors=1,vehicles=2,pickups=3,objects=4,objectives=5,player=6,sett
 DyomObjectsEditor = {rows=function() return {} end,commit=noop,dirty=noop}
 DyomPicker,DyomMissionPackageEditor,DyomAssetPreview = {isOpen=noop},{isOpen=noop},{isOpen=noop}
 DyomPlayerPreview,DyomMissionModels,DyomTools = {},{},{}
-DyomHome = {inMenu=noop,legacyOpen=noop,loggedIn=function() return true end}
+local reviewing=false
+DyomHome = {inMenu=noop,legacyOpen=noop,reviewing=function() return reviewing end,loggedIn=function() return true end}
 DyomDrafts = {request=function() return 1 end,confirm=noop}
 function guiGetVisible() return visible end
 local m = {name="M",objectives={{type="message"},{type="message"}},peds={{name="A",spawn=2,hide=0}},vehicles={},pickups={},player={skin=0}}
@@ -45,6 +46,13 @@ return editor,removeRows,record,history,saveMission,setTool
 ]]))(m)
 local S = DyomEditorApi.shared
 visible = true
+
+reviewing=true
+DyomEditorApi.reviewOverlay(true)
+assert(not visible and DyomLayout.blocked() and not save())
+reviewing=false
+DyomEditorApi.reviewOverlay(false)
+assert(visible and not DyomLayout.blocked())
 
 -- alone: nothing is different
 assert(remove("objectives",{1}) and m.peds[1].spawn == 1)

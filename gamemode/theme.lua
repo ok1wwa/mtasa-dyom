@@ -87,7 +87,10 @@ local function surface(mat,x,y,w,h,tint)
 end
 
 function ui.box(style,x,y,w,h)
-    if ui.classic() then return end
+    if ui.classic() then
+        if style=="window" then surface(nil,x,y,w,h,classicColors.box) end
+        return
+    end
     local v=palette[style]
     local a,b=math.ceil(w*scale),math.ceil(h*scale)
     local key=style..a.."x"..b

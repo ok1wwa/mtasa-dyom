@@ -25,6 +25,9 @@ end
 events["dyom:requestList"]("home")
 assert(#received==3 and received[1].key=="actual" and received[2].key=="package" and received[3].key=="saved")
 assert(received[1].canDelete and not received[2].canDelete and not received[3].canDelete)
+received=nil
+events["dyom:requestList"]()
+assert(received and #received==3,"the home request must not suppress the editor list")
 files["mission_library_v2.json"]="current"
 files["mission_library_v2.json.recovery"]="current"
 events["dyom:requestList"]("coop")

@@ -113,6 +113,12 @@ assert(L.truncate("zażółć",3)=="za" and L.truncate("zażółć",4)=="zaż")
 local key="mission_library_v2.json"
 local read=function(path) return files[path] end
 assert(L.save({a={name="Łódź",author="me",managed=true}}))
+for _,bad in ipairs({{reviews="none"},{reviews={{author="me",rating=9,text=""}}},{tags=1},{publishedAt="yesterday"}}) do
+    bad.name,bad.author="Łódź","me"
+    local damaged=toJSON({a=bad})
+    files[key]=damaged
+    assert(L.load(read).a.managed and files[key..".damaged"]==damaged)
+end
 files[key]="torn"
 assert(L.load(read).a.managed and files[key..".damaged"]=="torn")
 files[key],files[key..".recovery"]="broken","broken"

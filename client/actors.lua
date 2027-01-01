@@ -853,6 +853,14 @@ setTimer(function()
     local frame={now=getTickCount(),jobs={},active={},load={},npc={},candidates={},moving={},living={},reloading={}}
     local peds = getElementsByType("ped",resourceRoot,true)
     local interior,dimension = getElementInterior(localPlayer),getElementDimension(localPlayer)
+    -- The local player's weapon is checked each frame. Also watch the
+    -- streamed co-op partners and the AI passengers synced by their games.
+    if DyomWeaponVariants then
+        if lead~=localPlayer and isElement(lead) then DyomWeaponVariants.trackRifle(lead) end
+        for _,partner in ipairs(partners) do
+            if partner~=localPlayer and isElement(partner) then DyomWeaponVariants.trackRifle(partner) end
+        end
+    end
     local activeDrivers = {}
     local distantEscorts = {}
     cycle=cycle+1
@@ -919,7 +927,6 @@ setTimer(function()
                 end
             end
             setPedDoingGangDriveby(ped,target~=nil)
-            if target and DyomWeaponVariants then DyomWeaponVariants.trackRifle(ped) end
             if target then
                 local tx,ty,tz=getElementPosition(target)
                 local matrix=getElementMatrix(vehicle)
@@ -938,6 +945,7 @@ setTimer(function()
                 setPedControlState(ped,"vehicle_look_right",false)
             end
         end
+        if vehicle and group and DyomWeaponVariants then DyomWeaponVariants.trackRifle(ped) end
         -- driver AI: follow / ram the player (from the actor property or a Sequence task)
         local chasing = false
         if vehicle and group and isElementSyncer(ped) and not isPedDead(ped) and getVehicleOccupant(vehicle,0) == ped then

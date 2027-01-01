@@ -273,6 +273,13 @@ assert(not next(hidden) and not next(allocated) and held[guest].deleted)
 print("Concurrent held variants, switching, isolated fallback and cleanup passed.")
 
 function isPedDoingGangDriveby(ped) return ped.driveby end
+local passenger={weapon=30,driveby=true}
+DyomWeaponVariants.trackRifle(passenger)
+events.onClientPedsProcessed()
+assert(held[passenger].model==355 and hidden[passenger])
+passenger.out=true
+events.onClientPedsProcessed()
+assert(not hidden[passenger] and held[passenger].deleted)
 localPlayer={weapon=30,driveby=true}
 events.onClientPedsProcessed()
 assert(held[localPlayer].model==355 and hidden[localPlayer] and held[localPlayer].alpha==255)
