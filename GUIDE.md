@@ -180,6 +180,17 @@ Actors, vehicles, pick-ups, objectives, starting points, waypoints and objects a
 
 You can still walk with W A S D and look around with the mouse while placing. With objects, W A S D fly the camera, **T** puts the object on the ground and **G** makes it follow the crosshair.
 
+**Objects/Effects → Add Object → Object By ID** takes any GTA object ID (321–19999), for objects that are not in the lists. Press **Space**, type the ID and press **Enter**.
+
+## Objectives on the minimap
+
+- A checkpoint is on the minimap even when its marker is invisible. Turn off **Show on minimap** in its options to hide it completely. Invisible checkpoints saved before this option stay hidden.
+- When an objective is inside a building, a player outside sees the closest entrance. Inside, they see the objective.
+
+## Player routes in interiors
+
+The first point decides which interior a **Player route** or a walk of the player's sequence is in. Go to the interior (**Browse interiors**, or **Go to objective** on a Teleport player), then place the points. To move a route to another interior, remove its points with **Backspace** and start there. Put a Teleport player or a doorway before it in the mission, so that the player is inside when it starts.
+
 ## Choosing animations in the classic style
 
 Open **Animation** in an actor's form, an action queue step or a step of the player's sequence. The animation under the cursor plays at once on the actor. If you can't see him, or he sits in a vehicle, a double with the same skin shows it beside you and disappears afterwards. **Space** chooses the animation, **F** goes back without changing it.

@@ -123,6 +123,31 @@ function E.anchor(id)
     return objects[id]
 end
 
+local blipLimit = math.huge
+local function previewBlip(obj,el,interior,dimension)
+    local blip = createBlip(obj.x, obj.y, obj.z, 0, 2, 255, 165, 60, 255, 2, 65535)
+    if blip then
+        setElementInterior(blip, interior)
+        setElementDimension(blip, dimension)
+        if el then attachElements(blip,el) end
+    end
+    return blip
+end
+
+-- The map takes a limited number of blips (client/editor.lua): only the first objects get one.
+function E.limitBlips(count)
+    if count == blipLimit then return end
+    blipLimit = count
+    for i,entry in pairs(previewObjs) do
+        if i > count then
+            if isElement(entry.blip) then destroyElement(entry.blip) end
+            entry.blip = nil
+        elseif not entry.blip and isElement(entry.el) then
+            entry.blip = previewBlip(objects[i],entry.el,getElementInterior(entry.el),getElementDimension(entry.el))
+        end
+    end
+end
+
 local function rebuildObjectPreviews()
     clearObjectPreviews()
     if not previewsAllowed() or (dyomCarrecBusy and dyomCarrecBusy()) then return end
@@ -144,14 +169,9 @@ local function rebuildObjectPreviews()
                 setObjectScale(el, obj.scale or 1.0)
                 setElementFrozen(el, true)
                 previewCollisions(el,obj)
-                setElementDoubleSided(el, obj.doublesided == true)
+                setElementDoubleSided(el, obj.doublesided ~= false)
             end
-            local blip = createBlip(obj.x, obj.y, obj.z, 0, 2, 255, 165, 60, 255, 2, 65535)
-            if blip then
-                setElementInterior(blip, intId)
-                setElementDimension(blip, dim)
-                if el then attachElements(blip,el) end
-            end
+            local blip = i <= blipLimit and previewBlip(obj,el,intId,dim) or nil
             local arrow=obj.arrow and DyomEditorWorkflow.previewArrow("objects",el,obj)
             previewObjs[i] = { el = el, blip = blip, arrow = arrow }
             if (obj.car or 0)>0 then previewAttachment(previewObjs[i],obj) end
@@ -180,6 +200,24 @@ local function fillPlacedList(keepSel)
     else L.restoreRows(objectsPage) end
 end
 
+-- An ID in range can still belong to a vehicle, or to nothing.
+function E.modelExists(model)
+    local test = createObject(model,0,0,-1000)
+    if test then destroyElement(test) end
+    return test and true or false
+end
+
+-- the catalogue's name, or GTA's own
+function E.modelName(model)
+    local known = O.CATALOG_BY_MODEL[model]
+    return known and known.name or engineGetModelNameFromID and engineGetModelNameFromID(model) or nil
+end
+
+function E.modelBreaks(model)
+    local known = O.CATALOG_BY_MODEL[model]
+    return known and known.breakable == true or false
+end
+
 -- Validate and serialize a candidate before publishing any change to the
 -- live array, the saved mission field or the undo stack.
 local function saveObject(index,raw)
@@ -189,9 +227,7 @@ local function saveObject(index,raw)
     local saved=objects[index]
     if saved and saved.model~=obj.model then
         -- An in-range ID can still refer to a vehicle or a missing model.
-        local test=createObject(obj.model,0,0,-1000)
-        if not test then return false,"Choose a model that can be placed as an object." end
-        destroyElement(test)
+        if not E.modelExists(obj.model) then return false,"Choose a model that can be placed as an object." end
     end
     if obj.car > 0 then
         local car=liveMission.vehicles[obj.car]
@@ -350,7 +386,7 @@ local function updateGhostTransform(s)
     setElementPosition(s.ghost, s.obj.x, s.obj.y, s.obj.z)
     setElementRotation(s.ghost, s.obj.rx, s.obj.ry, s.obj.rz)
     setObjectScale(s.ghost, s.obj.scale)
-    setElementDoubleSided(s.ghost, s.obj.doublesided == true)
+    setElementDoubleSided(s.ghost, s.obj.doublesided ~= false)
 end
 
 local function finishMapEditor(saveChanges)
@@ -432,7 +468,7 @@ local function startMapEditor(spec, editIndex, camera)
     setObjectScale(ghost, obj.scale)
     setElementCollisionsEnabled(ghost, false)
     setElementFrozen(ghost, true)
-    setElementDoubleSided(ghost, obj.doublesided == true)
+    setElementDoubleSided(ghost, obj.doublesided ~= false)
     setElementAlpha(ghost, 215)
 
     if not editIndex then
@@ -1284,7 +1320,7 @@ local function buildObjectsTab()
                 if getElementModel(entry.el)~=item.model then setElementModel(entry.el,item.model) end
                 setObjectScale(entry.el,item.scale or 1)
                 previewCollisions(entry.el,item)
-                setElementDoubleSided(entry.el,item.doublesided==true)
+                setElementDoubleSided(entry.el,item.doublesided ~= false)
                 previewAttachment(entry,item)
             end
         end,

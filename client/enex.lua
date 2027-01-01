@@ -36,6 +36,46 @@ local function clearFade()
 end
 addEventHandler("onClientResourceStop",resourceRoot,clearFade)
 
+-- Some doorways store the floor Z, others the player origin. Wait for the
+-- destination collision and lift only a player still sunk at the landing.
+local landing
+-- Until that collision is there, a movement key held through the doorway walks the player out of the room or
+-- down through its floor. Keep them on the landing spot; the position is held instead of freezing the player,
+-- so a cutscene or the server can freeze and release them meanwhile.
+local hold
+local HOLD_LIMIT,HOLD_SETTLED=2500,200   -- ms: at most / once the floor is there
+function dyomDoorHold() return hold~=nil end
+addEvent("dyom:doorLanding",true)
+addEventHandler("dyom:doorLanding",resourceRoot,function(x,y,z,int,dim)
+    landing={x=x,y=y,z=z,int=int,dim=dim,tick=getTickCount()}
+    hold={x=x,y=y,z=z,int=int,dim=dim,tick=landing.tick}
+end)
+local function keepAtDoor()
+    local now=getTickCount()
+    if (now-hold.tick)%4294967296>HOLD_LIMIT or isPedDead(localPlayer) or isPedInVehicle(localPlayer) then
+        hold=nil
+        return
+    end
+    local px,py,pz=getElementPosition(localPlayer)
+    if getElementDimension(localPlayer)~=hold.dim or getElementInterior(localPlayer)~=hold.int
+        or (px-hold.x)^2+(py-hold.y)^2>9 or math.abs(pz-hold.z)>4 then
+        -- not there yet, or something else has moved the player since
+        if hold.arrived then hold=nil end
+        return
+    end
+    hold.arrived=true
+    local floor=processLineOfSight(hold.x,hold.y,hold.z+1.25,hold.x,hold.y,hold.z-4,true,false,false,true,false)
+    hold.since=floor and (hold.since or now) or nil
+    if hold.since and (now-hold.since)%4294967296>=HOLD_SETTLED then
+        hold=nil
+        return
+    end
+    local sinking=not floor and pz<hold.z-0.02
+    if sinking or (px-hold.x)^2+(py-hold.y)^2>0.0004 then
+        setElementPosition(localPlayer,hold.x,hold.y,sinking and hold.z or pz,false)
+        setElementVelocity(localPlayer,0,0,0)
+    end
+end
 -- Animate every streamed doorway from its resting height. Only ground
 -- alignment and interaction need the player to be nearby.
 addEventHandler("onClientPreRender",root,function(dt)
@@ -56,6 +96,7 @@ addEventHandler("onClientPreRender",root,function(dt)
             end
         end
     end
+    if hold then keepAtDoor() end
     if not next(arrows) then return end
     local offset=0.08*math.sin(getTickCount()*2*math.pi/2400)
     for m,base in pairs(arrows) do
@@ -64,16 +105,9 @@ addEventHandler("onClientPreRender",root,function(dt)
     end
 end)
 
--- Some doorways store the floor Z, others the player origin. Wait for the
--- destination collision and lift only a player still sunk at the landing.
-local landing
-addEvent("dyom:doorLanding",true)
-addEventHandler("dyom:doorLanding",resourceRoot,function(x,y,z,int,dim)
-    landing={x=x,y=y,z=z,int=int,dim=dim,tick=getTickCount()}
-end)
 addEventHandler("dyom:ended",resourceRoot,function()
     clearFade()
-    landing,current=nil,nil
+    landing,hold,current=nil,nil,nil
     for m,base in pairs(arrows) do resetArrow(m,base) end
 end)
 

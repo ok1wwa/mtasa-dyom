@@ -271,6 +271,8 @@ D.actorActionFields = {
     group={c("group","New group","enemy1",D.groups),stepObjective,
         f("seconds","Delay after that (seconds)",0,0,3600)},
 }
+-- The interior a walk of the player was laid out in (-1 = the one of the mission start, like older missions).
+local routeInterior = {key="pathInterior",label="Route interior",default=-1,min=-1,max=255,hidden=true}
 -- The player's sequence (Player tab): every step is tied to an objective and plays once that objective
 -- has begun; steps tied to the same objective follow one another.
 D.playerActionKinds = {animation=true,move=true,jump=true}
@@ -278,7 +280,7 @@ do
     local at = n("objective","Play at objective",1,1,100)
     D.playerActionFields = {
         animation=fields(anim,{f("seconds","Duration (seconds)",4,0.2,300),b("loop","Loop animation"),at}),
-        move={c("speed","Movement speed","walk",patrolSpeeds),n("timeout","Timeout (seconds, 0 = off)",30,0,300),at},
+        move={c("speed","Movement speed","walk",patrolSpeeds),n("timeout","Timeout (seconds, 0 = off)",30,0,300),at,routeInterior},
         jump={b("forward","Jump forward",true),at},
     }
 end
@@ -620,6 +622,7 @@ local extra = {
     keyInput={c("inputMode","Input mode","Press key",{"Press key","Type letters"}),inputKey,
         t("inputLetters","Letters (A-Z, 1-16)","DYOM",16),b("showLetters","Show letters on HUD",true)},
     checkpoint=fields(size,interior,{c("marker","Marker","cylinder",{"cylinder","corona","checkpoint","invisible"}),
+        b("blip","Show on minimap",true),
         b("inVehicle","Require driver in a vehicle"), b("saveRetryPoint","Set respawn on completion"),retryName},pickupIds),
     collect=fields({n("model","Object model ID",1274,300,19999),n("weapon","Weapon (0 = object)",0,0,46),
         n("ammo","Ammo",500,1,9999)},interior),
@@ -638,7 +641,7 @@ local extra = {
     playerDialogue=timed,
     playerRoute=fields({c("speed","Movement","walk",{"walk","run","sprint","crouch"}),
         b("lockPlayer","Lock player controls while walking",true),n("timeout","Timeout (seconds, 0 = none)",60,0,300),
-        b("waitForRoute","Finish the route before a following cutscene",false),
+        b("waitForRoute","Finish the route before a following cutscene",false),routeInterior,
         t("path","Route waypoints","",450)}),
     pager=fields({c("pagerSkin","Pager skin","Beeper 220",{"Beeper 220","Blue","Sumo Wordman"})},timed),
     phoneCall=fields({t("caller","Caller name","",30)},timed,{b("phoneLock","Lock player during call",false)}),

@@ -178,7 +178,8 @@ local function entityText(kind)
             item("Pick-ups", "weapons, health, armour, bribes, the jetpack or any object. Weapons are taken with TAB "
                 .. "so a fight does not swap your gun."),
             item("Respawn", "a pick-up can come back after a set number of seconds."),
-            item("Objects", "any GTA object, with collisions, frozen or loose, and breakable with a health bar."),
+            item("Objects", "any GTA object, from the lists or by its model ID, with collisions, frozen or loose. "
+                .. "Breakable objects can have a health bar."),
             item("Moving objects", "gates, doors and lifts open while a player is near; route objects move along "
                 .. "their points."),
             item("Effects and sounds", "fire, smoke, explosions and other effects, and sounds that play at a spot."),

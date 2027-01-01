@@ -280,8 +280,22 @@ local function exercise(width,height,lang)
     home()
     assert(not returns and not sent["dyom:stop"])
     assert(cursor and not chat and mode=="no_binds" and edits[2].masked and not edits[3].visible)
-    emit("onClientKey","tab",true)
-    assert(focused==edits[2])
+    -- Tab: after the key event MTA's GUI moves the focus too (CGUITabList::SelectNext), then comes the next frame
+    local function tab(back)
+        getKeyState=function(key) return back and key=="lshift" or false end
+        emit("onClientKey","tab",true)
+        for i=1,3 do
+            if focused==edits[i] then
+                local follower=edits[i%3+1]
+                if follower.visible~=false then guiFocus(follower) end
+                break
+            end
+        end
+        draw()
+        getKeyState=no
+        for i=1,3 do if focused==edits[i] then return i end end
+    end
+    assert(tab()==2 and tab()==1 and tab()==2)
     local function distance(a,b)
         return math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2)
     end
@@ -340,6 +354,9 @@ local function exercise(width,height,lang)
     click("Back","Wróć")
     assert(not edits[3].visible)
     click("Create an account","Utwórz konto na tym serwerze")
+    guiFocus(edits[1])
+    assert(tab()==2 and tab()==3 and tab()==1,"each Tab goes one box further")
+    assert(tab(true)==3 and tab(true)==2 and tab(true)==1)
     edits[1].text,edits[2].text="Karo","dummy-test"
     edits[2].onClientGUIAccepted()
     assert(not sent["dyom:account"])
@@ -350,6 +367,16 @@ local function exercise(width,height,lang)
     emit("dyom:screen","menu","Karo","Local",22003,{host="Host",remaining=600000})
     assert(edits[2].destroyed and not chat and blocked and cursor and mode=="no_binds_when_editing")
     centered(lang=="pl" and "Wróć · Host · 10:00" or "Rejoin · Host · 10:00",lang=="pl" and "Wyloguj się" or "Log out")
+    do  -- the help window lies over the menu: nothing under it lights up until it is closed
+        local item=assert(text[lang=="pl" and "Ustawienia" or "Settings"])
+        local before=hovers
+        mouseX,mouseY=item.x/width,item.y/height
+        DyomHelp={isOpen=function() return true end}
+        draw(); draw(); assert(hovers==before)
+        DyomHelp=nil
+        draw(); draw(); assert(hovers==before+1)
+        mouseX,mouseY=nil,nil
+    end
     click("Settings","Ustawienia")
     draw()
     assert(DyomHome.inMenu() and DyomHome.settingsOpen() and camera and cursor and not chat)

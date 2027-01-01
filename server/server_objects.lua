@@ -274,7 +274,7 @@ local function spawnObjectEntry(s, id, spec, noMove)
     setElementDimension(el, s.dim)
     setObjectScale(el, spec.scale or 1.0)
     setElementCollisionsEnabled(el, spec.collisions ~= false)
-    setElementDoubleSided(el, spec.doublesided == true)
+    setElementDoubleSided(el, spec.doublesided ~= false)
     setElementFrozen(el, spec.frozen ~= false)
 
     local entry = {
@@ -499,7 +499,7 @@ local function beginObjectObjective(s, idx, o)
     }
     local rgb = (D and D.arrowColors and D.arrowColors[o.markerColor]) or defaultColors[o.type] or { 255, 215, 65 }
 
-    local blip = createBlipAttachedTo(el, 0, 2, rgb[1], rgb[2], rgb[3], 255, 0, 99999)
+    local blip = createBlipAttachedTo(el, 0, 2, rgb[1], rgb[2], rgb[3], 255, 0, 16383)
     if blip then
         setElementInterior(blip, getElementInterior(el))
         setElementDimension(blip, s.dim)

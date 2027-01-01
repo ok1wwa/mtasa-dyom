@@ -12,6 +12,7 @@ local selected=1
 local page,server,sessionName,slot
 local choosingKey,settingsMessage,invitation,capturedHome
 local fields,buttons,focus = {},{},1
+local tabTo   -- the login box Tab goes to on the next frame
 local canRegister,registering,remember,reveal,busy,notice,preferences,input
 local lang = cfg.language=="auto" and getLocalization().code:sub(1,2):lower() or cfg.language
 local function tr(en,pl) return lang=="pl" and pl or en end
@@ -91,8 +92,17 @@ addEventHandler("onClientKey",root,function(key,down)
     if not down or page~="login" or key~="tab" or isMTAWindowActive() then return end
     cancelEvent()
     local step=(getKeyState("lshift") or getKeyState("rshift")) and -1 or 1
-    focus=(focus-1+step)%(registering and 3 or 2)+1
-    guiFocus(fields[focus])
+    tabTo=((tabTo or focus)-1+step)%(registering and 3 or 2)+1
+end)
+-- MTA's own Tab moves on from the focused box right after the key event, cancelled or not. Focusing at once made
+-- every press skip a box, so the choice is made on the next frame.
+addEventHandler("onClientRender",root,function()
+    if not tabTo then return end
+    local target=tabTo
+    tabTo=nil
+    if page~="login" or not isElement(fields[target]) then return end
+    focus=target
+    guiFocus(fields[target])
 end)
 
 local function clearFields()

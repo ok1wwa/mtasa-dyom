@@ -44,6 +44,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Classic style: the animation under the cursor plays at once in the animation lists, on the actor being edited. If he is out of sight, in a vehicle or behind the menu, a double with the same skin shows it beside you. The chosen animation keeps playing on the actor, and Cancel brings the old one back. The list opens at the chosen animation. Works for actors, their action queue and the player's sequence.
 - Everybody in the editor shares one world: designers see each other, but not what the others build, and cannot push or hurt each other. Settings > Private world or /dyomworld gives a world of one's own. The traffic preview moves to a private world while it is on.
 - Design together: two players build one mission in a world of their own. Choose a mission or New mission in Co-op, invite a player and click Design together. Whoever opens a page (objectives, actors, vehicles, pick-ups, objects, or player and settings) works on it; the other one reads who is designing it and can use the other pages until it is free. Changes appear in the other editor at once. Undo takes back one's own changes only. The host is the author, and the guest's Ctrl+S asks the host's game to save.
+- Classic style: Add Object has "Object By ID". Type any GTA object ID (321-19999) to place objects that are not in the lists; an ID that is not an object is refused.
+- Checkpoint: "Show on minimap". An invisible marker used to be left off the minimap as well; the two are now separate. Missions saved before keep their invisible markers off the minimap.
+- An objective inside a building: a player who is outside sees the closest entrance on the minimap, because interiors lie at unrelated places on the map. Inside, the objective itself is shown. Editor and Legacy missions.
+- Objects are double-sided by default, in the editor and in Legacy missions, also those saved before. Double-sided rendering can be switched off for an object.
 
 ### Fixed
 
@@ -72,6 +76,11 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Player sequence: the waypoints of its walks are drawn in the world in the editor (labelled "Player · Step n"), like the actors' sequence steps, and counted in the mission statistics.
 - Classic style: after loading a mission, restoring a draft or Undo, Edit Actor and the other actions said "Not available right now." because nothing was selected. They now ask which one you mean (or take the only one there is), for actors, cars, pick-ups, objects and objectives. An empty list says so.
 - Glue position (actors, Glue player to vehicle, mounted gunner), both editor styles: the character moves live with the gizmo. Before, only the marker moved. The player is shown as a double with the mission's skin, clothes and animation, which is gone when the tool closes. The gizmo has coloured X / Y / Z axes, holding the left mouse button drags the character over the vehicle, the vehicle keeps its paint and parts, and Space also saves in the classic style. Glued actors also stand on their vehicle in the editor.
+- Player route and the walks of the player's sequence can be placed in interiors. They only took points in the interior of the mission start; now the first point decides, so a route can follow a teleport or a doorway. The interior is saved with the route.
+- Doorways and teleports into another interior hold the player on the spot until the floor has loaded (at most 2.5 s). A movement key held through the door could walk them out of the room or through its floor. A player route that starts there waits as well.
+- Editor map: GTA draws 175 blips at most and dropped the mission start and the newest items first. The start and the objectives now always have their blip, above the others; objects give theirs up first.
+- Sign-in and registration: Tab goes to the next box. It skipped one, because MTA's own GUI moved on as well. Shift + Tab goes back.
+- While the F9 help window is open, the menu under it no longer lights up or reacts to the keyboard.
 
 ### Tests
 
@@ -92,6 +101,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - classic_animation: the actor, the double, restoring and rebuilt actors; classic_menu and editor_actor_copy cover the lists and the actor form.
 - glue_editor: live movement, dragging, tilt, saving and cleaning up in both styles; objective_cancel covers the player's double.
 - codesign: the real accounts, lobby and design server with two players: worlds, the queue, renumbering, changes at the same moment, undo, saving, leaving and 400 random steps. codesign_editor: the editor's hooks and the co-op menu; classic_menu and editor_layout cover the blocked page.
+- minimap_blips: invisible markers, building entrances for two players, and the interior saved with a player's walk. door_landing: a held key at a doorway. classic_placement: routes in interiors. classic_menu: Object By ID. gamemode_menu: Tab as MTA's GUI handles it, and the menu under the help window. object_editing: double-sided objects.
 
 ## 0.9.8 - Legacy vehicles and mission fixes
 

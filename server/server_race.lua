@@ -92,9 +92,9 @@ DyomObjectiveKinds.race = function(s,o,p,cur)
             else setMarkerIcon(marker,"finish") end
             markers[#markers+1] = marker
         end
-        markers[#markers+1] = cur(createBlip(point[1],point[2],point[3],0,3,230,40,40,255,0,99999,p),interior)
+        markers[#markers+1] = cur(createBlip(point[1],point[2],point[3],0,3,230,40,40,255,0,16383,p),interior)
         if following then
-            markers[#markers+1] = cur(createBlip(following[1],following[2],following[3],0,1,230,40,40,170,0,99999,p),interior)
+            markers[#markers+1] = cur(createBlip(following[1],following[2],following[3],0,1,230,40,40,170,0,16383,p),interior)
         end
     end
 

@@ -46,6 +46,13 @@ local raw=assert(O.encode({obj}))
 local row=O.decode(raw)[1]
 assert(row.name==string.rep("x",39),"A UTF-8 code point was split")
 assert(not O.encode({obj,{model=1},obj}),"Object IDs cannot shift on invalid input")
+-- double-sided by default, also in missions saved before; switched off, it stays off
+assert(row.doublesided and O.defaultObject(1225,0,0,0).doublesided)
+obj.doublesided=false
+local single=assert(O.encode({obj})); assert(not O.decode(single)[1].doublesided)
+obj.doublesided=true
+local fields={}; for value in (raw:sub(5)..","):gmatch("([^,]*),") do fields[#fields+1]=value end
+fields[12]="20"; assert(O.decode("mo1|"..table.concat(fields,","))[1].doublesided)
 local excess={}
 for i=1,O.MAX_OBJECTS+1 do excess[i]=obj end
 assert(not O.encode(excess))

@@ -98,7 +98,8 @@ DyomMissionPackageEditor = {isOpen=function() return false end,open=function() r
 DyomObjects = {CATEGORIES={"Original DYOM","All other objects"},CATEGORY_ORIGINAL="Original DYOM"}
 local placedObject
 DyomObjectsEditor = {catalogue=function() return {{model=1225,name="1. barrel",cat="Original DYOM",breakable=true}} end,
-    placeNew=function(...) placedObject = {...} end,move=noop}
+    placeNew=function(...) placedObject = {...} end,move=noop,modelExists=function(id) return id ~= 400 end,
+    modelName=function(id) return id == 3026 and "jet_baggage" or nil end,modelBreaks=function() return false end}
 
 -- the editor's side
 local M = {name="Test",description="",weather=0,hour=12,timerMode="off",timerSeconds=600,reward=0,
@@ -262,6 +263,25 @@ assert(has("Checkpoint") or has("Go to checkpoint") or has("checkpoint"))
 key("space"); assert(lastCall() == "addObjective" and calls[#calls][3] == true)
 assert(has("Objectives") and has("Add Objective"),"back on the Objectives page after adding")
 key("f")
+
+-- any object by its model ID
+do
+    local function typeId(text)
+        select("Object By ID"); key("space")
+        for digit in text:gmatch(".") do emit("onClientCharacter",digit) end
+        key("enter")
+    end
+    Menu.reset(); now=now+300
+    choose("Objects"); choose("Add Object")
+    assert(has("Object By ID: off"))
+    typeId("400"); choose("Place Object")
+    assert(not placedObject and has("No object has the ID 400."))
+    typeId("3026"); assert(has("Object By ID: 3026 (jet_baggage)") and has("Object: by ID"))
+    choose("Place Object")
+    assert(placedObject and placedObject[1]=="object" and placedObject[2]==3026 and placedObject[6]=="jet_baggage" and placedObject[5]==false)
+    choose("Add Object"); select("Object:"); key("arrow_r"); assert(has("Object By ID: off"),"choosing from the list again")
+    placedObject=nil; Menu.reset(); now=now+300
+end
 
 -- "Design together": the menu says who is where, and a page the other player works on waits
 do

@@ -61,6 +61,8 @@ end
 function ui.begin(targets)
     buttons=targets
     local x,y=getCursorPosition()
+    -- the help window lies over the menu: what is under it does not react to the cursor
+    if DyomHelp and DyomHelp.isOpen() then x,y=nil,nil end
     mx,my=x and x*sw/scale,y and y*sh/scale
 end
 

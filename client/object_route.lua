@@ -95,6 +95,7 @@ local function ensureGhost()
         end
     else
         el = createObject(obj.model,obj.x,obj.y,obj.z)
+        if el then setElementDoubleSided(el,obj.doublesided ~= false) end
     end
     if not isElement(el) then return end
     setElementAlpha(el,130)

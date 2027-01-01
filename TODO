@@ -1,12 +1,12 @@
-- [ ] F1 — zablokować podświetlanie menu pod panelem pomocy.
+- [x] F1 — zablokować podświetlanie menu pod panelem pomocy.
   Przy pierwszej wizycie poruszanie kursorem nad pomocą podświetla elementy
   menu pod spodem. Menu powinno reagować dopiero po zamknięciu pomocy.
 
-- [ ] Rejestracja — poprawić kolejność przechodzenia między polami.
+- [x] Rejestracja — poprawić kolejność przechodzenia między polami.
   Każde naciśnięcie Tab powinno przenosić kursor do kolejnego pola
   zgodnie z kolejnością pól na ekranie.
 
-- [ ] Interiory — zapobiec utknięciu gracza przy drzwiach.
+- [x] Interiory — zapobiec utknięciu gracza przy drzwiach.
   Tuż po wejściu, zanim załadują się kolizje, gracz może przejść przez
   drzwi i utknąć. Sprawdzić wejście i wyjście przy przytrzymanym klawiszu
   ruchu. Rozważyć unieruchomienie gracza do czasu załadowania kolizji.
@@ -31,14 +31,14 @@
   - [x] Sequence z Actors
   - [x] Animation z Actors
 
-- [ ] Checkpointy (Legacy i edytor) — sprawdzić, czy znacznik czasami
+- [x] Checkpointy (Legacy i edytor) — sprawdzić, czy znacznik czasami
   nie pojawia się na minimapie.
 
-- [ ] Obiekty (Legacy i edytor) — domyślnie renderować dwustronnie
+- [x] Obiekty (Legacy i edytor) — domyślnie renderować dwustronnie
   (double sided).
 
-- [ ] Player route — trasy gracza nie da się ustawić w interiorze,
+- [x] Player route — trasy gracza nie da się ustawić w interiorze,
   nawet po użyciu celu Teleport player. Działa tylko w otwartym świecie.
 
-- [ ] Menu klasyczne — dodać wybór obiektu po ID modelu, aby gracze
+- [x] Menu klasyczne — dodać wybór obiektu po ID modelu, aby gracze
   mieli dostęp także do obiektów spoza listy.

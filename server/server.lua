@@ -356,7 +356,7 @@ local function cleanMission(m,legacyLimits)
     c.player = {
         skin = validPed[skin] and skin or 0,
         weapon = weaponAllowed(pw) and pw or 0,
-        ammo = clamp(int(pl.ammo, 100, 99999), 0, 99999),
+        ammo = clamp(int(pl.ammo, 100, 16383), 0, 16383),
         health = clamp(int(pl.health, 100, 200), 1, 200),
     }
     if pl.customWeapon then
@@ -504,6 +504,8 @@ local function cleanMission(m,legacyLimits)
         local ok, err = D.apply(widened(D.objective(o.type),legacyLimits),o,row)
         if not ok then return nil,("Objective #%d. %s"):format(i,err) end
         row.timeLimit = row.timeLimit or 0
+        -- before "Show on minimap", an invisible marker was left off the minimap too
+        if row.blip and o.blip == nil and o.marker == "invisible" then row.blip = false end
         if row.type == "teleport" and o.customModel then
             row.customModel = D.assetName(o.customModel)
             if not row.customModel then return nil,("Objective #%d. Invalid player skin."):format(i) end
@@ -2794,7 +2796,7 @@ end
 local function placeItemDrop(s,item)
     local pos = item.position
     local object = track(s,s.all,createObject(item.model,pos.x,pos.y,pos.z),pos.interior)
-    local blip = track(s,s.all,createBlip(pos.x,pos.y,pos.z,0,2,70,220,255,255,0,99999,s.player),pos.interior)
+    local blip = track(s,s.all,createBlip(pos.x,pos.y,pos.z,0,2,70,220,255,255,0,16383,s.player),pos.interior)
     if isElement(object) then
         setElementFrozen(object,true)
         setElementCollisionsEnabled(object,false)
@@ -2967,22 +2969,27 @@ function beginObjective(s)
         local blip
         if getElementType(el) == "colshape" then
             local x,y,z = getElementPosition(el)
-            blip = createBlip(x,y,z,0,2,r,g,b,255,0,99999,p)
+            blip = createBlip(x,y,z,0,2,r,g,b,255,0,16383,p)
         else
-            blip = createBlipAttachedTo(el,0,2,r,g,b,255,0,99999,p)
+            blip = createBlipAttachedTo(el,0,2,r,g,b,255,0,16383,p)
         end
         blip = cur(blip,getElementInterior(el))
+        -- pick-ups decide for themselves who sees their pointers
+        if getElementType(el) ~= "colshape" and getElementType(el) ~= "pickup" and DyomEnex then DyomEnex.guide(s,blip) end
         return blip,arrow(s,s.cur,el,height,r,g,b,size)
     end
     local function destination(point)
         local o=point or o
         local legacy = m.legacyInfo
-        local hidden = legacy and legacy.noBlip and legacy.noBlip[s.idx]
+        local hidden = legacy and legacy.noBlip and legacy.noBlip[s.idx] or not legacy and o.blip == false
+        local function pointer(r,g,b)
+            local blip = cur(createBlip(o.x,o.y,o.z,0,2,r,g,b,255,0,16383,p),o.interior)
+            if DyomEnex then DyomEnex.guide(s,blip) end
+            return blip
+        end
         if o.marker == "invisible" then
-            if legacy and not hidden then
-                return cur(createBlip(o.x,o.y,o.z,0,2,255,200,0,255,0,99999,p),o.interior)
-            end
-            return
+            if hidden then return end
+            return pointer(255,200,0)
         end
         local marker = o.marker or "cylinder"
         local z = o.z - (marker == "cylinder" and 1 or 0)
@@ -2993,7 +3000,7 @@ function beginObjective(s)
             s.snapObjective[made] = {o=o,z=z}
         end
         if hidden then return nil,made end
-        return cur(createBlip(o.x,o.y,o.z,0,2,color[1],color[2],color[3],255,0,99999,p),o.interior),made
+        return pointer(color[1],color[2],color[3]),made
     end
     local function liveVehicle()
         if isElement(car) and not isVehicleBlown(car) then return true end
@@ -3482,7 +3489,7 @@ function beginObjective(s)
             if isPedInVehicle(player) then removePedFromVehicle(player) end
             if s.lastSeen then s.lastSeen[player] = nil end
             local x,y,z,rot,interior = spot(i)
-            local doorway = s.legacy and getElementInterior(player) ~= interior
+            local doorway = getElementInterior(player) ~= interior
             setElementInterior(player,interior,x,y,z)
             setElementPosition(player,x,y,z,true)
             setElementRotation(player,0,0,rot,"default",true)
@@ -4764,7 +4771,7 @@ addEventHandler("onPlayerWasted", root, function()
     DyomData.set(player,"dyom:incapacitated",true)
     local rescue = {state=state,deadline=getTickCount()+25000}
     s.rescues[player] = rescue
-    rescue.blip = track(s,s.all,createBlip(pos.x,pos.y,pos.z,0,2,255,90,90,255,0,99999,s.player),pos.interior)
+    rescue.blip = track(s,s.all,createBlip(pos.x,pos.y,pos.z,0,2,255,90,90,255,0,16383,s.player),pos.interior)
     spectate(s,player)
     rescue.timer = setTimer(function()
         if busy(player) ~= s or s.failed or s.done or s.rescues[player] ~= rescue then return end

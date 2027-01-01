@@ -80,4 +80,25 @@ land()
 events["dyom:ended"]()
 timer()
 assert(localPlayer.z==15.328)
+-- a movement key held through the doorway: the player stays on the landing until the floor is there
+now,loaded,streamed=10000,false,false
+localPlayer.x,localPlayer.y,localPlayer.z=1400,-1600,15 -- the event may come before the move
+land()
+assert(dyomDoorHold()); events.onClientPreRender()
+assert(localPlayer.x==1400,"never pulled back before the move")
+localPlayer.x,localPlayer.y,localPlayer.z=1554.5,-1675.55,15.328
+for _=1,20 do
+    now=now+20
+    localPlayer.x,localPlayer.z=localPlayer.x+0.1,localPlayer.z-0.1
+    events.onClientPreRender()
+    assert(localPlayer.x==1554.5 and localPlayer.z==15.328)
+end
+loaded=true
+events.onClientPreRender(); assert(dyomDoorHold())
+now=now+200; events.onClientPreRender(); assert(not dyomDoorHold())
+localPlayer.x=1554.6; events.onClientPreRender(); assert(localPlayer.x==1554.6,"free to walk")
+-- moved elsewhere meanwhile, or no floor at all: released
+loaded=false; land(); localPlayer.x=1554.5; events.onClientPreRender(); localPlayer.x=1600
+events.onClientPreRender(); assert(not dyomDoorHold() and localPlayer.x==1600)
+localPlayer.x=1554.5; land(); now=now+2600; events.onClientPreRender(); assert(not dyomDoorHold())
 print("Doorway floor alignment, delayed collision, interaction and cancellation passed.")

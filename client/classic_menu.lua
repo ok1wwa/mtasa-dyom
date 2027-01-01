@@ -76,6 +76,8 @@ local function windowOpen()
         or (a and a.listOpen()) or false
 end
 
+local function helpOpen() return DyomHelp and DyomHelp.isOpen() end
+
 function Menu.isOpen()
     local a = api()
     if not a or not L.classic or not isElement(L.window) or not guiGetVisible(L.window) then return false end
@@ -1553,7 +1555,7 @@ function pages.pickups()
     },info=entityInfo("pickups","Pickup"),marker={"pickups",index}}
 end
 
-local objectDraft = {category=1,item=1,spawn=0,hide=0,breakable=false}
+local objectDraft = {category=1,item=1,spawn=0,hide=0,breakable=false}   -- custom = a typed model ID instead
 function pages.addObject()
     objectDraft.spawn = DyomEditorDefaultSpawn and DyomEditorDefaultSpawn() or 0   -- the objective placed last
     local E = DyomObjectsEditor
@@ -1567,22 +1569,33 @@ function pages.addObject()
     local function item() return rows[objectDraft.item] end
     return {title="Objects/Effects",header="Add Object",items={
         cycleItem("Category",categoryIds,function() return objectDraft.category end,function(value)
+            objectDraft.custom = nil
             objectDraft.category,objectDraft.item = value,1
             local first = E.catalogue(value)[1]
             objectDraft.breakable = first and first.breakable == true or false
         end,function(value) return categories[value] end),
         cycleItem("Object",indices,function() return objectDraft.item end,function(value)
+            objectDraft.custom = nil
             objectDraft.item = value
             objectDraft.breakable = rows[value] and rows[value].breakable == true or false
         end,function(value)
+            if objectDraft.custom then return "by ID" end
             local row = rows[value]
             return row and short(("%s [%d]"):format(row.name,row.model),28) or "none"
         end,function()
             P.browse("Object catalogue","object",rows,item() and item().model,function(chosen)
+                objectDraft.custom = nil
                 for i,row in ipairs(rows) do
                     if row.model == chosen.model then objectDraft.item = i; objectDraft.breakable = row.breakable == true end
                 end
             end)
+        end),
+        numberItem("Object By ID",function() return objectDraft.custom or item() and item().model or 1225 end,function(value)
+            objectDraft.custom,objectDraft.breakable = math.floor(value),E.modelBreaks(math.floor(value))
+        end,321,19999,1,function(value)
+            if not objectDraft.custom then return "off" end
+            local name = E.modelName(value)
+            return short(name and ("%d (%s)"):format(value,name) or tostring(value),28)
         end),
         numberItem("Spawn At Objective",function() return objectDraft.spawn end,function(value) objectDraft.spawn = math.floor(value) end,
             0,100,1,function(value) return value == 0 and "start" or tostring(value) end),
@@ -1591,13 +1604,20 @@ function pages.addObject()
         toggleItem("Breakable",function() return objectDraft.breakable end,function(value) objectDraft.breakable = value end),
         separator(""),
         link("Place Object",function()
+            local id = objectDraft.custom
+            if id then
+                if not E.modelExists(id) then return toast(("No object has the ID %d."):format(id)) end
+                pop()
+                return E.placeNew("object",id,objectDraft.spawn,objectDraft.hide,objectDraft.breakable,E.modelName(id))
+            end
             local row = item()
             if not row then return toast("Choose an object first.") end
             pop()
             local name = row.cat == DyomObjects.CATEGORY_ORIGINAL and (row.name:gsub("^%d+%.%s*","")) or nil
             E.placeNew("object",row.model,objectDraft.spawn,objectDraft.hide,objectDraft.breakable,name)
         end),
-    },info={"Arrows move, Q / E rotate, SPACE places, F goes back."}}
+    },info={"Object By ID: SPACE, then type any GTA object ID (321-19999).",
+        "Arrows move, Q / E rotate, SPACE places, F goes back."}}
 end
 
 function pages.objects()
@@ -1747,7 +1767,8 @@ local function adjust(direction)
 end
 
 addEventHandler("onClientKey",root,function(key,down)
-    if not Menu.isOpen() or isMTAWindowActive() then pendingEnter=nil; return end
+    -- (the help window lies over the menu and has the keyboard and the mouse)
+    if not Menu.isOpen() or isMTAWindowActive() or helpOpen() then pendingEnter=nil; return end
     if key=="enter" or key=="num_enter" then
         -- Keep the menu and its input mode active until the key is released.
         cancelEvent()
@@ -1961,6 +1982,7 @@ addEventHandler("onClientRender",root,function()
     local mx,my
     if isCursorShowing() and not typing then
         local cx,cy = getCursorPosition()
+        if helpOpen() then cx,cy = nil,nil end
         if cx then mx,my = cx*sw,cy*sh end
         hoverArea = mx and mx >= x and mx < x+panelWidth and my >= panelY and my < panelY+panelHeight
     end

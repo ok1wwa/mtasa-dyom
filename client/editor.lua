@@ -406,7 +406,7 @@ function editor.placementStart(offset)
         local points = editor.patrolRow and D.waypoints(editor.patrolRow[editor.patrolField] or "")
         local last = points and points[#points]
         row = last and {x=last[1],y=last[2],z=last[3]}
-        interior = editor.patrolInterior
+        interior = editor.routeInterior()
     end
     if not row or not row.x or interior and interior >= 0 and interior ~= getElementInterior(localPlayer) then return nil end
     return {x=row.x,y=row.y,z=row.z-offset}
@@ -469,7 +469,14 @@ local function placeObject()
         local row = editor.patrolRow
         if not row then return end
         if not isElement(placementVehicle) then return end
-        if interior ~= editor.patrolInterior then return say("Place waypoints in the same interior as the route target.") end
+        local there = editor.routeInterior()
+        if interior ~= there then
+            if editor.patrolWalk then
+                return say(("This route is in %s. Go there, or remove its points to start it here."):format(
+                    there == 0 and "the normal world" or "interior "..there))
+            end
+            return say("Place waypoints in the same interior as the route target.")
+        end
         local key = editor.patrolField
         local path = row[key] or ""
         x,y,z = getElementPosition(placementVehicle)
@@ -477,6 +484,7 @@ local function placeObject()
         local updated = path == "" and point or path .. ";" .. point
         if #updated > D.maxPath then return say("Waypoint limit reached.") end
         row[key] = updated
+        if editor.patrolWalk then row.pathInterior = interior end
         refresh()
         return
     end
@@ -783,7 +791,9 @@ local function objectivePoint(o)
     end
     if o.type == "playerRoute" then
         local points = D.waypoints(o.path or "")
-        if points and points[1] then return {x=points[1][1],y=points[1][2],z=points[1][3]} end
+        if points and points[1] then
+            return {x=points[1][1],y=points[1][2],z=points[1][3],interior=editor.walkInterior(o)}
+        end
     end
     if o.type == "actorTask" or (o.type == "vehicleRoute" and o.routeAction == "drive") then
         local points = D.waypoints((o.type=="actorTask" and o.path or o.drivePath) or "")
@@ -868,7 +878,21 @@ function rebuildPreview()
         setElementDimension(e,getElementDimension(localPlayer))
         return e
     end
+    -- GTA draws 175 blips at most and drops the ones on top first. The start and the objectives always get
+    -- theirs, above the rest; the actors, vehicles, pick-ups and then the objects share what is left.
+    local anchors,spots = {},0
+    for i in ipairs(M.objectives) do
+        local point = objectiveAnchor(i)
+        local key = point and point.x and ("%.1f %.1f %.1f"):format(point.x,point.y,point.z or 0)
+        if key and not anchors[key] then anchors[key],anchors[i],spots = true,point,spots+1 end
+    end
+    local blipsLeft = 165-spots
+    for _,o in ipairs(M.objectives) do if o.type=="parallel" then blipsLeft = blipsLeft-1 end end
     local function mapPoint(point,size,r,g,b,order)
+        if order < 4 then
+            if blipsLeft <= 0 then return end
+            blipsLeft = blipsLeft-1
+        end
         if point and point.x and point.y and point.z then
             return add(createBlip(point.x,point.y,point.z,0,size,r,g,b,255,order,65535),point.interior or point.int)
         end
@@ -922,7 +946,7 @@ function rebuildPreview()
     -- the walks of the player's sequence (Player tab), drawn like the actors' steps
     for j,step in ipairs(M.player and M.player.actions or {}) do
         if step.kind=="move" then
-            addWaypointRoute(step,step.path,M.start and M.start.int or 0,("Player · Step %d"):format(j),false)
+            addWaypointRoute(step,step.path,editor.walkInterior(step),("Player · Step %d"):format(j),false)
         end
     end
     for i, p in ipairs(M.peds) do
@@ -977,7 +1001,7 @@ function rebuildPreview()
         editor.previewArrow("peds",previewElements.peds[i],actor)
     end
     for i, o in ipairs(M.objectives) do
-        mapPoint(objectiveAnchor(i),2,246,190,67,0)
+        if anchors[i] then mapPoint(anchors[i],2,246,190,67,4) end
         if o.type == "cutscene" then
             local guides = {}
             cameraGuides[o] = guides
@@ -993,7 +1017,7 @@ function rebuildPreview()
             local actor = M.peds[o.target]
             addWaypointRoute(o,o.path,actor and actor.interior,"Sequence "..i,o.task=="patrol" and o.patrolLoop~=false)
         elseif o.type == "playerRoute" and o.path and o.path ~= "" then
-            addWaypointRoute(o,o.path,M.start and M.start.int,"Player route "..i,false)
+            addWaypointRoute(o,o.path,editor.walkInterior(o),"Player route "..i,false)
         elseif o.type == "race" and DyomRaceCourse.points(o) then
             -- the checkpoints laid along the recorded course
             local parts = {}
@@ -1023,7 +1047,7 @@ function rebuildPreview()
                 if o["task"..suffix]=="Checkpoint" then
                     local point=D.parallelPoint(o,suffix,M.start and M.start.int)
                     add(createMarker(point.x,point.y,point.z-1,"cylinder",point.size,255,200,0,120),point.interior)
-                    if suffix=="B" then mapPoint(point,2,246,190,67,0) end
+                    if suffix=="B" then mapPoint(point,2,246,190,67,4) end
                 end
             end
         elseif o.type == "checkpoint" or o.type == "deliver" or D.itemObjectives[o.type] then
@@ -1044,6 +1068,7 @@ function rebuildPreview()
         pk=gui.pickupForm and gui.pickupForm.draftRow(i) or pk
         editor.previewPickup(i,pk)
     end
+    if DyomObjectsEditor.limitBlips then DyomObjectsEditor.limitBlips(blipsLeft) end
 end
 
 local function nearbyElement()
@@ -1329,7 +1354,7 @@ addEventHandler("onClientRender", root, function()
                 if route.loop and #points>1 then drawWaypointArrow(points[#points],points[1],loopColor) end
             end
         end
-        if placing and editor.tool=="patrolWaypoints" and editor.patrolInterior==interior and isElement(placementVehicle) then
+        if placing and editor.tool=="patrolWaypoints" and editor.routeInterior()==interior and isElement(placementVehicle) then
             local route = waypointRoutes[editor.patrolRow]
             local waypoints = route and #route.points or 0
             local x,y,z = getElementPosition(placementVehicle)
@@ -1521,13 +1546,29 @@ function showEditor(skipHistory)
     refresh(skipHistory == true)
 end
 
+-- The interior of a player's walk. nil = no points yet: the first one decides it, so a walk can follow a
+-- teleport or a doorway into another interior.
+function editor.walkInterior(row)
+    if (row.path or "") == "" then return nil end
+    local interior = row.pathInterior or -1
+    return interior >= 0 and interior or M.start and M.start.int or 0
+end
+
+-- the interior the route being edited takes its points in
+function editor.routeInterior()
+    if not editor.patrolWalk then return editor.patrolInterior end
+    return editor.walkInterior(editor.patrolRow) or getElementInterior(localPlayer)
+end
+
+-- subject = who follows the route ("player" = the player on foot)
 local function beginWaypoints(row,key,subject,onFinish)
     if dyomCameraBusy() then return end
     if key=="drivePath" and (row.routeRec or "")~="" then
         return say("Clear the recording in objective details before placing manual waypoints.")
     end
     editor.tool,editor.patrolRow,editor.patrolField = "patrolWaypoints",row,key
-    editor.patrolInterior = (subject and subject.interior) or (M.start and M.start.int) or getElementInterior(localPlayer)
+    editor.patrolWalk = subject == "player"
+    editor.patrolInterior = type(subject) == "table" and subject.interior or (M.start and M.start.int) or getElementInterior(localPlayer)
     editor.onWaypointsDone = onFinish
     layout.setVisible(false)
     showCursor(false)
@@ -3541,7 +3582,7 @@ local function buildGui()
         if row and row.type == "race" then return recordRaceCourse(row) end
         if row and row.type == "playerRoute" then
             if row.path and row.path ~= "" and not D.waypoints(row.path) then return say("This route has invalid waypoint data.") end
-            return beginWaypoints(row,"path",nil)
+            return beginWaypoints(row,"path","player")
         end
         if not row or row.type ~= "actorTask" or (row.task ~= "patrol" and row.task ~= "move") then
             return say("Select a Drive route, Player route, Race (records the course) or a Sequence with patrol or move.")
@@ -4549,7 +4590,7 @@ DyomEditorApi = {
         end,function(selected)
             if dyomCameraBusy() then return end
             dyomCloseInspector()
-            beginWaypoints(queue[selected],"path",{interior=M.start and M.start.int},function() reopen(selected) end)
+            beginWaypoints(queue[selected],"path","player",function() reopen(selected) end)
         end,refresh,function() dyomCloseInspector() end,selection,
             {title="Player – Sequence",menuTitle="Player",kinds=D.playerActionKinds})
     end,
@@ -4596,7 +4637,7 @@ DyomEditorApi = {
         if row and row.type == "race" then return recordRaceCourse(row) end
         if row and row.type == "playerRoute" then
             if row.path and row.path ~= "" and not D.waypoints(row.path) then return say("This route has invalid waypoint data.") end
-            return beginWaypoints(row,"path",nil)
+            return beginWaypoints(row,"path","player")
         end
         if not row or row.type ~= "actorTask" or (row.task ~= "patrol" and row.task ~= "move") then
             return say("Select a Drive route, Player route, Race (records the course) or a Sequence with patrol or move.")

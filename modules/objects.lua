@@ -23,6 +23,8 @@ O.FLAG_COLLISIONS  = 4
 O.FLAG_DOUBLESIDED = 8
 O.FLAG_FROZEN      = 16
 O.FLAG_ARROW       = 32
+-- Objects are double-sided unless this says otherwise: missions from before have neither flag.
+O.FLAG_SINGLESIDED = 64
 
 O.OBJECTIVE_TYPES = {
     photoObject   = true,
@@ -482,7 +484,7 @@ function O.defaultObject(model, x, y, z, rx, ry, rz, interior)
         hp = preset and preset.hp or 100,
         bar = isBrk,
         collisions = true,
-        doublesided = false,
+        doublesided = true,
         frozen = true,
         arrow = false,
         arrowSize = 1.0,
@@ -521,7 +523,7 @@ function O.normalize(raw)
         hp = clamp(math.floor(tonumber(raw.hp) or 100), 10, 5000),
         bar = raw.bar == true,
         collisions = raw.collisions ~= false,
-        doublesided = raw.doublesided == true,
+        doublesided = raw.doublesided ~= false,
         frozen = raw.frozen ~= false,
         arrow = raw.arrow == true,
         arrowSize = clamp(tonumber(raw.arrowSize) or 1.0, 0.2, 5.0),
@@ -549,7 +551,7 @@ function O.encode(list)
         if obj.breakable   then flags = flags + O.FLAG_BREAKABLE end
         if obj.bar         then flags = flags + O.FLAG_BAR end
         if obj.collisions  then flags = flags + O.FLAG_COLLISIONS end
-        if obj.doublesided then flags = flags + O.FLAG_DOUBLESIDED end
+        flags = flags + (obj.doublesided and O.FLAG_DOUBLESIDED or O.FLAG_SINGLESIDED)
         if obj.frozen      then flags = flags + O.FLAG_FROZEN end
         if obj.arrow       then flags = flags + O.FLAG_ARROW end
         local token = ("%d,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.2f,%d,%d,%d,%d,%d,%.2f,%s,%s"):format(
@@ -628,7 +630,7 @@ function O.decode(data)
                 breakable = O.hasFlag(fl, O.FLAG_BREAKABLE),
                 bar = O.hasFlag(fl, O.FLAG_BAR),
                 collisions = O.hasFlag(fl, O.FLAG_COLLISIONS),
-                doublesided = O.hasFlag(fl, O.FLAG_DOUBLESIDED),
+                doublesided = not O.hasFlag(fl, O.FLAG_SINGLESIDED),
                 frozen = O.hasFlag(fl, O.FLAG_FROZEN),
                 arrow = O.hasFlag(fl, O.FLAG_ARROW),
                 hp = hp, arrowSize = asz, arrowColor = acol,
@@ -691,7 +693,7 @@ O.inspectorFields = {
     { key = "arz",         label = "Attached: rotation Z",           default = 0,   min = 0,     max = 360,  float = true },
     { key = "frozen",      label = "Frozen (static)",                default = true },
     { key = "collisions",  label = "Collisions enabled",             default = true },
-    { key = "doublesided", label = "Double-sided rendering",         default = false },
+    { key = "doublesided", label = "Double-sided rendering",         default = true },
     { key = "arrow",       label = "Show marker",           default = false },
     { key = "arrowSize",   label = "Arrow size",                     default = 1.0, min = 0.2,   max = 5.0,  float = true },
     { key = "arrowColor",  label = "Arrow colour",                   default = "default",

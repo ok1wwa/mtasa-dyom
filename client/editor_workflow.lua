@@ -172,7 +172,7 @@ W.objectiveDescriptions = {
     playerDialogue="Show a line of dialogue above the player's head for a set time. In co-op the host speaks.",
     phoneCall="Show a caller's name and dialogue. On foot the player uses a phone. Chain several lines to keep the call going.",
     pager="Show a message on a pager. Choose the pager design and how long the message stays on screen.",
-    playerRoute="Move the player along waypoints on foot. Choose the pace and whether a following cutscene films the walk.",
+    playerRoute="Move the player along waypoints on foot, outdoors or in an interior. Choose the pace and whether a following cutscene films the walk.",
     gunner="Mount or dismount a gunner on a vehicle or at a fixed spot on the ground. In co-op the game picks a random player.",
 
     photoDeadActor="A player must photograph the marked actor's body within the chosen range. Provide a camera in the mission.",

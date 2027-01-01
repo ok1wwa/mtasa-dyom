@@ -199,6 +199,20 @@ waypoints(actor,"patrolPath",actor); frame(2)
 key("space"); key("arrow_u"); key("space")
 local points=DyomOptions.waypoints(actor.patrolPath)
 assert(#points==2 and near(points[2][2]-points[1][2],0.25) and not visible)
+-- a walk of the player starts in whichever interior its first point is placed (after a teleport, for example)
+local home=getElementInterior
+function getElementInterior(e) return e==localPlayer and 5 or home(e) end
+mission.start.int=0
+local route={type="playerRoute",path="",pathInterior=-1}
+mission.objectives[#mission.objectives+1]=route
+waypoints(route,"path","player"); frame(2)
+key("space"); key("arrow_u"); key("space")
+assert(#DyomOptions.waypoints(route.path)==2 and route.pathInterior==5 and editor.walkInterior(route)==5)
+getElementInterior=home
+assert(editor.routeInterior()==5); frame(2)
+local before=route.path; key("space"); assert(route.path==before,"not from another interior")
+route.path=""; assert(editor.routeInterior()==0,"without points it starts anywhere")
+assert(editor.walkInterior({path="1,2,3",pathInterior=-1})==0 and editor.walkInterior({path="1,2,3"})==0,"older missions: the mission start")
 -- the normal style still aims with the crosshair
 DyomLayout.classic=false
 print("Classic style in the editor: objectives, start, moving, waypoints and going back passed.")

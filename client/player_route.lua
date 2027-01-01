@@ -70,6 +70,11 @@ addEventHandler("onClientPreRender", root, function()
         if not dyomShotReady(route.cutscene) then return end
         route.shotSeen = true
     end
+    -- just put into another interior: wait until the floor is there (client/enex.lua)
+    if dyomDoorHold and dyomDoorHold() then
+        setPedControlState(localPlayer, "forwards", false)
+        return
+    end
     local x, y, z = getElementPosition(localPlayer)
     local points = route.points
     if route.boardCar then

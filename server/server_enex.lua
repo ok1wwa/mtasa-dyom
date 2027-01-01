@@ -106,6 +106,87 @@ function E.stop(mission)
     end
 end
 
+-- An objective inside a building: its point lies somewhere else on the map, so until a player is inside, the
+-- minimap shows them the entrance instead (the closest one of the room's entrances).
+-- blip = the objective's own blip, in s.cur; it is gone when its part of the objective is done.
+local GUIDE_MS = 500
+local GUIDE_RANGE = 120     -- m from the room's door to the objective
+
+local function roomEntrances(x, y, z, int)
+    local door, best
+    for _, pair in ipairs(loadPairs()) do
+        local b = pair.b
+        if b.int == int then
+            local d = getDistanceBetweenPoints3D(x, y, z, b.x, b.y, b.z)
+            if d <= GUIDE_RANGE and (not best or d < best) then door, best = b, d end
+        end
+    end
+    local list = {}
+    for _, pair in ipairs(door and loadPairs() or {}) do
+        local b = pair.b
+        if b.int == int and pair.a.int == 0 and math.abs(b.x-door.x) < 2 and math.abs(b.y-door.y) < 2
+            and math.abs(b.z-door.z) < 2 then list[#list+1] = pair.a end
+    end
+    return list
+end
+
+function E.guide(s, blip)
+    local int = isElement(blip) and getElementInterior(blip) or 0
+    if int == 0 then return end
+    local x, y, z = getElementPosition(blip)
+    local entrances = roomEntrances(x, y, z, int)
+    if #entrances == 0 then return end
+    local r, g, b, a = getBlipColor(blip)
+    local outside = {}      -- [player] = a blip of their own: the closest entrance depends on where they are
+    local timer
+    local function update()
+        if not isElement(blip) then
+            for _, own in pairs(outside) do if isElement(own) then destroyElement(own) end end
+            if isTimer(timer) then killTimer(timer) end
+            return
+        end
+        local players = {s.player}
+        for _, guest in ipairs(s.members or {}) do players[#players+1] = guest end
+        for _, player in ipairs(players) do
+            if isElement(player) then
+                local inside = getElementInterior(player) == int
+                if isElementVisibleTo(blip, player) ~= inside then setElementVisibleTo(blip, player, inside) end
+                local own = outside[player]
+                if inside then
+                    if isElement(own) then destroyElement(own) end
+                    outside[player] = nil
+                elseif getElementInterior(player) == 0 or not own then
+                    local px, py = getElementPosition(player)
+                    local at, best
+                    for _, entrance in ipairs(entrances) do
+                        local d = (entrance.x-px)^2+(entrance.y-py)^2
+                        if not best or d < best then at, best = entrance, d end
+                    end
+                    if not isElement(own) then
+                        own = createBlip(at.x, at.y, at.z, 0, 2, r, g, b, a, 0, 16383, player)
+                        if own then
+                            setElementDimension(own, s.dim)
+                            s.cur[#s.cur+1] = own
+                            outside[player] = own
+                        end
+                    else
+                        setElementPosition(own, at.x, at.y, at.z)
+                    end
+                end
+                -- a player who came back to the mission was shown everything
+                for owner, other in pairs(outside) do
+                    if owner ~= player and isElement(other) and isElementVisibleTo(other, player) then
+                        setElementVisibleTo(other, player, false)
+                    end
+                end
+            end
+        end
+    end
+    update()
+    timer = setTimer(update, GUIDE_MS, 0)
+    s.objTimers[#s.objTimers+1] = timer
+end
+
 -- The player stands in an arrow and presses E (client/enex.lua): go through it.
 addEvent("dyom:enexUse", true)
 DyomGame.on("dyom:enexUse", resourceRoot, function(marker)
