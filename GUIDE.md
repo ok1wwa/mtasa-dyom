@@ -24,7 +24,7 @@ If the host leaves, the session ends. A disconnected guest has ten minutes to si
 
 Start with a short walk to a checkpoint. This example uses the Modern menu and default controls.
 
-1. Open **Mission editor** from the main menu. You get a private workspace on the server. Press **U** to hide or show the editor menu.
+1. Open **Mission editor** from the main menu. You see the other players who are designing, but not what they build. Press **U** to hide or show the editor menu.
 2. In **Mission**, enter a name such as *Across the street*.
 3. Choose **Player → Starting point**. Aim at the pavement and left-click to place the player’s starting position.
 4. Open **Objectives → Add objective** and choose **Checkpoint**. Left-click on the opposite side of the street. In the form that opens, enter an instruction such as *Cross the street* and confirm.
@@ -106,8 +106,25 @@ See [server preferences](#server-preferences) for registration, language and spa
 - **Settings → Sounds** has separate volume sliders for hover, click, checkpoint, opening the editor, saving a mission and passing a mission. Each slider ranges from 0% to 100% and starts at 50%. Muting an effect preserves its volume. These settings leave mission music and custom audio unchanged.
 - **Replays** opens your local recordings without starting the editor. Choose a recording and select **Play**. Backspace takes you back to the list and F1 opens the main menu. **Playback controls** lists the camera and audio shortcuts.
 - **Co-op** opens the lobby. Choose a saved mission and a player, then click **Invite**. You can invite up to three guests. Click **Start co-op** once someone accepts. **Back** keeps the lobby open. Use **Cancel lobby** as host or **Leave lobby** as guest to exit.
-- **Mission editor** opens the editor. F7 or `/dyom` opens or closes the editor. Its private dimension stays reserved during F3 tests. A session started from the editor returns there, a session started from the main menu returns to the menu. Use `/exitmission` to leave a mission.
+- **Mission editor** opens the editor. F7 or `/dyom` opens or closes the editor. Designers share one world. **Settings → Private world** or `/dyomworld` gives you a world of your own. You come back to the same world after an F3 test. A session started from the editor returns there, a session started from the main menu returns to the menu. Use `/exitmission` to leave a mission.
 - A disconnected guest can sign back into the same account on the same device within 10 minutes and select **Rejoin**, or use `/dyomrejoin`. Log out from the main menu.
+
+## Design a mission together
+
+Two players can build one mission in a world of their own.
+
+1. Both players stay in the main menu. The host opens **Co-op**, picks a saved mission or **New mission** and invites the other player.
+2. When the guest has accepted, the host clicks **Design together**. Both editors open with the mission.
+3. Work on different things. Whoever opens a page (Objectives, Actors, Vehicles, Pick-ups, Objects) holds it. The other player reads **"... is designing objectives"**, cannot change anything there and can use every other page. The Player and Settings pages count as one. The page opens when the first player leaves it, hides the menu or does nothing for a minute.
+
+What to know:
+
+- Changes appear in the other editor at once, or as soon as the form or camera open there is closed.
+- Deleting or moving rows can renumber things on other pages. If the other player has a form open there, your change is taken back and you can repeat it a moment later.
+- **Undo** and **Redo** take back your own changes only, as long as the other player has not changed the same thing since.
+- Each player can test the mission while the other one keeps building.
+- The host is the author. Only the host's game saves. **Ctrl+S** of the guest asks the host's game to save.
+- If the guest leaves, the host goes on alone. If the host leaves, the session ends for both. The host's computer keeps local drafts as usual.
 
 ## Starting points and skins for co-op missions
 
@@ -202,7 +219,7 @@ Won by: the player alone, 1 of 2, 2 of 3 or 3 of 4 players. Players who leave ar
 
 ## Server preferences
 
-Edit [gamemode/config.lua](gamemode/config.lua) and restart DYOM. Set `registration = false` for a closed group. The panel limits attempts to five per 30 seconds by default. Menu language follows MTA, with `pl` and `en` overrides. Configure the editor spawn point, first dimension, panorama duration and fade there. For optional music, supply your own local file, add it as a `<file>` in `meta.xml` and set `music` to its path. No music is bundled for the menu.
+Edit [gamemode/config.lua](gamemode/config.lua) and restart DYOM. Set `registration = false` for a closed group. The panel limits attempts to five per 30 seconds by default. Menu language follows MTA, with `pl` and `en` overrides. Configure the editor spawn point, first dimension, panorama duration and fade there. For optional music, supply your own local file, add it as a `<file>` in `meta.xml` and set `music` to its path. No music is bundled for the menu. `sharedEditor` is the number of the world that designers share. Set it to `false` to give everybody a private world.
 
 ## Vehicles and retry points
 

@@ -55,6 +55,7 @@
  <script src="server/server_wanted.lua" type="server" />
  <script src="server/server_traffic.lua" type="server" />
  <script src="gamemode/tools_server.lua" type="server" />
+ <script src="server/server_design.lua" type="server" />
  <script src="server/server_cameras.lua" type="server" />
  <script src="modules/enex_data.lua" type="server" />
  <script src="server/server_enex.lua" type="server" />
@@ -278,4 +279,5 @@
  <script src="gamemode/client.lua" type="client" />
  <script src="gamemode/tools.lua" type="client" />
  <script src="gamemode/tools_panel.lua" type="client" />
+ <script src="client/design.lua" type="client" />
 </meta>

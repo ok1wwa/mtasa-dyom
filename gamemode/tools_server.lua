@@ -25,7 +25,7 @@ function G.clearTools(p,leaving)
     local t=states[p]
     if not t then return end
     removeVehicle(p,t)
-    if t.preview then DyomTraffic.editorPreview(p,false) end
+    if t.preview then DyomTraffic.editorPreview(p,false); G.trafficWorld(p,false) end
     if leaving then
         if isElement(p) then
             if t.jetpack then setPedWearingJetpack(p,false) end
@@ -36,6 +36,12 @@ function G.clearTools(p,leaving)
     else
         t.preview,t.last=nil,nil
     end
+end
+
+-- the designer moves to another world: the tool car comes along
+function G.moveTools(p,dim)
+    local t=states[p]
+    if t and isElement(t.car) then setElementDimension(t.car,dim) end
 end
 
 function G.toolVehicle(p)
@@ -87,7 +93,14 @@ G.on("dyom:tool",resourceRoot,function(dim,action,a,b,c,int)
         setToolSkin(p,a)
     elseif action=="traffic" and type(a)=="boolean" then
         if s then DyomTraffic.testEnabled(p,a)
-        else DyomTraffic.editorPreview(p,a); t.preview=a end
+        else
+            if a and G.sharedWorld(p) then
+                G.trafficWorld(p,true)
+                outputChatBox("[Editor] Traffic is previewed in a private world. Switch it off to return to the others.",p,120,220,255)
+            end
+            DyomTraffic.editorPreview(p,a); t.preview=a
+            if not a then G.trafficWorld(p,false) end
+        end
     elseif action=="remove" then
         removeVehicle(p,t)
     elseif action=="repair" or action=="flip" then

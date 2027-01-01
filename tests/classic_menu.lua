@@ -137,6 +137,7 @@ DyomEditorApi = {
     deleteMission=call("delete"), newMission=call("newMission"), publish=call("publish"), missionFiles=noop,
     closeEditor=noop, undo=noop, redo=noop,
     guides=function() return true end,
+    privateWorld=function() return false end,
 }
 
 dofile("client/editor_actor_panel.lua")
@@ -261,6 +262,21 @@ assert(has("Checkpoint") or has("Go to checkpoint") or has("checkpoint"))
 key("space"); assert(lastCall() == "addObjective" and calls[#calls][3] == true)
 assert(has("Objectives") and has("Add Objective"),"back on the Objectives page after adding")
 key("f")
+
+-- "Design together": the menu says who is where, and a page the other player works on waits
+do
+    local taken,at
+    DyomDesign = {mark=function(group) return group==at and "  (Ola)" or "" end,
+        blockedText=function() return taken and Menu.section()==taken and "Ola is designing actors." or nil end}
+    Menu.reset(); at="peds"; now=now+300
+    assert(has("Actors  (Ola)") and not has("Player  (Ola)") and Menu.section()==nil)
+    taken="peds"; choose("Actors")
+    assert(Menu.section()=="peds" and has("Ola is designing actors.") and not has("Edit Actor"))
+    key("arrow_d"); key("arrow_r"); taken=nil; assert(has("Edit Actor"),"opens by itself")
+    taken="peds"; key("space"); taken=nil; assert(Menu.section()==nil and has("Main Menu"),"Back")
+    choose("Settings"); assert(Menu.section()=="mission"); key("space"); key("f"); key("f")
+    Menu.reset(); DyomDesign=nil; now=now+300
+end
 
 -- After loading a mission nothing is selected: an action asks which one, or takes the only one
 do

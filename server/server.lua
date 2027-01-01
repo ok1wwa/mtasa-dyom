@@ -5300,6 +5300,7 @@ end)
 DyomGame.on("dyom:save", resourceRoot, function(m,request)
     local p = client
     if source ~= resourceRoot or not p or occupied(p) then return end
+    if DyomDesign and DyomDesign.isGuest(p) then return msg(p,"The host saves a mission you design together.") end
     local author = accountOf(p)
     if not author then return msg(p, "Log in to save missions.") end
     local c, err = cleanMission(m)
@@ -5354,6 +5355,7 @@ DyomGame.on("dyom:save", resourceRoot, function(m,request)
     packageEditorKeys[p] = key
     triggerClientEvent(p,"dyom:missionPackageSaved",resourceRoot,key,folder,tonumber(request))
     sendPackageCatalog(p,key,Packages.catalog(folder))
+    if DyomDesign then DyomDesign.saved(p,key,folder) end
     outputChatBox(("[Missions] Saved as %s/mission.json."):format(folder),p,120,225,140,false)
     if c.reward > 0 and not c.rewardApproved then msg(p,"Reward saved as a draft. An approved account must save to enable payouts.") end
 end)
@@ -5525,6 +5527,7 @@ addEvent("dyom:copyMissionPackage",true)
 DyomGame.on("dyom:copyMissionPackage",resourceRoot,function(draft,request)
     local p = client
     if not packageRequest(p) then return end
+    if DyomDesign and DyomDesign.isGuest(p) then return msg(p,"The host saves a mission you design together.") end
     local author = accountOf(p)
     if not author then return msg(p,"Log in to copy missions.") end
     local mission,reason = cleanMission(draft)
@@ -5568,6 +5571,7 @@ DyomGame.on("dyom:copyMissionPackage",resourceRoot,function(draft,request)
     packageEditorKeys[p] = folder
     triggerClientEvent(p,"dyom:missionPackageSaved",resourceRoot,folder,folder,tonumber(request))
     sendPackageCatalog(p,folder,Packages.catalog(folder))
+    if DyomDesign then DyomDesign.saved(p,folder,folder) end
     msg(p,"Saved a copy as " .. folder .. "/mission.json.")
 end)
 
@@ -5651,6 +5655,7 @@ DyomGame.on("dyom:invite",resourceRoot,function(key,guest,randomSkins,assignment
     -- RANDOM_KEY: a lobby for a random DYOM mission, picked when the host starts it
     local m,reason
     if key == DyomCore.RANDOM_KEY and DyomLegacy and DyomLegacy.playRandom then m = {name="a random DYOM mission"}
+    elseif key == DyomCore.DESIGN_KEY then m = {name="design a new mission"}
     else m,reason = loadMission(key) end
     if not m then return coopError(host,"missing",reason or "Mission not found.") end
     if not lobby then
@@ -5731,6 +5736,7 @@ local function startCoop(host)
         end
     end
     if #members == 0 then return coopError(host,"wait","Wait for at least one player to accept.") end
+    if lobby.key == DyomCore.DESIGN_KEY then return coopError(host,"designonly","Choose Design together for a new mission.") end
     if lobby.key == DyomCore.RANDOM_KEY then
         -- the download picks the mission, then it starts for this lobby (DyomCore.startForLobby)
         for _,member in ipairs(members) do msg(member,"The host is looking for a random DYOM mission...") end
@@ -5748,6 +5754,24 @@ DyomGame.command("dyomstart",startCoop)
 -- Starts a mission that was not picked from the lobby (legacy list, random DYOM mission) for the host
 -- and everyone in their co-op lobby who accepted the invitation and is free.
 DyomCore.RANDOM_KEY = "legacy-random:online"
+
+-- for server_design.lua
+DyomCore.lobbyError,DyomCore.playerFree,DyomCore.closeLobby = coopError,available,clearLobby
+function DyomCore.lobby(host) return lobbies[host] end
+function DyomCore.editorOpened(p) editorSessions[p] = true end
+-- the guest sees the same mission folder in the editor (to look at; only the host may change it)
+function DyomCore.shareEditing(host,guest)
+    local key = packageEditorKeys[host]
+    packageEditorKeys[guest] = key
+    Packages.clear(guest,"editor")
+    local info = key and loadIndex()[key]
+    if info and validLibraryKey(info.folder) then return key,info.folder end
+end
+function DyomCore.sendEditingCatalog(p)
+    local key = packageEditorKeys[p]
+    local info = key and loadIndex()[key]
+    if info and validLibraryKey(info.folder) then sendPackageCatalog(p,key,Packages.catalog(info.folder)) end
+end
 
 -- before a random mission is looked for: players invited but not answered yet hold it back
 function DyomCore.lobbyPending(host)
@@ -5854,8 +5878,7 @@ DyomGame.on("dyom:playSaved", resourceRoot, function(key)
     startMission(client,m,pays)
 end)
 
-DyomGame.on("dyom:load", resourceRoot, function(key)
-    if source ~= resourceRoot or not client or occupied(client) then return end
+function DyomCore.openMission(client,key)
     local m, reason = loadMission(key)
     if not m then return msg(client,reason or "Mission not found.") end
     if not isPedDead(client) then
@@ -5872,6 +5895,11 @@ DyomGame.on("dyom:load", resourceRoot, function(key)
     if m.packageFolder then
         sendPackageCatalog(client,key,Packages.catalog(m.packageFolder))
     end
+    return true
+end
+DyomGame.on("dyom:load", resourceRoot, function(key)
+    if source ~= resourceRoot or not client or occupied(client) or DyomDesign and DyomDesign.session(client) then return end
+    DyomCore.openMission(client,key)
 end)
 
 DyomGame.on("dyom:delete", resourceRoot, function(key,origin)

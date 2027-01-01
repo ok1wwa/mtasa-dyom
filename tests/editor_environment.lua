@@ -61,8 +61,8 @@ gui.weather.onClientGUIComboBoxAccepted()
 assert(weather==8 and hour==12 and minute==0 and duration==1000000)
 assert(preview=="default")
 local toggles=editor.buildMissionModes(page)
-assert(#toggles==4)
-for i,title in ipairs({"Snow mode","Show mission time on completion","Waypoint guides","Riot mode"}) do
+assert(#toggles==5)
+for i,title in ipairs({"Snow mode","Show mission time on completion","Waypoint guides","Private world","Riot mode"}) do
     assert(toggles[i].text==title and toggles[i].y==204+(i-1)*30)
 end
 local guides=gui.waypointGuides

@@ -1,5 +1,6 @@
 -- Real 0.9.6 account gate, runtime and dimension allocation; only MTA is simulated.
 local events,commands,timers=assert(loadfile("tests/support/coop_server.lua"))("gamemode")
+DyomConfig.sharedEditor=false       -- everybody in a private world; tests/codesign_server.lua covers the shared one
 local accounts,players={},{}
 local reveals={}
 function fadeCamera(player,visible,duration)

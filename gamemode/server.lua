@@ -40,7 +40,7 @@ end
 function G.reserve(used)
     -- An editor is temporarily empty while its owner is testing or playing.
     for _,s in pairs(sessions) do
-        if s.editor then used[s.editor] = true end
+        if s.editor and s.editor ~= cfg.sharedEditor then used[s.editor] = true end
     end
     return cfg.firstDimension
 end
@@ -53,6 +53,54 @@ local function visible(p,show)
     setElementAlpha(p,show and 255 or 0)
     setElementCollisionsEnabled(p,show)
     setElementFrozen(p,not show)
+end
+
+-- The world a designer works in: the shared one, or one of their own (a choice, the traffic preview, a world for two).
+function G.sharedWorld(p)
+    local s = sessions[p]
+    return s and s.editor and s.editor == cfg.sharedEditor or false
+end
+
+-- (apart: still in the world of a shared design after the other player has left)
+local function inShared(s) return cfg.sharedEditor and not s.private and not s.traffic and not s.apart or false end
+local function editorWorld(s) return inShared(s) and cfg.sharedEditor or DyomCore.nextDim() end
+
+local function moveEditor(p)
+    local s = sessions[p]
+    if not s or s.state ~= "editor" or s.design then return end
+    if (s.editor == cfg.sharedEditor) == inShared(s) then return end
+    s.editor = editorWorld(s)
+    if G.moveTools then G.moveTools(p,s.editor) end
+    setElementDimension(p,s.editor)
+    triggerClientEvent(p,"dyom:screen",resourceRoot,"editor")
+end
+
+-- traffic is real for everyone in a world, so its preview takes place in a private one
+function G.trafficWorld(p,on)
+    local s = sessions[p]
+    if not s or s.design then return end
+    s.traffic = on or nil
+    moveEditor(p)
+end
+
+-- "Design together" (server/server_design.lua): both players in a world of their own, out of the main menu
+function G.inMenu(p) return sessions[p] and sessions[p].state == "menu" or false end
+function G.design(players)
+    local dim = DyomCore.nextDim()
+    for _,p in ipairs(players) do
+        local s = sessions[p]
+        s.editor,s.state,s.design = dim,"editor",true
+        setElementDimension(p,dim)
+        visible(p,true)
+        setCameraTarget(p,p)
+        triggerClientEvent(p,"dyom:screen",resourceRoot,"editor")
+    end
+    return dim
+end
+-- the one who stays keeps the world
+function G.designDone(p)
+    local s = sessions[p]
+    if s and s.design then s.design,s.apart = nil,true end
 end
 
 local function spawn(p,dim)
@@ -75,7 +123,8 @@ end
 local function menu(p)
     local s = sessions[p]
     if G.clearTools then G.clearTools(p,true) end
-    s.editor = nil
+    s.editor,s.traffic,s.design,s.apart = nil,nil,nil,nil
+    if DyomDesign then DyomDesign.left(p) end
     s.account = account(p)
     s.state = s.account and "menu" or "login"
     if isPedInVehicle(p) then removePedFromVehicle(p) end
@@ -93,7 +142,7 @@ end
 function G.editor(p,open)
     local s = sessions[p]
     if open and s.state == "menu" then
-        s.editor = DyomCore.nextDim()
+        s.editor = editorWorld(s)
         s.state = "editor"
         setElementDimension(p,s.editor)
         visible(p,true)
@@ -120,10 +169,19 @@ function G.finished(p)
     if s.editor and G.authorized(p) then
         s.state = "editor"
         setElementDimension(p,s.editor)
+        moveEditor(p)       -- out of a traffic preview that the test ended
     else
         menu(p)
     end
 end
+
+addEvent("dyom:world",true)
+addEventHandler("dyom:world",resourceRoot,function(private)
+    local p = client
+    if not p or source ~= resourceRoot or type(private) ~= "boolean" or not sessions[p] or not G.authorized(p) then return end
+    sessions[p].private,sessions[p].apart = private,nil
+    moveEditor(p)
+end)
 
 addEvent("dyom:ready",true)
 addEventHandler("dyom:ready",resourceRoot,function()

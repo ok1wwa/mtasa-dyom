@@ -126,10 +126,30 @@ local function contains(x,y,w,h,mx,my)
     return mx and mx>=x and mx<x+w and my>=y and my<y+h
 end
 
+-- "Design together" (client/design.lua): the page the other player is working on is shown, but takes no input
+local pageBlocked
+function L.setPageBlocked(text)
+    if pageBlocked and (not text or pageBlocked.page ~= selected) then
+        guiSetEnabled(pageBlocked.page,true)
+        pageBlocked = nil
+    end
+    if text and not L.classic then
+        if not pageBlocked then
+            pageBlocked = {page=selected}
+            guiSetEnabled(selected,false)
+            L.closeRowMenu()
+        end
+        pageBlocked.text = text
+    end
+end
+
 local function cursor()
     if L.classic or not isCursorShowing() then return end
     local x,y = getCursorPosition()
-    if x then return (x*sw-left)/scale,(y*sh-top)/scale end
+    if not x then return end
+    x,y = (x*sw-left)/scale,(y*sh-top)/scale
+    if pageBlocked and pageBlocked.page == selected and contains(58,151,788,468,x,y) then return end
+    return x,y
 end
 
 local function stroke(x1,y1,x2,y2,color,lineWidth)
@@ -860,6 +880,7 @@ local function paintTab(tab,mx,my)
         stroke(tab.x+10+icon[i],tab.y+10+icon[i+1],tab.x+10+icon[i+2],tab.y+10+icon[i+3],active and white or colors.muted,1.4)
     end
     textAt(tab.label,tab.x+34,tab.y,tab.w-36,tab.h,active and white or colors.ink,1.05,headingFont,"left")
+    if L.markedPages and L.markedPages[tab.page] then rounded(tab.x+tab.w-13,tab.y+14,9,9,4,tocolor(255,190,70)) end
 end
 
 local dragging, windowDrag
@@ -1219,6 +1240,13 @@ addEventHandler("onClientRender",root,function()
     end
     if selected == L.settings then drawSettings() end
     drawRowMenu()
+    if pageBlocked and pageBlocked.page == selected then
+        rect(58,151,788,468,tocolor(17,19,28,225),true)
+        for i,line in ipairs({pageBlocked.text,"You can work on the other tabs. This one opens when they are done."}) do
+            dxDrawText(line,left+68*scale,top+(330+i*30)*scale,left+836*scale,top+(360+i*30)*scale,i==1 and white or colors.muted,
+                (i==1 and 1.5 or 1.1)*scale*(DyomTextScale or 1),headingFont,"center","center",true,false,true)
+        end
+    end
 end)
 
 

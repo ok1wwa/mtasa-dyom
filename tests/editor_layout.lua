@@ -61,6 +61,7 @@ function dxDrawText(value,x,y,x2,y2)
 end
 function dxGetTextWidth(value) return #value*8 end
 function isCursorShowing() return mx~=nil end
+function guiSetEnabled(e,on) e.enabled=on end
 function getCursorPosition() return mx/sw,my/sh end
 function isMTAWindowActive() return false end
 function getCursorAlpha() return 255 end
@@ -330,6 +331,16 @@ for _,size in ipairs({{800,600},{1280,720},{2048,864},{1920,1080},{3440,1440}}) 
     emit("onClientClick","left","up")
     shift=false
     assert(table.concat(L.rowSelection(L.objectives),",")=="1,2")
+    -- "Design together": the page the other player works on takes no input, the tabs do
+    local wait="Ola is designing objectives."
+    L.setPageBlocked(wait)
+    labels={}; emit("onClientRender"); assert(labels[wait] and L.objectives.enabled==false)
+    point(40,140); assert(not L.hoveredRow())
+    local before=objectives.selected
+    emit("onClientClick","left","down"); emit("onClientClick","left","up"); assert(objectives.selected==before)
+    L.selectPage(L.actors); L.setPageBlocked()
+    labels={}; emit("onClientRender"); assert(not labels[wait] and L.objectives.enabled~=false)
+    L.selectPage(L.objectives); point(40,140); assert(L.hoveredRow())
     L.setVisible(false)
     assert(not L.covers(L.window.x+5,L.window.y+5,1,1))
 end

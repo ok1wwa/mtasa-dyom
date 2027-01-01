@@ -5,6 +5,9 @@ DyomConfig = {
     cooldownSeconds = 30,
     editorSpawn = {2488.550, -1668.836, 13.344, 0}, -- Grove Street
     firstDimension = 100,
+    -- Designers share this world: they see each other, not each other's missions. Anyone can switch to a private
+    -- world. Keep it below firstDimension. false = everybody gets a private world.
+    sharedEditor = 99,
     panoramaSeconds = 18,
     fadeSeconds = 1.5,
     language = "auto",    -- auto, en, pl

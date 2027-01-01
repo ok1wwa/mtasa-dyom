@@ -110,6 +110,10 @@ local function editorText()
             .. "straight away."),
         item("Spawn and hide", "new actors, vehicles, pick-ups and objects appear at the objective you placed last. "
             .. "Change Spawn at objective (0 = mission start) and Hide after objective to set when they come and go."),
+        item("The editor's world", "you see the other players who are designing, but not what they build. Settings > "
+            .. "Private world (or /dyomworld) gives you a world of your own."),
+        item("Design together", "two players can build one mission: invite a player in Co-op and click Design together. "
+            .. "Whoever opens a page works on it, and the other one uses the rest."),
         item("Player sequence", "Player tab: animations, walks and jumps for the player, each played at the "
             .. "objective you choose for it."),
         item("Sounds and timing", "an objective's sound plays to its end (a looping one stops with its objective). "

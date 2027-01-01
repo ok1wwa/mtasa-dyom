@@ -394,6 +394,7 @@ local function startMapEditor(spec, editIndex, camera)
     if mapEd or (dyomCameraBusy and dyomCameraBusy()) or (dyomCarrecBusy and dyomCarrecBusy()) then
         return say("Finish the current camera or route tool first.")
     end
+    if DyomDesign and not DyomDesign.ready("objects") then return end
     local obj = O.normalize(spec)
     if not obj then return say("Invalid object model ID (321–19999).") end
 

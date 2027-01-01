@@ -166,6 +166,14 @@ function Menu.formOpen()
     return false
 end
 
+-- the category of the page that is open, and of the forms opened from it (client/design.lua)
+local sections = {}
+function Menu.section()
+    for i = #stack,1,-1 do
+        if sections[stack[i].build] then return sections[stack[i].build] end
+    end
+end
+
 -- the action that closes the form applied its changes: closing it is not a cancel
 function Menu.formDone()
     for i = 2,#stack do stack[i].cancel = nil end
@@ -1149,16 +1157,17 @@ end
 -------------------------------------------------------------------------------
 -- Pages
 -------------------------------------------------------------------------------
+local function mark(group) return DyomDesign and DyomDesign.mark(group) or "" end
 function pages.main()
     local items = {
         link("Mission Menu",function() push(pages.mission) end),
-        link("Settings",function() push(pages.settings) end),
-        link("Player",function() api().page("player"); push(pages.player) end),
-        link("Objectives",function() api().page("objectives"); push(pages.objectives) end),
-        link("Actors",function() api().page("actors"); push(pages.actors) end),
-        link("Cars",function() api().page("vehicles"); push(pages.cars) end),
-        link("Pickups",function() api().page("pickups"); push(pages.pickups) end),
-        link("Objects & Effects",function() api().page("objects"); push(pages.objects) end),
+        link("Settings"..mark("settings"),function() push(pages.settings) end),
+        link("Player"..mark("player"),function() api().page("player"); push(pages.player) end),
+        link("Objectives"..mark("objectives"),function() api().page("objectives"); push(pages.objectives) end),
+        link("Actors"..mark("peds"),function() api().page("actors"); push(pages.actors) end),
+        link("Cars"..mark("vehicles"),function() api().page("vehicles"); push(pages.cars) end),
+        link("Pickups"..mark("pickups"),function() api().page("pickups"); push(pages.pickups) end),
+        link("Objects & Effects"..mark("objects"),function() api().page("objects"); push(pages.objects) end),
         link("Tools",function() push(pages.tools) end),
         separator("MTA"),
     }
@@ -1302,6 +1311,7 @@ function pages.settings()
         link("Mission Audio",function() a.missionAudio() end),
         separator("Editor"),
         toggleItem("Waypoint Guides",function() return a.guides() end,function(value) a.guides(value) end),
+        toggleItem("Private World",function() return a.privateWorld() end,function(value) a.privateWorld(value) end),
     }
     return {title="Settings",header="Settings",items=items}
 end
@@ -1649,6 +1659,9 @@ function pages.tools()
 end
 
 stack[1] = {build=pages.main,index=1,offset=0}
+sections[pages.objectives],sections[pages.actors],sections[pages.cars] = "objectives","peds","vehicles"
+sections[pages.pickups],sections[pages.objects] = "pickups","objects"
+sections[pages.player],sections[pages.settings] = "mission","mission"
 
 function Menu.openPage(id)
     Menu.reset()
@@ -1662,6 +1675,13 @@ local function selectable(item) return item and not item.separator end
 
 local function currentPage()
     local entry = stack[#stack]
+    -- the other designer is on this page: it opens when they leave it
+    local taken = DyomDesign and DyomDesign.blockedText()
+    if taken then
+        entry.page = nil
+        return {title="Design together",header="Please wait",items={link("Back",pop)},
+            info={taken,"You can work on anything else. This page opens when they are done."}},{index=1,offset=0}
+    end
     if entry.page and getTickCount() < entry.pageUntil then return entry.page,entry end
     local ok,page = pcall(entry.build)
     if not ok or type(page) ~= "table" then

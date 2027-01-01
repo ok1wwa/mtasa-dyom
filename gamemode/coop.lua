@@ -5,6 +5,7 @@ local missions,players,members={},{},{}
 local lobby,mission,player,randomSkins
 local picker,page,message,confirm,guestStatus
 local perPage=6
+local NEW="design:new"          -- a lobby for a mission that does not exist yet (server/server_design.lua)
 local snowDefault=false
 -- Assignments are keyed by mission player number. Before the first invitation
 -- the host keeps a draft. Afterwards the server distributes it with the roster.
@@ -214,7 +215,9 @@ end
 
 addEvent("dyom:coopList",true)
 addEventHandler("dyom:coopList",resourceRoot,function(rows)
-    missions=rows or {}
+    missions={{key=NEW,name=DyomMenuUI.tr("New mission","Nowa misja"),
+        note=DyomMenuUI.tr("Only for Design together","Tylko dla Stwórz razem")}}
+    for _,row in ipairs(rows or {}) do missions[#missions+1]=row end
     local key=mission and mission.key
     mission=nil
     for _,row in ipairs(missions) do
@@ -274,6 +277,10 @@ local errors={
     invite={"Choose a mission and a player.","Wybierz misję i gracza."},
     wait={"Waiting for a player to accept.","Poczekaj na przyjęcie zaproszenia."},
     sent={"Sending invitation...","Wysyłanie zaproszenia..."},
+    designtwo={"Only two players can design together.","Razem mogą tworzyć tylko dwie osoby."},
+    designmenu={"Both players must be in the main menu.","Obaj gracze muszą być w menu głównym."},
+    designonly={"A new mission can only be designed.","Nową misję można tylko stworzyć razem."},
+    designlegacy={"Original DYOM missions cannot be edited.","Misji z DYOM nie można edytować."},
     starting={"Starting mission...","Uruchamianie misji..."}
 }
 
@@ -285,10 +292,15 @@ local function legacyLobby()
     return lobby and (lobby.key=="legacy-random:online" or lobby.key:match("^legacy:"))
 end
 
+-- the host of a lobby for one of our own missions can design it with the guest
+local function designLobby()
+    return lobby and not guest() and not legacyLobby()
+end
+
 function C.height()
     if picker then return 146+49*math.max(1,math.min(perPage,#list())) end
     if not lobby then return 372 end
-    return (guest() and 312 or 406)+24*#members+(legacyLobby() and 44 or 0)
+    return (guest() and 312 or 406)+24*#members+(legacyLobby() and 44 or 0)+(designLobby() and 45 or 0)
 end
 
 local function drawPicker(ui,x,y)
@@ -315,7 +327,7 @@ local function drawPicker(ui,x,y)
         local active=button({item=row},"",x,top,w,43,(row==mission or row==player) and "selected" or "row")
         if picker=="mission" then
             label(row.name,x+10,top,w-20,23,active and ui.ink or ui.white,1.1)
-            label((row.author or "?").."   ·   "..tr("Objectives","Cele").." "..(row.count or 0),x+10,top+22,w-20,19,active and ui.ink or ui.soft,0.93)
+            label(row.note or (row.author or "?").."   ·   "..tr("Objectives","Cele").." "..(row.count or 0),x+10,top+22,w-20,19,active and ui.ink or ui.soft,0.93)
         else
             label(name(row),x+10,top,w-20,43,active and ui.ink or ui.white,1.12)
         end
@@ -401,7 +413,8 @@ function C.draw(ui,x,y)
             or player and name(player) or tr("Select player","Wybierz gracza"),90,#members<3)
     end
     local caption=assignedByHost(tr) or tr("Configure","Ustawienia")
-    option(tr("Player skins","Skiny graczy"),"skins",caption,hosting and 134 or 90,true)
+    local new=(lobby and lobby.key or mission and mission.key)==NEW
+    option(tr("Player skins","Skiny graczy"),"skins",new and "-" or caption,hosting and 134 or 90,not new)
     local top=y+(hosting and 183 or 138)
     if legacyLobby() then
         ui.checkbox("snow",tr("Snow Mode","Tryb śniegu"),x,top-4,w,34,C.snowMode(),hosting)
@@ -411,14 +424,16 @@ function C.draw(ui,x,y)
     local errorText=errors[message]
     local hint=errorText and tr(unpack(errorText)) or guest() and tr("Waiting for the host","Oczekiwanie na gospodarza")
         or joined==1 and #members>0 and tr(unpack(errors.wait)) or ""
-    local actions=bottom-(lobby and 129 or 98)
+    local design=designLobby()
+    local actions=bottom-(design and 174 or lobby and 129 or 98)
     local status=guestStatus or hosting and (DyomRandom.loading or message=="starting") and DyomRandom.message
     label(status or hint,x,hosting and actions-32 or bottom-116,w,26,status and ui.gold or ui.soft,1,"center")
     if hosting then
         local half=(w-8)/2
         button("invite",tr("Invite","Zaproś"),x,actions,half,37,"row")
         if DyomRandom.loading then ui.loading(x+half+8,actions,half,37)
-        else button("start",tr("Start co-op","Rozpocznij"),x+half+8,actions,half,37,joined>1 and "main" or "row") end
+        else button("start",tr("Start co-op","Rozpocznij"),x+half+8,actions,half,37,joined>1 and not new and "main" or "row") end
+        if design then button("design",tr("Design together (2 players)","Stwórz razem (2 graczy)"),x,actions+45,w,37,joined==2 and "main" or "row") end
     end
     if lobby then
         local leave=hosting and tr("Cancel lobby","Anuluj lobby") or tr("Leave lobby","Opuść lobby")
@@ -461,6 +476,10 @@ function C.choose(id)
         message="sent"
         selectCatalog(key)
         triggerServerEvent("dyom:invite",resourceRoot,key,player,randomSkins==true,assignments)
+    elseif id=="design" and designLobby() then
+        if C.joinedCount()<2 then message="wait"
+        elseif #members>1 then message="designtwo"
+        else message="starting"; triggerServerEvent("dyom:designStart",resourceRoot) end
     elseif id=="start" then
         for _,row in ipairs(members) do
             if row.joined then

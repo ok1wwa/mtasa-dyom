@@ -173,6 +173,11 @@ function editor.panelsReady(allowActorCopy)
     return false
 end
 
+-- "Design together" (client/design.lua): is a group of rows free, or is the other player working on it?
+function editor.free(group) return not DyomDesign or DyomDesign.ready(group) end
+-- after a change to the lists: false when it had to be taken back because of the other player
+function editor.shared() return not DyomDesign or DyomDesign.commit() end
+
 local combos = {}
 local function fieldNum(edit, default)
     if combos[edit] then return combos[edit][guiComboBoxGetSelected(edit)] or default end
@@ -281,12 +286,13 @@ local function crosshairPos()
 end
 
 local function spliceRows(group,index,insert,remove)
-    if not editor.panelsReady(group=="peds" and not next(remove)) then return end
+    if not editor.panelsReady(group=="peds" and not next(remove)) or not editor.free(group) then return end
     local ids,err,nextClipboard,encoded = W.splice(missionRowsByGroup(),group,index,insert,remove,clipboard)
     if not ids then say(err); return end
     if clipboard and not nextClipboard then say("Clipboard cleared because a referenced row was removed.") end
     clipboard = nextClipboard
     if encoded then DyomObjectsEditor.commit(M,encoded) end
+    if not editor.shared() then return end
     return ids
 end
 
@@ -358,6 +364,7 @@ end
 
 local function setTool(id,placement,anchor)
     if dyomFreeCamActive() then return say("Close freecam with Enter or Backspace before placing elements.") end
+    if not editor.free(({actor="peds",vehicle="vehicles",pickup="pickups",start="player"})[id] or "objectives") then return end
     clearPlacementPreview()
     editor.tool,editor.placement,editor.placementAnchor = id,placement,anchor
     layout.setVisible(false)
@@ -408,6 +415,7 @@ end
 local function beginEntityMove(group,index,draft,onFinish)
     local row = index and M[group][index]
     if not row then return false,"Select a placed row first." end
+    if not editor.free(group) then return false,"Work on something else for now." end
     if group=="peds" and ((draft or row).glue or 0)>0 then
         return false,"Use Glue position to move an attached actor, or detach the actor first."
     end
@@ -1361,6 +1369,7 @@ end)
 local function removeRows(group,ids)
     if not editor.panelsReady() then return end
     if #ids == 0 then return say("Select a row first.") end
+    if not editor.free(group) then return end
     syncMeta()
     record()
     local remove = {}
@@ -1380,6 +1389,7 @@ local openActionQueue
 local function editEntity(group,index,title)
     local row = index and M[group][index]
     if not row then return say("Select a row first.") end
+    if not editor.free(group) then return end
     local originalRotation = row.rot or 0
     local vehicleDraft=group=="vehicles" and setmetatable({},{__index=row})
     local clip=group=="peds" and {}       -- the animation chosen in the form, until it is applied or cancelled
@@ -1673,6 +1683,7 @@ function editObjective(index, draft, pending)
     local i = index or selectedIndex(gui.objectives)
     local row = i and M.objectives[i]
     if not row then return say("Select an objective first.") end
+    if not editor.free("objectives") then return end
     -- Only the initial inspector can roll back an insertion, even across camera sessions.
     local function markChanged()
         if pending then pending.changed = true end
@@ -2053,6 +2064,7 @@ local undo,redo,last = {},{},nil
 local restoring = false
 function record()
     if restoring then return end
+    if DyomDesign and DyomDesign.active() then return DyomDesign.changed() end
     local snapshot = toJSON(M,true)
     if last and snapshot ~= last then
         undo[#undo+1] = last
@@ -2264,6 +2276,7 @@ end
 
 local function history(goingBack)
     if not editor.panelsReady() then return end
+    if DyomDesign and DyomDesign.active() then return DyomDesign.history(goingBack) end
     syncMeta()
     record()
     local source,destination = undo,redo
@@ -2288,6 +2301,12 @@ local function history(goingBack)
     say((goingBack and "Undo: " or "Redo: ") .. describeHistoryChange(previous,M) .. ".")
 end
 
+-- "Design together" has an undo of its own; afterwards this one starts from the mission as it is
+function editor.restartHistory()
+    if isElement(gui.window) then syncMeta() end
+    undo,redo,last = {},{},toJSON(M,true)
+end
+
 local function affectedRows(page,hover)
     local ids = layout.rowSelection(page)
     if not hover then return ids end
@@ -2300,7 +2319,7 @@ local movableGroups = {objectives=true,peds=true,vehicles=true,pickups=true}
 layout.onRowMove = function(page,row,boundary)
     if not editor.panelsReady() then return end
     local group = rowGroups[page]
-    if not group or not movableGroups[group] or editor.testing then return end
+    if not group or not movableGroups[group] or editor.testing or not editor.free(group) then return end
     local ids = affectedRows(page,row)
     table.sort(ids)
     local rows = missionRowsByGroup()[group]
@@ -2319,6 +2338,7 @@ layout.onRowMove = function(page,row,boundary)
     if not newId then say(err); return end
     if encoded then DyomObjectsEditor.commit(M,encoded) end
     clipboard = nextClipboard
+    if not editor.shared() then return end
     refresh()
     local selection = {}
     for _,id in ipairs(ids) do selection[#selection+1] = newId[id] end
@@ -2463,7 +2483,7 @@ end
 
 -- spawn / hide / timeLimit of several rows; returns false,reason when a row would become invalid
 local function setStage(group,ids,key,value)
-    if not editor.panelsReady() then return false end
+    if not editor.panelsReady() or not editor.free(group) then return false end
     local rows = missionRowsByGroup()[group]
     for _,id in ipairs(ids) do
         local row = rows[id]
@@ -2528,7 +2548,7 @@ local function stepValue(group,ids,key)
 end
 
 local function editRow(group,id)
-    if not editor.panelsReady() then return end
+    if not editor.panelsReady() or not editor.free(group) then return end
     if #layout.rowSelection(groupPages[group]) > 1 then return end
     if layout.classic and (group == "peds" or group == "vehicles") then
         -- the classic menu edits actors and vehicles as menu pages instead of the side panels
@@ -2560,7 +2580,7 @@ function layout.rowSelectionChanged(page,count)
 end
 
 local function moveRow(group,index)
-    if not editor.panelsReady() then return end
+    if not editor.panelsReady() or not editor.free(group) then return end
     if group == "objects" then return DyomObjectsEditor.move(index) end
     if group == "objectives" then
         local objective = M.objectives[index]
@@ -2688,6 +2708,7 @@ end
 local function saveMission()
     if not editor.panelsReady() then return false end
     if not editor.active or editor.testing or layout.blocked() or dyomCameraBusy() then return false end
+    if DyomDesign and DyomDesign.guest() then DyomDesign.requestSave(); return true end
     syncMeta()
     triggerServerEvent("dyom:save",resourceRoot,M,DyomDrafts.request(M))
     return true
@@ -3103,6 +3124,11 @@ function editor.buildMissionModes(page)
     addEventHandler("onClientGUIClick",gui.waypointGuides,function(button,state)
         if button ~= "left" or (state and state ~= "up") then return end
         DyomEditorApi.guides(guiCheckBoxGetSelected(gui.waypointGuides))
+    end,false)
+    gui.privateWorld=toggle("Private world",editor.private==true)
+    addEventHandler("onClientGUIClick",gui.privateWorld,function(button,state)
+        if button ~= "left" or (state and state ~= "up") then return end
+        DyomEditorApi.privateWorld(guiCheckBoxGetSelected(gui.privateWorld))
     end,false)
     gui.riotMode=toggle("Riot mode",false)
     addEventHandler("onClientGUIClick",gui.riotMode,function()
@@ -3591,6 +3617,13 @@ end
 function editor.guard(action,confirmed)
     if not editor.panelsReady() then return false end
     if not isElement(gui.window) then return true end
+    if DyomDesign and DyomDesign.active() then
+        if action~="close" then
+            say("You are designing together. Close the editor first to open another mission.")
+            return false
+        end
+        if DyomDesign.guest() then return true end      -- the mission belongs to the host
+    end
     local data=editor.snapshot()
     if not confirmed and not DyomDrafts.confirm(data,action) then
         say("Unsaved changes. Repeat within 8 seconds to continue, or save with Ctrl+S.")
@@ -3605,6 +3638,7 @@ end
 
 function editor.autosave()
     if not editor.active or editor.testing or editor.entityMove or not isElement(gui.window) or dyomInspectorOpen() then return end
+    if DyomDesign and DyomDesign.guest() then return end
     local data=editor.snapshot()
     if data~=DyomDrafts.saved and not DyomDrafts.write(data) then say("Could not save local draft.") end
 end
@@ -3905,6 +3939,7 @@ function editor.toggle(confirmed)
     if not editor.active then DyomHome.leave() end
     if editor.active and DyomTools then DyomTools.reset() end
     editor.active = not editor.active
+    if editor.active and editor.private then triggerServerEvent("dyom:world",resourceRoot,true) end
     triggerServerEvent("dyom:editor", resourceRoot, editor.active)
     if editor.active then
         editor.testing = false
@@ -4336,7 +4371,7 @@ DyomEditorApi = {
     select = selectRow,
     -- mission settings and the player: changes go to M and back into the editor controls
     setMission = function(changes,player)
-        if not ready() then return end
+        if not ready() or not editor.free("settings") then return end
         syncMeta()
         for key,value in pairs(changes or {}) do M[key] = value end
         for key,value in pairs(player or {}) do M.player[key] = value end
@@ -4350,13 +4385,14 @@ DyomEditorApi = {
         return M.links or {}
     end,
     setSkin = function(skin,customModel)
-        if not validPlayerSkins[skin] then return end
+        if not validPlayerSkins[skin] or not editor.free("player") then return end
         M.player.skin,M.player.customModel = skin,customModel
         gui.playerPanel.load()
         refresh()
     end,
     cycleEquipped = function(direction) updatePlayerPortrait(direction) end,
     playerOptions = function()
+        if not editor.free("player") then return end
         syncMeta()
         local fields = {}
         for _,field in ipairs(D.player) do
@@ -4372,6 +4408,7 @@ DyomEditorApi = {
         end)
     end,
     equipment = function()
+        if not editor.free("player") then return end
         syncMeta()
         dyomOpenEquipment(M.player,function(values)
             M.player.armour,M.player.weapons = values.armour,values.weapons
@@ -4382,6 +4419,7 @@ DyomEditorApi = {
         end)
     end,
     missionAudio = function()
+        if not editor.free("settings") then return end
         local draft = {music=M.music or "",musicVolume=M.musicVolume or 60,
             musicMuteFrom=M.musicMuteFrom or 0,musicMuteTo=M.musicMuteTo or 0}
         dyomOpenInspector("Mission audio",{
@@ -4460,6 +4498,7 @@ DyomEditorApi = {
         return setStage(group,{index},key,value)
     end,
     actionQueue = function(index)
+        if not editor.free("peds") then return end
         local actor = M.peds[index]
         if not actor then return say("Select an actor first.") end
         openActionQueue(index,actor)
@@ -4467,6 +4506,7 @@ DyomEditorApi = {
     -- the player's sequence (Player tab): every step plays at an objective chosen for it
     -- players 2 to 4 at the start of the mission (client/editor_coop.lua)
     coopPlayers = function()
+        if not editor.free("player") then return end
         syncMeta()
         if not M.start then return say("Set the starting point of player 1 first.") end
         local start = M.start
@@ -4480,6 +4520,7 @@ DyomEditorApi = {
             show=function() if editor.active and not editor.testing then showEditor() end end})
     end,
     playerSequence = function(selection)
+        if not editor.free("player") then return end
         syncMeta()
         local p = M.player
         if #M.objectives == 0 and #(p.actions or {}) == 0 then
@@ -4513,18 +4554,20 @@ DyomEditorApi = {
             {title="Player – Sequence",menuTitle="Player",kinds=D.playerActionKinds})
     end,
     actorPatrol = function(index)
+        if not editor.free("peds") then return end
         local actor = M.peds[index]
         if not actor then return say("Select an actor first.") end
         if actor.behaviour ~= "PATROL" then return say("Set Behaviour to Patrol first.") end
         beginWaypoints(actor,"patrolPath",actor)
     end,
     actorGlue = function(index)
+        if not editor.free("peds") then return end
         selectRow("peds",index)
         gui.actorOptions.glue()
     end,
     -- objectives
     addObjective = function(kind,afterSelected)
-        if not ready() then return end
+        if not ready() or not editor.free("objectives") then return end
         syncMeta()
         if not afterSelected then selectRow("objectives",#M.objectives > 0 and #M.objectives or nil) end
         addObjective(kind)
@@ -4535,6 +4578,7 @@ DyomEditorApi = {
     end,
     cutsceneCamera = function(index)
         if not index then return say("Select an objective first.") end
+        if not editor.free("objectives") then return end
         setCutsceneCamera(index)
     end,
     previewCutscene = function(index)
@@ -4542,6 +4586,7 @@ DyomEditorApi = {
         previewCutscene()
     end,
     objectiveWaypoints = function(index)
+        if not editor.free("objectives") then return end
         local row = index and M.objectives[index]
         if row and row.type=="vehicleRoute" and row.routeAction=="drive" then
             local car = M.vehicles[row.target]
@@ -4608,6 +4653,16 @@ DyomEditorApi = {
         end
         return showWaypointGuides
     end,
+    -- a world of one's own instead of the one shared with the other designers
+    privateWorld = function(value)
+        if value ~= nil then
+            editor.private = value and true or false
+            savePreference("privateWorld",tostring(editor.private))
+            if isElement(gui.privateWorld) then guiCheckBoxSetSelected(gui.privateWorld,editor.private) end
+            triggerServerEvent("dyom:world",resourceRoot,editor.private)
+        end
+        return editor.private == true
+    end,
     setMenuKey = function(key) return editor.setShortcut("menuKey",key) end,
     textScale = function(percent)
         if not percent then return textPercent((DyomTextScale or 1)*100) end
@@ -4621,6 +4676,69 @@ DyomEditorApi = {
         return true,savePreference("style",style)
     end,
 }
+
+-- what client/design.lua needs of the editor
+DyomEditorApi.shared = {
+    syncMeta = function() if isElement(gui.window) then syncMeta() end end,
+    snapshot = editor.snapshot,
+    newMission = function() startNewMission() end,
+    resetHistory = editor.restartHistory,
+    loadModels = function() editor.loadModels() end,
+    menuOpen = function() return isElement(gui.window) and guiGetVisible(gui.window) end,
+    -- the mission has new rows (meta: also new settings; renumbered: in more than one list)
+    redraw = function(meta,renumbered)
+        if renumbered then clipboard = nil end
+        if meta then applyMissionToGui() else refresh() end
+    end,
+    -- the category whose page is open
+    section = function()
+        if layout.classic then return DyomClassicMenu and DyomClassicMenu.section() end
+        local page = layout.selectedPage()
+        return rowGroups[page] or (page == layout.player or page == layout.settings) and "mission" or nil
+    end,
+    pages = function(section)
+        if section == "mission" then return {[layout.player]=true,[layout.settings]=true} end
+        return section and {[groupPages[section]]=true} or nil
+    end,
+    fieldsOpen = function()
+        local page = layout.selectedPage()
+        return not layout.classic and guiGetVisible(gui.window)
+            and (page == layout.mission or page == layout.player or page == layout.settings)
+    end,
+}
+do
+    local function windows()
+        return editor.entityMove ~= nil or dyomInspectorOpen() or dyomObjectEditorBusy() or dyomCameraBusy() or dyomCarrecBusy()
+            or dyomVehicleWorkshopOpen() or P.isOpen() or DyomPicker.isOpen() or PackageEditor.isOpen()
+            or (DyomAnimationBrowser and DyomAnimationBrowser.isOpen()) or false
+    end
+    local function dirty()
+        return gui.actorPanel and gui.actorPanel.actor and gui.actorPanel.dirty
+            or gui.vehiclePanel and gui.vehiclePanel.vehicle and gui.vehiclePanel.dirty
+            or gui.pickupForm and gui.pickupForm.dirty or DyomObjectsEditor.dirty() or false
+    end
+    -- something is being placed, moved or filled in
+    DyomEditorApi.shared.busy = function() return editor.tool ~= nil or windows() or dirty() or guiGetInputEnabled() end
+    -- other rows can be put into the mission without disturbing anything
+    DyomEditorApi.shared.free = function()
+        return editor.active and not editor.testing and not windows() and not dirty() and not layout.rowMenuOpen() and not guiGetInputEnabled()
+    end
+    DyomEditorApi.shared.close = function()
+        if PackageEditor.isOpen() then PackageEditor.close() end
+        if P.isOpen() then P.close() end
+        if dyomInspectorOpen() then dyomCloseInspector() end
+        if dyomFreeCamActive() then dyomFreeCamFinish(false) end
+        if dyomCarrecBusy() then dyomStopVehicleRecord(true) end
+        if editor.tool or editor.entityMove then
+            editor.tool,editor.placement,editor.placementAnchor,editor.entityMove = nil,nil,nil,nil
+            editor.patrolRow,editor.patrolField,editor.onWaypointsDone = nil,nil,nil
+            clearPlacementPreview()
+            layout.setVisible(true)
+            showCursor(true)
+        end
+    end
+    editor.private = getPreference("privateWorld") == "true"
+end
 
 do
     local style = getPreference("style")

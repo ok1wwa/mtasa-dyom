@@ -42,6 +42,8 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Teleport player: the same for one teleport. Players without a place of their own stand beside player 1, and those without a skin of their own follow the objective's Player skin. Retries and rejoining players keep the skins.
 - Classic style: placing and moving works from the keyboard. Arrow keys move, Q / E rotate, Page Up / Down change the height, Space confirms and F goes back, for actors, vehicles, pick-ups, objectives, starting points, waypoints and objects. Shift is fast, Alt exact. The keys are shown on the screen. Spots chosen with the free camera (co-op players, gunner, lowrider cars) can be moved with the arrow keys in both styles.
 - Classic style: the animation under the cursor plays at once in the animation lists, on the actor being edited. If he is out of sight, in a vehicle or behind the menu, a double with the same skin shows it beside you. The chosen animation keeps playing on the actor, and Cancel brings the old one back. The list opens at the chosen animation. Works for actors, their action queue and the player's sequence.
+- Everybody in the editor shares one world: designers see each other, but not what the others build, and cannot push or hurt each other. Settings > Private world or /dyomworld gives a world of one's own. The traffic preview moves to a private world while it is on.
+- Design together: two players build one mission in a world of their own. Choose a mission or New mission in Co-op, invite a player and click Design together. Whoever opens a page (objectives, actors, vehicles, pick-ups, objects, or player and settings) works on it; the other one reads who is designing it and can use the other pages until it is free. Changes appear in the other editor at once. Undo takes back one's own changes only. The host is the author, and the guest's Ctrl+S asks the host's game to save.
 
 ### Fixed
 
@@ -89,6 +91,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - classic_placement: steps, gliding, ground, height and rotation, and the editor's real handlers for objectives, the start, moving and waypoints; object_editing covers objects.
 - classic_animation: the actor, the double, restoring and rebuilt actors; classic_menu and editor_actor_copy cover the lists and the actor form.
 - glue_editor: live movement, dragging, tilt, saving and cleaning up in both styles; objective_cancel covers the player's double.
+- codesign: the real accounts, lobby and design server with two players: worlds, the queue, renumbering, changes at the same moment, undo, saving, leaving and 400 random steps. codesign_editor: the editor's hooks and the co-op menu; classic_menu and editor_layout cover the blocked page.
 
 ## 0.9.8 - Legacy vehicles and mission fixes
 
