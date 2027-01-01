@@ -216,7 +216,7 @@ end
 addEvent("dyom:coopList",true)
 addEventHandler("dyom:coopList",resourceRoot,function(rows)
     missions={{key=NEW,name=DyomMenuUI.tr("New mission","Nowa misja"),
-        note=DyomMenuUI.tr("Only for Design together","Tylko dla Stwórz razem")}}
+        note=DyomMenuUI.tr("Only for Design together","Tylko dla Design together")}}
     for _,row in ipairs(rows or {}) do missions[#missions+1]=row end
     local key=mission and mission.key
     mission=nil
@@ -277,9 +277,9 @@ local errors={
     invite={"Choose a mission and a player.","Wybierz misję i gracza."},
     wait={"Waiting for a player to accept.","Poczekaj na przyjęcie zaproszenia."},
     sent={"Sending invitation...","Wysyłanie zaproszenia..."},
-    designtwo={"Only two players can design together.","Razem mogą tworzyć tylko dwie osoby."},
+    designtwo={"Only two players can design together.","Design together jest dla dwóch graczy."},
     designmenu={"Both players must be in the main menu.","Obaj gracze muszą być w menu głównym."},
-    designonly={"A new mission can only be designed.","Nową misję można tylko stworzyć razem."},
+    designonly={"A new mission can only be designed.","Nowa misja działa tylko z Design together."},
     designlegacy={"Original DYOM missions cannot be edited.","Misji z DYOM nie można edytować."},
     starting={"Starting mission...","Uruchamianie misji..."}
 }
@@ -433,7 +433,7 @@ function C.draw(ui,x,y)
         button("invite",tr("Invite","Zaproś"),x,actions,half,37,"row")
         if DyomRandom.loading then ui.loading(x+half+8,actions,half,37)
         else button("start",tr("Start co-op","Rozpocznij"),x+half+8,actions,half,37,joined>1 and not new and "main" or "row") end
-        if design then button("design",tr("Design together (2 players)","Stwórz razem (2 graczy)"),x,actions+45,w,37,joined==2 and "main" or "row") end
+        if design then button("design",tr("Design together (2 players)","Design together (2 graczy)"),x,actions+45,w,37,joined==2 and "main" or "row") end
     end
     if lobby then
         local leave=hosting and tr("Cancel lobby","Anuluj lobby") or tr("Leave lobby","Opuść lobby")

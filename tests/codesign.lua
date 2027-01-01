@@ -201,6 +201,7 @@ local function page(p,section) p.editor.page = section; run() end
 page(kuba,"objectives"); page(ola,"objectives")
 assert(ola.blocked == "Kuba is designing objectives." and not kuba.blocked,tostring(ola.blocked))
 assert(not ola.splice("objectives",1,{{type="message"}}) and ola.last():find("Kuba is designing objectives") and #ola.editor.m.objectives == 0)
+kuba.name = "#FF0000Ku#00FF00ba"; run(); assert(ola.blocked == "Kuba is designing objectives.","the player's own name, without colour codes"); kuba.name = "Kuba"
 page(ola,"peds"); assert(not ola.blocked)
 assert(kuba.splice("objectives",1,{{type="checkpoint",x=1,y=2,z=3},{type="message",text="two"},{type="message",text="three"}}))
 assert(ola.splice("peds",1,{{name="Guard",model=7,spawn=3,hide=0},{name="Boss",model=9,spawn=0,hide=0,customModel="boss"}}))
