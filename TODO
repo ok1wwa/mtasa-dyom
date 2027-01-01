@@ -11,10 +11,10 @@
   drzwi i utknąć. Sprawdzić wejście i wyjście przy przytrzymanym klawiszu
   ruchu. Rozważyć unieruchomienie gracza do czasu załadowania kolizji.
 
-- [ ] Pomysł na wersję 1.0 — umożliwić wspólne tworzenie misji w edytorze
+- [x] Pomysł na wersję 1.0 — umożliwić wspólne tworzenie misji w edytorze
   w trybie co-op dla maksymalnie dwóch graczy.
 
-- [ ] Zakładki edytora — rozdzielić parametry podstawowe i dodatkowe
+- [x] Zakładki edytora — rozdzielić parametry podstawowe i dodatkowe
   na osobne sekcje, np. w ustawieniach aktora. Najczęściej używane opcje
   powinny być łatwe do znalezienia dla nowych użytkowników.
 
@@ -36,3 +36,9 @@
 
 - [ ] Obiekty (Legacy i edytor) — domyślnie renderować dwustronnie
   (double sided).
+
+- [ ] Player route — trasy gracza nie da się ustawić w interiorze,
+  nawet po użyciu celu Teleport player. Działa tylko w otwartym świecie.
+
+- [ ] Menu klasyczne — dodać wybór obiektu po ID modelu, aby gracze
+  mieli dostęp także do obiektów spoza listy.
