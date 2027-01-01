@@ -3899,7 +3899,7 @@ end
 
 function failMission(s, reason)
     if s.failed or s.done then return end
-    s.failed = true
+    s.failed,s.failReason = true,reason
     Assets.cancelReturns(s)
     DyomTrunk.closeMission(s)
     freezeClock(s)
@@ -6080,10 +6080,19 @@ function DyomCore.legacyLobbyOpen(key)
     return false
 end
 DyomCore.occupied = occupied
+-- For the tester: the mission folders a player may see, as in Play missions (drafts only for their author).
+function DyomCore.visibleFolders(p)
+    local account,folders = isElement(p) and accountOf(p) or nil,{}
+    for _,info in pairs((refreshLibrary())) do
+        if type(info) == "table" and validLibraryKey(info.folder) and DyomLibrary.visible(info,account) then folders[info.folder:lower()] = true end
+    end
+    return folders
+end
 DyomCore.fail = failMission
 DyomCore.alert = alertActor
 DyomCore.active = activeMember
 DyomCore.start = startMission
+DyomCore.stop = stopMission
 DyomCore.advance = advance
 DyomCore.running = running
 DyomCore.after = after
