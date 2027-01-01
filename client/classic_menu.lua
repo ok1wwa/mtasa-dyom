@@ -1313,7 +1313,7 @@ function pages.settings()
         link("Mission Audio",function() a.missionAudio() end),
         separator("Editor"),
         toggleItem("Waypoint Guides",function() return a.guides() end,function(value) a.guides(value) end),
-        toggleItem("Private World",function() return a.privateWorld() end,function(value) a.privateWorld(value) end),
+        toggleItem("Lock players from joining",function() return a.privateWorld() end,function(value) a.privateWorld(value) end),
     }
     return {title="Settings",header="Settings",items=items}
 end

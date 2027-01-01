@@ -3166,7 +3166,7 @@ function editor.buildMissionModes(page)
         if button ~= "left" or (state and state ~= "up") then return end
         DyomEditorApi.guides(guiCheckBoxGetSelected(gui.waypointGuides))
     end,false)
-    gui.privateWorld=toggle("Private world",editor.private==true)
+    gui.privateWorld=toggle("Lock players from joining",editor.private==true)
     addEventHandler("onClientGUIClick",gui.privateWorld,function(button,state)
         if button ~= "left" or (state and state ~= "up") then return end
         DyomEditorApi.privateWorld(guiCheckBoxGetSelected(gui.privateWorld))
