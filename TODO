@@ -19,3 +19,28 @@
   wybranych elementów misji (aktorów, pojazdów, przedmiotów, obiektów).
 
 - [ ] Menu → Settings — umożliwić graczowi edycję wyglądu własnego CJ-a.
+
+- [ ] Recenzje misji — ocena od 1 do 5 gwiazdek.
+  - [ ] Po ukończeniu misji otwiera się osobne okno z oceną
+    i miejscem na recenzję.
+  - [ ] W co-opie każdy gracz dostaje własne okno recenzji.
+  - [ ] Przycisk w menu otwiera oceny i recenzje danej misji.
+
+- [ ] Graj w misje — sortować od najnowszych lub według oceny.
+
+- [ ] Publikowanie misji — misja pojawia się w Graj w misje i Co-op
+  dopiero, gdy autor ją opublikuje. Wcześniej widzi ją tylko autor.
+
+- [ ] Tagi gatunku — autor wybiera do 3 przed publikacją.
+  - [ ] Gatunki: action, adventure, comedy, crime, drama, horror,
+    thriller, mystery, sci-fi, fantasy, war, western, stealth,
+    apocalyptic.
+  - [ ] Wyszukiwanie misji także po tagach.
+
+- [ ] Wybór misji — po zaznaczeniu pokazać nazwę, autora i opis.
+
+- [ ] Ekran logowania — nowy wygląd, podobny do okna pomocy (F9)
+  i menu edytora: ciemne panele, niebieskie akcenty, ta sama czcionka.
+
+- [ ] Design together — zapraszać do wspólnego tworzenia także
+  w trakcie gry, nie tylko z menu.
