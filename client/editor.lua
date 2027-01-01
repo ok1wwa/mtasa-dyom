@@ -3145,14 +3145,10 @@ function editor.buildMissionModes(page)
         toggles[#toggles+1]=control
         return control
     end
-    local box=toggle("Snow mode",false)
-    gui.snowMode=box
-    addEventHandler("onClientGUIClick",box,function()
-        local checked=guiCheckBoxGetSelected(box)
-        if checked==D.snowEnabled(M.snowMode) then return end
-        M.snowMode=checked and "enabled" or "default"
-        editor.previewEnvironment()
-        record()
+    gui.privateWorld=toggle("Solo session",editor.private==true)
+    addEventHandler("onClientGUIClick",gui.privateWorld,function(button,state)
+        if button ~= "left" or (state and state ~= "up") then return end
+        DyomEditorApi.privateWorld(guiCheckBoxGetSelected(gui.privateWorld))
     end,false)
     gui.showMissionTime=toggle("Show mission time on completion",false)
     addEventHandler("onClientGUIClick",gui.showMissionTime,function()
@@ -3166,16 +3162,20 @@ function editor.buildMissionModes(page)
         if button ~= "left" or (state and state ~= "up") then return end
         DyomEditorApi.guides(guiCheckBoxGetSelected(gui.waypointGuides))
     end,false)
-    gui.privateWorld=toggle("Lock players from joining",editor.private==true)
-    addEventHandler("onClientGUIClick",gui.privateWorld,function(button,state)
-        if button ~= "left" or (state and state ~= "up") then return end
-        DyomEditorApi.privateWorld(guiCheckBoxGetSelected(gui.privateWorld))
-    end,false)
     gui.riotMode=toggle("Riot mode",false)
     addEventHandler("onClientGUIClick",gui.riotMode,function()
         local checked=guiCheckBoxGetSelected(gui.riotMode)
         if checked==(M.riotMode==true) then return end
         M.riotMode=checked
+        record()
+    end,false)
+    local box=toggle("Snow mode",false)
+    gui.snowMode=box
+    addEventHandler("onClientGUIClick",box,function()
+        local checked=guiCheckBoxGetSelected(box)
+        if checked==D.snowEnabled(M.snowMode) then return end
+        M.snowMode=checked and "enabled" or "default"
+        editor.previewEnvironment()
         record()
     end,false)
     editor.syncMissionModes()

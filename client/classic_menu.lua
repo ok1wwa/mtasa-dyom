@@ -1312,8 +1312,8 @@ function pages.settings()
         },{"Minimum / maximum wanted level: use a Set Wanted Level objective."}),
         link("Mission Audio",function() a.missionAudio() end),
         separator("Editor"),
+        toggleItem("Solo session",function() return a.privateWorld() end,function(value) a.privateWorld(value) end),
         toggleItem("Waypoint Guides",function() return a.guides() end,function(value) a.guides(value) end),
-        toggleItem("Lock players from joining",function() return a.privateWorld() end,function(value) a.privateWorld(value) end),
     }
     return {title="Settings",header="Settings",items=items}
 end
