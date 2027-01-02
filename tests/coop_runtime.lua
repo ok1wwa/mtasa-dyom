@@ -21,6 +21,7 @@ function getElementData(e,key) return e[key] or false end
 function isElementSyncer() return false end
 function isElementStreamedIn() return true end
 function isPedDead() return false end
+function getElementHealth() return 100 end
 function isPedInVehicle() return false end
 function getPedOccupiedVehicle() return false end
 function getPedWeapon() return 0 end

@@ -115,13 +115,16 @@ binds.f3("F3"); assert(action=="exitmission")
 binds.f4("F4"); assert(action=="exitmission")
 isChatBoxInputActive=function() return true end
 binds.f2("F2"); assert(action=="exitmission")
-for _,key in ipairs({"F5","F6","F9","F10","F12"}) do
+assert(api.shortcut("passKey")=="f6" and not api.setMenuKey("F6"))
+for _,key in ipairs({"F5","F9","F10","F12"}) do
     assert(api.setMenuKey(key) and api.menuKey()==key:lower())
 end
 file.menuKey="F6"
 file.toolsKey="2"
 api=loadEditor()
 assert(api.menuKey()=="f6" and binds.f6)
+-- the player's own F6 stays; the newer shortcut takes a free key
+assert(api.shortcut("passKey")=="f5" and binds.f5)
 assert(api.toolsKey()=="f1" and file.toolsKey=="f1" and api.shortcut("homeKey")=="f2")
 assert(api.shortcut("testKey")=="f4" and api.shortcut("exitKey")=="f3")
 file.homeKey="invalid"
@@ -149,7 +152,7 @@ one("1"); assert(not cursor and gui.window.visible)
 one("1"); assert(cursor)
 control="jump"
 one("1"); assert(cursor)
-assert(binds.f3 and binds.f4 and not binds.f5 and not binds.f6)
+assert(binds.f3 and binds.f4 and not binds.f5)
 action=nil
 DyomLayout.blocked=function() return true end
 binds.f4("F4"); assert(not action and cursor)

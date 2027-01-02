@@ -2,7 +2,8 @@
 -- route as a robotic, exactly repeatable replay: a smooth curve through the points, speed that slows in corners and
 -- accelerates / brakes at a realistic rate, and yaw / pitch / roll per point.
 --
---   C.buildRoute(start, points, options) -> frames, durationMs, intervalMs   |   nil, reason
+--   C.buildRoute(start, points, options) -> frames, durationMs, intervalMs, arrivals   |   nil, reason
+--   (arrivals[i] = when point i is reached, in ms)
 --     start   = {x, y, z, rz}                 the vehicle's placed position and heading
 --     points  = { {x, y, z, [rx, ry, rz]}, ... }  route points; a point's rotation (degrees) is optional
 --     options = {speed = m/s, loop = bool, tilt = bool (pitch follows slopes, default true)}
@@ -68,11 +69,13 @@ function C.buildRoute(start, points, options)
 
     -- nodes: the start position (with its heading) and the placed points
     local nodes = {{start.x, start.y, start.z, rx = 0, ry = 0, rz = start.rz or 0, fixed = true}}
-    for _, p in ipairs(points or {}) do
+    local nodeOf = {}
+    for index, p in ipairs(points or {}) do
         local node = {p[1], p[2], p[3]}
         if p[4] then node.rx, node.ry, node.rz, node.fixed = p[4], p[5] or 0, p[6] or 0, true end
         local last = nodes[#nodes]
         if (node[1]-last[1])^2 + (node[2]-last[2])^2 + (node[3]-last[3])^2 > 0.04 then nodes[#nodes+1] = node end
+        nodeOf[index] = #nodes
     end
     if #nodes < 2 then return nil, "Place at least one route point away from the vehicle." end
     local count = #nodes
@@ -215,7 +218,11 @@ function C.buildRoute(start, points, options)
     -- the first frame is exactly the vehicle's placed position and rotation
     frames[1][2], frames[1][3], frames[1][4] = nodes[1][1], nodes[1][2], nodes[1][3]
     frames[1][5], frames[1][6], frames[1][7] = nodes[1].rx % 360, nodes[1].ry % 360, nodes[1].rz % 360
-    return frames, duration, interval
+    local reached = {}
+    for i = 1, n do if segU[i] == 0 then reached[seg[i]] = T[i] * 1000 end end
+    local arrivals = {}
+    for index, at in ipairs(nodeOf) do arrivals[index] = reached[at] or duration end
+    return frames, duration, interval, arrivals
 end
 
 function C.encodeRoute(start, points, options)

@@ -172,6 +172,8 @@ setTimer(function()
     current=best
 end,200,0)
 
+function dyomAtDoorway() return current~=nil and inside(current) end
+
 local function usable()
     return current and not (dyomInputUses and dyomInputUses("e")) and inside(current) and not isPedInVehicle(localPlayer) and not isPedDead(localPlayer)
         and not dyomCutsceneActive and not isCursorShowing() and not isMTAWindowActive() and not guiGetInputEnabled()

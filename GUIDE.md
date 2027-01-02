@@ -49,6 +49,26 @@ In **Mission**, use **Mission Passed** and **Mission Failed** below the descript
 
 The message appears above the actual reward, time or failure reason. Leave the field empty to keep the default display.
 
+### Edit something you see
+
+Turn the mouse on with **1** and click an actor, vehicle, pick-up or object beside the editor window: its settings open. **Ctrl + click** adds it to the selection. With the menu closed, look at something and press **E**.
+
+### Edit several at once
+
+Select rows with **Ctrl** or **Shift** (or **Ctrl + click** in the world) and choose **Edit selected** in the right-click menu or under the panel. In the classic menu use **Actors → Edit Several Actors**. Fill in only what should change, such as the weapon, health, group or melee difficulty. Everything else stays as it is, and **Ctrl+Z** undoes the whole edit.
+
+### Add points to a route and check it
+
+While drawing a vehicle or object route, aim at a line and press **T** to add a point between its two points. Each point shows its height above the ground and when it is reached. A vehicle route is tested for walls as you fly along it: the parts that go through one turn red, and saving repeats the warning. For waypoints of actors and the player, hold **Shift** while placing to put the point between the two nearest ones.
+
+### Publish a mission
+
+The publication page in **Play missions** lists what is missing: a description, at least one tag, and one run from the first objective to the end by the author. A run in which an objective was skipped does not count. Missions published earlier stay published.
+
+### Pass a stuck objective
+
+Hold **F6** for a second and a half when an objective cannot be finished, for example because an actor is stuck in a wall or a pick-up lies outside the map. Only the host can do it, from 5 seconds after the objective began. Stuck targets die, items and weapons are handed over, and the run pays no reward. Change the key in **Settings**.
+
 ### Preview a recorded route
 
 Choose **Ghost Preview** in the vehicle or Drive objective form to toggle translucent copies of saved routes. When recording starts, other recorded vehicles automatically follow their routes as collision-free ghosts. They pause and resume with **R**. During recording, press **G** to pause and preview the current take alongside other recorded vehicle routes, including Drive objectives. All tracks start together at their configured speeds. Press **G** again to stop the preview or **R** to resume recording. Ghosts do no damage.

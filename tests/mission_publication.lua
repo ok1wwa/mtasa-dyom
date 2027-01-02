@@ -73,6 +73,29 @@ for _,tags in ipairs({{"other"},{"crime","crime"},{"crime","sci-fi","drama","hor
     emit(owner,"publish","night",true,tags)
     assert(owner.status=="invalid" and not index.night.published)
 end
+-- the checklist: tags, a description and one run by the author to the end
+emit(owner,"publish","night",true,{"crime"})
+assert(owner.status=="checklist" and not index.night.published,"the author has not finished it")
+local function finishDraft(p,spoil)
+    emit(p,"playSaved","night")
+    local s=assert(DyomCore.running[p])
+    timers[1200]()
+    if spoil then s.m.skipped=true end
+    DyomCore.advance(p)
+    timers[6000]()
+end
+finishDraft(owner,true)
+assert(not index.night.completed,"a run with a skipped objective does not count")
+finishDraft(owner)
+assert(index.night.completed)
+index.night=L.saved(mission(),"Night",index.night)
+assert(index.night.completed,"saving it again keeps that")
+emit(owner,"publish","night",true,{})
+assert(owner.status=="checklist","no tags")
+manifest.description=" "
+emit(owner,"publish","night",true,{"crime"})
+assert(owner.status=="checklist","no description")
+manifest.description="The docks"
 emit(owner,"publish","night",true,{"crime","sci-fi","drama"})
 assert(owner.status=="published")
 emit(guest,"requestList","coop")

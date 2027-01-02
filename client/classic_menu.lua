@@ -88,6 +88,8 @@ function Menu.isOpen()
 end
 
 function Menu.wantsForms() return L.classic end
+-- the mouse is over the menu (a click beside it goes to the world)
+function Menu.underMouse() return hoverArea or hovered ~= nil end
 function Menu.wantsCursor() return mouse or windowOpen() end
 
 function Menu.toggleMouse()
@@ -357,6 +359,15 @@ end
 
 local function rowAction(label,group,run)
     return link(label,function() withRow(group,run) end,missing(group))
+end
+
+-- the same settings for several rows at once: tick them, then fill in the form
+local function editSeveral(group,title)
+    local items = {}
+    for i,row in ipairs(api().rows(group)) do items[i] = {value=i,label=("%d: %s"):format(i,row.name or "")} end
+    DyomPicker.open{title="Select "..title.." to edit",items=items,multiple=true,current={},onPick=function(ids)
+        if #ids > 0 then api().editSelected(group,ids) end
+    end}
 end
 
 local function stageItem(label,group,key)
@@ -1461,6 +1472,7 @@ function pages.actors()
         rowAction("Delete Actor","peds",function(i) a.remove("peds",i) end),
         separator("More"),
         selectorItem("Select Actor","peds","Actor"),
+        link("Edit Several Actors",function() editSeveral("peds","actors") end,#a.rows("peds") < 2 and "Place at least two actors first."),
         rowAction("Move Actor","peds",function(i) a.move("peds",i) end),
         rowAction("Clone Actor","peds",function(i) a.clone("peds",i) end),
         rowAction("Action Queue","peds",function(i) a.actionQueue(i) end),
@@ -1502,6 +1514,7 @@ function pages.cars()
         rowAction("Delete Car","vehicles",function(i) a.remove("vehicles",i) end),
         separator("More"),
         selectorItem("Select Car","vehicles","Car"),
+        link("Edit Several Cars",function() editSeveral("vehicles","cars") end,#api().rows("vehicles") < 2 and "Place at least two cars first."),
         rowAction("Move Car","vehicles",function(i) a.move("vehicles",i) end),
         rowAction("Drive to Position","vehicles",function(i) a.drivePosition(i) end),
         rowAction("Clone Car","vehicles",function(i) a.clone("vehicles",i) end),

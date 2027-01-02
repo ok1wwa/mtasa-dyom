@@ -435,7 +435,8 @@ local shortcutRows={
     {"homeKey",tr("Return to menu","Powrót do menu")},
     {"toolsKey",tr("Developer tools","Narzędzia twórcy")},
     {"testKey",tr("Test mission","Testuj misję")},
-    {"exitKey",tr("Exit mission","Opuść misję")}
+    {"exitKey",tr("Exit mission","Opuść misję")},
+    {"passKey",tr("Pass stuck objective (hold)","Zalicz zablokowany cel (przytrzymaj)")}
 }
 local soundRows={
     {"hover",tr("Hover","Najechanie kursorem")},

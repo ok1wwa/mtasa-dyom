@@ -2947,6 +2947,7 @@ function Assets.subtitle(s,o,duration,prefix)
 end
 
 function beginObjective(s)
+    s.objectiveAt = getTickCount()
     local p, m = s.player, s.m
     local o = m.objectives[s.idx]
     if not o or o.type ~= "cutscene" then
@@ -3881,6 +3882,10 @@ end
 function finishMission(s)
     local p = s.player
     s.done = true
+    if s.m.ownKey and not s.m.skipped and DyomLibrary.finished then
+        local first,author = DyomLibrary.finished(s.m.ownKey,{p,unpack(s.members)})
+        if first then msg(author,"You finished your mission once: it can be published now.") end
+    end
     Assets.cancelReturns(s)
     DyomTrunk.closeMission(s)
     freezeClock(s)
@@ -5172,7 +5177,11 @@ DyomGame.on("dyom:retryDecision",resourceRoot,function(ticket,retry,restart)
     local s = running[client]
     if not s or not s.failed or not s.retryTicket or ticket ~= s.retryTicket then return end
     s.retryTicket = nil
-    if retry then startMission(client,s.m,s.pays,s.members,false,not restart and s.retryPoint or nil,nil,s.package,s.draftTest)
+    if retry then
+        local pays = s.pays
+        -- from the beginning: a new run, also when the failsafe key was used in this one
+        if restart or not s.retryPoint then pays,s.m.skipped,s.m.unpaid = pays or s.m.unpaid,nil,nil end
+        startMission(client,s.m,pays,s.members,false,not restart and s.retryPoint or nil,nil,s.package,s.draftTest)
     else stopMission(client,true) end
 end)
 
@@ -5371,6 +5380,7 @@ DyomGame.on("dyom:test", resourceRoot, function(m,startAt)
     if not canReadAssets(client,info) then info=nil end
     if info and validLibraryKey(info.folder) then c.packageFolder = info.folder end
     c.author=type(info)=="table" and info.author or accountOf(client)
+    if info and not startAt then c.ownKey=packageEditorKeys[client] end
     startMission(client,c,false,nil,nil,nil,startAt,nil,true)
 end)
 
@@ -6000,6 +6010,7 @@ DyomGame.on("dyom:playSaved", resourceRoot, function(key)
     if isPedInVehicle(client) then return msg(client,"Exit your vehicle before starting a mission.") end
     local m, reason, pays = loadMission(key,client)
     if not m then return msg(client,reason or "Mission not found.") end
+    m.ownKey = key
     startMission(client,m,pays)
 end)
 
@@ -6102,6 +6113,7 @@ end
 DyomCore.fail = failMission
 DyomCore.alert = alertActor
 DyomCore.active = activeMember
+DyomCore.reportInventory = reportInventory
 DyomCore.start = startMission
 DyomCore.stop = stopMission
 DyomCore.advance = advance

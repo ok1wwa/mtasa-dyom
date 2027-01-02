@@ -81,7 +81,7 @@ G.on("dyom:tool",resourceRoot,function(dim,action,a,b,c,int)
     end
     if action=="skip" or action=="restart" then
         if not s or a~=s.idx or not s.m.objectives[s.idx] then return end
-        if action=="skip" then C.advance(p)
+        if action=="skip" then s.m.skipped=true; C.advance(p)
         else C.start(p,s.m,false,nil,nil,nil,s.idx,s.package,true) end
         return
     end

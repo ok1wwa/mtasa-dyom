@@ -7,6 +7,11 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Added
 
+- Edit several selected actors, vehicles or pick-ups in one form: weapon, ammo, health, group, behaviour, accuracy, melee difficulty and more. Fields left alone stay as they are in each row, nothing changes if one row would become invalid, and it is one undo step. Right-click menu, side panel button, and "Edit Several Actors / Cars" in the classic menu.
+- Click an actor, vehicle, pick-up or object in the world to open its settings (Ctrl + click selects several). With the menu closed, E edits what is in the middle of the screen, up to 45 m away.
+- Route drawing: T over a line adds a point between its two points; points show their height above the ground and travel time; parts of a vehicle route that go through a wall, the ground or a mission object are drawn in red and named when saving. Shift places a waypoint of an actor or the player between the two nearest ones.
+- Publish checklist: a description, at least one tag and one complete run by the author. The server checks it too. Missions published before keep their status.
+- Failsafe key (F6, can be changed in Settings): hold it to pass an objective that is stuck. Host only, not in cutscenes, from 5 s after the objective began; the run pays no reward and does not count as the author's own run.
 - Teleport player now uses the Player start skin browser in both editor styles. Select a GTA or mission skin for the whole team, or leave each player's skin unchanged.
 - Tap Space to skip one cutscene or hold it for one second to skip consecutive cutscenes in MTA:SA DYOM and DYOM Legacy. In co-op only the host can skip. During a hold, everyone sees “Skip cutscene” and a progress ring centered together at the bottom of the screen. The ring fills clockwise from the left.
 - New actors, vehicles, pick-ups and objects spawn at the objective placed last (the last objective after loading a mission, the mission start when there is none). Spawn at objective can still be changed before or after placing; a default that would come after the row's hide or protection objective falls back to the mission start.
@@ -60,6 +65,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixed
 
+- Actors that were already dead stood up and died again when the player came back from an interior (or from far away). MTA rebuilds the body standing; it now stays hidden until it lies on the ground. Seen in MTA; the fix itself is not tested there yet.
 - A plane or helicopter can fly a second route. It is held where a route ended, and only a player getting in let go of it; now the next route, a Legacy chase, a retry and placing a player at the controls do too.
 - Helicopter routes straight up or down: a point above or below the last one was dropped, so a landing at the end of a route stopped in the air.
 - "Wait for route completion" with the player far away: a car on a drawn route never moved and the mission hung. The server now moves it there unseen, as it does with aircraft. A route with one point finishes unseen too.
@@ -465,6 +471,7 @@ The 0.9.7 resource started and restarted successfully on a local MTA server. Gam
 
 ### Tests
 
+- New: failsafe, dead_bodies, route_editing and editor_pick. Extended: editor_actor_copy (several rows), mission_publication and gamemode_menu (checklist), editor_preferences (sixth shortcut).
 - `view_settings` covers the camera, local preferences and the Compact HUD lifecycle.
 - `trains` covers recording, playback, race starts, coupling and track selection.
 - `pov_race` covers camera modes, aim assist, target switching and races from countdown to final standings.

@@ -108,6 +108,7 @@ end
 
 function actions.next(player)
     if not DyomCore.running[player] then return false,"No mission is running." end
+    DyomCore.running[player].m.skipped = true
     DyomCore.advance(player)
     return true
 end

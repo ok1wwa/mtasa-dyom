@@ -40,6 +40,7 @@ local function validMetadata(row)
     if row.authorless~=nil and type(row.authorless)~="boolean" then return false end
     if row.tags~=nil and not tagsOf(row.tags) then return false end
     if row.published~=nil and type(row.published)~="boolean" then return false end
+    if row.completed~=nil and type(row.completed)~="boolean" then return false end
     if row.created~=nil and type(row.created)~="number" then return false end
     if row.publishedAt~=nil and type(row.publishedAt)~="number" then return false end
     if row.reviews==nil then return true end
@@ -144,7 +145,12 @@ end
 function L.saved(m,folder,old)
     return {name=m.name,author=m.author,objectives=#m.objectives,folder=folder,managed=true,
         authorless=old and authorless(old),published=old and L.public(old) or false, tags=old and old.tags, reviews=old and old.reviews,
-        created=old and old.created or getRealTime().timestamp, publishedAt=old and old.publishedAt}
+        created=old and old.created or getRealTime().timestamp, publishedAt=old and old.publishedAt, completed=old and old.completed}
+end
+
+-- The author has finished the mission once. Missions published before this was asked for count as finished.
+function L.completed(info)
+    return info.completed==true or info.publishedAt~=nil or L.public(info)
 end
 
 function L.describe(row,info)
@@ -153,6 +159,7 @@ function L.describe(row,info)
     for _,vote in ipairs(votes) do sum=sum+vote.rating end
     row.rating,row.votes=#votes>0 and sum/#votes or 0,#votes
     row.published,row.tags,row.created=L.public(info),info.tags or {},info.publishedAt or info.created or 0
+    row.completed=L.completed(info)
 end
 
 local function review(info,author,rating,body)
@@ -212,8 +219,8 @@ function L.install(api)
             local info,account,index=lookup(p,key)
             if not info then return respond(p,key,"unavailable") end
             local wasPublic=L.public(info)
-            local status=apply(info,account,...)
-            if not status then return respond(p,key,"invalid") end
+            local status,refused=apply(info,account,key,...)
+            if not status then return respond(p,key,refused or "invalid") end
             writes[p]=now
             if not L.save(index) then return respond(p,key,"failed") end
             if status=="private" and wasPublic then api.withdraw(key,info,true) end
@@ -221,15 +228,34 @@ function L.install(api)
             respond(p,key,status)
         end)
     end
-    change("dyom:publish",function(info,author,publish,raw)
+    change("dyom:publish",function(info,author,key,publish,raw)
         if not L.owns(info,author) or type(publish)~="boolean" then return end
         local tags=tagsOf(raw)
         if not tags then return end
-        if publish and not L.public(info) then info.publishedAt=getRealTime().timestamp end
+        if publish and not L.public(info) then
+            -- the checklist of the publication page (gamemode/library.lua)
+            if not tags[1] or not L.completed(info) then return nil,"checklist" end
+            local text=api.description(api.path(info,key))
+            if type(text)~="string" or not text:find("%S") then return nil,"checklist" end
+            info.publishedAt=getRealTime().timestamp
+        end
         info.tags,info.published=tags,publish
         return publish and "published" or "private"
     end)
-    change("dyom:review",function(info,author,rating,body)
+    -- a run that reached the end, from the first objective and without skipping any: true when it was the author's first
+    function L.finished(key,players)
+        local index=api.valid(key) and api.load()
+        local info=index and index[key]
+        if type(info)~="table" or info.hiddenLegacy or info.missing or L.completed(info) then return false end
+        for _,p in ipairs(players) do
+            if isElement(p) and L.owns(info,api.account(p)) then
+                info.completed=true
+                return L.save(index),p
+            end
+        end
+        return false
+    end
+    change("dyom:review",function(info,author,_,rating,body)
         if L.public(info) and review(info,author,rating,body) then return "reviewed" end
     end)
 end

@@ -280,6 +280,7 @@ addEventHandler("dyom:libraryResult",resourceRoot,function(key,status)
         end
     else
         b.message=status=="wait" and tr("Try again in a moment.","Spróbuj ponownie za chwilę.")
+            or status=="checklist" and tr("Complete the checklist first.","Najpierw spełnij wszystkie warunki.")
             or tr("Could not save. Check the form and try again.","Nie udało się zapisać. Sprawdź dane.")
     end
 end)
@@ -886,10 +887,28 @@ local function drawBrowse(b)
     end
 end
 
+-- What a mission needs before it is published for the first time (the server checks the same): {label, done, what to do}
+local function checklist(b)
+    local tr=ui.tr
+    return {
+        {tr("Description","Opis"),b.description and b.description:find("%S")~=nil,
+            b.description and tr("Write one in the editor","Napisz go w edytorze") or tr("Loading...","Ładowanie...")},
+        {tr("Tags","Tagi"),#b.tags>0,tr("Choose at least one","Wybierz co najmniej jeden")},
+        {tr("Completed once by the author","Ukończona raz przez autora"),b.selected.completed==true,tr("Play it to the end","Przejdź ją do końca")},
+    }
+end
+local function publishable(b)
+    if b.selected.published then return true end
+    for _,entry in ipairs(checklist(b)) do if not entry[2] then return false end end
+    return true
+end
+
 -- Publishing: choose up to three genres. Withdrawing a mission is a button next to it.
 local function drawTags(b)
     local tr=ui.tr
-    local x,y=ui.panel(528,452,0)
+    local first=not b.selected.published
+    local more=first and 112 or 0
+    local x,y=ui.panel(528,452+more,0)
     ui.title(tr("Publication and tags","Publikacja i tagi"),x,y,528,36)
     if not ui.classic() then ui.button("back","×",x+500,y+3,28,28,"link") end
     ui.label(b.selected.name,x,y+50,340,30,ui.white,1.1)
@@ -899,10 +918,19 @@ local function drawTags(b)
         for _,value in ipairs(b.tags) do if tag==value then on=true end end
         ui.button("tag"..i,ui.capital(tag),x+(i-1)%2*268,y+88+math.floor((i-1)/2)*40,260,34,on and "selected" or "row")
     end
+    if first then
+        ui.box("inset",x,y+372,528,104)
+        for i,entry in ipairs(checklist(b)) do
+            local line=y+376+(i-1)*32
+            ui.label(entry[1],x+14,line,270,32,ui.white,1)
+            ui.label(entry[2] and tr("Done","Gotowe") or entry[3],x+284,line,230,32,entry[2] and ui.green or ui.star,1,"right")
+        end
+    end
+    y=y+more
     ui.label(b.unavailable or b.message or "",x,y+370,528,28,ui.danger,1,"center")
     ui.button("back",tr("Back","Wróć"),x,y+404,260,38,"row")
     if not b.unavailable then
-        ui.button("publishNow",b.selected.published and tr("Save tags","Zapisz tagi") or tr("Publish","Opublikuj"),x+268,y+404,260,38,"main")
+        ui.button("publishNow",b.selected.published and tr("Save tags","Zapisz tagi") or tr("Publish","Opublikuj"),x+268,y+404,260,38,publishable(b) and "main" or "row")
     end
 end
 
@@ -977,6 +1005,8 @@ function L.choose(id)
             b.message=nil
             for n,value in ipairs(b.tags) do if value==tag then table.remove(b.tags,n); return end end
             if #b.tags<3 then table.insert(b.tags,tag) else b.message=tr("Maximum 3 genres","Maksymalnie 3 gatunki") end
+        elseif not b.unavailable and id=="publishNow" and not publishable(b) then
+            b.message=tr("Complete the checklist first.","Najpierw spełnij wszystkie warunki.")
         elseif not b.unavailable and (id=="publishNow" or id=="withdraw") then
             b.pending=triggerServerEvent("dyom:publish",resourceRoot,row.key,id=="publishNow",b.tags)
         end

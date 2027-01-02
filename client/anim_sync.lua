@@ -45,8 +45,25 @@ function dyomPreviewActorAnimation(ped,actor)
     if isElementStreamedIn(ped) then replay(ped) end
 end
 
+-- A body that comes back into view (after an interior, for example) is rebuilt by MTA standing up, and falls a second
+-- time. It is out of sight until it lies on the ground again. MTA versions from 2027 pose it themselves.
+local HIDE_MS = 2200
+local hidden = setmetatable({}, {__mode = "k"})
+local function hideBody(ped)
+    if not isPedDead(ped) and getElementHealth(ped) > 0 then return end
+    local old = hidden[ped]
+    if old and isTimer(old.timer) then killTimer(old.timer) end
+    local alpha = old and old.alpha or getElementAlpha(ped)
+    setElementAlpha(ped, 0)
+    hidden[ped] = {alpha = alpha, timer = setTimer(function()
+        hidden[ped] = nil
+        if isElement(ped) then setElementAlpha(ped, alpha) end
+    end, HIDE_MS, 1)}
+end
+
 addEventHandler("onClientElementStreamIn", root, function()
     local kind = getElementType(source)
+    if kind == "ped" and getElementDimension(source) ~= 0 then hideBody(source) end
     if (kind == "ped" or kind == "player") and source ~= localPlayer and getElementData(source, "dyom:anim") then
         replay(source)
     end

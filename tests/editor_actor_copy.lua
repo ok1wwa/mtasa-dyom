@@ -34,6 +34,7 @@ function getElementData(e,key) return e[key] end
 function setElementData(e,key,value,sync) assert(sync==false); e[key]=value end
 function isElementStreamedIn(e) return e.streamed end
 function isPedDead() return false end
+function getElementHealth() return 100 end
 function isPedInVehicle() return false end
 function isElementSyncer() return true end
 function getElementInterior() return 0 end
@@ -51,7 +52,8 @@ local code=file:read("*a")
 file:close()
 local gui,rows,copy,paste,duplicate,preview,move,place,stage,objectives,routeEditor,vehicles=assert(loadstring(code..[[
 editor.active=true
-syncMeta,record,refreshStats,updatePlayerPortrait=function() end,function() end,function() end,function() end
+syncMeta,record,refreshStats,updatePlayerPortrait=function() end,function() recorded=(recorded or 0)+1 end,function() end,function() end
+DyomEditorUnderTest=editor
 return gui,M.peds,copyRows,pasteRows,duplicateRows,function(i) return previewActors[i] end,beginEntityMove,placeObject,stepValue,M.objectives,function(car) refresh=function() end; M.vehicles[1]=car; editObjective(1) end,M.vehicles
 ]]))()
 dofile("client/anim_sync.lua")
@@ -237,4 +239,49 @@ assert(vehicles[14].trainAttach==13 and vehicles[15].trainAttach==14)
 copy("vehicles",{2,6,7},true)
 paste("vehicles",12)
 assert(vehicles[14].trainAttach==13 and vehicles[15].trainAttach==14)
+do
+    -- several rows in one form: only what was filled in changes, as one undo step
+    dofile("client/editor_bulk.lua")
+    function getWeaponNameFromID(id) return "Weapon "..id end
+    local editor=DyomEditorUnderTest
+    editor.active,editor.free=true,function() return true end
+    for i=#rows,1,-1 do rows[i]=nil end
+    for i=1,10 do
+        rows[i]={name="Guard "..i,group="neutral",behaviour="Legacy",weapon=22,ammo=i,health=100,accuracy=30,shoot=300,model=102,
+            x=0,y=0,z=0,rot=0,spawn=0,hide=0,survive=0,vehicle=0,glue=0,dropPickup=0,block="",anim="",dual=i==1,customWeapon=i==2 and "gun" or nil}
+    end
+    rows[3].group,rows[3].behaviour="friend","ALLY_HOLD"
+    gui.actorPanel,gui.showActor=nil,nil
+    local form
+    function dyomOpenInspector(title,fields,row,apply) form={title=title,fields=fields,apply=apply} end
+    local ids={1,2,3,4,5,6,7,8,9,10}
+    editor.editSelected("peds",ids)
+    assert(form.title:find("10 selected"))
+    local values,by={},{}
+    for _,field in ipairs(form.fields) do values[field.key],by[field.key]=field.default,field end
+    assert(by.bulk_health.label:find("now 100") and by.bulk_ammo.label:find("now mixed") and by.bulk_group.optionLabel("keep")=="Keep (mixed)")
+    local ok,reason=form.apply(values); assert(ok==false and reason:find("at least one"))
+    local function choose(key,label)
+        for _,id in ipairs(by[key].values) do if by[key].optionLabel(id)==label then values[key]=id; return end end
+        error(label)
+    end
+    choose("bulk_group",DyomOptions.groupLabels.enemy1); choose("bulk_weapon","Weapon 31"); choose("bulk_meleeDifficulty","Hard")
+    values.bulk_health="250"
+    ok,reason=form.apply(values); assert(ok==false and reason:find("1 to 200") and rows[1].health==100)
+    values.bulk_health="150"
+    local before=recorded or 0
+    assert(form.apply(values)~=false)
+    assert(recorded==before+1,"one step to undo")
+    for i,row in ipairs(rows) do
+        assert(row.group=="enemy1" and row.weapon==31 and row.health==150 and row.meleeDifficulty=="hard" and row.ammo==i and row.name=="Guard "..i)
+        assert(row.behaviour=="Legacy" and not row.dual and not row.customWeapon)
+    end
+    -- nothing changes when one of them would become invalid
+    rows[4].hide,rows[4].spawn=1,2
+    for key in pairs(values) do values[key]=by[key].default end
+    values.bulk_health="50"
+    ok,reason=form.apply(values); assert(ok==false and reason:find("ID 4") and rows[1].health==150)
+    local W=DyomEditorWorkflow
+    assert(W.waypointSlot({{0,0,0},{10,0,0},{10,10,0}},{5,1,0})==2 and W.waypointSlot({{0,0,0},{10,0,0},{10,10,0}},{9,6,0})==3)
+end
 print("Vehicle clipboard links passed.")

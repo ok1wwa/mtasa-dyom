@@ -46,6 +46,7 @@
  <script src="server/server_player_sequence.lua" type="server" />
  <script src="server/server_vehicle_water.lua" type="server" />
  <script src="server/server_trains.lua" type="server" />
+ <script src="server/server_failsafe.lua" type="server" />
  <script src="server/server_pov.lua" type="server" />
  <script src="server/server_race.lua" type="server" />
  <script src="server/server_lowrider.lua" type="server" />
@@ -68,6 +69,7 @@
  <script src="client/ifp.lua" type="client" />
  <script src="client/input_mode.lua" type="client" />
  <script src="client/editor_workflow.lua" type="client" />
+ <script src="client/editor_bulk.lua" type="client" />
  <script src="legacy/legacy_data.lua" type="server" />
  <script src="server/server_legacy.lua" type="server" />
  <script src="server/server_legacy_random.lua" type="server" />
@@ -172,6 +174,7 @@
  <script src="client/editor_drafts.lua" type="client" />
  <script src="client/trains.lua" type="client" />
  <script src="client/editor.lua" type="client" />
+ <script src="client/editor_pick.lua" type="client" />
  <script src="client/help_menu.lua" type="client" />
  <script src="client/textcolors.lua" type="client" />
  <script src="client/effects.lua" type="client" />
@@ -180,6 +183,7 @@
  <file src="client/ui/mission-failed.png" />
  <script src="client/hud.lua" type="client" />
  <script src="client/key_input.lua" type="client" />
+ <script src="client/failsafe.lua" type="client" />
  <script src="client/pager.lua" type="client" />
  <file src="client/ui/pager/classic.png" />
  <file src="client/ui/pager/blue.png" />

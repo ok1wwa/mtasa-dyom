@@ -227,7 +227,7 @@ local function exercise(width,height,lang)
     function DyomEditorApi.style() return style end
     function DyomEditorApi.setStyle(v) style=v; return true,true end
     function DyomEditorApi.textScale(v) percent=v or percent; return percent,true end
-    local shortcuts={menuKey="u",homeKey="f1",toolsKey="f2",testKey="f3",exitKey="f4"}
+    local shortcuts={menuKey="u",homeKey="f1",toolsKey="f2",testKey="f3",exitKey="f4",passKey="f6"}
     function DyomEditorApi.shortcut(id) return shortcuts[id] end
     function DyomEditorApi.setShortcut(id,v)
         for other,k in pairs(shortcuts) do if other~=id and k==v then return false end end
@@ -871,7 +871,14 @@ local function exercise(width,height,lang)
         assert(text.Rain.y<text.Draft.y)
         click("Draft","Draft")
         click("Publish","Opublikuj")
+        draw()
+        entry("Completed once by the author","Ukończona raz przez autora"); entry("Choose at least one","Wybierz co najmniej jeden")
         for _,name in ipairs({"Action","Drama","Horror","Stealth"}) do click(name,name) end
+        click("Publish","Opublikuj")
+        draw()
+        assert(not sent["dyom:publish"]); entry("Complete the checklist first.","Najpierw spełnij wszystkie warunki.")
+        emit("dyom:missionDetails","d",{description="Docks",reviews={},page=1,pages=1})
+        for _,row in ipairs(rows) do if row.key=="d" then row.completed=true end end
         click("Publish","Opublikuj")
         local publish=sent["dyom:publish"]
         assert(publish[1]=="d" and publish[2] and #publish[3]==3 and publish[3][3]=="horror")

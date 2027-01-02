@@ -400,6 +400,20 @@ local function checkVehicles(groups,vehicles,edited)
     return true
 end
 
+-- Where a point belongs in a route: between the two points whose line passes closest to it (the index it gets)
+function W.waypointSlot(points,point)
+    local best,bestDistance
+    for i=1,#points-1 do
+        local a,b = points[i],points[i+1]
+        local dx,dy,dz = b[1]-a[1],b[2]-a[2],b[3]-a[3]
+        local length = dx*dx+dy*dy+dz*dz
+        local u = length > 0 and math.max(0,math.min(1,((point[1]-a[1])*dx+(point[2]-a[2])*dy+(point[3]-a[3])*dz)/length)) or 0
+        local distance = (a[1]+dx*u-point[1])^2+(a[2]+dy*u-point[2])^2+(a[3]+dz*u-point[3])^2
+        if not bestDistance or distance < bestDistance then best,bestDistance = i+1,distance end
+    end
+    return best or #points+1
+end
+
 function W.checkVehicleEdits(groups,ids,changes)
     local vehicles={unpack(groups.vehicles)}
     local edited={}

@@ -47,7 +47,7 @@ local pickupDraft = {model=1274,weapon=0,ammo=500}   -- spawn nil: at the object
 local M
 local layout = DyomLayout
 local preferencePath = "@dyom-interface.xml"
-local keys = {menuKey="u",homeKey="f1",toolsKey="f2",testKey="f3",exitKey="f4"}
+local keys = {menuKey="u",homeKey="f1",toolsKey="f2",testKey="f3",exitKey="f4",passKey="f6"}
 function dyomEditorMenuKey() return keys.menuKey end
 -- the five editor shortcuts as bound now (the F9 help reads them: client/help_menu.lua)
 function dyomEditorShortcuts()
@@ -482,6 +482,14 @@ local function placeObject()
         x,y,z = getElementPosition(placementVehicle)
         local point = ("%.2f,%.2f,%.2f"):format(x,y,z+1)
         local updated = path == "" and point or path .. ";" .. point
+        local points = (getKeyState("lshift") or getKeyState("rshift")) and D.waypoints(path)
+        if points and #points > 1 then
+            -- Shift: between the two points it lies closest to
+            local entries = {}
+            for entry in path:gmatch("[^;]+") do entries[#entries+1] = entry end
+            table.insert(entries,W.waypointSlot(points,{x,y,z+1}),point)
+            updated = table.concat(entries,";")
+        end
         if #updated > D.maxPath then return say("Waypoint limit reached.") end
         row[key] = updated
         if editor.patrolWalk then row.pathInterior = interior end
@@ -1118,7 +1126,7 @@ local function drawNearby(element)
     drawRadiusOutline(x,y,z-0.8,size,color,32)
     local sx,sy = getScreenFromWorldPosition(x,y,z+size+0.8)
     if sx then
-        dxDrawText("DELETE",sx-50,sy-14,sx+50,sy+14,color,1,"default-bold","center","center")
+        dxDrawText("E: edit   DELETE",sx-50,sy-14,sx+50,sy+14,color,1,"default-bold","center","center")
     end
 end
 
@@ -1368,8 +1376,11 @@ addEventHandler("onClientRender", root, function()
             local route = waypointRoutes[editor.patrolRow]
             local waypoints = route and #route.points or 0
             local x,y,z = getElementPosition(placementVehicle)
-            tag(("Place WP %d"):format(waypoints+1),x,y,z+1.45,255,210,90,interior)
-            if waypoints>0 then drawWaypointArrow(route.points[waypoints],{x,y,z+1},tocolor(255,210,90,220)) end
+            local slot = waypoints+1
+            if waypoints>1 and (getKeyState("lshift") or getKeyState("rshift")) then slot = W.waypointSlot(route.points,{x,y,z+1}) end
+            tag(("Place WP %d"):format(slot),x,y,z+1.45,255,210,90,interior)
+            if waypoints>0 then drawWaypointArrow(route.points[slot-1],{x,y,z+1},tocolor(255,210,90,220)) end
+            if route and route.points[slot] then drawWaypointArrow({x,y,z+1},route.points[slot],tocolor(255,210,90,220)) end
         end
     end
 
@@ -1377,7 +1388,7 @@ addEventHandler("onClientRender", root, function()
         local waypoints = editor.tool == "patrolWaypoints"
         local text = DyomClassicPlacement.hint(not groundPlacement(editor.tool),
             waypoints and "add a waypoint" or editor.tool == "moveEntity" and "confirm" or "place",
-            waypoints and "BACKSPACE: remove the last" or editor.tool ~= "moveEntity" and editor.tool ~= "start" and "Shift + SPACE: place another")
+            waypoints and "Shift + SPACE: between two points   BACKSPACE: remove the last" or editor.tool ~= "moveEntity" and editor.tool ~= "start" and "Shift + SPACE: place another")
         for _,shadow in ipairs({true,false}) do
             local by = shadow and 1 or 0
             dxDrawText(text,by,sh*0.86+by,sw+by,sh*0.95+by,shadow and tocolor(0,0,0,230) or tocolor(255,255,255,255),
@@ -1387,7 +1398,7 @@ addEventHandler("onClientRender", root, function()
         dxDrawText("+", sw / 2 - 20, sh / 2 - 20, sw / 2 + 20, sh / 2 + 20, tocolor(255, 255, 255, 255),
             1.6, "default-bold", "center", "center")
         local hint = editor.tool == "patrolWaypoints"
-            and "Waypoints: [LMB] add   [Backspace] remove last   [RMB / " .. keys.menuKey:upper() .. "] finish"
+            and "Waypoints: [LMB] add   [Shift + LMB] between two points   [Backspace] remove last   [RMB / " .. keys.menuKey:upper() .. "] finish"
             or editor.tool == "moveEntity" and ("Move: [LMB] confirm%s   [RMB / %s] cancel"):format(
                 groundPlacement(editor.tool) and "" or "   [Wheel] rotate",keys.menuKey:upper())
             or ("[LMB] place%s   [RMB / %s] cancel"):format(
@@ -2599,6 +2610,48 @@ local function stepValue(group,ids,key)
     end)
 end
 
+-- One form for several selected rows (client/editor_bulk.lua); one step in the undo history
+function editor.editSelected(group,ids)
+    if not editor.panelsReady() or not editor.free(group) then return end
+    local B,rows,chosen = DyomBulkEdit,missionRowsByGroup()[group],{}
+    for i,id in ipairs(ids) do
+        chosen[i] = rows[id]
+        if not rows[id] then return say("Select a row first.") end
+    end
+    if #chosen == 0 then return say("Select a row first.") end
+    local fields,choices = B.fields(group,chosen)
+    dyomOpenInspector(("%s · %d selected"):format(W.labels[group],#ids),fields,{},function(values)
+        local changes,reason = B.read(group,values,choices)
+        if not changes then return false,reason end
+        if not next(changes) then return false,"Change at least one setting." end
+        local current,plan = missionRowsByGroup()[group],{}
+        for i,id in ipairs(ids) do
+            local row = chosen[i]
+            if current[id] ~= row or not editor.free(group) then return false,"The list has changed. Select the rows again." end
+            plan[i] = B.forRow(group,row,changes)
+            local ok,err = true,nil
+            if group == "peds" then ok,err = DyomActorPanel.checkChange(row,plan[i],M)
+            elseif group == "vehicles" then ok,err = editor.checkVehicleEdits({id},plan[i]) end
+            if not ok then return false,("%s ID %d: %s"):format(W.labels[group],id,err) end
+        end
+        syncMeta()
+        record()
+        for i,row in ipairs(chosen) do B.apply(group,row,plan[i]) end
+        refresh()
+        if group == "peds" and gui.showActor then gui.showActor(true) end
+        if group == "vehicles" and gui.showVehicle then gui.showVehicle(true) end
+        say(("Changed %d rows."):format(#chosen))
+    end)
+end
+
+-- "Apply changes" of a side panel edits the whole selection when several rows are selected
+function editor.bulkButton(page,control)
+    if not isElement(control) then return end
+    local count = #layout.rowSelection(page)
+    guiSetText(control,count > 1 and ("Edit %d selected"):format(count) or "Apply changes")
+    if count > 1 then guiSetEnabled(control,true) end
+end
+
 local function editRow(group,id)
     if not editor.panelsReady() or not editor.free(group) then return end
     if #layout.rowSelection(groupPages[group]) > 1 then return end
@@ -2720,6 +2773,7 @@ function layout.rowActions(page,anchor,blank)
     local items = {}
     local function add(label,run) items[#items+1] = {label=label,run=run} end
     if #ids == 1 and group~="peds" and group~="vehicles" then add("Edit",function() editRow(group,anchor) end) end
+    if #ids > 1 and DyomBulkEdit.supports(group) then add(("Edit %d selected"):format(#ids),function() editor.editSelected(group,ids) end) end
     add("Copy (Ctrl+C)",function() copyRows(group,ids) end)
     add("Paste (Ctrl+V)",paste)
     add("Cut (Ctrl+X)",function() copyRows(group,ids,true) end)
@@ -2990,6 +3044,7 @@ local function buildActorPanel(tActors,scale)
         local actor=actorSelected()
         for _,control in ipairs(actorActions) do guiSetEnabled(control,actor~=nil) end
         guiSetEnabled(actorPanel.pane,actor~=nil)
+        editor.bulkButton(tActors,gui.applyActor)
         if force or actorPanel.actor~=actor then
             attackRadiusPreview=nil
             actorPanel.load(actor)
@@ -3013,9 +3068,9 @@ local function buildActorPanel(tActors,scale)
     actorAction(button(tActors,"Delete",298,0,78,function()
         if cleanActorDraft() then removeSelected("peds") end
     end))
-    actorAction(button(tActors,"Apply changes",10,433,201,function()
+    gui.applyActor=actorAction(button(tActors,"Apply changes",10,433,201,function()
         local actor=actorSelected()
-        if not actor then return say("Select one actor to edit.") end
+        if not actor then return editor.editSelected("peds",layout.rowSelection(tActors)) end
         local changes=gui.readActor()
         if not changes then return end
         if changes.special and changes.special~="None" and changes.special~=(actor.special or "None") then
@@ -3556,9 +3611,9 @@ local function buildGui()
         if #rows==1 and #old==1 and rows[1]==old[1] then return true end
         return layout.vehicleDraftClean()
     end
-    vehicleControl(button(tVehicles,"Apply changes",10,433,201,function()
+    gui.applyVehicle=vehicleControl(button(tVehicles,"Apply changes",10,433,201,function()
         local vehicle = selectedVehicle()
-        if not vehicle then return end
+        if not vehicle then return editor.editSelected("vehicles",layout.rowSelection(tVehicles)) end
         local changes,reason=vehiclePanel.read()
         if not changes then return say(reason) end
         local valid,err=editor.checkVehicleEdits(layout.rowSelection(tVehicles),changes)
@@ -3573,6 +3628,7 @@ local function buildGui()
     function gui.showVehicle(force)
         local vehicle = selectedVehicle()
         for _,control in ipairs(vehicleControls) do guiSetEnabled(control,vehicle~=nil) end
+        editor.bulkButton(tVehicles,gui.applyVehicle)
         if not force and currentVehicle==vehicle and vehiclePanel.dirty then return end
         currentVehicle = vehicle
         guiSetEnabled(vehiclePanel.pane,vehicle~=nil)
@@ -4148,14 +4204,15 @@ local reservedMenuKeys = {
     lctrl=true, rctrl=true, lalt=true, ralt=true, lshift=true, rshift=true,
 }
 
--- All five actions share the same conflict checks and private settings file.
+-- All six actions share the same conflict checks and private settings file.
 do
     local actions={
         menuKey=toggleEditorMenu,
         toolsKey=function() if DyomTools then DyomTools.toggle() end end,
         homeKey=function() if DyomHome then DyomHome.returnToMenu() end end,
         testKey=function() if editor.active and not editor.testing then testMission() end end,
-        exitKey=function() if editor.testing then executeCommandHandler("exitmission") end end
+        exitKey=function() if editor.testing then executeCommandHandler("exitmission") end end,
+        passKey=function(key) DyomFailsafe.press(key) end
     }
     -- MTA sends "F1" etc. to callbacks, while preferences use lowercase.
     local function allowed(key)
@@ -4165,7 +4222,7 @@ do
         return function(key)
             if isMTAWindowActive() or isChatBoxInputActive() or guiGetInputEnabled()
                 or (dyomInputUses and dyomInputUses(key:lower())) then return end
-            action()
+            action(key)
         end
     end
     local callbacks={}
@@ -4174,8 +4231,18 @@ do
     -- Restore as a set so two bindings can exchange their factory defaults.
     local function restore()
         local saved,used={},{}
+        -- the player's own keys first: a shortcut added later must not take one of them
+        local own={}
+        for id in pairs(keys) do own[id]=getPreference(id) end
+        local taken={}
+        for id,key in pairs(own) do
+            if key then taken[key:lower()]=true else own[id]=nil end
+        end
         for id,default in pairs(keys) do
-            local key=(getPreference(id) or default):lower()
+            local key=(own[id] or default):lower()
+            if not own[id] and id=="passKey" and taken[key] then
+                for _,other in ipairs({"f5","f10","insert","j","k","l"}) do if not taken[other] then key=other; break end end
+            end
             -- Migrate an old shortcut on 2 without dropping the other bindings.
             if (key~="2" and not allowed(key)) or used[key] then return false end
             saved[id],used[key]=key,id
@@ -4279,18 +4346,58 @@ do
     bindKey("1","down",tryCursorShortcut)
 end
 
-addEventHandler("onClientKey",root,function(key,down)
-    if key ~= "e" or not down then return end
-    local nearby = nearbyElement()
-    if not nearby then return end
-    cancelEvent()
-    local page = groupPages[nearby.group]
-    showEditor()
+-- open the settings of something in the world: beside the author, under the crosshair or under the mouse
+local function openElement(group,index)
+    local page = groupPages[group]
+    if not guiGetVisible(gui.window) then showEditor() end
     if not editor.panelsReady() or layout.selectPage(page)==false then return end
     layout.clearSearch(page)
-    if layout.selectRows(page,{nearby.index},nearby.index,true)==false then return end
-    editRow(nearby.group,nearby.index)
+    if layout.selectRows(page,{index},index,true)==false then return end
+    editRow(group,index)
+end
+addEventHandler("onClientKey",root,function(key,down)
+    if key ~= "e" or not down then return end
+    -- at a doorway E goes through it
+    local found = nearbyElement() or DyomWorldPick and not (dyomAtDoorway and dyomAtDoorway()) and DyomWorldPick.aimed()
+    if not found then return end
+    cancelEvent()
+    openElement(found.group,found.index)
 end,true,"high")
+-- what client/editor_pick.lua needs to point at things
+DyomPickHost = {
+    ready=function()
+        return editor.active and not editor.testing and not editor.tool and not dyomCameraBusy() and not layout.blocked()
+            and not guiGetInputEnabled() and not (DyomTools and DyomTools.cleanView and DyomTools.cleanView())
+    end,
+    menu=function()
+        if not isElement(gui.window) or not guiGetVisible(gui.window) then return not nearbyElement() and "closed" or nil end
+        return (not layout.classic or DyomClassicMenu.isOpen()) and "open" or nil
+    end,
+    listMenu=layout.rowMenuOpen,
+    covers=function(x,y)
+        if layout.classic then return DyomClassicMenu.underMouse() end
+        return layout.covers(x,y,0,0)
+    end,
+    visit=function(visit)
+        for _,group in ipairs({"peds","vehicles","pickups"}) do
+            for index,element in pairs(previewElements[group]) do visit(group,index,element) end
+        end
+        DyomObjectsEditor.visitPreviews(visit)
+    end,
+    name=function(group,index) return W.labels[group].." "..W.targetLabel(group,index,missionRowsByGroup()[group][index] or {}) end,
+    open=openElement,
+    add=function(group,index)
+        local page = groupPages[group]
+        if not editor.panelsReady() or layout.selectPage(page)==false then return end
+        layout.clearSearch(page)
+        local ids,had = {},false
+        for _,id in ipairs(layout.rowSelection(page)) do
+            if id==index then had=true else ids[#ids+1]=id end
+        end
+        if not had then ids[#ids+1]=index end
+        layout.selectRows(page,ids,ids[#ids],true)
+    end,
+}
 
 local focusedEditorField
 bindKey("delete","down",function()
@@ -4621,6 +4728,7 @@ DyomEditorApi = {
         if not index then return say("Select a row first.") end
         goToRow(groupPages[group],index)
     end,
+    editSelected = editor.editSelected,
     setStage = function(group,index,key,value)
         if not index then return false,"Select a row first." end
         return setStage(group,{index},key,value)

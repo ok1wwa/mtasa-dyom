@@ -98,6 +98,7 @@ local function keysText()
         item(keyName(k.toolsKey or "f2"), "open the tools panel."),
         item(keyName(k.testKey or "f3"), "test the mission from the editor."),
         item(keyName(k.exitKey or "f4"), "leave a mission you are testing or playing (/dyomexitkey changes the key)."),
+        item(keyName(k.passKey or "f6"), "hold it to pass an objective that is stuck, such as an enemy inside a wall. The run then pays no reward."),
         item("2", "fly on or off in the editor."),
         item(H.keyFree() and keyName(H.KEY) or "/dyomhelp", "this help."),
     })
@@ -117,6 +118,10 @@ local function editorText()
             .. "straight away."),
         item("Spawn and hide", "new actors, vehicles, pick-ups and objects appear at the objective you placed last. "
             .. "Change Spawn at objective (0 = mission start) and Hide after objective to set when they come and go."),
+        item("Point and edit", "with the mouse on, click an actor, vehicle, pick-up or object in the world to open its settings; "
+            .. "Ctrl + click selects several. With the menu closed, look at it and press E."),
+        item("Edit several", "select rows with Ctrl or Shift, then right-click > Edit selected. "
+            .. "Only the settings you fill in change, in all of them at once."),
         item("Assign elements", "select an objective to change the spawn stage of several elements at once."),
         item("The editor's world", "you see the other players who are designing, but not what they build. Settings > "
             .. "Solo session (or /dyomworld) gives you a world of your own."),
@@ -158,6 +163,7 @@ local function entityText(kind)
             item("Patrol and routes", "walkers hop over low obstacles and walk round walls and parked cars."),
             item("Vehicles", "put an actor in a seat to drive or ride, choose its driver AI, or glue it to a vehicle "
                 .. "at an offset."),
+            item("Waypoints", "hold Shift while placing one to put it between the two points it is closest to."),
             item("Action queue", "a sequence of steps (walk, animation, get in a car, change group) that starts at "
                 .. "a chosen objective."),
             item("Survival", "Must survive fails the mission when the actor dies; Protect through objective keeps it "
@@ -178,6 +184,8 @@ local function entityText(kind)
                 .. "The route stops if the driver dies or leaves."),
             item("Robotic routes", "drawn waypoints a car drives along on the ground; it tilts with slopes and waits "
                 .. "or passes beside traffic in its way."),
+            item("Drawing a route", "T over a line adds a point between its two points, and each point shows its height and travel time. "
+                .. "Red lines warn that the car would go through a wall."),
             item("Chasers and escorts", "drivers can attack or follow the player; they flip back or rejoin behind "
                 .. "the player when they crash out of sight."),
             item("Damage", "burst tyres slow a route car down and a burning wreck stops."),
@@ -212,6 +220,8 @@ local policeIntro = {
 
 local playingText = {
     item("Missions", "pick a mission from the main menu: your own, other players' or the library."),
+    item("Publishing", "a mission needs a description, at least one tag and one run by its author to the end. "
+        .. "Skipped objectives do not count."),
     item("Classic DYOM", "missions made with the original DYOM for San Andreas (.dat files) play here too."),
     item("Cutscenes", "tap Space to skip one shot or hold it for one second to skip consecutive shots. "
         .. "Only the host can skip in co-op, including in DYOM Legacy."),
