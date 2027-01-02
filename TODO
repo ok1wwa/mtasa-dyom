@@ -1,5 +1,11 @@
 - [ ] Obiekty — domyślnie wyłączyć pasek zdrowia.
 
+- [ ] Dodać specjalny obiekt, który wyświetla zdjęcia, gdy gracz
+  stoi obok niego i naciska klawisz interakcji.
+
+- [ ] Aktorzy — umożliwić im używanie granatów, wyrzutni RPG,
+  koktajli Mołotowa, gaśnicy i miotacza ognia.
+
 - [ ] Carrec — trasa powinna wymagać kierowcy w pojeździe.
   Zabicie kierowcy zatrzymuje trasę.
 
