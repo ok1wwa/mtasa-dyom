@@ -3,7 +3,7 @@ local T,A,L,ui=DyomTools,DyomEditorApi,DyomLayout,DyomMenuUI
 local tr,request=ui.tr,T.request
 local page,buttons,previous,form,map,landing,picking
 local sw,sh=guiGetScreenSize()
-local width,scale=336,ui.scale
+local width=336
 local panel,drag
 
 -- Drag in pixels, store screen fractions. Keep the whole panel (including
@@ -18,8 +18,8 @@ function T.debugBox()
     return box("hud",16,sh-85,math.min(450,sw-32),66)
 end
 local function panelOrigin(height)
-    panel=box("panel",28*scale,(sh-(height+12)*scale)/2,(width+32)*scale,(height+12)*scale)
-    return panel.x/scale+16,panel.y/scale+6
+    panel=box("panel",28*ui.scale,(sh-(height+12)*ui.scale)/2,(width+32)*ui.scale,(height+12)*ui.scale)
+    return panel.x/ui.scale+16,panel.y/ui.scale+6
 end
 local function inside(rect,x,y)
     return rect and x>=rect.x and x<rect.x+rect.w and y>=rect.y and y<rect.y+rect.h
@@ -369,14 +369,14 @@ local function drawSpeed(label,left,y)
     local speed=sliding and drag.value or T.speed
     local active=ui.button("speed","",left,y,width,37+sliderExtra,"row")
     local ink=ui.color(active and ui.ink or ui.gold)
-    ui.label(label,left+11,y,width-110,33,active and ui.ink or ui.itemColor(),1.25)
-    ui.label(speed.." m/s",left+width-94,y,82,33,ink,1.15,"right")
-    local x,t=(left+trackInset)*scale,(y+44)*scale
-    local length=(width-2*trackInset)*scale
+    ui.label(label,left+11,y,width-110,33,active and ui.ink or ui.itemColor(),ui.classic() and 1.25 or 1)
+    ui.label(speed.." m/s",left+width-94,y,82,33,ink,1,"right")
+    local x,t=(left+trackInset)*ui.scale,(y+44)*ui.scale
+    local length=(width-2*trackInset)*ui.scale
     local fill=length*(speed-1)/(T.maxSpeed-1)
-    dxDrawRectangle(x,t-2*scale,length,4*scale,ui.border)
-    if fill>0 then dxDrawRectangle(x,t-2*scale,fill,4*scale,ink) end
-    dxDrawRectangle(x+fill-5*scale,t-8*scale,10*scale,16*scale,ink)
+    dxDrawRectangle(x,t-2*ui.scale,length,4*ui.scale,ui.border)
+    if fill>0 then dxDrawRectangle(x,t-2*ui.scale,fill,4*ui.scale,ink) end
+    dxDrawRectangle(x+fill-5*ui.scale,t-8*ui.scale,10*ui.scale,16*ui.scale,ink)
 end
 local function renderPanel()
     buttons={}
@@ -384,7 +384,7 @@ local function renderPanel()
     if form then
         local left,y=panelOrigin(180)
         if form.x~=left or form.y~=y then
-            guiSetPosition(form.edit,left*scale,(y+57)*scale,false)
+            guiSetPosition(form.edit,left*ui.scale,(y+57)*ui.scale,false)
             form.x,form.y=left,y
         end
         ui.background(left,y,width,180)
@@ -414,14 +414,14 @@ local function renderPanel()
     elseif drag or ui.over(left,top,width,40) or page=="debug" and T.state.info then
         hint=tr("Drag the title or Debug HUD","Przeciągnij tytuł lub panel HUD")
     end
-    ui.label(hint,left,top+44,width,30,ui.gold,1.07,"center")
+    ui.label(hint,left,top+44,width,30,ui.soft,0.96,"center","default")
     local y=top+77
     for _,item in ipairs(rows) do
         if item[2]=="speed" then
             drawSpeed(item[1],left,y)
             y=y+sliderExtra
         elseif item[2]=="fov" then
-            ui.label(item[1],left+11,y,width-189,37,ui.itemColor(),1.14)
+            ui.label(item[1],left+11,y,width-189,37,ui.itemColor(),ui.classic() and 1.14 or 1)
             ui.slider("fov",left+width-168,y,112,A.view.fraction(),A.view.fov().."°",true)
         else
             local w=item.remove and width-45 or width
@@ -432,8 +432,8 @@ local function renderPanel()
             local arrow=item[3]==">" and ui.icon("chevron",left+w-29,y+11,15,ui.soft)
             local padding=icon and 40 or 11
             ui.label(item[1],left+padding,y,w-padding-(arrow and 35 or right and 92 or 11),37,
-                active and ui.ink or ui.itemColor(),ui.classic() and 1.25 or 1.09)
-            if right and not arrow then ui.label(tostring(item[3]),left+w-94,y,82,37,color,1.03,"right") end
+                active and ui.ink or ui.itemColor(),ui.classic() and 1.25 or 1)
+            if right and not arrow then ui.label(tostring(item[3]),left+w-94,y,82,37,color,1,"right") end
             if item.remove then ui.button(item.remove,"×",left+width-39,y,39,37,"danger") end
         end
         y=y+41
@@ -477,7 +477,7 @@ addEventHandler("onClientClick",root,function(button,state,x,y)
     if map then return selectMap(x,y) end
     if not page or not panel then return end
     if inside(panel,x,y) then
-        if y<panel.y+46*scale then return beginDrag(panel,x,y) end
+        if y<panel.y+46*ui.scale then return beginDrag(panel,x,y) end
     elseif T.state.info and not T.cleanView() and not dyomCameraBusy() then
         local hud=T.debugBox()
         if inside(hud,x,y) then return beginDrag(hud,x,y) end
@@ -487,11 +487,11 @@ addEventHandler("onClientClick",root,function(button,state,x,y)
             dyomInterfaceClick()
             buttons={}
             if hit[1]=="fov" then
-                drag={id="fov",x=hit[2]+5*scale,w=hit[4]-10*scale,initial=A.view.fov()}
+                drag={id="fov",x=hit[2]+5*ui.scale,w=hit[4]-10*ui.scale,initial=A.view.fov()}
                 return moveDrag(x,y)
             end
             if hit[1]=="speed" then
-                drag={id="speed",x=hit[2]+trackInset*scale,w=hit[4]-2*trackInset*scale}
+                drag={id="speed",x=hit[2]+trackInset*ui.scale,w=hit[4]-2*trackInset*ui.scale}
                 return moveDrag(x,y)
             end
             return hit[1]()

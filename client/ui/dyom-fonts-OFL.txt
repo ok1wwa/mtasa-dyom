@@ -1,4 +1,7 @@
-Copyright 2023 The Bungee Project Authors (https://github.com/djrrb/Bungee)
+Copyright 2016-2023 The Inter Project Authors (https://github.com/rsms/inter)
+
+dyom-regular.ttf and dyom-bold.ttf are Inter Regular and Inter SemiBold, cut down to the letters the menus use,
+renamed "DYOM Menu Text" and "DYOM Menu Bold" and given a taller line.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

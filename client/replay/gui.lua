@@ -48,9 +48,9 @@ local shortcuts={
 }
 
 function R.browserHeight()
-    if R.browser.help then return 481 end
+    if R.browser.help then return 491 end
     local count=math.min(perPage,#R.browser.rows)
-    return count==0 and 328 or 333+37*count
+    return count==0 and 340 or 345+37*count
 end
 
 function R.drawBrowser(ui,left,top,width)
@@ -58,15 +58,16 @@ function R.drawBrowser(ui,left,top,width)
     local b=R.browser
     width=width or ui.width
     local bottom=top+R.browserHeight()
+    top=top+10
     if b.help then
         for i,row in ipairs(shortcuts) do
             local y=top+44+(i-1)*25
-            label(row[1],left,y,132,25,ui.gold,1)
-            label(tr(row[2],row[3]),left+134,y,width-134,25,ui.white,1)
+            label(row[1],left,y,160,25,ui.gold,1)
+            label(tr(row[2],row[3]),left+170,y,width-170,25,ui.white,1,"left","default")
         end
     else
         local function toggle(id,name,on,y)
-            label(name,left,y,width-160,37,ui.white,1.14)
+            label(name,left,y,width-160,37,ui.white,1,"left","default")
             button(id,on and tr("On","Wł.") or tr("Off","Wył."),left+width-148,y,148,37,"row")
         end
         toggle("record",tr("Auto-record","Nagrywaj misje"),R.enabled,top+44)
@@ -79,7 +80,7 @@ function R.drawBrowser(ui,left,top,width)
         end
         local heading=tr("Saved replays","Zapisane nagrania")
         if pages>1 then heading=heading.."   "..page.." / "..pages end
-        label(heading,left+42,top+134,width-84,30,ui.gold,1.06,"center")
+        label(heading,left+42,top+134,width-84,30,ui.soft,1,"center")
         local entry=b.rows[b.index]
         if entry then
             for i=1,perPage do
@@ -91,9 +92,9 @@ function R.drawBrowser(ui,left,top,width)
                 elseif row.slot==0 then name=tr("Unsaved","Niezapisana").." · "..name end
                 local y=top+170+(i-1)*37
                 local selected=index==b.index
-                local active=button(index,"",left,y,width,33,selected and "selected" or "row")
-                label(name,left+10,y,width-104,33,active and ui.ink or ui.white,1.04)
-                label(row.duration and clock(row.duration) or "-",left+width-90,y,80,33,active and ui.ink or ui.soft,1,"right")
+                local active=button(index,"",left,y,width,33,selected and "pick" or "row")
+                label(name,left+12,y,width-106,33,active and ui.ink or ui.white,1)
+                label(row.duration and clock(row.duration) or "-",left+width-90,y,80,33,ui.soft,1,"right","default")
             end
             local info=b.message or (entry.slot==0 and R.saveError) or entry.date or ""
             label(info,left,bottom-163,width,28,ui.soft,1,"center")
@@ -102,10 +103,10 @@ function R.drawBrowser(ui,left,top,width)
             button("delete",b.confirm and tr("Confirm delete","Potwierdź usunięcie") or tr("Delete","Usuń"),
                 left+half+8,bottom-131,half,37,"row")
         else
-            label(tr("No replays yet","Brak powtórek"),left,top+168,width,34,ui.white,1.2,"center")
+            label(tr("No replays yet","Brak powtórek"),left,top+168,width,34,ui.white,1.15,"center")
             local hint=R.enabled and tr("Play a mission to record it.","Zagraj w misję, aby ją nagrać.")
                 or tr("Enable recording before starting a mission.","Włącz nagrywanie przed rozpoczęciem misji.")
-            label(hint,left,top+199,width,34,ui.soft,1,"center")
+            label(hint,left,top+199,width,34,ui.soft,1,"center","default")
         end
         button("help",tr("Playback controls","Sterowanie"),left,bottom-89,width,30,"link")
     end

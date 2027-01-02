@@ -125,18 +125,18 @@ function C.drawSkins(ui)
         local top=y+96+(i-1)*47
         local value=skinText(i>1 and effective(i,row),tr)
         local own=row and row.skin and not locked(i)
-        ui.label(skinTitle(i,tr),x,top,168,own and 22 or 39,ui.white,1.08)
-        if own then ui.label(tr("Guest choice","Wybór gościa"),x,top+21,168,18,ui.soft,0.93) end
+        ui.label(skinTitle(i,tr),x,top,168,own and 22 or 39,ui.white,1)
+        if own then ui.label(tr("Guest choice","Wybór gościa"),x,top+21,168,18,ui.soft,0.88,"left","default") end
         if editable(i,row) then
             ui.button(i,value,x+172,top,w-172,39,"row")
         else
-            ui.label(value,x+172,top,w-172,39,ui.soft,1.08,"center")
+            ui.label(value,x+172,top,w-172,39,ui.soft,1,"center")
         end
     end
     ui.rule(x+8,y+287,w-16)
     if guest() then
         local hint=assignedByHost(tr) or tr("Choose your own skin","Wybierz swój skin")
-        ui.label(hint,x,y+300,w,37,ui.soft,1.06,"center")
+        ui.label(hint,x,y+300,w,37,ui.soft,1,"center")
     else
         ui.button("reset",tr("Restore defaults","Przywróć domyślne"),x,y+300,w,37,"row")
     end
@@ -317,9 +317,9 @@ local function designLobby()
 end
 
 function C.height()
-    if picker then return 146+49*math.max(1,math.min(perPage,#list())) end
+    if picker then return 156+49*math.max(1,math.min(perPage,#list())) end
     if not lobby then return 372 end
-    return (guest() and 312 or 406)+24*#members+(legacyLobby() and 44 or 0)+(designLobby() and 45 or 0)
+    return (guest() and 349 or 443)+36*#members+(legacyLobby() and 44 or 0)+(designLobby() and 45 or 0)
 end
 
 local function drawPicker(ui,x,y)
@@ -333,22 +333,22 @@ local function drawPicker(ui,x,y)
         button("prev","<",x,y+48,44,32,"row")
         button("next",">",x+w-44,y+48,44,32,"row")
     end
-    label(page.." / "..pages,x+48,y+48,w-96,32,ui.gold,1.08,"center")
+    label(page.." / "..pages,x+48,y+48,w-96,32,ui.soft,1,"center")
     if #rows==0 then
         label(picker=="mission" and tr("No saved missions","Brak zapisanych misji") or tr("No other players","Brak innych graczy"),
-            x,y+95,w,36,ui.soft,1.15,"center")
+            x,y+95,w,36,ui.soft,1,"center")
     end
     for i=1,perPage do
         local row=rows[(page-1)*perPage+i]
         if not row then break end
         local top=y+92+(i-1)*49
         -- Bind to the item itself so a join or quit cannot redirect a click.
-        local active=button({item=row},"",x,top,w,43,(row==mission or row==player) and "selected" or "row")
+        local active=button({item=row},"",x,top,w,43,(row==mission or row==player) and "pick" or "row")
         if picker=="mission" then
-            label(row.name,x+10,top,w-20,23,active and ui.ink or ui.white,1.1)
-            label(row.note or (row.published==false and tr("Private draft","Prywatny szkic") or row.author or "?").."   ·   "..tr("Objectives","Cele").." "..(row.count or 0),x+10,top+22,w-20,19,active and ui.ink or ui.soft,0.93)
+            label(row.name,x+12,top+1,w-24,23,active and ui.ink or ui.white,1)
+            label(row.note or (row.published==false and tr("Private draft","Prywatny szkic") or row.author or "?").."   ·   "..tr("Objectives","Cele").." "..(row.count or 0),x+12,top+22,w-24,19,ui.soft,0.9,"left","default")
         else
-            label(name(row),x+10,top,w-20,43,active and ui.ink or ui.white,1.12)
+            label(name(row),x+12,top,w-24,43,active and ui.ink or ui.white,1)
         end
     end
 end
@@ -395,21 +395,39 @@ function C.inviteLegacy(key,target)
     return "sent"
 end
 
-function C.drawRoster(ui,x,top,width)
-    local tr,label,w,joined=ui.tr,ui.label,width or ui.width,C.joinedCount()
-    ui.rule(x+8,top-5,w-16)
-    label(("Lobby   %d / 4"):format(joined),x,top,w,27,ui.gold,1.12,"center")
-    local function member(i,n,status,col)
-        label(n,x+6,top+29+i*24,w-154,24,ui.white,1)
-        label(status,x+w-146,top+29+i*24,140,24,col,1,"right")
-    end
-    member(0,name(lobby and lobby.host or localPlayer),tr("Host","Gospodarz"),ui.gold)
+function C.rosterHeight() return 46+(1+#members)*36+8 end
+
+local function status(ui,row)
+    local tr=ui.tr
+    if not row.joined then return tr("Invited","Zaproszono"),ui.soft end
+    return tr("Joined","Dołączył").."  ·  "..row.number,ui.green
+end
+
+-- One player of the lobby: a green light when in, the name (with a chosen skin) and what they are.
+local function member(ui,x,y,w,h,title,text,color,joined)
+    ui.box("inset",x,y,w,h)
+    if joined then ui.box("online",x+12,y+h/2-4,8,8) end
+    ui.label(title,x+(ui.classic() and 12 or 30),y,w-200,h,ui.white,1)
+    ui.label(text,x+w-172,y,160,h,color,0.92,"right")
+end
+
+-- rows of the lobby, used by every page that shows one
+local function drawMembers(ui,x,y,w,h,step)
+    local tr=ui.tr
+    member(ui,x,y,w,h,name(lobby and lobby.host or localPlayer),tr("Host","Gospodarz"),ui.star,true)
     for i,row in ipairs(members) do
-        local shown=name(row.player)
         local pick=row.joined and effective(row.number,row)
-        if pick then shown=shown.."  ("..skinText(pick,tr)..")" end
-        member(i,shown,row.joined and (tr("Joined","Dołączył").." · "..row.number) or tr("Invited","Zaproszono"),row.joined and ui.gold or ui.soft)
+        local text,color=status(ui,row)
+        member(ui,x,y+i*step,w,h,name(row.player)..(pick and "  ("..skinText(pick,tr)..")" or ""),text,color,row.joined)
     end
+end
+
+function C.drawRoster(ui,x,top,width)
+    local w=width or ui.width
+    ui.box("panel",x,top,w,C.rosterHeight())
+    ui.label("Lobby",x+12,top+6,w-120,32,ui.white,1)
+    ui.label(C.joinedCount().." / 4",x+w-92,top+6,80,32,ui.star,1,"right")
+    drawMembers(ui,x+10,top+42,w-20,32,36)
 end
 
 function C.draw(ui,x,y)
@@ -517,60 +535,61 @@ end
 -- actions are shared with the keyboard-style menu and the Legacy lobby.
 function C.drawLobby(ui)
     local tr,label,button=ui.tr,ui.label,ui.button
-    local x,y=ui.panel(1024,604,0)
+    local x,y=ui.panel(1024,682,0)
     DyomMenuLibrary.tabs(x,y,1024,true)
-    ui.box("panel",x,y+115,480,409)
-    ui.box("panel",x+494,y+115,530,409)
+    local top=y+114
+    ui.box("panel",x,top,480,504)
+    ui.box("panel",x+492,top,532,504)
     local hosting=not guest()
     local key=lobby and lobby.key or mission and mission.key
     local new=key==NEW
-    label(tr("Configuration","Konfiguracja"),x+18,y+126,444,36,ui.white,1.18)
-    ui.rule(x+18,y+168,444)
-    local function option(title,id,text,top,enabled)
-        label(title,x+18,y+top,444,24,ui.soft,0.98)
-        if enabled then button(id,text,x+18,y+top+27,444,39,"row")
-        else label(text,x+18,y+top+27,444,39,ui.white,1.06) end
+    label(tr("Configuration","Konfiguracja"),x+18,top+10,444,36,ui.white,1.2)
+    ui.rule(x+1,top+54,478)
+    local function option(title,id,text,at,enabled,chosen)
+        label(title,x+18,top+at,444,24,ui.soft,1,"left","default")
+        if enabled then ui.select(id,text,x+18,top+at+28,444,40)
+        else
+            ui.box("inset",x+18,top+at+28,444,40)
+            label(text,x+30,top+at+28,420,40,chosen and ui.white or ui.soft,1)
+        end
     end
-    option(tr("Mission","Misja"),"mission",lobby and lobby.name or mission and mission.name or tr("Select mission","Wybierz misję"),181,not lobby)
+    option(tr("Mission","Misja"),"mission",lobby and lobby.name or mission and mission.name or tr("Select mission","Wybierz misję"),68,not lobby,true)
+    local about=mission and not lobby and (mission.note or (mission.author or "")
+        ..(#(mission.tags or {})>0 and "  ·  "..ui.capital(table.concat(mission.tags,", ")) or "")) or ""
+    label(about,x+18,top+138,444,22,ui.soft,0.92,"left","default")
     if hosting then
         option(tr("Player","Gracz"),"player",#members>=3 and tr("Lobby full","Lobby pełne")
-            or player and name(player) or tr("Select player","Wybierz gracza"),263,#members<3)
+            or player and name(player) or tr("Select player","Wybierz gracza"),168,#members<3)
     end
-    option(tr("Player skins","Skiny graczy"),"skins",new and "—" or assignedByHost(tr) or tr("Configure","Ustawienia"),hosting and 345 or 263,not new)
+    option(tr("Player skins","Skiny graczy"),"skins",new and "—" or assignedByHost(tr) or tr("Configure","Ustawienia"),hosting and 252 or 168,not new)
     if legacyLobby() then
-        ui.checkbox("snow",tr("Snow Mode","Tryb śniegu"),x+18,y+427,444,36,C.snowMode(),hosting)
-    elseif mission and not lobby then
-        label(mission.note or (mission.author or "").."    "..table.concat(mission.tags or {}," / "),x+18,y+427,444,36,ui.soft,1)
+        ui.checkbox("snow",tr("Snow Mode","Tryb śniegu"),x+14,top+336,444,36,C.snowMode(),hosting)
     end
     local joined=C.joinedCount()
-    local right=x+512
-    label(("Lobby   %d / 4"):format(joined),right,y+126,494,36,ui.white,1.18)
-    ui.rule(right,y+168,494)
-    local function member(i,title,status,col)
-        local top=y+182+i*53
-        ui.box("inset",right,top,494,46)
-        label(title,right+12,top,302,46,ui.white,1.06)
-        label(status,right+320,top,162,46,col,0.98,"right")
-    end
-    member(0,name(lobby and lobby.host or localPlayer),tr("Host","Gospodarz"),ui.star)
-    for i,row in ipairs(members) do
-        local pick=row.joined and effective(row.number,row)
-        member(i,name(row.player)..(pick and "  ·  "..skinText(pick,tr) or ""),
-            row.joined and (tr("Joined","Dołączył").." · "..row.number) or tr("Invited","Zaproszono"),row.joined and ui.green or ui.soft)
+    local right=x+510
+    label("Lobby",right,top+10,340,36,ui.white,1.2)
+    label(joined.." / 4",right+396,top+10,100,36,ui.star,1.1,"right")
+    ui.rule(x+493,top+54,530)
+    drawMembers(ui,right,top+70,496,46,54)
+    for i=#members+1,3 do
+        ui.box("inset",right,top+70+i*54,496,46)
+        label(tr("Free place","Wolne miejsce"),right+(ui.classic() and 12 or 30),top+70+i*54,300,46,ui.dim,1,"left","default")
     end
     if hosting then
-        button("invite",tr("Invite","Zaproś"),right,y+407,240,40,"row")
-        if DyomRandom.loading then ui.loading(right+250,y+407,244,40)
-        else button("start",tr("Start co-op","Rozpocznij"),right+250,y+407,244,40,joined>1 and not new and "main" or "row") end
-        if designLobby() then button("design",tr("Design together (2 players)","Design together (2 graczy)"),right,y+459,494,40,joined==2 and "main" or "row") end
+        button("invite",tr("Invite","Zaproś"),right,top+444,244,42,"row")
+        if DyomRandom.loading then ui.loading(right+252,top+444,244,42)
+        else button("start",tr("Start co-op","Rozpocznij"),right+252,top+444,244,42,joined>1 and not new and "main" or "row") end
+        if designLobby() then button("design",tr("Design together (2 players)","Design together (2 graczy)"),right,top+394,496,42,joined==2 and "main" or "row") end
     end
     local hint=guestStatus or hosting and (DyomRandom.loading or message=="starting") and DyomRandom.message
         or errors[message] and C.errorText(message) or guest() and tr("Waiting for the host","Oczekiwanie na gospodarza")
         or joined==1 and #members>0 and C.errorText("wait") or ""
+    label(hint,right,top+(hosting and designLobby() and 346 or 398),496,40,errors[message] and message~="sent" and message~="starting" and ui.danger or ui.star,1,"center")
+    local foot=y+632
+    ui.rule(x-15,foot,1054)
+    button("back","←  "..tr("Back to main menu","Wróć do menu głównego"),x,foot+9,210,34,"row")
     if lobby then
         local leave=hosting and tr("Cancel lobby","Anuluj lobby") or tr("Leave lobby","Opuść lobby")
-        button("leave",confirm and tr("Confirm","Potwierdź") or leave,x,y+548,202,40,"danger")
+        button("leave",confirm and tr("Confirm","Potwierdź") or leave,x+844,foot+9,180,34,"danger")
     end
-    label(hint,x+211,y+548,621,40,ui.soft,1,"center")
-    button("back",tr("Back","Wróć"),x+850,y+548,174,40,"row")
 end

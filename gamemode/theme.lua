@@ -1,11 +1,14 @@
 -- Shared drawing and hit testing in logical menu units.
 local sw,sh=guiGetScreenSize()
-local scale=math.min(sw/800,sh/740,1.9)*0.70
+-- Modern: 820 units fit the height and the widest page (1056) the width, so body text is 16 px at 1080p.
+-- Classic keeps the size it always had.
+local modernScale,classicScale=math.min(sw/1090,sh/820,2.8),math.min(sw/800,sh/740,1.9)*0.70
+local scale=modernScale
 local ui={
     scale=scale, width=410, screenWidth=sw/scale, screenHeight=sh/scale,
-    white=tocolor(230,234,245), gold=tocolor(117,151,255), soft=tocolor(164,177,207),
-    ink=tocolor(255,255,255), star=tocolor(245,184,46), danger=tocolor(255,138,155),
-    green=tocolor(78,215,164), border=tocolor(40,48,68)
+    white=tocolor(236,240,250), gold=tocolor(125,158,255), soft=tocolor(166,178,210),
+    ink=tocolor(255,255,255), star=tocolor(251,184,46), danger=tocolor(255,150,164),
+    green=tocolor(52,211,153), border=tocolor(41,49,74), dim=tocolor(70,80,108)
 }
 DyomMenuUI=ui
 local logoGap=15
@@ -21,6 +24,13 @@ local classicColors={
 ui.classicColors=classicColors
 function ui.classic()
     return DyomEditorApi~=nil and DyomEditorApi.style and DyomEditorApi.style()=="classic"
+end
+-- Every page asks for the scale again while it draws, so a change of style needs nothing else.
+function ui.fit()
+    local want=ui.classic() and classicScale or modernScale
+    if want==scale then return end
+    scale=want
+    ui.scale,ui.screenWidth,ui.screenHeight=want,sw/want,sh/want
 end
 -- the text colour of a list item (classic: DYOM's blue)
 function ui.itemColor()
@@ -40,13 +50,15 @@ local buttons,mx,my,focused
 -- Reuse rasterised shapes for equal controls. The DX rectangle fallback
 -- keeps the menu usable if SVG or font creation runs out of video memory.
 local palette={
-    window={"0f131d","262e42",10,0.96}, header={"121623","242c40",7},
-    panel={"181d2b","283044",8}, inset={"0c1018","262e42",6},
-    focus={"0c1018","5b82ff",6}, row={"21283a","323c54",6},
-    hover={"2a334a","506491",6}, selected={"1d2c54","5b82ff",6},
-    main={"436cf0","5a81ff",6,1,"3358d4"}, hot={"527af7","7294ff",6,1,"3f66e6"},
-    danger={"4a1f28","8f3445",6}, warning={"672633","c64c64",6},
-    badge={"3b63e6","5b82ff",4}, tag={"151c2e","2c3a5e",5}, online={"34d399","34d399",4},
+    window={"10131d","2b3350",10,0.98}, menu={"10131d","3a4670",7}, panel={"171c2a","29314a",7},
+    inset={"0c0f17","2a3350",6}, focus={"0c0f17","5b82ff",6}, head={"1c2233","29314a",6},
+    row={"1f2536","353f5a",6}, hover={"2a334a","4a5a85",6},
+    main={"4470f5","5f86ff",6,1,"3459d9"}, hot={"5a82ff","85a3ff",6,1,"4169ea"},
+    danger={"3a1f2a","6b3141",6}, warning={"6b2638","c04c63",6},
+    selected={"1a2654","1a2654",0}, over={"161c2c","161c2c",0}, stripe={"111520","111520",0},
+    badge={"3b63e6","5b82ff",5}, chip={"171f38","31416f",4}, tag={"171c2a","353f5a",4},
+    amber={"3a2b10","8f6a22",4}, count={"0c0f17","0c0f17",4}, online={"34d399","34d399",4},
+    accent={"5b82ff","5b82ff",0}, bar={"4f74e8","4f74e8",4},
 }
 local function color(hex,opacity)
     return tocolor(tonumber(hex:sub(1,2),16),tonumber(hex:sub(3,4),16),tonumber(hex:sub(5,6),16),math.floor((opacity or 1)*255))
@@ -54,11 +66,23 @@ end
 for _,v in pairs(palette) do v.fill,v.edge=color(v[1],v[4]),color(v[2]) end
 
 function ui.open()
-    if materials.font then return end
+    ui.fit()
+    if materials.opened then return end
+    materials.opened=true
     materials.logo=dxCreateTexture("client/ui/dyom-logo.png","argb",true,"clamp")
-    local size=math.max(7,math.floor(10*scale+0.5))
-    materials.font=dxCreateFont("client/ui/Poppins-Bold.ttf",size,false,"antialiased") or "default-bold"
-    materials.regular=dxCreateFont("client/ui/Poppins-Regular.ttf",size,false,"antialiased") or "default"
+end
+
+-- One font per size. A single font stretched to every size turns blurry, so text is always drawn at factor 1.
+-- The two files (Inter, cut down) carry their own family names: MTA asks Windows for the normal weight of a
+-- family, so a regular and a bold file under one name would both come out regular.
+local function face(size,font)
+    local name=font=="default" and "regular" or "bold"
+    size=math.max(9,math.floor(size*12.3*scale+0.5))
+    local key=name..size
+    if materials[key]==nil then
+        materials[key]=dxCreateFont("client/ui/dyom-"..name..".ttf",size,false,"antialiased") or false
+    end
+    return materials[key]
 end
 
 function ui.close()
@@ -70,21 +94,28 @@ function ui.close()
 end
 
 function ui.begin(targets)
+    ui.fit()
     buttons=targets
     local x,y=getCursorPosition()
     -- the help window lies over the menu: what is under it does not react to the cursor
     if DyomHelp and DyomHelp.isOpen() then x,y=nil,nil end
     mx,my=x and x*sw/scale,y and y*sh/scale
+    ui.clip(nil)
+    ui.modal(false)
 end
 
-function ui.over(x,y,w,h)
-    return mx and mx>=x and mx<x+w and my>=y and my<y+h
+-- While a scrolled area is drawn, clip={top,bottom} (pixels) cuts everything at its edges.
+local clip,modal
+function ui.clip(top,bottom) clip=top and {math.floor(top*scale+0.5),math.floor(bottom*scale+0.5)} or nil end
+local function put(mat,l,t,w,h,tint,tw,th)
+    local first,last=t,t+h
+    if clip then first,last=math.max(t,clip[1]),math.min(t+h,clip[2]) end
+    if last<=first then return end
+    if not mat then return dxDrawRectangle(l,first,w,last-first,tint) end
+    if first==t and last==t+h then return dxDrawImage(l,t,w,h,mat,0,0,0,tint) end
+    dxDrawImageSection(l,first,w,last-first,0,(first-t)/h*th,tw,(last-first)/h*th,mat,0,0,0,tint)
 end
-
-local function surface(mat,x,y,w,h,tint)
-    if mat then dxDrawImage(x*scale,y*scale,w*scale,h*scale,mat,0,0,0,tint)
-    else dxDrawRectangle(x*scale,y*scale,w*scale,h*scale,tint) end
-end
+local function surface(mat,x,y,w,h,tint) put(mat,x*scale,y*scale,w*scale,h*scale,tint) end
 
 function ui.box(style,x,y,w,h)
     if ui.classic() then
@@ -92,7 +123,11 @@ function ui.box(style,x,y,w,h)
         return
     end
     local v=palette[style]
-    local a,b=math.ceil(w*scale),math.ceil(h*scale)
+    -- Whole pixels: a box drawn between two pixels gets soft edges. The size must not depend on the place, or a
+    -- scrolled box would need a new picture (and show nothing until MTA has drawn it).
+    local left,top=math.floor(x*scale+0.5),math.floor(y*scale+0.5)
+    local a,b=math.floor(w*scale+0.5),math.floor(h*scale+0.5)
+    if v[3]==0 then return put(nil,left,top,a,b,v.fill) end
     local key=style..a.."x"..b
     if svgCreate and materials[key]==nil then
         local fill,gradient="#"..v[1],""
@@ -103,65 +138,120 @@ function ui.box(style,x,y,w,h)
         local xml=('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d">%s<rect x=".5" y=".5" width="%d" height="%d" rx="%.1f" fill="%s" fill-opacity="%s" stroke="#%s"/></svg>'):format(a,b,gradient,a-1,b-1,v[3]*scale,fill,v[4] or 1,v[2])
         materials[key]=svgCreate(a,b,xml) or false
     end
-    if materials[key] then return surface(materials[key],x,y,w,h,ui.ink) end
-    surface(nil,x,y,w,h,v.edge)
-    surface(nil,x+1,y+1,w-2,h-2,v.fill)
+    if materials[key] then return put(materials[key],left,top,a,b,ui.ink,a,b) end
+    put(nil,left,top,a,b,v.edge)
+    put(nil,left+1,top+1,a-2,b-2,v.fill)
+end
+
+function ui.over(x,y,w,h)
+    if modal or not mx or clip and (my*scale<clip[1] or my*scale>=clip[2]) then return false end
+    return mx>=x and mx<x+w and my>=y and my<y+h
+end
+function ui.mouse() return mx,my end
+
+-- Clickable areas follow the clipping too. With a list open over the page (ui.modal) the page takes no clicks.
+function ui.modal(on) modal=on end
+function ui.hit(id,x,y,w,h,slider)
+    if modal then return end
+    local t,b=y*scale,(y+h)*scale
+    if clip then t,b=math.max(t,clip[1]),math.min(b,clip[2]) end
+    if b>t then buttons[#buttons+1]={id,x*scale,t,w*scale,b-t,slider=slider} end
 end
 
 function ui.rule(x,y,w)
     if ui.classic() then return end
-    dxDrawRectangle(x*scale,math.floor(y*scale),w*scale,math.max(1,math.floor(scale)),ui.border)
+    put(nil,x*scale,math.floor(y*scale),w*scale,math.max(1,math.floor(scale)),ui.border)
 end
 
 local function fontSize(size,font)
-    if not ui.classic() and materials.font then
-        local face=font=="default" and materials.regular or materials.font
-        if type(face)~="string" then return size,face end
+    if not ui.classic() and materials.opened then
+        local item=face(size,font)
+        if item then return 1,item end
     end
     return size*scale,font or "default-bold"
 end
 
 function ui.measure(text,size,font)
-    return dxGetTextWidth(text,fontSize(size,font))/scale
+    local factor,item=fontSize(size,font)
+    return dxGetTextWidth(text,factor,item)/scale
 end
 
 function ui.label(text,x,y,w,h,col,size,align,font)
     local left,top,right,bottom=x*scale,y*scale,(x+w)*scale,(y+h)*scale
+    if clip and (bottom<=clip[1] or top>=clip[2]) then return end
     font,align=font or "default-bold",align or "left"
-    local factor
-    factor,font=fontSize(size,font)
-    local natural=dxGetTextWidth(text,factor,font)
+    local factor,item=fontSize(size,font)
+    local natural=dxGetTextWidth(text,factor,item)
     if natural>w*scale then
-        local ratio=w*scale/natural
-        factor=factor*math.max(0.74,ratio)
-        if ratio<0.74 then
+        -- A little smaller if that is enough, otherwise cut: tiny text helps nobody.
+        local least=ui.classic() and 0.74 or 0.86
+        local ratio=math.max(least,w*scale/natural)
+        factor,item=fontSize(size*ratio,font)
+        if dxGetTextWidth(text,factor,item)>w*scale then
             local low,high=0,utf8.len(text)
             while low<high do
                 local mid=math.ceil((low+high)/2)
-                if dxGetTextWidth(utf8.sub(text,1,mid).."...",factor,font)<=w*scale then low=mid
+                if dxGetTextWidth(utf8.sub(text,1,mid).."...",factor,item)<=w*scale then low=mid
                 else high=mid-1 end
             end
             text=utf8.sub(text,1,low).."..."
         end
     end
+    local align2="center"
+    if clip then
+        local h=dxGetFontHeight(factor,item)
+        local t=(top+bottom-h)/2
+        local b=t+h
+        if b<=clip[1] or t>=clip[2] then return end
+        if t<clip[1] then align2,top,bottom="bottom",clip[1],math.min(b,clip[2])
+        elseif b>clip[2] then align2,top,bottom="top",t,clip[2] end
+    end
     if ui.classic() then
         -- DYOM's text: bold, outlined in black on every side
         col=ui.color(col)
         for _,o in ipairs({{-1,0},{1,0},{0,-1},{0,1}}) do
-            dxDrawText(text,left+o[1],top+o[2],right+o[1],bottom+o[2],shadow,factor,font,align,"center",true)
+            dxDrawText(text,left+o[1],top+o[2],right+o[1],bottom+o[2],shadow,factor,item,align,align2,true)
         end
     end
-    dxDrawText(text,left,top,right,bottom,col,factor,font,align,"center",true)
+    dxDrawText(text,left,top,right,bottom,col,factor,item,align,align2,true)
 end
 
-function ui.title(text,x,y,w,reserved)
+-- The strip at the top of every window: badge, name and, after a thin line, who or what it belongs to.
+function ui.title(text,x,y,w,reserved,subtitle)
     if ui.classic() then
         return ui.label(text,x,y,w,38,classicColors.header,1.3,"center","default-bold")
     end
-    ui.box("header",x-14,y-4,w+28,44)
-    ui.box("badge",x,y+5,26,26)
-    ui.label("M",x,y+5,26,26,ui.ink,1.03,"center")
-    ui.label(text,x+37,y,w-40-(reserved or 0),36,ui.ink,1.12)
+    reserved=reserved or 0
+    ui.box("badge",x,y+4,26,26)
+    ui.label("M",x,y+4,26,26,ui.ink,1.05,"center")
+    ui.label(text,x+37,y,w-40-reserved,34,ui.ink,1.2)
+    local left=x+37+ui.measure(text,1.2)+12
+    if subtitle and left<x+w-reserved-60 then
+        dxDrawRectangle(math.floor(left*scale),(y+8)*scale,1,18*scale,ui.border)
+        ui.label(subtitle,left+12,y,x+w-reserved-left-12,34,ui.soft,1,"left","default")
+    end
+    ui.rule(x-15,y+41,w+30)
+end
+
+-- A small framed word: a genre, a count, a state. Returns its width; align "right" puts its right edge at x.
+function ui.chip(text,x,y,style,col,align)
+    local w=ui.measure(text,0.86)+14
+    if align=="right" then x=x-w end
+    ui.box(style,x,y-10,w,20)
+    ui.label(text,x+2,y-10,w-4,20,col,0.86,"center")
+    return w
+end
+
+-- Genres are stored in small letters.
+function ui.capital(text) return text and utf8.upper(utf8.sub(text,1,1))..utf8.sub(text,2) end
+
+-- Five stars, filled up to the rating.
+function ui.stars(rating,x,y,size,gap)
+    gap=gap or 2
+    for i=0,4 do
+        local part=math.max(0,math.min(1,(rating or 0)-i))
+        ui.icon("filled",x+i*(size+gap),y,size,part>=0.5 and ui.star or ui.dim)
+    end
 end
 
 -- Keep native editing, masking, IME, clipboard and Tab focus. Draw the
@@ -173,11 +263,12 @@ function ui.styleEdit(e)
     addEventHandler("onClientGUIBlur",e,function() if focused==e then focused=nil end end,false)
 end
 
-function ui.edit(e,x,y,w,h,placeholder,mask)
+-- bare: the caller drew the box (a search field with its icon)
+function ui.edit(e,x,y,w,h,placeholder,mask,bare)
     if not guiSetAlpha or not guiEditGetCaretIndex then return end
     local active=focused==e
     if ui.classic() then surface(nil,x,y,w,h,classicColors.box)
-    else ui.box(active and "focus" or "inset",x,y,w,h) end
+    elseif not bare then ui.box(active and "focus" or "inset",x,y,w,h) end
     local text=guiGetText(e)
     local n=utf8.len(text)
     local caret=active and guiEditGetCaretIndex(e) or n
@@ -194,15 +285,78 @@ function ui.edit(e,x,y,w,h,placeholder,mask)
     end
 end
 
-local sliderTrack=tocolor(65,78,111)
+-- Where a text breaks inside a width: {first,last} characters of every line.
+function ui.breaks(text,w)
+    local lines,from,space={},1,nil
+    for i=1,utf8.len(text) do
+        local c=utf8.sub(text,i,i)
+        if c~=" " and ui.measure(utf8.sub(text,from,i),1,"default")>w then
+            local last=space or i-1
+            if last>=from then lines[#lines+1]={from,last}; from=last+1 end
+            space=nil
+        end
+        if c==" " then space=i end
+    end
+    lines[#lines+1]={from,utf8.len(text)}
+    return lines
+end
+
+-- A native one-line field shown as a small text area (the caret's lines stay in view).
+local area={}
+function ui.area(e,x,y,w,h,placeholder)
+    local active=focused==e
+    if ui.classic() then surface(nil,x,y,w,h,classicColors.box)
+    else ui.box(active and "focus" or "inset",x,y,w,h) end
+    local text=guiGetText(e)
+    if area.text~=text or area.w~=w then area={text=text,w=w,lines=ui.breaks(text,w-22)} end
+    if text=="" then ui.label(placeholder,x+11,y+6,w-22,20,ui.soft,1,"left","default") end
+    local caret=active and guiEditGetCaretIndex(e) or utf8.len(text)
+    local at=#area.lines
+    for i,line in ipairs(area.lines) do if caret<line[2] then at=i; break end end
+    local rows=math.max(1,math.floor((h-10)/20))
+    local first=math.max(1,at-rows+1)
+    for i=first,math.min(#area.lines,first+rows-1) do
+        local line,top=area.lines[i],y+6+(i-first)*20
+        ui.label(utf8.sub(text,line[1],line[2]),x+11,top,w-16,20,ui.white,1,"left","default")
+        if i==at and active and getTickCount()%1100<600 then
+            surface(nil,x+11+ui.measure(utf8.sub(text,line[1],caret),1,"default"),top+2,1.5,16,ui.white)
+        end
+    end
+end
+
+-- A closed list: its value and an arrow. The page draws the open list itself, last (ui.options).
+function ui.select(id,text,x,y,w,h)
+    if ui.classic() then return ui.button(id,text,x,y,w,h,"value") end
+    local over=ui.over(x,y,w,h)
+    if over then dyomHover("menu:"..x..":"..y) end
+    ui.box(over and "focus" or "inset",x,y,w,h)
+    ui.hit(id,x,y,w,h)
+    ui.label(text,x+12,y,w-38,h,ui.white,1)
+    ui.icon("down",x+w-26,y+(h-14)/2,14,ui.soft)
+end
+
+-- rows: {{id,text,chosen}}; a click outside closes the list ("close")
+function ui.options(rows,x,y,w)
+    ui.modal(false)
+    -- several times in classic, where a box is half transparent
+    for i=1,ui.classic() and 3 or 1 do ui.box(ui.classic() and "window" or "menu",x,y,w,#rows*30+8) end
+    for i,row in ipairs(rows) do
+        local top=y+4+(i-1)*30
+        ui.button(row[1],"",x+4,top,w-8,30,row[3] and "pick" or "line")
+        ui.label(row[2],x+13,top,w-26,30,row[3] and ui.gold or ui.itemColor(),1,"left",row[3] and "default-bold" or "default")
+    end
+    ui.hit("close",0,0,ui.screenWidth,ui.screenHeight)
+end
+
+local sliderTrack=tocolor(72,86,122)
 function ui.slider(id,x,y,w,fraction,caption,enabled)
     local color=enabled and ui.gold or ui.soft
     if ui.classic() then color=enabled and classicColors.selected or classicColors.disabled end
-    buttons[#buttons+1]={id,(x-5)*scale,y*scale,(w+10)*scale,37*scale,slider=true}
+    ui.hit(id,x-5,y,w+10,37,true)
     dxDrawRectangle(x*scale,(y+17)*scale,w*scale,3*scale,ui.classic() and classicColors.item or sliderTrack)
     dxDrawRectangle(x*scale,(y+17)*scale,w*fraction*scale,3*scale,color)
     dxDrawRectangle((x+w*fraction-4)*scale,(y+10)*scale,8*scale,17*scale,color)
-    ui.label(caption,x+w+4,y,52,37,enabled and ui.white or ui.soft,1.14,"center")
+    ui.label(caption,x+w+4,y,52,37,enabled and ui.white or ui.soft,1,"right")
 end
 
 function ui.fovLabel()
@@ -212,8 +366,8 @@ end
 -- Classic: no bars or boxes, only the text: DYOM's blue for an item, light blue under the cursor or selected,
 -- white for a value. The hit box is the same as in the modern look.
 local function classicButton(id,text,x,y,w,h,style,over)
-    local active=over or style=="selected" or style=="selectedNav"
-    buttons[#buttons+1]={id,x*scale,y*scale,w*scale,h*scale}
+    local active=over or style=="selected" or style=="selectedNav" or style=="pick"
+    ui.hit(id,x,y,w,h)
     if text~="" then
         local color=active and classicColors.selected or (style=="value" and classicColors.hint)
             or (style=="link" and classicColors.section) or classicColors.item
@@ -223,19 +377,28 @@ local function classicButton(id,text,x,y,w,h,style,over)
     return active
 end
 
+local symbols={["<"]="left",[">"]="chevron",["×"]="close"}
 function ui.button(id,text,x,y,w,h,style)
     local over=ui.over(x,y,w,h)
     if over then dyomHover("menu:"..x..":"..y) end
     if ui.classic() then return classicButton(id,text,x,y,w,h,style,over) end
     local active=over or style=="selected" or style=="selectedNav"
+    ui.hit(id,x,y,w,h)
+    if style=="line" or style=="pick" then
+        -- a row of a list: no frame, a blue bar when chosen
+        if style=="pick" then ui.box("selected",x,y,w,h); ui.box("accent",x,y,3,h)
+        elseif over then ui.box("over",x,y,w,h) end
+        return style=="pick"
+    end
     local danger=style=="danger" or id=="delete" or id=="logout"
-    local primary=style=="main" or style=="selectedNav"
+    local primary=style=="main" or style=="selectedNav" or style=="selected"
     local face=danger and (over and "warning" or "danger") or primary and (over and "hot" or "main")
-        or style=="selected" and "selected" or over and "hover" or "row"
+        or over and "hover" or "row"
     if style~="link" or over then ui.box(face,x,y,w,h) end
-    buttons[#buttons+1]={id,x*scale,y*scale,w*scale,h*scale}
     local col=danger and ui.danger or style=="link" and ui.gold or active and ui.ink or ui.white
-    if text~="" then ui.label(text,x+5,y,w-10,h,col,style=="link" and 0.92 or 1.02,"center") end
+    local icon=symbols[text]
+    if icon and ui.icon(icon,x+(w-14)/2,y+(h-14)/2,14,style=="link" and not over and ui.soft or col) then return active end
+    if text~="" then ui.label(text,x+6,y,w-12,h,col,1,"center") end
     return active
 end
 
@@ -246,7 +409,7 @@ function ui.checkbox(id,text,x,y,w,h,checked,enabled)
         return ui.label((checked and "[x]  " or "[  ]  ")..text,x+6,y,w-12,h,color,1.15,"left","default-bold")
     end
     if enabled then
-        buttons[#buttons+1]={id,x*scale,y*scale,w*scale,h*scale}
+        ui.hit(id,x,y,w,h)
         if ui.over(x,y,w,h) then dyomHover("menu:"..x..":"..y) end
     end
     local top=y+(h-17)/2
@@ -255,7 +418,7 @@ function ui.checkbox(id,text,x,y,w,h,checked,enabled)
         dxDrawLine((x+9)*scale,(top+9)*scale,(x+12)*scale,(top+12)*scale,ui.ink,2*scale)
         dxDrawLine((x+12)*scale,(top+12)*scale,(x+18)*scale,(top+5)*scale,ui.ink,2*scale)
     end
-    ui.label(text,x+29,y,w-32,h,enabled and ui.white or ui.soft,0.98,"left","default")
+    ui.label(text,x+30,y,w-32,h,enabled and ui.white or ui.soft,1,"left","default")
 end
 
 -- Animated activity indicator, deliberately without a click target or fake percentage.
@@ -272,14 +435,14 @@ function ui.loading(x,y,w,h)
 end
 
 local lastCenter
-function ui.back(bottom,id)
+function ui.back(bottom,id,text)
     local center=lastCenter or ui.screenWidth/2
-    ui.rule(center-144,bottom-51,288)
-    ui.button(id or "back",ui.tr("Back","Wróć"),center-68,bottom-43,136,32,"back")
+    ui.button(id or "back",text or ui.tr("Back","Wróć"),center-80,bottom-46,160,36,"back")
 end
 
 function ui.top(height,logoHeight)
-    return (ui.screenHeight-height+logoHeight+logoGap)/2
+    local top=(ui.screenHeight-height+logoHeight+logoGap)/2
+    return math.max(8,math.min(top,ui.screenHeight-height-14))
 end
 
 function ui.background(left,top,width,height)
@@ -289,7 +452,7 @@ end
 
 -- where a panel of this width starts: centred, or (classic) at the left like DYOM's menus
 function ui.panelLeft(width)
-    if ui.classic() then return math.floor(ui.screenWidth*0.035)+16 end
+    if ui.classic() then return math.min(math.floor(ui.screenWidth*0.035)+16,ui.screenWidth-width-16) end
     return (ui.screenWidth-width)/2
 end
 
@@ -337,10 +500,10 @@ function ui.panel(width,height,logoHeight)
 end
 
 -- Secondary pages share the compact title bar from the play screen.
-function ui.subpanel(title,width,height)
+function ui.subpanel(title,width,height,subtitle)
     local x,y=ui.panel(width,height,ui.classic() and 162 or 0)
-    ui.title(title,x,y,width,40)
-    if not ui.classic() then ui.button("back","×",x+width-30,y+3,30,30,"row") end
+    ui.title(title,x,y,width,40,subtitle)
+    if not ui.classic() then ui.button("back","×",x+width-28,y+3,28,28,"link") end
     return x,y
 end
 
@@ -354,6 +517,11 @@ local icons={
     star="M12 2 L15 8.6 L22 9.5 L17 14.5 L18.2 22 L12 18.5 L5.8 22 L7 14.5 L2 9.5 L9 8.6 Z",
     mission="M11 5H6a2 2 0 0 0 -2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5m-1.414-9.414a2 2 0 1 1 2.828 2.828L11.828 15H9v-2.828l8.586-8.586z",
     chevron="M9 5l7 7-7 7",
+    left="M15 5l-7 7 7 7",
+    down="M5 9l7 7 7-7",
+    search="M4 10.5a6.5 6.5 0 1 1 13 0 6.5 6.5 0 1 1 -13 0M15.500 15.500L21 21",
+    filled="M12 2 L15 8.6 L22 9.5 L17 14.5 L18.2 22 L12 18.5 L5.8 22 L7 14.5 L2 9.5 L9 8.6 Z",
+    close="M6 6l12 12M18 6L6 18",
     missions="M14.752 11.168l-3.197-2.132A1 1 0 0 0 10 9.87v4.263a1 1 0 0 0 1.555.832l3.197-2.132a1 1 0 0 0 0-1.664z M21 12a9 9 0 1 1 -18 0 9 9 0 0 1 18 0z",
     legacy="M12 8v4l3 3m6-3a9 9 0 1 1 -18 0 9 9 0 0 1 18 0z",
     replay="M15 10l4.553-2.276A1 1 0 0 1 21 8.618v6.764a1 1 0 0 1 -1.447.894L15 14M5 18h8a2 2 0 0 0 2-2V8a2 2 0 0 0 -2-2H5a2 2 0 0 0 -2 2v8a2 2 0 0 0 2 2z",
@@ -363,8 +531,8 @@ local icons={
 function ui.icon(name,x,y,size,color)
     if not svgCreate or ui.classic() then return end
     if materials[name]==nil then
-        local xml='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="'..icons[name]..'"/></svg>'
+        local xml='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="'..(name=="filled" and "#fff" or "none")..'" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="'..icons[name]..'"/></svg>'
         materials[name]=svgCreate(48,48,xml) or false
     end
-    if materials[name] then surface(materials[name],x,y,size,size,color); return true end
+    if materials[name] then put(materials[name],x*scale,y*scale,size*scale,size*scale,color,48,48); return true end
 end

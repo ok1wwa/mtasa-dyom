@@ -103,7 +103,7 @@ localPlayer.name = "Kuba"
 local ola,eve = {name="Ola"},{name="Eve"}
 function getElementsByType() return {localPlayer,ola,eve} end
 dofile("gamemode/coop.lua")
-local ui = {tr=DyomMenuUI.tr,width=320,white=0,soft=0,gold=0,ink=0,rule=noop,title=noop,back=noop,loading=noop,checkbox=noop,
+local ui = {tr=DyomMenuUI.tr,width=320,white=0,soft=0,gold=0,ink=0,rule=noop,title=noop,back=noop,loading=noop,checkbox=noop,box=noop,classic=function() return true end,
     label=function(text,_,y) drawn[text] = y end,button=function(id,text,_,y,_,_,style) buttons[type(id) == "table" and id.item.name or id] = {text,y,style,id} end}
 local function draw() drawn,buttons = {},{}; DyomCoop.draw(ui,0,0) end
 local function fire(name,...) for _,fn in ipairs(events[name]) do fn(...) end end

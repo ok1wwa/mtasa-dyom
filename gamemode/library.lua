@@ -2,11 +2,13 @@
 DyomMenuLibrary={}
 local L,ui=DyomMenuLibrary,DyomMenuUI
 local state,cache,lastBrowse
-local perPage,height=5,486
-local width,browseHeight=1024,604
+local perPage=5                 -- Legacy and the player picker
+local width,browseHeight=1024,682
+local listRows=9                -- missions on one page of the browser
 local function selectMission(row)
-    state.selected,state.details,state.description,state.offset,state.lines=row,nil,nil,1,nil
-    state.unavailable,state.pending=nil,nil
+    state.selected,state.details,state.description=row,nil,nil
+    state.unavailable,state.pending,state.rating,state.scroll=nil,nil,0,0
+    if state.memo and not state.prompt then guiSetText(state.memo,"") end
     if row then triggerServerEvent("dyom:missionDetails",resourceRoot,row.key,1) end
 end
 
@@ -31,11 +33,11 @@ local function filter(keep)
         if a.created~=c.created then return (a.created or 0)>(c.created or 0) end
         return a.key<c.key
     end)
-    b.page=math.min(b.page,math.max(1,math.ceil(#b.rows/perPage)))
+    b.page=math.min(b.page,math.max(1,math.ceil(#b.rows/listRows)))
     if keep then
         for i,row in ipairs(b.rows) do
             if row.key==keep then
-                b.page,b.selected=math.ceil(i/perPage),row
+                b.page,b.selected=math.ceil(i/listRows),row
                 return
             end
         end
@@ -45,26 +47,37 @@ end
 
 local function subpage(id)
     local b=state
-    if b.memo then destroyElement(b.memo); b.memo=nil end
     if b.search then guiSetVisible(b.search,not id and not b.hidden) end
-    b.sub,b.message,b.popup,b.pending=id,nil,nil,nil
+    b.sub,b.message,b.popup,b.pending,b.drop=id,nil,nil,nil,nil
 end
 
-local function writeReview(row)
+-- The review text: a native field drawn by ui.area. It is shown only while its place on the page is in view.
+local function createMemo(b)
+    b.memo=guiCreateEdit(0,0,20,20,"",false)
+    ui.styleEdit(b.memo)
+    guiEditSetMaxLength(b.memo,400)
+    guiSetVisible(b.memo,false)
+    -- the native field is one long line: a click puts the caret at the end instead of somewhere random
+    addEventHandler("onClientGUIClick",b.memo,function() guiEditSetCaretIndex(b.memo,utf8.len(guiGetText(b.memo))) end,false)
+end
+
+local function placeMemo(x,y,w,h)
     local b,unit=state,ui.scale
-    subpage("write")
-    b.selected=row
-    local mine=b.details and b.details.mine
-    b.rating=mine and mine.rating or 0
-    local x,y=ui.panelLeft(506),ui.top(396,110)
-    b.memo=guiCreateMemo(x*unit,(y+165)*unit,506*unit,115*unit,mine and mine.text or "",false)
-    guiFocus(b.memo)
+    local at=x and x..":"..y..":"..w..":"..unit
+    if b.memoAt==at then return end
+    b.memoAt=at
+    guiSetVisible(b.memo,at~=nil)
+    if not at then return end
+    guiSetPosition(b.memo,x*unit,y*unit,false)
+    guiSetSize(b.memo,w*unit,h*unit,false)
 end
 
 function L.reviewPrompt(key,name,account)
     L.close()
-    state={account=account,prompt=true,page=1,rows={}}
-    writeReview({key=key,name=name,published=true})
+    state={account=account,prompt=true,page=1,rows={},selected={key=key,name=name,published=true},rating=0}
+    createMemo(state)
+    subpage("write")
+    guiFocus(state.memo)
     triggerServerEvent("dyom:missionDetails",resourceRoot,key,1)
 end
 
@@ -74,8 +87,9 @@ end
 
 function L.open(id,account)
     local legacy=id=="legacy"
-    local b={legacy=legacy,account=account,mine=false,page=1,rows={}}
+    local b={legacy=legacy,account=account,mine=false,page=1,rows={},rating=0,scroll=0}
     state=b
+    ui.fit()
     if legacy then DyomRandom.dismissError() end
     if not legacy then
         local unit=ui.scale
@@ -85,9 +99,10 @@ function L.open(id,account)
         if previous then
             b.page,b.mine,b.tag,b.rated=previous.page,previous.mine,previous.tag,previous.rated
         end
-        b.search=guiCreateEdit(x*unit,(y+106)*unit,448*unit,38*unit,previous and previous.query or "",false)
+        b.search=guiCreateEdit((x+36)*unit,(y+123)*unit,436*unit,32*unit,previous and previous.query or "",false)
         ui.styleEdit(b.search)
         guiEditSetMaxLength(b.search,64)
+        createMemo(b)
         addEventHandler("onClientGUIChanged",b.search,function()
             b.page=1
             filter()
@@ -129,12 +144,15 @@ local function dismiss()
     state.popup,state.message=nil,nil
     return true
 end
+local function rowsPerPage(b) return b.legacy and perPage or listRows end
 
 function L.context(id,x,y)
     local b=state
     dismiss()
+    if b then b.drop=nil end
     if not b or b.sub or b.picking or type(id)~="table" then return end
-    for i=(b.page-1)*perPage+1,b.page*perPage do
+    local size=rowsPerPage(b)
+    for i=(b.page-1)*size+1,b.page*size do
         local row=b.rows[i]
         if row and row==id.item then
             if b.legacy then
@@ -169,19 +187,16 @@ end
 
 function L.visible(visible)
     if state then state.hidden=not visible end
-    if not visible then dismiss() end
+    if not visible then dismiss(); if state then state.drop=nil end end
     if state and state.search then guiSetVisible(state.search,visible and not state.sub) end
-    if state and state.memo then guiSetVisible(state.memo,visible) end
+    if state and state.memo and not visible then placeMemo(nil) end
     if state and state.online and isElement(state.online.box) then guiSetVisible(state.online.box,visible) end
 end
 
 function L.back()
     if dismiss() then return true end
-    if state and state.expanded then state.expanded=nil; return true end
-    if state and state.sub and not state.prompt then
-        subpage(state.sub=="write" and "reviews" or nil)
-        return true
-    end
+    if state and state.drop then state.drop=nil; return true end
+    if state and state.sub and not state.prompt then subpage(nil); return true end
     if state and state.online and not state.picking then
         dropOnlineSearch(state)
         state.online,state.selected,state.page=nil,nil,state.online.localPage or 1
@@ -192,21 +207,35 @@ function L.back()
     return true
 end
 
+-- The ID column: missions numbered by age, so a number does not change with the sorting.
+local function numberRows(rows)
+    local order={unpack(rows or {})}
+    table.sort(order,function(a,b)
+        if (a.created or 0)~=(b.created or 0) then return (a.created or 0)<(b.created or 0) end
+        return a.key<b.key
+    end)
+    for i,row in ipairs(order) do row.number=i end
+end
+
 local function updateRows(rows)
     cache=rows
+    numberRows(rows)
     if not state or state.legacy then return end
     if state.prompt then return end
     state.all=rows
-    filter(state.selected and state.selected.key)
-    if not state.sub then selectMission(state.selected)
-    elseif not state.selected and state.sub~="tags" then subpage(nil) end
+    local key=state.selected and state.selected.key
+    filter(key)
+    if state.selected and not state.sub then
+        -- the same mission again: fresh details, but a review being written stays
+        triggerServerEvent("dyom:missionDetails",resourceRoot,key,state.details and state.details.page or 1)
+    elseif state.sub and not state.selected then subpage(nil) end
 end
 addEvent("dyom:homeList",true)
 addEventHandler("dyom:homeList",resourceRoot,updateRows)
 
 local function unavailable(b)
     b.unavailable=ui.tr("Mission unavailable.","Misja niedostępna.")
-    b.pending,b.details,b.expanded=nil,nil,nil
+    b.pending,b.details=nil,nil
 end
 
 addEvent("dyom:missionHidden",true)
@@ -226,11 +255,11 @@ addEvent("dyom:missionDetails",true)
 addEventHandler("dyom:missionDetails",resourceRoot,function(key,data)
     local b=state
     if not b or not b.selected or b.selected.key~=key then return end
-    if b.sub=="write" and data.mine and not b.details then
+    if data.mine and not b.details then
         if b.rating==0 then b.rating=data.mine.rating end
-        if guiGetText(b.memo)=="" then guiSetText(b.memo,data.mine.text) end
+        if guiGetText(b.memo)=="" then guiSetText(b.memo,(data.mine.text:gsub("%s+"," "))) end
     end
-    b.details,b.expanded,b.unavailable=data,nil,nil
+    b.details,b.unavailable=data,nil
     if data.description then b.description=data.description; b.lines=nil end
 end)
 
@@ -243,8 +272,12 @@ addEventHandler("dyom:libraryResult",resourceRoot,function(key,status)
     b.pending=nil
     if status=="reviewed" and b.prompt then return DyomHome.closeReview() end
     if status=="reviewed" or status=="private" or status=="published" then
-        subpage(status=="reviewed" and "reviews" or nil)
-        if status=="reviewed" then selectMission(b.selected) end
+        subpage(nil)
+        if status=="reviewed" then
+            local scroll=b.scroll
+            selectMission(b.selected)
+            b.scroll=scroll
+        end
     else
         b.message=status=="wait" and tr("Try again in a moment.","Spróbuj ponownie za chwilę.")
             or tr("Could not save. Check the form and try again.","Nie udało się zapisać. Sprawdź dane.")
@@ -305,7 +338,7 @@ end
 -- the box follows the panel (the classic look puts it at the left)
 local function placeSearchBox(o,x,y,w,h)
     if not isElement(o.box) then return end
-    local at=x..":"..y..":"..w
+    local at=x..":"..y..":"..w..":"..ui.scale
     if o.boxAt==at then return end
     o.boxAt=at
     local unit=ui.scale
@@ -401,48 +434,59 @@ local function drawLegacy()
     local b,tr,w=state,ui.tr,ui.classic() and ui.width or 628
     local online=not b.picking and b.online
     local rows=b.picking or online and online.rows or b.rows
-    local panelHeight=b.picking and 190+40*math.max(1,math.min(#rows,perPage)) or height
-    local lobby,members=DyomCoop.roster()
-    if not b.picking then panelHeight=panelHeight+62+24*#members+(online and 0 or 37) end
+    local lobby=DyomCoop.roster()
+    local modern=not ui.classic()
+    local function caps(text) return modern and utf8.upper(text) or text end
+    local panelHeight=b.picking and 191+40*math.max(1,math.min(#rows,perPage))
+        or (online and 417 or 501)+DyomCoop.rosterHeight()+58
     local pages=math.max(1,math.ceil(#rows/perPage))
     b.page=math.min(b.page,pages)
     local title=b.picking and tr("Choose a player","Wybierz gracza") or online and tr("DYOM website","Strona DYOM")
         or "DYOM Legacy"
-    local x,y=ui.subpanel(title,w,panelHeight)
+    local x,y=ui.subpanel(title,w,panelHeight,not b.picking and (online and "dyom.gtagames.nl" or tr("Classic San Andreas missions","Klasyczne misje z San Andreas")) or nil)
     if online then
-        ui.label(tr("Search","Szukaj"),x,y+51,94,34,ui.white,1.14)
-        placeSearchBox(online,x+98,y+51,w-98,34)
-        ui.edit(online.box,x+98,y+51,w-98,34,tr("Search online","Szukaj online"))
+        if not modern then ui.label(tr("Search","Szukaj"),x,y+53,94,36,ui.white,1.14) end
+        local left=modern and x or x+98
+        placeSearchBox(online,left+(modern and 26 or 0),y+53,w-(left-x)-(modern and 26 or 0),36)
+        ui.box("inset",left,y+53,w-(left-x),36)
+        ui.icon("search",left+11,y+63,16,ui.soft)
+        ui.edit(online.box,left+(modern and 26 or 0),y+53,w-(left-x)-(modern and 26 or 0),36,tr("Search online","Szukaj online"),nil,modern)
     else
         local partner=isElement(b.player) and playerName(b.player)
         local partnerWidth=b.picking and w or w-162
-        ui.button("player",partner or tr("Co-op partner","Partner do gry"),x,y+51,partnerWidth,34,partner and "value" or "row")
+        ui.button("player",partner or caps(tr("Co-op partner: none","Partner do gry: brak")),x,y+53,partnerWidth,36,partner and "value" or "row")
         if not b.picking then
-            ui.checkbox("snow",tr("Snow Mode","Tryb śniegu"),x+w-154,y+51,154,34,DyomCoop.snowMode(),not lobby or lobby.host==localPlayer)
+            ui.box("panel",x+w-152,y+53,152,36)
+            ui.checkbox("snow",tr("Snow Mode","Tryb śniegu"),x+w-148,y+53,146,36,DyomCoop.snowMode(),not lobby or lobby.host==localPlayer)
         end
     end
-    if pages>1 then
-        ui.button("prev","<",x,y+94,44,30,"row")
-        ui.button("next",">",x+w-44,y+94,44,30,"row")
+    -- what the list shows on the left, its pages on the right
+    local function pager(text,more)
+        local gap=text=="" and 8 or 72
+        if text~="" then ui.label(text,more and x+w-104 or x+w-80,y+97,more and 72 or 76,28,ui.star,1,more and "center" or "right") end
+        if more then
+            ui.button("prev","<",x+w-64-gap,y+97,32,28,"row")
+            ui.button("next",">",x+w-32,y+97,32,28,"row")
+        end
     end
+    local part=pages>1 and b.page.." / "..pages or ""
+    local caption
     if online and online.search then
-        local label=online.loading and tr("Searching...","Szukanie...")
+        caption=online.loading and tr("Searching...","Szukanie...")
             or (online.note=="local" and tr("Read pages","Wczytane strony") or tr("Results","Wyniki")).."  "..#rows
-        if pages>1 then label=label.."  ·  "..b.page.."/"..pages end
-        ui.label(label,x+48,y+94,w-96,30,ui.gold,1.08,"center")
+        pager(part,pages>1)
     elseif online then
         -- the website page, and which part of it is shown
-        local label=tr("Page","Strona").." "..online.site..(online.pages and (" / "..online.pages) or "")
-        if pages>1 then label=label.."  ·  "..b.page.."/"..pages end
-        ui.label(label,x+48,y+94,w-96,30,ui.gold,1.08,"center")
+        caption=online.loading and tr("Reading the DYOM website...","Wczytywanie strony DYOM...")
+            or tr("Page","Strona").." "..online.site..(online.pages and (" / "..online.pages) or "")
         local hasMore=b.page<pages or not online.pages or online.site<online.pages
-        if pages==1 and (online.site>1 or hasMore) then
-            ui.button("prev","<",x,y+94,44,30,"row")
-            ui.button("next",">",x+w-44,y+94,44,30,"row")
-        end
+        pager(part,pages>1 or online.site>1 or hasMore)
     else
-        ui.label(b.page.." / "..pages,x+48,y+94,w-96,30,ui.gold,1.08,"center")
+        caption=b.picking and tr("Players on the server","Gracze na serwerze") or tr("Classic DYOM library","Biblioteka klasycznych misji")
+        pager(b.page.." / "..pages,pages>1)
     end
+    ui.label(caption,x,y+97,w-176,28,ui.soft,1,"left","default")
+    ui.box("inset",x,y+131,w,2+40*(b.picking and math.max(1,math.min(#rows,perPage)) or perPage))
     if #rows==0 then
         local empty=b.picking and tr("No other players","Brak innych graczy") or tr("No missions found","Nie znaleziono misji")
         if online then
@@ -454,58 +498,57 @@ local function drawLegacy()
                     or tr("No mission with that name.","Brak misji o tej nazwie."))
                 or tr("No missions on this page.","Brak misji na tej stronie.")
         end
-        ui.label(empty,x,y+130,w,36,ui.soft,1.15,"center")
-    elseif online and online.loading and not online.search then
-        ui.label(tr("Reading the DYOM website...","Wczytywanie strony DYOM..."),x,y+94,w,30,ui.gold,1.08,"center")
+        ui.label(empty,x+10,y+133,w-20,36,ui.soft,1,"center")
     end
     local nameWidth=math.floor(w*0.60)
     for i=1,perPage do
         local row=rows[(b.page-1)*perPage+i]
         if not row then break end
-        local top=y+130+(i-1)*40
+        local top=y+132+(i-1)*40
         local selected=b.picking and b.player==row or b.selected==row
-        local active=ui.button({item=row},"",x,top,w,36,selected and "selected" or "row")
+        local active=ui.button({item=row},"",x+1,top,w-2,40,selected and "pick" or "line")
         local color=active and ui.ink or ui.itemColor()
-        ui.label(b.picking and playerName(row) or row.name,x+8,top,(b.picking or online) and w-16 or nameWidth-12,36,color,1.1)
+        ui.label(b.picking and playerName(row) or row.name,x+16,top,(b.picking or online) and w-32 or nameWidth-20,40,color,1)
         if not b.picking and not online then
-            ui.label(row.error and tr("Error","Błąd") or row.author or "?",x+nameWidth,top,w-nameWidth-8,36,
-                active and ui.ink or ui.soft,1,"right")
+            ui.label(row.error and tr("Error","Błąd") or row.author or "?",x+nameWidth,top,w-nameWidth-14,40,
+                ui.soft,1,"right","default")
         end
+        if modern and i<perPage and rows[(b.page-1)*perPage+i+1] then ui.rule(x+1,top+39,w-2) end
     end
     if online then
         -- names only: choose one, then Download & play (or choose it again)
         local row=b.selected
         local status=DyomRandom.message
         local hint=row and (row.name.."  ·  #"..row.id) or tr("Choose a mission","Wybierz misję")
-        ui.label(status or b.message or hint,x,y+331,w,26,DyomRandom.loading and ui.gold or status and tocolor(255,169,137) or ui.soft,1,"center")
+        ui.label(status or b.message or hint,x,y+337,w,26,DyomRandom.loading and ui.gold or status and ui.danger or ui.soft,0.96,"center","default")
         local step=(w+10)/2
-        if DyomRandom.loading then ui.loading(x,y+361,step-10,32)
-        else ui.button("onlinePlay",tr("Download & play","Pobierz i graj"),x,y+361,step-10,32,"main") end
-        ui.button("onlineRefresh",tr("Refresh","Odśwież"),x+step,y+361,step-10,32,"row")
-        DyomCoop.drawRoster(ui,x,y+441,w)
+        if DyomRandom.loading then ui.loading(x,y+367,step-10,36)
+        else ui.button("onlinePlay",caps(tr("Download & play","Pobierz i graj")),x,y+367,step-10,36,"main") end
+        ui.button("onlineRefresh",caps(tr("Refresh","Odśwież")),x+step,y+367,step-10,36,"row")
+        DyomCoop.drawRoster(ui,x,y+417,w)
     elseif not b.picking then
         local row=b.selected
         local hint=row and (row.error or (tr("Objectives","Cele").."  "..(row.count or 0)))
             or tr("No selection invites to a random mission","Bez wyboru zapraszasz do losowej misji")
         if lobby and not row then hint=lobby.name end
         local status,loading=DyomRandom.message,DyomRandom.loading
-        local color=loading and ui.gold or status and tocolor(255,169,137) or ui.soft
-        ui.label(status or b.message or hint,x,y+331,w,26,color,1,"center")
+        local color=loading and ui.gold or status and ui.danger or ui.soft
+        ui.label(status or b.message or hint,x,y+337,w,26,color,0.96,"center","default")
         local function action(id,text,col,line)
             local step=(w+10)/2
-            local left,top=x+col*step,y+361+line*37
-            if loading and id=="random" then return ui.loading(left,top,step-10,32) end
-            ui.button(id,text,left,top,step-10,32,id=="play" and "main" or "row")
+            local left,top=x+col*step,y+367+line*42
+            if loading and id=="random" then return ui.loading(left,top,step-10,36) end
+            ui.button(id,caps(text),left,top,step-10,36,id=="play" and "main" or "row")
         end
         action("play",tr("Play","Graj"),0,0)
         action("refresh",tr("Refresh","Odśwież"),1,0)
-        DyomCoop.drawRoster(ui,x,y+478,w)
+        DyomCoop.drawRoster(ui,x,y+501,w)
         action("invite",tr("Invite","Zaproś"),0,1)
         action("skins",tr("Player skins","Skiny graczy"),1,1)
         action("online",tr("Browse online","Przeglądaj online"),0,2)
         action("random",tr("Random online","Losuj online"),1,2)
     end
-    ui.back(y+panelHeight)
+    ui.back(y+panelHeight,nil,caps(tr("Back","Wróć")))
 end
 
 local function chooseCommon(id)
@@ -538,9 +581,9 @@ local function chooseCommon(id)
     elseif online and id=="onlinePlay" then
         if row then playOnline(row) else b.message=tr("Choose a mission","Wybierz misję") end
     elseif id=="prev" or id=="next" then
-        local pages=math.max(1,math.ceil(#(b.picking or b.rows)/perPage))
+        local pages=math.max(1,math.ceil(#(b.picking or b.rows)/rowsPerPage(b)))
         b.page=(b.page-1+(id=="next" and 1 or -1))%pages+1
-        if not b.picking then b.selected=nil end
+        if b.legacy and not b.picking then b.selected=nil end
     elseif id=="mine" and not b.legacy then
         b.mine,b.page=not b.mine,1
         filter()
@@ -583,237 +626,302 @@ function L.writing() return state and state.sub=="write" end
 -- The play screen and lobby share tabs. Only the browser owns the native search box.
 function L.tabs(x,y,w,coop)
     local tr=ui.tr
-    ui.title(tr("Play missions","Graj w misje"),x,y,w,140)
-    ui.button("help",tr("Help (F9)","Pomoc (F9)"),x+w-140,y+3,104,30,"link")
-    if not ui.classic() then ui.button("back","×",x+w-30,y+3,30,30,"row") end
-    ui.button("browse",tr("Browse missions","Lista misji"),x,y+53,186,38,coop and "row" or "main")
-    ui.button("coop",tr("Co-op lobby","Lobby kooperacji"),x+195,y+53,183,38,coop and "main" or "row")
-    ui.label(DyomCoop.joinedCount().." / 4",x+385,y+53,58,38,ui.star,1,"center")
-    ui.rule(x,y+98,w)
+    local who=DyomHome.identity and DyomHome.identity()
+    ui.title(tr("Play missions","Graj w misje"),x,y,w,150,who)
+    if ui.classic() then ui.button("help",tr("Help (F9)","Pomoc (F9)"),x+w-140,y+3,104,30,"link")
+    else
+        ui.button("help",tr("Help (F9)","Pomoc (F9)"),x+w-136,y+3,98,28,"row")
+        ui.button("back","×",x+w-28,y+3,28,28,"link")
+    end
+    ui.button("browse",tr("Browse missions","Lista misji"),x,y+55,160,36,coop and "row" or "main")
+    ui.button("coop","",x+170,y+55,204,36,coop and "main" or "row")
+    ui.label(tr("Co-op lobby","Lobby kooperacji"),x+178,y+55,138,36,ui.itemColor(),1,"center")
+    ui.chip(DyomCoop.joinedCount().." / 4",x+364,y+73,"count",ui.star,"right")
+    ui.rule(x-15,y+103,w+30)
 end
 
-local function rating(row)
-    if not row.votes or row.votes==0 then return "—" end
-    return ("%.1f  (%d)"):format(row.rating,row.votes)
+-- The line above the bottom of the window: back on the left, a word of help or a message on the right.
+function L.footer(x,y,w,message)
+    local tr=ui.tr
+    ui.rule(x-15,y,w+30)
+    ui.button("back","←  "..tr("Back to main menu","Wróć do menu głównego"),x,y+9,ui.classic() and 240 or 210,34,"row")
+    if message and message~="" then ui.label(message,x+250,y+9,w-250,34,ui.danger,1,"right")
+    else ui.label(tr("Tip: Drafts are only visible to their author.","Szkice widzi tylko ich autor."),x+250,y+9,w-250,34,ui.soft,0.92,"right","default") end
 end
 
--- Cache wrapped descriptions. Long single words and manual line breaks
--- must remain readable on subsequent pages as well.
+local function day(stamp)
+    if not stamp or stamp<=0 then return end
+    local t=getRealTime(stamp)
+    return ("%04d-%02d-%02d"):format(t.year+1900,t.month+1,t.monthday)
+end
+
 local function wrap(text,w)
     local lines={}
     for line in (text.."\n"):gmatch("(.-)\n") do
-        local part=""
-        for word in line:gmatch("%S+") do
-            if part~="" and ui.measure(part.." "..word,1,"default")>w then
-                table.insert(lines,part)
-                part=""
-            end
-            while ui.measure(word,1,"default")>w do
-                local n=math.min(utf8.len(word),math.floor(w/6))
-                while n>1 and ui.measure(utf8.sub(word,1,n),1,"default")>w do n=n-1 end
-                table.insert(lines,utf8.sub(word,1,n))
-                word=utf8.sub(word,n+1)
-            end
-            part=part=="" and word or part.." "..word
-        end
-        table.insert(lines,part)
+        for _,part in ipairs(ui.breaks(line,w)) do lines[#lines+1]=utf8.sub(line,part[1],part[2]) end
     end
     return lines
 end
 
-local function drawDetails(b,x,y,w)
-    local row,tr=b.selected,ui.tr
-    ui.box("panel",x,y,w,383)
-    x,w=x+16,w-32
-    if not row then
-        ui.label(tr("Select a mission","Wybierz misję"),x,y+136,w,40,ui.white,1.22,"center")
-        ui.label(tr("View its description, tags and reviews.","Zobacz opis, tagi i recenzje."),x,y+176,w,26,ui.soft,1,"center","default")
-        return
-    end
-    ui.label(row.name,x,y+12,w,36,ui.white,1.37)
-    ui.label(tr("By ","Autor  ")..row.author,x,y+48,w-110,24,ui.soft,1,"left","default")
-    ui.label(rating(row),x+w-107,y+48,107,24,ui.star,1.03,"right")
-    ui.label(table.concat(row.tags or {},"   /   "),x,y+75,w,22,ui.gold,0.96)
-    ui.rule(x,y+103,w)
-    if b.unavailable then
-        ui.label(b.unavailable,x,y+116,w,22,ui.danger,1)
-        return
-    end
-    local description=b.description
-    if not description then
-        ui.label(tr("Loading...","Ładowanie..."),x,y+116,w,22,ui.soft,1)
-    else
-        if not b.lines then b.lines=wrap(description~="" and description or tr("No description","Brak opisu"),w-2) end
-        for i=0,4 do
-            local line=b.lines[b.offset+i]
-            if line then ui.label(line,x,y+112+i*22,w,22,ui.white,1,"left","default") end
-        end
-        if #b.lines>5 then
-            ui.button("earlier","−",x+w-72,y+227,33,25,"row")
-            ui.button("later","+",x+w-34,y+227,33,25,"row")
-            ui.label(math.ceil(b.offset/5).." / "..math.ceil(#b.lines/5),x+w-140,y+227,60,25,ui.soft,0.9,"right")
+-- "4.5" with a star in the modern look
+local function score(value,votes,x,y,w,h,color)
+    local text=votes and votes>0 and ("%.1f"):format(value) or "—"
+    if ui.icon("filled",x,y+h/2-7,13,ui.star) then x,w=x+19,w-19 end
+    ui.label(text,x,y,w,h,color or ui.star,1)
+end
+
+-- The form for one's own review. Returns its height.
+local function drawReviewForm(b,x,y,w,top,bottom)
+    local tr=ui.tr
+    ui.box("inset",x,y,w,162)
+    ui.label(tr("Your rating","Twoja ocena"),x+12,y+6,w-170,30,ui.soft,1)
+    for n=1,5 do
+        local left=x+w-150+(n-1)*28
+        ui.hit("rate"..n,left-4,y+6,28,30)
+        local on=n<=b.rating or ui.over(left-4,y+6,28,30)
+        if not ui.icon("filled",left,y+11,20,on and ui.star or ui.dim) then
+            ui.label(n<=b.rating and "*" or "-",left-4,y+6,28,30,on and ui.star or ui.soft,1.2,"center")
         end
     end
-    ui.label(tr("Objectives","Cele").."   "..(row.count or 0),x,y+227,w-150,25,ui.soft,0.95)
-    local half=(w-8)/2
-    ui.button("play",tr("Play","Graj"),x,y+265,half,42,"main")
-    if row.published~=false then
-        ui.button("sendCoop",tr("Play co-op","Graj w kooperacji"),x+half+8,y+265,half,42,"row")
-        ui.button("reviews",tr("Reviews","Recenzje"),x,y+318,half,42,"row")
-    else
-        ui.label(tr("Private draft","Prywatny szkic"),x+half+8,y+265,half,42,ui.star,1,"center")
+    local h=70
+    ui.area(b.memo,x+10,y+40,w-20,h,tr("Write a short review...","Napisz krótką recenzję..."))
+    local shown=not b.hidden and not b.drop and y+40>=top and y+40+h<=bottom
+    if shown then placeMemo(x+10,y+40,w-20,h) else placeMemo(nil) end
+    if b.details and not b.pending then
+        ui.button("post",b.details.mine and tr("Update review","Zmień recenzję") or tr("Post review","Dodaj recenzję"),x+10,y+119,w-20,34,"main")
+    else ui.label(b.unavailable or tr("Loading...","Ładowanie..."),x+10,y+119,w-20,34,ui.soft,1,"center") end
+    return 162
+end
+
+local detailTop,detailHeight=178,440
+
+-- Everything about the chosen mission on one scrolled sheet. Returns its full height.
+local function drawSheet(b,x,y,w,top,bottom)
+    local tr,row=ui.tr,b.selected
+    local start=y
+    ui.label(row.name,x,y,w,30,ui.white,1.25)
+    y=y+30
+    local meta=tr("by ","autor: ")..row.author.."  ·  "..(row.count or 0).." "..tr("objectives","celów")
+    local date=day(row.created)
+    ui.label(date and meta.."  ·  "..date or meta,x,y,w,22,ui.soft,0.92,"left","default")
+    y=y+28
+    if #(row.tags or {})>0 then
+        local left=x
+        for _,tag in ipairs(row.tags) do left=left+ui.chip(ui.capital(tag),left,y+11,"chip",ui.gold)+6 end
+        y=y+30
     end
     if owned(row,b) then
-        ui.button("publish",row.published and tr("Publication & tags","Publikacja i tagi") or tr("Publish","Opublikuj"),
-            x+half+8,y+318,half,42,"row")
+        local public=row.published
+        ui.box("inset",x,y,w,46)
+        ui.label(public and tr("Published","Opublikowana") or tr("Draft, only you see it","Szkic, widzisz go tylko Ty"),x+12,y,w-212,46,
+            public and ui.green or ui.star,1)
+        if public then
+            ui.button("publish",tr("Tags","Tagi"),x+w-194,y+8,70,30,"row")
+            ui.button("unpublish",tr("Unpublish","Wycofaj"),x+w-116,y+8,106,30,"row")
+        else ui.button("publish",tr("Publish","Opublikuj"),x+w-126,y+8,116,30,"main") end
+        y=y+56
+    end
+    if b.unavailable then
+        ui.label(b.unavailable,x,y,w,30,ui.danger,1)
+        return y+30-start
+    end
+    if b.description and not b.lines then
+        b.lines=wrap(b.description~="" and b.description or tr("No description","Brak opisu"),w-24)
+    end
+    local lines=b.lines or {tr("Loading...","Ładowanie...")}
+    ui.box("inset",x,y,w,#lines*21+18)
+    for i,line in ipairs(lines) do ui.label(line,x+12,y+9+(i-1)*21,w-20,21,ui.white,1,"left","default") end
+    y=y+#lines*21+28
+    local half=(w-8)/2
+    if row.published~=false then
+        ui.button("play",tr("Play solo","Graj solo"),x,y,half,38,"main")
+        ui.button("sendCoop",tr("Play co-op","Graj w kooperacji"),x+half+8,y,half,38,"row")
+    else ui.button("play",tr("Play","Graj"),x,y,w,38,"main") end
+    y=y+46
+    local third=(w-16)/3
+    ui.button("edit",tr("Edit","Edytuj"),x,y,third,34,"row")
+    ui.button("new",tr("New","Nowa"),x+third+8,y,third,34,"row")
+    ui.button("refresh",tr("Refresh","Odśwież"),x+2*(third+8),y,third,34,"row")
+    y=y+46
+    if row.published==false then placeMemo(nil); return y-start end
+    ui.rule(x,y,w)
+    y=y+8
+    local votes=row.votes or 0
+    ui.label(tr("Reviews and rating","Recenzje i ocena"),x,y,w-170,32,ui.white,1.05)
+    ui.stars(votes>0 and row.rating or 0,x+w-166,y+9,13)
+    ui.label(votes>0 and ("%.1f / 5"):format(row.rating) or "—",x+w-88,y,52,32,ui.white,1,"right")
+    ui.label("("..votes..")",x+w-34,y,34,32,ui.soft,0.92,"right","default")
+    y=y+38
+    y=y+drawReviewForm(b,x,y,w,top,bottom)+10
+    local data=b.details
+    if data and #data.reviews==0 then
+        ui.label(tr("No reviews yet","Brak recenzji"),x,y,w,34,ui.soft,1,"center","default")
+        y=y+34
+    end
+    for _,review in ipairs(data and data.reviews or {}) do
+        if not review.lines then review.lines=review.text~="" and wrap(review.text:gsub("%s+"," "),w-24) or {} end
+        local date=day(review.created)
+        local h=38+#review.lines*20+(date and 20 or 0)
+        ui.box("inset",x,y,w,h)
+        ui.label(review.author,x+12,y+5,w-110,26,ui.white,1)
+        if ui.classic() then ui.label(review.rating.." / 5",x+w-82,y+5,70,26,ui.star,1,"right")
+        else ui.stars(review.rating,x+w-86,y+11,13) end
+        for i,line in ipairs(review.lines) do ui.label(line,x+12,y+10+i*20,w-20,20,ui.white,0.96,"left","default") end
+        if date then ui.label(date,x+12,y+30+#review.lines*20,120,20,ui.soft,0.86,"left","default") end
+        y=y+h+8
+    end
+    if data and data.pages>1 then
+        ui.button("older","<",x+w/2-70,y,34,30,"row")
+        ui.label(data.page.." / "..data.pages,x+w/2-34,y,68,30,ui.soft,1,"center")
+        ui.button("newer",">",x+w/2+36,y,34,30,"row")
+        y=y+38
+    end
+    return y-start
+end
+
+local function drawDetails(b,x,y,w)
+    local tr=ui.tr
+    ui.box("panel",x,y,w,detailHeight)
+    if not b.selected then
+        placeMemo(nil)
+        ui.label(tr("Select a mission","Wybierz misję"),x+16,y+140,w-32,34,ui.white,1.25,"center")
+        ui.label(tr("Its description and reviews appear here.","Tutaj pojawi się jej opis i recenzje."),x+16,y+174,w-32,26,ui.soft,1,"center","default")
+        ui.button("new",tr("New","Nowa"),x+w/2-128,y+222,124,36,"row")
+        ui.button("refresh",tr("Refresh","Odśwież"),x+w/2+4,y+222,124,36,"row")
+        return
+    end
+    local top,bottom=y+2,y+detailHeight-2
+    local span=bottom-top
+    local limit=math.max(0,(b.sheet or 0)-span+24)
+    if b.dragging then
+        local _,my=ui.mouse()
+        if my and getKeyState("mouse1") then b.scroll=limit*math.max(0,math.min(1,(my-top-span*0.1)/(span*0.8)))
+        else b.dragging=nil end
+    end
+    b.scroll=math.max(0,math.min(limit,b.scroll))
+    ui.clip(top,bottom)
+    b.sheet=drawSheet(b,x+14,top+12-b.scroll,w-40,top,bottom)
+    ui.clip(nil)
+    if limit>0 then
+        local size=math.max(40,span*span/(span+limit))
+        ui.box("bar",x+w-13,top+4+(span-8-size)*b.scroll/limit,7,size)
+        if ui.classic() then
+            ui.label(math.floor(b.scroll/limit*100+0.5).."%",x+w-60,y+detailHeight,56,20,ui.soft,0.9,"right")
+        end
+        ui.hit("scroll",x+w-18,top,18,span)
     end
 end
 
 local function drawBrowse(b)
     local tr=ui.tr
     local x,y=ui.panel(width,browseHeight,0)
+    ui.modal(b.drop~=nil)
     L.tabs(x,y,width,false)
-    if x~=b.searchX then
-        guiSetPosition(b.search,x*ui.scale,(y+106)*ui.scale,false)
-        b.searchX=x
+    local at=x..":"..y..":"..ui.scale
+    if at~=b.searchAt then
+        guiSetPosition(b.search,(x+36)*ui.scale,(y+123)*ui.scale,false)
+        guiSetSize(b.search,436*ui.scale,32*ui.scale,false)
+        b.searchAt=at
     end
-    ui.edit(b.search,x,y+106,448,38,tr("Search by mission, author or tag","Szukaj po nazwie misji, autorze lub tagu"))
-    ui.button("sort",b.rated and tr("Highest rated","Najwyżej oceniane") or tr("Newest first","Od najnowszych"),x+458,y+106,198,38,"row")
-    ui.button("tags",b.tag or tr("All genres","Wszystkie gatunki"),x+666,y+106,185,38,"row")
-    ui.checkbox("mine",tr("My missions","Moje misje"),x+868,y+106,156,38,b.mine,true)
-    local w=574
-    ui.box("inset",x,y+158,w,383)
-    ui.box("header",x,y+158,w,39)
-    local headers={{"ID",11,34},{tr("Mission name","Nazwa misji"),51,194},
-        {tr("Author","Autor"),257,114},{tr("Rating","Ocena"),382,78},{"Tag",473,90}}
-    for _,col in ipairs(headers) do ui.label(col[1],x+col[2],y+158,col[3],39,ui.soft,0.92) end
-    for i=1,perPage do
-        local n=(b.page-1)*perPage+i
-        local row=b.rows[n]
+    ui.box("panel",x,y+114,width,50)
+    ui.box("inset",x+9,y+123,466,32)
+    ui.icon("search",x+20,y+131,16,ui.soft)
+    ui.edit(b.search,x+36,y+123,436,32,tr("Search by mission, author or tag","Szukaj po nazwie misji, autorze lub tagu"),nil,true)
+    local sorted=b.rated and tr("Highest rated","Najlepsze") or tr("Newest","Najnowsze")
+    ui.select("sort",tr("Sort: ","Kolejność: ")..sorted,x+484,y+123,216,32)
+    ui.select("tags",tr("Tag: ","Tag: ")..(ui.capital(b.tag) or tr("All","Wszystkie")),x+708,y+123,164,32)
+    ui.box("inset",x+880,y+123,135,32)
+    ui.checkbox("mine",tr("My missions","Moje misje"),x+884,y+123,128,32,b.mine,true)
+    -- the table
+    local w,rowHeight,top=600,43,y+detailTop
+    ui.box("inset",x,top,w,detailHeight)
+    ui.box("head",x,top,w,34)
+    local cols={id=14,name=58,author=312,rating=414}
+    ui.label("ID",x+cols.id,top,40,34,ui.soft,0.9)
+    ui.label(tr("Mission name","Nazwa misji"),x+cols.name,top,240,34,ui.soft,0.9)
+    ui.label(tr("Author","Autor"),x+cols.author,top,96,34,ui.soft,0.9)
+    ui.label(tr("Rating","Ocena"),x+cols.rating,top,70,34,ui.soft,0.9)
+    ui.label("Tag",x+w-94,top,80,34,ui.soft,0.9,"right")
+    for i=1,listRows do
+        local row=b.rows[(b.page-1)*listRows+i]
         if not row then break end
-        local top=y+202+(i-1)*56
-        local hot=ui.button({item=row},"",x+4,top,w-8,52,row==b.selected and "selected" or "row")
+        local line=top+35+(i-1)*rowHeight
+        local middle=line+rowHeight/2
+        local chosen=row==b.selected
+        local hot=ui.button({item=row},"",x+1,line,w-2,rowHeight-1,chosen and "pick" or "line")
+        ui.rule(x+1,line+rowHeight-1,w-2)
+        ui.label("#"..(row.number or i),x+cols.id,line,42,rowHeight,ui.soft,0.9,"left","default")
+        local count=(row.count or 0).." "..tr("obj.","celów")
+        local space=ui.classic() and 240 or 240-ui.measure(count,0.86)-22
+        local color=hot and ui.ink or ui.itemColor()
+        ui.label(row.name,x+cols.name,line,space,rowHeight,color,1)
+        if not ui.classic() then ui.chip(count,x+cols.name+math.min(space,ui.measure(row.name,1))+8,middle,"chip",ui.gold) end
+        ui.label(row.author,x+cols.author,line,94,rowHeight,ui.soft,1,"left","default")
+        if row.published==false then
+            if ui.classic() then ui.label(tr("Draft","Szkic"),x+cols.rating,line,70,rowHeight,ui.star,1)
+            else ui.chip(tr("Draft","Szkic"),x+cols.rating,middle,"amber",ui.star) end
+        else score(row.rating,row.votes,x+cols.rating,line,70,rowHeight) end
         local tags=row.tags or {}
-        local tag=row.published==false and tr("Draft","Szkic") or tags[1] or "—"
-        for j,value in ipairs({tostring(n),row.name,row.author,rating(row),tag}) do
-            local col=headers[j]
-            local color=j==4 and ui.star or j==5 and ui.gold or j==2 and ui.white or ui.soft
-            ui.label(value,x+col[2],top,col[3],52,hot and ui.ink or color,j==2 and 1.04 or 0.96)
+        if tags[1] then
+            if ui.classic() then ui.label(ui.capital(tags[1]),x+w-114,line,100,rowHeight,ui.soft,1,"right")
+            else ui.chip(ui.capital(tags[1]),x+w-12,middle,"tag",ui.soft,"right") end
         end
     end
-    if #b.rows==0 then ui.label(tr("No missions found","Nie znaleziono misji"),x,y+300,w,44,ui.soft,1.08,"center") end
-    local pages=math.max(1,math.ceil(#b.rows/perPage))
+    if #b.rows==0 then ui.label(tr("No missions found","Nie znaleziono misji"),x,top+150,w,44,ui.soft,1.1,"center") end
+    local pages=math.max(1,math.ceil(#b.rows/listRows))
+    drawDetails(b,x+612,top,width-612)
+    local foot=y+browseHeight-50
+    L.footer(x,foot,width,b.message)
     if pages>1 then
-        ui.button("prev","<",x+12,y+493,44,36,"row")
-        ui.button("next",">",x+w-56,y+493,44,36,"row")
+        ui.button("prev","<",x+462,foot+9,36,34,"row")
+        ui.label(b.page.." / "..pages,x+500,foot+9,62,34,ui.soft,1,"center")
+        ui.button("next",">",x+564,foot+9,36,34,"row")
     end
-    ui.label(b.page.." / "..pages,x+64,y+493,w-128,36,ui.soft,1,"center")
-    drawDetails(b,x+588,y+158,width-588)
-    ui.button("new",tr("New","Nowa"),x,y+553,129,38,"row")
-    ui.button("edit",tr("Edit","Edytuj"),x+138,y+553,129,38,"row")
-    ui.button("refresh",tr("Refresh","Odśwież"),x+276,y+553,129,38,"row")
-    ui.label(b.message or "",x+418,y+553,445,38,ui.danger,1,"center")
-    ui.button("back",tr("Back","Wróć"),x+880,y+553,144,38,"row")
+    if b.drop=="sort" then
+        ui.options({{"newest",tr("Newest","Najnowsze"),not b.rated},{"best",tr("Highest rated","Najlepsze"),b.rated}},x+484,y+157,216)
+    elseif b.drop=="tags" then
+        local rows={{"all",tr("All","Wszystkie"),not b.tag}}
+        for i,tag in ipairs(DyomOptions.genres) do rows[#rows+1]={"tag"..i,ui.capital(tag),b.tag==tag} end
+        ui.options(rows,x+708,y+157,164)
+    end
 end
 
+-- Publishing: choose up to three genres. Withdrawing a mission is a button next to it.
 local function drawTags(b)
-    local tr,publish=ui.tr,b.sub=="publish"
-    local x,y=ui.panel(528,466,96)
-    ui.title(publish and tr("Publication & tags","Publikacja i tagi") or tr("Filter by genre","Filtruj według gatunku"),x,y,528)
-    if publish then
-        ui.label(b.selected.name,x,y+49,305,32,ui.white,1.08)
-        ui.label(tr("Up to 3 genres","Do 3 gatunków").."   "..#b.tags.."/3",x+310,y+49,218,32,ui.gold,1,"right")
-    else ui.button("all",tr("All genres","Wszystkie gatunki"),x,y+47,528,35,"row") end
-    for i,tag in ipairs(DyomOptions.genres) do
-        local on=not publish and b.tag==tag
-        for _,value in ipairs(b.tags or {}) do if publish and tag==value then on=true end end
-        ui.button("tag"..i,tag,x+(i-1)%2*269,y+90+math.floor((i-1)/2)*38,259,34,on and "selected" or "row")
-    end
-    if publish and not b.unavailable then
-        local active=b.selected.published
-        ui.button("publishNow",active and tr("Save tags","Zapisz tagi") or tr("Publish","Opublikuj"),x,y+365,active and 259 or 528,38,"main")
-        if active then ui.button("withdraw",tr("Unpublish","Cofnij publikację"),x+269,y+365,259,38,"danger") end
-    end
-    ui.back(y+466)
-    ui.label(publish and b.unavailable or b.message or "",x,y+420,190,34,ui.danger,0.94)
-end
-
-local function drawReviews(b)
-    local tr,row,data=ui.tr,b.selected,b.details
-    local x,y=ui.panel(752,620,72)
-    ui.title(tr("Reviews","Recenzje").."   /   "..row.name,x,y,752,142)
-    ui.label(rating(row),x+598,y,154,36,ui.star,1.1,"right")
-    if b.expanded then
-        local review=b.expanded
-        ui.box("panel",x,y+52,752,448)
-        ui.label(review.author,x+17,y+61,550,34,ui.white,1.12)
-        ui.label(review.rating.." / 5",x+595,y+61,140,34,ui.star,1.12,"right")
-        for i,line in ipairs(review.lines) do
-            ui.label(line,x+17,y+78+i*25,718,25,ui.white,1,"left","default")
-        end
-        ui.back(y+620)
-        return
-    end
-    if not data or #data.reviews==0 then
-        ui.label(b.unavailable or data and tr("No reviews yet","Brak recenzji") or tr("Loading...","Ładowanie..."),x,y+140,752,40,ui.soft,1.15,"center")
-    else
-        for i,review in ipairs(data.reviews) do
-            local top=y+52+(i-1)*113
-            ui.box("panel",x,top,752,106)
-            ui.label(review.author,x+12,top+3,500,24,ui.white,1.04)
-            ui.label(review.rating.." / 5",x+602,top+3,136,24,ui.star,1.08,"right")
-            if not review.lines then review.lines=wrap(review.text:gsub("%s+"," "),712) end
-            for j=1,math.min(5,#review.lines) do
-                ui.label(review.lines[j],x+12,top+26+15*(j-1),728,15,ui.soft,0.88,"left","default")
-            end
-            if #review.lines>5 then
-                ui.button({review=review},tr("Read more","Czytaj dalej"),x+492,top+3,130,24,"link")
-            end
-        end
-        if data.pages>1 then
-            ui.button("older","<",x,y+514,42,38,"row")
-            ui.button("newer",">",x+164,y+514,42,38,"row")
-            ui.label(data.page.." / "..data.pages,x+44,y+514,118,38,ui.white,1,"center")
-        end
-    end
-    if data then
-        ui.button("write",data.mine and tr("Edit review","Edytuj recenzję") or tr("Rate mission","Oceń misję"),x+514,y+514,238,38,"main")
-    end
-    ui.back(y+620)
-end
-
-local function drawForm(b)
     local tr=ui.tr
-    local x,y=ui.panel(506,396,110)
-    ui.title(tr("Rate mission","Oceń misję"),x,y,506)
-    ui.label(b.selected.name,x,y+48,506,34,ui.white,1.25,"center")
-    for n=1,5 do
-        local left=x+105+(n-1)*61
-        ui.button(n,"",left,y+89,52,42,n<=b.rating and "selected" or "row")
-        local tint=n<=b.rating and ui.star or ui.soft
-        if not ui.icon("star",left+13,y+97,26,tint) then
-            ui.label(n.." *",left,y+89,52,42,tint,1.2,"center")
-        end
+    local x,y=ui.panel(528,452,0)
+    ui.title(tr("Publication and tags","Publikacja i tagi"),x,y,528,36)
+    if not ui.classic() then ui.button("back","×",x+500,y+3,28,28,"link") end
+    ui.label(b.selected.name,x,y+50,340,30,ui.white,1.1)
+    ui.label(tr("Up to 3 genres","Do 3 gatunków").."   "..#b.tags.." / 3",x+340,y+50,188,30,ui.soft,1,"right","default")
+    for i,tag in ipairs(DyomOptions.genres) do
+        local on=false
+        for _,value in ipairs(b.tags) do if tag==value then on=true end end
+        ui.button("tag"..i,ui.capital(tag),x+(i-1)%2*268,y+88+math.floor((i-1)/2)*40,260,34,on and "selected" or "row")
     end
-    ui.label(tr("Review (optional)","Recenzja (opcjonalna)"),x,y+136,340,26,ui.soft,0.98)
-    ui.box("focus",x-2,y+163,510,119)
-    local len=utf8.len(guiGetText(b.memo)) or 0
-    ui.label(len.." / 400",x+355,y+136,151,26,len>400 and ui.danger or ui.soft,0.96,"right")
-    ui.label(b.unavailable or b.message or "",x,y+283,506,24,ui.danger,0.96,"center")
-    if b.details and not b.pending then
-        ui.button("post",tr("Submit review","Wyślij recenzję"),x,y+310,506,38,"main")
-    elseif not b.unavailable then
-        ui.label(tr("Loading...","Ładowanie..."),x,y+310,506,38,ui.soft,1,"center")
+    ui.label(b.unavailable or b.message or "",x,y+370,528,28,ui.danger,1,"center")
+    ui.button("back",tr("Back","Wróć"),x,y+404,260,38,"row")
+    if not b.unavailable then
+        ui.button("publishNow",b.selected.published and tr("Save tags","Zapisz tagi") or tr("Publish","Opublikuj"),x+268,y+404,260,38,"main")
     end
-    ui.button("back",b.prompt and tr("Skip","Pomiń") or tr("Back","Wróć"),x,y+355,506,32,"link")
+end
+
+-- Only after a mission: the same form as in the browser, on its own.
+local function drawPrompt(b)
+    local tr=ui.tr
+    local x,y=ui.panel(460,306,130)
+    ui.title(tr("Rate mission","Oceń misję"),x,y,460)
+    ui.label(b.selected.name,x,y+48,460,32,ui.white,1.2,"center")
+    drawReviewForm(b,x,y+86,460,0,ui.screenHeight)
+    ui.label(b.message or "",x,y+250,300,38,ui.danger,1)
+    ui.button("back",tr("Skip","Pomiń"),x+320,y+254,140,36,"row")
 end
 
 function L.draw()
     local b=state
     if b.legacy then drawLegacy()
-    elseif b.sub=="write" then drawForm(b)
-    elseif b.sub=="reviews" then drawReviews(b)
-    elseif b.sub then drawTags(b)
+    elseif b.sub=="write" then drawPrompt(b)
+    elseif b.sub then placeMemo(nil); drawTags(b)
     else drawBrowse(b) end
     if b.popup then
         local px,py=b.popup.x,b.popup.y
@@ -822,50 +930,64 @@ function L.draw()
     end
 end
 
+-- The wheel scrolls the mission sheet and turns the pages of the table.
+addEventHandler("onClientKey",root,function(key,down)
+    local b=state
+    if not down or not b or b.legacy or b.sub or b.hidden or b.drop or key~="mouse_wheel_up" and key~="mouse_wheel_down"
+        or isMTAWindowActive() or DyomHelp and DyomHelp.isOpen() then return end
+    local mx=ui.mouse()
+    if not mx then return end
+    local step=key=="mouse_wheel_down" and 1 or -1
+    if mx>=ui.panelLeft(width)+606 then b.scroll=b.scroll+step*56
+    else b.page=math.max(1,math.min(math.ceil(#b.rows/listRows),b.page+step)) end
+end)
+
 function L.choose(id)
     local b,tr=state,ui.tr
     if b.legacy then return chooseCommon(id) end
     local row=b.selected
     if b.pending then return end
-    if b.sub=="write" then
-        if type(id)=="number" then b.rating,b.message=id,nil
-        elseif id=="post" and b.details then
+    local listed=b.drop
+    b.drop=nil
+    if listed or id=="close" then
+        -- an open list: a click elsewhere only closes it
+        if listed=="sort" and (id=="newest" or id=="best") then b.rated=id=="best"
+        elseif listed=="tags" and id=="all" then b.tag=nil
+        elseif listed=="tags" and type(id)=="string" and id:match("^tag%d+$") then b.tag=DyomOptions.genres[tonumber(id:sub(4))]
+        else return end
+        b.page=1
+        return filter(row and row.key)
+    end
+    if type(id)=="string" and id:match("^rate%d$") or id=="post" then
+        if id~="post" then b.rating,b.message=tonumber(id:sub(5)),nil
+        elseif b.details then
             local body=guiGetText(b.memo)
             if b.rating==0 then b.message=tr("Choose a rating.","Wybierz ocenę.")
             elseif (utf8.len(body) or 401)>400 then b.message=tr("Use up to 400 characters.","Maksymalnie 400 znaków.")
             else b.pending=triggerServerEvent("dyom:review",resourceRoot,row.key,b.rating,body) end
         end
-    elseif b.sub=="reviews" then
-        if type(id)=="table" then b.expanded=id.review
-        elseif id=="write" and b.details then writeReview(row)
-        elseif b.details and (id=="older" or id=="newer") then
-            local page=b.details.page+(id=="older" and -1 or 1)
-            triggerServerEvent("dyom:missionDetails",resourceRoot,row.key,(page-1)%b.details.pages+1)
-        end
+    elseif id=="scroll" then b.dragging=true
+    elseif b.details and (id=="older" or id=="newer") then
+        local page=b.details.page+(id=="older" and -1 or 1)
+        triggerServerEvent("dyom:missionDetails",resourceRoot,row.key,(page-1)%b.details.pages+1)
     elseif b.sub then
         local i=tonumber(id:match("^tag(%d+)$"))
         local tag=DyomOptions.genres[i]
-        if b.sub=="tags" then
-            b.tag,b.page=tag,1
-            subpage(nil)
-            filter()
-        elseif tag then
+        if tag then
             b.message=nil
             for n,value in ipairs(b.tags) do if value==tag then table.remove(b.tags,n); return end end
             if #b.tags<3 then table.insert(b.tags,tag) else b.message=tr("Maximum 3 genres","Maksymalnie 3 gatunki") end
         elseif not b.unavailable and (id=="publishNow" or id=="withdraw") then
             b.pending=triggerServerEvent("dyom:publish",resourceRoot,row.key,id=="publishNow",b.tags)
         end
-    elseif id=="sort" then b.rated,b.page=not b.rated,1; filter()
-    elseif id=="tags" then subpage("tags")
+    elseif id=="sort" or id=="tags" then b.drop=id
     elseif id=="browse" then return
     elseif id=="coop" then DyomHome.showLibrary("coop")
-    elseif id=="earlier" then b.offset=math.max(1,b.offset-5)
-    elseif id=="later" then if b.lines and b.offset+5<=#b.lines then b.offset=b.offset+5 end
     elseif id=="publish" and row and owned(row,b) then
         b.tags={unpack(row.tags or {})}
         subpage("publish")
-    elseif id=="reviews" and row then subpage("reviews")
+    elseif id=="unpublish" and row and owned(row,b) then
+        b.pending=triggerServerEvent("dyom:publish",resourceRoot,row.key,false,row.tags or {})
     elseif id=="sendCoop" and row then
         if DyomCoop.selectMission(row) then DyomHome.showLibrary("coop")
         else b.message=DyomCoop.errorText("locked") end

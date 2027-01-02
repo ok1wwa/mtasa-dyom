@@ -73,7 +73,7 @@ local function welcome()
         "# Play missions",
         item("My missions", "saved drafts are private until you choose Publish. You can add up to three genres, "
             .. "change the tags or unpublish a mission later."),
-        item("Reviews", "select a published mission to read reviews. Rate it from one to five stars and add an optional comment."),
+        item("Reviews", "select a mission and turn the mouse wheel over its panel. Below the buttons are your own rating and the reviews of others."),
         item("Co-op lobby", "open Play missions and select the Co-op lobby tab to invite players. In classic style, choose Co-op."),
         item("CJ appearance", "use Settings to change the clothes and build of your character in the editor."),
         "",

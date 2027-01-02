@@ -4,10 +4,9 @@ local H,P,R,cfg = DyomHome,DyomPanorama,DyomReplay,DyomConfig
 local sw,sh = guiGetScreenSize()
 local screenScale = math.min(sw/800,sh/740,1.9)
 local ui,L=DyomMenuUI,DyomMenuLibrary
-local scale=ui.scale
 local w,h = sw/screenScale,sh/screenScale
-local loginHeight=405
-local x,y = (ui.screenWidth-440)/2,ui.top(loginHeight,130)
+local loginHeight=390
+local x,y,placed   -- the login box, and the style and place its fields were put at
 local selected=1
 local page,server,sessionName,slot,pendingReview
 local choosingKey,settingsMessage,invitation,capturedHome
@@ -69,14 +68,16 @@ local function submit()
 end
 
 local function login()
-    x=ui.panelLeft(408)-16   -- the menu style's place for the box (placeLogin follows a later switch)
+    ui.fit()
+    x,y=ui.panelLeft(408)-16,ui.top(loginHeight,130)   -- placeLogin follows a later switch of style
+    placed=nil
     local name=readName()
     remember,registering,reveal=name~="",false,false
     input=guiGetInputMode()
     guiSetInputMode("no_binds")
     for i=1,3 do
-        local e=guiCreateEdit((x+20)*scale,(y+84+(i-1)*72)*scale,(i==2 and 312 or 400)*scale,
-            38*scale,i==1 and name or "",false)
+        local e=guiCreateEdit((x+20)*ui.scale,(y+84+(i-1)*72)*ui.scale,(i==2 and 312 or 400)*ui.scale,
+            38*ui.scale,i==1 and name or "",false)
         fields[i]=e
         ui.styleEdit(e)
         guiEditSetMaxLength(e,i==1 and 64 or 128)
@@ -307,13 +308,19 @@ addEventHandler("onClientPlayerDamage",localPlayer,function() if page then cance
 local white,gold,soft=ui.white,ui.gold,ui.soft
 local label,button,drawPanel,backButton=ui.label,ui.button,ui.panel,ui.back
 
+function H.identity() return sessionName and sessionName.."  /  "..server or server end
+
 -- The login box follows the menu style (classic: at the left of the screen); its edit boxes move with it.
 local function placeLogin()
-    local left=ui.panelLeft(408)-16
-    if left==x then return end
-    x=left
+    x,y=ui.panelLeft(408)-16,ui.top(loginHeight,130)
+    local at=x..":"..y..":"..ui.scale
+    if at==placed then return end
+    placed=at
     for i,field in ipairs(fields) do
-        if isElement(field) then guiSetPosition(field,(x+20)*scale,(y+84+(i-1)*72)*scale,false) end
+        if isElement(field) then
+            guiSetPosition(field,(x+20)*ui.scale,(y+84+(i-1)*72)*ui.scale,false)
+            guiSetSize(field,(i==2 and 312 or 400)*ui.scale,38*ui.scale,false)
+        end
     end
 end
 
@@ -321,31 +328,29 @@ local function drawLogin()
     placeLogin()
     local left=drawPanel(408,loginHeight,130)
     local title=registering and tr("Create account","Utwórz konto") or tr("Sign in","Zaloguj się")
-    ui.title(title,left,y,408,245)
-    if ui.classic() then label(server,x+20,y+35,400,20,soft,0.93,"center","default")
-    else label(server,x+185,y,140,36,soft,0.93,"left","default") end
-    button("help",tr("Help (F9)","Pomoc (F9)"),x+333,y+3,90,30,"row")
+    ui.title(title,left,y,408,102,server)
+    if ui.classic() then label(server,x+20,y+35,400,20,soft,0.93,"center","default") end
+    button("help",tr("Help (F9)","Pomoc (F9)"),x+326,y+3,98,28,ui.classic() and "link" or "row")
     local names={tr("Account name","Nazwa konta"),tr("Password","Hasło"),tr("Repeat password","Powtórz hasło")}
     for i=1,registering and 3 or 2 do
         local top=y+84+(i-1)*72
-        label(names[i],x+20,top-28,390,25,soft,0.98)
+        label(names[i],x+20,top-28,390,25,soft,1,"left","default")
         ui.edit(fields[i],x+20,top,i==2 and 312 or 400,38,i==1 and tr("Enter account name...","Wpisz nazwę konta...") or "",
             i==3 or i==2 and not reveal)
     end
     button("reveal",reveal and tr("Hide","Ukryj") or tr("Show","Pokaż"),x+340,y+156,80,38,"row")
     if not registering then
-        ui.checkbox("remember",tr("Remember username","Zapamiętaj nazwę konta"),x+16,y+211,213,38,remember,true)
-        label(tr("Local account on this server","Konto lokalne na tym serwerze"),x+231,y+211,189,38,soft,0.82,"right","default")
+        ui.checkbox("remember",tr("Remember username","Zapamiętaj nazwę konta"),x+15,y+203,300,34,remember,true)
     end
-    label(notice or (registering and errors.format or ""),x+20,y+268,400,24,notice and ui.danger or soft,0.96,"center","default")
+    label(notice or (registering and errors.format or ""),x+20,y+(registering and 269 or 240),400,24,notice and ui.danger or soft,0.96,"center","default")
     button("submit",busy and "..." or registering and tr("Register and enter","Utwórz konto i wejdź")
-        or tr("Sign in","Zaloguj się"),x+20,y+296,400,44,"main")
+        or tr("Sign in","Zaloguj się"),x+20,y+(registering and 298 or 268),400,44,"main")
     if registering then
-        button("register",tr("Back","Wróć"),x+20,y+349,400,38,"row")
+        button("register",tr("Back","Wróć"),x+20,y+(registering and 350 or 320),400,38,"row")
     elseif cfg.registration and not canRegister then
-        label(errors.aclRegister,x+20,y+349,400,38,soft,1,"center","default")
+        label(errors.aclRegister,x+20,y+320,400,38,soft,0.96,"center","default")
     elseif cfg.registration then
-        button("register",tr("Create an account","Utwórz konto na tym serwerze"),x+20,y+349,400,38,"row")
+        button("register",tr("Create an account","Utwórz konto na tym serwerze"),x+20,y+(registering and 350 or 320),400,38,"row")
     end
 end
 
@@ -381,9 +386,9 @@ local function drawOffer()
     local seconds=math.max(0,math.ceil((invitation.timeout-(getTickCount()-invitation.at)%4294967296)/1000))
     ui.title(invitation.design and tr("Design together","Wspólna edycja")
         or tr("Co-op invitation","Zaproszenie do kooperacji"),left,top,410)
-    label(invitation.host,left,top+46,410,28,gold,1.16,"center")
-    label(invitation.mission,left,top+78,410,32,white,1.16,"center")
-    label(tr("Time left","Pozostało").."  "..seconds.." s",left,top+120,410,26,soft,1,"center")
+    label(invitation.host,left,top+52,410,28,gold,1.1,"center")
+    label(invitation.mission,left,top+82,410,32,white,1.2,"center")
+    label(tr("Time left","Pozostało").."  "..seconds.." s",left,top+120,410,26,soft,1,"center","default")
     button("accept",tr("Accept","Przyjmij"),left,top+169,200,39,"main")
     button("decline",tr("Decline","Odrzuć"),left+210,top+169,200,39,"row")
 end
@@ -464,19 +469,19 @@ local function finishSlider()
 end
 
 local function drawSounds()
-    local width,height=480,144+#soundRows*44
+    local width,height=480,122+#soundRows*44
     local left,top=ui.subpanel(tr("Sounds","Dźwięki"),width,height)
     for i,entry in ipairs(soundRows) do
-        local y=top+50+(i-1)*44
+        local y=top+54+(i-1)*44
         local id=entry[1]
         local enabled=DyomSounds.enabled(id)
         local volume=sliderDrag and sliderDrag.id==id and sliderDrag.value or DyomSounds.volume(id)
-        label(entry[2],left,y,180,37,white,1.14)
+        label(entry[2],left,y,184,37,white,1,"left","default")
         ui.slider(id,left+192,y,136,volume/100,volume.."%",enabled)
         button(id,onOff(enabled),left+width-84,y,84,37,"row")
     end
     if settingsMessage then
-        label(settingsMessage,left,top+height-86,width,26,tocolor(255,168,146),1,"center")
+        label(settingsMessage,left,top+height-74,width,26,ui.danger,1,"center")
     end
     backButton(top+height)
 end
@@ -484,20 +489,20 @@ end
 local function drawSettings()
     -- text size, menu style, the shortcuts, field of view, compact HUD, objective counter and sounds
     local step,rowHeight=40,34
-    local width,height=ui.classic() and ui.width or 528,184+(#shortcutRows+7)*step
+    local width,height=ui.classic() and ui.width or 528,190+(#shortcutRows+7)*step
     local left,top=ui.subpanel(tr("Settings","Ustawienia"),width,height)
     local size=DyomEditorApi.textScale()
     local style=DyomEditorApi.style()=="classic" and tr("Classic","Klasyczny") or tr("Modern","Nowoczesny")
     local prompt=tr("Press a key","Naciśnij klawisz")
     local right=left+width-168
     local function row(title,i)
-        local y=top+50+(i-1)*step
-        label(title,left,y,width-178,rowHeight,white,1.14)
+        local y=top+54+(i-1)*step
+        label(title,left,y,width-178,rowHeight,white,1,"left","default")
         return y
     end
     local y=row(tr("Text size","Rozmiar tekstu"),1)
     button("smaller","-",right,y,40,rowHeight,"row")
-    label(size.."%",right+40,y,88,rowHeight,white,1.14,"center")
+    label(size.."%",right+40,y,88,rowHeight,white,1,"center")
     button("larger","+",right+128,y,40,rowHeight,"row")
     button("style",style,right,row(tr("Menu style","Styl menu"),2),168,rowHeight,"row")
     for i,entry in ipairs(shortcutRows) do
@@ -507,15 +512,15 @@ local function drawSettings()
     end
     local view=DyomEditorApi.view
     y=row(ui.fovLabel(),#shortcutRows+3)
-    ui.slider("fov",right,y,112,view.fraction(),view.fov().."°",true)
+    ui.slider("fov",right,y-1,112,view.fraction(),view.fov().."°",true)
     button("compact",onOff(view.compactHud()),right,
         row(tr("Compact HUD","Kompaktowy HUD"),#shortcutRows+4),168,rowHeight,"row")
     button("counter",onOff(view.objectiveCounter()),right,
         row(tr("Objective counter","Licznik celów"),#shortcutRows+5),168,rowHeight,"row")
-    button("sounds",tr("Sounds","Dźwięki"),left,top+50+(#shortcutRows+5)*step,width,rowHeight,"row")
-    button("cj",tr("CJ appearance","Wygląd CJ-a"),left,top+50+(#shortcutRows+6)*step,width,rowHeight,"row")
+    button("sounds",tr("Sounds","Dźwięki"),left,top+54+(#shortcutRows+5)*step,width,rowHeight,"row")
+    button("cj",tr("CJ appearance","Wygląd CJ-a"),left,top+54+(#shortcutRows+6)*step,width,rowHeight,"row")
     label(settingsMessage or (choosingKey and tr("Esc to cancel","Esc anuluje wybór") or tr("Text preview","Podgląd tekstu")),
-        left,top+height-130,width,26,settingsMessage and tocolor(255,168,146) or gold,1,"center")
+        left,top+height-130,width,26,settingsMessage and ui.danger or soft,1,"center","default")
     label(tr("Reach the checkpoint.","Dotrzyj do punktu."),left,top+height-104,width,41,white,size/100*1.5,"center")
     backButton(top+height)
 end
@@ -542,44 +547,34 @@ local function chooseSetting(id)
 end
 
 local function drawHome(secs)
-    local width,height=398,464+(slot and 48 or 0)
+    local width,height=440,438+(slot and 50 or 0)
     local left,top=drawPanel(width,height,130)
-    ui.title(tr("Main menu","Menu główne"),left,top,width,210)
-    ui.box("online",left+197,top+14,8,8)
-    label(sessionName.."  /  "..server,left+214,top,width-214,36,white,0.96,"left","default")
-    local y=top+55
+    ui.title(tr("Main menu","Menu główne"),left,top,width,102,H.identity())
+    button("help",tr("Help (F9)","Pomoc (F9)"),left+width-98,top+3,98,28,"row")
+    local y=top+56
     if slot then
         local remaining=("%02d:%02d"):format(math.floor(secs/60),secs%60)
-        button("resume",tr("Rejoin","Wróć").." · "..slot.host.." · "..remaining,left,y,width,40,"selected")
-        y=y+48
+        button("resume",tr("Rejoin","Wróć").." · "..slot.host.." · "..remaining,left,y,width,42,"selected")
+        y=y+50
     end
     local function entry(id,title,subtitle,tint)
-        local h=subtitle and 62 or 44
+        local h=subtitle and 58 or 44
         local primary=id=="mission"
         button(id,"",left,y,width,h,primary and "main" or "row")
-        ui.icon(id,left+15,y+h/2-11,22,tint or soft)
-        label(title,left+50,y+(subtitle and 8 or 0),width-162,subtitle and 24 or h,ui.ink,1.08)
-        if subtitle then label(subtitle,left+50,y+30,width-154,24,primary and white or soft,0.88,"left","default") end
-        if id=="missions" then
-            ui.box("tag",left+width-104,y+19,91,24)
-            label("SOLO + CO-OP",left+width-104,y+19,91,24,gold,0.77,"center")
-        elseif id=="legacy" then
-            label("Classic SA",left+width-102,y,86,h,soft,0.89,"right","default")
-        else ui.icon("chevron",left+width-31,y+h/2-8,16,primary and white or soft) end
+        ui.icon(id,left+17,y+h/2-11,22,tint or soft)
+        label(title,left+54,y+(subtitle and 7 or 0),width-100,subtitle and 24 or h,id=="logout" and ui.danger or ui.ink,1.05)
+        if subtitle then label(subtitle,left+54,y+29,width-100,22,primary and white or soft,0.94,"left","default") end
+        if id~="logout" then ui.icon("chevron",left+width-30,y+h/2-7,14,primary and white or soft) end
         y=y+h+8
     end
-    entry("mission",tr("Mission editor","Edytor misji"),tr("Create and edit MTA missions","Twórz i edytuj własne misje MTA"),ui.ink)
-    entry("missions",tr("Play missions","Graj w misje"),tr("Browse missions or join a lobby","Przeglądaj misje lub dołącz do lobby"),gold)
-    entry("legacy","DYOM Legacy",nil,ui.star)
+    entry("mission",tr("Mission editor","Edytor misji"),tr("Create and edit your missions","Twórz i edytuj własne misje"),ui.ink)
+    entry("missions",tr("Play missions","Graj w misje"),tr("Solo or co-op, with ratings and reviews","Solo lub w kooperacji, z ocenami i recenzjami"),gold)
+    entry("legacy","DYOM Legacy",tr("Classic missions from San Andreas","Klasyczne misje z San Andreas"),ui.star)
     entry("replay",tr("Replays","Powtórki"))
     entry("settings",tr("Settings","Ustawienia"))
-    ui.rule(left,y+4,width)
-    button("logout",tr("Log out","Wyloguj się"),left,y+16,width,41,"danger")
-    ui.icon("logout",left+width/2-72,y+27,18,ui.danger)
-    ui.rule(left,y+70,width)
+    entry("logout",tr("Log out","Wyloguj się"),nil,ui.danger)
     local version=getElementData(resourceRoot,"dyom:version")
-    label(notice or (version and tr("Version ","Wersja ")..version or ""),left,y+73,width-110,34,notice and ui.danger or soft,0.93,"left","default")
-    button("help",tr("Help (F9)","Pomoc (F9)"),left+width-100,y+74,100,32,"link")
+    label(notice or (version and tr("Version ","Wersja ")..version or ""),left,y-2,width,26,notice and ui.danger or soft,0.9,"center","default")
 end
 
 local function drawMenu()
@@ -754,7 +749,7 @@ addEventHandler("onClientClick",root,function(buttonName,state,cx,cy)
             end
             if b.slider then
                 choosingKey,settingsMessage=false,nil
-                sliderDrag={id=b[1],page=page,x=b[2]+5*scale,w=b[4]-10*scale}
+                sliderDrag={id=b[1],page=page,x=b[2]+5*ui.scale,w=b[4]-10*ui.scale}
                 moveSlider(cx)
                 return dyomInterfaceClick()
             end

@@ -161,7 +161,8 @@ local function review(info,author,rating,body)
     for i,v in ipairs(votes) do
         if v.author==author then table.remove(votes,i); break end
     end
-    table.insert(votes,1,{author=author,rating=rating,text=body:gsub("\r\n?","\n"):match("^%s*(.-)%s*$")})
+    table.insert(votes,1,{author=author,rating=rating,text=body:gsub("\r\n?","\n"):match("^%s*(.-)%s*$"),
+        created=getRealTime().timestamp})
     info.reviews=votes
     return true
 end

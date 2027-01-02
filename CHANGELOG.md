@@ -49,6 +49,14 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - An objective inside a building: a player who is outside sees the closest entrance on the minimap, because interiors lie at unrelated places on the map. Inside, the objective itself is shown. Editor and Legacy missions.
 - Objects are double-sided by default, in the editor and in Legacy missions, also those saved before. Double-sided rendering can be switched off for an object.
 
+### Menus
+- Modern style of the main menu, sign in, Play missions, co-op lobby, DYOM Legacy, CJ appearance, replays, settings and developer tools: larger, sharper text (16 px at 1080p, before about 10) and one window layout with the player and server in the title. Every text size has a font of its own; one font stretched to all sizes was blurry. Classic style keeps its size.
+- Bold text could come out thin: both Poppins files share one family name, and MTA always asks for its normal weight. The menus use two small fonts (Inter) with names of their own.
+- Play missions: a table of nine missions with a fixed number, the count of objectives, the rating, the genre and "Draft". Sort and Tag open in place. The chosen mission shows everything on one panel that scrolls (mouse wheel or bar): description, publishing, Play, Edit, your own rating and the reviews, new ones with their date.
+- A review being written stays when the list of missions refreshes.
+- Long texts are cut at a readable size; they used to shrink to 74%.
+- Removed the Bungee font and two menu pictures nothing used any more.
+
 ### Fixed
 
 - Mission planes and helicopters on a route or chase stay loaded in every player's game, with their pilots, while the route lasts (as GTA's own flyovers already did). A plane 250-300 m from the camera, such as the Ballas bomber over the airport in DYOM2's opening cutscenes, was not loaded there, so it was not drawn and could not move.
@@ -83,6 +91,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - While the F9 help window is open, the menu under it no longer lights up or reacts to the keyboard.
 
 ### Tests
+- gamemode_menu: the lists of Sort and Tag, turning pages, scrolling to the reviews, the review field following the page, and a review kept through a refresh.
 
 - legacy_target_vehicle: a kill target in a plane pilots it and flies its route; a taken seat gives it another. air_streaming: route aircraft and their pilots stay loaded while the route lasts.
 - cutscene_skip and legacy_vehicles cover tap and hold timing, cancellation, guest permissions, rejoining, stage changes and Legacy boarding during a skip.
