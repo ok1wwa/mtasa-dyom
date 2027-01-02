@@ -48,7 +48,7 @@ assert(not damage(other,enemy,30),"other actors take full damage")
 dofile("client/combat_tactics.lua")
 local C = DyomCombat
 local controls = {}
-function setPedControlState(p,c,v) controls[c] = v end
+function setPedControlState(p,c,v) assert(type(v) == "boolean",c); controls[c] = v end
 local heading
 function setElementRotation(_,_,_,h) heading = h end
 function isPedDucked() return false end

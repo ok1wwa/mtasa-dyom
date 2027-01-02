@@ -1043,6 +1043,7 @@ function DyomCore.warpPlayer(s,player,car,seat)
         return false
     end
     s.enteredVehicles[player] = car
+    if seat == 0 then DyomCore.releaseAircraft(car) end   -- a warp has no onVehicleStartEnter
     return true
 end
 
@@ -1602,7 +1603,7 @@ local function publishVehicleSegment(vehicle,route)
     if route.robot then
         -- legacy missions: the vehicle itself is moved along the whole path by its syncer client
         return DyomData.set(vehicle,"dyom:vehiclePath",{robot=true,points=route.points,loop=route.loop,startedAt=route.startedAt,
-            limit=route.limit,air=route.air,drive=route.drive,reportLap=route.reportLap})
+            limit=route.limit,air=route.air,drive=route.drive,reportLap=route.reportLap,unseen=route.unseen})
     end
     -- The sentinel excludes recorded routes from the legacy waypoint
     -- controller. Bind the actual playback directly to this vehicle.
@@ -1611,6 +1612,14 @@ local function publishVehicleSegment(vehicle,route)
         goal={DyomCarrec.SENTINEL_X,DyomCarrec.SENTINEL_Y,0},limit=route.limit,air=route.air
     }) then return false end
     return DyomCarrec.startPlayback(vehicle,route.recording)
+end
+
+-- An aircraft is held (frozen) where its route ended, because nobody keeps it flying. The next route, chase or pilot
+-- lets go of it; a game does not move a frozen vehicle.
+function DyomCore.releaseAircraft(vehicle)
+    if not getElementData(vehicle,"dyom:airHold") then return end
+    removeElementData(vehicle,"dyom:airHold")
+    setElementFrozen(vehicle,false)
 end
 
 local function setVehicleRoute(s,vehicle,data,wait)
@@ -1624,16 +1633,17 @@ local function setVehicleRoute(s,vehicle,data,wait)
     end
     local points = recording and {} or data.drivePoints or D.waypoints(data.drivePath)
     if not recording and (not points or #points == 0) then return false end
-    local distinct = {}
+    -- Points on one spot count once. For an aircraft the height counts too: straight up or down is a take-off or a landing.
+    local distinct,air = {},D.isAircraft(getElementModel(vehicle))
     for _,point in ipairs(points) do
         local previous = distinct[#distinct]
-        if not previous or (point[1]-previous[1])^2+(point[2]-previous[2])^2 > 0.04 then
+        if not previous or (point[1]-previous[1])^2+(point[2]-previous[2])^2+(air and (point[3]-previous[3])^2 or 0) > 0.04 then
             distinct[#distinct+1] = point
         end
     end
     if data.routeLoop and #distinct > 1 then
         local first,last = distinct[1],distinct[#distinct]
-        if (first[1]-last[1])^2+(first[2]-last[2])^2 <= 0.04 then table.remove(distinct) end
+        if (first[1]-last[1])^2+(first[2]-last[2])^2+(air and (first[3]-last[3])^2 or 0) <= 0.04 then table.remove(distinct) end
     end
     local driver = getVehicleOccupant(vehicle,0)
     if driver and (getElementType(driver) ~= "ped" or isPedDead(driver)) then return false end
@@ -1657,10 +1667,13 @@ local function setVehicleRoute(s,vehicle,data,wait)
     if wait then
         wait.route = route
         route.reportLap = route.loop and route.robot
+        -- the mission waits for this car: it has to arrive even when no game has it loaded (server_air_routes.lua)
+        route.unseen = route.robot and not route.air and not s.legacy or nil
     end
     if route.robot then route.finish = distinct[#distinct] end
     route.startedAt = getTickCount()
     s.vehicleRoutes[vehicle] = route
+    DyomCore.releaseAircraft(vehicle)
     setVehicleEngineState(vehicle,true)
     -- the client that steers the route must be the vehicle's syncer (the driver ped already is)
     DyomPedSync.initial(driver,s)
@@ -1711,8 +1724,8 @@ local function advanceVehicleRoute(s,vehicle,route)
 
     local x,y = getElementPosition(vehicle)
     if route.robot then
-        -- a plane or helicopter the host's game has not loaded: the server flies it (server_air_routes.lua)
-        if route.air and DyomAirRoutes then DyomAirRoutes.advance(s,vehicle,route) end
+        -- not loaded by the host's game: the server moves an aircraft, or a car the mission waits for (server_air_routes.lua)
+        if (route.air or route.unseen) and DyomAirRoutes then DyomAirRoutes.advance(s,vehicle,route) end
         if route.chase then
             local pilot = getVehicleOccupant(vehicle,0)
             if not pilot or isPedDead(pilot) or not isElement(route.target) then stopVehicleRoute(s,vehicle,true) end
@@ -1748,10 +1761,7 @@ end)
 addEventHandler("onVehicleStartEnter",root,function(player)
     local s = busy(player)
     if s then s.enteredVehicles[player] = nil end
-    if getElementData(source,"dyom:airHold") then
-        removeElementData(source,"dyom:airHold")
-        setElementFrozen(source,false)
-    end
+    DyomCore.releaseAircraft(source)
 end)
 
 setTimer(function()
@@ -4179,6 +4189,7 @@ restoreRetryPoint = function(s,point)
             if driver and getElementType(driver) == "ped" then
                 route.startedAt=now
                 s.vehicleRoutes[car] = route
+                DyomCore.releaseAircraft(car)
                 DyomPedSync.initial(driver,s)
                 DyomPedSync.initial(car,s)
                 if not publishVehicleSegment(car,route) then

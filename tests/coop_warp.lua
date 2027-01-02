@@ -5,6 +5,7 @@ local function no() return false end
 local function zero() return 0 end
 function triggerClientEvent(_,name,_,rows) if name=="dyom:lobby" then lobby=rows end end
 function cancelEvent() blocked=true end
+function getElementData() return false end
 local events,commands,timers=dofile("tests/support/coop_server.lua")
 local D=DyomOptions
 local function warp(mode,vehicle,seat)

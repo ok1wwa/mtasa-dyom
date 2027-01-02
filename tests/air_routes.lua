@@ -93,3 +93,25 @@ report(host, chaser, false)
 for _ = 1, 300 do now = now + 100; A.advance(s, chaser, chase) end
 assert(math.abs(chaser.y - 380) < 0.5 and math.abs(chaser.z - 35) < 0.5, "follows 20 m short, 25 m above")
 print("A helicopter chase goes on towards the player while nobody has it loaded.")
+
+-- a take-off straight up and a route with a single point start where the vehicle is
+local lift = {kind = "vehicle", x = 50, y = 50, z = 10, syncer = host, pilot = {kind = "ped"}}
+local up = {robot = true, air = true, limit = 20, from = {50, 50, 10}, points = {{50, 50, 60}}}
+s.vehicleRoutes[lift] = up
+report(host, lift, false)
+for _ = 1, 10 do now = now + 100; A.advance(s, lift, up) end
+assert(lift.x == 50 and lift.z > 20 and lift.z < 40 and not up.finished, "straight up")
+for _ = 1, 30 do now = now + 100; A.advance(s, lift, up) end
+assert(lift.z == 60 and up.finished)
+
+-- a car: only when the mission waits for its route
+local car = {kind = "vehicle", x = 0, y = 0, z = 13, syncer = host, pilot = {kind = "ped"}}
+local drawn = {robot = true, limit = 10, from = {0, 0, 13}, points = {{0, 50, 13}}}
+s.vehicleRoutes[car] = drawn
+report(host, car, false)
+for _ = 1, 80 do now = now + 100; A.advance(s, car, drawn) end
+assert(car.y == 0 and not drawn.finished, "a car nobody waits for stays until a player is near")
+drawn.unseen = true
+for _ = 1, 80 do now = now + 100; A.advance(s, car, drawn) end
+assert(car.y == 50 and drawn.finished, "a car the mission waits for arrives")
+print("Take-offs, single points and cars the mission waits for get there unseen.")

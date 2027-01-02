@@ -1991,6 +1991,7 @@ local function startMovement(s,vehId,driver)
         local entry = {robot=true,chase=chase.mode,target=target,loop=true,points={},index=1,
             limit=chase.mode == "attack" and 25 or 18,air=air}
         s.vehicleRoutes[vehicle] = entry
+        DyomCore.releaseAircraft(vehicle)
         setVehicleEngineState(vehicle,true)
         if isElement(target) then setElementSyncer(vehicle,target,true) end
         DyomCore.publishVehicleSegment(vehicle,entry)

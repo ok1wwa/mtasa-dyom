@@ -6,6 +6,8 @@
 -- does not have it, the server flies it along its route at the route's speed, and
 -- when it streams in again the host's game carries on from where it is now. Recorded (carrec) routes are already
 -- moved on by server_carrec.lua.
+-- The same goes for a car on a drawn route when its objective waits for the end of the route (route.unseen): with the
+-- player far away it never moved, and the mission hung. Other cars still wait for a player, as they always did.
 DyomAirRoutes = {}
 local A = DyomAirRoutes
 
@@ -37,10 +39,11 @@ DyomGame.on("dyom:airRouteStream", resourceRoot, function(vehicle, streamedIn)
     end
 end)
 
--- the route as a polyline with arc lengths (a loop closes back to its first point)
+-- the route as a polyline with arc lengths, from where the vehicle started (a loop closes back to its first point)
 local function polyline(route)
     if route.airPoly then return route.airPoly, route.airCum end
     local poly = {}
+    if route.from and not route.loop then poly[1] = {route.from[1], route.from[2], route.from[3]} end
     for _, p in ipairs(route.points or {}) do poly[#poly + 1] = {p[1], p[2], p[3]} end
     if route.loop and #poly > 1 then poly[#poly + 1] = {poly[1][1], poly[1][2], poly[1][3]} end
     local cum = {0}
@@ -121,7 +124,8 @@ local function flyRoute(vehicle, route, dt)
     end
     route.serverS = s
     local x, y, z, dx, dy = at(poly, cum, s)
-    place(vehicle, x, y, z, dx, dy)
+    -- a car's route is drawn on the ground; a game that loads the car puts it on its wheels
+    place(vehicle, x, y, route.air and z or z + 0.5, dx, dy)
 end
 
 local function flyChase(vehicle, route, dt)
@@ -142,7 +146,7 @@ end
 
 -- Called by server.lua for every robotic route (10 times a second). Returns true when the server flew it.
 function A.advance(s, vehicle, route)
-    if not route.air or not route.robot or not isElement(vehicle) or isVehicleBlown(vehicle) then return false end
+    if not (route.air or route.unseen) or not route.robot or not isElement(vehicle) or isVehicleBlown(vehicle) then return false end
     local away = A.away[vehicle] or not isElement(getElementSyncer(vehicle))
     if not away or isElementFrozen(vehicle) or getElementData(vehicle, "dyom:boarding") then
         route.serverAt, route.serverS = nil, nil

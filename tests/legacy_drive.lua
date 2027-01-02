@@ -24,7 +24,7 @@ function getElementHealth(e) return e.hp end
 function getVehicleOccupant() return driver end
 function getVehicleType() return "Automobile" end
 function setPedAnalogControlState() end
-function setPedControlState() end
+function setPedControlState(_,key,on) assert(type(on)=="boolean",key) end
 function isElementSyncer() return true end
 function isElementStreamedIn() return true end
 function isVehicleBlown() return false end

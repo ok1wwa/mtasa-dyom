@@ -24,7 +24,7 @@ function isPedDead() return false end
 function isPedInVehicle() return false end
 function getPedOccupiedVehicle() return false end
 function getPedWeapon() return 0 end
-function setPedControlState(e,key,on) e[key]=on end
+function setPedControlState(e,key,on) assert(type(on)=="boolean",key); e[key]=on end
 function getPedAnimation(e) return e.block,e.name end
 function setPedAnimation(e,block,name) e.block,e.name=block,name return true end
 function triggerServerEvent(name) table.insert(events,name) end

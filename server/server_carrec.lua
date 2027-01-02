@@ -362,13 +362,6 @@ addEventHandler("onElementDestroy", resourceRoot, function()
     end
 end)
 
-addEventHandler("onVehicleStartEnter", root, function()
-    if getElementData(source, "dyom:airHold") then
-        removeElementData(source, "dyom:airHold")
-        setElementFrozen(source, false)
-    end
-end)
-
 -- Shots are discrete events on the unwrapped playback clock. Neither
 -- rendering a frame twice nor adding a co-op viewer can replay an impact.
 local function playShots(vehicle, pb, elapsed)

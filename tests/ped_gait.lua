@@ -23,7 +23,7 @@ local animations=0
 function setPedAnimation() animations=animations+1; return true end
 function getPedAnimation() return false end
 local ped,controls={}, {}
-function setPedControlState(_,name,on) controls[name]=on end
+function setPedControlState(_,name,on) assert(type(on)=="boolean",name); controls[name]=on end
 dofile("client/ped_acts.lua")
 local owner,tick={},0
 local function send(gait,strafe,x,withPosition)

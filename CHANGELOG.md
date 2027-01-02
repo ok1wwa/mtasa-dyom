@@ -60,6 +60,10 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixed
 
+- A plane or helicopter can fly a second route. It is held where a route ended, and only a player getting in let go of it; now the next route, a Legacy chase, a retry and placing a player at the controls do too.
+- Helicopter routes straight up or down: a point above or below the last one was dropped, so a landing at the end of a route stopped in the air.
+- "Wait for route completion" with the player far away: a car on a drawn route never moved and the mission hung. The server now moves it there unseen, as it does with aircraft. A route with one point finishes unseen too.
+- Melee actors no longer fill the log with "Expected state boolean at argument 3" (setPedControlState).
 - Mission planes and helicopters on a route or chase stay loaded in every player's game, with their pilots, while the route lasts (as GTA's own flyovers already did). A plane 250-300 m from the camera, such as the Ballas bomber over the airport in DYOM2's opening cutscenes, was not loaded there, so it was not drawn and could not move.
 - Legacy DYOM: an objective's target that "sits in car" or "enters car" (DYOM2's Ballas bomber pilot) gets its car, its seat and the car's route or chase like any other actor. It used to stand on foot where the car was, in mid-air for a plane, with the plane left without a pilot. A seat another actor has at the same time makes the target take a free one ("Two actors share the same starting seat" no longer rejects the mission).
 - Legacy DYOM missions no longer fail to load over one value the editor does not allow ("Objective #35. Invalid Radius (m)."): before the check, every such value is brought into range (numbers clamped, texts cut, unknown choices set to the default) and noted for /dyomlegacycheck. DYOM checkpoints and delivery points keep their size up to 60 m (the editor's limit is 20 m).
@@ -92,6 +96,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - While the F9 help window is open, the menu under it no longer lights up or reacts to the keyboard.
 
 ### Tests
+- air_hold: second aircraft routes, landings and cars that are waited for; air_routes: take-offs, single points and cars moved unseen.
 - ai_tester: Legacy files, random missions from a stand-in website, a website that cannot be used, and drafts of other accounts. gamemode_menu: the tester reads, clicks and types on the real pages, and what it may not press.
 - gamemode_menu: the lists of Sort and Tag, turning pages, scrolling to the reviews, the review field following the page, and a review kept through a refresh.
 

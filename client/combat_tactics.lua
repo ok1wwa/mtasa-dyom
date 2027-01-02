@@ -54,7 +54,8 @@ function C.beginControls(ped)
         enter_exit=false,vehicle_fire=false,vehicle_look_left=false,vehicle_look_right=false}
 end
 function C.control(ped,key,value)
-    if ped==actor then controls[key]=value and true or false
+    value=value and true or false      -- callers pass nil for "no"; MTA only takes true or false
+    if ped==actor then controls[key]=value
     else setPedControlState(ped,key,value) end
 end
 function C.commitControls()

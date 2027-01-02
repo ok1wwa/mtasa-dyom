@@ -36,7 +36,7 @@ local zeroed
 function setElementVelocity(e,x,y,z) velocity=x; zeroed=true end
 function isPedDead() return false end
 isPedInVehicle,isPedDucked,isElementFrozen,getPedOccupiedVehicle=isPedDead,isPedDead,isPedDead,isPedDead
-function setPedControlState(e,key,on) e[key]=on end
+function setPedControlState(e,key,on) assert(type(on)=="boolean",key); e[key]=on end
 local plays=0
 function getPedAnimation(e) return e.block,e.name end
 function setPedAnimation(e,b,a) e.block,e.name=b,a; plays=plays+1 end

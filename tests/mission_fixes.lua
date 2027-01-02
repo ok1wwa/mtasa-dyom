@@ -182,7 +182,7 @@ function isElementFrozen() return false end
 function getVehicleOccupant() return driver end
 function setElementVelocity() end
 function setElementAngularVelocity() end
-function setPedControlState() end
+function setPedControlState(_,key,on) assert(type(on)=="boolean",key) end
 function setPedAnalogControlState() end
 function getVehicleType() return car.type end
 function getElementDistanceFromCentreOfMassToBaseOfModel() return 0.6 end

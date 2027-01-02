@@ -133,7 +133,8 @@ end
 local function resume(vehicle, r)
     local route = r.route
     local points = route.points
-    local x, y = getElementPosition(vehicle)
+    local x, y, z = getElementPosition(vehicle)
+    local up = route.air and 1 or 0   -- aircraft: the height tells a take-off or landing from the flight above it
     local best, bestDist, bestU = 1, math.huge, 0
     local count = #points
     for i = 1, count do
@@ -141,14 +142,14 @@ local function resume(vehicle, r)
         local b = points[i + 1] or (route.loop and points[1])
         local d
         if b then
-            local dx, dy = b[1] - a[1], b[2] - a[2]
-            local len = dx * dx + dy * dy
-            local u = len > 0.0001 and clamp(((x - a[1]) * dx + (y - a[2]) * dy) / len, 0, 1) or 0
+            local dx, dy, dz = b[1] - a[1], b[2] - a[2], (b[3] - a[3]) * up
+            local len = dx * dx + dy * dy + dz * dz
+            local u = len > 0.0001 and clamp(((x - a[1]) * dx + (y - a[2]) * dy + (z - a[3]) * dz) / len, 0, 1) or 0
             local px, py = a[1] + dx * u, a[2] + dy * u
-            d = (x - px) ^ 2 + (y - py) ^ 2
+            d = (x - px) ^ 2 + (y - py) ^ 2 + up * (z - a[3] - dz * u) ^ 2
             if d < bestDist then best, bestDist, bestU = i, d, u end
         else
-            d = (x - a[1]) ^ 2 + (y - a[2]) ^ 2
+            d = (x - a[1]) ^ 2 + (y - a[2]) ^ 2 + up * (z - a[3]) ^ 2
             if d < bestDist then best, bestDist, bestU = i, d, 0 end
         end
     end
@@ -178,9 +179,10 @@ end
 
 -- Planes and helicopters on a robotic route or chase: the server flies them while the host's game does not have
 -- them streamed in (server/server_air_routes.lua). Every game reports; the server listens to the host's.
+-- So do cars the mission waits for (route.unseen).
 local function reportAir(vehicle, streamedIn)
     local route = getElementData(vehicle, "dyom:vehiclePath")
-    if type(route) == "table" and route.robot and route.air then
+    if type(route) == "table" and route.robot and (route.air or route.unseen) then
         triggerServerEvent("dyom:airRouteStream", resourceRoot, vehicle, streamedIn)
     end
 end
@@ -189,7 +191,7 @@ DyomLegacyRobot.reportAir = reportAir
 local function track(vehicle)
     if not isElement(vehicle) or getElementType(vehicle) ~= "vehicle" then return end
     local route = getElementData(vehicle, "dyom:vehiclePath")
-    if type(route) == "table" and route.robot and route.air and not isElementStreamedIn(vehicle) then
+    if type(route) == "table" and route.robot and (route.air or route.unseen) and not isElementStreamedIn(vehicle) then
         reportAir(vehicle, false)   -- a route given to an aircraft this game has not loaded
     end
     if type(route) == "table" and route.robot and route.chase then
@@ -213,16 +215,16 @@ addEventHandler("onClientElementStreamIn", resourceRoot, function()
     -- keep the progress of a route already known; a new route arrives as an element data change
     if getElementType(source) == "vehicle" and not robots[source] then track(source) end
     if getElementType(source) == "vehicle" then
-        -- an aircraft the server flew meanwhile: carry on from where it is now
+        -- the server moved it meanwhile: carry on from where it is now
         local r = robots[source]
-        if r and r.route and r.route.air then r.owned = nil; r.built = 0 end
+        if r and r.route and (r.route.air or r.route.unseen) then r.owned = nil; r.built = 0 end
         reportAir(source, true)
     end
 end)
 addEventHandler("onClientElementStreamOut", resourceRoot, function()
     if getElementType(source) ~= "vehicle" then return end
     local r = robots[source]
-    if r and r.route and r.route.air then r.owned = nil end
+    if r and r.route and (r.route.air or r.route.unseen) then r.owned = nil end
     reportAir(source, false)
 end)
 addEventHandler("onClientElementDestroy", resourceRoot, function() robots[source] = nil end)

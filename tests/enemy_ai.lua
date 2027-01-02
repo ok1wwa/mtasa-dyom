@@ -18,7 +18,7 @@ function isPedDead() return false end
 function getElementType(e) return e.kind end
 function getElementPosition(e) return e.x,e.y,e.z end
 function setElementRotation(e,_,_,r) e.rot = r end
-function setPedControlState(p,c,v) p.controls = p.controls or {}; p.controls[c] = v; if c == "crouch" and v then p.presses = (p.presses or 0)+1 end end
+function setPedControlState(p,c,v) assert(type(v) == "boolean",c); p.controls = p.controls or {}; p.controls[c] = v; if c == "crouch" and v then p.presses = (p.presses or 0)+1 end end
 function isPedDucked(p) return p.ducked end
 function getPedWeapon(p) return p.weapon or 0 end
 function getPedWeaponSlot() return 0 end
