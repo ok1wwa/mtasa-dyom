@@ -145,7 +145,6 @@ function H.submenuOpen() return invitation~=nil or L.isOpen() or H.settingsOpen(
 function H.inMenu() return page=="menu" or H.submenuOpen() end
 function H.settingsOpen() return page=="settings" or page=="sounds" or page=="cj" end
 function H.reviewing() return page=="review" end
-function H.screen() return page end
 
 local function showPage(id)
     if page=="cj" then DyomWardrobe.close() end

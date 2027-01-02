@@ -102,8 +102,6 @@ function ui.begin(targets)
     mx,my=x and x*sw/scale,y and y*sh/scale
     ui.clip(nil)
     ui.modal(false)
-    -- client/tester_menu.lua: what the last complete frame showed
-    if ui.watching then ui.watched,ui.frame = ui.frame,{texts={},hits={},fields={}} end
 end
 
 -- While a scrolled area is drawn, clip={top,bottom} (pixels) cuts everything at its edges.
@@ -157,9 +155,7 @@ function ui.hit(id,x,y,w,h,slider)
     if modal then return end
     local t,b=y*scale,(y+h)*scale
     if clip then t,b=math.max(t,clip[1]),math.min(b,clip[2]) end
-    if b<=t then return end
-    buttons[#buttons+1]={id,x*scale,t,w*scale,b-t,slider=slider}
-    if ui.frame then ui.frame.hits[#ui.frame.hits+1]=buttons[#buttons] end
+    if b>t then buttons[#buttons+1]={id,x*scale,t,w*scale,b-t,slider=slider} end
 end
 
 function ui.rule(x,y,w)
@@ -183,7 +179,6 @@ end
 function ui.label(text,x,y,w,h,col,size,align,font)
     local left,top,right,bottom=x*scale,y*scale,(x+w)*scale,(y+h)*scale
     if clip and (bottom<=clip[1] or top>=clip[2]) then return end
-    if ui.frame and text~="" and #ui.frame.texts<800 then ui.frame.texts[#ui.frame.texts+1]={text,(left+right)/2,(top+bottom)/2} end
     font,align=font or "default-bold",align or "left"
     local factor,item=fontSize(size,font)
     local natural=dxGetTextWidth(text,factor,item)
@@ -271,7 +266,6 @@ end
 -- bare: the caller drew the box (a search field with its icon)
 function ui.edit(e,x,y,w,h,placeholder,mask,bare)
     if not guiSetAlpha or not guiEditGetCaretIndex then return end
-    if ui.frame and not mask then ui.frame.fields[#ui.frame.fields+1]={e,placeholder} end
     local active=focused==e
     if ui.classic() then surface(nil,x,y,w,h,classicColors.box)
     elseif not bare then ui.box(active and "focus" or "inset",x,y,w,h) end
@@ -310,7 +304,6 @@ end
 -- A native one-line field shown as a small text area (the caret's lines stay in view).
 local area={}
 function ui.area(e,x,y,w,h,placeholder)
-    if ui.frame then ui.frame.fields[#ui.frame.fields+1]={e,placeholder} end
     local active=focused==e
     if ui.classic() then surface(nil,x,y,w,h,classicColors.box)
     else ui.box(active and "focus" or "inset",x,y,w,h) end
@@ -404,7 +397,6 @@ function ui.button(id,text,x,y,w,h,style)
     if style~="link" or over then ui.box(face,x,y,w,h) end
     local col=danger and ui.danger or style=="link" and ui.gold or active and ui.ink or ui.white
     local icon=symbols[text]
-    if icon and ui.frame then ui.frame.texts[#ui.frame.texts+1]={text,(x+w/2)*scale,(y+h/2)*scale} end
     if icon and ui.icon(icon,x+(w-14)/2,y+(h-14)/2,14,style=="link" and not over and ui.soft or col) then return active end
     if text~="" then ui.label(text,x+6,y,w-12,h,col,1,"center") end
     return active

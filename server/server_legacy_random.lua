@@ -25,11 +25,7 @@ local RANDOM = {
 }
 
 local busy = {}
-local lastStatus = setmetatable({},{__mode="k"})
-local function notify(p,code,attempt,total)
-    lastStatus[p] = code
-    return DyomCore.randomStatus(p,code,attempt,total)
-end
+local notify = DyomCore.randomStatus
 
 local function say(p,text,r,g,b)
     if isElement(p) then outputChatBox("[Legacy] " .. text,p,r or 255,g or 220,b or 120) end
@@ -223,9 +219,6 @@ local function attempt(p)
     end
     tryMission(p,1)
 end
-
--- for the tester: is a download running, how the last one ended, and whether the player's game does it
-function DyomLegacy.randomState(p) return busy[p] ~= nil,lastStatus[p],clientJobs[p] ~= nil end
 
 function DyomLegacy.playRandom(p)
     if not isElement(p) or busy[p] then return end

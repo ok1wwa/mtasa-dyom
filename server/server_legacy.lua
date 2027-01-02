@@ -1568,17 +1568,6 @@ local function canManageLegacy(p)
     return false
 end
 
--- for the tester: every .dat with what was adjusted or is not supported
-function DyomLegacy.list()
-    local out = {}
-    for _,file in ipairs(datFiles()) do
-        local mission,reason,entry = DyomLegacy.load(file.key)
-        out[#out+1] = {key="legacy:" .. file.key,name=mission and mission.name or file.key,author=entry and entry.author,
-            objectives=mission and #mission.objectives,notes=entry and entry.skipped,error=not mission and (reason or "Could not be loaded.") or nil}
-    end
-    return out
-end
-
 local function sendLegacyList(p)
     local manage = canManageLegacy(p)
     local out = {}

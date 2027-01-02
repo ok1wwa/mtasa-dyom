@@ -1051,37 +1051,6 @@ local function exercise(width,height,lang)
     assert(not text.Alice and text["1 / 4"])
     click("Play","Graj")
     assert(sent["dyom:legacyPlay"][1]=="legacy:1")
-    do  -- the AI tester reads and presses the same page
-        function getResourceName(r) return r end
-        function triggerEvent(name,_,...) emit(name,...) end
-        dofile("client/tester_menu.lua")
-        assert(not dyomTesterMenu("read"),"for the test resource only")
-        sourceResource="dyom_tester"
-        local value,reason=dyomTesterMenu("read")
-        assert(not value and reason=="waiting")
-        draw(); draw()
-        local seen=dyomTesterMenu("read")
-        local found
-        for _,item in ipairs(seen.items) do if item.id=="random" then found=item end end
-        assert(seen.page=="legacy" and found and found.text:lower()==(lang=="pl" and "losuj online" or "random online"))
-        sent["dyom:legacyRandom"]=nil
-        assert(dyomTesterMenu("click",lang=="pl" and "Losuj online" or "Random online") and sent["dyom:legacyRandom"])
-        emit("dyom:legacyRandomStatus",localPlayer,"failed")
-        draw(); draw()
-        assert(dyomTesterMenu("click","Legacy 1").clicked:find("Legacy 1",1,true))
-        assert(dyomTesterMenu("open","menu") and DyomHome.screen()=="menu")
-        draw(); draw()
-        local _,why=dyomTesterMenu("click","logout")
-        assert(why:find("may not",1,true) and not sent["dyom:account"] or sent["dyom:account"][1]~="logout")
-        assert(not dyomTesterMenu("open","editor") and not dyomTesterMenu("click","Nothing here"))
-        assert(dyomTesterMenu("open","missions"))
-        draw(); draw()
-        assert(dyomTesterMenu("type",1,"rain").text=="rain" and search.text=="rain")
-        assert(dyomTesterMenu("open","legacy") and DyomHome.screen()=="legacy")
-        emit("dyom:legacyList",{{key="legacy:1",name="Legacy 1",author="Bob",count=2}})
-        dyomTesterMenu("off")
-        sourceResource=nil
-    end
     -- the DYOM website browser: names only; choosing a name (again) downloads and plays it
     click("Browse online","Przeglądaj online")
     assert(sent["dyom:legacyOnlineList"][1]==1)

@@ -1,6 +1,0 @@
-<meta>
-<info name="DYOM tester" description="Lets an AI (Claude, Gemini, ...) or a script test MTA DYOM in the game. For test servers only." type="script" version="1.0" />
-<min_mta_version server="1.6.0-9.22864" client="1.6.0-9.22864" />
-<script src="server.lua" type="server" />
-<script src="client.lua" type="client" />
-</meta>
