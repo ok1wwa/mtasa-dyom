@@ -6,7 +6,7 @@ local screenScale = math.min(sw/800,sh/740,1.9)
 local ui,L=DyomMenuUI,DyomMenuLibrary
 local w,h = sw/screenScale,sh/screenScale
 local loginHeight=390
-local x,y,placed   -- the login box, and the style and place its fields were put at
+local x,y   -- the login box
 local selected=1
 local page,server,sessionName,slot,pendingReview
 local choosingKey,settingsMessage,invitation,capturedHome
@@ -70,7 +70,6 @@ end
 local function login()
     ui.fit()
     x,y=ui.panelLeft(408)-16,ui.top(loginHeight,130)   -- placeLogin follows a later switch of style
-    placed=nil
     local name=readName()
     remember,registering,reveal=name~="",false,false
     input=guiGetInputMode()
@@ -310,19 +309,8 @@ local label,button,drawPanel,backButton=ui.label,ui.button,ui.panel,ui.back
 
 function H.identity() return sessionName and sessionName.."  /  "..server or server end
 
--- The login box follows the menu style (classic: at the left of the screen); its edit boxes move with it.
-local function placeLogin()
-    x,y=ui.panelLeft(408)-16,ui.top(loginHeight,130)
-    local at=x..":"..y..":"..ui.scale
-    if at==placed then return end
-    placed=at
-    for i,field in ipairs(fields) do
-        if isElement(field) then
-            guiSetPosition(field,(x+20)*ui.scale,(y+84+(i-1)*72)*ui.scale,false)
-            guiSetSize(field,(i==2 and 312 or 400)*ui.scale,38*ui.scale,false)
-        end
-    end
-end
+-- The login box follows the menu style (classic: at the left of the screen).
+local function placeLogin() x,y=ui.panelLeft(408)-16,ui.top(loginHeight,130) end
 
 local function drawLogin()
     placeLogin()

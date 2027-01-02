@@ -23,6 +23,8 @@ utf8.sub=utf8.sub or string.sub
 utf8.upper=utf8.upper or string.upper
 local style="modern"
 DyomEditorApi={style=function() return style end}
+root={}
+function addEventHandler() end
 dofile("gamemode/theme.lua")
 local ui=DyomMenuUI
 ui.tr=function(en) return en end

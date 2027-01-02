@@ -197,9 +197,13 @@ local function exercise(w,h,pl)
     draw()
     T.toggleFly()
     assert(not T.state.fly and T.isOpen())
-    local inputX,inputY=edit.x,edit.y
-    drag({inputX+15,inputY-38*scale},w/2,h/2)
-    assert(math.abs(edit.x-w/2+15)<0.01 and math.abs(edit.y-h/2-38*scale)<0.01)
+    draw()
+    local apply=pl and "Zastosuj" or "Apply"
+    local formTitle=assert(buttons[pl and "Pogoda 0–19" or "Weather 0–19"])
+    local from=assert(buttons[apply])
+    drag(formTitle,w/2,h/2)
+    assert(math.abs(buttons[apply][1]-from[1]-(w/2-formTitle[1]))<0.01 and math.abs(buttons[apply][2]-from[2]-(h/2-formTitle[2]))<0.01,
+        "the whole form follows its title")
     submit("20"); assert(weather==4)
     submit("1"); assert(weather==1)
     click("Clouds","Chmury")

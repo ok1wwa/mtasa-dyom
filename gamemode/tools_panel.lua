@@ -105,7 +105,7 @@ local function ask(title,default,accept)
     local edit=guiCreateEdit(left*ui.scale,(y+57)*ui.scale,width*ui.scale,38*ui.scale,default,false)
     guiEditSetMaxLength(edit,64)
     ui.styleEdit(edit)
-    form={edit=edit,title=title,x=left,y=y}
+    form={edit=edit,title=title}
     function form.submit()
         local text=guiGetText(edit):match("^%s*(.-)%s*$")
         if text=="" or not accept(text) then
@@ -383,10 +383,6 @@ local function renderPanel()
     ui.begin(buttons)
     if form then
         local left,y=panelOrigin(180)
-        if form.x~=left or form.y~=y then
-            guiSetPosition(form.edit,left*ui.scale,(y+57)*ui.scale,false)
-            form.x,form.y=left,y
-        end
         ui.background(left,y,width,180)
         ui.title(form.title,left,y,width)
         ui.edit(form.edit,left,y+57,width,38,form.title)

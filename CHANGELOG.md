@@ -65,6 +65,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Fixed
 
+- Sign in, search boxes, reviews and Developer Tools: a black line moved through the text while typing. It was MTA's own cursor, which MTA draws even in transparent fields. Those fields now stay outside the screen, and a click puts the cursor where you point.
 - Actors that were already dead stood up and died again when the player came back from an interior (or from far away). MTA rebuilds the body standing; it now stays hidden until it lies on the ground. Seen in MTA; the fix itself is not tested there yet.
 - A plane or helicopter can fly a second route. It is held where a route ended, and only a player getting in let go of it; now the next route, a Legacy chase, a retry and placing a player at the controls do too.
 - Helicopter routes straight up or down: a point above or below the last one was dropped, so a landing at the end of a route stopped in the air.

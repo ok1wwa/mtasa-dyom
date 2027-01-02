@@ -57,19 +57,13 @@ local function createMemo(b)
     ui.styleEdit(b.memo)
     guiEditSetMaxLength(b.memo,400)
     guiSetVisible(b.memo,false)
-    -- the native field is one long line: a click puts the caret at the end instead of somewhere random
-    addEventHandler("onClientGUIClick",b.memo,function() guiEditSetCaretIndex(b.memo,utf8.len(guiGetText(b.memo))) end,false)
 end
 
-local function placeMemo(x,y,w,h)
-    local b,unit=state,ui.scale
-    local at=x and x..":"..y..":"..w..":"..unit
-    if b.memoAt==at then return end
-    b.memoAt=at
-    guiSetVisible(b.memo,at~=nil)
-    if not at then return end
-    guiSetPosition(b.memo,x*unit,y*unit,false)
-    guiSetSize(b.memo,w*unit,h*unit,false)
+local function showMemo(shown)
+    local b=state
+    if b.memoShown==shown then return end
+    b.memoShown=shown
+    guiSetVisible(b.memo,shown)
 end
 
 function L.reviewPrompt(key,name,account)
@@ -92,14 +86,12 @@ function L.open(id,account)
     ui.fit()
     if legacy then DyomRandom.dismissError() end
     if not legacy then
-        local unit=ui.scale
-        local x,y=ui.panelLeft(width),ui.top(browseHeight,0)
         local previous=lastBrowse
         lastBrowse=nil
         if previous then
             b.page,b.mine,b.tag,b.rated=previous.page,previous.mine,previous.tag,previous.rated
         end
-        b.search=guiCreateEdit((x+36)*unit,(y+123)*unit,436*unit,32*unit,previous and previous.query or "",false)
+        b.search=guiCreateEdit(0,0,30,20,previous and previous.query or "",false)
         ui.styleEdit(b.search)
         guiEditSetMaxLength(b.search,64)
         createMemo(b)
@@ -189,7 +181,7 @@ function L.visible(visible)
     if state then state.hidden=not visible end
     if not visible then dismiss(); if state then state.drop=nil end end
     if state and state.search then guiSetVisible(state.search,visible and not state.sub) end
-    if state and state.memo and not visible then placeMemo(nil) end
+    if state and state.memo and not visible then showMemo(false) end
     if state and state.online and isElement(state.online.box) then guiSetVisible(state.online.box,visible) end
 end
 
@@ -324,7 +316,7 @@ local function createSearchBox(o)
     local box=guiCreateEdit(0,0,10,10,"",false)
     guiEditSetMaxLength(box,40)
     ui.styleEdit(box)
-    o.box,o.boxAt=box,nil
+    o.box=box
     addEventHandler("onClientGUIChanged",box,function()
         if o.timer and isTimer(o.timer) then killTimer(o.timer) end
         o.timer=setTimer(function() o.timer=nil; if isElement(box) then search(guiGetText(box)) end end,700,1)
@@ -334,17 +326,6 @@ local function createSearchBox(o)
         o.timer=nil
         search(guiGetText(box))
     end,false)
-end
-
--- the box follows the panel (the classic look puts it at the left)
-local function placeSearchBox(o,x,y,w,h)
-    if not isElement(o.box) then return end
-    local at=x..":"..y..":"..w..":"..ui.scale
-    if o.boxAt==at then return end
-    o.boxAt=at
-    local unit=ui.scale
-    guiSetPosition(o.box,x*unit,y*unit,false)
-    guiSetSize(o.box,w*unit,h*unit,false)
 end
 
 function L.openOnline()
@@ -448,7 +429,6 @@ local function drawLegacy()
     if online then
         if not modern then ui.label(tr("Search","Szukaj"),x,y+53,94,36,ui.white,1.14) end
         local left=modern and x or x+98
-        placeSearchBox(online,left+(modern and 26 or 0),y+53,w-(left-x)-(modern and 26 or 0),36)
         ui.box("inset",left,y+53,w-(left-x),36)
         ui.icon("search",left+11,y+63,16,ui.soft)
         ui.edit(online.box,left+(modern and 26 or 0),y+53,w-(left-x)-(modern and 26 or 0),36,tr("Search online","Szukaj online"),nil,modern)
@@ -687,7 +667,7 @@ local function drawReviewForm(b,x,y,w,top,bottom)
     local h=70
     ui.area(b.memo,x+10,y+40,w-20,h,tr("Write a short review...","Napisz krótką recenzję..."))
     local shown=not b.hidden and not b.drop and y+40>=top and y+40+h<=bottom
-    if shown then placeMemo(x+10,y+40,w-20,h) else placeMemo(nil) end
+    showMemo(shown)
     if b.details and not b.pending then
         ui.button("post",b.details.mine and tr("Update review","Zmień recenzję") or tr("Post review","Dodaj recenzję"),x+10,y+119,w-20,34,"main")
     else ui.label(b.unavailable or tr("Loading...","Ładowanie..."),x+10,y+119,w-20,34,ui.soft,1,"center") end
@@ -744,7 +724,7 @@ local function drawSheet(b,x,y,w,top,bottom)
     ui.button("new",tr("New","Nowa"),x+third+8,y,third,34,"row")
     ui.button("refresh",tr("Refresh","Odśwież"),x+2*(third+8),y,third,34,"row")
     y=y+46
-    if row.published==false then placeMemo(nil); return y-start end
+    if row.published==false then showMemo(false); return y-start end
     ui.rule(x,y,w)
     y=y+8
     local votes=row.votes or 0
@@ -784,7 +764,7 @@ local function drawDetails(b,x,y,w)
     local tr=ui.tr
     ui.box("panel",x,y,w,detailHeight)
     if not b.selected then
-        placeMemo(nil)
+        showMemo(false)
         ui.label(tr("Select a mission","Wybierz misję"),x+16,y+140,w-32,34,ui.white,1.25,"center")
         ui.label(tr("Its description and reviews appear here.","Tutaj pojawi się jej opis i recenzje."),x+16,y+174,w-32,26,ui.soft,1,"center","default")
         ui.button("new",tr("New","Nowa"),x+w/2-128,y+222,124,36,"row")
@@ -818,12 +798,6 @@ local function drawBrowse(b)
     local x,y=ui.panel(width,browseHeight,0)
     ui.modal(b.drop~=nil)
     L.tabs(x,y,width,false)
-    local at=x..":"..y..":"..ui.scale
-    if at~=b.searchAt then
-        guiSetPosition(b.search,(x+36)*ui.scale,(y+123)*ui.scale,false)
-        guiSetSize(b.search,436*ui.scale,32*ui.scale,false)
-        b.searchAt=at
-    end
     ui.box("panel",x,y+114,width,50)
     ui.box("inset",x+9,y+123,466,32)
     ui.icon("search",x+20,y+131,16,ui.soft)
@@ -949,7 +923,7 @@ function L.draw()
     local b=state
     if b.legacy then drawLegacy()
     elseif b.sub=="write" then drawPrompt(b)
-    elseif b.sub then placeMemo(nil); drawTags(b)
+    elseif b.sub then showMemo(false); drawTags(b)
     else drawBrowse(b) end
     if b.popup then
         local px,py=b.popup.x,b.popup.y

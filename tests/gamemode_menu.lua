@@ -36,7 +36,8 @@ local function exercise(width,height,lang)
     function guiGetScreenSize() return width,height end
     function getLocalization() return {code=lang} end
     local onlineBox,memo
-    guiEditSetCaretIndex=noop
+    function guiEditSetCaretIndex(e,at) e.caret=at end
+    function guiGetVisible(e) return e.visible~=false end
     function guiSetPosition(e,x,y) e.x,e.y=x,y end
     function guiSetSize(e,w,h) e.w,e.h=w,h end
     isTimer,killTimer=no,noop
@@ -47,7 +48,7 @@ local function exercise(width,height,lang)
             onlineBox={text=t,visible=true}
             return onlineBox
         end
-        if math.abs(w-436*menuScale)<0.01 then
+        if w==30 and h==20 then
             search={text=t,visible=true}
             return search
         end
@@ -326,6 +327,22 @@ local function exercise(width,height,lang)
         for i=1,3 do if focused==edits[i] then return i end end
     end
     assert(tab()==2 and tab()==1 and tab()==2)
+    -- MTA draws a black cursor in transparent fields too: they stay outside the screen, and a click is handled here
+    for i=1,3 do assert(edits[i].x<-1000 and edits[i].alpha==0) end
+    edits[1].text="Karolina"
+    draw()
+    local name=assert(text.Karolina)
+    emit("onClientClick","left","down",name.x-name.width/2+1,name.y)
+    assert(focused==edits[2],"focused on the next frame, after MTA has handled the click")
+    draw(); assert(focused==edits[1] and edits[1].caret==0)
+    emit("onClientClick","left","down",name.x+name.width/2-8,name.y)
+    draw(); assert(edits[1].caret==8,"a click behind the text puts the cursor at its end")
+    edits[2].text="secret"
+    draw()
+    local hidden=assert(text["******"])
+    emit("onClientClick","left","down",hidden.x-hidden.width/2+1,hidden.y)
+    draw(); assert(focused==edits[2] and edits[2].caret==0)
+    edits[1].text,edits[2].text="",""
     local function distance(a,b)
         return math.sqrt((a[1]-b[1])^2+(a[2]-b[2])^2+(a[3]-b[3])^2)
     end
@@ -1078,7 +1095,7 @@ local function exercise(width,height,lang)
     assert(sent["dyom:legacyOnlinePlay"][1]==6)
     -- search by name: the box sits in the panel; Enter asks the server; results replace the page; empty: the page again
     draw()
-    assert(onlineBox and onlineBox.x and onlineBox.x>0 and onlineBox.w>0,"the search box is placed in the panel")
+    assert(onlineBox and onlineBox.x<-1000,"MTA's own field, with its black cursor, stays outside the screen")
     onlineBox.text="  grove "
     onlineBox.onClientGUIAccepted()
     assert(sent["dyom:legacyOnlineSearch"][1]=="grove")

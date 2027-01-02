@@ -256,12 +256,50 @@ end
 
 -- Keep native editing, masking, IME, clipboard and Tab focus. Draw the
 -- field in menu colours; the password never goes through DX unmasked.
+-- The native field waits outside the screen: MTA draws its black cursor even when the field is transparent, and that
+-- line moved through the text. A click on the drawn field focuses it here.
+local boxes=setmetatable({},{__mode="k"})
+local clicked
 function ui.styleEdit(e)
     if not guiSetAlpha or not guiEditGetCaretIndex then return end
     guiSetAlpha(e,0)
+    guiSetPosition(e,-4000,-4000,false)
     addEventHandler("onClientGUIFocus",e,function() focused=e end,false)
     addEventHandler("onClientGUIBlur",e,function() if focused==e then focused=nil end end,false)
 end
+
+-- where a field is drawn now, and its text there, for a click on it
+local function place(e,x,y,w,h,text,lines)
+    if modal then boxes[e]=nil; return end
+    boxes[e]={x*scale,y*scale,(x+w)*scale,(y+h)*scale,at=getTickCount(),x=x+11,y=y,text=text,lines=lines}
+end
+
+addEventHandler("onClientClick",root,function(mouse,state,cx,cy)
+    if mouse~="left" or state~="down" or isMTAWindowActive() or DyomHelp and DyomHelp.isOpen() then return end
+    for e,box in pairs(boxes) do
+        if getTickCount()-box.at<300 and isElement(e) and guiGetVisible(e) and cx>=box[1] and cx<box[3] and cy>=box[2] and cy<box[4] then
+            local line=box.lines[math.max(1,math.min(#box.lines,math.floor((cy/scale-box.y-6)/20)+1))]
+            local index=line[1]-1
+            -- the gap between two characters that is closest to the click
+            for i=line[1],line[2] do
+                local before=ui.measure(utf8.sub(box.text,line[1],i-1),1,"default")
+                local after=ui.measure(utf8.sub(box.text,line[1],i),1,"default")
+                if cx/scale-box.x>=(before+after)/2 then index=i end
+            end
+            clicked={e,index}
+            return
+        end
+    end
+end)
+-- on the next frame: MTA handles the same click after this one and would take the focus away again
+addEventHandler("onClientRender",root,function()
+    if not clicked then return end
+    local e,index=clicked[1],clicked[2]
+    clicked=nil
+    if not isElement(e) or not guiGetVisible(e) then return end
+    guiFocus(e)
+    guiEditSetCaretIndex(e,index)
+end)
 
 -- bare: the caller drew the box (a search field with its icon)
 function ui.edit(e,x,y,w,h,placeholder,mask,bare)
@@ -276,6 +314,7 @@ function ui.edit(e,x,y,w,h,placeholder,mask,bare)
     local start=1
     while start<=caret and ui.measure(utf8.sub(text,start,caret),1,"default")>w-24 do start=start+1 end
     local visible=utf8.sub(text,start)
+    place(e,x,y,w,h,text,{{start,n}})
     local size,font=fontSize(1,"default")
     dxDrawText(n==0 and placeholder or visible,(x+11)*scale,y*scale,(x+w-10)*scale,(y+h)*scale,
         n==0 and ui.soft or ui.white,size,font,"left","center",true)
@@ -315,6 +354,9 @@ function ui.area(e,x,y,w,h,placeholder)
     for i,line in ipairs(area.lines) do if caret<line[2] then at=i; break end end
     local rows=math.max(1,math.floor((h-10)/20))
     local first=math.max(1,at-rows+1)
+    local shown={}
+    for i=first,math.min(#area.lines,first+rows-1) do shown[#shown+1]=area.lines[i] end
+    place(e,x,y,w,h,text,shown)
     for i=first,math.min(#area.lines,first+rows-1) do
         local line,top=area.lines[i],y+6+(i-first)*20
         ui.label(utf8.sub(text,line[1],line[2]),x+11,top,w-16,20,ui.white,1,"left","default")
