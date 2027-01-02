@@ -22,7 +22,8 @@ function dyomCloseInspector()
  if onCancel then onCancel() end
 end
 
--- opts (the player's sequence): title = window title, kinds = the step kinds that can be added
+-- opts (the player's and the vehicles' sequence): title = window title, kinds = the step kinds that can be added;
+-- adds = other kinds {kind,label,weight}, describe(i,step) -> label,end condition, place / placeKind = the route button
 function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,selection,opts)
  dyomCloseInspector()
  opts = opts or {}
@@ -45,7 +46,9 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  local row = guiGridListAddRow(grid)
  local pointCount = #(D.waypoints(step.path or "") or {})
  local label,finish
- if step.kind=="animation" then
+ if opts.describe then
+ label,finish = opts.describe(i,step)
+ elseif step.kind=="animation" then
  label,finish = step.anim,("%g s"):format(step.seconds)
  elseif step.kind=="jump" then
  label,finish = step.forward and "Jump forward" or "Jump up","Landing"
@@ -61,7 +64,7 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  label = ("%s · %d waypoints"):format(step.speed:gsub("^%l",string.upper),pointCount)
  finish = step.timeout>0 and ("Arrival or %d s"):format(step.timeout) or "Arrival"
  end
- if step.kind~="group" and (step.objective or 0)>0 then label = ("Obj. %d: %s"):format(step.objective,label) end
+ if not opts.describe and step.kind~="group" and (step.objective or 0)>0 then label = ("Obj. %d: %s"):format(step.objective,label) end
  guiGridListSetItemText(grid,row,1,tostring(i),false,true)
  guiGridListSetItemText(grid,row,2,label,false,false)
  guiGridListSetItemText(grid,row,3,finish,false,false)
@@ -80,7 +83,7 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  addEventHandler("onClientGUIClick",control,fn,false)
  end
  end
- local adds = {{"animation","Add animation",1.15},{"move","Add move",1},{"jump","Add jump",0.9},
+ local adds = opts.adds and {unpack(opts.adds)} or {{"animation","Add animation",1.15},{"move","Add move",1},{"jump","Add jump",0.9},
  {"group","Add group",1.05},{"exitVehicle","Exit vehicle",1.1}}
  local weights = {}
  for i=#adds,1,-1 do if opts.kinds and not opts.kinds[adds[i][1]] then table.remove(adds,i) end end
@@ -106,8 +109,8 @@ function dyomOpenActorActions(actorId,queue,editStep,placeStep,changed,onBack,se
  fill(target)
  end
  for _,entry in ipairs(adds) do top(entry[2],function() add(entry[1]) end) end
- top("Place waypoints",selectStep(function(index)
- if queue[index].kind~="move" then return guiSetText(status,"Select a movement step.") end
+ top(opts.place or "Place waypoints",selectStep(function(index)
+ if queue[index].kind~=(opts.placeKind or "move") then return guiSetText(status,opts.place and "Select a route step." or "Select a movement step.") end
  placeStep(index)
  end))
  bottom("Up",selectStep(function(i) move(i,-1) end))
@@ -1067,7 +1070,7 @@ function dyomOpenInspector(title,fields,row,onApply,onRotation,onCancel,extraAct
    local shots = info.shots > 0 and (" | Shots: %d"):format(info.shots) or ""
    guiSetText(status,("Recorded route: %.1fs (%d frames, %.0fm)%s"):format(info.duration,info.frames,info.distance,shots))
   else
-   guiSetText(status,isRouteObj and "Use Carrec Path to record a drive or draw a route." or "No recorded route. Click Record route to drive & capture a path.")
+   guiSetText(status,(isRouteObj or extraAction) and "Use Carrec Path to record a drive or draw a route." or "No recorded route. Click Record route to drive & capture a path.")
   end
  end
  local save = guiCreateButton(13,h-37,cameraPreview and 108 or 125,25,"Apply changes",false,frame)

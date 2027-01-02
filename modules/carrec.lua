@@ -488,6 +488,33 @@ if D then
         injectCarrecFields(D.vehicles)
     end
 
+    -- A step right after a loop never comes by itself: it needs an objective. Returns the step's number, or nil.
+    function D.vehicleStepBlocked(car,actions)
+        local loops = (car.drivePath or "") ~= "" and car.routeLoop
+        for i,step in ipairs(actions or {}) do
+            if loops and (step.objective or 0) == 0 then return i end
+            loops = step.kind == "drive" and step.routeLoop
+        end
+    end
+
+    -- the sequence of a vehicle, checked field by field (car = the vehicle's row)
+    function D.readVehicleActions(actions,car)
+        local result,reason = D.readActorActions(actions,D.vehicleActionFields)
+        if not result then return nil,reason end
+        for i,step in ipairs(result) do
+            if step.kind == "drive" then
+                if step.routeRec == "" then return nil,("Draw or record the route of step %d."):format(i) end
+                if not C.canRecordModel(car.model) then return nil,"This vehicle does not support recorded routes." end
+                local ok,err = C.validate(step.routeRec,car.model)
+                if not ok then return nil,("Step %d has an invalid route (%s)."):format(i,err or "invalid") end
+                step.drivePath = C.summaryWaypoints(step.routeRec)
+            end
+        end
+        local blocked = D.vehicleStepBlocked(car,result)
+        if blocked then return nil,("Step %d needs an objective to start at, because the route before it loops."):format(blocked) end
+        return result
+    end
+
     D.canDriveRoute = function(vehicle)
         return C.canRecordModel(vehicle)
     end

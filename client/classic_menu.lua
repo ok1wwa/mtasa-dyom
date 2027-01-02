@@ -1097,7 +1097,11 @@ function Menu.openActions(actorId,queue,editStep,placeStep,changed,onBack,select
     stopTyping()
     Menu.show()
     local entry
-    local function describeStep(step)
+    local function describeStep(step,index)
+        if opts and opts.describe then
+            local label,finish = opts.describe(index,step)
+            return ("%s (%s)"):format(label,finish)
+        end
         if step.kind ~= "group" and (step.objective or 0) > 0 then
             local plain = {}
             for k,v in pairs(step) do plain[k] = v end
@@ -1123,7 +1127,7 @@ function Menu.openActions(actorId,queue,editStep,placeStep,changed,onBack,select
             if not step then return {title="Action Queue",header="Step",items={link("This step was removed",nil,true)}} end
             local items = {
                 link("Edit Step",function() editStep(index) end),
-                link("Place Waypoints",function() placeStep(index) end,step.kind ~= "move"),
+                link(opts and opts.place or "Place Waypoints",function() placeStep(index) end,step.kind ~= (opts and opts.placeKind or "move")),
                 link("Move Up",function()
                     if not queue[index-1] then return end
                     queue[index],queue[index-1] = queue[index-1],queue[index]
@@ -1139,7 +1143,7 @@ function Menu.openActions(actorId,queue,editStep,placeStep,changed,onBack,select
                     changed(); pop()
                 end),
             }
-            return {title="Action Queue",header=("Step %d: %s"):format(index,describeStep(step)),items=items}
+            return {title="Action Queue",header=("Step %d: %s"):format(index,describeStep(step,index)),items=items}
         end
     end
     local function add(kind)
@@ -1149,13 +1153,13 @@ function Menu.openActions(actorId,queue,editStep,placeStep,changed,onBack,select
     entry = push(function()
         local items = {}
         for index,step in ipairs(queue) do
-            items[#items+1] = link(("Step %d: %s"):format(index,short(describeStep(step),30)),function()
+            items[#items+1] = link(("Step %d: %s"):format(index,short(describeStep(step,index),opts and opts.describe and 44 or 30)),function()
                 push(stepPage(index))
             end)
         end
         if #queue == 0 then items[#items+1] = link("No steps yet",nil,true) end
         items[#items+1] = separator("")
-        for _,entry in ipairs({{"animation","Add Animation"},{"move","Add Move"},{"jump","Add Jump"},
+        for _,entry in ipairs(opts and opts.adds or {{"animation","Add Animation"},{"move","Add Move"},{"jump","Add Jump"},
             {"exitVehicle","Exit vehicle"},{"group","Add Group Change"}}) do
             if not kinds or kinds[entry[1]] then
                 items[#items+1] = link(entry[2],function() add(entry[1]) end)
@@ -1517,6 +1521,7 @@ function pages.cars()
         link("Edit Several Cars",function() editSeveral("vehicles","cars") end,#api().rows("vehicles") < 2 and "Place at least two cars first."),
         rowAction("Move Car","vehicles",function(i) a.move("vehicles",i) end),
         rowAction("Drive to Position","vehicles",function(i) a.drivePosition(i) end),
+        rowAction("Car Sequence","vehicles",function(i) a.carSequence(i) end),
         rowAction("Clone Car","vehicles",function(i) a.clone("vehicles",i) end),
         rowAction("Go To Car","vehicles",function(i) a.goTo("vehicles",i) end),
     },info=entityInfo("vehicles","Car"),marker={"vehicles",index}}

@@ -69,6 +69,12 @@ The publication page in **Play missions** lists what is missing: a description, 
 
 Hold **F6** for a second and a half when an objective cannot be finished, for example because an actor is stuck in a wall or a pick-up lies outside the map. Only the host can do it, from 5 seconds after the objective began. Stuck targets die, items and weapons are handed over, and the run pays no reward. Change the key in **Settings**.
 
+### Give a vehicle several routes
+
+Put an actor in the driver's seat and select the vehicle. Open **Vehicle route → Vehicle sequence** (classic menu: **Cars → Car Sequence**). **Add route** lays another route with the free camera or **Carrec Path**; it begins where the previous one ends. **Add stop** makes the vehicle stand for some seconds.
+
+The sequence starts after the vehicle's own route, if it has one. Steps follow one another, or wait for the objective you choose in **Start at objective**. A looping route goes on until the next step is due, then finishes its lap, so the step after a loop needs an objective. The list shows a step that starts away from the end of the previous route: draw it again, or the vehicle jumps there. An actor with **Leave car after route finishes** gets out after the last step.
+
 ### Preview a recorded route
 
 Choose **Ghost Preview** in the vehicle or Drive objective form to toggle translucent copies of saved routes. When recording starts, other recorded vehicles automatically follow their routes as collision-free ghosts. They pause and resume with **R**. During recording, press **G** to pause and preview the current take alongside other recorded vehicle routes, including Drive objectives. All tracks start together at their configured speeds. Press **G** again to stop the preview or **R** to resume recording. Ghosts do no damage.

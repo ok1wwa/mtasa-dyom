@@ -17,6 +17,11 @@ function DyomVehiclePanel.checkModelChange(row,changes)
             return nil,"Clear the vehicle route before switching to this model."
         end
     end
+    for _,step in ipairs(row.actions or {}) do
+        if step.kind=="drive" and (not DyomCarrec.canRecordModel(model) or not DyomCarrec.validate(step.routeRec,model)) then
+            return nil,"Clear the vehicle sequence before switching to this model."
+        end
+    end
     if (changes.trainRide or row.trainRide or "")~="" and (not D.isTrain(model) or D.TRAINS[model]=="carriage") then
         return nil,"Clear the recorded train ride before switching to this model."
     end
@@ -189,8 +194,8 @@ function DyomVehiclePanel.create(parent,scale,options)
         if group.name=="Vehicle route" or group.actions then
             section.actions={}
             section.actionBreak=group.actionBreak
-            local labels=group.actions or {"Record vehicle route","Clear route","Draw route (freecam)","Ghost preview: Off"}
-            local callbacks=group.callbacks or {"record","clear","draw","ghost"}
+            local labels=group.actions or {"Record vehicle route","Clear route","Draw route (freecam)","Ghost preview: Off","Vehicle sequence"}
+            local callbacks=group.callbacks or {"record","clear","draw","ghost","sequence"}
             for i,label in ipairs(labels) do
                 local action={}
                 action.border=guiCreateStaticImage(2*scale,0,171*scale,25*scale,"client/ui/panel.png",false,pane)

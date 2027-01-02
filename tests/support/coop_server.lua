@@ -89,4 +89,5 @@ dofile("server/server_mission_packages.lua")
 dofile("server/server_library.lua")
 dofile("server/server_retry.lua")
 dofile("server/server.lua")
+dofile("server/server_vehicle_sequence.lua")
 return events,commands,timers,listeners,scheduled

@@ -123,6 +123,9 @@ local function addOtherVehicles(current)
     if mission then
         for _,car in ipairs(mission.vehicles or {}) do
             if car ~= current then vehicleSource(car,car,car.interior,true) end
+            for _,step in ipairs(car.actions or {}) do
+                if step.kind=="drive" then vehicleSource(step,car,car.interior,true) end
+            end
         end
         for _,obj in ipairs(mission.objectives or {}) do
             if obj.type=="vehicleRoute" and obj.routeAction=="drive" then
@@ -168,7 +171,12 @@ local function build()
     destroyGhosts()
     local M = dyomEditorMission and dyomEditorMission()
     if not M then return end
-    for _, v in ipairs(M.vehicles or {}) do vehicleSource(v, v, v.interior) end
+    for _, v in ipairs(M.vehicles or {}) do
+        vehicleSource(v, v, v.interior)
+        for _, step in ipairs(v.actions or {}) do
+            if step.kind == "drive" then vehicleSource(step, v, v.interior) end
+        end
+    end
     for _, o in ipairs(M.objectives or {}) do
         if o.type == "vehicleRoute" and o.routeAction == "drive" then
             local car = M.vehicles and M.vehicles[o.target]
@@ -208,6 +216,9 @@ local function currentSignature()
     for _, v in ipairs(M.vehicles or {}) do
         parts[#parts + 1] = table.concat({DyomMissionModels.id("vehicles",v.model,v.customModel), v.x, v.y, v.z, #(v.routeRec or ""), v.drivePath or "", tostring(v.routeLoop),
             v.routeScale or "", v.routeSpeed or "", v.driverSkin or "", tostring(v.driverHidden)}, ",")
+        for _, step in ipairs(v.actions or {}) do
+            parts[#parts + 1] = table.concat({step.kind, #(step.routeRec or ""), step.drivePath or "", tostring(step.routeLoop), step.routeScale or ""}, ",")
+        end
     end
     for _, p in ipairs(M.peds or {}) do
         local steps = {}

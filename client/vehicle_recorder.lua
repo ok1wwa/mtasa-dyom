@@ -76,6 +76,10 @@ function dyomSyncCarrecPreviews(m,enabled,elements)
             local entry = buildCarrecPreview(v.routeRec,v.interior,"Vehicle "..i,v.routeLoop)
             if entry then synced[v] = entry; count = count+1 end
         end
+        for j,step in ipairs(type(v) == "table" and v.actions or {}) do
+            local entry = step.kind == "drive" and buildCarrecPreview(step.routeRec,v.interior,("V%d · Step %d"):format(i,j),step.routeLoop)
+            if entry then synced[step] = entry; count = count+1 end
+        end
     end
     for i,o in ipairs(m.objectives or {}) do
         if type(o) == "table" and o.type == "vehicleRoute" and o.routeAction ~= "stop"

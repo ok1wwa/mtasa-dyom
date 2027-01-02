@@ -284,6 +284,26 @@ function C.timeRate(dim, rate)
     end
 end
 
+-- a loop that has to end: this lap is driven to its end, and then the route is finished like any other
+function C.endLoop(vehicle)
+    local pb = activePlaybacks[vehicle]
+    if not pb or not pb.loop then return false end
+    local entry = C.capturePlayback(vehicle)
+    local laps = math.floor(entry.elapsed / pb.decoded.duration) * pb.decoded.duration
+    entry.routeLoop, entry.elapsed = false, entry.elapsed - laps
+    if entry.shotOffset then
+        entry.shotOffset = entry.shotOffset - laps
+        -- the next shot belongs to the lap that is not driven any more
+        if entry.shotOffset > 0 then entry.shotIndex, entry.shotOffset = nil, nil end
+    end
+    if entry.lastShot then entry.lastShot = entry.lastShot - laps end
+    local base, damage = pb.baseScale, pb.damage
+    if not C.startPlayback(vehicle, entry) then return false end
+    local fresh = activePlaybacks[vehicle]
+    fresh.baseScale, fresh.damage = base, damage
+    return true
+end
+
 function C.startPlayback(vehicle, entry)
     if not isElement(vehicle) or isVehicleBlown(vehicle) then return false end
     local driver = getVehicleOccupant(vehicle, 0)

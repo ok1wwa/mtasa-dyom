@@ -182,6 +182,8 @@ local function entityText(kind)
             item("Drive to position", "drive the selected vehicle to its starting point. Press Enter to place it or Backspace to cancel."),
             item("Recorded routes", "record a route by driving it (carrec), then seat an actor as driver for playback. "
                 .. "The route stops if the driver dies or leaves."),
+            item("Vehicle sequence", "gives a vehicle more routes and stops, one after another or from a chosen objective. "
+                .. "Each route begins where the one before it ends, and the car needs an actor at the wheel."),
             item("Robotic routes", "drawn waypoints a car drives along on the ground; it tilts with slopes and waits "
                 .. "or passes beside traffic in its way."),
             item("Drawing a route", "T over a line adds a point between its two points, and each point shows its height and travel time. "

@@ -47,6 +47,7 @@
  <script src="server/server_vehicle_water.lua" type="server" />
  <script src="server/server_trains.lua" type="server" />
  <script src="server/server_failsafe.lua" type="server" />
+ <script src="server/server_vehicle_sequence.lua" type="server" />
  <script src="server/server_pov.lua" type="server" />
  <script src="server/server_race.lua" type="server" />
  <script src="server/server_lowrider.lua" type="server" />
@@ -227,6 +228,7 @@
  <script src="client/object_sound.lua" type="client" />
  <script src="client/object_route.lua" type="client" />
  <script src="client/vehicle_route_draw.lua" type="client" />
+ <script src="client/vehicle_sequence.lua" type="client" />
  <script src="client/mounted_gun.lua" type="client" />
  <script src="client/glue_editor.lua" type="client" />
  <script src="client/glued_actors.lua" type="client" />

@@ -7,6 +7,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 
 ### Added
 
+- Vehicle sequence (Vehicles > Vehicle route, and Cars > Car Sequence in the classic menu): several routes and stops for one vehicle, like an actor's action queue. Each step follows the one before it or waits for an objective; routes are drawn or recorded from where the previous one ends. It works with respawn points, tests from a chosen objective, route previews and Design together. Missions with Drive route objectives still play.
 - Edit several selected actors, vehicles or pick-ups in one form: weapon, ammo, health, group, behaviour, accuracy, melee difficulty and more. Fields left alone stay as they are in each row, nothing changes if one row would become invalid, and it is one undo step. Right-click menu, side panel button, and "Edit Several Actors / Cars" in the classic menu.
 - Click an actor, vehicle, pick-up or object in the world to open its settings (Ctrl + click selects several). With the menu closed, E edits what is in the middle of the screen, up to 45 m away.
 - Route drawing: T over a line adds a point between its two points; points show their height above the ground and travel time; parts of a vehicle route that go through a wall, the ground or a mission object are drawn in red and named when saving. Shift places a waypoint of an actor or the player between the two nearest ones.
@@ -468,6 +469,7 @@ The 0.9.7 resource started and restarted successfully on a local MTA server. Gam
 
 ### Tests
 
+- New: vehicle_sequence.
 - New: failsafe, dead_bodies, route_editing and editor_pick. Extended: editor_actor_copy (several rows), mission_publication and gamemode_menu (checklist), editor_preferences (sixth shortcut).
 - `view_settings` covers the camera, local preferences and the Compact HUD lifecycle.
 - `trains` covers recording, playback, race starts, coupling and track selection.

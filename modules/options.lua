@@ -354,6 +354,17 @@ D.peds = fields(stage(true),position,{
 local vehicleRouteSettings = {b("routeLoop","Loop route"),n("routeSpeed","Route speed (km/h)",30,5,200),
     {key="routePoints",label="Route points",default="",length=6000,hidden=true}}
 local vehiclePath = t("drivePath","Route waypoints","",D.maxPath)
+-- The sequence of a vehicle: more routes after its own one, and stops (server/server_vehicle_sequence.lua)
+D.vehicleActionFields = {
+    drive={n("objective","Start at objective (0 = after the step before)",0,0,100),
+        f("seconds","Wait before driving (seconds)",0,0,3600),b("routeLoop","Loop until the next step"),
+        n("routeScale","Playback speed (%)",100,25,200),
+        {key="routeSpeed",label="Route speed (km/h)",default=30,min=5,max=200,hidden=true},
+        {key="routePoints",label="Route points",default="",length=6000,hidden=true},
+        {key="routeRec",label="Recorded route",default="",length=90000,hidden=true},
+        {key="drivePath",label="Route waypoints",default="",length=D.maxPath,hidden=true}},
+    stop={n("objective","Start at objective (0 = after the step before)",0,0,100),f("seconds","Stand for (seconds)",5,0,3600)},
+}
 D.vehiclePaint = {Black={16,16,16},White={242,242,242},Silver={170,175,181},Grey={92,96,102},
     Red={180,33,40},Orange={217,104,31},Yellow={234,192,42},Green={42,117,63},Blue={36,81,161},
     Navy={30,39,73},Purple={113,62,136},Pink={204,102,144},Brown={109,69,46},Beige={199,177,142}}
@@ -1193,6 +1204,12 @@ function D.checkMission(m)
         if not valid then return false,reason end
         valid,reason=D.checkTrainRide(vehicle)
         if not valid then return false,("Vehicle ID %d: %s"):format(index,reason) end
+        for step,action in ipairs(vehicle.actions or {}) do
+            local stage=action.objective or 0
+            if stage>#m.objectives or (vehicle.hide or 0)>0 and stage>vehicle.hide then
+                return false,("Vehicle ID %d sequence step %d starts on an unavailable objective."):format(index,step)
+            end
+        end
         if vehicle.drivePath and vehicle.drivePath~="" then
             local path = D.waypoints(vehicle.drivePath)
             if not D.canDriveRoute(vehicle.model) or not path or #path < (vehicle.routeLoop and 2 or 1) then

@@ -979,6 +979,9 @@ function rebuildPreview()
     for i, v in ipairs(M.vehicles) do
         local blip=mapPoint(v,2,86,163,245,2)
         addWaypointRoute(v,v.drivePath,v.interior,"Vehicle "..i,v.routeLoop)
+        for j,step in ipairs(v.actions or {}) do
+            if step.kind=="drive" then addWaypointRoute(step,step.drivePath,v.interior,("V%d · Step %d"):format(i,j),step.routeLoop) end
+        end
         local display=gui.vehiclePreview(v)
         local heading=D.isTrain(display.model) and 0 or v.rot
         local e = add(createVehicle(DyomMissionModels.id("vehicles",display.model,display.customModel), v.x, v.y, v.z, 0, 0, heading),v.interior)
@@ -1665,6 +1668,22 @@ openActionQueue = function(index,actor,selection,onBack)
     end,refresh,function()
         if onBack then dyomCloseInspector(); onBack() else editEntity("peds",index,"Actor") end
     end,selection)
+end
+
+function editor.vehicleSequence(index)
+    if not editor.panelsReady() or not editor.free("vehicles") then return end
+    local car = index and M.vehicles[index]
+    if not car then return say("Select a vehicle first.") end
+    if not DyomCarrec.canRecordModel(car.model) then return say("This vehicle does not support routes. A train follows its track or a recorded ride.") end
+    if dyomCameraBusy() then return say("Finish the current camera session first.") end
+    syncMeta()
+    DyomVehicleSequenceEditor.open(index,car,{say=say,refresh=function() refresh() end,
+        hide=function() layout.setVisible(false); showCursor(false) end,
+        show=function() showEditor(true) end,
+        valid=function(row,id) return editor.active and not editor.testing and M.vehicles[id]==row end},nil,function()
+        if gui.showVehicle then gui.showVehicle(true) end
+        if layout.classic and DyomClassicMenu then DyomClassicMenu.show() end
+    end)
 end
 
 local function finishWaypoints()
@@ -3558,6 +3577,7 @@ local function buildGui()
             say("Vehicle "..index.." route cleared.")
         end,
         draw=drawVehicleRoute,
+        sequence=function() if layout.vehicleDraftClean() then editor.vehicleSequence(selectedIndex(gui.vehicles)) end end,
         ghost=function() if dyomGhostToggle then dyomGhostToggle() end end,
         trainRecord=function()
             if not layout.vehicleDraftClean() then return end
@@ -4703,6 +4723,7 @@ DyomEditorApi = {
     -- rows
     assignElements = editor.assignElements,
     drivePosition = editor.drivePosition,
+    carSequence = editor.vehicleSequence,
     edit = function(group,index)
         if not index then return say("Select a row first.") end
         selectRow(group,index)

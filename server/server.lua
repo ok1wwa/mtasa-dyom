@@ -468,6 +468,10 @@ local function cleanMission(m,legacyLimits)
         end
         row.plateText = v.plateText or ""
         row.openDoors = D.writeOpenVehiclePanels(D.readOpenVehiclePanels(row.openDoors))
+        if type(v.actions)=="table" and v.actions[1] then
+            row.actions,err = D.readVehicleActions(v.actions,row)
+            if not row.actions then return nil,("Vehicle #%d sequence. %s"):format(i,err) end
+        end
         c.vehicles[i] = row
     end
 
@@ -1708,6 +1712,10 @@ function DyomCore.finishVehicleRoute(s,vehicle)
     if route then route.completed = true end
     stopVehicleRoute(s,vehicle)
     if s.legacy then return DyomLegacy.routeEnded(s,vehicle) end
+    if not DyomVehicleSequence.pending(s,vehicle) then DyomCore.leaveAfterRoute(s,vehicle) end
+end
+
+function DyomCore.leaveAfterRoute(s,vehicle)
     for id,ped in pairs(s.peds) do
         local row = s.m.peds[id]
         if row and row.leaveAfterRoute and isElement(ped) and not isPedDead(ped)
@@ -4100,6 +4108,7 @@ captureRetryPoint = function(s,o)
         end
         point.players[player] = state
     end)
+    point.carSteps = DyomVehicleSequence.capture(s,now)
     s.retryPoint = point
     triggerClientEvent(audience(s),"dyom:checkpointSet",resourceRoot)
 end
@@ -4204,6 +4213,7 @@ restoreRetryPoint = function(s,point)
             end
         end
     end
+    DyomVehicleSequence.restore(s,point.carSteps,now)
     for id,state in pairs(point.items) do
         local item = copyFields(state)
         if not activeMember(s,item.carrier) then
@@ -4651,6 +4661,7 @@ function startMission(p,m,pays,members,randomSkins,point,startAt,package,draftTe
                     break
                 end
             end
+            s.testFrom = startAt
             msg(p,("Testing from objective %d."):format(startAt))
         end
         after(s,point and 100 or 1200,function()

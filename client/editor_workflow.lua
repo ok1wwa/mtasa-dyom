@@ -543,7 +543,7 @@ local function remap(kind,row,group,map,limit)
             if nextId ~= value then updates[key] = nextId end
         end
     end)
-    if kind=="peds" and group=="objectives" then
+    if (kind=="peds" or kind=="vehicles") and group=="objectives" then
         for i,step in ipairs(row.actions or {}) do
             local mapped=id(step.objective)
             if mapped~=step.objective then
@@ -571,13 +571,13 @@ local function remap(kind,row,group,map,limit)
         if (hide>0 and hide<math.max(spawn,survive)) or (survive>0 and survive<spawn) then
             return nil,"This would reverse the spawn, hide or protection stages."
         end
-        if kind=="peds" and hide>0 then
+        if (kind=="peds" or kind=="vehicles") and hide>0 then
             if (updates.actionStart or row.actionStart or 0)>hide then
                 return nil,"The sequence would start after this actor disappears."
             end
             for i,step in ipairs(updates.actions or row.actions or {}) do
                 if (step.objective or 0)>hide then
-                    return nil,"Sequence step "..i.." would start after this actor disappears."
+                    return nil,"Sequence step "..i.." would start after this "..(kind=="peds" and "actor" or "vehicle").." disappears."
                 end
             end
         end
