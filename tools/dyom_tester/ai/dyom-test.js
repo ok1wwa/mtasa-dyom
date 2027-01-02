@@ -3,9 +3,12 @@
 //   node dyom-test.js mcp                      tool server for Claude, Gemini CLI and other MCP programs
 //   node dyom-test.js status                   is the game ready?
 //   node dyom-test.js play <mission>           play a whole mission and write a report
+//   node dyom-test.js legacy                   the original DYOM missions (.dat) of the server
+//   node dyom-test.js random [count] [local]   test random original missions from the DYOM website (or the server's own)
 //   node dyom-test.js run steps.json           run steps from a file (or "-" for standard input)
 //   node dyom-test.js setup                    print the settings to paste into Claude or Gemini
-// A mission is a folder name from the server's missions folder, or io:name for io/missions/name.json.
+// A mission is a folder name from the server's missions folder, io:name for io/missions/name.json, legacy:name for an
+// original DYOM .dat, or random (a random original mission from the website) or random:local.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -78,12 +81,31 @@ const tools = [
     inputSchema: { type: "object", properties: {} }, steps: () => [{ do: "status" }, { do: "missions" }] },
   { name: "play_mission", description: "Play a whole mission automatically, objective by objective, with a screenshot of each. Reports stuck objectives, failures and script errors. It takes shortcuts (moves to the goal, targets die at once), so judge looks from the pictures and real play with run_steps.",
     inputSchema: { type: "object", required: ["mission"], properties: {
-      mission: { type: "string", description: "Folder name of a saved mission, or io:name for one written with write_mission" },
+      mission: { type: "string", description: "Folder name of a saved mission, io:name for one written with write_mission, legacy:name for an original DYOM mission (see legacy_missions), random for a random one from the DYOM website, or random:local" },
       objective: { type: "integer", description: "Start at this objective (default 1)" },
       screenshots: { type: "boolean", description: "Default true" },
       maxSeconds: { type: "number", description: "Stop after this long (default 600)" } } },
     steps: (a) => [{ do: "autoplay", ...a }] },
-  { name: "run_steps", description: "Run steps in the game, in order: start, stop, state, next, wait, wait_for, screenshot, view, probe, teleport, walk, press, key, shoot, enter, leave, give, heal, command, check, log. Call read_guide for their fields. Pictures come back as images.",
+  { name: "legacy_missions", description: "The original DYOM missions (.dat) on the server: key, name, author, number of objectives, notes (values adjusted or features not supported) and error when one does not load. Use check in run_steps with mission legacy:<name> to read the notes.",
+    inputSchema: { type: "object", properties: {} }, steps: () => [{ do: "legacy" }] },
+  { name: "test_random_missions", description: "DYOM Legacy: download random original missions from the DYOM website one after another, play each automatically and report every one, with a summary. About 1 to 5 minutes a mission.",
+    inputSchema: { type: "object", properties: {
+      count: { type: "integer", minimum: 1, maximum: 20, description: "How many (default 3). Ask for a few at a time: some AI programs stop waiting after 15 minutes; the test then goes on and the summary is in io/reports." },
+      from: { type: "string", enum: ["online", "local"], description: "The DYOM website (default) or the .dat files already on the server" },
+      maxSeconds: { type: "number", description: "Longest time for one mission (default 240)" },
+      screenshots: { type: "boolean", description: "A picture of every objective (default true)" } } },
+    timeout: (a) => (a.count || 3) * ((a.maxSeconds || 240) + 330) + 60, steps: (a) => [{ do: "test_random", ...a }] },
+  { name: "menu", description: "Use the main menu of MTA DYOM like a player. open: go to a page (menu, legacy, missions, coop, replay, settings, sounds, cj). read: what is on it. click: a number, id or words from read. type: fill a field such as the search. Every answer has the page afterwards. Signing out, deleting, publishing and posting reviews are blocked. Example: open legacy, then click \"Random online\".",
+    inputSchema: { type: "object", required: ["action"], properties: {
+      action: { type: "string", enum: ["open", "read", "click", "type"] },
+      page: { type: "string", description: "For open (default legacy)" },
+      what: { type: ["string", "integer"], description: "For click" },
+      field: { type: ["string", "integer"], description: "For type: number or part of the field's name; the first field when left out" },
+      text: { type: "string", description: "For type" },
+      seconds: { type: "number", description: "Wait this long before reading the page again (default 1; more for lists from the website)" },
+      screenshot: { type: "boolean", description: "Also take a picture" } } },
+    steps: (a) => [{ do: "menu", ...a }] },
+  { name: "run_steps", description: "Run steps in the game, in order: legacy, test_random, menu, start, stop, state, next, wait, wait_for, screenshot, view, probe, teleport, walk, press, key, shoot, enter, leave, give, heal, command, check, log. Call read_guide for their fields. Pictures come back as images.",
     inputSchema: { type: "object", required: ["steps"], properties: {
       steps: { type: "array", minItems: 1, maxItems: 200, items: { type: "object", required: ["do"], properties: { do: { type: "string" } }, additionalProperties: true } },
       keepGoing: { type: "boolean", description: "Go on after a step that failed (default false)" } } },
@@ -119,7 +141,7 @@ async function call(name, args, agent) {
     fs.writeFileSync(path.join(IO, "missions", file + ".json"), JSON.stringify(args.mission));
     steps = [{ do: "check", mission: "io:" + file }];
   } else steps = tool.steps(args);
-  const answer = await run(steps, { agent, keepGoing: args.keepGoing || name === "game_status", timeoutSeconds: (args.maxSeconds || 840) + 120 });
+  const answer = await run(steps, { agent, keepGoing: args.keepGoing || name === "game_status", timeoutSeconds: tool.timeout ? tool.timeout(args) : (args.maxSeconds || 840) + 120 });
   const content = [{ type: "text", text: JSON.stringify(answer, null, 1) }];
   // up to 12 pictures an answer; the rest stay in io/shots
   const found = images(answer.results).filter((file) => fs.existsSync(file));
@@ -144,7 +166,7 @@ function serve() {
           instructions: "Tests MTA DYOM missions inside the running game. Start with game_status, then read_guide." } });
       }
       if (method === "ping") return send({ id, result: {} });
-      if (method === "tools/list") return send({ id, result: { tools: tools.map(({ steps, ...row }) => row) } });
+      if (method === "tools/list") return send({ id, result: { tools: tools.map(({ steps, timeout, ...row }) => row) } });
       if (method === "tools/call") {
         try { return send({ id, result: { content: await call(params.name, params.arguments || {}, agent) } }); }
         catch (error) { return send({ id, result: { content: [{ type: "text", text: error.message }], isError: true } }); }
@@ -185,15 +207,17 @@ async function main() {
     if (!now.ready) { console.log(now.problem); process.exitCode = 1; return; }
     steps = [{ do: "status" }, { do: "missions" }];
   } else if (command === "play" && argument) steps = [{ do: "autoplay", mission: argument }];
+  else if (command === "legacy") steps = [{ do: "legacy" }];
+  else if (command === "random") steps = [{ do: "test_random", count: Number(argument) || 3, from: process.argv.includes("local") ? "local" : "online" }];
   else if (command === "run" && argument) {
     const value = JSON.parse(fs.readFileSync(argument === "-" ? 0 : argument, "utf8"));
     steps = Array.isArray(value) ? value : value.steps;
   } else {
-    console.log("Use: node dyom-test.js status | play <mission> | run <steps.json> | setup | mcp");
+    console.log("Use: node dyom-test.js status | play <mission> | legacy | random [count] [local] | run <steps.json> | setup | mcp");
     process.exitCode = command ? 1 : 0;
     return;
   }
-  const answer = await run(steps, { agent: "command-line", timeoutSeconds: 3700 });
+  const answer = await run(steps, { agent: "command-line", timeoutSeconds: command === "random" ? 12000 : 3700 });
   console.log(JSON.stringify(answer, null, 2));
   for (const file of images(answer.results)) console.log("Picture: " + file);
   process.exitCode = answer.ok ? 0 : 1;

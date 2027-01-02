@@ -3,6 +3,7 @@
 local active = false
 local job            -- what runs every frame: {update=function(now) ... end, stop=function() ... end}
 local asks = {}
+local menuOf         -- the DYOM resource whose menu is being read
 local sw,sh = guiGetScreenSize()
 local frames,fps,countedAt = 0,0,getTickCount()
 
@@ -39,7 +40,13 @@ local function run(ticket,seconds,update,result)
     end}
 end
 
-addEventHandler("dyomtester:on",resourceRoot,function(on) active = on == true; if not active then finish() end end)
+addEventHandler("dyomtester:on",resourceRoot,function(on) 
+    active = on == true
+    if active then return end
+    finish()
+    if menuOf and getResourceFromName(menuOf) then call(getResourceFromName(menuOf),"dyomTesterMenu","off") end
+    menuOf = nil
+end)
 addEventHandler("onClientResourceStop",resourceRoot,function() finish() end)
 
 -- script errors of the game go to the tester's log
@@ -153,6 +160,22 @@ function asks.key(ticket,data)
 end
 
 function asks.command(ticket,data) answer(ticket,executeCommandHandler(data[1],data[2]) == true) end
+
+-- the main menu (client/tester_menu.lua of MTA DYOM); "waiting" = it is still opening
+function asks.menu(ticket,data)
+    local resource = getResourceFromName(data[1])
+    if not resource then return answer(ticket,nil,"MTA DYOM is not running in the game.") end
+    menuOf = data[1]
+    local began,timer = getTickCount(),nil
+    local function try()
+        local value,reason = call(resource,"dyomTesterMenu",unpack(data,2,4))
+        if value then killTimer(timer); return answer(ticket,value) end
+        if reason == "waiting" and getTickCount()-began < 10000 then return end
+        killTimer(timer)
+        answer(ticket,nil,reason == "waiting" and "The menu did not open." or reason or "This version of MTA DYOM has no menu support for the tester.")
+    end
+    timer = setTimer(try,100,0)
+end
 
 function asks.view(ticket,data)
     setCameraMatrix(data[1],data[2],data[3],data[4],data[5],data[6],0,data[7])

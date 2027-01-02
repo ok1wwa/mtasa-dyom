@@ -87,12 +87,42 @@ toJSON,fromJSON = J.encode,J.decode
 -- MTA DYOM's side of the door
 local DYOM,TESTER = {name="mtasa-dyom"},{name="dyom_tester"}
 function getResourceName(resource) return resource.name end
+function outputServerLog() end
+local samples = os.getenv("DYOM_SAMPLES")
+dofile("server/server_data.lua")
+dofile("server/server_legacy.lua")
+dofile("server/server_legacy_random.lua")
+local website,serverOnline = nil,true      -- website(id) = the bytes of a download
+function hasObjectPermissionTo() return serverOnline end
+function decodeString(_,bytes) return bytes end
+function fetchRemote(url,_,fn)
+    local id = url:match("download/(%d+)")
+    setTimer(function()
+        local bytes = id and website and website(id)
+        fn(bytes or "",{success=bytes ~= nil,statusCode=bytes and 200 or 404})
+    end,200,1)
+    return true
+end
+-- without real .dat files (never in the repository) a "file" is a mission as JSON with a short head
+local realConvert = DyomLegacy.convert
+function DyomLegacy.convert(data,key)
+    if data:sub(1,8) ~= "FAKEDAT!" then
+        if samples then return realConvert(data,key) end
+        return nil,"Not a DYOM mission."
+    end
+    local raw = J.decode(data:sub(9))
+    local clean,reason = DyomCore.clean(raw)
+    if not clean then return nil,reason end
+    clean.legacy,clean.legacyKey,clean.legacyInfo = true,key,{leave={},enter={},chase={}}
+    return clean,nil,{mission=clean,digest=hash("sha256",data),author="Dutchy",skipped={"Adjusted: Objective #2 radius 35 -> 20"}}
+end
 dofile("server/server_tester.lua")
 assert(not dyomTester("state",host),"only for another resource")
 sourceResource = {name="evil"}; assert(not dyomTester("start",host,"x")); sourceResource = nil
 
 -- the test resource, in a world of its own
 local handlers,screens,said,walks = {},{status="ok"},{},{}
+local menus = {}
 local env = setmetatable({},{__index=_G})
 env.resourceRoot,env.root = {},{}
 env.addEvent = function() end
@@ -129,6 +159,7 @@ end
 env.triggerClientEvent = function(player,name,_,ticket,what,data)
     if name ~= "dyomtester:ask" then return end
     local value = what == "fps" and 60 or what == "probe" and {floor=data[3]-1} or what == "walk" and {arrived=true} or true
+    if what == "menu" then menus[#menus+1] = tostring(data[2]).." "..tostring(data[3]); value = {page="legacy",items={}} end
     if what == "walk" then walks[#walks+1] = data; host.x,host.y = data[1],data[2] end
     setTimer(function() client = player; handlers["dyomtester:answer"](ticket,value); client = nil end,60,1)
 end
@@ -212,6 +243,44 @@ answer = request({{["do"]="autoplay",mission="io:mine",screenshots=false}})
 report = answer.results[1].result
 assert(report.result == "failed" and report.reason == "The car was destroyed." and report.problems[1].line == 10 and not report.objectives[1].image,J.encode(report))
 request({{["do"]="stop"}})
+
+-- DYOM Legacy: the .dat files of the server, with what was adjusted, and the ones that do not load
+local function fake(name) return "FAKEDAT!"..J.encode({name=name,author="Dutchy",start={x=0,y=0,z=3,rot=0,int=0},player={skin=7},peds={},vehicles={},
+    objectives={{type="message",text="Hi",seconds=1},{type="checkpoint",text="Go",x=50,y=60,z=3,size=3}}}) end
+files["legacy/Old.dat"],files["legacy/Broken.dat"] = fake("Old story"),"12345678 no mission"
+answer = request({{["do"]="legacy"},{["do"]="missions"},{["do"]="check",mission="legacy:Old"},{["do"]="check",mission="legacy:None"}})
+local list = answer.results[1].result
+assert(#list == 2 and list[1].key == "legacy:Broken" and list[1].error and list[2].name == "Old story" and list[2].notes == 1,J.encode(answer))
+assert(answer.results[2].result.legacy == 1 and answer.results[3].result.notes[1]:find("^Adjusted") and answer.results[4].result.valid == false)
+host.x,host.y = 0,0
+answer = request({{["do"]="autoplay",mission="legacy:Old"}})
+report = answer.results[1].result
+assert(report.result == "passed" and report.key == "legacy:Old" and report.author == "Dutchy" and not report.link,J.encode(answer))
+assert(files[report.report]:find("Adjusted or not supported",1,true) and files[report.report]:find("radius 35",1,true))
+advance(8000)
+-- random ones from the website: deleted IDs are skipped, each mission gets a report, and there is a summary
+local asked = 0
+website = function(id) asked = asked+1; if asked%2 == 1 then return "<html>gone" end; host.x,host.y = 0,0; return fake("Web "..id) end
+answer = request({{["do"]="test_random",count=3,screenshots=false}})
+local result = answer.results[1].result
+assert(answer.ok and #result.missions == 3 and asked == 6,J.encode(answer))
+for _,row in ipairs(result.missions) do
+    assert(row.result == "passed" and row.key:find("^legacy:random_%d+$") and row.link:find("^https://dyom.gtagames.nl/show/%d+$") and files[row.report],J.encode(row))
+end
+assert(files[result.summary]:find("| 3 | [Web ",1,true) and not DyomCore.running[host])
+-- one of the server's own, and a website that cannot be used
+answer = request({{["do"]="start",mission="random:local"},{["do"]="state"},{["do"]="stop"}})
+assert(answer.ok and answer.results[2].result.legacy and answer.results[2].result.name,J.encode(answer))
+serverOnline = false
+answer = request({{["do"]="test_random",count=5}})
+assert(#answer.results[1].result.missions == 2 and answer.results[1].result.missions[1].reason:find("Click Allow",1,true),J.encode(answer))
+serverOnline = true; files["legacy/Old.dat"] = nil
+
+-- the menu: every question goes to DYOM's own page in the player's game
+menus = {}
+answer = request({{["do"]="menu",action="open",page="legacy"},{["do"]="menu",action="click",what="Random online"}})
+assert(answer.ok and menus[1] == "open legacy" and answer.results[2].result.menu.page == "legacy",J.encode(answer))
+assert(not request({{["do"]="menu",action="click"}}).ok and not request({{["do"]="menu",action="delete"}}).ok)
 
 -- refused: unknown steps, code, files elsewhere, commands that are not DYOM's
 for _,step in ipairs({{["do"]="lua",code="x=1"},{["do"]="start",mission="io:../../secret"},{["do"]="start",mission="../x"},

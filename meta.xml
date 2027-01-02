@@ -63,6 +63,7 @@
 <!-- answers only to the separate test resource tools/dyom_tester -->
 <script src="server/server_tester.lua" type="server" />
 <export function="dyomTester" type="server" />
+<export function="dyomTesterMenu" type="client" />
  <script src="client/data_snapshot.lua" type="client" />
  <script src="client/ifp.lua" type="client" />
  <script src="client/input_mode.lua" type="client" />
@@ -280,6 +281,8 @@
  <script src="gamemode/library.lua" type="client" />
  <script src="gamemode/wardrobe.lua" type="client" />
  <script src="gamemode/client.lua" type="client" />
+<!-- answers only to the separate test resource tools/dyom_tester -->
+ <script src="client/tester_menu.lua" type="client" />
  <script src="gamemode/tools.lua" type="client" />
  <script src="gamemode/tools_panel.lua" type="client" />
  <script src="client/design.lua" type="client" />

@@ -48,7 +48,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - Checkpoint: "Show on minimap". An invisible marker used to be left off the minimap as well; the two are now separate. Missions saved before keep their invisible markers off the minimap.
 - An objective inside a building: a player who is outside sees the closest entrance on the minimap, because interiors lie at unrelated places on the map. Inside, the objective itself is shown. Editor and Legacy missions.
 - Objects are double-sided by default, in the editor and in Legacy missions, also those saved before. Double-sided rendering can be switched off for an object.
-- DYOM tester (`tools/dyom_tester`), a separate resource for test servers: an AI (Claude, Gemini CLI or any program that can use files) plays missions in the game, walks, aims and shoots, checks map points, takes pictures and collects script errors. `/dyomtester play <mission>` plays a whole mission by itself and writes a report. It needs an admin's `/dyomtester on`, and DYOM answers to that resource only. It gets the published missions and the drafts of the test player only.
+- DYOM tester (`tools/dyom_tester`), a separate resource for test servers: an AI (Claude, Gemini CLI or any program that can use files) plays missions in the game, walks, aims and shoots, checks map points, takes pictures and collects script errors. `/dyomtester play <mission>` plays a whole mission by itself and writes a report. It needs an admin's `/dyomtester on`, and DYOM answers to that resource only. It gets the published missions and the drafts of the test player only. It also lists and plays DYOM Legacy missions, tests several random ones from the DYOM website in a row with a summary, and can read and use the main menu (not to sign out, delete, publish or post).
 
 ### Menus
 - Modern style of the main menu, sign in, Play missions, co-op lobby, DYOM Legacy, CJ appearance, replays, settings and developer tools: larger, sharper text (16 px at 1080p, before about 10) and one window layout with the player and server in the title. Every text size has a font of its own; one font stretched to all sizes was blurry. Classic style keeps its size.
@@ -92,6 +92,7 @@ Versions match `meta.xml`. Changes below are untested in MTA unless stated other
 - While the F9 help window is open, the menu under it no longer lights up or reacts to the keyboard.
 
 ### Tests
+- ai_tester: Legacy files, random missions from a stand-in website, a website that cannot be used, and drafts of other accounts. gamemode_menu: the tester reads, clicks and types on the real pages, and what it may not press.
 - gamemode_menu: the lists of Sort and Tag, turning pages, scrolling to the reviews, the review field following the page, and a review kept through a refresh.
 
 - legacy_target_vehicle: a kill target in a plane pilots it and flies its route; a taken seat gives it another. air_streaming: route aircraft and their pilots stay loaded while the route lasts.

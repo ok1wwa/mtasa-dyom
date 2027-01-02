@@ -44,9 +44,36 @@ end
 
 function actions.missions(player) return folders(player) end
 
--- mission = a folder under missions/, or the mission itself as a table
+-- The .dat missions of the Legacy page. notes = values brought into range and features that are not supported.
+function actions.legacy()
+    local rows = DyomLegacy.list()
+    for _,row in ipairs(rows) do row.notes = row.notes and #row.notes or 0 end
+    return rows
+end
+
+-- The same as Random online on the Legacy page. The mission starts by itself once it is there (see randomState).
+function actions.random(player)
+    if DyomCore.running[player] then return false,"Finish the running mission first." end
+    if isPedInVehicle(player) then removePedFromVehicle(player) end
+    if DyomLegacy.randomState(player) then return true end
+    DyomLegacy.playRandom(player)
+    local busy,code = DyomLegacy.randomState(player)
+    if not busy and not DyomCore.running[player] then return false,code or "unavailable" end
+    return true
+end
+function actions.randomState(player)
+    local busy,code,client = DyomLegacy.randomState(player)
+    return {busy=busy,code=code,inGame=client}
+end
+
+-- mission = a folder under missions/, legacy:<file name> for a .dat, or the mission itself as a table
 function actions.check(player,mission)
     local raw,folder = mission,nil
+    if type(mission) == "string" and mission:sub(1,7):lower() == "legacy:" then
+        local legacy,reason,entry = DyomLegacy.load(mission:sub(8))
+        if not legacy then return false,reason or "Mission not found." end
+        return legacy,nil,entry
+    end
     if type(mission) == "string" then
         for _,name in ipairs(folders(player)) do if name:lower() == mission:lower() then folder = name end end
         if not folder then return false,"There is no mission folder called "..mission..", or it is somebody's private draft." end
@@ -91,7 +118,7 @@ function actions.state(player)
     local last = runs[player]
     if not last then return {running=false} end
     local out = {running=s ~= nil,passed=last.done == true,failed=last.failed == true,reason=last.failReason,
-        name=last.m.name,index=last.idx,total=#last.m.objectives,dimension=last.dim,startInterior=last.m.start.int,
+        legacy=last.m.legacyKey,author=last.m.author,name=last.m.name,index=last.idx,total=#last.m.objectives,dimension=last.dim,startInterior=last.m.start.int,
         loading=last.pendingAssets ~= nil,actors={},vehicles={},objects={},pickups={},targets={}}
     local objective = last.m.objectives[last.idx]
     if objective then
@@ -134,9 +161,12 @@ function dyomTester(action,player,...)
     if not sourceResource or getResourceName(sourceResource) ~= "dyom_tester" then return false,"Only dyom_tester may use this." end
     if not actions[action] then return false,"Unknown action." end
     if action == "missions" then return actions.missions(player) end
+    if action == "legacy" then return actions.legacy() end
     if action == "check" then
-        local clean,reason = actions.check(player,...)
-        return clean and {name=clean.name,objectives=#clean.objectives,actors=#clean.peds,vehicles=#clean.vehicles} or false,reason
+        local clean,reason,entry = actions.check(player,...)
+        if not clean then return false,reason end
+        return {name=clean.name,author=clean.author or entry and entry.author,objectives=#clean.objectives,actors=#clean.peds,
+            vehicles=#clean.vehicles,notes=entry and entry.skipped or nil}
     end
     if not isElement(player) or not DyomGame.authorized(player) then return false,"Log in to DYOM on the test player first." end
     return actions[action](player,...)

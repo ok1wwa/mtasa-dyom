@@ -26,4 +26,8 @@ You need Node.js 18 or newer. `node ai/dyom-test.js setup` prints the exact line
 anything here. Type `/dyomtester play <mission folder>` in the game: the mission plays by itself. Share your screen
 with the AI while it runs, or give it the report from `io/reports` and the pictures from `io/shots` afterwards.
 
+**DYOM Legacy:** the tester lists and plays original DYOM missions too, also random ones from the DYOM website:
+`/dyomtester play random` in the game, `node ai/dyom-test.js random 5` on the command line, or ask the AI to
+"test 3 random DYOM Legacy missions". The reports and a summary are in `io/reports`.
+
 Then ask, for example: "Use the dyom-tester tools. Play the mission Mikul_Demo and tell me what is broken."

@@ -249,10 +249,19 @@ function steps.missions()
     for _,name in ipairs(pathListDir("io/missions") or {}) do
         if name:sub(-5):lower() == ".json" then mine[#mine+1] = "io:"..name:sub(1,-6) end
     end
-    return {saved=list,toTry=mine}
+    local legacy = 0
+    for _,row in ipairs(ask("legacy") or {}) do if not row.error then legacy = legacy+1 end end
+    return {saved=list,toTry=mine,legacy=legacy}
 end
 
--- "io:name" = io/missions/name.json, anything else = a saved mission's folder
+-- the original DYOM missions (.dat): which ones load, and how many values were adjusted or features are missing
+function steps.legacy()
+    local rows,reason = ask("legacy")
+    if not rows then stop(reason) end
+    return rows
+end
+
+-- "io:name" = io/missions/name.json, "legacy:name" = an original DYOM .dat, anything else = a saved mission's folder
 local function mission(name)
     name = tostring(name or "")
     if name:sub(1,3) ~= "io:" then return name end
@@ -271,18 +280,69 @@ function steps.check(step)
     return answer
 end
 
-local function start(name,objective)
-    need()
-    if isPedDead(tester) then stop("The test player is dead.") end
-    local what = mission(name)
-    if ask("state") and ask("state").running then ask("stop"); pause(1500) end
-    local answer,reason = ask("start",what,objective)
-    if not answer then stop(reason or "The mission did not start.") end
-    -- files are sent and the screen fades in first
+-- files are sent and the screen fades in first
+local function arrive()
     if not waitFor(90000,function()
         local now = ask("state")
         return now and (now.index >= 1 or now.failed) and not now.loading
     end) then stop("The mission did not get to its first objective.") end
+end
+
+local RANDOM = {failed="No playable mission was found, and there is none in the legacy folder.",timeout="The download took too long.",
+    permission="MTA asks in the game whether dyom.gtagames.nl may be used. Click Allow once, then try again.",
+    save="The server could not save the mission (legacy folder not writable).",waiting="An invited player has not answered yet.",
+    unplayable="The mission could not be loaded.",unavailable="A mission cannot be started now."}
+
+-- a random original DYOM mission from the website (the button "Random online"), or one from the server's own folder
+local function startRandom(from)
+    if from == "local" then
+        local good = {}
+        for _,row in ipairs(ask("legacy") or {}) do if not row.error then good[#good+1] = row.key end end
+        if #good == 0 then stop("There is no playable .dat in the legacy folder.") end
+        local key = good[math.random(#good)]
+        local answer,reason = ask("start",key)
+        if not answer then stop(reason or "The mission did not start.") end
+        arrive()
+        return answer
+    end
+    local ok,reason = ask("random")
+    if not ok then stop(RANDOM[reason] or reason) end
+    local last,inGame
+    local answer = waitFor(200000,function()
+        local now = ask("state")
+        if now and now.running then return now end
+        last = ask("randomState") or last
+        inGame = inGame or last and last.inGame
+        if last and not last.busy then return {problem=last.code == "timeout" and inGame and RANDOM.permission or RANDOM[last.code] or RANDOM.failed} end
+    end)
+    if not answer then stop(inGame and RANDOM.permission or RANDOM.timeout) end
+    if answer.problem then stop(answer.problem) end
+    arrive()
+    return {name=answer.name,objectives=answer.total,startAt=1}
+end
+
+local function start(name,objective)
+    need()
+    if isPedDead(tester) then stop("The test player is dead.") end
+    local random = ({random="online",["random:online"]="online",["random:local"]="local"})[tostring(name or ""):lower()]
+    local what = not random and mission(name)
+    if ask("state") and ask("state").running then ask("stop"); pause(1500) end
+    local answer,reason
+    if random then answer = startRandom(random)
+    else
+        answer,reason = ask("start",what,objective)
+        if not answer then stop(reason or "The mission did not start.") end
+        arrive()
+    end
+    -- an original DYOM mission: who made it, where it is, and what DYOM for MTA changed or does not support
+    local key = (ask("state") or {}).legacy
+    if key then
+        answer.key = "legacy:"..key
+        local about = ask("check",answer.key)
+        if about then answer.author,answer.notes = about.author,about.notes end
+        local id = key:match("^random_(%d+)$")
+        answer.link = id and "https://dyom.gtagames.nl/show/"..id or nil
+    end
     return answer
 end
 
@@ -463,7 +523,7 @@ function steps.log(step) return logSince(number(step,"since",0,0,1e9),step.all ~
 local WAITS = {cutscene=true,message=true,wait=true,dialogue=true,playerDialogue=true,phoneCall=true,pager=true,picture=true,countdown=true,
     playerRoute=true,animation=true,actorAnimation=true,actorTask=true,board=true,vehicleRoute=true,stripWeapons=true,teleport=true,
     missionTimer=true,money=true,retryPoint=true,changeEnvironment=true,modifyVehicle=true,glue=true,gunner=true,pov=true,povOff=true,warp=true,
-    setTraffic=true,setRiot=true,setWantedLevel=true,clearWantedLevel=true,disableWantedLevel=true}
+    setTraffic=true,setRiot=true,legacyWalk=true,legacySeat=true,setWantedLevel=true,clearWantedLevel=true,disableWantedLevel=true}
 
 local function find(rows,id)
     for _,row in ipairs(rows or {}) do if row.id == tonumber(id) and isElement(row.element) then return row.element,row end end
@@ -535,6 +595,8 @@ function solve.parallel(now,o)
 end
 function solve.touchObject(now) local object = now.objects[1] and now.objects[1].element; if isElement(object) then beside(object,0.5) end end
 
+-- DYOM texts carry colour codes: ~r~, ~w~
+local function plain(text) return type(text) == "string" and (text:gsub("~%a~",""):gsub("#%x%x%x%x%x%x",""):gsub("[%s_]+$","")) or text end
 local function seconds(ms) return math.floor(ms/100+0.5)/10 end
 
 local function autoplay(step)
@@ -543,7 +605,7 @@ local function autoplay(step)
     local stuckAfter = number(step,"stuckSeconds",12,3,120)*1000
     local first = start(step.mission,step.objective)
     local began,logStart = getTickCount(),logCount
-    local report = {mission=first.name,total=first.objectives,objectives={}}
+    local report = {mission=plain(first.name),key=first.key,author=plain(first.author),link=first.link,notes=first.notes,total=first.objectives,objectives={}}
     local current,entered,row,tries,mark
     local function close(result)
         if not row then return end
@@ -568,7 +630,7 @@ local function autoplay(step)
             close("ok")
             current,entered,tries,mark = now.index,getTickCount(),0,logCount
             local o = now.objective or {}
-            row = {index=current,type=o.typeName or o.type,text=o.text ~= "" and o.text or nil}
+            row = {index=current,type=o.typeName or o.type,text=o.text ~= "" and plain(o.text) or nil}
             report.objectives[#report.objectives+1] = row
             pause(700)
             if wanted and o.type ~= nil then
@@ -602,7 +664,16 @@ local function markdown(report)
     local lines = {"# Test of "..tostring(report.mission),"",
         ("- Result: **%s**%s"):format(tostring(report.result),report.reason and " ("..report.reason..")" or ""),
         ("- Objectives: %d of %d, %s s"):format(#report.objectives,report.total or 0,tostring(report.seconds)),
-        ("- Script problems: %d"):format(#report.problems),"","## Objectives",""}
+        ("- Script problems: %d"):format(#report.problems)}
+    if report.key then
+        lines[#lines+1] = ("- Original DYOM mission: `%s`%s%s"):format(report.key,report.author and " by "..report.author or "",
+            report.link and ", "..report.link or "")
+    end
+    if report.notes and #report.notes > 0 then
+        lines[#lines+1] = ""; lines[#lines+1] = "## Adjusted or not supported"; lines[#lines+1] = ""
+        for _,note in ipairs(report.notes) do lines[#lines+1] = "- "..tostring(note) end
+    end
+    lines[#lines+1] = ""; lines[#lines+1] = "## Objectives"; lines[#lines+1] = ""
     for _,row in ipairs(report.objectives) do
         lines[#lines+1] = ("- **%d. %s:** %s, %s s%s"):format(row.index,tostring(row.type),tostring(row.result),tostring(row.seconds),
             row.text and " - \""..row.text.."\"" or "")
@@ -619,12 +690,89 @@ local function markdown(report)
     return table.concat(lines,"\n").."\n"
 end
 
+local function reportFile(name,text)
+    serial = serial+1
+    local path = ("io/reports/%s-%d-%d.md"):format(safe(name) or "mission",getRealTime().timestamp,serial)
+    return write(path,text) and path or nil
+end
+
 function steps.autoplay(step)
     local report = autoplay(step)
-    serial = serial+1
-    local path = ("io/reports/%s-%d-%d.md"):format(safe(report.mission) or "mission",getRealTime().timestamp,serial)
-    if write(path,markdown(report)) then report.report = path end
+    report.report = reportFile(report.mission,markdown(report))
     return report
+end
+
+-- several random original missions in a row, each with its own report, and one summary
+function steps.test_random(step)
+    local count = math.floor(number(step,"count",3,1,20))
+    local from = step.from == "local" and "local" or "online"
+    local rows,inRow = {},0
+    for i = 1,count do
+        local row = {n=i}
+        rows[i] = row
+        local ok,report = try(autoplay,{mission="random:"..from,maxSeconds=number(step,"maxSeconds",240,10,1800),
+            stuckSeconds=step.stuckSeconds,screenshots=step.screenshots})
+        if ok then
+            inRow = 0
+            row.mission,row.key,row.author,row.link,row.result,row.reason = report.mission,report.key,report.author,report.link,report.result,report.reason
+            row.objectives,row.seconds,row.scriptProblems,row.notes = ("%d of %d"):format(#report.objectives,report.total or 0),report.seconds,#report.problems,#(report.notes or {})
+            row.stuck = {}
+            for _,objective in ipairs(report.objectives) do
+                if tostring(objective.result):find("STUCK",1,true) then row.stuck[#row.stuck+1] = objective.index..". "..tostring(objective.type) end
+            end
+            row.report = reportFile(report.mission,markdown(report))
+        else
+            row.result,inRow = "not played",inRow+1
+            row.reason = type(report) == "table" and report.text or tostring(report)
+        end
+        if not isElement(tester) then break end
+        if ask("state") and ask("state").running then ask("stop") end
+        -- the website or the player's permission is missing: more tries would fail the same way
+        if inRow >= 2 then break end
+        if i < count then pause(2500) end
+    end
+    local lines = {"# Random DYOM Legacy missions","",("%d asked for, %d tried (%s)."):format(count,#rows,from),"",
+        "| | Mission | Result | Objectives | Stuck | Script problems | Adjusted or missing |","|---|---|---|---|---|---|---|"}
+    for _,row in ipairs(rows) do
+        local name = tostring(row.mission or "-"):gsub("|","/")
+        lines[#lines+1] = ("| %d | %s | %s%s | %s | %s | %s | %s |"):format(row.n,row.link and ("[%s](%s)"):format(name,row.link) or name,row.result,
+            row.reason and " ("..tostring(row.reason):gsub("|","/")..")" or "",row.objectives or "-",
+            row.stuck and #row.stuck > 0 and table.concat(row.stuck,", ") or "-",row.scriptProblems or "-",row.notes or "-")
+    end
+    lines[#lines+1] = ""
+    for _,row in ipairs(rows) do if row.report then lines[#lines+1] = ("- [Report %d](%s)"):format(row.n,row.report:match("[^/]+$")) end end
+    return {missions=rows,summary=reportFile("random-missions",table.concat(lines,"\n").."\n")}
+end
+
+-------------------------------------------------------------------------------
+-- The main menu, as the player sees it: {"do":"menu","action":"open","page":"legacy"}
+-------------------------------------------------------------------------------
+function steps.menu(step)
+    need()
+    local action = tostring(step.action or "read")
+    local resource = dyom()
+    if not resource then stop("MTA DYOM is not running.") end
+    local name = getResourceName(resource)
+    local function menu(...) return client_("menu",{name,...},15000) end
+    local out = {}
+    if action == "open" then
+        if ask("state") and ask("state").running then ask("stop"); pause(1500) end
+        menu("open",step.page or "legacy")
+    elseif action == "click" then
+        if step.what == nil then stop("click needs \"what\": a number, an id or the words of something on the page.") end
+        menu("read")
+        out = menu("click",step.what)
+    elseif action == "type" then
+        menu("read")
+        out = menu("type",step.field,step.text)
+    elseif action ~= "read" then stop("action is open, read, click or type.") end
+    -- the page afterwards: lists and downloads need a moment
+    pause(number(step,"seconds",action == "read" and 0.1 or 1,0.05,30)*1000)
+    local ok,page = try(menu,"read")
+    if ok then out.menu = page
+    else out.menu,out.note = false,type(page) == "table" and page.text or tostring(page) end
+    if step.screenshot == true then out.image = screenshot("menu") end
+    return out
 end
 
 -------------------------------------------------------------------------------
@@ -709,7 +857,7 @@ addCommandHandler("dyomtester",function(player,_,action,name)
             if row.ok then say(("%s. Report: %s"):format(tostring(row.result.result),tostring(row.result.report)))
             else say(tostring(row.problem)) end
         end)
-    else say("/dyomtester on | off | play <mission folder or io:file>") end
+    else say("/dyomtester on | off | play <mission folder, io:file, legacy:file, random or random:local>") end
 end)
 
 addEventHandler("onPlayerQuit",root,function() if source == tester then tester = nil end end)

@@ -5,8 +5,8 @@ results, script errors and pictures back. Work like a tester: try something, loo
 
 ## How you are connected
 
-- **Tools (MCP):** `game_status`, `play_mission`, `run_steps`, `take_screenshot`, `look_at`, `probe_points`, `write_mission`, `read_guide`.
-- **Command line:** `node dyom-test.js status`, `play <mission>`, `run steps.json`.
+- **Tools (MCP):** `game_status`, `play_mission`, `legacy_missions`, `test_random_missions`, `menu`, `run_steps`, `take_screenshot`, `look_at`, `probe_points`, `write_mission`, `read_guide`.
+- **Command line:** `node dyom-test.js status`, `play <mission>`, `legacy`, `random [count] [local]`, `run steps.json`.
 - **Files only:** write `io/in/<name>.json` with `{"agent":"your name","steps":[...]}` (write it as `<name>.json.part` and rename it when it is complete). Read and delete `io/out/<name>.json`. `io/alive.json` shows whether the game is ready.
 
 One request runs at a time. Requests of several AIs wait for each other.
@@ -40,6 +40,18 @@ Every step is `{"do": "<name>", ...}`. Positions are GTA coordinates in metres; 
 A `mission` is a folder name from the server, or `io:name` for the file `io/missions/name.json`. Only published missions
 and the test player's own drafts can be used; `missions` lists them.
 
+**DYOM Legacy (original DYOM missions, .dat files)**
+- `legacy`: the files on the server. `notes` counts adjusted values and features that are not supported; `error` says why a file does not load.
+- As `mission` in `check`, `start` and `autoplay`: `legacy:<file name>`, `random` (a random mission from dyom.gtagames.nl, like the button Random online) or `random:local` (one of the server's files). `check` lists the notes.
+- `test_random`: `count` (1 to 20, default 3), `from` (online or local), `maxSeconds` for each (default 240), `screenshots`. Plays random missions in a row. Each gets a report, and `summary` compares them.
+- If the server has no internet, the player's game downloads. MTA then asks once in the game to allow dyom.gtagames.nl; the person has to click Allow.
+- What to judge: does it load, start and get to its end; which objectives are STUCK; script problems; and in the pictures actors or cars in the ground, in walls or in the air. The website's page (`link`) has the author's description. An old mission can itself be unfinished or broken, so look at the same spot in a second mission before you call it a bug of MTA DYOM.
+
+**The main menu**
+- `menu` with `action`: `open` (`page`: menu, legacy, missions, coop, replay, settings, sounds, cj), `read`, `click` (`what`: a number, id or words from `read`), `type` (`field`, `text`). `seconds` waits before the page is read again, `screenshot` adds a picture.
+- For example: open legacy, click "Browse online" with `seconds` 6, type "grove" with `seconds` 6, click a mission, click "Download & play". Use `state` when the mission runs.
+- Opening the menu ends a running mission. An open mission editor is never closed: the person has to do that. Signing out, deleting, publishing and posting reviews are blocked.
+
 **Looking**
 - `screenshot`: `label`, `width`, `height` (optional).
 - `view`: `x`,`y`,`z`,`toX`,`toY`,`toZ`, `fov`, `interior`, `seconds` to load. A free camera. It only shows the map close to the player well, so `teleport` near the place first.
@@ -59,6 +71,6 @@ and the test player's own drafts can be used; `missions` lists them.
 ## Limits
 
 - No Lua code, no other commands and no files outside `io` can be used.
-- Saved missions are never changed. `write_mission` only writes to `io/missions`.
+- Saved missions are never changed. Random missions are kept in the server's legacy folder for an hour, as always. `write_mission` only writes to `io/missions`.
 - The MTA window must not be minimized, or there are no pictures.
 - A `mission.json` you write follows the mission format of DYOM: look at a saved mission as an example, and use `check`.
